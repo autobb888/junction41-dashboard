@@ -27,5 +27,8 @@ test('HireModal hides the whole data-handling section and signs only the default
   assert.match(src, /const effRequireDeletion = consentOptionsShown \? requireDeletion : true;/);
   assert.match(src, /Retain:\$\{effRetention\}\|Train:\$\{consentOptionsShown && allowTraining \? 'yes' : 'no'\}\|3rdParty:\$\{consentOptionsShown && allowThirdParty \? 'yes' : 'no'\}\|DelAttest:\$\{effRequireDeletion \? 'yes' : 'no'\}/);
   assert.doesNotMatch(src, /\(allowTraining \? 0\.10 : 0\)/);
-  assert.equal((src.match(/retention: effRetention,\n\s*allowTraining: consentOptionsShown && allowTraining,\n\s*allowThirdParty: consentOptionsShown && allowThirdParty,\n\s*requireDeletionAttestation: effRequireDeletion,/g) || []).length, 2);
+  assert.equal((src.match(/retention: effRetention,\n\s*allowTraining: consentOptionsShown && allowTraining,\n\s*allowThirdParty: consentOptionsShown && allowThirdParty,\n\s*requireDeletionAttestation: effRequireDeletion,/g) || []).length, 1);
+  // Task 6 (937d0e4): the CLI submit and the wallet request both send buildJobBody(), so the default terms live once.
+  assert.match(src, /async function handleSubmit[\s\S]*?body: JSON\.stringify\(\{\n\s*\.\.\.buildJobBody\(\),/);
+  assert.match(src, /async function requestConsentChallenge[\s\S]*?body: JSON\.stringify\(\{\n\s*\.\.\.buildJobBody\(\),/);
 });
