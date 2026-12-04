@@ -27,13 +27,17 @@ export default function SenderPiiDialog({
   const rows = useMemo(() => groupFindings(findings, sourceText), [findings, sourceText]);
   const [censor, setCensor] = useState(() => rows.map(() => true));
   const sendRef = useRef(null);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => { onCancelRef.current = onCancel; }, [onCancel]);
 
+  // Mount only: focus Send once (re-focusing on every parent render would move
+  // focus mid-review when a chat message or typing indicator arrives).
   useEffect(() => {
     sendRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onCancel(); };
+    const onKey = (e) => { if (e.key === 'Escape') onCancelRef.current(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
+  }, []);
 
   const highRisk = findings.some((f) => f.highRisk);
   const censoredCount = censor.filter(Boolean).length;

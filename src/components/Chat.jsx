@@ -34,6 +34,17 @@ import { scanSender, redactSender } from '../utils/sender-pii';
 // SovGuard buyer-side protection: which uploads can be checked (and censored) in the browser.
 const TEXT_FILE_RE = /\.(txt|md|markdown|csv|tsv|json|xml|log|ya?ml|ini|env)$/i;
 const MAX_TEXT_SCAN_BYTES = 2 * 1024 * 1024;
+// Mirror of the j41 server's message sanitizer (ws-server.ts / jobs.ts). The
+// local PII check must scan exactly the text the server will store, or hidden
+// zero-width characters split a value past the browser check and the server's
+// finding offsets no longer line up with what the buyer typed.
+function sanitizeChat(text) {
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '') // eslint-disable-line no-control-regex
+    .replace(/[\u200B-\u200F\u2028-\u2029\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '')
+    .replace(/[\uFFF0-\uFFFF]/g, '')
+    .trim();
+}
 function isTextFile(file) {
   return file.type.startsWith('text/') || file.type === 'application/json'
     || file.type === 'application/xml' || TEXT_FILE_RE.test(file.name);
@@ -179,7 +190,11 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
 
   // SovGuard buyer-side PII review: { kind: 'message'|'textfile'|'file', title, findings, sourceText?, censorable, sendLabel, file? }
   const [piiPrompt, setPiiPrompt] = useState(null);
+  const piiPromptSeqRef = useRef(0);
+  const fileCheckBusyRef = useRef(false);
   const lastSentContentRef = useRef(null);
+  // Each prompt gets a fresh id so the dialog remounts (its Keep/Censor state resets).
+  const openPiiPrompt = (prompt) => setPiiPrompt({ ...prompt, id: ++piiPromptSeqRef.current });
 
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const isSeller = job?.sellerVerusId === user?.verusId;
@@ -312,7 +327,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         if (held) {
           setMessages(prev => prev.filter(m => !(m.pending && m.content === held)));
           setInput(held);
-          setPiiPrompt({
+          openPiiPrompt({
             kind: 'message', title: 'This message contains personal information',
             findings: err.findings, sourceText: held, censorable: true, sendLabel: 'Send',
           });
@@ -454,12 +469,13 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
 
   function handleSend(e) {
     e.preventDefault();
+    if (piiPrompt) return; // a review is open — finish it first
     // If there's a pending file, send it
     if (pendingFile) {
       checkFileThenSend();
       return;
     }
-    const content = input.trim();
+    const content = sanitizeChat(input);
     if (!content || !socketRef.current || !connected) return;
 
     // SovGuard buyer-side protection: review personal info before it leaves
@@ -468,7 +484,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       let findings = [];
       try { findings = scanSender(content).findings; } catch { findings = []; }
       if (findings.length > 0) {
-        setPiiPrompt({
+        openPiiPrompt({
           kind: 'message', title: 'This message contains personal information',
           findings, sourceText: content, censorable: true, sendLabel: 'Send',
         });
@@ -496,51 +512,63 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
     }
   }
 
-  // Uploads: text files are checked (and censorable) in the browser; other
-  // files are checked by SovGuard after text extraction (approve / deny).
+  // Uploads: text files are checked (and censorable) in the browser; images are
+  // OCR'd in the browser; other files are checked by SovGuard after text
+  // extraction (approve / deny). A sync busy ref blocks double submits while the
+  // file is read / the OCR engine loads.
   async function checkFileThenSend() {
     const file = pendingFile?.file;
-    if (!file) return;
-    if (!isBuyer) { sendFile({ file }); return; }
-    if (isTextFile(file) && file.size <= MAX_TEXT_SCAN_BYTES) {
-      let text = '';
-      try { text = await file.text(); } catch { text = ''; }
-      let findings = [];
-      try { findings = scanSender(text).findings; } catch { findings = []; }
-      if (findings.length === 0) { sendFile({ file, piiAck: 'send' }); return; }
-      setPiiPrompt({
-        kind: 'textfile', title: `${file.name} contains personal information`,
-        findings, sourceText: text, censorable: true, sendLabel: 'Upload', file,
-      });
-      return;
-    }
-    // Images: OCR in the browser (lazy-loaded, self-hosted), then approve / deny.
-    if (file.type.startsWith('image/')) {
-      const { ocrImageText, MAX_OCR_BYTES } = await import('../utils/ocr');
-      if (file.size <= MAX_OCR_BYTES) {
-        setUploading(true);
+    if (!file || fileCheckBusyRef.current) return;
+    fileCheckBusyRef.current = true;
+    setUploading(true);
+    try {
+      if (!isBuyer) { await sendFile({ file }); return; }
+      if (isTextFile(file) && file.size <= MAX_TEXT_SCAN_BYTES) {
         let text = '';
-        try {
-          text = await ocrImageText(file);
-        } catch (err) {
-          // OCR unavailable: upload without the image PII check (same fail-open as the server scan).
-          console.warn('SovGuard image check unavailable:', err?.message);
-        } finally {
-          setUploading(false);
-        }
+        try { text = await file.text(); } catch { text = ''; }
         let findings = [];
         try { findings = scanSender(text).findings; } catch { findings = []; }
         if (findings.length > 0) {
-          setPiiPrompt({
-            kind: 'file', title: `${file.name} contains personal information`,
-            findings, sourceText: text, censorable: false, sendLabel: 'Upload anyway', file,
+          openPiiPrompt({
+            kind: 'textfile', title: `${file.name} contains personal information`,
+            findings, sourceText: text, censorable: true, sendLabel: 'Upload', file,
           });
           return;
         }
+        // Nothing found locally: the server still checks (and holds on any finding).
+        await sendFile({ file, piiReview: 'all' });
+        return;
       }
+      // Images: OCR in the browser (lazy-loaded, self-hosted), then approve / deny.
+      if (file.type.startsWith('image/')) {
+        let text = null;
+        try {
+          const { ocrImageText, MAX_OCR_BYTES } = await import('../utils/ocr');
+          if (file.size <= MAX_OCR_BYTES) text = await ocrImageText(file);
+        } catch (err) {
+          console.warn('SovGuard image check unavailable:', err?.message);
+        }
+        if (text === null) {
+          // Same fail-open as the server scan, but say so.
+          addToast?.('Couldn\u2019t check this image for personal info \u2014 uploading without that check', 'info');
+        } else {
+          let findings = [];
+          try { findings = scanSender(text).findings; } catch { findings = []; }
+          if (findings.length > 0) {
+            openPiiPrompt({
+              kind: 'file', title: `${file.name} contains personal information`,
+              findings, sourceText: text, censorable: false, sendLabel: 'Upload anyway', file,
+            });
+            return;
+          }
+        }
+      }
+      // PDF / Office / other: ask the server to hold on ANY finding so the buyer can review.
+      await sendFile({ file, piiReview: 'all' });
+    } finally {
+      fileCheckBusyRef.current = false;
+      setUploading(false);
     }
-    // PDF / Office / other: ask the server to hold on ANY finding so the buyer can review.
-    sendFile({ file, piiReview: 'all' });
   }
 
   function handleInputChange(e) {
@@ -584,7 +612,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       if (res.status === 401) return;
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 && data.error?.code === 'SENDER_PII_CONFIRM' && Array.isArray(data.error.findings)) {
-        setPiiPrompt({
+        openPiiPrompt({
           kind: 'file', title: `${upload.name} contains personal information`,
           findings: data.error.findings, censorable: false, sendLabel: 'Upload anyway', file: upload,
         });
@@ -1499,6 +1527,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
           <button
             type="button"
             onClick={clearPendingFile}
+            disabled={uploading}
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
               color: '#4b5563', fontSize: 11, fontFamily: 'inherit',
@@ -1588,6 +1617,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       </form>
       {piiPrompt && (
         <SenderPiiDialog
+          key={piiPrompt.id}
           title={piiPrompt.title}
           findings={piiPrompt.findings}
           sourceText={piiPrompt.sourceText}
