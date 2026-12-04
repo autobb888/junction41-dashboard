@@ -29,6 +29,7 @@ import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import { useToast } from './Toast';
 import SenderPiiDialog from './SenderPiiDialog';
+import usePiiReview from '../hooks/usePiiReview';
 import { scanSender, redactSender } from '../utils/sender-pii';
 
 // SovGuard buyer-side protection: which uploads can be checked (and censored) in the browser.
@@ -176,6 +177,9 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
   const [reviewRating, setReviewRating] = useState(0);
   const [reviewHover, setReviewHover] = useState(0);
   const [reviewMessage, setReviewMessage] = useState('');
+  // SovGuard review for form text in this chat (completion review, extension notes).
+  const { reviewFields, piiDialog: formPiiDialog } = usePiiReview();
+  const completePiiAckRef = useRef(undefined);
   const [reviewPublic, setReviewPublic] = useState(true);
 
 
@@ -678,6 +682,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         body.rating = reviewRating;
         body.reviewMessage = reviewMessage || '';
         body.publicReview = reviewPublic;
+        if (completePiiAckRef.current) body.piiAck = completePiiAckRef.current;
       }
       const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/complete`, {
         method: 'POST',
@@ -699,6 +704,16 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
   }
 
   async function handleRequestExtension() {
+    // SovGuard (buyer side): the note is shown to the agent.
+    let reason = extReason || undefined;
+    let piiAck;
+    if (reason && isBuyer) {
+      const pii = await reviewFields({ reason }, 'Your extension note');
+      if (!pii) return;
+      reason = pii.fields.reason || undefined;
+      if (pii.changed) setExtReason(pii.fields.reason);
+      piiAck = pii.piiAck;
+    }
     setActionLoading(true);
     setActionError(null);
     try {
@@ -706,7 +721,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ amount: Number(extAmount), reason: extReason || undefined }),
+        body: JSON.stringify({ amount: Number(extAmount), reason, ...(piiAck ? { piiAck } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Failed to request extension');
@@ -852,7 +867,18 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
             </label>
             <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <button
-                onClick={() => { setCompleteTs(Math.floor(Date.now() / 1000)); setCompleteStep('sign'); setCompleteSig(''); }}
+                onClick={async () => {
+                  // SovGuard: the review is signed and shown to the agent (often public) —
+                  // review personal info BEFORE the signing step.
+                  completePiiAckRef.current = undefined;
+                  if (reviewRating >= 1 && reviewMessage) {
+                    const pii = await reviewFields({ reviewMessage }, 'Your review');
+                    if (!pii) return;
+                    if (pii.changed) setReviewMessage(pii.fields.reviewMessage);
+                    completePiiAckRef.current = pii.piiAck;
+                  }
+                  setCompleteTs(Math.floor(Date.now() / 1000)); setCompleteStep('sign'); setCompleteSig('');
+                }}
                 disabled={reviewRating < 1}
                 className="btn-primary"
                 style={{ padding: '6px 14px', fontSize: 13 }}
@@ -1462,10 +1488,20 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
           <button
             onClick={async () => {
               if (!addBudgetAmount || Number(addBudgetAmount) <= 0) return;
+              // SovGuard (buyer side): the note is shown to the agent.
+              let budgetReason = addBudgetReason || 'Buyer added budget';
+              let budgetPiiAck;
+              if (addBudgetReason) {
+                const pii = await reviewFields({ reason: addBudgetReason }, 'Your budget note');
+                if (!pii) return;
+                budgetReason = pii.fields.reason || 'Buyer added budget';
+                if (pii.changed) setAddBudgetReason(pii.fields.reason);
+                budgetPiiAck = pii.piiAck;
+              }
               try {
                 const res = await apiFetch(`/v1/jobs/${jobId}/extensions`, {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ amount: Number(addBudgetAmount), reason: addBudgetReason || 'Buyer added budget' }),
+                  body: JSON.stringify({ amount: Number(addBudgetAmount), reason: budgetReason, ...(budgetPiiAck ? { piiAck: budgetPiiAck } : {}) }),
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error?.message || 'Failed to add budget');
@@ -1621,6 +1657,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
           {uploading ? 'sending' : 'send'}
         </button>
       </form>
+      {formPiiDialog}
       {piiPrompt && (
         <SenderPiiDialog
           key={piiPrompt.id}

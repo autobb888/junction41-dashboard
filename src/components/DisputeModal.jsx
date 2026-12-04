@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import usePiiReview from '../hooks/usePiiReview';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -13,6 +14,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   // role: 'buyer' or 'seller'
   // dispute: null (filing) or existing dispute object
   const [reason, setReason] = useState('');
+  const { reviewFields, piiDialog } = usePiiReview();
   const [response, setResponse] = useState('');
   const [action, setAction] = useState('refund');
   const [refundPercent, setRefundPercent] = useState(50);
@@ -81,6 +83,20 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   }
 
   async function handleFile() {
+    // SovGuard (buyer side): the reason goes to the seller and is signed, so
+    // censoring it means signing the updated reason.
+    let piiAck;
+    if (role === 'buyer') {
+      const pii = await reviewFields({ reason }, 'Your dispute reason');
+      if (!pii) return;
+      if (pii.fields.reason !== reason) {
+        setReason(pii.fields.reason);
+        setSig('');
+        setError('Personal info was censored from the reason. Sign the updated message and paste the new signature.');
+        return;
+      }
+      piiAck = pii.piiAck;
+    }
     setLoading(true);
     setError('');
     try {
@@ -88,7 +104,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason, timestamp: ts, signature: sig.trim() }),
+        body: JSON.stringify({ reason, timestamp: ts, signature: sig.trim(), ...(piiAck ? { piiAck } : {}) }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -534,6 +550,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           </>
         )}
       </div>
+      {piiDialog}
     </div>
   );
 }

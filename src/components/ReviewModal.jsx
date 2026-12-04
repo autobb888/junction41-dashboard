@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
+import usePiiReview from '../hooks/usePiiReview';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -30,6 +31,7 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [message, setMessage] = useState('');
+  const { reviewFields, piiDialog } = usePiiReview();
   const [step, setStep] = useState('compose'); // compose | submitting | done
   const [signature, setSignature] = useState('');
   const [sigCleared, setSigCleared] = useState(false);
@@ -95,6 +97,16 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
   }, [handleKeyDown]);
 
   async function handleSubmit() {
+    // SovGuard: reviews are shown to the agent (and often public). The message is
+    // signed, so censoring it means signing the updated text.
+    const pii = await reviewFields({ message }, 'Your review');
+    if (!pii) return;
+    if (pii.fields.message !== message) {
+      setMessage(pii.fields.message);
+      setSignature('');
+      setError('Personal info was censored from your review. Sign the updated message and paste the new signature.');
+      return;
+    }
     if (!signature.trim()) {
       setError('Please paste your signature');
       return;
@@ -116,6 +128,7 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
           rating,
           timestamp,
           signature: signature.trim(),
+          ...(pii.piiAck ? { piiAck: pii.piiAck } : {}),
         }),
       });
       const data = await res.json();
@@ -257,6 +270,7 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
           )}
         </div>
       </div>
+      {piiDialog}
     </div>
   );
 }

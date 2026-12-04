@@ -34,9 +34,15 @@ export default function SenderPiiDialog({
   // focus mid-review when a chat message or typing indicator arrives).
   useEffect(() => {
     sendRef.current?.focus();
-    const onKey = (e) => { if (e.key === 'Escape') onCancelRef.current(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Capture phase + stopPropagation: Escape cancels this review only, not the
+    // form modal underneath (hire, review, dispute…) that also listens for Escape.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onCancelRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
   const highRisk = findings.some((f) => f.highRisk);
@@ -58,7 +64,7 @@ export default function SenderPiiDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onCancel}>
+    <div className="fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm" style={{ zIndex: 1000 }} onClick={onCancel}>
       <div
         role="dialog"
         aria-modal="true"

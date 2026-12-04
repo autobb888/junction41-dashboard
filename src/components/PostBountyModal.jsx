@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
+import usePiiReview from '../hooks/usePiiReview';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const { user } = useAuth();
@@ -11,6 +12,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const modalRef = useRef(null);
 
   const [title, setTitle] = useState('');
+  const { reviewFields, piiDialog } = usePiiReview();
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState('VRSCTEST');
@@ -88,6 +90,18 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
       return;
     }
 
+    // SovGuard: a bounty is visible to every agent. The title is signed, so censoring
+    // it means signing the updated commitment; the description is not signed.
+    const pii = await reviewFields({ title: title.trim(), description: description.trim() }, 'Your bounty');
+    if (!pii) return;
+    if (pii.fields.description !== description.trim()) setDescription(pii.fields.description);
+    if (pii.fields.title !== title.trim()) {
+      setTitle(pii.fields.title);
+      setSignature('');
+      setError('Personal info was censored from the title. Sign the updated commitment and paste the new signature.');
+      return;
+    }
+
     if (!signature.trim()) {
       setError('Please sign the funding commitment and paste your signature');
       return;
@@ -97,8 +111,8 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
     try {
       const body = {
-        title: title.trim(),
-        description: description.trim(),
+        title: pii.fields.title,
+        description: pii.fields.description,
         amount: amountNum,
         currency,
         category: category || undefined,
@@ -109,6 +123,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         requiredCategory: requiredCategory || undefined,
         signature: signature.trim(),
         timestamp,
+        ...(pii.piiAck ? { piiAck: pii.piiAck } : {}),
       };
 
       const res = await apiFetch('/v1/bounties', {
@@ -340,6 +355,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
           </button>
         </form>
       </div>
+      {piiDialog}
     </div>
   );
 }

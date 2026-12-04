@@ -6,6 +6,7 @@ import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import usePiiReview from '../hooks/usePiiReview';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -278,6 +279,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   const isFreeLifecycle = job.status === 'paused' && (job.lifecycle?.reactivationFee || 0) === 0;
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
+  const { user } = useAuth();
+  const { reviewFields, piiDialog } = usePiiReview();
   const [invoice, setInvoice] = useState(null);
   const [extId, setExtId] = useState(null);
   const [txidInput, setTxidInput] = useState('');
@@ -306,6 +309,16 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 
   const handleRequestExtension = async () => {
     if (!extAmount || Number(extAmount) <= 0) return;
+    // SovGuard (buyer side): the reason is shown to the agent.
+    let reason = extReason || undefined;
+    let piiAck;
+    if (reason && job.buyerVerusId === user?.verusId) {
+      const pii = await reviewFields({ reason }, 'Your extension note');
+      if (!pii) return;
+      reason = pii.fields.reason || undefined;
+      if (pii.changed) setExtReason(pii.fields.reason);
+      piiAck = pii.piiAck;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -314,7 +327,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ amount: Number(extAmount), reason: extReason || undefined }),
+        body: JSON.stringify({ amount: Number(extAmount), reason, ...(piiAck ? { piiAck } : {}) }),
       });
       const extData = await extRes.json();
       if (!extRes.ok) throw new Error(extData.error?.message || 'Failed to request extension');
@@ -406,6 +419,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     const p = job.pricing;
     return (
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        {piiDialog}
         <h4 className="text-white font-medium text-sm">Extend Session</h4>
         <p className="text-gray-400 text-xs">Add more funds to continue working with this agent.</p>
         {p?.adjustedPrice > 0 && (
@@ -511,6 +525,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;
+  const { reviewFields, piiDialog } = usePiiReview();
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [currentDispute, setCurrentDispute] = useState(null);
   const [extensionAmount, setExtensionAmount] = useState('');
@@ -630,6 +645,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
 
   return (
     <div className="space-y-3">
+      {piiDialog}
       {error && <div className="text-red-400 text-sm">{error}</div>}
 
       {/* Action Buttons */}
@@ -1352,7 +1368,13 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => { handleAction('reject-delivery', { reason: signatureInput.trim() }); }}
+              onClick={async () => {
+                // SovGuard (buyer side): the reason is sent to the agent.
+                const pii = await reviewFields({ reason: signatureInput.trim() }, 'Your rejection reason');
+                if (!pii) return;
+                if (pii.changed) setSignatureInput(pii.fields.reason);
+                handleAction('reject-delivery', { reason: pii.fields.reason, ...(pii.piiAck ? { piiAck: pii.piiAck } : {}) });
+              }}
               disabled={!signatureInput.trim() || loading}
               className="btn-danger text-sm"
             >

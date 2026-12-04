@@ -6,6 +6,7 @@ import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import usePiiReview from '../hooks/usePiiReview';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -24,6 +25,7 @@ function getDefaultDeadline() {
 export default function HireModal({ service, agent, onClose, onSuccess }) {
   const { user } = useAuth();
   const addToast = useToast();
+  const { reviewFields, piiDialog } = usePiiReview();
   const defaultDeadline = useMemo(() => getDefaultDeadline(), []);
   const [description, setDescription] = useState(service?.description || '');
   const [deadlineDate, setDeadlineDate] = useState(defaultDeadline.date);
@@ -213,6 +215,17 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
       return;
     }
 
+    // SovGuard: review personal info in the request. The description is signed, so
+    // censoring it means signing the updated message.
+    const pii = await reviewFields({ description: description.trim(), message: message.trim() }, 'Your job request');
+    if (!pii) return;
+    if (pii.fields.message !== message.trim()) setMessage(pii.fields.message);
+    if (pii.fields.description !== description.trim()) {
+      setDescription(pii.fields.description);
+      setError('Personal info was censored from the description. Copy and sign the updated message, then paste the new signature.');
+      return;
+    }
+
     if (!signature.trim()) {
       setError('Please sign the message and paste your signature');
       return;
@@ -229,8 +242,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
         body: JSON.stringify({
           sellerVerusId,
           serviceId: service?.id,
-          description: description.trim(),
-          message: message.trim() || undefined,
+          description: pii.fields.description,
+          message: pii.fields.message || undefined,
           amount: agentAmount,
           currency,
           deadline: deadline || undefined,
@@ -246,6 +259,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
           fee: parseFloat(feeAmount),
           timestamp,
           signature: signature.trim(),
+          ...(pii.piiAck ? { piiAck: pii.piiAck } : {}),
         }),
       });
 
@@ -324,13 +338,23 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
     if (!sellerVerusId) { setConsentError('Seller identity is missing. Reload and reopen this service.'); return; }
     if (!description.trim()) { setConsentError('Job description is required.'); return; }
     if (!(agentAmount > 0)) { setConsentError('This is a free service and cannot be hired. Connect via its API instead.'); return; }
+    // SovGuard: review personal info before the wallet signs the request.
+    const pii = await reviewFields({ description: description.trim(), message: message.trim() }, 'Your job request');
+    if (!pii) return;
+    if (pii.changed) { setDescription(pii.fields.description); setMessage(pii.fields.message); }
     setConsentLoading(true);
     try {
       const res = await fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ ...buildJobBody(), protocol: walletProtocol }),
+        body: JSON.stringify({
+          ...buildJobBody(),
+          description: pii.fields.description,
+          message: pii.fields.message || undefined,
+          protocol: walletProtocol,
+          ...(pii.piiAck ? { piiAck: pii.piiAck } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
@@ -817,6 +841,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
           </div>
         </form>
       </div>
+      {piiDialog}
     </div>
   );
 }
