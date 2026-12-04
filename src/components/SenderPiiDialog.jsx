@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { groupFindings } from '../utils/pii-groups';
 
 /**
  * SovGuard buyer-side protection: review personal info before it reaches an agent.
  *
- * One row per finding. When `censorable`, each row has Keep / Censor (all start
- * on Censor) and Send calls onSend(censoredFindings). Otherwise (PDF/Office/image
- * uploads — the file itself can't be rewritten) it's approve/deny: onSend([]).
+ * One row per distinct item: every mention of the same name (or the same value
+ * repeated) shares a row, so one Keep / Censor decision covers all of them.
+ * When `censorable`, rows start on Censor and Send calls onSend(censoredFindings).
+ * Otherwise (PDF/Office/image uploads — the file itself can't be rewritten) it's
+ * approve/deny: onSend([]).
  *
  * `sourceText` is the buyer's own text, shown locally so they can see exactly
  * what was found; without it (server-reported file findings) the masked
@@ -21,7 +24,8 @@ export default function SenderPiiDialog({
   onSend,
   onCancel,
 }) {
-  const [censor, setCensor] = useState(() => findings.map(() => true));
+  const rows = useMemo(() => groupFindings(findings, sourceText), [findings, sourceText]);
+  const [censor, setCensor] = useState(() => rows.map(() => true));
   const sendRef = useRef(null);
 
   useEffect(() => {
@@ -33,8 +37,7 @@ export default function SenderPiiDialog({
 
   const highRisk = findings.some((f) => f.highRisk);
   const censoredCount = censor.filter(Boolean).length;
-  const valueOf = (f) => (sourceText && f.end <= sourceText.length ? sourceText.slice(f.start, f.end) : f.preview);
-  const setAll = (v) => setCensor(findings.map(() => v));
+  const setAll = (v) => setCensor(rows.map(() => v));
 
   const btn = {
     padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
@@ -47,7 +50,7 @@ export default function SenderPiiDialog({
   });
 
   function handleSend() {
-    onSend(censorable ? findings.filter((_, i) => censor[i]) : []);
+    onSend(censorable ? rows.flatMap((r, i) => (censor[i] ? r.indices.map((j) => findings[j]) : [])) : []);
   }
 
   return (
@@ -77,7 +80,7 @@ export default function SenderPiiDialog({
             : 'SovGuard found personal information in this file. The file can’t be edited here — upload it as is, or cancel and remove the information first.'}
         </p>
 
-        {censorable && findings.length > 1 && (
+        {censorable && rows.length > 1 && (
           <div style={{ display: 'flex', gap: 8, marginBottom: 8, fontSize: 12 }}>
             <button type="button" onClick={() => setAll(true)} style={{ ...btn, padding: '4px 10px', fontSize: 12 }}>Censor all</button>
             <button type="button" onClick={() => setAll(false)} style={{ ...btn, padding: '4px 10px', fontSize: 12 }}>Keep all</button>
@@ -85,20 +88,25 @@ export default function SenderPiiDialog({
         )}
 
         <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 14px', display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto' }}>
-          {findings.map((f, i) => (
-            <li key={`${f.kind}-${f.start}-${i}`} style={{
+          {rows.map((f, i) => (
+            <li key={f.key} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13,
               padding: '6px 10px', borderRadius: 6, background: 'var(--bg-overlay)',
               border: `1px solid ${f.highRisk ? 'rgba(248,113,113,0.4)' : 'var(--border-subtle)'}`,
             }}>
               <div style={{ minWidth: 0 }}>
-                <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{f.label}</div>
+                <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                  {f.label}
+                  {f.indices.length > 1 && (
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>{` \u00b7 ${f.indices.length} mentions`}</span>
+                  )}
+                </div>
                 <div style={{
                   color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: 12,
                   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300,
                   textDecoration: censorable && censor[i] ? 'line-through' : 'none',
                 }}>
-                  {valueOf(f)}
+                  {f.display}
                 </div>
               </div>
               {censorable && (
