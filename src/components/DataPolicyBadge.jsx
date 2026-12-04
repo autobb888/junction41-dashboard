@@ -52,7 +52,7 @@ export default function DataPolicyBadge({ verusId }) {
     },
     {
       icon: Trash2,
-      label: policy.deletionAttestationSupported ? 'Deletion attestation supported' : 'No deletion attestation',
+      label: policy.deletionAttestationSupported ? 'Signs deletion claims' : 'No deletion claims',
       color: policy.deletionAttestationSupported ? '#10b981' : '#888',
     },
   ];

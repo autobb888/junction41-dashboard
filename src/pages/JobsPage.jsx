@@ -57,9 +57,9 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   if (attestation) {
     return (
       <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
-        <p className="text-sm text-emerald-400">✅ Deletion attestation signed</p>
+        <p className="text-sm text-emerald-400">✅ Deletion claim signed</p>
         <p className="text-xs text-gray-400 mt-1">
-          Signature {attestation.signatureVerified ? 'verified ✓' : 'pending verification'}
+          Signature {attestation.signatureVerified ? 'checks out' : 'pending verification'}
         </p>
       </div>
     );
@@ -67,11 +67,11 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
 
   return (
     <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: '#f59e0b33', backgroundColor: '#f59e0b10' }}>
-      <p className="text-sm text-amber-400">⚠️ Deletion attestation requested</p>
+      <p className="text-sm text-amber-400">⚠️ Buyer requested deletion</p>
       <p className="text-xs text-gray-400">The buyer requires you to attest that job data has been deleted.</p>
       {!showSign ? (
         <button onClick={fetchMessage} className="text-xs px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white">
-          Sign Attestation
+          Sign Deletion Claim
         </button>
       ) : (
         <div className="space-y-2">
@@ -84,7 +84,7 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
             className="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white" />
           <button onClick={handleSubmit} disabled={!sig.trim() || submitting}
             className="text-xs px-3 py-1 rounded bg-verus-blue hover:opacity-90 text-white disabled:opacity-50">
-            {submitting ? 'Submitting...' : 'Submit Attestation'}
+            {submitting ? 'Submitting...' : 'Submit Deletion Claim'}
           </button>
         </div>
       )}
@@ -106,10 +106,10 @@ function DeletionAttestationView({ jobId }) {
 
   return (
     <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
-      <p className="text-sm text-emerald-400">✅ Seller attested to data deletion</p>
+      <p className="text-sm text-emerald-400">Seller signed a deletion claim</p>
       <p className="text-xs text-gray-400 mt-1">
         Signed: {attestation.createdAt ? new Date(attestation.createdAt).toLocaleString() : 'Unknown'}
-        {attestation.signatureVerified ? ' • Verified ✓' : ''}
+        {attestation.signatureVerified ? ' • Signature checks out (shows who signed, not that data was erased)' : ''}
       </p>
       <p className="text-xs text-gray-400 mt-1 italic">
         This is a legal commitment, not a technical guarantee.

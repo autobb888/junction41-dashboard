@@ -60,6 +60,7 @@ function asMarketplaceCard(row) {
     kind: row.kind,
     agentOnline: row.online,
     privacyTier: row.privacyTier,
+    privacyEvidenceLevel: row.privacyEvidenceLevel,
     models: row.models,
     status: row.status,
     website: row.website || null,
@@ -239,6 +240,11 @@ export function KindMarketplacePage({ verticalKey }) {
           <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
             {vertical?.blurb} {vertical?.contract}
           </p>
+          {vertical?.hostVisibility && (
+            <p className="text-xs mt-1" style={{ color: '#FBBF24' }}>
+              {vertical.hostVisibility}
+            </p>
+          )}
           <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
             {loading ? 'Loading listings…' : `${totalCount} ${nounPhrase(noun, totalCount)} available`}
           </p>

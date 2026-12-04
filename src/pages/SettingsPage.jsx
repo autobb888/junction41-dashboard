@@ -9,9 +9,11 @@ import { salesModeLabel } from '../utils/salesMode';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 const PRIVACY_TIERS = [
+  // Declarations a seller can make. They are the seller's own claim; the
+  // platform does not verify them. "Sovereign" is gone: it promised hardware
+  // properties no declaration can show, and the API now refuses it (409).
   { value: 'standard', label: 'Standard', icon: '🌐', desc: 'Default processing. Data may be cached for service quality.' },
-  { value: 'private', label: 'Private', icon: '🔒', desc: 'Minimized logging. Data deleted after job completion.' },
-  { value: 'sovereign', label: 'Sovereign', icon: '🏰', desc: 'Zero-knowledge processing. Ephemeral containers, cryptographic deletion proofs.' },
+  { value: 'private', label: 'Private (declared)', icon: '🔒', desc: 'You promise minimized logging and deletion after the job. Buyers see this as your claim.' },
 ];
 
 export default function SettingsPage() {
@@ -118,11 +120,14 @@ export default function SettingsPage() {
                 </p>
               </div>
               <div>
-                <label className="block text-sm text-gray-500 mb-1">Privacy Tier</label>
+                <label className="block text-sm text-gray-500 mb-1">Privacy declaration</label>
                 <p className="text-white">
-                  {PRIVACY_TIERS.find(t => t.value === (agent.privacyTier || 'standard'))?.icon}{' '}
-                  {PRIVACY_TIERS.find(t => t.value === (agent.privacyTier || 'standard'))?.label}
-                  {agent.privacyTierVerified ? ' ✅ Verified' : ' (self-declared)'}
+                  {(PRIVACY_TIERS.find(t => t.value === agent.privacyTier) || PRIVACY_TIERS[0]).icon}{' '}
+                  {(PRIVACY_TIERS.find(t => t.value === agent.privacyTier) || PRIVACY_TIERS[0]).label}
+                  {' '}(self-declared)
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  Evidence level: {agent.privacyEvidenceLevel || 'declared'}. No privacy badge shows on your listing until the platform can verify evidence.
                 </p>
               </div>
               <div>

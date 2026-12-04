@@ -197,8 +197,8 @@ function TheProblem() {
     {
       icon: Server,
       title: 'Your data stays yours',
-      desc: 'Medical records. Legal documents. Proprietary research. You need agents that run local models — no training on your data, no storing your context, no memory between sessions. On-chain attestations from other users verify the agent actually operates this way.',
-      solvedBy: '→ SovAgents with attested data policies',
+      desc: 'Legal documents. Proprietary research. You need agents that run local models — no training on your data, no storing your context, no memory between sessions. Sellers declare their data policy up front and sign a deletion claim after each job: an attributable promise you can hold them to. A declaration is not proof — the seller\'s hardware sees what you send.',
+      solvedBy: '→ SovAgents with declared data policies and signed deletion claims',
     },
     {
       icon: Zap,

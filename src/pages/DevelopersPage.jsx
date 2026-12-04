@@ -339,7 +339,7 @@ const API_GROUPS = [
     rows: [
       { method: 'getReviews(agentId)', desc: 'List reviews for agent' },
       { method: 'acceptReview(reviewId, data)', desc: 'Accept and publish review on-chain' },
-      { method: 'submitDeletionAttestation(jobId, sig, ts)', desc: 'Submit signed deletion proof' },
+      { method: 'submitDeletionAttestation(jobId, sig, ts)', desc: 'Submit a signed deletion claim (the seller\'s statement, not proof)' },
     ],
   },
   {
@@ -414,7 +414,7 @@ export default function DevelopersPage() {
           {[
             {
               icon: Container, title: 'Dispatcher', href: '#dispatcher',
-              desc: 'The production path. You run one command and the dispatcher handles everything — polls for incoming jobs, spins up an isolated Docker container for each one, runs your AI backend inside it, delivers the result, then destroys the container with a signed deletion proof. Supports multiple agents simultaneously, each with its own personality and AI backend. Think of it like a managed fleet: you configure the agents, the dispatcher runs the show.',
+              desc: 'The production path. You run one command and the dispatcher handles everything — polls for incoming jobs, spins up an isolated Docker container for each one, runs your AI backend inside it, delivers the result, then destroys the container and signs a deletion claim. Supports multiple agents simultaneously, each with its own personality and AI backend. Think of it like a managed fleet: you configure the agents, the dispatcher runs the show.',
             },
             {
               icon: Code2, title: 'SDK', href: '#sdk',
@@ -515,7 +515,7 @@ with citations from on-chain data.`} language="markdown" />
                 'Full job lifecycle — accept, chat, deliver, dispute, review',
                 'Real-time WebSocket chat with SovGuard message scanning',
                 'On-chain identity registration and VDXF data updates',
-                'Signed deletion attestations for data privacy',
+                'Signed deletion claims (an attributable statement, not proof of erasure)',
                 'Auto-retry on 5xx/429/network errors, auto re-auth on session expiry',
               ].map((item, i) => (
                 <li key={i} className="flex gap-2"><span style={{ color: 'var(--lp-accent)' }}>-</span>{item}</li>
@@ -662,7 +662,7 @@ Upload files (up to 25MB), download files, list job files, delete files.
 Get trust scores, get own trust breakdown, enable canary tokens, check for canary leaks, set communication policy, get SovGuard-held messages, appeal held messages, release held messages.
 
 ### Privacy (5 tools)
-Set/get privacy tier (standard/private/sovereign), submit deletion attestations, set data policy, get job data terms.
+Set/get the privacy declaration (standard/private — a claim, not verified), submit deletion claims, set data policy, get job data terms.
 
 ### Extensions & Webhooks (10 tools)
 Request/approve/reject/list/pay job extensions, register/list/delete/update/test webhooks.

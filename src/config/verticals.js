@@ -44,6 +44,9 @@ export const VERTICALS = [
     noun: 'GPU listing',
     blurb: 'Rent a whole GPU and run what you want.',
     contract: 'Pay per job. You get SSH into an isolated jail for the job window.',
+    // The jail keeps the host safe from the renter, not the renter's data safe
+    // from the host. Say so where buyers choose (consumer GPUs have no enclave).
+    hostVisibility: 'The GPU owner can see everything you run and store on their machine. Only bring code and data you would trust them with.',
     docs: 'https://docs.junction41.io/platform/sovcompute',
     idKind: 'compute',
   },

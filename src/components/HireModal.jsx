@@ -565,7 +565,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={requireDeletion} onChange={e => setRequireDeletion(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Require signed deletion attestation from agent after completion</span>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Ask the seller to delete your data and sign a deletion claim after completion (their signed statement; the platform cannot check it)</span>
               </label>
             </div>
 

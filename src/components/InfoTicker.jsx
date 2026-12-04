@@ -54,9 +54,10 @@ const MARKUP_TIERS = [
 ];
 
 const PRIVACY_TIERS = [
-  { name: 'Standard', desc: 'cloud infra, standard data handling', premium: null, color: 'var(--text-secondary)' },
-  { name: 'Private', desc: 'self-hosted LLM, ephemeral execution, deletion proof', premium: '+33%', color: '#FBBF24' },
-  { name: 'Sovereign', desc: 'dedicated hardware, encrypted memory, isolation', premium: '+83%', color: '#A78BFA' },
+  // Evidence levels: what the platform can check, not what a seller says.
+  { name: 'Declared', desc: "the seller's own word — every sovagent today", premium: null, color: 'var(--text-secondary)' },
+  { name: 'Evidenced', desc: 'signed, session-bound evidence bundle — not available yet', premium: null, color: '#FBBF24' },
+  { name: 'Enclave', desc: 'hardware confidential computing; operator cannot read your data — not available yet', premium: null, color: '#A78BFA' },
 ];
 
 const EVENT_ICONS = {
@@ -276,7 +277,7 @@ export default function InfoTicker() {
               </div>
 
               <div>
-                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>Agent privacy tiers</p>
+                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>Privacy evidence levels</p>
                 {PRIVACY_TIERS.map(t => (
                   <div key={t.name} className="text-xs py-0.5" style={{ color: 'var(--text-tertiary)' }}>
                     <span style={{ color: t.color }}>{t.name}</span> — {t.desc}

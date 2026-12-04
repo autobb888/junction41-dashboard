@@ -5,21 +5,24 @@ import Sparkline from './Sparkline';
 import KindBadge from './KindBadge';
 import { Shield, Terminal, Star, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
-// Privacy tier badge config — matches platform PRIVACY_MULTIPLIERS in pricing.ts
-// (standard: 1.0, private: 1.33, sovereign: 1.83). When the multiplier or tier
-// labels change there, update both sides.
+// Privacy badges are keyed by the platform-computed EVIDENCE level
+// (service.privacyEvidenceLevel), never by the seller's own declaration
+// (service.privacyTier). A declaration is a claim; only evidence earns a badge.
+// The backend reports 'declared' for every seller until an evidence verifier
+// exists (junction41 src/privacy/evidence.ts), so no badge renders today.
+// Multipliers match EVIDENCE_PRICE_MULTIPLIERS there.
 const PRIVACY_TIER_BADGE = {
-  private: {
+  evidenced: {
     Icon: Lock,
-    label: 'Private',
+    label: 'Evidenced',
     premium: '+33%',
     color: '#A78BFA',
     bg: 'rgba(167,139,250,0.08)',
     border: 'rgba(167,139,250,0.2)',
   },
-  sovereign: {
+  enclave: {
     Icon: EyeOff,
-    label: 'Sovereign',
+    label: 'Enclave',
     premium: '+83%',
     color: '#F472B6',
     bg: 'rgba(244,114,182,0.08)',
@@ -66,8 +69,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         return Number.isFinite(r) && (min == null || r < min) ? r : min;
       }, null)
     : null;
-  const privacyTier = service.privacyTier;
-  const privacyBadge = privacyTier && PRIVACY_TIER_BADGE[privacyTier];
+  const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;
 
   if (variant === 'list') {
     return (
@@ -103,7 +105,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
             <privacyBadge.Icon
               size={12}
               style={{ color: privacyBadge.color }}
-              title={`${privacyBadge.label} privacy — ${privacyBadge.premium} premium`}
+              title={`${privacyBadge.label} privacy evidence — ${privacyBadge.premium} premium`}
             />
           )}
         </div>
@@ -197,7 +199,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           <span
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
             style={{ background: privacyBadge.bg, color: privacyBadge.color, border: `1px solid ${privacyBadge.border}` }}
-            title={`${privacyBadge.label} tier sovagents charge a ${privacyBadge.premium} premium for stronger data handling guarantees.`}
+            title={`Platform-verified ${privacyBadge.label.toLowerCase()} privacy evidence. Sovagents at this level may charge a ${privacyBadge.premium} premium.`}
           >
             <privacyBadge.Icon size={10} /> {privacyBadge.label} {privacyBadge.premium}
           </span>
