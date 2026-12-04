@@ -28,6 +28,20 @@ import { apiFetch } from '../utils/api';
 import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import { useToast } from './Toast';
+import SenderPiiDialog from './SenderPiiDialog';
+import { scanSender, redactSender } from '../utils/sender-pii';
+
+// SovGuard buyer-side protection: remembered per-job choice ('redact' | 'send')
+// after the buyer ticks "Don't ask again for this job".
+const piiPrefKey = (jobId) => `j41:senderPii:pref:${jobId}`;
+const TEXT_FILE_RE = /\.(txt|md|markdown|csv|tsv|json|xml|log|ya?ml|ini|env)$/i;
+const MAX_TEXT_SCAN_BYTES = 2 * 1024 * 1024;
+function readPiiPref(jobId) {
+  try { return localStorage.getItem(piiPrefKey(jobId)); } catch { return null; }
+}
+function writePiiPref(jobId, choice) {
+  try { localStorage.setItem(piiPrefKey(jobId), choice); } catch { /* storage unavailable */ }
+}
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -167,6 +181,10 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
   const [pendingFile, setPendingFile] = useState(null); // { file, preview }
   const fileInputRef = useRef(null);
 
+  // SovGuard buyer-side PII prompt: { mode: 'message'|'file', content?, fileName?, findings }
+  const [piiPrompt, setPiiPrompt] = useState(null);
+  const lastSentContentRef = useRef(null);
+
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const isSeller = job?.sellerVerusId === user?.verusId;
 
@@ -277,6 +295,11 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       }
     });
 
+    socket.on('sender_pii_warning', (data) => {
+      const labels = [...new Set((data?.findings || []).map(f => f.label))].join(', ');
+      if (labels) addToast?.(`Heads up: your message included personal info (${labels}).`, 'info');
+    });
+
     socket.on('message_held', (data) => {
       setHeldMessages(prev => [...prev, { id: data.id || Date.now(), timestamp: Date.now() }]);
     });
@@ -286,6 +309,17 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
     });
 
     socket.on('error', (err) => {
+      // Server-side buyer PII hold (e.g. a send that skipped the local check):
+      // drop the optimistic bubble and reopen the confirm dialog instead of a toast.
+      if (err && typeof err === 'object' && err.code === 'SENDER_PII_CONFIRM' && Array.isArray(err.findings)) {
+        const held = lastSentContentRef.current;
+        if (held) {
+          setMessages(prev => prev.filter(m => !(m.pending && m.content === held)));
+          setInput(held);
+          setPiiPrompt({ mode: 'message', content: held, findings: err.findings });
+          return;
+        }
+      }
       // Surface server-side rejections (paused session, rate/flood pause, blocked
       // message) instead of swallowing them — otherwise a rejected send looks like
       // a silent no-op (P1). Connection drops are still reflected by `connected`.
@@ -403,16 +437,8 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
     }
   }, [messages.length, connected, jobId]);
 
-  function handleSend(e) {
-    e.preventDefault();
-    // If there's a pending file, send it
-    if (pendingFile) {
-      sendFile();
-      return;
-    }
-    const content = input.trim();
-    if (!content || !socketRef.current || !connected) return;
-
+  function emitMessage(content, piiAck) {
+    if (!socketRef.current || !connected) return;
     // Optimistic: show message immediately at reduced opacity
     const optimisticId = `pending-${Date.now()}-${Math.random()}`;
     setMessages(prev => [...prev, {
@@ -422,9 +448,67 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       createdAt: new Date().toISOString(),
       pending: true,
     }]);
-
-    socketRef.current.emit('message', { jobId, content });
+    lastSentContentRef.current = content;
+    socketRef.current.emit('message', piiAck ? { jobId, content, piiAck } : { jobId, content });
     setInput('');
+  }
+
+  function handleSend(e) {
+    e.preventDefault();
+    // If there's a pending file, send it
+    if (pendingFile) {
+      checkFileThenSend();
+      return;
+    }
+    const content = input.trim();
+    if (!content || !socketRef.current || !connected) return;
+
+    // SovGuard buyer-side protection: check for personal info before it leaves
+    // the browser (also covers sealed chats, which the server cannot read).
+    if (isBuyer) {
+      let findings = [];
+      try { findings = scanSender(content).findings; } catch { findings = []; }
+      if (findings.length > 0) {
+        const pref = readPiiPref(jobId);
+        if (pref === 'redact') { emitMessage(redactSender(content, findings), 'redact'); return; }
+        if (pref === 'send') { emitMessage(content, 'send'); return; }
+        setPiiPrompt({ mode: 'message', content, findings });
+        return;
+      }
+    }
+    emitMessage(content);
+  }
+
+  function handlePiiRedact(remember) {
+    const prompt = piiPrompt;
+    setPiiPrompt(null);
+    if (!prompt || prompt.mode !== 'message') return;
+    if (remember) writePiiPref(jobId, 'redact');
+    emitMessage(redactSender(prompt.content, scanSender(prompt.content).findings), 'redact');
+  }
+
+  function handlePiiSendAnyway(remember) {
+    const prompt = piiPrompt;
+    setPiiPrompt(null);
+    if (!prompt) return;
+    if (remember) writePiiPref(jobId, 'send');
+    if (prompt.mode === 'file') { sendFile(); return; }
+    emitMessage(prompt.content, 'send');
+  }
+
+  // Text-type uploads get the same local check (no redaction of files in v1).
+  async function checkFileThenSend() {
+    const file = pendingFile?.file;
+    const isText = file && (file.type.startsWith('text/') || file.type === 'application/json'
+      || file.type === 'application/xml' || TEXT_FILE_RE.test(file.name));
+    if (!isBuyer || !isText || file.size > MAX_TEXT_SCAN_BYTES || readPiiPref(jobId) === 'send') {
+      sendFile();
+      return;
+    }
+    let findings = [];
+    try { findings = scanSender(await file.text()).findings; } catch { findings = []; }
+    if (findings.length === 0) { sendFile(); return; }
+    setPiiPrompt({ mode: 'file', fileName: file.name, findings });
   }
 
   function handleInputChange(e) {
@@ -1460,6 +1544,16 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
           {uploading ? 'sending' : 'send'}
         </button>
       </form>
+      {piiPrompt && (
+        <SenderPiiDialog
+          mode={piiPrompt.mode}
+          findings={piiPrompt.findings}
+          fileName={piiPrompt.fileName}
+          onRedact={handlePiiRedact}
+          onSendAnyway={handlePiiSendAnyway}
+          onCancel={() => setPiiPrompt(null)}
+        />
+      )}
     </div>
   );
 }
