@@ -622,6 +622,12 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         addToast?.(data.error?.message || 'Upload failed', 'error');
         return;
       }
+      // Images were already checked in the browser (OCR); the server can't read them.
+      const notice = data.data?.senderPiiNotice;
+      if (isBuyer && !upload.type.startsWith('image/')) {
+        if (notice === 'unchecked') addToast?.('SovGuard couldn\u2019t read the text in this file, so it wasn\u2019t checked for personal info.', 'info');
+        else if (notice === 'partial') addToast?.('This file is large \u2014 only the first part of its text was checked for personal info.', 'info');
+      }
       clearPendingFile();
     } catch (err) {
       addToast?.('Upload failed: ' + err.message, 'error');
