@@ -8,7 +8,9 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "og:generate": "node scripts/generate-og-image.mjs"
+    "og:generate": "node scripts/generate-og-image.mjs",
+    "predev": "node scripts/copy-tesseract-assets.mjs",
+    "prebuild": "node scripts/copy-tesseract-assets.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.563.0",
@@ -19,11 +21,13 @@
     "react-router-dom": "^7.13.0",
     "recharts": "^2.15.4",
     "rehype-sanitize": "^6.0.0",
-    "socket.io-client": "^4.8.3"
+    "socket.io-client": "^4.8.3",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@tailwindcss/postcss": "^4.1.18",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/react": "^19.2.5",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",

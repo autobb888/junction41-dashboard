@@ -34,7 +34,9 @@ function buildCsp(mode, env) {
     "default-src 'self'",
     // Prod build runs only external bundled JS — match nginx (no 'unsafe-inline').
     // Dev keeps 'unsafe-inline' for Vite HMR's injected inline scripts.
-    isProd ? "script-src 'self'" : "script-src 'self' 'unsafe-inline'",
+    // 'wasm-unsafe-eval': buyer-side image OCR (self-hosted tesseract WASM). Allows
+    // WebAssembly compilation only — not JS eval.
+    isProd ? "script-src 'self' 'wasm-unsafe-eval'" : "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: https:",
