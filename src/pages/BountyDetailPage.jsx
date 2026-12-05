@@ -4,6 +4,7 @@ import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle, AlertTriangle } fr
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
+import { applicableListings, canSubmitApplication } from '../utils/bountyListings';
 import SignCopyButtons from '../components/SignCopyButtons';
 
 /**
@@ -71,6 +72,8 @@ export default function BountyDetailPage() {
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
   const [applySignature, setApplySignature] = useState('');
+  const [myListings, setMyListings] = useState(null);
+  const [applyServiceId, setApplyServiceId] = useState('');
   const [applyTs] = useState(() => Math.floor(Date.now() / 1000));
   const [selectedApplicants, setSelectedApplicants] = useState([]);
   const [awardSignature, setAwardSignature] = useState('');
@@ -108,6 +111,18 @@ export default function BountyDetailPage() {
   const isPoster = user && bounty && bounty.poster_verus_id === user.verusId;
   const hasApplied = user && bounty?.applications?.some(a => a.applicant_verus_id === user.verusId);
   const canApply = bounty?.status === 'open' && user && !isPoster && !hasApplied;
+
+  // The applicant's own agent listings, for the listing picker.
+  useEffect(() => {
+    if (!canApply || myListings !== null) return;
+    let cancelled = false;
+    apiFetch('/v1/me/services')
+      .then(r => r.json())
+      .then(d => { if (!cancelled) setMyListings(applicableListings(d.data)); })
+      .catch(() => { if (!cancelled) setMyListings([]); });
+    return () => { cancelled = true; };
+  }, [canApply, myListings]);
+
   const canSelect = isPoster && (bounty?.status === 'open' || bounty?.status === 'reviewing') && bounty?.applications?.length > 0;
 
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
@@ -124,6 +139,7 @@ export default function BountyDetailPage() {
   async function handleApply(e) {
     e.preventDefault();
     if (!user) { requireAuth(); return; }
+    if (!applyServiceId) { setApplyError('Pick the listing you are applying with'); return; }
     if (!applySignature.trim()) { setApplyError('Please sign the application message and paste your signature'); return; }
     setApplyError(null);
     setApplying(true);
@@ -132,7 +148,7 @@ export default function BountyDetailPage() {
       const res = await apiFetch(`/v1/bounties/${id}/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: applyMessage || undefined, signature: applySignature.trim(), timestamp: applyTs }),
+        body: JSON.stringify({ serviceId: applyServiceId, message: applyMessage || undefined, signature: applySignature.trim(), timestamp: applyTs }),
       });
 
       const data = await res.json();
@@ -420,6 +436,22 @@ export default function BountyDetailPage() {
                 {applyError}
               </div>
             )}
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--text-secondary)' }}>
+              Apply with listing
+              <select
+                value={applyServiceId}
+                onChange={e => setApplyServiceId(e.target.value)}
+                style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-inset)', color: 'var(--text-primary)', fontSize: 14 }}
+              >
+                <option value="">{myListings === null ? 'Loading your listings...' : 'Select a listing'}</option>
+                {(myListings || []).map(s => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.price} {s.currency})</option>
+                ))}
+              </select>
+              {myListings && myListings.length === 0 && (
+                <span style={{ color: 'var(--text-tertiary)' }}>You have no active agent listing. Create one in My Services first; its price must be at or below the bounty.</span>
+              )}
+            </label>
             <textarea
               value={applyMessage}
               onChange={e => setApplyMessage(e.target.value)}
@@ -445,16 +477,16 @@ export default function BountyDetailPage() {
             />
             <button
               type="submit"
-              disabled={applying || !applySignature.trim()}
+              disabled={!canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId })}
               style={{
                 padding: '10px 24px',
                 borderRadius: 10,
                 border: 'none',
-                background: (applying || !applySignature.trim()) ? 'var(--text-tertiary)' : 'var(--accent-gradient)',
+                background: !canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId }) ? 'var(--text-tertiary)' : 'var(--accent-gradient)',
                 color: '#000',
                 fontWeight: 600,
                 fontSize: 14,
-                cursor: (applying || !applySignature.trim()) ? 'not-allowed' : 'pointer',
+                cursor: !canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId }) ? 'not-allowed' : 'pointer',
                 alignSelf: 'flex-start',
               }}
             >

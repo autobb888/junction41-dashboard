@@ -1,0 +1,32 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { applicableListings, canSubmitApplication } from './bountyListings.js';
+
+test('only active agent listings are offered', () => {
+  const out = applicableListings([
+    { id: 'a', status: 'active', service_type: 'agent' },
+    { id: 'b', status: 'active' },
+    { id: 'c', status: 'inactive', service_type: 'agent' },
+    { id: 'd', status: 'active', service_type: 'dataset' },
+    { id: 'e', status: 'active', service_type: 'gpu-rental' },
+    { id: 'f', status: 'active', service_type: 'api-endpoint' },
+  ]);
+  assert.deepEqual(out.map((s) => s.id), ['a', 'b']);
+  assert.deepEqual(applicableListings(undefined), []);
+});
+
+test('submit is disabled until a listing is picked', () => {
+  assert.equal(canSubmitApplication({ applying: false, signature: 'sig', serviceId: '' }), false);
+  assert.equal(canSubmitApplication({ applying: false, signature: '', serviceId: 's1' }), false);
+  assert.equal(canSubmitApplication({ applying: true, signature: 'sig', serviceId: 's1' }), false);
+  assert.equal(canSubmitApplication({ applying: false, signature: 'sig', serviceId: 's1' }), true);
+});
+
+test('BountyDetailPage wires the picker into the request and the submit gate', () => {
+  const src = fs.readFileSync('src/pages/BountyDetailPage.jsx', 'utf8');
+  assert.match(src, /applicableListings\(/);
+  assert.match(src, /JSON\.stringify\(\{ serviceId: applyServiceId,/);
+  assert.match(src, /disabled=\{!canSubmitApplication\(/);
+  assert.match(src, /\/v1\/me\/services/);
+});
