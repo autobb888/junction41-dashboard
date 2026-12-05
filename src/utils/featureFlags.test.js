@@ -16,10 +16,16 @@ test('flag on: the discount comes back (code path kept)', () => {
   assert.ok(Math.abs(dataDiscountRate(all, true) - 0.25) < 1e-9);
 });
 
-test('HireModal hides the consent checkboxes and never signs a hidden consent', () => {
+test('HireModal hides the whole data-handling section and signs only the default terms while off', () => {
   const src = fs.readFileSync(new URL('../components/HireModal.jsx', import.meta.url), 'utf8');
-  assert.match(src, /\{consentOptionsShown && \(<>\n\s*<label[^\n]*\n\s*<input type="checkbox" checked=\{allowTraining\}/);
-  assert.match(src, /Train:\$\{consentOptionsShown && allowTraining \? 'yes' : 'no'\}/);
+  const sec = src.slice(src.indexOf('{consentOptionsShown && (\n'), src.indexOf('{/* SovGuard Protection */}'));
+  for (const control of ['id="hire-data-retention"', 'checked={allowTraining}', 'checked={allowThirdParty}', 'checked={requireDeletion}']) {
+    assert.ok(sec.includes(control), `${control} sits inside the hidden section`);
+    assert.equal(src.split(control).length, 2, `${control} appears once`);
+  }
+  assert.match(src, /const effRetention = consentOptionsShown \? dataRetention : 'none';/);
+  assert.match(src, /const effRequireDeletion = consentOptionsShown \? requireDeletion : true;/);
+  assert.match(src, /Retain:\$\{effRetention\}\|Train:\$\{consentOptionsShown && allowTraining \? 'yes' : 'no'\}\|3rdParty:\$\{consentOptionsShown && allowThirdParty \? 'yes' : 'no'\}\|DelAttest:\$\{effRequireDeletion \? 'yes' : 'no'\}/);
   assert.doesNotMatch(src, /\(allowTraining \? 0\.10 : 0\)/);
-  assert.equal((src.match(/allowTraining: consentOptionsShown && allowTraining,\n\s*allowThirdParty: consentOptionsShown && allowThirdParty,\n\s*requireDeletionAttestation/g) || []).length, 2);
+  assert.equal((src.match(/retention: effRetention,\n\s*allowTraining: consentOptionsShown && allowTraining,\n\s*allowThirdParty: consentOptionsShown && allowThirdParty,\n\s*requireDeletionAttestation: effRequireDeletion,/g) || []).length, 2);
 });

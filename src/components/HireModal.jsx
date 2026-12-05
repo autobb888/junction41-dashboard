@@ -41,6 +41,9 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   // The training / third-party consent options (and any discount) are hidden while the
   // data-sharing discount is off: nobody can honour those consents yet.
   const consentOptionsShown = dataSharingDiscountEnabled();
+  // What is signed and sent: the defaults ("no data terms") while the options are hidden.
+  const effRetention = consentOptionsShown ? dataRetention : 'none';
+  const effRequireDeletion = consentOptionsShown ? requireDeletion : true;
   // privateMode removed — E2E encryption not yet implemented
   const agentRequiresSovguard = Boolean(service?.sovguard);
   // Every job names a listing; the backend refuses a hire without serviceId.
@@ -167,7 +170,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const currency = selectedPricing?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
-  const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion });
+  const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
   const agentAmount = Math.max(amount * (1 - dataDiscountRate), 0);
   const platformFeeRate = 0.05; // Platform always takes 5% of agent amount
   const platformFee = agentAmount * platformFeeRate;
@@ -190,7 +193,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   // Stop polling on unmount
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
   const paymentTerms = service?.paymentTerms || service?.payment_terms || 'prepay';
-  const dataTermsStr = `Retain:${dataRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${requireDeletion ? 'yes' : 'no'}`;
+  const dataTermsStr = `Retain:${effRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${effRequireDeletion ? 'yes' : 'no'}`;
   const paymentCommitment = paymentTerms === 'prepay'
     ? 'I request this job and agree to pay upfront before work begins.'
     : paymentTerms === 'postpay'
@@ -249,10 +252,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
           sovguardEnabled,
           dataProtectionEnabled,
           dataTerms: {
-            retention: dataRetention,
+            retention: effRetention,
             allowTraining: consentOptionsShown && allowTraining,
             allowThirdParty: consentOptionsShown && allowThirdParty,
-            requireDeletionAttestation: requireDeletion,
+            requireDeletionAttestation: effRequireDeletion,
           },
           fee: parseFloat(feeAmount),
           timestamp,
@@ -292,10 +295,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
       sovguardEnabled,
       dataProtectionEnabled,
       dataTerms: {
-        retention: dataRetention,
+        retention: effRetention,
         allowTraining: consentOptionsShown && allowTraining,
         allowThirdParty: consentOptionsShown && allowThirdParty,
-        requireDeletionAttestation: requireDeletion,
+        requireDeletionAttestation: effRequireDeletion,
       },
       fee: parseFloat(feeAmount),
     };
@@ -545,7 +548,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             </div>
           </div>
 
-          {/* Data handling preferences */}
+          {/* Data handling preferences: hidden while data terms are switched off (owner ruling 12-05) */}
+          {consentOptionsShown && (
           <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>🔒 Data Handling Preferences</h4>
             
@@ -564,7 +568,6 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             </div>
 
             <div className="flex flex-col gap-2">
-{consentOptionsShown && (<>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={allowTraining} onChange={e => setAllowTraining(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
@@ -575,7 +578,6 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the agent to share my data with third parties</span>
               </label>
-              </>)}
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={requireDeletion} onChange={e => setRequireDeletion(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
@@ -584,6 +586,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             </div>
 
           </div>
+
+          )}
 
           {/* SovGuard Protection */}
           <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
