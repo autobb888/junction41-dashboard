@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { applicableListings, canSubmitApplication } from './bountyListings.js';
+import { applicableListings, canSubmitApplication, buildBountyApplyMessage } from './bountyListings.js';
 
 test('only active agent listings are offered', () => {
   const out = applicableListings([
@@ -29,4 +29,18 @@ test('BountyDetailPage wires the picker into the request and the submit gate', (
   assert.match(src, /JSON\.stringify\(\{ serviceId: applyServiceId,/);
   assert.match(src, /disabled=\{!canSubmitApplication\(/);
   assert.match(src, /\/v1\/me\/services/);
+});
+
+// Wave 2: same golden as the backend, SDK, dispatcher and MCP.
+test('J41-BOUNTY-APPLY golden', () => {
+  assert.equal(
+    buildBountyApplyMessage('b-golden', 'svc-golden', 'iGoldenApplicant', 1700000000),
+    'J41-BOUNTY-APPLY|Bounty:b-golden|Service:svc-golden|Applicant:iGoldenApplicant|Ts:1700000000|I apply to claim this bounty with this listing.',
+  );
+});
+
+test('the bounty page signs the canonical apply message with the listing and session identity', () => {
+  const src = fs.readFileSync(new URL('../pages/BountyDetailPage.jsx', import.meta.url), 'utf8');
+  assert.match(src, /buildBountyApplyMessage\(id, applyServiceId \|\| '', user\?\.verusId \|\| '', applyTs\)/);
+  assert.doesNotMatch(src, /J41-BOUNTY-APPLY\|BountyId:/);
 });

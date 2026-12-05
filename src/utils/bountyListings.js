@@ -10,3 +10,9 @@ export function applicableListings(services) {
 export function canSubmitApplication({ applying, signature, serviceId }) {
   return !applying && !!String(signature || '').trim() && !!serviceId;
 }
+
+// Canonical J41-BOUNTY-APPLY message (wave 2). Byte-identical to the backend's
+// generateBountyApplyMessage: bounty, listing, the applicant's session i-address, timestamp.
+export function buildBountyApplyMessage(bountyId, serviceId, applicantVerusId, timestamp) {
+  return `J41-BOUNTY-APPLY|Bounty:${bountyId}|Service:${serviceId}|Applicant:${applicantVerusId}|Ts:${timestamp}|I apply to claim this bounty with this listing.`;
+}

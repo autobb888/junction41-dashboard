@@ -4,7 +4,7 @@ import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle, AlertTriangle } fr
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
-import { applicableListings, canSubmitApplication } from '../utils/bountyListings';
+import { applicableListings, canSubmitApplication, buildBountyApplyMessage } from '../utils/bountyListings';
 import SignCopyButtons from '../components/SignCopyButtons';
 
 /**
@@ -126,7 +126,9 @@ export default function BountyDetailPage() {
   const canSelect = isPoster && (bounty?.status === 'open' || bounty?.status === 'reviewing') && bounty?.applications?.length > 0;
 
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-  const applySignMessage = `J41-BOUNTY-APPLY|BountyId:${id}|Ts:${applyTs}|I apply to claim this bounty.`;
+  // Canonical J41-BOUNTY-APPLY: binds the listing and the applicant's session identity, so the
+  // signature changes when the listing does. The backend rebuilds the same string to verify.
+  const applySignMessage = buildBountyApplyMessage(id, applyServiceId || '', user?.verusId || '', applyTs);
   // Canonical J41-BOUNTY-AWARD: bind the SORTED applicant VerusIDs — not the count, and not the
   // opaque application row ids we send as applicantIds. Must be byte-identical to the backend
   // verifier (generateBountyAwardMessage) so /select passes once BOUNTY_AWARD_SIG_MODE=enforce.
@@ -440,7 +442,7 @@ export default function BountyDetailPage() {
               Apply with listing
               <select
                 value={applyServiceId}
-                onChange={e => setApplyServiceId(e.target.value)}
+                onChange={e => { setApplyServiceId(e.target.value); setApplySignature(''); }}
                 style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-inset)', color: 'var(--text-primary)', fontSize: 14 }}
               >
                 <option value="">{myListings === null ? 'Loading your listings...' : 'Select a listing'}</option>
@@ -469,12 +471,15 @@ export default function BountyDetailPage() {
                 outline: 'none',
               }}
             />
-            <CliSignBlock
-              idName={idName}
-              message={applySignMessage}
-              signature={applySignature}
-              onSignature={setApplySignature}
-            />
+            {/* The message names the listing, so it is shown once one is picked. */}
+            {applyServiceId && (
+              <CliSignBlock
+                idName={idName}
+                message={applySignMessage}
+                signature={applySignature}
+                onSignature={setApplySignature}
+              />
+            )}
             <button
               type="submit"
               disabled={!canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId })}
