@@ -76,3 +76,8 @@ for (const ws of ['late', 'missing']) {
 test('final review M-c: a delivered job with no open watch row shows nothing', () => {
   assert.equal(paymentBanner({ status: 'delivered', payment: { watchState: null } }, true), null);
 });
+
+// Wave 2 C4: the near-expiry / no-expiry refusal is a known pay 409 code.
+test('apiErrorMessage falls back to PAYMENT_NEEDS_CONFIRMATION when the body has no message', () => {
+  assert.equal(apiErrorMessage({ error: { code: 'PAYMENT_NEEDS_CONFIRMATION' } }), 'PAYMENT_NEEDS_CONFIRMATION');
+});
