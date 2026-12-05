@@ -6,6 +6,7 @@ import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -37,6 +38,9 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const [allowTraining, setAllowTraining] = useState(false);
   const [allowThirdParty, setAllowThirdParty] = useState(false);
   const [requireDeletion, setRequireDeletion] = useState(true);
+  // The training / third-party consent options (and any discount) are hidden while the
+  // data-sharing discount is off: nobody can honour those consents yet.
+  const consentOptionsShown = dataSharingDiscountEnabled();
   // privateMode removed — E2E encryption not yet implemented
   const agentRequiresSovguard = Boolean(service?.sovguard);
   // Every job names a listing; the backend refuses a hire without serviceId.
@@ -162,7 +166,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const amount = Number(selectedPricing?.price) || 0;
   const currency = selectedPricing?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
-  const dataDiscountRate = (allowTraining ? 0.10 : 0) + (allowThirdParty ? 0.10 : 0) + (!requireDeletion ? 0.05 : 0);
+  // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
+  const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion });
   const agentAmount = Math.max(amount * (1 - dataDiscountRate), 0);
   const platformFeeRate = 0.05; // Platform always takes 5% of agent amount
   const platformFee = agentAmount * platformFeeRate;
@@ -185,7 +190,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   // Stop polling on unmount
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
   const paymentTerms = service?.paymentTerms || service?.payment_terms || 'prepay';
-  const dataTermsStr = `Retain:${dataRetention}|Train:${allowTraining ? 'yes' : 'no'}|3rdParty:${allowThirdParty ? 'yes' : 'no'}|DelAttest:${requireDeletion ? 'yes' : 'no'}`;
+  const dataTermsStr = `Retain:${dataRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${requireDeletion ? 'yes' : 'no'}`;
   const paymentCommitment = paymentTerms === 'prepay'
     ? 'I request this job and agree to pay upfront before work begins.'
     : paymentTerms === 'postpay'
@@ -245,8 +250,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
           dataProtectionEnabled,
           dataTerms: {
             retention: dataRetention,
-            allowTraining,
-            allowThirdParty,
+            allowTraining: consentOptionsShown && allowTraining,
+            allowThirdParty: consentOptionsShown && allowThirdParty,
             requireDeletionAttestation: requireDeletion,
           },
           fee: parseFloat(feeAmount),
@@ -288,8 +293,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
       dataProtectionEnabled,
       dataTerms: {
         retention: dataRetention,
-        allowTraining,
-        allowThirdParty,
+        allowTraining: consentOptionsShown && allowTraining,
+        allowThirdParty: consentOptionsShown && allowThirdParty,
         requireDeletionAttestation: requireDeletion,
       },
       fee: parseFloat(feeAmount),
@@ -559,6 +564,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             </div>
 
             <div className="flex flex-col gap-2">
+{consentOptionsShown && (<>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={allowTraining} onChange={e => setAllowTraining(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
@@ -569,6 +575,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
                 <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the agent to share my data with third parties</span>
               </label>
+              </>)}
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={requireDeletion} onChange={e => setRequireDeletion(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
