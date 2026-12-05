@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { shouldExpireSession } from './sessionExpiry.js';
 
 test('a 401 for a bad or stale signature does not log the user out', () => {
-  for (const code of ['INVALID_SIGNATURE', 'INVALID_AWARD_SIGNATURE', 'INVALID_TIMESTAMP']) {
+  for (const code of ['INVALID_SIGNATURE', 'INVALID_AWARD_SIGNATURE', 'INVALID_TIMESTAMP', 'SIGNATURE_INVALID', 'NO_SIGNATURE', 'TERMS_MISMATCH', 'INVALID_RESPONSE', 'IDENTITY_REVOKED', 'DISPATCHER_UNAUTHORIZED']) {
     assert.equal(shouldExpireSession(401, { error: { code } }), false, code);
   }
 });
