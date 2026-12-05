@@ -24,8 +24,8 @@ export const PAY_409_CODES = [
 ];
 
 /**
- * "Payment pending (block N of 5)". The job payload does not expose first_seen_height or the
- * tip, so unless the caller supplies both we show the wording without the block count.
+ * "Payment pending (block N of 5)", N = tip - firstSeenHeight + 1 clamped to 1..5. Without both
+ * heights we show the wording without the block count.
  */
 export function pendingText(firstSeenHeight, tip) {
   const first = Number(firstSeenHeight);
@@ -53,7 +53,8 @@ export function isRetryReason(job) {
 
 /** A failed job that may accept a re-payment (the backend still 409s PAYMENT_RETRY_USED). */
 export function canPayAgain(job) {
-  return isRetryReason(job);
+  // retryUsed: the single re-pay allowance is spent, so the button is hidden (not just 409'd).
+  return isRetryReason(job) && job?.payment?.retryUsed !== true;
 }
 
 /** Legs whose txid the sweep nulled: the only ones the buyer should pay again. */
@@ -82,6 +83,10 @@ export function paymentBanner(job, isBuyer = true) {
         : { tone: 'error', text: isBuyer ? PAYMENT_COPY.expired : SELLER_COPY.expired };
     }
     return null;
+  }
+  // A watched payment still waiting to be mined, in any live state (WS3 3.7b).
+  if (job.payment?.watchState === 'pending' && !['completed', 'cancelled'].includes(job.status)) {
+    return { tone: 'info', text: pendingText(job.payment?.firstSeenHeight, job.payment?.tipHeight) };
   }
   if (job.status === 'accepted' && job.payment?.txid && job.payment?.platformFeeTxid) {
     return { tone: 'info', text: pendingText(job.payment?.firstSeenHeight, job.payment?.tipHeight) };

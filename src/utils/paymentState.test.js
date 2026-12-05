@@ -48,3 +48,20 @@ test('seller sees neutral copy', () => {
   assert.equal(paymentBanner({ status: 'failed', failureReason: 'PAYMENT_EXPIRED', payment: {} }).text,
     'Payment expired. Pay once more; it must confirm before work restarts.');
 });
+
+test('pending watch state shows the block count for any live status, clamped to 1..5', () => {
+  const j = (extra, status = 'in_progress') => ({ status, payment: { watchState: 'pending', firstSeenHeight: 100, ...extra } });
+  assert.equal(paymentBanner(j({ tipHeight: 102 }), true).text, 'Payment pending (block 3 of 5)');
+  assert.equal(paymentBanner(j({ tipHeight: 100 }), false).text, 'Payment pending (block 1 of 5)');
+  assert.equal(paymentBanner(j({ tipHeight: 150 }), true).text, 'Payment pending (block 5 of 5)');
+  assert.equal(paymentBanner(j({ tipHeight: null }), true).text, 'Payment pending (waiting to be mined)');
+  assert.equal(paymentBanner(j({ tipHeight: 102 }, 'completed'), true), null);
+  assert.equal(paymentBanner({ status: 'in_progress', payment: { watchState: null } }, true), null);
+});
+
+test('Pay again is hidden once retryUsed', () => {
+  const failed = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT', payment: {} };
+  assert.equal(canPayAgain(failed), true);
+  assert.equal(canPayAgain({ ...failed, payment: { retryUsed: false } }), true);
+  assert.equal(canPayAgain({ ...failed, payment: { retryUsed: true } }), false);
+});
