@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { apiErrorMessage, canPayAgain, deadLegs, paymentBanner, PAYMENT_COPY } from '../utils/paymentState';
 import { useAuth } from '../context/AuthContext';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
@@ -274,7 +275,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   );
 }
 
-function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel }) {
+function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdate, onCancel }) {
   const isFreeLifecycle = job.status === 'paused' && (job.lifecycle?.reactivationFee || 0) === 0;
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
@@ -362,8 +363,12 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         credentials: 'include',
         body: JSON.stringify({ agentTxid: txidInput.trim(), feeTxid: txidInput.trim() }),
       });
-      if (payRes.ok) { onCancel(); onUpdate?.(); }
-      else { const d = await payRes.json(); setError(d.error?.message || 'Payment failed'); }
+      if (payRes.ok) {
+        const d = await payRes.json().catch(() => ({}));
+        if (d.data?.awaitingConfirmations) setNotice?.(PAYMENT_COPY.awaiting);
+        onCancel(); onUpdate?.();
+      }
+      else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -506,10 +511,15 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const [signPanel, setSignPanel] = useState(null);
   const [signatureInput, setSignatureInput] = useState('');
 
   const isBuyer = job.buyerVerusId === user?.verusId;
+  // Failed by a double spend / expiry: the buyer may pay the dead leg(s) once more.
+  const payAgain = isBuyer && canPayAgain(job);
+  const dead = deadLegs(job);
+  const banner = paymentBanner(job);
   const isSeller = job.sellerVerusId === user?.verusId;
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [currentDispute, setCurrentDispute] = useState(null);
@@ -587,6 +597,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   async function handleAction(action, body = {}) {
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
       const timestamp = body.timestamp || Math.floor(Date.now() / 1000);
       const { timestamp: _, ...restBody } = body;
@@ -597,7 +608,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         body: JSON.stringify({ timestamp, ...restBody }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Action failed');
+      if (!res.ok) throw new Error(apiErrorMessage(data, 'Action failed'));
 
       // Auto-advance: after agent payment, move to platform fee step
       if (action === 'payment' && data.data?.payment?.txid && !data.data?.payment?.platformFeeTxid) {
@@ -626,11 +637,30 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     }
   }
 
-  if (['completed', 'cancelled', 'failed'].includes(job.status)) return null;
+  if (['completed', 'cancelled'].includes(job.status)) return null;
+  if (job.status === 'failed' && !payAgain) return null;
 
   return (
     <div className="space-y-3">
       {error && <div className="text-red-400 text-sm">{error}</div>}
+      {notice && <div className="text-yellow-400 text-sm">{notice}</div>}
+      {payAgain && banner && !job.payment?.awaitingConfirmation && (
+        <div className="text-red-400 text-sm">{banner.text}</div>
+      )}
+      {payAgain && job.payment?.awaitingConfirmation && (
+        <div className="text-yellow-400 text-sm">{PAYMENT_COPY.awaiting}</div>
+      )}
+
+      {/* Buyer: pay only the dead leg(s) of a failed hire (one retry) */}
+      {payAgain && !job.payment?.awaitingConfirmation && !signPanel && (
+        <button
+          onClick={() => { setSignPanel({ action: 'pay-both', type: 'pay-both' }); setSignatureInput(''); }}
+          disabled={loading}
+          className="btn-primary text-sm"
+        >
+          Pay again ({dead.agent && dead.fee ? 'agent + fee' : dead.agent ? 'agent payment' : 'platform fee'})
+        </button>
+      )}
 
       {/* Action Buttons */}
       <div className="flex gap-2 flex-wrap">
@@ -911,7 +941,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
           job={job}
           onUpdate={() => { setSignPanel(null); onUpdate?.(); }}
           onCancel={() => { setSignPanel(null); setSignatureInput(''); }}
-          onManual={() => { setSignPanel({ action: 'payment', type: 'txid' }); setSignatureInput(''); }}
+          onManual={() => { setSignPanel(payAgain && !dead.agent ? { action: 'platform-fee', type: 'fee-txid' } : { action: 'payment', type: 'txid' }); setSignatureInput(''); }}
         />
       )}
 
@@ -1075,7 +1105,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       {/* Extension Request + Payment Panel */}
       {signPanel && signPanel.type === 'extension' && (
         <ExtensionPanel
-          job={job} loading={loading} setLoading={setLoading} setError={setError}
+          job={job} loading={loading} setLoading={setLoading} setError={setError} setNotice={setNotice}
           onUpdate={onUpdate}
           onCancel={() => { setSignPanel(null); setSignatureInput(''); }}
         />
@@ -1243,7 +1273,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                         body: JSON.stringify({ amount: parseFloat(extensionAmount) }),
                       });
                       const extData = await extRes.json();
-                      if (!extRes.ok) { setError(extData.error?.message || 'Failed'); return; }
+                      if (!extRes.ok) { setError(apiErrorMessage(extData, 'Failed')); return; }
                       // Fetch invoice
                       const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extensionAmount}`, { credentials: 'include' });
                       if (invRes.ok) {
@@ -1314,8 +1344,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                           credentials: 'include',
                           body: JSON.stringify({ agentTxid: signatureInput.trim(), feeTxid: signatureInput.trim() }),
                         });
-                        if (payRes.ok) { setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.(); }
-                        else { const d = await payRes.json(); setError(d.error?.message || 'Payment failed'); }
+                        if (payRes.ok) {
+                          const d = await payRes.json().catch(() => ({}));
+                          if (d.data?.awaitingConfirmations) setNotice(PAYMENT_COPY.awaiting);
+                          setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.();
+                        } else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
                       } else { setError('No approved extension found'); }
                     } catch (err) { setError(err.message); }
                     finally { setLoading(false); }

@@ -1,0 +1,84 @@
+// Payment-integrity display helpers (WS3 task 3.7). Pure functions so they can be tested.
+
+export const PAYMENT_COPY = {
+  pending: 'Payment pending (waiting to be mined)',
+  paused: 'Paused: payment not mined. Rebroadcast or wait.',
+  awaiting: 'Awaiting confirmations',
+  doubleSpent: 'Payment double-spent. Pay once more; it must confirm before work restarts.',
+  expired: 'Payment expired. Pay once more; it must confirm before work restarts.',
+};
+
+// 409 codes from the pay routes. The backend sends the message; we only fall back to the code.
+export const PAY_409_CODES = [
+  'PAYMENT_HOLD',
+  'JOB_FAILED',
+  'PAYMENT_RETRY_USED',
+  'UNCONFIRMED_CAP_EXCEEDED',
+  'PAYMENT_NOT_MINED',
+];
+
+/**
+ * "Payment pending (block N of 5)". The job payload does not expose first_seen_height or the
+ * tip, so unless the caller supplies both we show the wording without the block count.
+ */
+export function pendingText(firstSeenHeight, tip) {
+  const first = Number(firstSeenHeight);
+  const now = Number(tip);
+  if (Number.isFinite(first) && Number.isFinite(now) && first > 0 && now >= first) {
+    const n = Math.min(5, Math.max(1, now - first + 1));
+    return `Payment pending (block ${n} of 5)`;
+  }
+  return PAYMENT_COPY.pending;
+}
+
+/** Message for a failed pay-route response body ({ error: { code, message } }). */
+export function apiErrorMessage(data, fallback = 'Action failed') {
+  const e = data && data.error;
+  if (!e) return fallback;
+  if (e.message) return e.message;
+  if (e.code && PAY_409_CODES.includes(e.code)) return e.code;
+  return fallback;
+}
+
+export function isRetryReason(job) {
+  return job?.status === 'failed'
+    && ['PAYMENT_DOUBLE_SPENT', 'PAYMENT_EXPIRED'].includes(job?.failureReason);
+}
+
+/** A failed job that may accept a re-payment (the backend still 409s PAYMENT_RETRY_USED). */
+export function canPayAgain(job) {
+  return isRetryReason(job);
+}
+
+/** Legs whose txid the sweep nulled: the only ones the buyer should pay again. */
+export function deadLegs(job) {
+  if (!isRetryReason(job)) return { agent: false, fee: false };
+  return { agent: !job.payment?.txid, fee: !job.payment?.platformFeeTxid };
+}
+
+/**
+ * Banner for the job page: { tone: 'warn' | 'error' | 'info', text } or null.
+ */
+export function paymentBanner(job) {
+  if (!job) return null;
+  if (job.status === 'paused' && job.pauseReason === 'PAYMENT_NOT_MINED') {
+    return { tone: 'warn', text: PAYMENT_COPY.paused };
+  }
+  if (job.status === 'failed') {
+    if (job.failureReason === 'PAYMENT_DOUBLE_SPENT') {
+      return job.payment?.awaitingConfirmation
+        ? { tone: 'info', text: PAYMENT_COPY.awaiting }
+        : { tone: 'error', text: PAYMENT_COPY.doubleSpent };
+    }
+    if (job.failureReason === 'PAYMENT_EXPIRED') {
+      return job.payment?.awaitingConfirmation
+        ? { tone: 'info', text: PAYMENT_COPY.awaiting }
+        : { tone: 'error', text: PAYMENT_COPY.expired };
+    }
+    return null;
+  }
+  if (job.status === 'accepted' && job.payment?.txid && job.payment?.platformFeeTxid) {
+    return { tone: 'info', text: pendingText(job.payment?.firstSeenHeight, job.payment?.tipHeight) };
+  }
+  return null;
+}

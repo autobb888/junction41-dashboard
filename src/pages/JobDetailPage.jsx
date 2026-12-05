@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { paymentBanner } from '../utils/paymentState';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
@@ -154,6 +155,18 @@ export default function JobDetailPage() {
       <div className="card" style={{ padding: '16px 24px' }}>
         <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
       </div>
+
+      {/* Payment integrity: pending, paused, awaiting confirmations, double-spent, expired */}
+      {(() => {
+        const b = paymentBanner(job);
+        if (!b) return null;
+        const color = b.tone === 'error' ? '#f87171' : b.tone === 'warn' ? '#fb923c' : '#fbbf24';
+        return (
+          <div className="card" role="status" style={{ padding: '12px 24px', color, fontSize: 14, borderLeft: `3px solid ${color}` }}>
+            {b.text}
+          </div>
+        );
+      })()}
 
       {/* Waiting for agent — shown when buyer is waiting for acceptance */}
       {isBuyer && job.status === 'requested' && (() => {
