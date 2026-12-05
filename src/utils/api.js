@@ -5,6 +5,8 @@
  *  • 429 retry-with-backoff (honours Retry-After)
  * All dashboard API calls should use apiFetch() instead of raw fetch().
  */
+import { shouldExpireSession } from './sessionExpiry.js';
+
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 // Callback set by AuthContext to handle session expiry
@@ -40,8 +42,12 @@ async function fetchWithRetry(fullUrl, options, attempt = 0) {
   return res;
 }
 
-function handle(res) {
-  if (res.status === 401 && onSessionExpired) onSessionExpired();
+async function handle(res) {
+  if (res.status === 401 && onSessionExpired) {
+    let body = null;
+    try { body = await res.clone().json(); } catch { /* not JSON: treat as session expiry */ }
+    if (shouldExpireSession(res.status, body)) onSessionExpired();
+  }
   return res;
 }
 

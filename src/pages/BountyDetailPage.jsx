@@ -74,10 +74,14 @@ export default function BountyDetailPage() {
   const [applySignature, setApplySignature] = useState('');
   const [myListings, setMyListings] = useState(null);
   const [applyServiceId, setApplyServiceId] = useState('');
-  const [applyTs] = useState(() => Math.floor(Date.now() / 1000));
+  const [applyTs, setApplyTs] = useState(() => Math.floor(Date.now() / 1000));
   const [selectedApplicants, setSelectedApplicants] = useState([]);
   const [awardSignature, setAwardSignature] = useState('');
-  const [awardTs] = useState(() => Math.floor(Date.now() / 1000));
+  const [awardTs, setAwardTs] = useState(() => Math.floor(Date.now() / 1000));
+  // A fresh timestamp (and an empty signature) whenever the signed message changes or a submit
+  // fails, so the user never re-signs a message the backend will reject as stale.
+  const freshApply = () => { setApplyTs(Math.floor(Date.now() / 1000)); setApplySignature(''); };
+  const freshAward = () => { setAwardTs(Math.floor(Date.now() / 1000)); setAwardSignature(''); };
   const [awarding, setAwarding] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -162,12 +166,14 @@ export default function BountyDetailPage() {
       fetchBounty();
     } catch (err) {
       setApplyError(err.message);
+      freshApply();
     } finally {
       setApplying(false);
     }
   }
 
   function toggleApplicant(appId) {
+    freshAward();
     setSelectedApplicants(prev =>
       prev.includes(appId) ? prev.filter(id => id !== appId) : [...prev, appId]
     );
@@ -195,6 +201,7 @@ export default function BountyDetailPage() {
       fetchBounty();
     } catch (err) {
       addToast?.(err.message, 'error');
+      freshAward();
     } finally {
       setAwarding(false);
     }
@@ -442,7 +449,7 @@ export default function BountyDetailPage() {
               Apply with listing
               <select
                 value={applyServiceId}
-                onChange={e => { setApplyServiceId(e.target.value); setApplySignature(''); }}
+                onChange={e => { setApplyServiceId(e.target.value); freshApply(); }}
                 style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-inset)', color: 'var(--text-primary)', fontSize: 14 }}
               >
                 <option value="">{myListings === null ? 'Loading your listings...' : 'Select a listing'}</option>

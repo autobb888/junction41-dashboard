@@ -44,3 +44,11 @@ test('the bounty page signs the canonical apply message with the listing and ses
   assert.match(src, /buildBountyApplyMessage\(id, applyServiceId \|\| '', user\?\.verusId \|\| '', applyTs\)/);
   assert.doesNotMatch(src, /J41-BOUNTY-APPLY\|BountyId:/);
 });
+
+test('fix round: a new timestamp and empty signature on listing pick, applicant toggle and failed submit', () => {
+  const src = fs.readFileSync(new URL('../pages/BountyDetailPage.jsx', import.meta.url), 'utf8');
+  assert.match(src, /onChange=\{e => \{ setApplyServiceId\(e\.target\.value\); freshApply\(\); \}\}/);
+  assert.match(src, /setApplyError\(err\.message\);\n\s*freshApply\(\);/);
+  assert.match(src, /function toggleApplicant\(appId\) \{\n\s*freshAward\(\);/);
+  assert.match(src, /addToast\?\.\(err\.message, 'error'\);\n\s*freshAward\(\);/);
+});
