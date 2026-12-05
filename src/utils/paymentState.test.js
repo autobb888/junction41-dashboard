@@ -38,3 +38,13 @@ test('apiErrorMessage uses backend message', () => {
   assert.equal(apiErrorMessage({ error: { code: 'JOB_FAILED' } }), 'JOB_FAILED');
   assert.equal(apiErrorMessage({}, 'x'), 'x');
 });
+test('seller sees neutral copy', () => {
+  assert.equal(paymentBanner({ status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT', payment: {} }, false).text,
+    "Buyer's payment was double-spent. Waiting for a confirmed re-payment.");
+  assert.equal(paymentBanner({ status: 'failed', failureReason: 'PAYMENT_EXPIRED', payment: {} }, false).text,
+    "Buyer's payment expired. Waiting for a confirmed re-payment.");
+  assert.equal(paymentBanner({ status: 'paused', pauseReason: 'PAYMENT_NOT_MINED', payment: {} }, false).text,
+    "Paused: buyer's payment not mined yet.");
+  assert.equal(paymentBanner({ status: 'failed', failureReason: 'PAYMENT_EXPIRED', payment: {} }).text,
+    'Payment expired. Pay once more; it must confirm before work restarts.');
+});

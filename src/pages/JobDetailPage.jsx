@@ -158,7 +158,7 @@ export default function JobDetailPage() {
 
       {/* Payment integrity: pending, paused, awaiting confirmations, double-spent, expired */}
       {(() => {
-        const b = paymentBanner(job);
+        const b = paymentBanner(job, isBuyer);
         if (!b) return null;
         const color = b.tone === 'error' ? '#f87171' : b.tone === 'warn' ? '#fb923c' : '#fbbf24';
         return (

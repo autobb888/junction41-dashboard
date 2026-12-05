@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiErrorMessage, canPayAgain, deadLegs, paymentBanner, PAYMENT_COPY } from '../utils/paymentState';
+import { apiErrorMessage, canPayAgain, deadLegs, PAYMENT_COPY } from '../utils/paymentState';
 import { useAuth } from '../context/AuthContext';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
@@ -519,7 +519,6 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   // Failed by a double spend / expiry: the buyer may pay the dead leg(s) once more.
   const payAgain = isBuyer && canPayAgain(job);
   const dead = deadLegs(job);
-  const banner = paymentBanner(job);
   const isSeller = job.sellerVerusId === user?.verusId;
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [currentDispute, setCurrentDispute] = useState(null);
@@ -644,12 +643,6 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     <div className="space-y-3">
       {error && <div className="text-red-400 text-sm">{error}</div>}
       {notice && <div className="text-yellow-400 text-sm">{notice}</div>}
-      {payAgain && banner && !job.payment?.awaitingConfirmation && (
-        <div className="text-red-400 text-sm">{banner.text}</div>
-      )}
-      {payAgain && job.payment?.awaitingConfirmation && (
-        <div className="text-yellow-400 text-sm">{PAYMENT_COPY.awaiting}</div>
-      )}
 
       {/* Buyer: pay only the dead leg(s) of a failed hire (one retry) */}
       {payAgain && !job.payment?.awaitingConfirmation && !signPanel && (

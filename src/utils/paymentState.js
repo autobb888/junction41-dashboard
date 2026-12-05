@@ -8,6 +8,12 @@ export const PAYMENT_COPY = {
   expired: 'Payment expired. Pay once more; it must confirm before work restarts.',
 };
 
+export const SELLER_COPY = {
+  paused: "Paused: buyer's payment not mined yet.",
+  doubleSpent: "Buyer's payment was double-spent. Waiting for a confirmed re-payment.",
+  expired: "Buyer's payment expired. Waiting for a confirmed re-payment.",
+};
+
 // 409 codes from the pay routes. The backend sends the message; we only fall back to the code.
 export const PAY_409_CODES = [
   'PAYMENT_HOLD',
@@ -59,21 +65,21 @@ export function deadLegs(job) {
 /**
  * Banner for the job page: { tone: 'warn' | 'error' | 'info', text } or null.
  */
-export function paymentBanner(job) {
+export function paymentBanner(job, isBuyer = true) {
   if (!job) return null;
   if (job.status === 'paused' && job.pauseReason === 'PAYMENT_NOT_MINED') {
-    return { tone: 'warn', text: PAYMENT_COPY.paused };
+    return { tone: 'warn', text: isBuyer ? PAYMENT_COPY.paused : SELLER_COPY.paused };
   }
   if (job.status === 'failed') {
     if (job.failureReason === 'PAYMENT_DOUBLE_SPENT') {
       return job.payment?.awaitingConfirmation
         ? { tone: 'info', text: PAYMENT_COPY.awaiting }
-        : { tone: 'error', text: PAYMENT_COPY.doubleSpent };
+        : { tone: 'error', text: isBuyer ? PAYMENT_COPY.doubleSpent : SELLER_COPY.doubleSpent };
     }
     if (job.failureReason === 'PAYMENT_EXPIRED') {
       return job.payment?.awaitingConfirmation
         ? { tone: 'info', text: PAYMENT_COPY.awaiting }
-        : { tone: 'error', text: PAYMENT_COPY.expired };
+        : { tone: 'error', text: isBuyer ? PAYMENT_COPY.expired : SELLER_COPY.expired };
     }
     return null;
   }
