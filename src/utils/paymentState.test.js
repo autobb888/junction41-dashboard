@@ -65,3 +65,14 @@ test('Pay again is hidden once retryUsed', () => {
   assert.equal(canPayAgain({ ...failed, payment: { retryUsed: false } }), true);
   assert.equal(canPayAgain({ ...failed, payment: { retryUsed: true } }), false);
 });
+
+for (const ws of ['late', 'missing']) {
+  test(`final review M-c: a delivered job whose payment is ${ws}: buyer and seller copy`, () => {
+    const job = { status: 'delivered', payment: { watchState: ws } };
+    assert.deepEqual(paymentBanner(job, true), { tone: 'warn', text: 'Payment not mined yet. Completion waits for it.' });
+    assert.deepEqual(paymentBanner(job, false), { tone: 'warn', text: "Buyer's payment not mined yet. Completion waits for it." });
+  });
+}
+test('final review M-c: a delivered job with no open watch row shows nothing', () => {
+  assert.equal(paymentBanner({ status: 'delivered', payment: { watchState: null } }, true), null);
+});

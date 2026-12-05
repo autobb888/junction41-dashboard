@@ -6,12 +6,14 @@ export const PAYMENT_COPY = {
   awaiting: 'Awaiting confirmations',
   doubleSpent: 'Payment double-spent. Pay once more; it must confirm before work restarts.',
   expired: 'Payment expired. Pay once more; it must confirm before work restarts.',
+  deliveredUnmined: 'Payment not mined yet. Completion waits for it.',
 };
 
 export const SELLER_COPY = {
   paused: "Paused: buyer's payment not mined yet.",
   doubleSpent: "Buyer's payment was double-spent. Waiting for a confirmed re-payment.",
   expired: "Buyer's payment expired. Waiting for a confirmed re-payment.",
+  deliveredUnmined: "Buyer's payment not mined yet. Completion waits for it.",
 };
 
 // 409 codes from the pay routes. The backend sends the message; we only fall back to the code.
@@ -83,6 +85,10 @@ export function paymentBanner(job, isBuyer = true) {
         : { tone: 'error', text: isBuyer ? PAYMENT_COPY.expired : SELLER_COPY.expired };
     }
     return null;
+  }
+  // Final review M-c: a delivered job is never held; its completion waits for a late payment.
+  if (job.status === 'delivered' && ['late', 'missing'].includes(job.payment?.watchState)) {
+    return { tone: 'warn', text: isBuyer ? PAYMENT_COPY.deliveredUnmined : SELLER_COPY.deliveredUnmined };
   }
   // A watched payment still waiting to be mined, in any live state (WS3 3.7b).
   if (job.payment?.watchState === 'pending' && !['completed', 'cancelled'].includes(job.status)) {
