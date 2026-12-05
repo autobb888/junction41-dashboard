@@ -15,6 +15,7 @@ function getStepIndex(status, hasPayment) {
     resolved_rejected: 4,
     disputed: -1,
     cancelled: -1,
+    failed: -1,
   };
   return map[status] ?? 0;
 }
@@ -23,6 +24,7 @@ function getStatusLabel(status) {
   const labels = {
     disputed: 'Disputed',
     cancelled: 'Cancelled',
+    failed: 'Payment failed',
     rework: 'Rework',
     resolved: 'Resolved',
     resolved_rejected: 'Rejected',
@@ -32,7 +34,7 @@ function getStatusLabel(status) {
 
 export default function JobStepper({ status, hasPayment = false }) {
   const isPaused = status === 'paused';
-  const isError = ['disputed', 'cancelled', 'resolved_rejected'].includes(status);
+  const isError = ['disputed', 'cancelled', 'failed', 'resolved_rejected'].includes(status);
   const currentIndex = getStepIndex(status, hasPayment);
 
   // For error states, figure out where we were

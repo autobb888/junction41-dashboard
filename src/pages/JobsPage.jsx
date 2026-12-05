@@ -220,6 +220,7 @@ export default function JobsPage() {
           <option value="resolved">Resolved</option>
           <option value="resolved_rejected">Rejected</option>
           <option value="cancelled">Cancelled</option>
+          <option value="failed">Payment failed</option>
         </select>
       </div>
 

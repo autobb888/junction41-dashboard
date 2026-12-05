@@ -626,7 +626,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     }
   }
 
-  if (['completed', 'cancelled'].includes(job.status)) return null;
+  if (['completed', 'cancelled', 'failed'].includes(job.status)) return null;
 
   return (
     <div className="space-y-3">

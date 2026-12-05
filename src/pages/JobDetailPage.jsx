@@ -326,7 +326,7 @@ export default function JobDetailPage() {
       )}
 
       {/* Real-time Chat */}
-      {(isBuyer || isSeller) && job.status !== 'cancelled' && (
+      {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (
         <div ref={chatRef}>
           <Chat jobId={id} job={job} onJobStatusChanged={() => fetchJob()} onJobAccepted={() => setAutoOpenPayment(true)} />
         </div>
