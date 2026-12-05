@@ -39,6 +39,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const [requireDeletion, setRequireDeletion] = useState(true);
   // privateMode removed — E2E encryption not yet implemented
   const agentRequiresSovguard = Boolean(service?.sovguard);
+  // Every job names a listing; the backend refuses a hire without serviceId.
+  const hasListing = Boolean(service?.id);
   const [sovguardEnabled, setSovguardEnabled] = useState(true);
   const [dataProtectionEnabled, setDataProtectionEnabled] = useState(false);
   const modalRef = useRef(null);
@@ -196,6 +198,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
     // The wallet (QR) path has its own buttons — Enter in a field must not submit here.
     if (signMethod === 'wallet') return;
 
+    if (!hasListing) {
+      setError('Pick a service to hire. Every job needs a listing.');
+      return;
+    }
     if (!sellerVerusId) {
       setError('Seller identity is missing. Please refresh and reopen this service.');
       return;
@@ -321,6 +327,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
 
   async function requestConsentChallenge() {
     setConsentError('');
+    if (!hasListing) { setConsentError('Pick a service to hire. Every job needs a listing.'); return; }
     if (!sellerVerusId) { setConsentError('Seller identity is missing. Reload and reopen this service.'); return; }
     if (!description.trim()) { setConsentError('Job description is required.'); return; }
     if (!(agentAmount > 0)) { setConsentError('This is a free service and cannot be hired. Connect via its API instead.'); return; }
@@ -729,7 +736,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                       Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !sellerVerusId || !description.trim()}
+                      disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
                       {consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>
@@ -808,7 +815,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             {signMethod === 'cli' && (
               <button
                 type="submit"
-                disabled={loading || !signature.trim() || !sellerVerusId || !description.trim()}
+                disabled={loading || !hasListing || !signature.trim() || !sellerVerusId || !description.trim()}
                 className="px-6 py-2 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? 'Submitting...' : 'Submit Job Request'}
