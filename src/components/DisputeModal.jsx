@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
-import { submitReworkAccept, reworkAcceptRefused, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept';
+import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -64,8 +64,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const isPendingBuyerView = dispute?.action === 'pending' && role === 'buyer';
   const isReworkSellerView = dispute?.action === 'rework' && role === 'seller' && dispute?.rework_accepted == null;
   // Seller's rework view: the buyer tried to accept, but the hire payment hasn't settled
-  // (409 HIRE_PAYMENT_UNSETTLED).
-  const reworkRefused = reworkAcceptRefused(job, dispute);
+  // (409 HIRE_PAYMENT_UNSETTLED). The text comes from the backend (fallback for an older one).
+  const reworkRefusedNote = reworkRefusalNote(job, dispute);
   // Informational: any dispute state that doesn't have an actionable phase
   const isInfoOnly = dispute && !isFilingPhase && !isRespondPhase && !isReworkAcceptPhase
     && !isRejectedPhase && !isDeclinedReworkPhase && !isRefundedPhase && !isPendingBuyerView && !isReworkSellerView;
@@ -544,10 +544,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 </p>
               )}
             </div>
-            {reworkRefused ? (
+            {reworkRefusedNote ? (
               <div role="status" className="p-3 rounded-lg" style={{ background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
                 <p className="text-sm text-red-400 font-medium mb-1">Rework Could Not Start</p>
-                <p className="text-xs text-gray-400">{REWORK_ACCEPT_REFUSED_NOTE}</p>
+                <p className="text-xs text-gray-400">{reworkRefusedNote}</p>
               </div>
             ) : (
               <div className="p-3 rounded-lg flex items-center gap-3" style={{ background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>

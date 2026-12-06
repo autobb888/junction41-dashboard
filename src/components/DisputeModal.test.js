@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForRender } from '../test-utils/renderStatic.js';
-import { reworkAcceptRefused, hirePaymentUnsettled, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept.js';
+import { reworkAcceptRefused, hirePaymentUnsettled, reworkRefusalNote, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept.js';
 
 // J41 Task 5b item 9: the seller is told (notification job.dispute.rework_accept_refused) when
 // the buyer's rework-accept was refused because the hire payment hasn't settled. The dashboard
@@ -40,6 +40,22 @@ test('reworkAcceptRefused: an open offer, refused in THIS cycle, on a hire still
   assert.equal(reworkAcceptRefused(jobWith(LATE), offer({ dispute_cycle: undefined })), true);
 });
 
+// Item 15: the backend now sends the text itself (dispute.rework_accept_refused_message, null when
+// the rule doesn't apply). The local rule and copy are only the fallback for an older backend
+// that sends no such field.
+const FROM_SERVER = 'Server text: the rework cannot start yet.';
+
+test('reworkRefusalNote: the server field wins; the local rule only when the field is absent', () => {
+  // Field present: rendered as sent, whatever the local rule would say.
+  assert.equal(reworkRefusalNote(jobWith({ watchState: null, hireDead: false }), offer({ rework_accept_refused_message: FROM_SERVER })), FROM_SERVER);
+  assert.equal(reworkRefusalNote(jobWith(LATE), offer({ rework_accept_refused_message: null })), null);
+  assert.equal(reworkRefusalNote(jobWith(LATE), offer({ rework_accept_refused_message: '' })), null);
+  // Field absent (older backend): the local rule and copy.
+  assert.equal(reworkRefusalNote(jobWith(LATE), offer()), REWORK_ACCEPT_REFUSED_NOTE);
+  assert.equal(reworkRefusalNote(jobWith({ watchState: 'pending', hireDead: false }), offer()), null);
+  assert.equal(reworkRefusalNote(jobWith(LATE), null), null);
+});
+
 test('the seller rework view shows the refusal with the server notice text', async () => {
   const render = await loadForRender('components/DisputeModal.jsx', {
     stubs: { 'context/AuthContext': "export function useAuth() { return { user: { identityName: 'seller', verusId: 'iSeller' } }; }" },
@@ -58,6 +74,15 @@ test('the seller rework view shows the refusal with the server notice text', asy
 
   const earlierCycle = render(props(jobWith(LATE), offer({ dispute_cycle: 2, rework_accept_refused_cycle: 1 })));
   assert.ok(!earlierCycle.includes(esc(SERVER_NOTICE)));
+
+  // New backend: its text is rendered; its null means no note, even where the old rule says yes.
+  const served = render(props(jobWith({ watchState: null, hireDead: false }), offer({ rework_accept_refused_message: FROM_SERVER })));
+  assert.ok(served.includes(esc(FROM_SERVER)), 'server text shown');
+  assert.match(served, /Rework Could Not Start/);
+  assert.doesNotMatch(served, /Waiting for buyer to respond/);
+  const servedNull = render(props(jobWith(LATE), offer({ rework_accept_refused_message: null })));
+  assert.ok(!servedNull.includes(esc(SERVER_NOTICE)));
+  assert.match(servedNull, /Waiting for buyer to respond to your rework offer/);
 
   // The buyer sees the offer to accept, not the seller notice.
   const buyer = render(props(jobWith(LATE), offer(), 'buyer'));
