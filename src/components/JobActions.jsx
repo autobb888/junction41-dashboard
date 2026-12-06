@@ -62,7 +62,7 @@ function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
           if (data.data?.payment?.txid) seenTxidsRef.current.add(data.data.payment.txid);
           if (data.data?.payment?.platformFeeTxid) seenTxidsRef.current.add(data.data.payment.platformFeeTxid);
         }
-      } catch {}
+      } catch { /* best effort: the poll below still runs */ }
     }
     snapshotExisting();
 
@@ -88,7 +88,7 @@ function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
           setPolling(false);
           if (intervalRef.current) clearInterval(intervalRef.current);
         }
-      } catch {}
+      } catch { /* a failed poll is retried on the next tick */ }
     }, 10000);
 
     return () => {
@@ -578,7 +578,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         const data = await res.json();
         setCurrentDispute(data.dispute);
       }
-    } catch {}
+    } catch { /* the modal opens without the dispute; opening it again fetches again */ }
   }
 
   // Extension requests THIS party must decide on: pending + requested by the OTHER party

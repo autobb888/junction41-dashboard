@@ -70,7 +70,7 @@ export default function JobDetailPage() {
       searchParams.delete('action');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [job, loading, searchParams]);
+  }, [job, loading, searchParams, setSearchParams]);
 
   function handleJobStarted() {
     fetchJob();
