@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
+import { submitReworkAccept } from '../utils/reworkAccept';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -142,16 +143,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/dispute/rework-accept`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timestamp: ts, signature: sig.trim() }),
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error?.message || 'Failed');
-      }
+      // A refusal (e.g. 409 HIRE_PAYMENT_UNSETTLED) throws the server's message, shown below.
+      await submitReworkAccept(fetch, { apiBase: API_BASE, jobId: job.id, timestamp: ts, signature: sig });
       onAction?.('rework_accepted');
       onClose();
     } catch (e) {
