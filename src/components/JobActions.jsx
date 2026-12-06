@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiErrorMessage, canPayAgain, deadLegs, PAYMENT_COPY } from '../utils/paymentState';
+import { apiErrorMessage, canPayAgain, deadLegs } from '../utils/paymentState';
 import { useAuth } from '../context/AuthContext';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
@@ -276,7 +276,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   );
 }
 
-function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdate, onCancel, rework }) {
+function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework }) {
   const isFreeLifecycle = job.status === 'paused' && (job.lifecycle?.reactivationFee || 0) === 0;
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
@@ -378,8 +378,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
         body: JSON.stringify(rework ? reworkPayBody(txidInput.trim(), rework) : { agentTxid: txidInput.trim(), feeTxid: txidInput.trim() }),
       });
       if (payRes.ok) {
-        const d = await payRes.json().catch(() => ({}));
-        if (d.data?.awaitingConfirmations) setNotice?.(PAYMENT_COPY.awaiting);
+        // Task 4b item 11: a payment awaiting confirmations shows on the job page from the job
+        // itself (extensionsAwaitingConfirmation), not as a toast lost on the next render.
         onCancel(); onUpdate?.();
       }
       else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
@@ -556,7 +556,6 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
   const [signPanel, setSignPanel] = useState(null);
   const [signatureInput, setSignatureInput] = useState('');
 
@@ -642,7 +641,6 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   async function handleAction(action, body = {}) {
     setLoading(true);
     setError(null);
-    setNotice(null);
     try {
       const timestamp = body.timestamp || Math.floor(Date.now() / 1000);
       const { timestamp: _, ...restBody } = body;
@@ -688,12 +686,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   return (
     <div className="space-y-3">
       {error && <div className="text-red-400 text-sm">{error}</div>}
-      {notice && <div className="text-yellow-400 text-sm">{notice}</div>}
 
       {/* WS5: buyer pays an accepted priced rework through the extension pay panel */}
       {reworkPay && !signPanel && (
         <ExtensionPanel
-          job={job} loading={loading} setLoading={setLoading} setError={setError} setNotice={setNotice}
+          job={job} loading={loading} setLoading={setLoading} setError={setError}
           onUpdate={onUpdate} onCancel={() => onUpdate?.()} rework={reworkPay}
         />
       )}
@@ -1152,7 +1149,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       {/* Extension Request + Payment Panel */}
       {signPanel && signPanel.type === 'extension' && (
         <ExtensionPanel
-          job={job} loading={loading} setLoading={setLoading} setError={setError} setNotice={setNotice}
+          job={job} loading={loading} setLoading={setLoading} setError={setError}
           onUpdate={onUpdate}
           onCancel={() => { setSignPanel(null); setSignatureInput(''); }}
         />
@@ -1392,8 +1389,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                           body: JSON.stringify({ agentTxid: signatureInput.trim(), feeTxid: signatureInput.trim() }),
                         });
                         if (payRes.ok) {
-                          const d = await payRes.json().catch(() => ({}));
-                          if (d.data?.awaitingConfirmations) setNotice(PAYMENT_COPY.awaiting);
+                          // Task 4b item 11: the awaiting-confirmations notice comes from the job.
                           setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.();
                         } else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
                       } else { setError('No approved extension found'); }

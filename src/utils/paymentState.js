@@ -16,6 +16,14 @@ export const SELLER_COPY = {
   deliveredUnmined: "Buyer's payment not mined yet. Completion waits for it.",
 };
 
+// J41 Task 4b item 11: an extension payment that is recorded but not settled yet.
+export const EXTENSION_COPY = {
+  awaiting: 'Extension payment awaiting confirmations. The extra time or tokens start once it confirms.',
+  late: 'Extension payment not mined in time. The extension is on hold until it confirms.',
+  sellerAwaiting: "Buyer's extension payment is awaiting confirmations.",
+  sellerLate: "Buyer's extension payment not mined in time. The extension is on hold until it confirms.",
+};
+
 // 409 codes from the pay routes. The backend sends the message; we only fall back to the code.
 export const PAY_409_CODES = [
   'PAYMENT_HOLD',
@@ -99,4 +107,19 @@ export function paymentBanner(job, isBuyer = true) {
     return { tone: 'info', text: pendingText(job.payment?.firstSeenHeight, job.payment?.tipHeight) };
   }
   return null;
+}
+
+/**
+ * J41 Task 4b item 11: the extension-payment notice, from the job itself (backend
+ * `extensionsAwaitingConfirmation`: open extension rows with a recorded, unsettled payment).
+ * Shown while the list is non-empty; late wording when any recorded leg reads late / missing.
+ * Returns { tone: 'warn' | 'info', text } or null.
+ */
+export function extensionAwaitingBanner(job, isBuyer = true) {
+  const open = job && Array.isArray(job.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : [];
+  if (open.length === 0) return null;
+  if (open.some((e) => e && e.paymentLate === true)) {
+    return { tone: 'warn', text: isBuyer ? EXTENSION_COPY.late : EXTENSION_COPY.sellerLate };
+  }
+  return { tone: 'info', text: isBuyer ? EXTENSION_COPY.awaiting : EXTENSION_COPY.sellerAwaiting };
 }

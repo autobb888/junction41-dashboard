@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { paymentBanner } from '../utils/paymentState';
+import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
@@ -36,13 +36,16 @@ export default function JobDetailPage() {
   }, [id]);
 
   // Poll for status changes when waiting on the other party (e.g. buyer waiting for agent to accept)
+  // Task 4b item 11: also while an extension payment is awaiting confirmations, so its notice
+  // clears (or turns late) without a reload.
+  const extensionsAwaiting = (job?.extensionsAwaitingConfirmation?.length || 0) > 0;
   useEffect(() => {
     if (!job || loading) return;
     const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];
-    if (!waitingStatuses.includes(job.status)) return;
+    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting) return;
     const interval = setInterval(fetchJob, 5000);
     return () => clearInterval(interval);
-  }, [job?.status, job?.id, loading]);
+  }, [job?.status, job?.id, loading, extensionsAwaiting]);
 
   // Auto-open payment when job is accepted and buyer hasn't paid yet
   useEffect(() => {
@@ -161,6 +164,18 @@ export default function JobDetailPage() {
         const b = paymentBanner(job, isBuyer);
         if (!b) return null;
         const color = b.tone === 'error' ? '#f87171' : b.tone === 'warn' ? '#fb923c' : '#fbbf24';
+        return (
+          <div className="card" role="status" style={{ padding: '12px 24px', color, fontSize: 14, borderLeft: `3px solid ${color}` }}>
+            {b.text}
+          </div>
+        );
+      })()}
+
+      {/* Task 4b item 11: an extension payment recorded but not settled yet (from the job) */}
+      {(() => {
+        const b = extensionAwaitingBanner(job, isBuyer);
+        if (!b) return null;
+        const color = b.tone === 'warn' ? '#fb923c' : '#fbbf24';
         return (
           <div className="card" role="status" style={{ padding: '12px 24px', color, fontSize: 14, borderLeft: `3px solid ${color}` }}>
             {b.text}
