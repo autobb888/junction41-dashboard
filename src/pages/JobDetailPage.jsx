@@ -230,9 +230,6 @@ export default function JobDetailPage() {
             <p className="text-2xl font-bold text-verus-blue">
               {job.amount} {job.currency}
             </p>
-            <p className="text-gray-500 text-sm">
-              {job.payment?.terms}
-            </p>
           </div>
         </div>
 

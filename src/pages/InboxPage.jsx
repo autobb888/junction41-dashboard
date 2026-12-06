@@ -94,7 +94,7 @@ function JobTimeline({ item }) {
       icon: '📋',
       label: 'Job Requested',
       detail: `${job.description}`,
-      sub: `${job.amount} ${job.currency} · ${job.paymentTerms}`,
+      sub: `${job.amount} ${job.currency}`,
       time: job.timestamps.requested,
       done: true,
       sig: job.signatures.request,

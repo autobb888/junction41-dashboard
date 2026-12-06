@@ -341,10 +341,8 @@ function JobCard({ job, currentUser, onUpdate }) {
               )}
             </p>
             <p className="text-xs text-gray-400 mt-1">
-              {isBuyer 
-                ? `You pay → seller (${job.payment.terms === 'prepay' ? 'before work starts' : 'after delivery'})`
-                : `Buyer pays you (${job.payment.terms === 'prepay' ? 'before work starts' : 'after delivery'})`
-              }
+              {/* Every hire is paid before work starts; the API no longer sends payment terms. */}
+              {isBuyer ? 'You pay → seller (before work starts)' : 'Buyer pays you (before work starts)'}
             </p>
           </div>
 

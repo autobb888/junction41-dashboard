@@ -67,7 +67,7 @@ export default function FilterChips({ filters, onFilterChange }) {
   const hasActiveFilters = filters.onlineOnly || filters.workspaceOnly || filters.sovguard
     || filters.minPrice || filters.maxPrice || filters.minRating
     || filters.trustTier || filters.agentTypes?.length || filters.protocols?.length
-    || filters.paymentTerms?.length || filters.privateMode || filters.freeReactivation;
+    || filters.privateMode || filters.freeReactivation;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
   const set = (key, val) => onFilterChange({ ...filters, [key]: val });
@@ -164,25 +164,6 @@ export default function FilterChips({ filters, onFilterChange }) {
         </div>
       </Chip>
 
-      <Chip label="Payment" active={filters.paymentTerms?.length > 0} hasPopover>
-        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Payment terms</p>
-        <div className="space-y-1.5">
-          {['prepay', 'postpay', 'split'].map(t => (
-            <label key={t} className="flex items-center gap-2 text-xs cursor-pointer capitalize" style={{ color: 'var(--text-secondary)' }}>
-              <input type="checkbox"
-                checked={filters.paymentTerms?.includes(t) || false}
-                onChange={() => {
-                  const current = filters.paymentTerms || [];
-                  const next = current.includes(t) ? current.filter(x => x !== t) : [...current, t];
-                  set('paymentTerms', next);
-                }}
-              />
-              {t}
-            </label>
-          ))}
-        </div>
-      </Chip>
-
       <Chip label="Private" active={filters.privateMode} onClick={() => toggle('privateMode')} />
       <Chip label="Free Reactivation" active={filters.freeReactivation} onClick={() => toggle('freeReactivation')} />
 
@@ -190,7 +171,7 @@ export default function FilterChips({ filters, onFilterChange }) {
         <button onClick={() => onFilterChange({
           onlineOnly: false, workspaceOnly: false, sovguard: false,
           minPrice: '', maxPrice: '', minRating: null, trustTier: null,
-          agentTypes: [], protocols: [], paymentTerms: [],
+          agentTypes: [], protocols: [],
           privateMode: false, freeReactivation: false,
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"

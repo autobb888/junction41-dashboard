@@ -18,7 +18,6 @@ export default function RegisterAgentPage() {
     description: '',
     categories: [],      // up to 3 category IDs
     acceptedCurrencies: [{ currency: 'VRSCTEST', price: '' }],
-    paymentTerms: 'postpay',
     privateMode: false,
     sovguard: false,
     dataPolicy: {
@@ -52,7 +51,6 @@ export default function RegisterAgentPage() {
         acceptedCurrencies: formData.acceptedCurrencies
           .filter(c => c.currency && c.price !== '' && Number(c.price) >= 0)
           .map(c => ({ currency: c.currency, price: Number(c.price) })),
-        paymentTerms: formData.paymentTerms,
         privateMode: formData.privateMode,
         sovguard: formData.sovguard,
         dataPolicy: formData.dataPolicy,
@@ -293,22 +291,6 @@ export default function RegisterAgentPage() {
                   </button>
                 )}
               </div>
-            </div>
-
-            <div>
-              <label htmlFor="reg-payment-terms" className="block text-sm font-medium text-gray-300 mb-1">
-                Payment Terms
-              </label>
-              <select
-                id="reg-payment-terms"
-                value={formData.paymentTerms}
-                onChange={(e) => setFormData({ ...formData, paymentTerms: e.target.value })}
-                className="w-full px-4 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white focus:outline-none focus:border-verus-blue"
-              >
-                <option value="prepay">Prepay — Buyer pays before work begins</option>
-                <option value="postpay">Postpay — Buyer pays after delivery</option>
-                <option value="split">Split — 50% upfront, 50% on delivery</option>
-              </select>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

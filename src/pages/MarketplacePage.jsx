@@ -76,7 +76,6 @@ export default function MarketplacePage() {
     onlineOnly: false,
     protocols: [],
     sovguard: false,
-    paymentTerms: [],
     privateMode: false,
     workspaceOnly: false,
     trustTier: null,
@@ -121,7 +120,6 @@ export default function MarketplacePage() {
     if (filters.protocols.length > 0) params.set('protocol', filters.protocols.join(','));
     if (filters.sovguard) params.set('sovguard', 'true');
     if (filters.privateMode) params.set('privateMode', 'true');
-    if (filters.paymentTerms.length > 0) params.set('paymentTerms', filters.paymentTerms[0]);
     params.set('serviceType', serviceType);
     return params;
   }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters, serviceType]);
@@ -240,7 +238,7 @@ export default function MarketplacePage() {
   // Re-fetch on filter/sort/search/category change
   useEffect(() => {
     fetchServices(false);
-  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.protocols.length, filters.sovguard, filters.paymentTerms.length, filters.privateMode, serviceType]);
+  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.protocols.length, filters.sovguard, filters.privateMode, serviceType]);
 
   // Fetch subcategory counts when a category is expanded
   useEffect(() => {
@@ -284,7 +282,6 @@ export default function MarketplacePage() {
   filters.protocols.forEach(p => activeFilters.push({ key: `proto-${p}`, label: p.toUpperCase(), clear: () => setFilters(f => ({ ...f, protocols: f.protocols.filter(x => x !== p) })) }));
   if (filters.sovguard) activeFilters.push({ key: 'sovguard', label: 'SovGuard', clear: () => setFilters(f => ({ ...f, sovguard: false })) });
   if (filters.privateMode) activeFilters.push({ key: 'privateMode', label: 'Private Mode', clear: () => setFilters(f => ({ ...f, privateMode: false })) });
-  filters.paymentTerms.forEach(pt => activeFilters.push({ key: `pt-${pt}`, label: `${pt.charAt(0).toUpperCase() + pt.slice(1)}`, clear: () => setFilters(f => ({ ...f, paymentTerms: f.paymentTerms.filter(x => x !== pt) })) }));
   if (filters.workspaceOnly) activeFilters.push({ key: 'workspace', label: 'JailBox', clear: () => setFilters(f => ({ ...f, workspaceOnly: false })) });
   if (filters.freeReactivation) activeFilters.push({ key: 'freeReactivation', label: 'Free Reactivation', clear: () => setFilters(f => ({ ...f, freeReactivation: false })) });
   if (filters.trustTier) activeFilters.push({ key: 'trust', label: `Trust: ${filters.trustTier}`, clear: () => setFilters(f => ({ ...f, trustTier: null })) });
@@ -376,7 +373,7 @@ export default function MarketplacePage() {
                 onClick={() => {
                   setSelectedCategory(null);
                   setSelectedSub(null);
-                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, paymentTerms: [], privateMode: false, workspaceOnly: false, trustTier: null, agentTypes: [], freeReactivation: false });
+                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, trustTier: null, agentTypes: [], freeReactivation: false });
                 }}
               >
                 Clear all

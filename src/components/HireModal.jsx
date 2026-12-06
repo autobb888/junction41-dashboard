@@ -192,13 +192,12 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
 
   // Stop polling on unmount
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
-  const paymentTerms = service?.paymentTerms || service?.payment_terms || 'prepay';
+  // Every hire is paid in full before work starts; payment terms were never enforced and the API
+  // no longer sends them. The signed J41-JOB message keeps its Pay: field and commitment sentence
+  // (the server rebuilds these exact bytes), fixed at prepay.
+  const paymentTerms = 'prepay';
   const dataTermsStr = `Retain:${effRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${effRequireDeletion ? 'yes' : 'no'}`;
-  const paymentCommitment = paymentTerms === 'prepay'
-    ? 'I request this job and agree to pay upfront before work begins.'
-    : paymentTerms === 'postpay'
-      ? 'I request this job and agree to pay upon delivery.'
-      : 'I request this job and agree to split payment (50% upfront, 50% on delivery).';
+  const paymentCommitment = 'I request this job and agree to pay upfront before work begins.';
   const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${description}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
 
   async function handleSubmit(e) {
@@ -423,14 +422,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                 <p className="text-xl font-bold text-verus-blue">
                   {amount} {currency}
                 </p>
-                <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
-                  paymentTerms === 'prepay' ? 'bg-amber-900/50 text-amber-300' :
-                  paymentTerms === 'postpay' ? 'bg-green-900/50 text-green-300' :
-                  'bg-blue-900/50 text-blue-300'
-                }`}>
-                  {paymentTerms === 'prepay' ? 'Pay upfront' :
-                   paymentTerms === 'postpay' ? 'Pay on delivery' :
-                   'Split payment'}
+                <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
+                  Pay upfront
                 </span>
               </div>
             </div>
@@ -651,11 +644,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
               </div>
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
-              {paymentTerms === 'prepay'
-                ? `You'll send two transactions after the agent accepts (before work begins): one to the agent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`
-                : paymentTerms === 'postpay'
-                  ? `You'll send two transactions after the agent delivers: one to the agent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`
-                  : `You'll send 50% upfront after acceptance (${(agentAmount / 2).toFixed(4)} ${currency} + ${(totalPlatformFee / 2).toFixed(4)} ${currency} to J41), and 50% on delivery.`}
+              {`You'll send two transactions after the agent accepts (before work begins): one to the agent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
             </p>
           </div>
 
