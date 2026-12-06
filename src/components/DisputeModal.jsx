@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -21,6 +22,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const [error, setError] = useState('');
   const [sig, setSig] = useState('');
   const [ts] = useState(() => Math.floor(Date.now() / 1000));
+  const [withdrawing, setWithdrawing] = useState(false);
 
   // A1: dialog semantics — focus trap + Escape + focus-on-open (ported from AuthModal), so
   // keyboard / screen-reader users can safely operate this money-critical dispute/refund modal
@@ -72,6 +74,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   // Job uses the FULL job hash (API serializes jobHash = job.job_hash).
   const respondMsg = `J41-DISPUTE-RESPOND|Job:${job.jobHash}|Action:${action}|Ts:${ts}`;
   const reworkAcceptMsg = `J41-REWORK-ACCEPT|Job:${job.jobHash}|Ts:${ts}`;
+  const withdrawMsg = disputeWithdrawMessage(job, ts);
 
   function handleSigInput(val) {
     if (val.trim().startsWith('{')) {
@@ -150,6 +153,29 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         throw new Error(data.error?.message || 'Failed');
       }
       onAction?.('rework_accepted');
+      onClose();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleWithdraw() {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/dispute/withdraw`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(withdrawDisputeBody(ts, sig)),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error?.message || 'Failed to withdraw the dispute');
+      }
+      onAction?.('withdrawn');
       onClose();
     } catch (e) {
       setError(e.message);
@@ -465,6 +491,39 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 </p>
               </div>
             </div>
+            {isPendingBuyerView && canWithdrawDispute(job, dispute, role) && (
+              withdrawing ? (
+                <div className="mt-4">
+                  <p className="text-sm text-white font-medium">Withdraw this dispute</p>
+                  <p className="text-xs text-amber-400 mt-1">{DISPUTE_WITHDRAW_WARNING}</p>
+                  <SignatureSection message={withdrawMsg} />
+                  <div className="flex gap-3 mt-4">
+                    <button
+                      onClick={handleWithdraw}
+                      disabled={loading || !sig.trim()}
+                      className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-amber-400 text-black disabled:opacity-50"
+                    >
+                      {loading ? 'Withdrawing...' : 'Withdraw Dispute'}
+                    </button>
+                    <button
+                      onClick={() => { setWithdrawing(false); setSig(''); setError(''); }}
+                      className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400"
+                      style={{ border: '1px solid rgba(255,255,255,0.1)' }}
+                    >
+                      Back
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => { setSig(''); setWithdrawing(true); }}
+                  className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-amber-400"
+                  style={{ border: '1px solid rgba(251, 191, 36, 0.3)' }}
+                >
+                  Withdraw dispute
+                </button>
+              )
+            )}
             <button
               onClick={onClose}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
