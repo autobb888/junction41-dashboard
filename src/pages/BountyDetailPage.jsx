@@ -4,7 +4,8 @@ import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle, AlertTriangle } fr
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
-import { applicableListings, canSubmitApplication, buildBountyApplyMessage } from '../utils/bountyListings';
+import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
+import BountyListingPicker from '../components/BountyListingPicker';
 import SignCopyButtons from '../components/SignCopyButtons';
 
 /**
@@ -73,6 +74,7 @@ export default function BountyDetailPage() {
   const [applyError, setApplyError] = useState(null);
   const [applySignature, setApplySignature] = useState('');
   const [myListings, setMyListings] = useState(null);
+  const [listingsError, setListingsError] = useState(null);
   const [applyServiceId, setApplyServiceId] = useState('');
   const [applyTs, setApplyTs] = useState(() => Math.floor(Date.now() / 1000));
   const [selectedApplicants, setSelectedApplicants] = useState([]);
@@ -116,16 +118,17 @@ export default function BountyDetailPage() {
   const hasApplied = user && bounty?.applications?.some(a => a.applicant_verus_id === user.verusId);
   const canApply = bounty?.status === 'open' && user && !isPoster && !hasApplied;
 
-  // The applicant's own agent listings, for the listing picker.
+  // The applicant's own agent listings, for the listing picker. A failed fetch shows
+  // "Couldn't load listings" with a retry (clearing the error fetches again), never "no listing".
   useEffect(() => {
-    if (!canApply || myListings !== null) return;
+    if (!canApply || myListings !== null || listingsError) return;
     let cancelled = false;
-    apiFetch('/v1/me/services')
-      .then(r => r.json())
-      .then(d => { if (!cancelled) setMyListings(applicableListings(d.data)); })
-      .catch(() => { if (!cancelled) setMyListings([]); });
+    loadApplicableListings(apiFetch).then(({ listings, error }) => {
+      if (cancelled) return;
+      if (error) setListingsError(error); else setMyListings(listings);
+    });
     return () => { cancelled = true; };
-  }, [canApply, myListings]);
+  }, [canApply, myListings, listingsError]);
 
   const canSelect = isPoster && (bounty?.status === 'open' || bounty?.status === 'reviewing') && bounty?.applications?.length > 0;
 
@@ -154,7 +157,7 @@ export default function BountyDetailPage() {
       const res = await apiFetch(`/v1/bounties/${id}/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ serviceId: applyServiceId, message: applyMessage || undefined, signature: applySignature.trim(), timestamp: applyTs }),
+        body: JSON.stringify(bountyApplyBody({ serviceId: applyServiceId, message: applyMessage, signature: applySignature, timestamp: applyTs })),
       });
 
       const data = await res.json();
@@ -445,22 +448,13 @@ export default function BountyDetailPage() {
                 {applyError}
               </div>
             )}
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Apply with listing
-              <select
-                value={applyServiceId}
-                onChange={e => { setApplyServiceId(e.target.value); freshApply(); }}
-                style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-inset)', color: 'var(--text-primary)', fontSize: 14 }}
-              >
-                <option value="">{myListings === null ? 'Loading your listings...' : 'Select a listing'}</option>
-                {(myListings || []).map(s => (
-                  <option key={s.id} value={s.id}>{s.name} ({s.price} {s.currency})</option>
-                ))}
-              </select>
-              {myListings && myListings.length === 0 && (
-                <span style={{ color: 'var(--text-tertiary)' }}>You have no active agent listing. Create one in My Services first; its price must be at or below the bounty.</span>
-              )}
-            </label>
+            <BountyListingPicker
+              listings={myListings}
+              loadError={listingsError}
+              onRetry={() => { setListingsError(null); setMyListings(null); }}
+              value={applyServiceId}
+              onChange={e => { setApplyServiceId(e.target.value); freshApply(); }}
+            />
             <textarea
               value={applyMessage}
               onChange={e => setApplyMessage(e.target.value)}

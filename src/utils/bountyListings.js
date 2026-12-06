@@ -16,3 +16,27 @@ export function canSubmitApplication({ applying, signature, serviceId }) {
 export function buildBountyApplyMessage(bountyId, serviceId, applicantVerusId, timestamp) {
   return `J41-BOUNTY-APPLY|Bounty:${bountyId}|Service:${serviceId}|Applicant:${applicantVerusId}|Ts:${timestamp}|I apply to claim this bounty with this listing.`;
 }
+
+// J41 1.2b minor: a failed listing fetch must read as a failure, never as "you have no listing".
+export const LISTINGS_LOAD_ERROR = "Couldn't load listings";
+
+/**
+ * The applicant's own applicable listings, for the picker: { listings, error }. A network error,
+ * a non-2xx answer or a body without a data array is { listings: null, error: LISTINGS_LOAD_ERROR }.
+ */
+export async function loadApplicableListings(fetchFn) {
+  try {
+    const res = await fetchFn('/v1/me/services');
+    if (!res || !res.ok) return { listings: null, error: LISTINGS_LOAD_ERROR };
+    const body = await res.json();
+    if (!body || !Array.isArray(body.data)) return { listings: null, error: LISTINGS_LOAD_ERROR };
+    return { listings: applicableListings(body.data), error: null };
+  } catch {
+    return { listings: null, error: LISTINGS_LOAD_ERROR };
+  }
+}
+
+// POST /v1/bounties/:id/apply body: the listing applied with, the optional note, the signature.
+export function bountyApplyBody({ serviceId, message, signature, timestamp }) {
+  return { serviceId, message: message || undefined, signature: String(signature || '').trim(), timestamp };
+}
