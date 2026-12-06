@@ -7,6 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { reworkPayment } from '../utils/reworkInvoice';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -275,14 +276,25 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   );
 }
 
-function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdate, onCancel }) {
+function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdate, onCancel, rework }) {
   const isFreeLifecycle = job.status === 'paused' && (job.lifecycle?.reactivationFee || 0) === 0;
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
-  const [extId, setExtId] = useState(null);
+  const [extId, setExtId] = useState(rework?.extensionId ?? null);
   const [txidInput, setTxidInput] = useState('');
   const [requested, setRequested] = useState(false);
+
+  // WS5: a priced rework arrives as an approved invoice; skip straight to the pay step.
+  useEffect(() => {
+    if (!rework) return;
+    let live = true;
+    setExtId(rework.extensionId);
+    fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${rework.amount}`, { credentials: 'include' })
+      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setError(apiErrorMessage(d, 'Failed to get the rework invoice')); })
+      .catch((err) => { if (live) setError(err.message); });
+    return () => { live = false; };
+  }, [rework?.extensionId, rework?.amount, job.id]);
 
   const handleFreeExtension = async () => {
     setLoading(true);
@@ -390,6 +402,15 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
     );
   }
 
+  if (rework && !invoice) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">Rework Payment</h4>
+        <p className="text-gray-400 text-xs">Loading the payment details…</p>
+      </div>
+    );
+  }
+
   if (!invoice) {
     // Free extension for paused jobs with free lifecycle
     if (isFreeLifecycle) {
@@ -467,7 +488,10 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
   // Step 2: Show sendcurrency command + txid input
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
-      <h4 className="text-white font-medium text-sm">Extension Payment</h4>
+      <h4 className="text-white font-medium text-sm">{rework ? 'Rework Payment' : 'Extension Payment'}</h4>
+      {rework && (
+        <p className="text-gray-400 text-xs">The sovagent starts the rework once this is paid. Unpaid after 24 hours, the dispute reopens.</p>
+      )}
       <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
         <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
         <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
@@ -516,6 +540,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const [signatureInput, setSignatureInput] = useState('');
 
   const isBuyer = job.buyerVerusId === user?.verusId;
+  const reworkPay = reworkPayment(job, isBuyer);
   // Failed by a double spend / expiry: the buyer may pay the dead leg(s) once more.
   const payAgain = isBuyer && canPayAgain(job);
   const dead = deadLegs(job);
@@ -643,6 +668,14 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     <div className="space-y-3">
       {error && <div className="text-red-400 text-sm">{error}</div>}
       {notice && <div className="text-yellow-400 text-sm">{notice}</div>}
+
+      {/* WS5: buyer pays an accepted priced rework through the extension pay panel */}
+      {reworkPay && !signPanel && (
+        <ExtensionPanel
+          job={job} loading={loading} setLoading={setLoading} setError={setError} setNotice={setNotice}
+          onUpdate={onUpdate} onCancel={() => onUpdate?.()} rework={reworkPay}
+        />
+      )}
 
       {/* Buyer: pay only the dead leg(s) of a failed hire (one retry) */}
       {payAgain && !job.payment?.awaitingConfirmation && !signPanel && (
