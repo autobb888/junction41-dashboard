@@ -5,6 +5,7 @@ import ResolvedId from './ResolvedId';
 import StreetSignLogo from './StreetSignLogo';
 import InfoTicker from './InfoTicker';
 import { MARKETPLACE_MATCH } from '../config/verticals';
+import { unreadCountFrom } from '../utils/notifications';
 import { useState, useEffect, useRef } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -73,9 +74,9 @@ export default function Layout() {
         const res = await fetch(`${API_BASE}/v1/me/notifications?limit=1`, { credentials: 'include' });
         if (res.ok) {
           const data = await res.json();
-          setUnreadCount(data.meta?.unreadCount?.c || 0);
+          setUnreadCount(unreadCountFrom(data));
         }
-      } catch {}
+      } catch { /* the next 30 s poll tries again */ }
     };
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
