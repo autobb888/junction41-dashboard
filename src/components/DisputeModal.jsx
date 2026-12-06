@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
-import { submitReworkAccept } from '../utils/reworkAccept';
+import { submitReworkAccept, reworkAcceptRefused, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -63,6 +63,9 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const isRefundedPhase = dispute?.action === 'refund';
   const isPendingBuyerView = dispute?.action === 'pending' && role === 'buyer';
   const isReworkSellerView = dispute?.action === 'rework' && role === 'seller' && dispute?.rework_accepted == null;
+  // Seller's rework view: the buyer tried to accept, but the hire payment hasn't settled
+  // (409 HIRE_PAYMENT_UNSETTLED).
+  const reworkRefused = reworkAcceptRefused(job, dispute);
   // Informational: any dispute state that doesn't have an actionable phase
   const isInfoOnly = dispute && !isFilingPhase && !isRespondPhase && !isReworkAcceptPhase
     && !isRejectedPhase && !isDeclinedReworkPhase && !isRefundedPhase && !isPendingBuyerView && !isReworkSellerView;
@@ -541,15 +544,22 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 </p>
               )}
             </div>
-            <div className="p-3 rounded-lg flex items-center gap-3" style={{ background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-amber-400 flex-shrink-0"></div>
-              <div>
-                <p className="text-sm text-amber-400 font-medium">Waiting for buyer to respond to your rework offer.</p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  The buyer can accept the rework terms or decline.
-                </p>
+            {reworkRefused ? (
+              <div role="status" className="p-3 rounded-lg" style={{ background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.15)' }}>
+                <p className="text-sm text-red-400 font-medium mb-1">Rework Could Not Start</p>
+                <p className="text-xs text-gray-400">{REWORK_ACCEPT_REFUSED_NOTE}</p>
               </div>
-            </div>
+            ) : (
+              <div className="p-3 rounded-lg flex items-center gap-3" style={{ background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-amber-400 flex-shrink-0"></div>
+                <div>
+                  <p className="text-sm text-amber-400 font-medium">Waiting for buyer to respond to your rework offer.</p>
+                  <p className="text-xs text-gray-400 mt-0.5">
+                    The buyer can accept the rework terms or decline.
+                  </p>
+                </div>
+              </div>
+            )}
             <button
               onClick={onClose}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"

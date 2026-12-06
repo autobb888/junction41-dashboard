@@ -29,3 +29,34 @@ export async function submitReworkAccept(fetchFn, { apiBase, jobId, timestamp, s
     throw new Error(reworkAcceptErrorMessage(data));
   }
 }
+
+// J41 Task 5b item 9: the seller is notified (job.dispute.rework_accept_refused) when the buyer's
+// accept was refused for an unsettled hire. The dashboard has no notification list, so the
+// seller's rework view shows it from the durable record on the dispute
+// (disputes.rework_accept_refused_cycle, mig 099; notices are purged after 7 days).
+
+/** The seller notice body, as the backend sends it (src/dispute/rework-refusal.ts). */
+export const REWORK_ACCEPT_REFUSED_NOTE = "The buyer tried to accept your rework offer, but the job's original payment hasn't settled, so the rework can't start.";
+
+/** Backend hirePaymentUnsettled on formatJob's payment: a dead hire leg, or a late, missing or dead watch. */
+export function hirePaymentUnsettled(payment) {
+  if (!payment) return false;
+  return payment.hireDead === true || ['late', 'missing', 'dead'].includes(payment.watchState);
+}
+
+/** The dispute cycle a row carries; a missing or invalid value reads as 1 (backend disputeCycleOf). */
+function disputeCycleOf(dispute) {
+  const n = Number(dispute?.dispute_cycle);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * The rework offer is still open, the buyer's accept was refused in THIS dispute cycle, and the
+ * hire is still unsettled: the backend's reworkRefusedOnUnsettledHire rule. Once the hire
+ * settles the buyer can accept again, so the seller is back to waiting on the buyer.
+ */
+export function reworkAcceptRefused(job, dispute) {
+  if (!dispute || dispute.action !== 'rework' || dispute.rework_accepted != null) return false;
+  if (Number(dispute.rework_accept_refused_cycle) !== disputeCycleOf(dispute)) return false;
+  return hirePaymentUnsettled(job?.payment);
+}
