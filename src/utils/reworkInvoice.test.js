@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reworkPayment } from './reworkInvoice.js';
+import { readFileSync } from 'node:fs';
+import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension } from './reworkInvoice.js';
 
 // WS5: a priced rework is paid before it starts.
 
-const inv = { extensionId: 'e1', amount: 2, fee: 0.1, status: 'approved' };
+const inv = { extensionId: 'e1', amount: 2, fee: 0.1, status: 'approved', legsRecorded: { agent: false, fee: false }, awaitingConfirmation: false };
 
-test('the buyer of a rework job with an open invoice gets the pay panel', () => {
+test('the buyer of a rework job with an unpaid invoice gets the pay step for both legs', () => {
   assert.deepEqual(reworkPayment({ status: 'rework', reworkInvoice: inv }, true),
-    { extensionId: 'e1', amount: 2, fee: 0.1, total: 2.1 });
+    { extensionId: 'e1', amount: 2, fee: 0.1, total: 2.1, payAgent: true, payFee: true, confirming: false });
 });
 
 test('no panel for the seller, a paid or missing invoice, or a job out of rework', () => {
@@ -22,4 +23,62 @@ test('no panel for the seller, a paid or missing invoice, or a job out of rework
 test('a malformed amount never shows a payable panel', () => {
   assert.equal(reworkPayment({ status: 'rework', reworkInvoice: { ...inv, amount: 'x' } }, true), null);
   assert.equal(reworkPayment({ status: 'rework', reworkInvoice: { ...inv, amount: 0 } }, true), null);
+});
+
+test('I5: a late payment (unpaid) or both legs recorded is "confirming": no pay step', () => {
+  const late = reworkPayment({ status: 'rework', reworkInvoice: { ...inv, status: 'unpaid', awaitingConfirmation: true } }, true);
+  assert.equal(late.confirming, true);
+  assert.equal(late.payAgent || late.payFee, false);
+  const both = reworkPayment({ status: 'rework', reworkInvoice: { ...inv, legsRecorded: { agent: true, fee: true }, awaitingConfirmation: true } }, true);
+  assert.equal(both.confirming, true);
+  assert.equal(both.payAgent || both.payFee, false);
+});
+
+test('I5: one leg recorded → pay only the missing leg (never the recorded one again)', () => {
+  const r = reworkPayment({ status: 'rework', reworkInvoice: { ...inv, legsRecorded: { agent: true, fee: false }, awaitingConfirmation: true } }, true);
+  assert.deepEqual([r.confirming, r.payAgent, r.payFee], [false, false, true]);
+  const f = reworkPayment({ status: 'rework', reworkInvoice: { ...inv, legsRecorded: { agent: false, fee: true }, awaitingConfirmation: true } }, true);
+  assert.deepEqual([f.confirming, f.payAgent, f.payFee], [false, true, false]);
+});
+
+test('I5: an invoice from an older backend (no legsRecorded) is treated as nothing recorded', () => {
+  const { legsRecorded, awaitingConfirmation, ...old } = inv;
+  assert.deepEqual(reworkPayment({ status: 'rework', reworkInvoice: old }, true).payAgent, true);
+});
+
+const extInvoice = {
+  agentPayment: { address: 'iSeller', amount: 2 },
+  feePayment: { address: 'iFee', amount: 0.1 },
+  currency: 'VRSCTEST',
+  sendcurrencyParams: [{ address: 'iSeller', amount: 2, currency: 'VRSCTEST' }, { address: 'iFee', amount: 0.1, currency: 'VRSCTEST' }],
+  cliCommand: `sendcurrency "buyer@" '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"},{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`,
+};
+
+test('I5: the command pays only the legs still missing', () => {
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: true }), extInvoice.cliCommand);
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: true }), `sendcurrency "buyer@" '[{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`);
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: false }), `sendcurrency "buyer@" '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"}]'`);
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: false }), null);
+});
+
+test('I5: the pay body submits only the missing legs', () => {
+  assert.deepEqual(reworkPayBody('t', { payAgent: true, payFee: true }), { agentTxid: 't', feeTxid: 't' });
+  assert.deepEqual(reworkPayBody('t', { payAgent: false, payFee: true }), { feeTxid: 't' });
+  assert.deepEqual(reworkPayBody('t', { payAgent: true, payFee: false }), { agentTxid: 't' });
+});
+
+test('minor: the "first approved extension" fallbacks skip rework invoices', () => {
+  assert.equal(isReworkExtension({ id: 'e', kind: 'rework' }), true);
+  assert.equal(isReworkExtension({ id: 'e', kind: 'extension' }), false);
+  assert.equal(isReworkExtension({ id: 'e' }), false);
+});
+
+test('minor: both JobActions fallbacks and the rework pay body are wired', () => {
+  const src = readFileSync(new URL('../components/JobActions.jsx', import.meta.url), 'utf8');
+  const fallbacks = src.match(/extList\.data\?\.find\(e => [^)]*\)/g) || [];
+  assert.equal(fallbacks.length, 2, fallbacks.join('\n'));
+  for (const f of fallbacks) assert.match(f, /e\.status === 'approved' && !isReworkExtension\(e\)/);
+  assert.match(src, /body: JSON\.stringify\(rework \? reworkPayBody\(txidInput\.trim\(\), rework\) :/);
+  assert.match(src, /if \(rework\?\.confirming\) \{/);
+  assert.match(src, /rework \? reworkLegCommand\(invoice, rework\) : invoice\.cliCommand/);
 });

@@ -1,8 +1,15 @@
 // WS5 (2026-12-05): a priced rework is paid before it starts. The platform exposes the open
 // rework invoice on the job (`reworkInvoice`); the buyer pays it through the extension pay
 // panel, and the sovagent starts the rework once it is paid.
+//
+// Fix round 1 (I5): never invite a second on-chain payment. A late payment ('unpaid') or a
+// payment whose legs are both recorded is "confirming"; with one leg recorded, only the
+// missing leg is offered.
 
-/** Pay-panel data for the buyer's open rework invoice, or null when there is nothing to pay. */
+/**
+ * Pay-panel data for the buyer's open rework invoice, or null when there is nothing to show.
+ * { extensionId, amount, fee, total, payAgent, payFee, confirming }
+ */
 export function reworkPayment(job, isBuyer) {
   if (!job || !isBuyer || job.status !== 'rework') return null;
   const inv = job.reworkInvoice;
@@ -10,5 +17,42 @@ export function reworkPayment(job, isBuyer) {
   const amount = Number(inv.amount);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const fee = Number.isFinite(Number(inv.fee)) ? Number(inv.fee) : +(amount * 0.05).toFixed(8);
-  return { extensionId: inv.extensionId, amount, fee, total: +(amount + fee).toFixed(8) };
+  const legs = inv.legsRecorded || {};
+  const late = inv.status === 'unpaid';
+  const payAgent = !late && !legs.agent;
+  const payFee = !late && !legs.fee;
+  return {
+    extensionId: inv.extensionId,
+    amount,
+    fee,
+    total: +(amount + fee).toFixed(8),
+    payAgent,
+    payFee,
+    confirming: !payAgent && !payFee,
+  };
+}
+
+/** The sendcurrency command for only the legs still missing (null when none are). */
+export function reworkLegCommand(invoice, { payAgent, payFee }) {
+  if (!invoice) return null;
+  if (payAgent && payFee) return invoice.cliCommand;
+  if (!payAgent && !payFee) return null;
+  const want = payAgent ? invoice.agentPayment?.address : invoice.feePayment?.address;
+  const param = (invoice.sendcurrencyParams || []).find((p) => p && p.address === want);
+  const sender = /^sendcurrency "([^"]+)"/.exec(invoice.cliCommand || '')?.[1];
+  if (!param || !sender) return null;
+  return `sendcurrency "${sender}" '${JSON.stringify([param])}'`;
+}
+
+/** The payment POST body for only the legs still missing. */
+export function reworkPayBody(txid, { payAgent, payFee }) {
+  const body = {};
+  if (payAgent) body.agentTxid = txid;
+  if (payFee) body.feeTxid = txid;
+  return body;
+}
+
+/** A rework invoice row (GET /extensions `kind`) is not an extension to pay from the extension flow. */
+export function isReworkExtension(ext) {
+  return !!(ext && ext.kind === 'rework');
 }

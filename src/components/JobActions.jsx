@@ -7,7 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { reworkPayment } from '../utils/reworkInvoice';
+import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension } from '../utils/reworkInvoice';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -287,14 +287,15 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
 
   // WS5: a priced rework arrives as an approved invoice; skip straight to the pay step.
   useEffect(() => {
-    if (!rework) return;
+    // Fix round 1 (I5): a confirming rework payment offers no pay step, so fetch nothing.
+    if (!rework || rework.confirming) return;
     let live = true;
     setExtId(rework.extensionId);
     fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${rework.amount}`, { credentials: 'include' })
       .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setError(apiErrorMessage(d, 'Failed to get the rework invoice')); })
       .catch((err) => { if (live) setError(err.message); });
     return () => { live = false; };
-  }, [rework?.extensionId, rework?.amount, job.id]);
+  }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id]);
 
   const handleFreeExtension = async () => {
     setLoading(true);
@@ -364,7 +365,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
       if (!payExtId) {
         const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
         const extList = await exts.json();
-        const approved = extList.data?.find(e => e.status === 'approved');
+        const approved = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
         payExtId = approved?.id;
       }
       if (!payExtId) { setError('No approved extension found'); return; }
@@ -373,7 +374,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ agentTxid: txidInput.trim(), feeTxid: txidInput.trim() }),
+        // Fix round 1 (I5): a rework invoice with one leg already recorded submits only the other.
+        body: JSON.stringify(rework ? reworkPayBody(txidInput.trim(), rework) : { agentTxid: txidInput.trim(), feeTxid: txidInput.trim() }),
       });
       if (payRes.ok) {
         const d = await payRes.json().catch(() => ({}));
@@ -398,6 +400,15 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
           Your request was sent to the agent. You'll be notified when it's approved — then you can pay to continue the session.
         </p>
         <button onClick={onCancel} className="btn-secondary text-sm">Close</button>
+      </div>
+    );
+  }
+
+  if (rework?.confirming) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">Rework Payment</h4>
+        <p className="text-gray-400 text-xs">Payment received, confirming. The sovagent starts the rework once it is mined. Don't send it again.</p>
       </div>
     );
   }
@@ -493,15 +504,25 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
         <p className="text-gray-400 text-xs">The sovagent starts the rework once this is paid. Unpaid after 24 hours, the dispute reopens.</p>
       )}
       <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-        <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
-        <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
+        {rework && !(rework.payAgent && rework.payFee) ? (
+          <p className="text-xs text-gray-400 mb-1">
+            One leg is already received. Still to pay: <span className="text-white font-mono">
+              {rework.payAgent ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
+            </span>
+          </p>
+        ) : (
+          <>
+            <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
+            <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
+          </>
+        )}
       </div>
       <div>
         <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
         <div className="bg-gray-950 p-2 rounded mb-2">
-          <code className="text-xs font-mono text-white break-all">{invoice.cliCommand}</code>
+          <code className="text-xs font-mono text-white break-all">{rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand}</code>
         </div>
-        <SignCopyButtons command={invoice.cliCommand} />
+        <SignCopyButtons command={rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand} />
       </div>
       <div>
         <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
@@ -522,7 +543,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, setNotice, onUpdat
       </div>
       <div className="flex gap-2">
         <button onClick={handleSubmitPayment} disabled={!txidInput.trim() || loading} className="btn-primary text-sm">
-          {loading ? 'Verifying...' : 'Submit Extension Payment'}
+          {loading ? 'Verifying...' : (rework ? 'Submit Rework Payment' : 'Submit Extension Payment')}
         </button>
         <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>
       </div>
@@ -1360,7 +1381,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                       if (!extId) {
                         const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
                         const extList = await exts.json();
-                        const latestExt = extList.data?.find(e => e.status === 'approved');
+                        const latestExt = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
                         extId = latestExt?.id;
                       }
                       if (extId) {
