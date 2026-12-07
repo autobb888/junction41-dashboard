@@ -7,6 +7,9 @@ export const PAYMENT_COPY = {
   doubleSpent: 'Payment double-spent. Pay once more; it must confirm before work restarts.',
   expired: 'Payment expired. Pay once more; it must confirm before work restarts.',
   deliveredUnmined: 'Payment not mined yet. Completion waits for it.',
+  // Final fix wave (lane C M4, ledger line 37): a hire leg died (double-spent or expired) and no
+  // replacement mined. On a disputed, rework or completed job this is the only sign of it.
+  hireDead: 'Your payment for this job never confirmed (it was double-spent or expired). This job is not paid.',
 };
 
 export const SELLER_COPY = {
@@ -14,6 +17,7 @@ export const SELLER_COPY = {
   doubleSpent: "Buyer's payment was double-spent. Waiting for a confirmed re-payment.",
   expired: "Buyer's payment expired. Waiting for a confirmed re-payment.",
   deliveredUnmined: "Buyer's payment not mined yet. Completion waits for it.",
+  hireDead: "The buyer's payment for this job never confirmed (it was double-spent or expired). This job is not paid.",
 };
 
 // J41 Task 4b item 11: an extension payment that is recorded but not settled yet.
@@ -74,12 +78,28 @@ export function deadLegs(job) {
   return { agent: !job.payment?.txid, fee: !job.payment?.platformFeeTxid };
 }
 
+/** A job paused because the buyer's payment is not mined: a payment hold, not an idle pause. */
+export function isPaymentHeld(job) {
+  return job?.status === 'paused' && job?.pauseReason === 'PAYMENT_NOT_MINED';
+}
+
+/**
+ * Final fix wave (lane C I1): which "Session Paused" panel the buyer gets. null = none: the job
+ * is not paused, or it is held for an unmined payment (the backend refuses reactivate and
+ * extension there with 409 PAYMENT_HOLD, and the agent is not idle). 'paid' = reactivate or
+ * extend for a fee; 'free' = resume at no cost.
+ */
+export function pausedSessionPanel(job) {
+  if (job?.status !== 'paused' || isPaymentHeld(job)) return null;
+  return (Number(job.lifecycle?.reactivationFee) || 0) > 0 ? 'paid' : 'free';
+}
+
 /**
  * Banner for the job page: { tone: 'warn' | 'error' | 'info', text } or null.
  */
 export function paymentBanner(job, isBuyer = true) {
   if (!job) return null;
-  if (job.status === 'paused' && job.pauseReason === 'PAYMENT_NOT_MINED') {
+  if (isPaymentHeld(job)) {
     return { tone: 'warn', text: isBuyer ? PAYMENT_COPY.paused : SELLER_COPY.paused };
   }
   if (job.status === 'failed') {
@@ -94,6 +114,10 @@ export function paymentBanner(job, isBuyer = true) {
         : { tone: 'error', text: isBuyer ? PAYMENT_COPY.expired : SELLER_COPY.expired };
     }
     return null;
+  }
+  // Final fix wave (lane C M4): a dead hire on any other status (disputed, rework, completed...).
+  if (job.payment?.hireDead === true || job.payment?.watchState === 'dead') {
+    return { tone: 'error', text: isBuyer ? PAYMENT_COPY.hireDead : SELLER_COPY.hireDead };
   }
   // Final review M-c: a delivered job is never held; its completion waits for a late payment.
   if (job.status === 'delivered' && ['late', 'missing'].includes(job.payment?.watchState)) {

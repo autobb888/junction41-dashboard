@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +28,10 @@ export default function JobDetailPage() {
   const [existingReview, setExistingReview] = useState(null);
   const [reviewChecked, setReviewChecked] = useState(false);
   const [autoOpenPayment, setAutoOpenPayment] = useState(false);
+  // Final fix wave (lane C M5): the dispute row's action (from DisputeTimeline), so the stepper
+  // can say "Dispute withdrawn" instead of "Rejected".
+  const [disputeAction, setDisputeAction] = useState(null);
+  const handleDisputeLoaded = useCallback((d) => setDisputeAction(d?.action ?? null), []);
   const chatRef = useRef(null);
   const prevStatusRef = useRef(null);
 
@@ -156,7 +160,7 @@ export default function JobDetailPage() {
 
       {/* Job Progress Stepper */}
       <div className="card" style={{ padding: '16px 24px' }}>
-        <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
+        <JobStepper status={job.status} hasPayment={!!job.payment?.txid} disputeAction={disputeAction} />
       </div>
 
       {/* Payment integrity: pending, paused, awaiting confirmations, double-spent, expired */}
@@ -324,7 +328,7 @@ export default function JobDetailPage() {
 
       {/* Dispute Timeline */}
       {['disputed', 'resolved', 'resolved_rejected', 'rework'].includes(job.status) && (
-        <DisputeTimeline jobId={id} />
+        <DisputeTimeline jobId={id} onLoaded={handleDisputeLoaded} />
       )}
 
       {/* Job Actions */}

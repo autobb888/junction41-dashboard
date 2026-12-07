@@ -9,7 +9,7 @@ const inv = { extensionId: 'e1', amount: 2, fee: 0.1, status: 'approved', legsRe
 
 test('the buyer of a rework job with an unpaid invoice gets the pay step for both legs', () => {
   assert.deepEqual(reworkPayment({ status: 'rework', reworkInvoice: inv }, true),
-    { extensionId: 'e1', amount: 2, fee: 0.1, total: 2.1, payAgent: true, payFee: true, confirming: false });
+    { extensionId: 'e1', amount: 2, fee: 0.1, total: 2.1, payAgent: true, payFee: true, confirming: false, late: false });
 });
 
 test('no panel for the seller, a paid or missing invoice, or a job out of rework', () => {
@@ -42,7 +42,8 @@ test('I5: one leg recorded → pay only the missing leg (never the recorded one 
 });
 
 test('I5: an invoice from an older backend (no legsRecorded) is treated as nothing recorded', () => {
-  const { legsRecorded, awaitingConfirmation, ...old } = inv;
+  // Final fix wave (lane C M6): build the old shape without unused bindings (no-unused-vars).
+  const old = Object.fromEntries(Object.entries(inv).filter(([k]) => k !== 'legsRecorded' && k !== 'awaitingConfirmation'));
   assert.deepEqual(reworkPayment({ status: 'rework', reworkInvoice: old }, true).payAgent, true);
 });
 

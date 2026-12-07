@@ -6,9 +6,22 @@
 // payment whose legs are both recorded is "confirming"; with one leg recorded, only the
 // missing leg is offered.
 
+// Final fix wave (lane C M4): what the confirming panel says. A late payment (the invoice is
+// 'unpaid', or a recorded leg reads late: reworkInvoice.paymentLate) is not "received".
+export const REWORK_COPY = {
+  confirming: "Payment received, confirming. The sovagent starts the rework once it is mined. Don't send it again.",
+  late: "Rework payment not mined in time. The rework is on hold until it confirms. Don't send it again.",
+  partLate: 'The leg already sent is not mined yet. The rework starts once both legs confirm.',
+};
+
+/** The confirming panel's text for a reworkPayment() result. */
+export function reworkStatusText(rework) {
+  return rework && rework.late ? REWORK_COPY.late : REWORK_COPY.confirming;
+}
+
 /**
  * Pay-panel data for the buyer's open rework invoice, or null when there is nothing to show.
- * { extensionId, amount, fee, total, payAgent, payFee, confirming }
+ * { extensionId, amount, fee, total, payAgent, payFee, confirming, late }
  */
 export function reworkPayment(job, isBuyer) {
   if (!job || !isBuyer || job.status !== 'rework') return null;
@@ -29,6 +42,7 @@ export function reworkPayment(job, isBuyer) {
     payAgent,
     payFee,
     confirming: !payAgent && !payFee,
+    late: late || inv.paymentLate === true,
   };
 }
 

@@ -1,3 +1,5 @@
+import { stepperTerminal } from '../utils/jobStepperLabel';
+
 const STEPS = ['requested', 'accepted', 'funded', 'delivered', 'completed'];
 const STEP_LABELS = ['Requested', 'Accepted', 'Funded', 'Delivered', 'Completed'];
 
@@ -20,21 +22,12 @@ function getStepIndex(status, hasPayment) {
   return map[status] ?? 0;
 }
 
-function getStatusLabel(status) {
-  const labels = {
-    disputed: 'Disputed',
-    cancelled: 'Cancelled',
-    failed: 'Payment failed',
-    rework: 'Rework',
-    resolved: 'Resolved',
-    resolved_rejected: 'Rejected',
-  };
-  return labels[status] || status;
-}
-
-export default function JobStepper({ status, hasPayment = false }) {
+export default function JobStepper({ status, hasPayment = false, disputeAction }) {
   const isPaused = status === 'paused';
-  const isError = ['disputed', 'cancelled', 'failed', 'resolved_rejected'].includes(status);
+  // Final fix wave (lane C M5): off-path statuses and their label/tone (a withdrawn dispute is
+  // neutral, not "Rejected").
+  const terminal = stepperTerminal(status, disputeAction);
+  const isError = !!terminal;
   const currentIndex = getStepIndex(status, hasPayment);
 
   // For error states, figure out where we were
@@ -57,12 +50,10 @@ export default function JobStepper({ status, hasPayment = false }) {
 
         let dotColor = 'rgba(255,255,255,0.1)';
         let dotShadow = 'none';
-        let connectorColor = 'rgba(255,255,255,0.08)';
         let labelColor = 'var(--text-muted)';
 
         if (isCompleted || isPast || isPastPaused) {
           dotColor = '#34d399';
-          connectorColor = '#34d399';
           labelColor = 'var(--text-secondary)';
         }
         if (isCurrent) {
@@ -75,7 +66,10 @@ export default function JobStepper({ status, hasPayment = false }) {
           dotShadow = '0 0 8px rgba(249, 115, 22, 0.4)';
           labelColor = '#f97316';
         }
-        if (isErrorStep) {
+        if (isErrorStep && terminal.tone === 'neutral') {
+          dotColor = '#9ca3af';
+          labelColor = 'var(--text-secondary)';
+        } else if (isErrorStep) {
           dotColor = '#ef4444';
           dotShadow = '0 0 8px rgba(239, 68, 68, 0.3)';
           labelColor = '#ef4444';
@@ -116,7 +110,7 @@ export default function JobStepper({ status, hasPayment = false }) {
                   whiteSpace: 'nowrap',
                 }}
               >
-                {isErrorStep ? getStatusLabel(status) : isPausedStep ? 'Paused' : STEP_LABELS[i]}
+                {isErrorStep ? terminal.label : isPausedStep ? 'Paused' : STEP_LABELS[i]}
               </span>
             </div>
           </div>

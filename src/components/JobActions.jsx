@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiErrorMessage, canPayAgain, deadLegs } from '../utils/paymentState';
+import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
+import { extensionPayable } from '../utils/extensionFlow';
 import { useAuth } from '../context/AuthContext';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
@@ -7,7 +8,7 @@ import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension } from '../utils/reworkInvoice';
+import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -277,13 +278,18 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
 }
 
 function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework }) {
-  const isFreeLifecycle = job.status === 'paused' && (job.lifecycle?.reactivationFee || 0) === 0;
+  // Final fix wave (lane C I1): a payment hold is not an idle pause; no free resume there.
+  const isFreeLifecycle = pausedSessionPanel(job) === 'free';
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
   const [extId, setExtId] = useState(rework?.extensionId ?? null);
   const [txidInput, setTxidInput] = useState('');
   const [requested, setRequested] = useState(false);
+  // Final fix wave (lane C I3): a failed rework-invoice fetch shows an error with Retry instead of
+  // "Loading..." for ever; Retry bumps invoiceReload, which re-runs the fetch.
+  const [invoiceLoadError, setInvoiceLoadError] = useState(null);
+  const [invoiceReload, setInvoiceReload] = useState(0);
 
   // WS5: a priced rework arrives as an approved invoice; skip straight to the pay step.
   useEffect(() => {
@@ -292,10 +298,10 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     let live = true;
     setExtId(rework.extensionId);
     fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${rework.amount}`, { credentials: 'include' })
-      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setError(apiErrorMessage(d, 'Failed to get the rework invoice')); })
-      .catch((err) => { if (live) setError(err.message); });
+      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setInvoiceLoadError(apiErrorMessage(d, 'Failed to get the rework invoice')); })
+      .catch((err) => { if (live) setInvoiceLoadError(err.message || 'Failed to get the rework invoice'); });
     return () => { live = false; };
-  }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id]);
+  }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id, invoiceReload]);
 
   const handleFreeExtension = async () => {
     setLoading(true);
@@ -334,9 +340,10 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       if (!extRes.ok) throw new Error(extData.error?.message || 'Failed to request extension');
       setExtId(extData.data?.id);
 
-      // Check if auto-approved (paused jobs) — if so, show payment immediately
+      // Show the payment step only for an approved (e.g. auto-approved) extension. Final fix
+      // wave (lane C I2): a paused job's extension can stay 'pending'; paying it is refused.
       const extStatus = extData.data?.status;
-      if (extStatus === 'approved' || job.status === 'paused') {
+      if (extensionPayable(extStatus)) {
         const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extAmount}`, { credentials: 'include' });
         const invData = await invRes.json();
         if (invRes.ok) setInvoice(invData.data);
@@ -408,7 +415,17 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     return (
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Rework Payment</h4>
-        <p className="text-gray-400 text-xs">Payment received, confirming. The sovagent starts the rework once it is mined. Don't send it again.</p>
+        <p className="text-gray-400 text-xs">{reworkStatusText(rework)}</p>
+      </div>
+    );
+  }
+
+  if (rework && !invoice && invoiceLoadError) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">Rework Payment</h4>
+        <p className="text-red-400 text-xs">Couldn't load the payment details: {invoiceLoadError}</p>
+        <button onClick={() => { setInvoiceLoadError(null); setInvoiceReload((n) => n + 1); }} className="btn-secondary text-sm">Retry</button>
       </div>
     );
   }
@@ -418,6 +435,18 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Rework Payment</h4>
         <p className="text-gray-400 text-xs">Loading the payment details…</p>
+      </div>
+    );
+  }
+
+  // Final fix wave (lane C I1): the buyer's own payment is unmined; the backend refuses an
+  // extension (409 PAYMENT_HOLD) until it confirms, so offer none.
+  if (!rework && isPaymentHeld(job)) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">Extend Session</h4>
+        <p className="text-gray-400 text-xs">The job is on hold until your payment is mined. You can extend it once it confirms.</p>
+        <button onClick={onCancel} className="btn-secondary text-sm">Close</button>
       </div>
     );
   }
@@ -503,6 +532,9 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       {rework && (
         <p className="text-gray-400 text-xs">The sovagent starts the rework once this is paid. Unpaid after 24 hours, the dispute reopens.</p>
       )}
+      {rework?.late && (
+        <p className="text-amber-400 text-xs">{REWORK_COPY.partLate}</p>
+      )}
       <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
         {rework && !(rework.payAgent && rework.payFee) ? (
           <p className="text-xs text-gray-400 mb-1">
@@ -545,7 +577,9 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         <button onClick={handleSubmitPayment} disabled={!txidInput.trim() || loading} className="btn-primary text-sm">
           {loading ? 'Verifying...' : (rework ? 'Submit Rework Payment' : 'Submit Extension Payment')}
         </button>
-        <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>
+        {/* Final fix wave (lane C I3): in rework mode the panel IS the job's pay step; a Cancel
+            that dropped the invoice left it on "Loading..." with nothing to refetch it. */}
+        {!rework && <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>}
       </div>
     </div>
   );
@@ -561,6 +595,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const reworkPay = reworkPayment(job, isBuyer);
+  // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
+  const pausedPanel = pausedSessionPanel(job);
   // Failed by a double spend / expiry: the buyer may pay the dead leg(s) once more.
   const payAgain = isBuyer && canPayAgain(job);
   const dead = deadLegs(job);
@@ -569,6 +605,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const [currentDispute, setCurrentDispute] = useState(null);
   const [extensionAmount, setExtensionAmount] = useState('');
   const [extensionInvoice, setExtensionInvoice] = useState(null);
+  // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
+  const [pausedExtRequested, setPausedExtRequested] = useState(false);
   const [pendingExts, setPendingExts] = useState([]);
 
   async function fetchDispute() {
@@ -871,8 +909,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         )}
       </div>
 
-      {/* Paused Job — reactivate or extend (buyer only) */}
-      {job.status === 'paused' && isBuyer && (
+      {/* Paused Job — reactivate or extend (buyer only); never on a payment hold */}
+      {pausedPanel && isBuyer && (
         <div className="p-4 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
           <p className="text-amber-400 font-medium text-sm mb-2">Session Paused</p>
           <p className="text-xs text-gray-400 mb-3">
@@ -882,7 +920,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
               : ' Resume to continue the session.'}
           </p>
           <div className="flex gap-2 flex-wrap">
-            {(job.lifecycle?.reactivationFee || 0) > 0 ? (
+            {pausedPanel === 'paid' ? (
               <>
                 <button
                   onClick={() => { setSignPanel({ action: 'reactivate', type: 'reactivate' }); setSignatureInput(''); }}
@@ -1224,7 +1262,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       )}
 
       {/* Reactivation Payment Panel */}
-      {signPanel && signPanel.type === 'reactivate' && (
+      {signPanel && signPanel.type === 'reactivate' && pausedPanel === 'paid' && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Reactivate Session</h4>
           <p className="text-gray-400 text-xs">
@@ -1287,14 +1325,21 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       )}
 
       {/* Extend Paused Session Panel */}
-      {signPanel && signPanel.type === 'extend-paused' && (
+      {signPanel && signPanel.type === 'extend-paused' && pausedPanel === 'paid' && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Extend Session</h4>
           <p className="text-gray-400 text-xs">
             Add more funds to continue working. The agent resumes automatically after payment.
           </p>
 
-          {!extensionInvoice ? (
+          {pausedExtRequested ? (
+            <div className="space-y-2">
+              <p className="text-gray-400 text-xs">
+                Your extension request was sent to the agent. You'll be notified when it's approved — then you can pay to continue the session.
+              </p>
+              <button onClick={() => { setSignPanel(null); setExtensionAmount(''); setPausedExtRequested(false); }} className="btn-secondary text-sm">Close</button>
+            </div>
+          ) : !extensionInvoice ? (
             <div className="space-y-2">
               <label className="block text-xs text-gray-400">Amount ({job.currency})</label>
               <input
@@ -1318,6 +1363,9 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                       });
                       const extData = await extRes.json();
                       if (!extRes.ok) { setError(apiErrorMessage(extData, 'Failed')); return; }
+                      // Final fix wave (lane C I2): pay only an approved extension; a pending one
+                      // waits for the agent (its payment would be refused, the money unrecorded).
+                      if (!extensionPayable(extData.data?.status)) { setPausedExtRequested(true); onUpdate?.(); return; }
                       // Fetch invoice
                       const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extensionAmount}`, { credentials: 'include' });
                       if (invRes.ok) {

@@ -9,9 +9,12 @@ const ACTION_CONFIG = {
   refund: { icon: DollarSign, color: '#34d399', label: 'Refund Issued' },
   rework: { icon: RefreshCw, color: '#fbbf24', label: 'Rework Offered' },
   rejected: { icon: X, color: '#ef4444', label: 'Dispute Rejected' },
+  // Final fix wave (lane C M5): the buyer withdrew the dispute (neutral; it used to fall back to
+  // "Awaiting Response").
+  withdrawn: { icon: CheckCircle, color: '#9ca3af', label: 'Dispute Withdrawn' },
 };
 
-export default function DisputeTimeline({ jobId }) {
+export default function DisputeTimeline({ jobId, onLoaded }) {
   const [dispute, setDispute] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -19,10 +22,10 @@ export default function DisputeTimeline({ jobId }) {
     if (!jobId) return;
     fetch(`${API_BASE}/v1/jobs/${jobId}/dispute`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data?.dispute) setDispute(data.dispute); })
+      .then(data => { if (data?.dispute) { setDispute(data.dispute); onLoaded?.(data.dispute); } })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [jobId]);
+  }, [jobId, onLoaded]);
 
   if (loading || !dispute) return null;
 
