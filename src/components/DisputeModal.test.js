@@ -50,6 +50,10 @@ test('reworkRefusalNote: the server field wins; the local rule only when the fie
   assert.equal(reworkRefusalNote(jobWith({ watchState: null, hireDead: false }), offer({ rework_accept_refused_message: FROM_SERVER })), FROM_SERVER);
   assert.equal(reworkRefusalNote(jobWith(LATE), offer({ rework_accept_refused_message: null })), null);
   assert.equal(reworkRefusalNote(jobWith(LATE), offer({ rework_accept_refused_message: '' })), null);
+  // A field that is present but not a string is not rendered (an object would crash React).
+  for (const bad of [42, true, { message: FROM_SERVER }, [FROM_SERVER]]) {
+    assert.equal(reworkRefusalNote(jobWith(LATE), offer({ rework_accept_refused_message: bad })), null, JSON.stringify(bad));
+  }
   // Field absent (older backend): the local rule and copy.
   assert.equal(reworkRefusalNote(jobWith(LATE), offer()), REWORK_ACCEPT_REFUSED_NOTE);
   assert.equal(reworkRefusalNote(jobWith({ watchState: 'pending', hireDead: false }), offer()), null);
