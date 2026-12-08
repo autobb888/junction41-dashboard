@@ -29,6 +29,7 @@ import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import ExtensionPayGate from './ExtensionPayGate';
 import { payGateJob } from '../utils/extensionFlow';
+import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { useToast } from './Toast';
 
@@ -39,6 +40,14 @@ function TypingName({ verusId }) {
   return <span>{name}</span>;
 }
 const WS_URL = import.meta.env.VITE_WS_URL || window.location.origin;
+
+/** A one-time chat token for the socket (each connect spends one), or null. */
+async function fetchChatToken() {
+  const tokenRes = await fetch(`${API_BASE}/v1/chat/token`, { credentials: 'include' });
+  if (!tokenRes.ok) return null;
+  const tokenData = await tokenRes.json();
+  return tokenData.data?.token || null;
+}
 
 /**
  * Build a signmessage command — single-line format, works in CLI and GUI console.
@@ -136,6 +145,10 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
   const [addBudgetAmount, setAddBudgetAmount] = useState('');
   const [addBudgetReason, setAddBudgetReason] = useState('');
   const socketRef = useRef(null);
+  // Final fix wave (lane C I2): the job's session key when the server last cut the socket (null:
+  // not cut), and the newest job for the socket handlers, which are attached once.
+  const serverDropKeyRef = useRef(null);
+  const jobRef = useRef(job);
   const messagesEndRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const lastTypingSentRef = useRef(0);
@@ -178,6 +191,8 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
     if (job?.status) setJobStatus(job.status);
   }, [job?.status]);
 
+  useEffect(() => { jobRef.current = job; });
+
   // Auto-scroll
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -210,13 +225,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
     async function connectChat() {
       // Get one-time chat token via REST API
       try {
-        const tokenRes = await fetch(`${API_BASE}/v1/chat/token`, { credentials: 'include' });
-        if (!tokenRes.ok) {
-          // Chat token fetch failed
-          return;
-        }
-        const tokenData = await tokenRes.json();
-        const chatToken = tokenData.data?.token;
+        const chatToken = await fetchChatToken();
         if (!chatToken || cancelled) return;
 
         socket = io(WS_URL, {
@@ -231,6 +240,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
       }
       if (cancelled) { socket?.disconnect(); return; }
       socketRef.current = socket;
+      serverDropKeyRef.current = null;
 
     socket.on('connect', () => {
       setConnected(true);
@@ -252,7 +262,13 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         .catch(() => {});
     });
 
-    socket.on('disconnect', () => setConnected(false));
+    socket.on('disconnect', (reason) => {
+      setConnected(false);
+      // Final fix wave (lane C I2): socket.io never retries a server disconnect (the backend cuts
+      // the chat at the session's end + grace). Remember the job as it was; the effect below
+      // reconnects once the job is open again.
+      if (reason === 'io server disconnect') serverDropKeyRef.current = chatSessionKey(jobRef.current);
+    });
 
     socket.on('message', (msg) => {
       setMessages(prev => {
@@ -395,9 +411,26 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         socketRef.current.emit('leave_job', { jobId });
         socketRef.current.disconnect();
       }
+      socketRef.current = null;
+      serverDropKeyRef.current = null;
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     };
   }, [jobId, user?.verusId]);
+
+  // Final fix wave (lane C I2): after a server cut, reconnect the same socket (its listeners kept,
+  // a fresh one-time token) once the job is open again: a paid extension moved the end, or a late
+  // payment reopened a hire the clock closed (chatReconnect.js). Runs on every new job object (the
+  // page refetches it); a token that cannot be fetched is tried again on the next one.
+  useEffect(() => {
+    const socket = socketRef.current;
+    const dropKey = serverDropKeyRef.current;
+    if (!socket || dropKey === null) return;
+    const next = chatAfterServerDrop(job, dropKey);
+    if (!next.reconnect) { serverDropKeyRef.current = next.dropKey; return; }
+    serverDropKeyRef.current = null;
+    reconnectChatSocket(socket, { fetchToken: fetchChatToken, isCurrent: () => socketRef.current === socket })
+      .then((ok) => { if (!ok && socketRef.current === socket && serverDropKeyRef.current === null) serverDropKeyRef.current = dropKey; });
+  }, [job]);
 
   // Send read receipt when viewing messages
   useEffect(() => {

@@ -60,6 +60,55 @@ async function mountChat(job) {
   return { m, set: async (j) => { m.rerender(props(j)); await flush(); } };
 }
 
+test('I2: a server cut, then a paid extension moves the end: the same socket reconnects with a fresh token', async () => {
+  const { m, set } = await mountChat(baseJob());
+  assert.equal(sockets.length, 1);
+  const sock = sockets[0];
+  assert.equal(sock.auth.token, 'tok-1');
+  m.act(() => sock.fire('connect'));
+  m.act(() => sock.fire('disconnect', 'io server disconnect'));
+  // a refetch with nothing changed (the close is due): no reconnect
+  await set(baseJob());
+  assert.equal(sock.connects, 0);
+  assert.equal(tokenFetches.length, 1);
+  // the extension settled: the end moved
+  await set(baseJob({ session: session(T2) }));
+  assert.equal(tokenFetches.length, 2);
+  assert.equal(sock.auth.token, 'tok-2');
+  assert.equal(sock.connects, 1);
+  assert.equal(sockets.length, 1, 'the same socket and listeners, not a second one');
+  // its connect handler joins the job room again
+  m.act(() => sock.fire('connect'));
+  assert.deepEqual(sock.emitted.filter(([ev]) => ev === 'join_job'), [['join_job', { jobId: 'j1' }], ['join_job', { jobId: 'j1' }]]);
+  m.unmount();
+});
+
+test('I2: a server cut, the clock closes the hire, a late payment reopens it: reconnects', async () => {
+  const { m, set } = await mountChat(baseJob());
+  const sock = sockets[0];
+  m.act(() => sock.fire('connect'));
+  m.act(() => sock.fire('disconnect', 'io server disconnect'));
+  await set(baseJob({ status: 'delivered', session: session(T1, { closedByClock: true }) }));
+  assert.equal(sock.connects, 0);
+  await set(baseJob({ status: 'in_progress', session: session(T2) }));
+  assert.equal(sock.connects, 1);
+  m.unmount();
+});
+
+test('I2: a client-side drop is left to socket.io; a job that is not open never reconnects', async () => {
+  const { m, set } = await mountChat(baseJob());
+  const sock = sockets[0];
+  m.act(() => sock.fire('connect'));
+  m.act(() => sock.fire('disconnect', 'transport close'));
+  await set(baseJob({ session: session(T2) }));
+  assert.equal(sock.connects, 0, 'socket.io reconnects a transport drop by itself');
+  m.act(() => sock.fire('connect'));
+  m.act(() => sock.fire('disconnect', 'io server disconnect'));
+  await set(baseJob({ status: 'completed', session: session(T2) }));
+  assert.equal(sock.connects, 0);
+  m.unmount();
+});
+
 test('I1: the chat bar on a hire the clock closed says the session ended, for buyer and seller', async () => {
   const closed = baseJob({ status: 'delivered', session: session(T1, { closedByClock: true }) });
   const buyer = (await mountChat(closed)).m;
