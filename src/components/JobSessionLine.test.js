@@ -27,6 +27,9 @@ test('JobSessionLine renders the line for the job as it stands now', async () =>
 
   const wrapping = render({ job: { status: 'in_progress', session: { minutes: 240, startedAt: iso(now - 4 * HOUR), endsAt: past, graceEndsAt: pastGrace } } });
   assert.ok(wrapping.includes(esc(`The seller is wrapping up. Closes at ${formatLocalTime(pastGrace)}`)), wrapping);
+  // Final fix wave (lane C M10): the seller's own page tells the seller to deliver.
+  const sellerWrapping = render({ isSeller: true, job: { status: 'in_progress', session: { minutes: 240, startedAt: iso(now - 4 * HOUR), endsAt: past, graceEndsAt: pastGrace } } });
+  assert.ok(sellerWrapping.includes(esc(`Deliver now. Closes at ${formatLocalTime(pastGrace)}`)), sellerWrapping);
 
   const unstamped = render({ job: { status: 'in_progress', session: { minutes: 240, startedAt: null, endsAt: null, graceEndsAt: null } } });
   assert.match(unstamped, /Session length: 4 hours/);
@@ -80,7 +83,7 @@ test('poll (I1): past graceEndsAt a refetch flips the job to delivered; the poll
   try {
     const s = sessionAt(start);
     const { m, calls, set } = await mountLine({ status: 'in_progress', session: s });
-    assert.equal(m.text(), 'The seller is wrapping up. Closing shortly.');
+    assert.equal(m.text(), 'Closing shortly.');
     clock.advance(30_000);
     assert.equal(calls.length, 1);
     set({ status: 'delivered', session: s });
@@ -139,7 +142,7 @@ test('the newest onRefresh is called, and a parent re-render does not restart th
 test('the job page header shows the session line and gives it fetchJob to poll', () => {
   const page = readFileSync(new URL('../pages/JobDetailPage.jsx', import.meta.url), 'utf8');
   assert.match(page, /import JobSessionLine from '\.\.\/components\/JobSessionLine';/);
-  assert.match(page, /<JobSessionLine job=\{job\} onRefresh=\{fetchJob\} \/>/);
+  assert.match(page, /<JobSessionLine job=\{job\} isSeller=\{isSeller\} onRefresh=\{fetchJob\} \/>/);
   const src = readFileSync(new URL('./JobSessionLine.jsx', import.meta.url), 'utf8');
   assert.match(src, /const SESSION_LINE_TICK_MS = 30_000;/);
 });

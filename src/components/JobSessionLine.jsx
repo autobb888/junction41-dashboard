@@ -14,16 +14,16 @@ const SESSION_LINE_TICK_MS = 30_000;
  * end + grace, before the close's job_status_changed. A seller-approved free extension moves endsAt.
  * The poll stops when the line goes away (the job left those states) or on unmount.
  */
-export default function JobSessionLine({ job, onRefresh }) {
+export default function JobSessionLine({ job, isSeller = false, onRefresh }) {
   if (!sessionLineShowing(job)) return null;
-  return <ShowingSessionLine job={job} onRefresh={onRefresh} />;
+  return <ShowingSessionLine job={job} isSeller={isSeller} onRefresh={onRefresh} />;
 }
 
 /**
  * Mounted only while the line shows, so its clock starts current when the line starts (for
  * example a job page opened while awaiting payment), not as of the page's mount.
  */
-function ShowingSessionLine({ job, onRefresh }) {
+function ShowingSessionLine({ job, isSeller, onRefresh }) {
   const [now, setNow] = useState(() => Date.now());
   // The page's fetchJob is a new function every render: keep the newest without restarting the
   // ~30 s count each time the page re-renders.
@@ -37,7 +37,8 @@ function ShowingSessionLine({ job, onRefresh }) {
     return () => clearInterval(id);
   }, []);
 
-  const text = sessionLineText(job, now);
+  // Final fix wave (lane C M10): the seller reads "Deliver now" in the grace.
+  const text = sessionLineText(job, now, { seller: isSeller });
   if (!text) return null;
   return (
     <span className="text-sm" role="status" style={{ color: 'var(--text-secondary)' }}>

@@ -161,8 +161,23 @@ test('session line: "Session ends at" while open, "wrapping up" after endsAt', (
   assert.equal(sessionLineText(open(s), t(END)), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
   // Fix round 1 (M2): from graceEndsAt on, no past time. The close is due.
   assert.equal(sessionLineText(open(s), t(GRACE) - 1), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
-  assert.equal(sessionLineText(open(s), t(GRACE)), 'The seller is wrapping up. Closing shortly.');
-  assert.equal(sessionLineText(open(s), t(GRACE) + 60_000), 'The seller is wrapping up. Closing shortly.');
+  // Final fix wave (lane C M10): past graceEndsAt, "Closing shortly." for both parties.
+  assert.equal(sessionLineText(open(s), t(GRACE)), 'Closing shortly.');
+  assert.equal(sessionLineText(open(s), t(GRACE) + 60_000), 'Closing shortly.');
+});
+
+// Final fix wave (lane C M10): the seller is the one wrapping up, so in the grace the seller is
+// told to deliver. Before the end and past the grace both parties read the same line.
+test('session line, seller: "Deliver now. Closes at" in the grace; the same as the buyer otherwise', () => {
+  const s = { minutes: 240, startedAt: '2026-12-08T08:00:00.000Z', endsAt: END, graceEndsAt: GRACE };
+  const seller = { seller: true };
+  assert.equal(sessionLineText(open(s), t(END) - 1, seller), `Session ends at ${formatLocalTime(END)}`);
+  assert.equal(sessionLineText(open(s), t(END), seller), `Deliver now. Closes at ${formatLocalTime(GRACE)}`);
+  assert.equal(sessionLineText(open(s), t(GRACE) - 1, seller), `Deliver now. Closes at ${formatLocalTime(GRACE)}`);
+  assert.equal(sessionLineText(open(s), t(GRACE), seller), 'Closing shortly.');
+  // the buyer's grace line is unchanged
+  assert.equal(sessionLineText(open(s), t(END), { seller: false }), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
+  assert.equal(sessionLineText(open({ minutes: 240, startedAt: null, endsAt: null, graceEndsAt: null }), t(END), seller), 'Session length: 4 hours');
 });
 
 test('session line: the length with no time until the backend stamps endsAt', () => {
@@ -212,7 +227,7 @@ test('session line shows for in_progress, and for accepted once the clock starte
   assert.equal(sessionLineShowing(null), false);
   // The text follows the same rule.
   assert.equal(sessionLineText({ status: 'accepted', session: started }, t(END) - 1), `Session ends at ${formatLocalTime(END)}`);
-  assert.equal(sessionLineText({ status: 'accepted', session: started }, t(GRACE)), 'The seller is wrapping up. Closing shortly.');
+  assert.equal(sessionLineText({ status: 'accepted', session: started }, t(GRACE)), 'Closing shortly.');
   assert.equal(sessionLineText({ status: 'accepted', session: unstarted }, t(END)), null);
 });
 

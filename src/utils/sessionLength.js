@@ -211,13 +211,17 @@ export function sessionLineShowing(job) {
  * stamps the end (its next 30 s tick) only the length shows. After the end the seller has the
  * grace to deliver; from the grace end the close is due, so no past time is shown.
  */
-export function sessionLineText(job, nowMs) {
+export function sessionLineText(job, nowMs, { seller = false } = {}) {
   if (!sessionLineShowing(job)) return null;
   const s = job.session;
   const endsMs = s.endsAt ? new Date(s.endsAt).getTime() : NaN;
   if (Number.isNaN(endsMs)) return `Session length: ${formatSessionMinutes(s.minutes)}`;
   if (nowMs < endsMs) return `Session ends at ${formatLocalTime(s.endsAt)}`;
   const grace = s.graceEndsAt || new Date(endsMs + SESSION_GRACE_MIN * 60_000).toISOString();
-  if (nowMs >= new Date(grace).getTime()) return 'The seller is wrapping up. Closing shortly.';
+  // Final fix wave (lane C M10): past the grace the close is due (it can wait up to 60 more
+  // minutes on an unpaid approved extension): the same line for both parties.
+  if (nowMs >= new Date(grace).getTime()) return 'Closing shortly.';
+  // In the grace the seller is the one wrapping up, so the seller is told to deliver.
+  if (seller) return `Deliver now. Closes at ${formatLocalTime(grace)}`;
   return `The seller is wrapping up. Closes at ${formatLocalTime(grace)}`;
 }

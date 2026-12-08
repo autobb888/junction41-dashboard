@@ -157,8 +157,9 @@ export default function JobDetailPage() {
             From bounty →
           </Link>
         )}
-        {/* Hire duration: when this hire ends (in_progress jobs with a session only) */}
-        <JobSessionLine job={job} onRefresh={fetchJob} />
+        {/* Hire duration: when this hire ends (in_progress, or accepted with its clock started,
+            jobs with a session; sessionLineShowing). The seller reads "Deliver now" in the grace. */}
+        <JobSessionLine job={job} isSeller={isSeller} onRefresh={fetchJob} />
       </div>
 
       {/* Job Progress Stepper */}
