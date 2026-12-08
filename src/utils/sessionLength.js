@@ -186,6 +186,16 @@ export function listingTurnaroundText(service) {
 }
 
 /**
+ * Final fix wave (lane C M3): the length line on the seller's own listing card. An agent or data
+ * listing shows what a hire gets (sessionLengthLabel, as buyers see it), so a `45m` or `8 days`
+ * saved through the CLI, SDK or MCP is not shown as if the hire honoured it. A rental or an API
+ * listing keeps its turnaround text. Null when there is nothing to show.
+ */
+export function sellerCardLength(service) {
+  return sessionLengthLabel(service) || service?.turnaround || null;
+}
+
+/**
  * Show the on-chain Session Limits duration row? Not where the session clock governs (a listing
  * with a session line): there the on-chain duration only drives chat expiry with no clock.
  */

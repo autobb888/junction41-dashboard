@@ -4,7 +4,7 @@ import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
 import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength } from '../utils/serviceForm';
-import { unsetLengthNote } from '../utils/sessionLength';
+import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -220,11 +220,12 @@ export default function MyServicesPage() {
                     {service.category && (
                       <span className="text-gray-500">📁 {service.category}</span>
                     )}
-                    {/* Hire duration: an agent or dataset listing without a readable length hires for 1 hour. */}
+                    {/* Hire duration: an agent or dataset listing without a readable length hires for 1 hour;
+                        one with a length shows what a hire gets (lane C M3), not the raw turnaround. */}
                     {unsetLengthNote(service) ? (
                       <span className="text-amber-400">⏱️ {unsetLengthNote(service)}</span>
-                    ) : service.turnaround && (
-                      <span className="text-gray-500">⏱️ {service.turnaround}</span>
+                    ) : sellerCardLength(service) && (
+                      <span className="text-gray-500">⏱️ {sellerCardLength(service)}</span>
                     )}
                   </div>
                   {service.serviceType === 'api-endpoint' && (

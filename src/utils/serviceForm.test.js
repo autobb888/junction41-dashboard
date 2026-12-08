@@ -178,6 +178,23 @@ test('MyServicesPage: the picker gets the legacy value; the card says when hires
   assert.match(src, /\{unsetLengthNote\(service\)\}/);
 });
 
+// Final fix wave (lane C M3): the seller's own card shows what a hire gets, as buyers see it, not
+// the raw turnaround (a `45m` or `8 days` saved through the CLI, SDK or MCP is clamped by the hire).
+test('sellerCardLength: the session line for agent and data listings; the turnaround for the rest', async () => {
+  const { sellerCardLength } = await import('./sessionLength.js');
+  assert.equal(sellerCardLength({ serviceType: 'agent', turnaround: '45m' }), 'Session length: 1 hour');
+  assert.equal(sellerCardLength({ serviceType: 'dataset', turnaround: '8 days' }), 'Session length: 168 hours');
+  assert.equal(sellerCardLength({ serviceType: 'agent', turnaround: '4 hours' }), 'Session length: 4 hours');
+  assert.equal(sellerCardLength({ serviceType: 'gpu-rental', turnaround: '1 hour' }), '1 hour');
+  assert.equal(sellerCardLength({ serviceType: 'api-endpoint' }), null);
+});
+
+test('MyServicesPage: the card shows sellerCardLength, never the raw turnaround', () => {
+  const src = readFileSync(new URL('../pages/MyServicesPage.jsx', import.meta.url), 'utf8');
+  assert.match(src, /\) : sellerCardLength\(service\) && \(\s*<span className="text-gray-500">⏱️ \{sellerCardLength\(service\)\}<\/span>/);
+  assert.doesNotMatch(src, /\{service\.turnaround\}/);
+});
+
 test('ProfileSetupForm (I3b): a named service with no length shows the backend message, not the Copy box', async () => {
   const mount = await loadForMount('components/ProfileSetupForm.jsx');
   const m = mount({ identityName: 'me@' });
