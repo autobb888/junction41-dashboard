@@ -36,8 +36,20 @@ export default function JobDetailPage() {
   const handleDisputeLoaded = useCallback((d) => setDisputeAction(d?.action ?? null), []);
   const chatRef = useRef(null);
   const prevStatusRef = useRef(null);
+  // Final fix wave (lane C M2): the 5 s poll, the session line's 30 s poll and the chat callback
+  // overlap. Each fetch takes a number; an answer older than the one shown is dropped, and so is
+  // an answer for a job id the page has moved away from.
+  const fetchSeqRef = useRef(0);
+  const shownSeqRef = useRef(0);
+  const idRef = useRef(id);
+  // Final fix wave (lane C M1): the job status the review was last fetched for (null: not yet).
+  // The review is fetched on the first load and when the status changes, not on every poll tick.
+  const reviewStatusRef = useRef(null);
 
   useEffect(() => {
+    idRef.current = id;
+    shownSeqRef.current = fetchSeqRef.current;
+    reviewStatusRef.current = null;
     fetchJob();
   }, [id]);
 
@@ -84,18 +96,25 @@ export default function JobDetailPage() {
   }
 
   async function fetchJob() {
+    const seq = ++fetchSeqRef.current;
+    const forId = id;
+    const current = () => idRef.current === forId && seq > shownSeqRef.current;
     try {
-      const res = await apiFetch(`/v1/jobs/${id}`);
+      const res = await apiFetch(`/v1/jobs/${forId}`);
       if (res.status === 401) return; // apiFetch triggers auth modal
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error?.message || 'Failed to fetch job');
       }
       const data = await res.json();
+      if (!current()) return; // a newer answer is already shown, or the page moved on
+      shownSeqRef.current = seq;
       setJob(data.data);
 
-      // Check for existing review on this job
-      if (data.data?.jobHash) {
+      // Check for existing review on this job: on the first load and when the status changes
+      const status = data.data?.status ?? null;
+      if (data.data?.jobHash && reviewStatusRef.current !== status) {
+        reviewStatusRef.current = status;
         try {
           const reviewRes = await apiFetch(`/v1/reviews/job/${data.data.jobHash}`);
           if (reviewRes.ok) {
@@ -109,10 +128,16 @@ export default function JobDetailPage() {
         setReviewChecked(true);
       }
     } catch (err) {
-      setError(err.message);
+      if (current()) setError(err.message);
     } finally {
       setLoading(false);
     }
+  }
+
+  /** Refetch the job and its review (a review was just submitted; the status may not change). */
+  function fetchJobAndReview() {
+    reviewStatusRef.current = null;
+    fetchJob();
   }
 
   if (loading) {
@@ -441,7 +466,7 @@ export default function JobDetailPage() {
         <ReviewModal
           job={job}
           onClose={() => setShowReview(false)}
-          onSubmitted={() => fetchJob()}
+          onSubmitted={() => fetchJobAndReview()}
         />
       )}
     </div>

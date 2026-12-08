@@ -66,6 +66,92 @@ async function mountPage(first) {
   return m;
 }
 
+test('M1: the review is fetched on the first load and on a status change, not on each poll tick', async () => {
+  {
+    const m = await mountPage(jobBody('delivered'));
+    assert.equal(reviewCalls().length, 1, 'first load');
+    for (let i = 0; i < 3; i++) {
+      clock.advance(5000);
+      await flush();
+      for (const c of pendingJob()) await answer(c, jobBody('delivered'));
+    }
+    assert.equal(jobCalls().length, 4, 'one on load, then three ticks');
+    assert.equal(reviewCalls().length, 1, 'no review fetch on a tick with the same status');
+    clock.advance(5000);
+    await flush();
+    for (const c of pendingJob()) await answer(c, jobBody('completed'));
+    assert.equal(reviewCalls().length, 2, 'the status changed');
+    m.unmount();
+  }
+});
+
+test('M1: submitting a review refetches it, though the status stays the same', async () => {
+  {
+    const m = await mountPage(jobBody('completed'));
+    assert.equal(reviewCalls().length, 1);
+    m.click(m.button(/Leave a Review/));
+    globalThis.__jdpReviewModal.onSubmitted();
+    await flush();
+    for (const c of pendingJob()) await answer(c, jobBody('completed'));
+    assert.equal(reviewCalls().length, 2);
+    m.unmount();
+  }
+});
+
+test('M2: an older response that lands after a newer one is dropped', async () => {
+  {
+    const m = await mountPage(jobBody('delivered'));
+    clock.advance(5000);
+    await flush();
+    clock.advance(5000);
+    await flush();
+    const [older, newer] = pendingJob();
+    assert.ok(older && newer, 'two fetches in flight');
+    await answer(newer, jobBody('completed'));
+    assert.match(m.text(), /completed/);
+    await answer(older, jobBody('delivered'));
+    assert.match(m.text(), /completed/, 'the older answer must not put the job back to delivered');
+    assert.doesNotMatch(m.text(), /\bdelivered\b/);
+    m.unmount();
+  }
+});
+
+test('M2: an older response that lands first is still shown until the newer one lands', async () => {
+  {
+    const m = await mountPage(jobBody('delivered'));
+    clock.advance(5000);
+    await flush();
+    clock.advance(5000);
+    await flush();
+    const [older, newer] = pendingJob();
+    await answer(older, jobBody('rework'));
+    assert.match(m.text(), /rework/);
+    await answer(newer, jobBody('completed'));
+    assert.match(m.text(), /completed/);
+    m.unmount();
+  }
+});
+
+test('M2: after the page moves to another job, a late answer for the previous one is dropped', async () => {
+  const mount = await loadForMount('pages/JobDetailPage.jsx', { stubs: STUBS });
+  const m = mount({});
+  mounted.push(m);
+  await flush();
+  const forJ1 = pendingJob();
+  globalThis.__jdpId = 'j2';
+  m.rerender({});
+  await flush();
+  const forJ2 = pendingJob().filter((c) => !forJ1.includes(c));
+  assert.ok(forJ2.length > 0 && forJ2.every((c) => c.url === '/v1/jobs/j2'));
+  for (const c of forJ2) await answer(c, jobBody('in_progress', { id: 'j2' }));
+  await answerPendingReviews();
+  for (const c of forJ1) await answer(c, jobBody('delivered', { id: 'j1' }));
+  await answerPendingReviews();
+  assert.match(m.text(), /j2/);
+  assert.doesNotMatch(m.text(), /\bj1\b/);
+  m.unmount();
+});
+
 test('I1: a hire the clock closed says the session ended, for the buyer and the seller', async () => {
   const session = { minutes: 60, startedAt: '2026-12-08T09:00:00Z', endsAt: '2026-12-08T10:00:00Z', graceEndsAt: '2026-12-08T10:10:00Z' };
   const buyer = await mountPage(jobBody('delivered', { session: { ...session, closedByClock: true } }));
