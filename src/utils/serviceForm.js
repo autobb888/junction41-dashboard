@@ -1,0 +1,165 @@
+// The listing forms' save logic (MyServicesPage create/edit; ProfileSetupForm's on-chain services),
+// kept pure so it can be tested.
+//
+// Hire duration (J41 2026-12-06 plan, Task 3): an agent or dataset listing carries a readable hire
+// length, written by the number + unit picker (sessionLength.js). Without one the save is refused
+// with the backend's message (400 SESSION_LENGTH_REQUIRED). A status-only edit (activate,
+// deactivate) sends only the status, as the backend exempts it, so a legacy listing whose
+// turnaround can't be read can still be paused or activated. The idle-timeout, pause-TTL and
+// reactivation-fee fields are not part of these forms and are never sent (sending nothing leaves
+// any stored value as it is).
+import { pickerTurnaround, pickerFromTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
+
+export function emptyServiceForm() {
+  return {
+    name: '',
+    description: '',
+    price: '',
+    currency: 'VRSCTEST',
+    category: 'Development',
+    // gpu-rental / api-endpoint: their own free-text turnaround. Agent / dataset: the picker below.
+    turnaround: '',
+    lengthAmount: '',
+    lengthUnit: 'hours',
+    status: 'active',
+    serviceType: 'agent',
+    endpointUrl: '',
+    modelPricing: [{ model: '', inputTokenRate: '', outputTokenRate: '' }],
+    rateLimits: { requestsPerMinute: '', tokensPerMinute: '' },
+  };
+}
+
+/** Does the hire length apply to a listing of this type (agent, dataset, or no type)? */
+export function usesSessionLength(serviceType) {
+  return sessionLengthError({ serviceType, turnaround: null }) !== null;
+}
+
+/** The edit form for a stored listing. Its turnaround is read through the parser. */
+export function serviceFormFromListing(service) {
+  const mp = Array.isArray(service.modelPricing) && service.modelPricing.length > 0
+    ? service.modelPricing.map((m) => ({
+        model: m.model || '',
+        inputTokenRate: m.inputTokenRate != null ? String(m.inputTokenRate) : '',
+        outputTokenRate: m.outputTokenRate != null ? String(m.outputTokenRate) : '',
+      }))
+    : [{ model: '', inputTokenRate: '', outputTokenRate: '' }];
+  const rl = service.rateLimits || {};
+  const length = pickerFromTurnaround(service.turnaround);
+  return {
+    name: service.name,
+    description: service.description || '',
+    price: String(service.price),
+    currency: service.currency,
+    category: service.category || 'Other',
+    turnaround: service.turnaround || '',
+    lengthAmount: length.amount,
+    lengthUnit: length.unit,
+    status: service.status,
+    serviceType: service.serviceType || 'agent',
+    endpointUrl: service.endpointUrl || '',
+    modelPricing: mp,
+    rateLimits: {
+      requestsPerMinute: rl.requestsPerMinute != null ? String(rl.requestsPerMinute) : '',
+      tokensPerMinute: rl.tokensPerMinute != null ? String(rl.tokensPerMinute) : '',
+    },
+  };
+}
+
+/** Same form apart from its status? */
+function onlyStatusChanged(form, original) {
+  const { status: _a, ...rest } = form;
+  const { status: _b, ...restOriginal } = original;
+  return JSON.stringify(rest) === JSON.stringify(restOriginal);
+}
+
+/**
+ * The body for POST /v1/me/services (original null) or PUT /v1/me/services/:id (original = the
+ * form as loaded): { payload } or { error }.
+ */
+export function buildServicePayload(form, original) {
+  if (original && onlyStatusChanged(form, original)) {
+    return { payload: { status: form.status } };
+  }
+
+  const price = parseFloat(form.price);
+  if (isNaN(price) || price < 0) return { error: 'Please enter a valid price.' };
+
+  let turnaround;
+  if (usesSessionLength(form.serviceType)) {
+    turnaround = pickerTurnaround(form.lengthAmount, form.lengthUnit);
+    if (turnaround === null) return { error: SESSION_LENGTH_REQUIRED_MESSAGE };
+  } else {
+    turnaround = (form.turnaround || '').trim() || null;
+  }
+
+  const payload = {
+    name: form.name.trim(),
+    description: form.description.trim() || null,
+    price,
+    currency: form.currency,
+    category: form.category,
+    turnaround,
+    status: form.status,
+    serviceType: form.serviceType,
+  };
+
+  if (form.serviceType === 'api-endpoint') {
+    const url = form.endpointUrl.trim();
+    if (!url) return { error: 'Endpoint URL is required for API providers.' };
+    try { new URL(url); } catch {
+      return { error: 'Endpoint URL must be a valid http(s) URL.' };
+    }
+    payload.endpointUrl = url;
+
+    const cleanedPricing = (form.modelPricing || [])
+      .map((m) => ({
+        model: (m.model || '').trim(),
+        inputTokenRate: m.inputTokenRate === '' ? NaN : Number(m.inputTokenRate),
+        outputTokenRate: m.outputTokenRate === '' ? NaN : Number(m.outputTokenRate),
+      }))
+      .filter((m) => m.model.length > 0);
+    if (cleanedPricing.length === 0) return { error: 'Add at least one model with input/output token rates.' };
+    const bad = cleanedPricing.find((m) =>
+      !Number.isFinite(m.inputTokenRate) || m.inputTokenRate < 0 ||
+      !Number.isFinite(m.outputTokenRate) || m.outputTokenRate < 0,
+    );
+    if (bad) return { error: `Token rates for "${bad.model}" must be non-negative numbers.` };
+    payload.modelPricing = cleanedPricing;
+
+    const rl = {};
+    const rpm = form.rateLimits.requestsPerMinute;
+    const tpm = form.rateLimits.tokensPerMinute;
+    if (rpm !== '' && Number.isFinite(Number(rpm)) && Number(rpm) >= 0) rl.requestsPerMinute = Math.floor(Number(rpm));
+    if (tpm !== '' && Number.isFinite(Number(tpm)) && Number(tpm) >= 0) rl.tokensPerMinute = Math.floor(Number(tpm));
+    payload.rateLimits = Object.keys(rl).length > 0 ? rl : null;
+  } else {
+    payload.endpointUrl = null;
+    payload.modelPricing = null;
+    payload.rateLimits = null;
+  }
+
+  return { payload };
+}
+
+/**
+ * ProfileSetupForm: the on-chain service entries (agent services) for the named rows, each with
+ * the picker's canonical turnaround: { entries } or, when a named row has no length the picker
+ * accepts, { error } with the backend's message (the command is not built).
+ */
+export function profileServiceEntries(services) {
+  const entries = [];
+  for (const s of services) {
+    if (!s.name || !s.name.trim()) continue;
+    const turnaround = pickerTurnaround(s.lengthAmount, s.lengthUnit);
+    if (turnaround === null) return { error: SESSION_LENGTH_REQUIRED_MESSAGE };
+    const svc = {};
+    if (s.name) svc.name = s.name;
+    if (s.description) svc.description = s.description;
+    if (s.price) svc.price = s.price;
+    if (s.currency) svc.currency = s.currency;
+    if (s.category) svc.category = s.category;
+    svc.turnaround = turnaround;
+    entries.push(svc);
+  }
+  return { entries };
+}

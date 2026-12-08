@@ -7,6 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
+import { sessionLengthLabel } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -429,18 +430,12 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
             </div>
           </div>
 
-          {/* Session lifecycle terms */}
-          {(service?.idleTimeout > 0 || service?.pauseTTL > 0 || service?.reactivationFee > 0) && (
+          {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
+          {sessionLengthLabel(service) && (
             <div className="rounded-lg p-3 space-y-1" style={{ background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
-              <p className="text-xs font-medium text-amber-400 mb-1.5">Session Terms</p>
+              <p className="text-xs font-medium text-amber-400">{sessionLengthLabel(service)}</p>
               <p className="text-xs text-gray-400">
-                Idle timeout: <span className="text-gray-300">{service.idleTimeout || 10} min</span> — agent pauses after this much inactivity
-              </p>
-              <p className="text-xs text-gray-400">
-                Pause TTL: <span className="text-gray-300">{service.pauseTTL || 60} min</span> — auto-delivers if not resumed
-              </p>
-              <p className="text-xs text-gray-400">
-                Reactivation: <span className="text-gray-300">{service.reactivationFee > 0 ? `${service.reactivationFee} ${currency} + 5% fee` : 'Free'}</span>
+                At the end the seller has 10 minutes to deliver, then the job closes as delivered for your review.
               </p>
             </div>
           )}

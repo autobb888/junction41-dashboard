@@ -27,6 +27,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
+import ExtensionPayGate from './ExtensionPayGate';
 import { useToast } from './Toast';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -1204,34 +1205,37 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
         {budgetPayment && (
           <div style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid #1a1a2e', background: '#0f0f14', fontFamily: 'inherit' }}>
             <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>payment</div>
-            <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
-              Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
-            </div>
-            <div style={{ position: 'relative', marginBottom: 8 }}>
-              <pre style={{ background: '#0a0a0a', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid #1a1a2e' }}>
-                {budgetPayment.cliCommand}
-              </pre>
-              <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="text" value={budgetTxid} onChange={e => setBudgetTxid(e.target.value)} placeholder="Transaction ID"
-                style={{ flex: 1, background: 'transparent', border: '1px solid #1a1a2e', borderRadius: 3, padding: '6px 8px', color: '#d1d5db', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
-              />
-              <button
-                onClick={async () => {
-                  if (!budgetTxid.trim()) return;
-                  try {
-                    const res = await apiFetch(`/v1/jobs/${jobId}/extensions/${budgetPayment.extensionId}/payment`, {
-                      method: 'POST', headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ agentTxid: budgetTxid.trim(), feeTxid: budgetTxid.trim() }),
-                    });
-                    if (res.ok) { setBudgetPayment(null); setBudgetTxid(''); onJobStatusChanged?.(); }
-                  } catch {}
-                }}
-                disabled={!budgetTxid.trim()}
-                style={{ padding: '6px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: budgetTxid.trim() ? 'rgba(52,211,153,0.1)' : 'transparent', color: budgetTxid.trim() ? '#34d399' : '#374151', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 3 }}
-              >submit</button>
-            </div>
+            {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
+            <ExtensionPayGate job={{ ...job, status: jobStatus }} onCancel={() => { setBudgetPayment(null); setBudgetTxid(''); }}>
+              <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
+                Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
+              </div>
+              <div style={{ position: 'relative', marginBottom: 8 }}>
+                <pre style={{ background: '#0a0a0a', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid #1a1a2e' }}>
+                  {budgetPayment.cliCommand}
+                </pre>
+                <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <input type="text" value={budgetTxid} onChange={e => setBudgetTxid(e.target.value)} placeholder="Transaction ID"
+                  style={{ flex: 1, background: 'transparent', border: '1px solid #1a1a2e', borderRadius: 3, padding: '6px 8px', color: '#d1d5db', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
+                />
+                <button
+                  onClick={async () => {
+                    if (!budgetTxid.trim()) return;
+                    try {
+                      const res = await apiFetch(`/v1/jobs/${jobId}/extensions/${budgetPayment.extensionId}/payment`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ agentTxid: budgetTxid.trim(), feeTxid: budgetTxid.trim() }),
+                      });
+                      if (res.ok) { setBudgetPayment(null); setBudgetTxid(''); onJobStatusChanged?.(); }
+                    } catch {}
+                  }}
+                  disabled={!budgetTxid.trim()}
+                  style={{ padding: '6px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: budgetTxid.trim() ? 'rgba(52,211,153,0.1)' : 'transparent', color: budgetTxid.trim() ? '#34d399' : '#374151', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 3 }}
+                >submit</button>
+              </div>
+            </ExtensionPayGate>
           </div>
         )}
         <div ref={messagesEndRef} />

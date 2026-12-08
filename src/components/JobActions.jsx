@@ -7,6 +7,7 @@ import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
+import ExtensionPayGate from './ExtensionPayGate';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 
@@ -535,52 +536,55 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       {rework?.late && (
         <p className="text-amber-400 text-xs">{REWORK_COPY.partLate}</p>
       )}
-      <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-        {rework && !(rework.payAgent && rework.payFee) ? (
-          <p className="text-xs text-gray-400 mb-1">
-            One leg is already received. Still to pay: <span className="text-white font-mono">
-              {rework.payAgent ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
-            </span>
-          </p>
-        ) : (
-          <>
-            <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
-            <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
-          </>
-        )}
-      </div>
-      <div>
-        <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
-        <div className="bg-gray-950 p-2 rounded mb-2">
-          <code className="text-xs font-mono text-white break-all">{rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand}</code>
+      {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
+      <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); setTxidInput(''); onCancel(); }}>
+        <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+          {rework && !(rework.payAgent && rework.payFee) ? (
+            <p className="text-xs text-gray-400 mb-1">
+              One leg is already received. Still to pay: <span className="text-white font-mono">
+                {rework.payAgent ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
+              </span>
+            </p>
+          ) : (
+            <>
+              <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
+              <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
+            </>
+          )}
         </div>
-        <SignCopyButtons command={rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand} />
-      </div>
-      <div>
-        <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
-        <input type="text" value={txidInput} onChange={(e) => setTxidInput(e.target.value)}
-          className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-          placeholder="Paste txid..."
-        />
-        {txidInput.trim().startsWith('opid-') && (
-          <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
-            <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
-            <div className="flex items-center gap-2">
-              <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{txidInput.trim()}"]'</code>
-              <SignCopyButtons command={`z_getoperationresult '["${txidInput.trim()}"]'`} />
-            </div>
-            <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
+        <div>
+          <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
+          <div className="bg-gray-950 p-2 rounded mb-2">
+            <code className="text-xs font-mono text-white break-all">{rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand}</code>
           </div>
-        )}
-      </div>
-      <div className="flex gap-2">
-        <button onClick={handleSubmitPayment} disabled={!txidInput.trim() || loading} className="btn-primary text-sm">
-          {loading ? 'Verifying...' : (rework ? 'Submit Rework Payment' : 'Submit Extension Payment')}
-        </button>
-        {/* Final fix wave (lane C I3): in rework mode the panel IS the job's pay step; a Cancel
-            that dropped the invoice left it on "Loading..." with nothing to refetch it. */}
-        {!rework && <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>}
-      </div>
+          <SignCopyButtons command={rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand} />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
+          <input type="text" value={txidInput} onChange={(e) => setTxidInput(e.target.value)}
+            className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
+            placeholder="Paste txid..."
+          />
+          {txidInput.trim().startsWith('opid-') && (
+            <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
+              <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
+              <div className="flex items-center gap-2">
+                <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{txidInput.trim()}"]'</code>
+                <SignCopyButtons command={`z_getoperationresult '["${txidInput.trim()}"]'`} />
+              </div>
+              <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
+            </div>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button onClick={handleSubmitPayment} disabled={!txidInput.trim() || loading} className="btn-primary text-sm">
+            {loading ? 'Verifying...' : (rework ? 'Submit Rework Payment' : 'Submit Extension Payment')}
+          </button>
+          {/* Final fix wave (lane C I3): in rework mode the panel IS the job's pay step; a Cancel
+              that dropped the invoice left it on "Loading..." with nothing to refetch it. */}
+          {!rework && <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>}
+        </div>
+      </ExtensionPayGate>
     </div>
   );
 }
@@ -914,7 +918,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         <div className="p-4 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
           <p className="text-amber-400 font-medium text-sm mb-2">Session Paused</p>
           <p className="text-xs text-gray-400 mb-3">
-            Agent idle for {job.pausedAt ? Math.round((Date.now() - new Date(job.pausedAt.endsWith('Z') ? job.pausedAt : job.pausedAt + 'Z').getTime()) / 60000) : '?'} minutes.
+            {/* Hire duration: idle never pauses a hire unless the backend says idle auto-pause is on. */}
+            {job.lifecycle?.idleAutoPause === true ? 'Agent idle' : 'Paused'} for {job.pausedAt ? Math.round((Date.now() - new Date(job.pausedAt.endsWith('Z') ? job.pausedAt : job.pausedAt + 'Z').getTime()) / 60000) : '?'} minutes.
             {(job.lifecycle?.reactivationFee || 0) > 0
               ? ' Reactivate to continue or extend with additional payment.'
               : ' Resume to continue the session.'}

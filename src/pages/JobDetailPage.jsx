@@ -13,6 +13,7 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
+import JobSessionLine from '../components/JobSessionLine';
 import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
@@ -156,6 +157,8 @@ export default function JobDetailPage() {
             From bounty →
           </Link>
         )}
+        {/* Hire duration: when this hire ends (in_progress jobs with a session only) */}
+        <JobSessionLine job={job} />
       </div>
 
       {/* Job Progress Stepper */}

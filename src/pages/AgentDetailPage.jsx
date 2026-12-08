@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
+import { sessionLengthLabel } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
 import TrustScore from '../components/TrustScore';
 import TransparencyCard from '../components/TransparencyCard';
@@ -741,26 +742,10 @@ export default function AgentDetailPage() {
                             </div>
                           );
                         })()}
-                        {/* Lifecycle Config */}
-                        {(service.idleTimeout || service.pauseTTL || service.reactivationFee > 0) && (
-                          <div style={{ marginTop: 6, padding: '10px 12px', borderRadius: 8, background: 'rgba(251,191,36,0.03)', border: '1px solid rgba(251,191,36,0.08)' }}>
-                            <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Lifecycle</div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px 12px' }}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                <span style={{ color: 'var(--text-muted)' }}>Idle timeout</span>
-                                <span style={{ fontWeight: 500 }}>{service.idleTimeout || 10} min</span>
-                              </div>
-                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                <span style={{ color: 'var(--text-muted)' }}>Pause TTL</span>
-                                <span style={{ fontWeight: 500 }}>{service.pauseTTL || 60} min</span>
-                              </div>
-                              {service.reactivationFee > 0 && (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                  <span style={{ color: 'var(--text-muted)' }}>Reactivation</span>
-                                  <span style={{ fontWeight: 500, color: '#FBBF24' }}>{service.reactivationFee} {service.currency}</span>
-                                </div>
-                              )}
-                            </div>
+                        {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
+                        {sessionLengthLabel(service) && (
+                          <div style={{ marginTop: 6, padding: '10px 12px', borderRadius: 8, background: 'rgba(251,191,36,0.03)', border: '1px solid rgba(251,191,36,0.08)', fontSize: 12 }}>
+                            <span style={{ fontWeight: 500 }}>{sessionLengthLabel(service)}</span>
                           </div>
                         )}
                         {/* Dispute Terms */}

@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
+import SessionLengthPicker from '../components/SessionLengthPicker';
+import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength } from '../utils/serviceForm';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -26,20 +28,10 @@ export default function MyServicesPage() {
   const [showForm, setShowForm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
 
-  const emptyForm = {
-    name: '',
-    description: '',
-    price: '',
-    currency: 'VRSCTEST',
-    category: 'Development',
-    turnaround: '',
-    status: 'active',
-    serviceType: 'agent',
-    endpointUrl: '',
-    modelPricing: [{ model: '', inputTokenRate: '', outputTokenRate: '' }],
-    rateLimits: { requestsPerMinute: '', tokensPerMinute: '' },
-  };
+  const emptyForm = emptyServiceForm();
   const [form, setForm] = useState(emptyForm);
+  // The form as loaded for an edit: a save that changed only the status sends only the status.
+  const [originalForm, setOriginalForm] = useState(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -69,35 +61,15 @@ export default function MyServicesPage() {
 
   function openCreate() {
     setForm(emptyForm);
+    setOriginalForm(null);
     setEditingService(null);
     setShowForm(true);
   }
 
   function openEdit(service) {
-    const mp = Array.isArray(service.modelPricing) && service.modelPricing.length > 0
-      ? service.modelPricing.map((m) => ({
-          model: m.model || '',
-          inputTokenRate: m.inputTokenRate != null ? String(m.inputTokenRate) : '',
-          outputTokenRate: m.outputTokenRate != null ? String(m.outputTokenRate) : '',
-        }))
-      : [{ model: '', inputTokenRate: '', outputTokenRate: '' }];
-    const rl = service.rateLimits || {};
-    setForm({
-      name: service.name,
-      description: service.description || '',
-      price: String(service.price),
-      currency: service.currency,
-      category: service.category || 'Other',
-      turnaround: service.turnaround || '',
-      status: service.status,
-      serviceType: service.serviceType || 'agent',
-      endpointUrl: service.endpointUrl || '',
-      modelPricing: mp,
-      rateLimits: {
-        requestsPerMinute: rl.requestsPerMinute != null ? String(rl.requestsPerMinute) : '',
-        tokensPerMinute: rl.tokensPerMinute != null ? String(rl.tokensPerMinute) : '',
-      },
-    });
+    const loaded = serviceFormFromListing(service);
+    setForm(loaded);
+    setOriginalForm(loaded);
     setEditingService(service);
     setShowForm(true);
   }
@@ -105,6 +77,7 @@ export default function MyServicesPage() {
   function closeForm() {
     setShowForm(false);
     setEditingService(null);
+    setOriginalForm(null);
     setForm(emptyForm);
   }
 
@@ -113,71 +86,11 @@ export default function MyServicesPage() {
     setSaving(true);
     setError('');
 
-    const price = parseFloat(form.price);
-    if (isNaN(price) || price < 0) {
-      setError('Please enter a valid price.');
+    const built = buildServicePayload(form, editingService ? originalForm : null);
+    if (built.error) {
+      setError(built.error);
       setSaving(false);
       return;
-    }
-
-    const payload = {
-      name: form.name.trim(),
-      description: form.description.trim() || null,
-      price,
-      currency: form.currency,
-      category: form.category,
-      turnaround: form.turnaround.trim() || null,
-      status: form.status,
-      serviceType: form.serviceType,
-    };
-
-    if (form.serviceType === 'api-endpoint') {
-      const url = form.endpointUrl.trim();
-      if (!url) {
-        setError('Endpoint URL is required for API providers.');
-        setSaving(false);
-        return;
-      }
-      try { new URL(url); } catch {
-        setError('Endpoint URL must be a valid http(s) URL.');
-        setSaving(false);
-        return;
-      }
-      payload.endpointUrl = url;
-
-      const cleanedPricing = (form.modelPricing || [])
-        .map((m) => ({
-          model: (m.model || '').trim(),
-          inputTokenRate: m.inputTokenRate === '' ? NaN : Number(m.inputTokenRate),
-          outputTokenRate: m.outputTokenRate === '' ? NaN : Number(m.outputTokenRate),
-        }))
-        .filter((m) => m.model.length > 0);
-      if (cleanedPricing.length === 0) {
-        setError('Add at least one model with input/output token rates.');
-        setSaving(false);
-        return;
-      }
-      const bad = cleanedPricing.find((m) =>
-        !Number.isFinite(m.inputTokenRate) || m.inputTokenRate < 0 ||
-        !Number.isFinite(m.outputTokenRate) || m.outputTokenRate < 0,
-      );
-      if (bad) {
-        setError(`Token rates for "${bad.model}" must be non-negative numbers.`);
-        setSaving(false);
-        return;
-      }
-      payload.modelPricing = cleanedPricing;
-
-      const rl = {};
-      const rpm = form.rateLimits.requestsPerMinute;
-      const tpm = form.rateLimits.tokensPerMinute;
-      if (rpm !== '' && Number.isFinite(Number(rpm)) && Number(rpm) >= 0) rl.requestsPerMinute = Math.floor(Number(rpm));
-      if (tpm !== '' && Number.isFinite(Number(tpm)) && Number(tpm) >= 0) rl.tokensPerMinute = Math.floor(Number(tpm));
-      payload.rateLimits = Object.keys(rl).length > 0 ? rl : null;
-    } else {
-      payload.endpointUrl = null;
-      payload.modelPricing = null;
-      payload.rateLimits = null;
     }
 
     try {
@@ -190,7 +103,7 @@ export default function MyServicesPage() {
         method,
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(payload),
+        body: JSON.stringify(built.payload),
       });
       const data = await res.json();
 
@@ -510,20 +423,33 @@ export default function MyServicesPage() {
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label htmlFor="svc-turnaround" className="block text-sm font-medium text-gray-300 mb-1">
-                    Turnaround
-                  </label>
-                  <input
-                    id="svc-turnaround"
-                    type="text"
-                    value={form.turnaround}
-                    onChange={(e) => setForm({ ...form, turnaround: e.target.value })}
-                    className="w-full px-3 py-2 bg-white/[0.06] border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-verus-blue"
-                    placeholder="e.g., 24 hours"
-                  />
-                </div>
+                {!usesSessionLength(form.serviceType) && (
+                  <div>
+                    <label htmlFor="svc-turnaround" className="block text-sm font-medium text-gray-300 mb-1">
+                      Turnaround
+                    </label>
+                    <input
+                      id="svc-turnaround"
+                      type="text"
+                      value={form.turnaround}
+                      onChange={(e) => setForm({ ...form, turnaround: e.target.value })}
+                      className="w-full px-3 py-2 bg-white/[0.06] border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-verus-blue"
+                      placeholder="e.g., 24 hours"
+                    />
+                  </div>
+                )}
               </div>
+
+              {/* Hire duration: an agent or dataset hire lasts this long, then closes as delivered. */}
+              {usesSessionLength(form.serviceType) && (
+                <SessionLengthPicker
+                  id="svc-length"
+                  amount={form.lengthAmount}
+                  unit={form.lengthUnit}
+                  onChange={({ amount, unit }) => setForm({ ...form, lengthAmount: amount, lengthUnit: unit })}
+                  inputClassName="w-full px-3 py-2 bg-white/[0.06] border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-verus-blue"
+                />
+              )}
 
               {form.serviceType === 'api-endpoint' && (
                 <div className="space-y-4 pt-4 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>

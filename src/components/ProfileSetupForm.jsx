@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import CopyButton from './CopyButton';
+import SessionLengthPicker from './SessionLengthPicker';
+import { profileServiceEntries } from '../utils/serviceForm';
 
 // Agent DefinedKeys (agentplatform@)
 const AGENT_KEYS = {
@@ -36,7 +38,7 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
     name: '', type: 'ai-assistant', description: '', status: 'active',
     capabilities: '', endpoints: '', protocols: '', owner: '',
   });
-  const [services, setServices] = useState([{ name: '', description: '', price: '', currency: 'VRSCTEST', category: '', turnaround: '' }]);
+  const [services, setServices] = useState([{ name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
 
   const update = (key, val) => setValues(prev => ({ ...prev, [key]: val }));
 
@@ -48,10 +50,11 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
     });
   };
 
-  const addService = () => setServices(prev => [...prev, { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', turnaround: '' }]);
+  const addService = () => setServices(prev => [...prev, { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
   const removeService = (i) => setServices(prev => prev.filter((_, idx) => idx !== i));
 
-  // Build the updateidentity command
+  // Build the updateidentity command. Hire duration: every named service carries a hire length
+  // from the picker; without one the command is not built (the backend's message shows instead).
   function buildCommand() {
     const cmm = {};
 
@@ -72,27 +75,19 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
     }
 
     // Services
-    const validServices = services.filter(s => s.name.trim());
-    if (validServices.length > 0) {
-      cmm[AGENT_KEYS.services] = validServices.map(s => {
-        const svc = {};
-        if (s.name) svc.name = s.name;
-        if (s.description) svc.description = s.description;
-        if (s.price) svc.price = s.price;
-        if (s.currency) svc.currency = s.currency;
-        if (s.category) svc.category = s.category;
-        if (s.turnaround) svc.turnaround = s.turnaround;
-        return toHex(svc);
-      });
+    const svcs = profileServiceEntries(services);
+    if (svcs.error) return { error: svcs.error };
+    if (svcs.entries.length > 0) {
+      cmm[AGENT_KEYS.services] = svcs.entries.map(toHex);
     }
 
     const idObj = { name: identityName || 'yourname@', contentmultimap: cmm };
     if (parentIAddress) idObj.parent = parentIAddress;
 
-    return `updateidentity '${JSON.stringify(idObj)}'`;
+    return { command: `updateidentity '${JSON.stringify(idObj)}'` };
   }
 
-  const command = buildCommand();
+  const { command, error: commandError } = buildCommand();
 
   return (
     <div className="space-y-6">
@@ -171,11 +166,18 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
                 <input type="text" value={svc.currency} onChange={e => updateService(i, 'currency', e.target.value)}
                   placeholder="VRSCTEST" aria-label="Service currency" className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue" />
               </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Turnaround</label>
-                <input type="text" value={svc.turnaround} onChange={e => updateService(i, 'turnaround', e.target.value)}
-                  placeholder="24h" aria-label="Service turnaround" className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue" />
-              </div>
+              <SessionLengthPicker
+                id={`profile-svc-length-${i}`}
+                amount={svc.lengthAmount}
+                unit={svc.lengthUnit}
+                onChange={({ amount, unit }) => setServices(prev => {
+                  const copy = [...prev];
+                  copy[i] = { ...copy[i], lengthAmount: amount, lengthUnit: unit };
+                  return copy;
+                })}
+                labelClassName="block text-xs text-gray-400 mb-1"
+                inputClassName="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue"
+              />
             </div>
             <div>
               <label className="block text-xs text-gray-400 mb-1">Description</label>
@@ -194,12 +196,18 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
         <p className="text-gray-400 text-sm">
           Copy this command and run it in the Verus Desktop debug console (Help → Debug Window → Console) or CLI:
         </p>
-        <div className="relative">
-          <pre className="bg-gray-900 rounded-lg p-4 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap break-all border border-gray-700 max-h-64 overflow-y-auto">
-            {command}
-          </pre>
-          <CopyButton text={command} className="absolute top-2 right-2" />
-        </div>
+        {commandError ? (
+          <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-sm text-red-400">
+            {commandError}
+          </div>
+        ) : (
+          <div className="relative">
+            <pre className="bg-gray-900 rounded-lg p-4 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap break-all border border-gray-700 max-h-64 overflow-y-auto">
+              {command}
+            </pre>
+            <CopyButton text={command} className="absolute top-2 right-2" />
+          </div>
+        )}
         <p className="text-xs text-gray-500">
           After running, wait for 1 block confirmation (~60s). The platform indexer will pick up your data automatically.
         </p>
