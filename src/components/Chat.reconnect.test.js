@@ -46,7 +46,7 @@ globalThis.fetch = async (url) => {
 };
 beforeEach(() => { sockets = []; tokenFetches = []; globalThis.__chatUser = { verusId: 'iBuyer', identityName: 'buyer' }; });
 
-const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
 const T1 = '2026-12-08T11:00:00.000Z';
 const T2 = '2026-12-08T12:00:00.000Z';
 const session = (endsAt, extra = {}) => ({ minutes: 60, startedAt: '2026-12-08T10:00:00.000Z', endsAt, graceEndsAt: null, ...extra });

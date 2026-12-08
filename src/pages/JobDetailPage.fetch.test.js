@@ -42,7 +42,7 @@ afterEach(() => {
   clock.restore();
 });
 
-const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 const jobBody = (status, over = {}) => ({ data: { id: 'j1', jobHash: 'hash1', status, buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', amount: 1, currency: 'VRSC', timestamps: {}, ...over } });
 const jobCalls = () => calls.filter((c) => c.url.startsWith('/v1/jobs/'));
 const reviewCalls = () => calls.filter((c) => c.url.startsWith('/v1/reviews/job/'));
