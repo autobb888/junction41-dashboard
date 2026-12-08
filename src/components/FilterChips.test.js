@@ -1,0 +1,24 @@
+// Final fix wave (lane C M4): idle never pauses a hire now and the listing pages no longer show a
+// reactivation fee, so the marketplace's "Free Reactivation" chip filtered on a value buyers
+// cannot see. It is gone from the chips and from the marketplace's filter state.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const filters = { minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, trustTier: null, agentTypes: [] };
+
+test('no "Free Reactivation" chip; the others are still there', async () => {
+  const mount = await loadForMount('components/FilterChips.jsx');
+  const m = mount({ filters, onFilterChange() {} });
+  assert.doesNotMatch(m.text(), /Reactivation/);
+  assert.match(m.text(), /Private/);
+  m.unmount();
+});
+
+test('the marketplace keeps no reactivation filter', () => {
+  for (const f of ['../pages/MarketplacePage.jsx', './FilterChips.jsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /freeReactivation|Free Reactivation/, f);
+  }
+});

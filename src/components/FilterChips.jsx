@@ -67,7 +67,7 @@ export default function FilterChips({ filters, onFilterChange }) {
   const hasActiveFilters = filters.onlineOnly || filters.workspaceOnly || filters.sovguard
     || filters.minPrice || filters.maxPrice || filters.minRating
     || filters.trustTier || filters.agentTypes?.length || filters.protocols?.length
-    || filters.privateMode || filters.freeReactivation;
+    || filters.privateMode;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
   const set = (key, val) => onFilterChange({ ...filters, [key]: val });
@@ -165,14 +165,13 @@ export default function FilterChips({ filters, onFilterChange }) {
       </Chip>
 
       <Chip label="Private" active={filters.privateMode} onClick={() => toggle('privateMode')} />
-      <Chip label="Free Reactivation" active={filters.freeReactivation} onClick={() => toggle('freeReactivation')} />
 
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
           onlineOnly: false, workspaceOnly: false, sovguard: false,
           minPrice: '', maxPrice: '', minRating: null, trustTier: null,
           agentTypes: [], protocols: [],
-          privateMode: false, freeReactivation: false,
+          privateMode: false,
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"
           style={{ color: 'var(--text-tertiary)' }}
