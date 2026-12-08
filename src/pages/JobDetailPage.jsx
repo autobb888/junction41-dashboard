@@ -38,17 +38,17 @@ export default function JobDetailPage() {
   const prevStatusRef = useRef(null);
   // Final fix wave (lane C M2): the 5 s poll, the session line's 30 s poll and the chat callback
   // overlap. Each fetch takes a number; an answer older than the one shown is dropped, and so is
-  // an answer for a job id the page has moved away from.
+  // an answer for a job id the page has moved away from (idRef, checked when it lands).
   const fetchSeqRef = useRef(0);
   const shownSeqRef = useRef(0);
   const idRef = useRef(id);
   // Final fix wave (lane C M1): the job status the review was last fetched for (null: not yet).
-  // The review is fetched on the first load and when the status changes, not on every poll tick.
+  // The review is fetched on the first load (of each job) and when the status changes, not on
+  // every poll tick.
   const reviewStatusRef = useRef(null);
 
   useEffect(() => {
     idRef.current = id;
-    shownSeqRef.current = fetchSeqRef.current;
     reviewStatusRef.current = null;
     fetchJob();
   }, [id]);

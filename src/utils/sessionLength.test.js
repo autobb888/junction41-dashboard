@@ -204,6 +204,21 @@ test('the clock-closed delivery message is the backend constant', () => {
   assert.equal(SESSION_ENDED_MESSAGE, 'Session ended at its listed length.');
 });
 
+// Final fix wave (lane C I1): the job page and the chat bar say the session ended only while the
+// job is delivered; once confirmed or disputed, the usual status texts take over.
+test('clockClosed: a delivered job the clock closed; nothing else', async () => {
+  const { clockClosed } = await import('./sessionLength.js');
+  const s = { minutes: 60, startedAt: 't', endsAt: END, graceEndsAt: GRACE };
+  assert.equal(clockClosed({ status: 'delivered', session: { ...s, closedByClock: true } }), true);
+  assert.equal(clockClosed({ status: 'delivered', session: { ...s, closedByClock: false } }), false);
+  assert.equal(clockClosed({ status: 'delivered', session: s }), false, 'an older backend');
+  for (const status of ['completed', 'disputed', 'in_progress', 'rework']) {
+    assert.equal(clockClosed({ status, session: { ...s, closedByClock: true } }), false, status);
+  }
+  assert.equal(clockClosed({ status: 'delivered', session: null }), false);
+  assert.equal(clockClosed(null), false);
+});
+
 test('sessionLengthLabel: the listing line HireModal and AgentDetailPage show', async () => {
   const { sessionLengthLabel } = await import('./sessionLength.js');
   assert.equal(sessionLengthLabel({ turnaround: '4 hours' }), 'Session length: 4 hours');

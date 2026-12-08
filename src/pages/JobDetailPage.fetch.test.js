@@ -177,6 +177,19 @@ test('M2: a poll still running for the previous job (its interval outlives the i
   }
 });
 
+test('M1: moving to another job fetches its review, though the status is the same', async () => {
+  {
+    const m = await mountPage(jobBody('delivered'));
+    assert.deepEqual(reviewCalls().map((c) => c.url), ['/v1/reviews/job/hash1']);
+    globalThis.__jdpId = 'j2';
+    m.rerender({});
+    await flush();
+    for (const c of pendingJob()) await answer(c, jobBody('delivered', { id: 'j2', jobHash: 'hash2' }));
+    assert.deepEqual(reviewCalls().map((c) => c.url), ['/v1/reviews/job/hash1', '/v1/reviews/job/hash2']);
+    m.unmount();
+  }
+});
+
 test('I1: a hire the clock closed says the session ended, for the buyer and the seller', async () => {
   const session = { minutes: 60, startedAt: '2026-12-08T09:00:00Z', endsAt: '2026-12-08T10:00:00Z', graceEndsAt: '2026-12-08T10:10:00Z' };
   const buyer = await mountPage(jobBody('delivered', { session: { ...session, closedByClock: true } }));
