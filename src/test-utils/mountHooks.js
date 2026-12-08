@@ -1,0 +1,318 @@
+// Test-only: mount a dashboard component with working hooks and no DOM, then drive it (read its
+// text, click a button, type into an input, fire timers, re-render with new props).
+//
+// renderStatic.js covers what a component renders for given props; it runs no effects and attaches
+// no handlers. React's own reconciler needs a DOM, and there is none here (no jsdom). So this is a
+// small stand-in, not React: esbuild bundles the component with `react` and `react/jsx-runtime`
+// replaced by a stub. The harness calls function components itself and keeps each one's hook slots
+// (useState, useRef, useMemo, useCallback, useId, useContext) by its position in the tree. Effects
+// run after each render, the previous cleanup first when deps change, and every cleanup runs on
+// unmount. setState re-renders synchronously, batched inside act(). It is enough for the small
+// components it is used on.
+import esbuild from 'esbuild';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SRC_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+const REACT_STUB = `
+const H = () => globalThis.__mountHooks;
+export const Fragment = Symbol.for('mountHooks.fragment');
+export const StrictMode = Fragment;
+function el(type, props, key) { return { $$mh: true, type, props: props || {}, key: key ?? null }; }
+export function createElement(type, config, ...children) {
+  const props = { ...(config || {}) };
+  const key = props.key; delete props.key; delete props.ref;
+  if (children.length === 1) props.children = children[0];
+  else if (children.length > 1) props.children = children;
+  return el(type, props, key);
+}
+export const jsx = (type, props, key) => el(type, props, key);
+export const jsxs = jsx;
+export const jsxDEV = jsx;
+export const useState = (i) => H().useState(i);
+export const useEffect = (f, d) => H().useEffect(f, d);
+export const useLayoutEffect = useEffect;
+export const useRef = (v) => H().useRef(v);
+export const useMemo = (f, d) => H().useMemo(f, d);
+export const useCallback = (f, d) => H().useMemo(() => f, d);
+export const useContext = (c) => H().useContext(c);
+export const useId = () => H().useId();
+export function createContext(def) { const c = { $$context: true, _default: def }; c.Provider = { $$provider: c }; return c; }
+export const forwardRef = (render) => function ForwardRef(props) { return render(props, null); };
+export const memo = (c) => c;
+export const isValidElement = (x) => Boolean(x && x.$$mh);
+export const cloneElement = (e, props) => ({ ...e, props: { ...e.props, ...props } });
+export default { Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, createContext, forwardRef, memo, isValidElement, cloneElement };
+`;
+
+const FRAGMENT = Symbol.for('mountHooks.fragment');
+
+function depsChanged(prev, next) {
+  if (!prev || !next) return true;
+  if (prev.length !== next.length) return true;
+  return next.some((d, i) => !Object.is(d, prev[i]));
+}
+
+class Mounted {
+  constructor(Component, props) {
+    this.Component = Component;
+    this.props = props;
+    this.instances = new Map();
+    this.rendering = false;
+    this.batching = 0;
+    this.dirty = false;
+    this.tree = null;
+    this.mounted = true;
+    this.renders = 0;
+    const self = this;
+    this.api = {
+      useState(init) {
+        const slot = self.slot(() => {
+          const s = { value: typeof init === 'function' ? init() : init };
+          s.set = (v) => {
+            const next = typeof v === 'function' ? v(s.value) : v;
+            if (Object.is(next, s.value)) return;
+            s.value = next;
+            self.schedule();
+          };
+          return s;
+        });
+        return [slot.value, slot.set];
+      },
+      useEffect(fn, deps) {
+        const slot = self.slot(() => ({ deps: undefined, cleanup: null, ran: false }));
+        if (!slot.ran || depsChanged(slot.deps, deps)) {
+          slot.deps = deps;
+          slot.ran = true;
+          self.pending.push({ slot, fn });
+        }
+      },
+      useRef(v) { return self.slot(() => ({ current: v })); },
+      useMemo(fn, deps) {
+        const slot = self.slot(() => ({ deps: undefined, value: undefined, ran: false }));
+        if (!slot.ran || depsChanged(slot.deps, deps)) { slot.value = fn(); slot.deps = deps; slot.ran = true; }
+        return slot.value;
+      },
+      useId() { return self.slot(() => ({ id: `:mh${Math.random().toString(36).slice(2, 8)}:` })).id; },
+      useContext(c) {
+        for (let i = self.contexts.length - 1; i >= 0; i--) if (self.contexts[i].ctx === c) return self.contexts[i].value;
+        return c._default;
+      },
+    };
+    this.render();
+  }
+
+  slot(make) {
+    const inst = this.current;
+    if (!inst) throw new Error('mountHooks: a hook was called outside a component render');
+    const i = inst.index++;
+    if (inst.hooks.length <= i) inst.hooks.push(make());
+    return inst.hooks[i];
+  }
+
+  schedule() {
+    if (!this.mounted) return;
+    if (this.rendering || this.batching > 0) { this.dirty = true; return; }
+    this.render();
+  }
+
+  render() {
+    let guard = 0;
+    do {
+      if (++guard > 50) throw new Error('mountHooks: render loop (setState on every render?)');
+      this.dirty = false;
+      this.rendering = true;
+      this.pending = [];
+      this.contexts = [];
+      this.visited = new Set();
+      globalThis.__mountHooks = this.api;
+      try {
+        this.tree = this.expand({ $$mh: true, type: this.Component, props: this.props, key: null }, 'root');
+      } finally {
+        this.rendering = false;
+      }
+      this.renders++;
+      for (const [key, inst] of this.instances) {
+        if (!this.visited.has(key)) { this.cleanupInstance(inst); this.instances.delete(key); }
+      }
+      this.batching++;
+      try {
+        for (const { slot, fn } of this.pending) {
+          if (typeof slot.cleanup === 'function') slot.cleanup();
+          const c = fn();
+          slot.cleanup = typeof c === 'function' ? c : null;
+        }
+      } finally {
+        this.batching--;
+      }
+    } while (this.dirty && this.mounted);
+  }
+
+  cleanupInstance(inst) {
+    for (const s of inst.hooks) if (s && typeof s.cleanup === 'function') { s.cleanup(); s.cleanup = null; }
+  }
+
+  expand(node, p) {
+    if (node == null || typeof node === 'boolean') return null;
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (Array.isArray(node)) return node.map((c, i) => this.expand(c, `${p}.${c && c.key != null ? c.key : i}`));
+    if (!node.$$mh) return null;
+    const { type, props } = node;
+    if (type === FRAGMENT) return this.expand(props.children, `${p}.f`);
+    if (type && type.$$provider) {
+      this.contexts.push({ ctx: type.$$provider, value: props.value });
+      try { return this.expand(props.children, `${p}.p`); } finally { this.contexts.pop(); }
+    }
+    if (typeof type === 'function') {
+      const key = `${p}/${type.name || 'anon'}`;
+      let inst = this.instances.get(key);
+      if (!inst) { inst = { hooks: [], index: 0 }; this.instances.set(key, inst); }
+      this.visited.add(key);
+      const prev = this.current;
+      this.current = inst;
+      inst.index = 0;
+      let out;
+      try { out = type(props); } finally { this.current = prev; }
+      return this.expand(out, key);
+    }
+    return { type, props: { ...props, children: this.expand(props.children, `${p}.${type}`) } };
+  }
+
+  // ── Driving it ──────────────────────────────────────────────────────────────────────────────
+  act(fn) {
+    this.batching++;
+    let r;
+    try { r = fn(); } finally { this.batching--; }
+    if (this.dirty) this.render();
+    return r;
+  }
+  rerender(props) { this.props = props; this.render(); }
+  unmount() {
+    this.mounted = false;
+    for (const inst of this.instances.values()) this.cleanupInstance(inst);
+    this.instances.clear();
+    this.tree = null;
+  }
+
+  // ── Reading it ──────────────────────────────────────────────────────────────────────────────
+  hosts(node = this.tree, out = []) {
+    if (Array.isArray(node)) { node.forEach((n) => this.hosts(n, out)); return out; }
+    if (node && typeof node === 'object') { out.push(node); this.hosts(node.props.children, out); }
+    return out;
+  }
+  textOf(node) {
+    if (node == null) return '';
+    if (typeof node === 'string') return node;
+    if (Array.isArray(node)) return node.map((n) => this.textOf(n)).join(' ');
+    return this.textOf(node.props.children);
+  }
+  /** All text in the tree, whitespace collapsed (elements joined with a space). */
+  text() { return this.textOf(this.tree).replace(/\s+/g, ' ').trim(); }
+  find(pred) { return this.hosts().find(pred); }
+  button(match) {
+    const b = this.hosts().find((n) => n.type === 'button' && (match instanceof RegExp ? match.test(this.textOf(n)) : this.textOf(n).includes(match)));
+    if (!b) throw new Error(`mountHooks: no button matching ${match} in: ${this.text()}`);
+    return b;
+  }
+  byLabel(label) {
+    const n = this.hosts().find((h) => h.props['aria-label'] === label || h.props.id === label);
+    if (!n) throw new Error(`mountHooks: nothing labelled ${label}`);
+    return n;
+  }
+  click(node) { return this.act(() => node.props.onClick?.({ preventDefault() {}, stopPropagation() {}, target: node.props, currentTarget: node.props })); }
+  change(node, value) {
+    const target = { ...node.props, value };
+    return this.act(() => node.props.onChange?.({ preventDefault() {}, stopPropagation() {}, target, currentTarget: target }));
+  }
+}
+
+/** An element for props such as `children` (the harness's own element shape). */
+export function h(type, props, ...children) {
+  const p = { ...(props || {}) };
+  if (children.length === 1) p.children = children[0];
+  else if (children.length > 1) p.children = children;
+  return { $$mh: true, type, props: p, key: null };
+}
+
+/**
+ * Load `componentPath` (relative to src/) and return `mount(props)` → a Mounted handle.
+ * `stubs` maps a path suffix (matched against the import specifier) to a module's source, as in
+ * renderStatic.js. `react`, `react/jsx-runtime` and `react/jsx-dev-runtime` are always the stub.
+ */
+export async function loadForMount(componentPath, { stubs = {} } = {}) {
+  const entry = `import Component from './${componentPath}'; export default Component;`;
+  const stubKeys = Object.keys(stubs);
+  const result = await esbuild.build({
+    stdin: { contents: entry, resolveDir: SRC_DIR, loader: 'jsx' },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    loader: { '.js': 'jsx' },
+    define: { 'import.meta.env': '{"VITE_API_URL":""}', 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+    plugins: [{
+      name: 'mount-stubs',
+      setup(build) {
+        build.onResolve({ filter: /^react(\/jsx-runtime|\/jsx-dev-runtime)?$/ }, () => ({ path: 'react', namespace: 'mh-react' }));
+        build.onLoad({ filter: /.*/, namespace: 'mh-react' }, () => ({ contents: REACT_STUB, loader: 'js' }));
+        build.onResolve({ filter: /.*/ }, (args) => {
+          const key = stubKeys.find((k) => args.path.endsWith(k));
+          return key ? { path: key, namespace: 'mh-stub' } : undefined;
+        });
+        build.onLoad({ filter: /.*/, namespace: 'mh-stub' }, (args) => ({ contents: stubs[args.path], loader: 'js' }));
+      },
+    }],
+  });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-mount-'));
+  const file = path.join(dir, 'bundle.mjs');
+  fs.writeFileSync(file, result.outputFiles[0].text);
+  let Component;
+  try {
+    Component = (await import(pathToFileURL(file).href)).default;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  return (props) => new Mounted(Component, props);
+}
+
+/**
+ * Fake setInterval / clearInterval and Date.now (setTimeout and setImmediate stay real). `advance(ms)`
+ * fires due intervals in time order. `restore()` puts the real ones back.
+ */
+export function installFakeTimers(startMs) {
+  const real = { setInterval: globalThis.setInterval, clearInterval: globalThis.clearInterval, now: Date.now };
+  let now = startMs;
+  let nextId = 1;
+  const timers = new Map();
+  globalThis.setInterval = (fn, ms) => { const id = nextId++; timers.set(id, { fn, ms, at: now + ms }); return id; };
+  globalThis.clearInterval = (id) => { timers.delete(id); };
+  Date.now = () => now;
+  return {
+    get now() { return now; },
+    /** The intervals running now: [{ ms }]. */
+    active: () => [...timers.values()].map((t) => ({ ms: t.ms })),
+    advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        let next = null;
+        for (const [id, t] of timers) if (t.at <= end && (!next || t.at < next[1].at)) next = [id, t];
+        if (!next) break;
+        const [, t] = next;
+        now = t.at;
+        t.at += t.ms;
+        t.fn();
+      }
+      now = end;
+    },
+    restore() {
+      globalThis.setInterval = real.setInterval;
+      globalThis.clearInterval = real.clearInterval;
+      Date.now = real.now;
+    },
+  };
+}

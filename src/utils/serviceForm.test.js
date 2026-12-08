@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { buildServicePayload, profileServiceEntries, serviceFormFromListing, emptyServiceForm } from './serviceForm.js';
 import { SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
 import { loadForRender } from '../test-utils/renderStatic.js';
+import { loadForMount } from '../test-utils/mountHooks.js';
 
 const agentForm = (extra = {}) => ({ ...emptyServiceForm(), name: ' Audit ', price: '5', lengthAmount: '4', lengthUnit: 'hours', ...extra });
 
@@ -134,4 +135,61 @@ test('SessionLengthPicker: number + unit, with the inline hint for an entry it r
   assert.match(render(props('30', 'minutes')), /A hire lasts at least 1 hour\./);
   assert.match(render(props('8', 'days')), /A hire lasts at most 7 days\./);
   assert.doesNotMatch(render(props('', 'hours')), /A hire lasts at/);
+});
+
+// ── Fix round 1 ────────────────────────────────────────────────────────────────────────────────
+const legacyListing = () => ({ id: 's1', name: 'A', price: 5, currency: 'VRSCTEST', status: 'active', serviceType: 'agent', turnaround: 'fast' });
+
+test('edit (I3a): fixing only the length of a legacy listing is a full save carrying the new turnaround', () => {
+  const legacy = serviceFormFromListing(legacyListing());
+  const r = buildServicePayload({ ...legacy, lengthAmount: '2', lengthUnit: 'hours' }, legacy);
+  assert.equal(r.error, undefined);
+  assert.equal(r.payload.turnaround, '2 hours');
+  assert.equal(r.payload.name, 'A');
+  // The unit alone counts as a change too (a readable listing moved from hours to days).
+  const readable = serviceFormFromListing({ ...legacyListing(), turnaround: '2h' });
+  assert.equal(buildServicePayload({ ...readable, lengthUnit: 'days' }, readable).payload.turnaround, '2 days');
+});
+
+test('edit: an unreadable stored turnaround is kept to name it in the picker hint', () => {
+  assert.equal(emptyServiceForm().lengthLegacy, '');
+  assert.equal(serviceFormFromListing(legacyListing()).lengthLegacy, 'fast');
+  assert.equal(serviceFormFromListing({ ...legacyListing(), turnaround: '24h' }).lengthLegacy, '');
+  assert.equal(serviceFormFromListing({ ...legacyListing(), turnaround: null }).lengthLegacy, '');
+  // It is not sent.
+  const legacy = serviceFormFromListing(legacyListing());
+  const { payload } = buildServicePayload({ ...legacy, lengthAmount: '1', lengthUnit: 'hours' }, legacy);
+  assert.equal(Object.prototype.hasOwnProperty.call(payload, 'lengthLegacy'), false);
+});
+
+test('SessionLengthPicker names a legacy value it cannot read until a length is typed', async () => {
+  const render = await loadForRender('components/SessionLengthPicker.jsx');
+  const html = (amount, legacyValue) => render({ id: 'len', amount, unit: 'hours', legacyValue, onChange() {} });
+  assert.match(html('', 'fast'), /&quot;fast&quot; can&#x27;t be read as a length\. Set one to save\./);
+  assert.match(html('', 'fast'), /role="alert"/);
+  assert.doesNotMatch(html('4', 'fast'), /can&#x27;t be read/);
+  assert.doesNotMatch(html('', ''), /can&#x27;t be read/);
+});
+
+test('MyServicesPage: the picker gets the legacy value; the card says when hires fall back to 1 hour', () => {
+  const src = readFileSync(new URL('../pages/MyServicesPage.jsx', import.meta.url), 'utf8');
+  assert.match(src, /legacyValue=\{form\.lengthLegacy\}/);
+  assert.match(src, /\{unsetLengthNote\(service\) \? \(/);
+  assert.match(src, /\{unsetLengthNote\(service\)\}/);
+});
+
+test('ProfileSetupForm (I3b): a named service with no length shows the backend message, not the Copy box', async () => {
+  const mount = await loadForMount('components/ProfileSetupForm.jsx');
+  const m = mount({ identityName: 'me@' });
+  assert.ok(m.find((n) => n.type === 'pre'), 'no service named yet: the command shows');
+  m.change(m.byLabel('Service name'), 'Audit');
+  assert.match(m.text(), new RegExp(SESSION_LENGTH_REQUIRED_MESSAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.ok(m.find((n) => n.props.role === 'alert' && m.textOf(n).includes(SESSION_LENGTH_REQUIRED_MESSAGE)));
+  assert.equal(m.find((n) => n.type === 'pre'), undefined, 'no command box');
+  assert.doesNotMatch(m.text(), /updateidentity '/);
+  // With a length the command comes back.
+  m.change(m.byLabel('profile-svc-length-0'), '4');
+  assert.ok(m.find((n) => n.type === 'pre'));
+  assert.match(m.text(), /updateidentity '/);
+  assert.doesNotMatch(m.text(), new RegExp('Set how long a hire lasts'));
 });

@@ -123,10 +123,14 @@ export function pickerTurnaround(amount, unit) {
   return `${v.n} ${v.n === 1 ? PICKER_SINGULAR[unit] : unit}`;
 }
 
-/** The inline hint for an entry the picker refuses; null for a good entry or an empty one. */
-export function pickerHint(amount, unit) {
+/**
+ * The inline hint for an entry the picker refuses; null for a good entry or an empty one. An empty
+ * entry on a listing whose stored turnaround can't be read (`legacyValue`, see legacyTurnaround)
+ * names that value, so the seller sees why the save is refused.
+ */
+export function pickerHint(amount, unit, legacyValue = '') {
   const s = amount == null ? '' : String(amount).trim();
-  if (s === '') return null;
+  if (s === '') return legacyValue ? `"${legacyValue}" can't be read as a length. Set one to save.` : null;
   const v = pickerValue(s, unit);
   if (!v) return PICKER_HINTS.whole;
   if (v.minutes < SESSION_MIN_MINUTES) return PICKER_HINTS.tooShort;
@@ -148,6 +152,39 @@ export function pickerFromTurnaround(value) {
   return { amount: String(minutes / PICKER_UNIT_MINUTES[unit]), unit };
 }
 
+/** A stored turnaround the parser can't read, to name in the picker hint; '' when there is none. */
+export function legacyTurnaround(value) {
+  if (typeof value !== 'string' || value.trim() === '') return '';
+  return sessionMinutesFromTurnaround(value) === null ? value : '';
+}
+
+// ── The listing cards ───────────────────────────────────────────────────────────────────────────
+
+/** The seller's card note for an agent or dataset listing without a readable length. */
+export const UNSET_LENGTH_NOTE = 'Hires last 1 hour until you set a length.';
+
+/** UNSET_LENGTH_NOTE for an agent or dataset listing (or no type) without a readable length, else null. */
+export function unsetLengthNote(service) {
+  return sessionLengthError(service) ? UNSET_LENGTH_NOTE : null;
+}
+
+/**
+ * The raw turnaround a buyer-facing card shows, or null. A listing with a session line (agent,
+ * dataset, no type) shows only that line; a rental or an API listing keeps its turnaround text.
+ */
+export function listingTurnaroundText(service) {
+  if (sessionLengthLabel(service)) return null;
+  return service?.turnaround || null;
+}
+
+/**
+ * Show the on-chain Session Limits duration row? Not where the session clock governs (a listing
+ * with a session line): there the on-chain duration only drives chat expiry with no clock.
+ */
+export function showSessionDuration(service) {
+  return service?.sessionParams?.duration != null && !sessionLengthLabel(service);
+}
+
 // ── The job page's session line ─────────────────────────────────────────────────────────────────
 
 /** A backend timestamp in the viewer's local date and time. */
@@ -158,18 +195,29 @@ export function formatLocalTime(iso) {
 }
 
 /**
- * The job page's session line at `nowMs`, or null. Only while the job is in_progress and has a
- * session (formatJob `session`; null for a rental, metered access or a bounty job). Before the
- * backend stamps the end (its next 30 s tick) only the length shows. After the end the seller has
- * the grace to deliver; then the backend closes the job as delivered.
+ * Is the job page's session line showing? For an in_progress hire with a session (formatJob
+ * `session`; null for a rental, metered access or a bounty job), and for an accepted one whose clock
+ * started (a free hire stays accepted and is clocked; a paid one still accepted is waiting for its
+ * payment). The page polls the job while this is true.
+ */
+export function sessionLineShowing(job) {
+  if (!job || !job.session) return false;
+  if (job.status === 'in_progress') return true;
+  return job.status === 'accepted' && Boolean(job.session.startedAt);
+}
+
+/**
+ * The job page's session line at `nowMs`, or null (see sessionLineShowing). Before the backend
+ * stamps the end (its next 30 s tick) only the length shows. After the end the seller has the
+ * grace to deliver; from the grace end the close is due, so no past time is shown.
  */
 export function sessionLineText(job, nowMs) {
-  if (!job || job.status !== 'in_progress') return null;
+  if (!sessionLineShowing(job)) return null;
   const s = job.session;
-  if (!s) return null;
   const endsMs = s.endsAt ? new Date(s.endsAt).getTime() : NaN;
   if (Number.isNaN(endsMs)) return `Session length: ${formatSessionMinutes(s.minutes)}`;
   if (nowMs < endsMs) return `Session ends at ${formatLocalTime(s.endsAt)}`;
   const grace = s.graceEndsAt || new Date(endsMs + SESSION_GRACE_MIN * 60_000).toISOString();
+  if (nowMs >= new Date(grace).getTime()) return 'The seller is wrapping up. Closing shortly.';
   return `The seller is wrapping up. Closes at ${formatLocalTime(grace)}`;
 }

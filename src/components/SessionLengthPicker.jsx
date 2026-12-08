@@ -5,8 +5,9 @@ import { PICKER_UNITS, pickerHint } from '../utils/sessionLength';
  * unit. The parent stores `amount` / `unit` and writes the canonical turnaround on save
  * (pickerTurnaround). Below 1 hour or above 7 days shows an inline hint and saves nothing.
  */
-export default function SessionLengthPicker({ id, amount, unit, onChange, inputClassName = '', labelClassName = '' }) {
-  const hint = pickerHint(amount, unit);
+export default function SessionLengthPicker({ id, amount, unit, onChange, legacyValue = '', inputClassName = '', labelClassName = '' }) {
+  // legacyValue: a stored turnaround the parser can't read; named until a length is typed.
+  const hint = pickerHint(amount, unit, legacyValue);
   const hintId = `${id}-hint`;
   return (
     <div>

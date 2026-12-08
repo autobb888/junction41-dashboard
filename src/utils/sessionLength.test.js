@@ -8,6 +8,7 @@ import {
   SESSION_LENGTH_REQUIRED_MESSAGE, SESSION_MIN_MINUTES, SESSION_MAX_MINUTES, SESSION_ENDED_MESSAGE,
   pickerTurnaround, pickerHint, pickerFromTurnaround, PICKER_HINTS,
   sessionLineText, formatLocalTime,
+  sessionLineShowing, legacyTurnaround, unsetLengthNote, UNSET_LENGTH_NOTE, listingTurnaroundText, showSessionDuration,
 } from './sessionLength.js';
 
 // Golden vectors (`turnaround` → session minutes), verbatim from the plan.
@@ -158,7 +159,10 @@ test('session line: "Session ends at" while open, "wrapping up" after endsAt', (
   const s = { minutes: 240, startedAt: '2026-12-08T08:00:00.000Z', endsAt: END, graceEndsAt: GRACE };
   assert.equal(sessionLineText(open(s), t(END) - 1), `Session ends at ${formatLocalTime(END)}`);
   assert.equal(sessionLineText(open(s), t(END)), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
-  assert.equal(sessionLineText(open(s), t(GRACE) + 60_000), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
+  // Fix round 1 (M2): from graceEndsAt on, no past time. The close is due.
+  assert.equal(sessionLineText(open(s), t(GRACE) - 1), `The seller is wrapping up. Closes at ${formatLocalTime(GRACE)}`);
+  assert.equal(sessionLineText(open(s), t(GRACE)), 'The seller is wrapping up. Closing shortly.');
+  assert.equal(sessionLineText(open(s), t(GRACE) + 60_000), 'The seller is wrapping up. Closing shortly.');
 });
 
 test('session line: the length with no time until the backend stamps endsAt', () => {
@@ -192,4 +196,62 @@ test('sessionLengthLabel: the listing line HireModal and AgentDetailPage show', 
   assert.equal(sessionLengthLabel({ serviceType: 'dataset', turnaround: '90m' }), 'Session length: 90 minutes');
   assert.equal(sessionLengthLabel({ serviceType: 'gpu-rental', turnaround: '1 hour' }), null);
   assert.equal(sessionLengthLabel({ serviceType: 'api-endpoint' }), null);
+});
+
+// ── Fix round 1 ────────────────────────────────────────────────────────────────────────────────
+test('session line shows for in_progress, and for accepted once the clock started (a free hire)', () => {
+  const started = { minutes: 60, startedAt: '2026-12-08T11:00:00.000Z', endsAt: END, graceEndsAt: GRACE };
+  const unstarted = { minutes: 60, startedAt: null, endsAt: null, graceEndsAt: null };
+  assert.equal(sessionLineShowing({ status: 'in_progress', session: unstarted }), true);
+  assert.equal(sessionLineShowing({ status: 'accepted', session: started }), true);
+  assert.equal(sessionLineShowing({ status: 'accepted', session: unstarted }), false, 'a paid hire waiting for its payment');
+  assert.equal(sessionLineShowing({ status: 'in_progress', session: null }), false);
+  for (const status of ['requested', 'paused', 'delivered', 'completed', 'disputed', 'rework']) {
+    assert.equal(sessionLineShowing({ status, session: started }), false, status);
+  }
+  assert.equal(sessionLineShowing(null), false);
+  // The text follows the same rule.
+  assert.equal(sessionLineText({ status: 'accepted', session: started }, t(END) - 1), `Session ends at ${formatLocalTime(END)}`);
+  assert.equal(sessionLineText({ status: 'accepted', session: started }, t(GRACE)), 'The seller is wrapping up. Closing shortly.');
+  assert.equal(sessionLineText({ status: 'accepted', session: unstarted }, t(END)), null);
+});
+
+test('a stored turnaround the parser cannot read is named in the picker hint', () => {
+  assert.equal(legacyTurnaround('fast'), 'fast');
+  assert.equal(legacyTurnaround('1-2 days'), '1-2 days');
+  for (const v of ['1h', '24h', '', '   ', null, undefined, 42]) assert.equal(legacyTurnaround(v), '', JSON.stringify(v));
+  assert.equal(pickerHint('', 'hours', 'fast'), '"fast" can\'t be read as a length. Set one to save.');
+  assert.equal(pickerHint('  ', 'hours', 'fast'), '"fast" can\'t be read as a length. Set one to save.');
+  assert.equal(pickerHint('4', 'hours', 'fast'), null, 'a length typed in replaces it');
+  assert.equal(pickerHint('30', 'minutes', 'fast'), PICKER_HINTS.tooShort);
+  assert.equal(pickerHint('', 'hours', ''), null);
+  assert.equal(pickerHint('', 'hours'), null);
+});
+
+test('a listing card says a legacy agent or dataset listing hires for 1 hour until a length is set', () => {
+  assert.equal(UNSET_LENGTH_NOTE, 'Hires last 1 hour until you set a length.');
+  assert.equal(unsetLengthNote({ serviceType: 'agent', turnaround: 'fast' }), UNSET_LENGTH_NOTE);
+  assert.equal(unsetLengthNote({ serviceType: 'dataset', turnaround: null }), UNSET_LENGTH_NOTE);
+  assert.equal(unsetLengthNote({ turnaround: '' }), UNSET_LENGTH_NOTE);
+  assert.equal(unsetLengthNote({ serviceType: 'agent', turnaround: '4 hours' }), null);
+  assert.equal(unsetLengthNote({ serviceType: 'api-endpoint', turnaround: null }), null);
+  assert.equal(unsetLengthNote({ serviceType: 'gpu-rental', turnaround: 'fast' }), null);
+});
+
+test('the raw turnaround shows only for a listing without a session line (rental, API)', () => {
+  assert.equal(listingTurnaroundText({ serviceType: 'agent', turnaround: '4 hours' }), null);
+  assert.equal(listingTurnaroundText({ turnaround: 'fast' }), null);
+  assert.equal(listingTurnaroundText({ serviceType: 'dataset', turnaround: '1 day' }), null);
+  assert.equal(listingTurnaroundText({ serviceType: 'gpu-rental', turnaround: '2 hours' }), '2 hours');
+  assert.equal(listingTurnaroundText({ serviceType: 'api-endpoint', turnaround: 'real-time' }), 'real-time');
+  assert.equal(listingTurnaroundText({ serviceType: 'api-endpoint', turnaround: null }), null);
+});
+
+test('the on-chain Session Limits duration row hides where the session clock governs', () => {
+  assert.equal(showSessionDuration({ serviceType: 'agent', turnaround: '4 hours', sessionParams: { duration: 3600 } }), false);
+  assert.equal(showSessionDuration({ turnaround: null, sessionParams: { duration: 3600 } }), false);
+  assert.equal(showSessionDuration({ serviceType: 'gpu-rental', turnaround: '2 hours', sessionParams: { duration: 3600 } }), true);
+  assert.equal(showSessionDuration({ serviceType: 'api-endpoint', sessionParams: { duration: 0 } }), true);
+  assert.equal(showSessionDuration({ serviceType: 'api-endpoint', sessionParams: {} }), false);
+  assert.equal(showSessionDuration({ serviceType: 'api-endpoint' }), false);
 });

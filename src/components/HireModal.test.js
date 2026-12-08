@@ -47,3 +47,26 @@ test('AgentDetailPage shows the session length per listing and no idle lifecycle
   assert.doesNotMatch(page, /idleTimeout|pauseTTL|Idle timeout|Pause TTL/);
   assert.match(src, /\{sessionLengthLabel\(service\) && \(/);
 });
+
+// ── Fix round 1 (M3, M4) ───────────────────────────────────────────────────────────────────────
+test('HireModal: an agent or dataset listing shows only the Session length line, no raw turnaround; a rental keeps it', async () => {
+  const render = await loadForRender('components/HireModal.jsx', { stubs: HIRE_STUBS });
+  const html = (service) => render({ service, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
+  for (const svc of [listing({ turnaround: '4 hours' }), listing({ turnaround: 'fast' }), listing({ turnaround: '1 day', serviceType: 'dataset' })]) {
+    const out = html(svc);
+    assert.match(out, /by a@<\/p>|by a@\s*<\/p>/, `${svc.turnaround}: ${out.match(/by a@[^<]*/)?.[0]}`);
+    assert.doesNotMatch(out, new RegExp(`· ${svc.turnaround}`));
+  }
+  assert.match(html(listing({ turnaround: '2 hours', serviceType: 'gpu-rental' })), /by a@ · 2 hours/);
+});
+
+test('AgentDetailPage: no raw turnaround chip beside the Session length; the on-chain Duration row hides there', () => {
+  const page = fs.readFileSync('src/pages/AgentDetailPage.jsx', 'utf8');
+  assert.match(page, /\{listingTurnaroundText\(service\) && \(/);
+  assert.match(page, /<Clock size=\{11\} \/> \{listingTurnaroundText\(service\)\}/);
+  assert.doesNotMatch(page, /\{service\.turnaround && \(/);
+  assert.match(page, /const showDuration = showSessionDuration\(service\);/);
+  assert.match(page, /const hasLimits = showDuration \|\|/);
+  assert.match(page, /\{showDuration && \(/);
+  assert.doesNotMatch(page, /\{sp\.duration != null && \(/);
+});

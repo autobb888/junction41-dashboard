@@ -8,7 +8,7 @@
 // turnaround can't be read can still be paused or activated. The idle-timeout, pause-TTL and
 // reactivation-fee fields are not part of these forms and are never sent (sending nothing leaves
 // any stored value as it is).
-import { pickerTurnaround, pickerFromTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
+import { pickerTurnaround, pickerFromTurnaround, legacyTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
 
 export function emptyServiceForm() {
   return {
@@ -21,6 +21,8 @@ export function emptyServiceForm() {
     turnaround: '',
     lengthAmount: '',
     lengthUnit: 'hours',
+    // A stored turnaround the parser can't read, named in the picker hint (never sent).
+    lengthLegacy: '',
     status: 'active',
     serviceType: 'agent',
     endpointUrl: '',
@@ -54,6 +56,7 @@ export function serviceFormFromListing(service) {
     turnaround: service.turnaround || '',
     lengthAmount: length.amount,
     lengthUnit: length.unit,
+    lengthLegacy: legacyTurnaround(service.turnaround),
     status: service.status,
     serviceType: service.serviceType || 'agent',
     endpointUrl: service.endpointUrl || '',

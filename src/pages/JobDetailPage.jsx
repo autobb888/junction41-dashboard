@@ -158,7 +158,7 @@ export default function JobDetailPage() {
           </Link>
         )}
         {/* Hire duration: when this hire ends (in_progress jobs with a session only) */}
-        <JobSessionLine job={job} />
+        <JobSessionLine job={job} onRefresh={fetchJob} />
       </div>
 
       {/* Job Progress Stepper */}

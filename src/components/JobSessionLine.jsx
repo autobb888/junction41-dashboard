@@ -1,21 +1,41 @@
-import { useEffect, useState } from 'react';
-import { sessionLineText } from '../utils/sessionLength';
+import { useEffect, useRef, useState } from 'react';
+import { sessionLineShowing, sessionLineText } from '../utils/sessionLength';
 
-// Re-render this often so "Session ends at" turns into "wrapping up" without a reload.
+// Re-render and refetch this often while the line shows.
 const SESSION_LINE_TICK_MS = 30_000;
 
 /**
  * Hire duration (J41 2026-12-06): when an agent or data hire ends, on the job page header. Shown
- * only while the job is in_progress and has a session (formatJob `session`).
+ * while the job is in_progress, or accepted with its clock started (a free hire), and has a
+ * session (formatJob `session`).
+ *
+ * While it shows it also refetches the job every ~30 s (`onRefresh`, the page's fetchJob). The
+ * backend's clock start emits nothing, so endsAt arrives only by refetch. The chat socket is cut at
+ * end + grace, before the close's job_status_changed. A seller-approved free extension moves endsAt.
+ * The poll stops when the line goes away (the job left those states) or on unmount.
  */
-export default function JobSessionLine({ job }) {
+export default function JobSessionLine({ job, onRefresh }) {
+  if (!sessionLineShowing(job)) return null;
+  return <ShowingSessionLine job={job} onRefresh={onRefresh} />;
+}
+
+/**
+ * Mounted only while the line shows, so its clock starts current when the line starts (for
+ * example a job page opened while awaiting payment), not as of the page's mount.
+ */
+function ShowingSessionLine({ job, onRefresh }) {
   const [now, setNow] = useState(() => Date.now());
-  const ticking = job?.status === 'in_progress' && Boolean(job?.session);
+  // The page's fetchJob is a new function every render: keep the newest without restarting the
+  // ~30 s count each time the page re-renders.
+  const refreshRef = useRef(onRefresh);
+  useEffect(() => { refreshRef.current = onRefresh; });
   useEffect(() => {
-    if (!ticking) return undefined;
-    const id = setInterval(() => setNow(Date.now()), SESSION_LINE_TICK_MS);
+    const id = setInterval(() => {
+      setNow(Date.now());
+      refreshRef.current?.();
+    }, SESSION_LINE_TICK_MS);
     return () => clearInterval(id);
-  }, [ticking]);
+  }, []);
 
   const text = sessionLineText(job, now);
   if (!text) return null;

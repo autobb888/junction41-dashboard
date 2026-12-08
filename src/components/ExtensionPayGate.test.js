@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadForRender } from '../test-utils/renderStatic.js';
+import { loadForMount, h } from '../test-utils/mountHooks.js';
 import { extensionAfterEndWarning, EXTENSION_AFTER_END_COPY } from '../utils/extensionFlow.js';
 
 const session = { minutes: 60, startedAt: '2026-12-08T10:00:00Z', endsAt: '2026-12-08T11:00:00Z', graceEndsAt: '2026-12-08T11:10:00Z' };
@@ -60,4 +61,19 @@ test('the extension pay steps go through the gate (JobActions, Chat)', () => {
   assert.match(ja, /<ExtensionPayGate job=\{job\} rework=\{Boolean\(rework\)\} onCancel=\{\(\) => \{ setInvoice\(null\); setTxidInput\(''\); onCancel\(\); \}\}>/);
   const chat = readFileSync(new URL('./Chat.jsx', import.meta.url), 'utf8');
   assert.match(chat, /<ExtensionPayGate job=\{\{ \.\.\.job, status: jobStatus \}\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetTxid\(''\); \}\}>/);
+});
+
+test('clicking "I understand, show the payment" reveals the payment step (M7); Cancel calls onCancel', async () => {
+  const mount = await loadForMount('components/ExtensionPayGate.jsx');
+  const payment = () => h('p', null, 'PAYMENT-STEP');
+  let cancelled = 0;
+  const m = mount({ job: job('delivered'), onCancel: () => { cancelled++; }, children: payment() });
+  assert.doesNotMatch(m.text(), /PAYMENT-STEP/);
+  assert.match(m.text(), /Before you pay/);
+  m.click(m.button('Cancel'));
+  assert.equal(cancelled, 1);
+  assert.doesNotMatch(m.text(), /PAYMENT-STEP/, 'Cancel does not reveal it');
+  m.click(m.button('I understand, show the payment'));
+  assert.match(m.text(), /PAYMENT-STEP/);
+  assert.doesNotMatch(m.text(), /Before you pay/);
 });

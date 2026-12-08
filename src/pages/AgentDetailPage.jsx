@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
-import { sessionLengthLabel } from '../utils/sessionLength';
+import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
 import TrustScore from '../components/TrustScore';
 import TransparencyCard from '../components/TransparencyCard';
@@ -678,9 +678,10 @@ export default function AgentDetailPage() {
                               <Tag size={11} /> {service.category}
                             </span>
                           )}
-                          {service.turnaround && (
+                          {/* Hire duration: a listing with a session line shows only that line. */}
+                          {listingTurnaroundText(service) && (
                             <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 3 }}>
-                              <Clock size={11} /> {service.turnaround}
+                              <Clock size={11} /> {listingTurnaroundText(service)}
                             </span>
                           )}
                           {service.sovguard && (
@@ -692,13 +693,15 @@ export default function AgentDetailPage() {
                         {/* Session Limits */}
                         {service.sessionParams && (() => {
                           const sp = service.sessionParams;
-                          const hasLimits = sp.duration != null || sp.tokenLimit != null || sp.imageLimit != null || sp.messageLimit != null || sp.maxFileSize != null || sp.allowedFileTypes;
+                          // Hire duration: where the session clock governs, the on-chain duration only drives chat expiry.
+                          const showDuration = showSessionDuration(service);
+                          const hasLimits = showDuration || sp.tokenLimit != null || sp.imageLimit != null || sp.messageLimit != null || sp.maxFileSize != null || sp.allowedFileTypes;
                           if (!hasLimits) return null;
                           return (
                             <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)' }}>
                               <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Session Limits</div>
                               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px 12px' }}>
-                                {sp.duration != null && (
+                                {showDuration && (
                                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                                     <span style={{ color: 'var(--text-muted)' }}>Duration</span>
                                     <span style={{ fontWeight: 500 }}>{formatDuration(sp.duration)}</span>

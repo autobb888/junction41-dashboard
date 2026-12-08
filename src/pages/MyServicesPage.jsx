@@ -4,6 +4,7 @@ import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
 import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength } from '../utils/serviceForm';
+import { unsetLengthNote } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -219,7 +220,10 @@ export default function MyServicesPage() {
                     {service.category && (
                       <span className="text-gray-500">📁 {service.category}</span>
                     )}
-                    {service.turnaround && (
+                    {/* Hire duration: an agent or dataset listing without a readable length hires for 1 hour. */}
+                    {unsetLengthNote(service) ? (
+                      <span className="text-amber-400">⏱️ {unsetLengthNote(service)}</span>
+                    ) : service.turnaround && (
                       <span className="text-gray-500">⏱️ {service.turnaround}</span>
                     )}
                   </div>
@@ -446,6 +450,7 @@ export default function MyServicesPage() {
                   id="svc-length"
                   amount={form.lengthAmount}
                   unit={form.lengthUnit}
+                  legacyValue={form.lengthLegacy}
                   onChange={({ amount, unit }) => setForm({ ...form, lengthAmount: amount, lengthUnit: unit })}
                   inputClassName="w-full px-3 py-2 bg-white/[0.06] border border-white/10 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-verus-blue"
                 />

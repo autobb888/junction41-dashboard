@@ -7,7 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
-import { sessionLengthLabel } from '../utils/sessionLength';
+import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -416,7 +416,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                 <p className="text-white font-medium">{service?.name}</p>
                 <p className="text-gray-400 text-sm mt-1">{service?.description}</p>
                 <p className="text-gray-500 text-sm mt-2">
-                  by {agent?.name || service?.agentName}@ · {service?.turnaround}
+                  by {agent?.name || service?.agentName}@{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
                 </p>
               </div>
               <div className="text-right">
