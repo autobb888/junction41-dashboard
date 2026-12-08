@@ -20,6 +20,14 @@ export const SESSION_FALLBACK_MINUTES = 60;
 export const SESSION_GRACE_MIN = 10;
 /** The delivery message of a hire the session clock closed (backend SESSION_ENDED_MESSAGE). */
 export const SESSION_ENDED_MESSAGE = 'Session ended at its listed length.';
+
+/**
+ * Final fix wave (lane C I1): the session clock closed this hire at its listed length (formatJob
+ * `session.closedByClock`), not a seller's delivery. False with an older backend (no field).
+ */
+export function clockClosed(job) {
+  return job?.status === 'delivered' && job?.session?.closedByClock === true;
+}
 /** The backend's refusal (400 SESSION_LENGTH_REQUIRED), word for word. */
 export const SESSION_LENGTH_REQUIRED_MESSAGE = 'Set how long a hire lasts, for example "1 hour" or "24h".';
 

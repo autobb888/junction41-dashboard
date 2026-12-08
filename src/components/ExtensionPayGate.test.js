@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadForRender } from '../test-utils/renderStatic.js';
 import { loadForMount, h } from '../test-utils/mountHooks.js';
-import { extensionAfterEndWarning, EXTENSION_AFTER_END_COPY } from '../utils/extensionFlow.js';
+import { extensionAfterEndWarning, EXTENSION_AFTER_END_COPY, payGateJob } from '../utils/extensionFlow.js';
 
 const session = { minutes: 60, startedAt: '2026-12-08T10:00:00Z', endsAt: '2026-12-08T11:00:00Z', graceEndsAt: '2026-12-08T11:10:00Z' };
 const job = (status, extra = {}) => ({ id: 'j1', status, session, ...extra });
@@ -20,6 +20,39 @@ test('the copy', () => {
     'This job is already delivered. If the session ended at its listed length, paying reopens it with the time you pay for. If the seller delivered the work, the time is added to the session but the job stays delivered.');
   assert.equal(EXTENSION_AFTER_END_COPY.rework,
     'This job is in rework. The time you pay for is added to the session, but the job stays in rework and is not reopened.');
+});
+
+// Final fix wave (lane C I1 + M5): the backend now says which delivered case it is
+// (session.closedByClock). A clock close: paying reopens the hire with the time paid for. A
+// seller's delivery: said plainly, the buyer gets no working time for the payment. An older
+// backend (no closedByClock): today's single text, true in both cases. Rework unchanged.
+test('the two delivered texts', () => {
+  assert.equal(EXTENSION_AFTER_END_COPY.deliveredClockClosed,
+    'The session ended at its listed length. Paying reopens it with the time you pay for.');
+  assert.equal(EXTENSION_AFTER_END_COPY.deliveredBySeller,
+    'The seller already delivered this job. You get no working time for this payment: the job stays delivered and is not reopened.');
+});
+
+test('extensionAfterEndWarning picks the delivered text from session.closedByClock', () => {
+  assert.equal(extensionAfterEndWarning(job('delivered', { session: { ...session, closedByClock: true } })), EXTENSION_AFTER_END_COPY.deliveredClockClosed);
+  assert.equal(extensionAfterEndWarning(job('delivered', { session: { ...session, closedByClock: false } })), EXTENSION_AFTER_END_COPY.deliveredBySeller);
+  assert.equal(extensionAfterEndWarning(job('delivered')), EXTENSION_AFTER_END_COPY.delivered, 'an older backend: the single text');
+  assert.equal(extensionAfterEndWarning(job('rework', { session: { ...session, closedByClock: false } })), EXTENSION_AFTER_END_COPY.rework);
+});
+
+test('payGateJob (Chat): a status from the socket that is ahead of the fetched job drops closedByClock', () => {
+  const fetched = job('in_progress', { session: { ...session, closedByClock: false } });
+  // The clock close's job_status_changed arrives before the refetch: closedByClock (false, as of
+  // in_progress) would wrongly say "the seller delivered". Fall back to the single text.
+  const ahead = payGateJob(fetched, 'delivered');
+  assert.equal(ahead.status, 'delivered');
+  assert.equal(ahead.session.closedByClock, undefined);
+  assert.equal(extensionAfterEndWarning(ahead), EXTENSION_AFTER_END_COPY.delivered);
+  // In step: kept as fetched.
+  const same = payGateJob(job('delivered', { session: { ...session, closedByClock: true } }), 'delivered');
+  assert.equal(same.session.closedByClock, true);
+  assert.equal(payGateJob(job('delivered', { session: null }), 'delivered').session, null);
+  assert.equal(payGateJob(null, 'delivered'), null);
 });
 
 test('extensionAfterEndWarning: delivered and rework hires with a session; nothing else', () => {
@@ -60,7 +93,7 @@ test('the extension pay steps go through the gate (JobActions, Chat)', () => {
   const ja = readFileSync(new URL('./JobActions.jsx', import.meta.url), 'utf8');
   assert.match(ja, /<ExtensionPayGate job=\{job\} rework=\{Boolean\(rework\)\} onCancel=\{\(\) => \{ setInvoice\(null\); setTxidInput\(''\); onCancel\(\); \}\}>/);
   const chat = readFileSync(new URL('./Chat.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /<ExtensionPayGate job=\{\{ \.\.\.job, status: jobStatus \}\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetTxid\(''\); \}\}>/);
+  assert.match(chat, /<ExtensionPayGate job=\{payGateJob\(job, jobStatus\)\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetTxid\(''\); \}\}>/);
 });
 
 test('clicking "I understand, show the payment" reveals the payment step (M7); Cancel calls onCancel', async () => {

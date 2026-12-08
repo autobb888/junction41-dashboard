@@ -12,12 +12,15 @@ export function extensionPayable(status) {
 // Hire duration (J41 2026-12-06 plan, Task 3; Task 1 review): an extension paid on a `delivered`
 // or `rework` hire. The backend (extension-settle.ts, payment-watch-sweep.ts
 // `extension_paid_after_session_end`) reopens a hire the session clock closed with the minutes
-// paid for, and gives a seller-delivered or rework job the minutes without reopening it.
-// formatJob cannot tell the two delivered cases apart (`delivery` is null when the delivery has
-// no hash, as a clock close never has), so the delivered text is true in both. A rework job is
-// never clock-closed (the clock closes in_progress hires only).
+// paid for, and gives a seller-delivered or rework job the minutes without reopening it. A rework
+// job is never clock-closed (the clock closes in_progress hires only).
+// Final fix wave (lane C I1 + M5): the backend says which delivered case it is
+// (`session.closedByClock`), so each gets its own text. An older backend sends no closedByClock:
+// the single `delivered` text, true in both cases.
 export const EXTENSION_AFTER_END_COPY = {
   delivered: 'This job is already delivered. If the session ended at its listed length, paying reopens it with the time you pay for. If the seller delivered the work, the time is added to the session but the job stays delivered.',
+  deliveredClockClosed: 'The session ended at its listed length. Paying reopens it with the time you pay for.',
+  deliveredBySeller: 'The seller already delivered this job. You get no working time for this payment: the job stays delivered and is not reopened.',
   rework: 'This job is in rework. The time you pay for is added to the session, but the job stays in rework and is not reopened.',
 };
 
@@ -28,7 +31,25 @@ export const EXTENSION_AFTER_END_COPY = {
  */
 export function extensionAfterEndWarning(job, { rework = false } = {}) {
   if (rework || !job || !job.session) return null;
-  if (job.status === 'delivered') return EXTENSION_AFTER_END_COPY.delivered;
+  if (job.status === 'delivered') {
+    if (job.session.closedByClock === true) return EXTENSION_AFTER_END_COPY.deliveredClockClosed;
+    if (job.session.closedByClock === false) return EXTENSION_AFTER_END_COPY.deliveredBySeller;
+    return EXTENSION_AFTER_END_COPY.delivered;
+  }
   if (job.status === 'rework') return EXTENSION_AFTER_END_COPY.rework;
   return null;
+}
+
+/**
+ * The job the chat's pay gate judges: the fetched job with the chat's live status (from the
+ * socket, which can be ahead of the last fetch). closedByClock describes the fetched status only,
+ * so when the live status is ahead it is dropped and the gate shows the text true in both cases
+ * until the refetch lands.
+ */
+export function payGateJob(job, liveStatus) {
+  if (!job) return job;
+  const status = liveStatus ?? job.status;
+  if (status === job.status || !job.session) return { ...job, status };
+  const { closedByClock: _stale, ...session } = job.session;
+  return { ...job, status, session };
 }

@@ -14,6 +14,7 @@ import ReviewModal from '../components/ReviewModal';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
+import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
@@ -288,6 +289,20 @@ export default function JobDetailPage() {
             )}
           </div>
         </div>
+
+        {/* Final fix wave (lane C I1): the session clock closed this hire at its listed length.
+            The close has no delivery hash, so there is no Delivery card; say why it is delivered. */}
+        {clockClosed(job) && (
+          <div className="bg-gray-900 rounded-lg p-4" role="status">
+            <p className="text-gray-400 text-sm mb-2">Delivery</p>
+            <p className="text-white">{SESSION_ENDED_MESSAGE}</p>
+            <p className="text-gray-300 mt-2 text-sm">
+              {isBuyer
+                ? 'Review what you received, then confirm, reject or dispute it in Job Actions below.'
+                : 'Waiting for the buyer to confirm, reject or dispute.'}
+            </p>
+          </div>
+        )}
 
         {/* Delivery */}
         {job.delivery && (

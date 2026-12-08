@@ -1,0 +1,83 @@
+// Final fix wave (lane C I2 + I1), the real Chat component in the hooks stand-in (mountHooks.js):
+//  - I2: after the server cut the chat socket, Chat reconnects it (a fresh token, same socket and
+//    listeners) once the job is open again: a paid extension moved the end, or a late payment
+//    reopened a hire the clock closed. Not when nothing changed, and not for a client-side drop
+//    (socket.io retries those itself).
+//  - I1: on a hire the clock closed, the chat bar says "Session ended at its listed length.",
+//    not "Work delivered"; an older backend (no closedByClock) keeps today's bar.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const none = 'export default function Stub() { return null; }';
+const STUBS = {
+  'socket.io-client': 'export function io(url, opts) { return globalThis.__chatIo(url, opts); }',
+  'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
+  'rehype-sanitize': 'export default function rehypeSanitize() {} export const defaultSchema = { attributes: {} };',
+  '/ResolvedId': none, '/CopyButton': none, '/SignCopyButtons': none, '/DeliveryPanel': none,
+  '/HeldMessageIndicator': none, '/SafetyScanBadge': none,
+  'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.__chatUser }; }',
+  'utils/api': 'export async function apiFetch() { return { ok: false, status: 404, json: async () => ({}) }; }',
+  '/Toast': 'export function useToast() { return () => {}; }',
+};
+
+let sockets;
+let tokenFetches;
+function fakeSocket(opts) {
+  const handlers = {};
+  return {
+    auth: opts?.auth, connects: 0, emitted: [], disconnected: false,
+    on(ev, fn) { (handlers[ev] ||= []).push(fn); return this; },
+    emit(ev, d) { this.emitted.push([ev, d]); },
+    connect() { this.connects += 1; },
+    disconnect() { this.disconnected = true; },
+    fire(ev, ...a) { for (const fn of handlers[ev] || []) fn(...a); },
+  };
+}
+globalThis.window = { location: { origin: 'http://localhost' } };
+globalThis.__chatIo = (_url, opts) => { const s = fakeSocket(opts); sockets.push(s); return s; };
+globalThis.fetch = async (url) => {
+  if (String(url).includes('/v1/chat/token')) {
+    tokenFetches.push(url);
+    return { ok: true, json: async () => ({ data: { token: `tok-${tokenFetches.length}` } }) };
+  }
+  return { ok: false, json: async () => ({}) };
+};
+beforeEach(() => { sockets = []; tokenFetches = []; globalThis.__chatUser = { verusId: 'iBuyer', identityName: 'buyer' }; });
+
+const flush = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+const T1 = '2026-12-08T11:00:00.000Z';
+const T2 = '2026-12-08T12:00:00.000Z';
+const session = (endsAt, extra = {}) => ({ minutes: 60, startedAt: '2026-12-08T10:00:00.000Z', endsAt, graceEndsAt: null, ...extra });
+const baseJob = (over = {}) => ({ id: 'j1', jobHash: 'h', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', currency: 'VRSC', amount: 1, session: session(T1), ...over });
+
+async function mountChat(job) {
+  const mount = await loadForMount('components/Chat.jsx', { stubs: STUBS });
+  const props = (j) => ({ jobId: 'j1', job: j, onJobStatusChanged() {}, onJobAccepted() {} });
+  const m = mount(props(job));
+  await flush();
+  return { m, set: async (j) => { m.rerender(props(j)); await flush(); } };
+}
+
+test('I1: the chat bar on a hire the clock closed says the session ended, for buyer and seller', async () => {
+  const closed = baseJob({ status: 'delivered', session: session(T1, { closedByClock: true }) });
+  const buyer = (await mountChat(closed)).m;
+  assert.match(buyer.text(), /Session ended at its listed length\. Confirm completion, reject or dispute in the Job Actions panel above\./);
+  assert.doesNotMatch(buyer.text(), /Work delivered/);
+  buyer.unmount();
+  globalThis.__chatUser = { verusId: 'iSeller', identityName: 'seller' };
+  const seller = (await mountChat(closed)).m;
+  assert.match(seller.text(), /Session ended at its listed length\. Waiting for the buyer's confirmation\./);
+  assert.doesNotMatch(seller.text(), /Delivered — waiting for buyer confirmation/);
+  seller.unmount();
+});
+
+test('I1: a seller delivery, or an older backend (no closedByClock), keeps today\'s bar', async () => {
+  for (const s of [session(T1, { closedByClock: false }), session(T1)]) {
+    const { m } = await mountChat(baseJob({ status: 'delivered', session: s }));
+    assert.match(m.text(), /Work delivered — confirm completion in the Job Actions panel above/);
+    assert.doesNotMatch(m.text(), /Session ended at its listed length/);
+    m.unmount();
+  }
+});
