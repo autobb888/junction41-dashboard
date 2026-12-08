@@ -152,6 +152,31 @@ test('M2: after the page moves to another job, a late answer for the previous on
   m.unmount();
 });
 
+test('M2: a poll still running for the previous job (its interval outlives the id change) is dropped', async () => {
+  {
+    const m = await mountPage(jobBody('delivered'));
+    globalThis.__jdpId = 'j2';
+    m.rerender({});
+    await flush();
+    const forJ2 = pendingJob();
+    assert.ok(forJ2.length > 0 && forJ2.every((c) => c.url === '/v1/jobs/j2'));
+    // The 5 s poll was set up for j1 and is not reset until j2 loads: it fetches j1 again.
+    clock.advance(5000);
+    await flush();
+    const late = pendingJob().filter((c) => !forJ2.includes(c));
+    assert.deepEqual(late.map((c) => c.url), ['/v1/jobs/j1']);
+    // j2 lands, then the later-started j1 poll: a newer number, but for a job the page left.
+    for (const c of forJ2) await answer(c, jobBody('in_progress', { id: 'j2' }));
+    await answerPendingReviews();
+    assert.match(m.text(), /j2/);
+    await answer(late[0], jobBody('delivered', { id: 'j1' }));
+    await answerPendingReviews();
+    assert.match(m.text(), /j2/);
+    assert.doesNotMatch(m.text(), /\bj1\b/, 'the old job must not come back');
+    m.unmount();
+  }
+});
+
 test('I1: a hire the clock closed says the session ended, for the buyer and the seller', async () => {
   const session = { minutes: 60, startedAt: '2026-12-08T09:00:00Z', endsAt: '2026-12-08T10:00:00Z', graceEndsAt: '2026-12-08T10:10:00Z' };
   const buyer = await mountPage(jobBody('delivered', { session: { ...session, closedByClock: true } }));
