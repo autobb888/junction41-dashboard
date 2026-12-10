@@ -38,9 +38,6 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [message, setMessage] = useState('');
-  // The phone code signs this note. Typing updates `message` only. Leaving the
-  // box copies it here, so the picture is not rebuilt on every letter.
-  const [phoneNote, setPhoneNote] = useState('');
   const [prosePublic, setProsePublic] = useState(true);
   const [step, setStep] = useState('compose'); // compose | submitting | done
   const [signature, setSignature] = useState('');
@@ -52,10 +49,12 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneError, setPhoneError] = useState(null);
   const [phoneNeedsSave, setPhoneNeedsSave] = useState(false);
+  // Fix round 1 (M-5): a code was on screen and the buyer then changed the review. The code is taken down (it signs
+  // the old text) and the page says a phone approval of it was not saved.
+  const [phoneStale, setPhoneStale] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
   const phoneGen = useRef(0);
   const requestGen = useRef(0);
-  const requestPhoneRef = useRef(async () => {});
   const confirmLock = useRef(false);
   const onCloseRef = useRef(onClose);
   const onSubmittedRef = useRef(onSubmitted);
@@ -78,7 +77,10 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
     }
   }
 
+  // Any edit: a code on screen no longer matches the review, so it comes down; nothing new is issued until the buyer
+  // asks (fix round 1, I-1: the challenge budget is 5 a minute per buyer).
   function invalidateSignedReview() {
+    if (phoneChallenge || phoneBusy) setPhoneStale(true);
     phoneGen.current += 1;
     requestGen.current += 1;
     confirmLock.current = false;
@@ -86,15 +88,6 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
     setPhoneNeedsSave(false);
     setPhoneError(null);
     clearSignatureWithWarning();
-  }
-
-  function commitPhoneNote() {
-    if (message !== phoneNote) setPhoneNote(message);
-  }
-
-  function refreshPhoneCode() {
-    if (message !== phoneNote) setPhoneNote(message);
-    else requestPhone();
   }
 
   useEffect(() => {
@@ -228,7 +221,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
         body: JSON.stringify({
           jobHash: job.jobHash,
           rating,
-          message: phoneNote || '',
+          message: message || '',
           ...(shielded ? { prosePublic } : {}),
         }),
       });
@@ -244,6 +237,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
       // Swap the picture only after the new code exists. The old one stays up
       // while this request is in flight, so typing cannot blank the page.
       phoneGen.current += 1;
+      setPhoneStale(false);
       setPhoneChallenge({
         challengeId: data.data.challengeId,
         deeplink: data.data.deeplink,
@@ -257,20 +251,8 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
     }
   }
 
-  requestPhoneRef.current = requestPhone;
-
-  // The window that opens on a finished job is the phone code. Five stars is
-  // selected so the code is on screen; changing the stars asks for a new one.
-  useEffect(() => {
-    if (hidden || !canSubmit || rating >= 1) return;
-    setRating(5);
-  }, [hidden, canSubmit, rating]);
-
-  useEffect(() => {
-    if (hidden || !canSubmit || rating < 1) return undefined;
-    const handle = setTimeout(() => { requestPhoneRef.current(); }, 300);
-    return () => clearTimeout(handle);
-  }, [hidden, canSubmit, rating, phoneNote, prosePublic, shielded]);
+  // Fix round 1 (I-5, ruled): no rating is ever chosen for the buyer, and no code is issued until they choose one
+  // and ask for it ("Show phone code").
 
   async function handleSubmit() {
     if (!canSubmit) return;
@@ -346,6 +328,9 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                   {[1, 2, 3, 4, 5].map(star => (
                     <button
                       key={star}
+                      type="button"
+                      aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                      aria-pressed={star === rating}
                       onMouseEnter={() => setHoverRating(star)}
                       onMouseLeave={() => setHoverRating(0)}
                       onClick={() => {
@@ -366,15 +351,16 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 </div>
               </div>
 
-              {canSubmit && (
+              {canSubmit && rating >= 1 && (
                 <div className="text-center space-y-3">
-                  <p className="text-gray-300 text-sm">Scan with {GENREQ_LABEL} and approve the review. Five stars is selected until you change it. The code stays while you write, and it updates once when you leave the note.</p>
+                  <p className="text-gray-300 text-sm">Sign with {GENREQ_LABEL}: choose your stars and note first, then show the code and approve the review on the phone.</p>
                   <ExperimentalDeeplinksNote required />
                   {safePhoneLink ? (
                     <>
                       <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">
                         <QRCode value={safePhoneLink} size={480} level="L" title="Review QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(480px, 100%)' }} />
                       </div>
+                      <p className="text-gray-300 text-sm">Scan with {GENREQ_LABEL} and approve the review.</p>
                       <a href={safePhoneLink} className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg">
                         Open in Verus Mobile
                       </a>
@@ -391,23 +377,22 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                           Save the review
                         </button>
                       )}
-                      <button type="button" onClick={refreshPhoneCode} disabled={phoneBusy} className="block mx-auto text-xs text-gray-500 hover:text-gray-300">
-                        New code
-                      </button>
                     </>
                   ) : (
-                    <p className="text-gray-300 text-sm">{phoneError ? 'The phone code is not ready.' : 'Preparing the phone code…'}</p>
-                  )}
-                  {phoneError && (
                     <>
-                      <p className="text-red-400 text-sm">{phoneError}</p>
+                      {phoneStale && (
+                        <p className="text-amber-300 text-sm" role="status">
+                          You changed the review after the code was drawn. If you already approved it on the phone, it was not saved. Show a new code and scan again.
+                        </p>
+                      )}
+                      {phoneError && <p className="text-red-400 text-sm">{phoneError}</p>}
                       <button
                         type="button"
-                        onClick={refreshPhoneCode}
+                        onClick={requestPhone}
                         disabled={phoneBusy}
                         className="w-full bg-teal-600 hover:bg-teal-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 rounded-lg transition-colors"
                       >
-                        Try the phone code again
+                        {phoneBusy ? 'Preparing the phone code…' : 'Show phone code'}
                       </button>
                     </>
                   )}
@@ -419,17 +404,13 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 <textarea
                   id="review-message"
                   value={message}
-                  onChange={e => { setMessage(e.target.value); clearSignatureWithWarning(); }}
-                  onBlur={commitPhoneNote}
+                  onChange={e => { setMessage(e.target.value); invalidateSignedReview(); }}
                   placeholder="How was your experience?"
                   rows={3}
                   maxLength={500}
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 resize-none"
                 />
                 <div className="text-xs text-gray-400 text-right mt-1">{message.length}/500</div>
-                {message !== phoneNote && (
-                  <p className="text-xs text-gray-400 mt-1">The phone code keeps the previous note until you click outside this box.</p>
-                )}
               </div>
 
               {shielded && (

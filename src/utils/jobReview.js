@@ -12,3 +12,20 @@ export function isJobReviewable(job) {
 export function isNegativeJobOutcome(status) {
   return status === 'disputed' || status === 'cancelled';
 }
+
+/**
+ * The buyer can sign a review: the job is reviewable and both payment legs are verified (`payment.verified` is
+ * jobFullyPaid). The same rule as the backend's review gate (review-consent.ts reviewBlock: payment_verified and
+ * platform_fee_verified), so an unpaid cancelled job offers no review the server would refuse.
+ */
+export function canLeaveReview(job) {
+  return isJobReviewable(job) && job?.payment?.verified === true;
+}
+
+/**
+ * The review window may open by itself (task 6 fix round 1, I-5): a paid job whose outcome is not cancelled or
+ * disputed. Those keep a button the buyer presses.
+ */
+export function shouldAutoOpenReview(job) {
+  return canLeaveReview(job) && !isNegativeJobOutcome(job.status);
+}

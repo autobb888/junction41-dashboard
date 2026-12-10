@@ -11,7 +11,7 @@ import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
-import { isJobReviewable, isNegativeJobOutcome } from '../utils/jobReview';
+import { canLeaveReview, isNegativeJobOutcome, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
@@ -103,21 +103,22 @@ export default function JobDetailPage() {
   const reviewJobBuyer = job?.buyerVerusId;
   const jobServiceType = job?.serviceType;
   const jobStatus = job?.status;
-  const jobReviewable = isJobReviewable(job);
+  // Fix round 1 (I-5): by itself only on a paid job that did not end cancelled or disputed.
+  const jobAutoReview = shouldAutoOpenReview(job);
   const viewerVerusId = user?.verusId;
   useEffect(() => {
     if (!reviewJobId || reviewJobId !== id || !viewerVerusId || !reviewChecked) return;
     if (reviewJobBuyer !== viewerVerusId) return;
     if (existingReview || reviewDismissedRef.current) return;
-    if (!jobReviewable) return;
+    if (!jobAutoReview) return;
     // A SovData hire shows the seller's answer first. The review stays a button.
     if (jobServiceType === 'dataset') return;
     setReviewMounted(true);
     setShowReview(true);
-  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobReviewable, viewerVerusId, reviewChecked, existingReview]);
+  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobAutoReview, viewerVerusId, reviewChecked, existingReview]);
 
   function requestReview() {
-    if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview) return;
+    if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview || !canLeaveReview(job)) return;
     reviewDismissedRef.current = false;
     setReviewMounted(true);
     setShowReview(true);
@@ -125,7 +126,7 @@ export default function JobDetailPage() {
 
   function closeReview() {
     setShowReview(false);
-    if (isJobReviewable(job)) reviewDismissedRef.current = true;
+    if (canLeaveReview(job)) reviewDismissedRef.current = true;
   }
 
   // Handle ?action=pay URL param
@@ -185,6 +186,8 @@ export default function JobDetailPage() {
       const status = data.data?.status ?? null;
       if (data.data?.jobHash && reviewStatusRef.current !== status) {
         reviewStatusRef.current = status;
+        // Fix round 1 (M-3): only an answer counts as checked: a review, or 404 (none yet). A failed lookup leaves
+        // it unchecked, so the window does not open over a review that exists, and the next status change retries.
         try {
           const reviewRes = await apiFetch(`/v1/reviews/job/${data.data.jobHash}`);
           if (reviewRes.ok) {
@@ -193,9 +196,15 @@ export default function JobDetailPage() {
               const review = Array.isArray(reviewData.data) ? reviewData.data[0] : reviewData.data;
               if (review) setExistingReview(review);
             }
+            setReviewChecked(true);
+          } else if (reviewRes.status === 404) {
+            setReviewChecked(true);
+          } else {
+            reviewStatusRef.current = null;
           }
-        } catch { /* no review yet */ }
-        setReviewChecked(true);
+        } catch {
+          reviewStatusRef.current = null;
+        }
       }
     } catch (err) {
       if (current()) setError(err.message);
@@ -290,7 +299,7 @@ export default function JobDetailPage() {
         <div className="card space-y-3">
           <h3 className="text-lg font-semibold text-white">Seller response</h3>
           <p className="text-gray-300">
-            <span className="text-gray-500">You asked: </span>
+            <span className="text-gray-500">{isSeller ? 'The buyer asked: ' : 'You asked: '}</span>
             {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}
           </p>
           <p className="text-white">
@@ -299,7 +308,9 @@ export default function JobDetailPage() {
               : 'Reading the seller’s answer…'}
           </p>
           {!job.delivery && (
-            <p className="text-gray-400 text-sm">Waiting for the seller to mark this hire delivered.</p>
+            <p className="text-gray-400 text-sm">
+              {isSeller ? 'Mark this hire delivered once your answer is ready.' : 'Waiting for the seller to mark this hire delivered.'}
+            </p>
           )}
         </div>
       )}
@@ -499,7 +510,8 @@ export default function JobDetailPage() {
 
       {/* Review Section — shown for completed, delivered, disputed, cancelled jobs */}
       {(() => {
-        const canReview = isJobReviewable(job);
+        // Fix round 1 (I-5): an unpaid job offers no review (the server refuses one: NO_REVIEWABLE_JOB).
+        const canReview = canLeaveReview(job);
         if (!canReview) return null;
 
         const isNegativeOutcome = isNegativeJobOutcome(job.status);
@@ -557,7 +569,7 @@ export default function JobDetailPage() {
         <ReviewModal
           job={job}
           hidden={!showReview}
-          canSubmit={isJobReviewable(job)}
+          canSubmit={canLeaveReview(job)}
           onClose={closeReview}
           onSubmitted={() => fetchJobAndReview()}
         />

@@ -90,40 +90,88 @@ const REVIEW_STUBS = {
 };
 const reviewJob = (over = {}) => ({ id: 'j1', jobHash: 'hash-1', status: 'completed', sellerVerusId: 'iSeller', buyerVerusId: 'iBuyer', ...over });
 
-test('review window: opens on five stars, asks the API for a phone code, draws it, and names the deeplinks switch', async () => {
-  routes.push([/\/v1\/reviews\/consent\/challenge$/, ok({ challengeId: 'c1', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
-  routes.push([/\/v1\/reviews\/consent\/status\/c1$/, ok({ status: 'pending' })]);
+// Fix round 1 (I-1, I-5, M-5): no star is chosen for the buyer, and a phone code is issued only when the buyer asks
+// for one. Editing the review hides a code that no longer matches and says so; asking again issues one more.
+const challenges = () => calls.filter((c) => c.url.endsWith('/v1/reviews/consent/challenge'));
+const qrOf = (m) => m.find((n) => n.type === 'svg' && n.props['data-qr']);
+const blur = (m, node) => m.act(() => node.props.onBlur?.({ target: node.props }));
+
+test('review window: no star is chosen for the buyer, and nothing is asked for until the buyer asks', async () => {
   const mount = await loadForMount('components/ReviewModal.jsx', { stubs: REVIEW_STUBS });
   const m = mount({ job: reviewJob(), onClose() {}, onSubmitted() {} });
-  await sleep(350); // the request waits 300 ms so a burst of edits asks once
+  await sleep(350);
   await flush();
-  const challenge = calls.filter((c) => c.url.endsWith('/v1/reviews/consent/challenge'));
-  assert.equal(challenge.length, 1, JSON.stringify(calls));
-  assert.equal(challenge[0].method, 'POST');
-  assert.deepEqual(challenge[0].body, { jobHash: 'hash-1', rating: 5, message: '' });
-  const qr = m.find((n) => n.type === 'svg' && n.props['data-qr']);
-  assert.equal(qr?.props['data-qr'], DEEPLINK);
-  assert.equal(qr.props.title, 'Review QR');
+  assert.equal(challenges().length, 0, 'opening the window issues no challenge');
+  assert.equal(qrOf(m), undefined);
+  assert.equal(m.hosts().filter((n) => n.type === 'button' && m.textOf(n) === '★').length, 0, 'no star is filled');
+  assert.doesNotMatch(m.text(), /Five stars is selected/);
+  assert.doesNotMatch(m.text(), /Show phone code/, 'the phone button waits for a rating');
+  m.click(m.byLabel('4 stars'));
+  await sleep(350);
+  await flush();
+  assert.equal(challenges().length, 0, 'choosing stars issues no challenge either');
+  assert.match(m.text(), /Show phone code/);
+});
+
+test('review window: one explicit ask draws the code; edits hide it and say why; a second ask is the second challenge', async () => {
+  let n = 0;
+  routes.push([/\/v1\/reviews\/consent\/challenge$/, () => { n++; return { ok: true, json: async () => ({ data: { challengeId: `c${n}`, deeplink: `${DEEPLINK}${n}`, expiresAt: '2099-01-01T00:00:00Z' } }) }; }]);
+  routes.push([/\/v1\/reviews\/consent\/status\//, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/ReviewModal.jsx', { stubs: REVIEW_STUBS });
+  const m = mount({ job: reviewJob({ payment: { kind: 'shielded' } }), onClose() {}, onSubmitted() {} });
+  await flush();
+  m.click(m.byLabel('4 stars'));
+  m.change(m.byLabel('Review (optional)'), 'good work');
+  blur(m, m.byLabel('Review (optional)'));
+  await sleep(350);
+  await flush();
+  assert.equal(challenges().length, 0);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(challenges().length, 1);
+  assert.deepEqual(challenges()[0].body, { jobHash: 'hash-1', rating: 4, message: 'good work', prosePublic: true });
+  assert.equal(qrOf(m)?.props['data-qr'], `${DEEPLINK}1`);
+  assert.equal(qrOf(m).props.title, 'Review QR');
   assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL} and approve the review`));
   assert.match(m.text(), NOTE);
   assert.match(m.text(), REQUIRED);
-  // The desktop path stays: a quoted signmessage under "Desktop or command line".
   assert.match(m.text(), /Desktop or command line/);
   assert.match(m.text(), /signmessage 'buyer@' 'Junction41 Review/);
-  m.unmount();
+
+  // A typical edit session: change the note, leave the box, flip the public toggle, re-show. No challenge from any.
+  m.change(m.byLabel('Review (optional)'), 'great work');
+  blur(m, m.byLabel('Review (optional)'));
+  const toggle = m.find((x) => x.type === 'input' && x.props.type === 'checkbox');
+  m.act(() => toggle.props.onChange({ target: { checked: false } }));
+  m.rerender({ job: reviewJob({ payment: { kind: 'shielded' } }), hidden: true, onClose() {}, onSubmitted() {} });
+  m.rerender({ job: reviewJob({ payment: { kind: 'shielded' } }), hidden: false, onClose() {}, onSubmitted() {} });
+  await sleep(350);
+  await flush();
+  assert.equal(challenges().length, 1, 'edits, blur, toggle and re-show issue nothing');
+  assert.equal(qrOf(m), undefined, 'a code that no longer matches the review is taken down');
+  assert.match(m.text(), /You changed the review after the code was drawn\. If you already approved it on the phone, it was not saved\./);
+
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(challenges().length, 2, 'a whole edit session is two challenges');
+  assert.deepEqual(challenges()[1].body, { jobHash: 'hash-1', rating: 4, message: 'great work', prosePublic: false });
+  assert.equal(qrOf(m)?.props['data-qr'], `${DEEPLINK}2`);
+  // Asking again with nothing changed draws nothing new.
+  assert.doesNotMatch(m.text(), /Show phone code/);
 });
 
-test('review window: a shielded job sends prosePublic; once the phone signs, the browser confirms the review', async () => {
+test('review window: once the phone signs, the browser confirms the review', async () => {
   let status = 'pending';
   routes.push([/\/v1\/reviews\/consent\/challenge$/, ok({ challengeId: 'c2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
   routes.push([/\/v1\/reviews\/consent\/status\/c2$/, () => ({ ok: true, json: async () => ({ data: { status } }) })]);
   routes.push([/\/v1\/reviews\/consent\/confirm\/c2$/, ok({ reviewId: 'r1', status: 'recorded' })]);
   const mount = await loadForMount('components/ReviewModal.jsx', { stubs: REVIEW_STUBS });
-  const m = mount({ job: reviewJob({ payment: { kind: 'shielded' } }), onClose() {}, onSubmitted() {} });
-  await sleep(350);
+  const m = mount({ job: reviewJob(), onClose() {}, onSubmitted() {} });
   await flush();
-  const challenge = calls.find((c) => c.url.endsWith('/v1/reviews/consent/challenge'));
-  assert.deepEqual(challenge.body, { jobHash: 'hash-1', rating: 5, message: '', prosePublic: true });
+  m.click(m.byLabel('5 stars'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(challenges()[0].body, { jobHash: 'hash-1', rating: 5, message: '' });
   assert.equal(calls.filter((c) => c.url.includes('/consent/confirm/')).length, 0, 'nothing is confirmed before the phone signs');
   status = 'awaiting_confirm';
   // The status poll runs every 2.5 s; coming back to the tab asks at once.
@@ -132,8 +180,7 @@ test('review window: a shielded job sends prosePublic; once the phone signs, the
   const confirm = calls.filter((c) => c.url.endsWith('/v1/reviews/consent/confirm/c2'));
   assert.equal(confirm.length, 1, JSON.stringify(calls.map((c) => c.url)));
   assert.equal(confirm[0].method, 'POST');
-  assert.match(m.text(), /Review submitted|submitted/i);
-  m.unmount();
+  assert.match(m.text(), /Review submitted/);
 });
 
 test('review window: a job whose window closed draws no phone code and asks for none', async () => {
