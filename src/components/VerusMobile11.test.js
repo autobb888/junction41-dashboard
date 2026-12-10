@@ -160,6 +160,37 @@ test('review window: one explicit ask draws the code; edits hide it and say why;
   assert.doesNotMatch(m.text(), /Show phone code/);
 });
 
+test('review window: an edit while the code is being prepared frees the button and claims no lost approval (N-1)', async () => {
+  let release;
+  let n = 0;
+  routes.push([/\/v1\/reviews\/consent\/challenge$/, () => {
+    n++;
+    const id = `c${n}`;
+    const body = { ok: true, json: async () => ({ data: { challengeId: id, deeplink: `${DEEPLINK}${n}`, expiresAt: '2099-01-01T00:00:00Z' } }) };
+    return n === 1 ? new Promise((r) => { release = () => r(body); }) : body;
+  }]);
+  routes.push([/\/v1\/reviews\/consent\/status\//, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/ReviewModal.jsx', { stubs: REVIEW_STUBS });
+  const m = mount({ job: reviewJob(), onClose() {}, onSubmitted() {} });
+  await flush();
+  m.click(m.byLabel('3 stars'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /Preparing the phone code…/);
+  m.change(m.byLabel('Review (optional)'), 'changed my mind');
+  release();
+  await flush();
+  assert.equal(qrOf(m), undefined, 'the answer to the old request is not drawn');
+  assert.doesNotMatch(m.text(), /it was not saved/, 'no code was drawn, so no approval can have been lost');
+  const b = m.button('Show phone code');
+  assert.ok(!b.props.disabled, 'the button works again');
+  m.click(b);
+  await flush();
+  assert.equal(challenges().length, 2);
+  assert.equal(challenges()[1].body.message, 'changed my mind');
+  assert.equal(qrOf(m)?.props['data-qr'], `${DEEPLINK}2`);
+});
+
 test('review window: once the phone signs, the browser confirms the review', async () => {
   let status = 'pending';
   routes.push([/\/v1\/reviews\/consent\/challenge$/, ok({ challengeId: 'c2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);

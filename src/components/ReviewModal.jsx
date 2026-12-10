@@ -80,10 +80,13 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   // Any edit: a code on screen no longer matches the review, so it comes down; nothing new is issued until the buyer
   // asks (fix round 1, I-1: the challenge budget is 5 a minute per buyer).
   function invalidateSignedReview() {
-    if (phoneChallenge || phoneBusy) setPhoneStale(true);
+    // The notice is for a code that was on screen: only then can the phone have approved the old text. A request still
+    // in flight is simply dropped, and its button freed (fix round 2, N-1: its own finally no longer owns phoneBusy).
+    if (phoneChallenge) setPhoneStale(true);
     phoneGen.current += 1;
     requestGen.current += 1;
     confirmLock.current = false;
+    setPhoneBusy(false);
     setPhoneChallenge(null);
     setPhoneNeedsSave(false);
     setPhoneError(null);
