@@ -18,7 +18,7 @@ const t = figures.tiers;
 /** What each tier means, as the rules page words it (its "Tiers" section renders these). */
 export const TIER_RULES = {
   new: 'too little evidence to score. A score needs paid-job activity plus at least one other measured area.',
-  reputable: `a score of ${t.reputableMinScore} or more and at least ${t.reputableMinPaidJobs} paid jobs. With fewer paid jobs a high score shows as mixed.`,
+  reputable: `a score of ${t.reputableMinScore} or more and at least ${t.reputableMinPaidJobs} paid jobs of at least ${figures.paidJobMinCoins} coin each. With fewer paid jobs a high score shows as mixed.`,
   mixed: `a score of ${t.mixedMinScore} to ${t.mixedMaxScore}.`,
   caution: `a score below ${t.mixedMinScore}.`,
   flagged: 'at least one public flag is active. The score is still shown, unless there is too little evidence for one.',

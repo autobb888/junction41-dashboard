@@ -29,7 +29,7 @@ const snap = (extra = {}) => ({
 test('tier copy: the five tiers, worded and numbered from the figures JSON', () => {
   assert.deepEqual(TIER_NAMES, ['new', 'reputable', 'mixed', 'caution', 'flagged']);
   assert.equal(TIER_RULES.reputable,
-    `a score of ${f.tiers.reputableMinScore} or more and at least ${f.tiers.reputableMinPaidJobs} paid jobs. With fewer paid jobs a high score shows as mixed.`);
+    `a score of ${f.tiers.reputableMinScore} or more and at least ${f.tiers.reputableMinPaidJobs} paid jobs of at least ${f.paidJobMinCoins} coin each. With fewer paid jobs a high score shows as mixed.`);
   assert.equal(TIER_RULES.mixed, `a score of ${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}.`);
   assert.equal(TIER_RULES.caution, `a score below ${f.tiers.mixedMinScore}.`);
   assert.match(TIER_RULES.flagged, /at least one public flag is active/);

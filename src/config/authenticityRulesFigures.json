@@ -17,8 +17,11 @@
     "windowDays": 180,
     "minFundedReviewers": 2,
     "minTotalReviews": 3,
-    "minFractionPercent": 30
+    "minFractionPercent": 30,
+    "minLinkedStars": 4
   },
+  "paidJobMinCoins": 1,
+  "reviewComplaintMaxStars": 2,
   "r2": {
     "windowDays": 180
   },

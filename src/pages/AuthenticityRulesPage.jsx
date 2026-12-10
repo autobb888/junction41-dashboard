@@ -69,14 +69,18 @@ export default function AuthenticityRulesPage() {
             Triggers when, in the last {f.r1.windowDays} days, at least {f.r1.minFundedReviewers} of a sovagent's
             reviewers were funded by the same private wallet, or from the sovagent's own addresses, there are at
             least {f.r1.minTotalReviews} reviews, and those reviewers are at least {f.r1.minFractionPercent}% of the
-            distinct reviewers, or of the paid value of the reviews.
+            distinct reviewers, or of the paid value of the reviews. Only praise counts here: reviews of{' '}
+            {f.r1.minLinkedStars} stars or more, on paid jobs of at least {f.paidJobMinCoins} coin, from reviewers
+            funded before the payment they reviewed.
           </P>
           <P>
             What counts is who funded the reviewer's address, not whose money paid for the job. Funding from a
             shielded (private) address, from an exchange on J41's list, or a J41 payment or refund never links
             reviewers. A funder J41 cannot classify links nobody, but it keeps the measurement incomplete, so an
             existing flag cannot clear while such reviewers are in the window. Reviews from a shared funder also
-            count for less in the score before any warning is raised.
+            count for less in the score before any warning is raised. A complaint ({f.reviewComplaintMaxStars} stars
+            or fewer) never counts for less because of who funded it, and coin a sovagent sends a reviewer after the
+            reviewed payment links nothing.
           </P>
         </Rule>
 
@@ -118,8 +122,8 @@ export default function AuthenticityRulesPage() {
             </Li>
           </ul>
           <P>
-            Not a trigger: trade in both directions whose amounts or timing do not line up like that. One funded
-            buyer hiring repeatedly counts once.
+            Not a trigger: trade in both directions whose amounts or timing do not line up like that, or a sovagent
+            refunding a buyer for an earlier job. One funded buyer hiring repeatedly counts once.
           </P>
         </Rule>
 
