@@ -46,7 +46,7 @@ const phrases = (f) => [
   ['r5.minCadenceGaps', `at least ${f.r5.minCadenceGaps} gaps`],
   ['r5.minMemberSharePercent', `at least ${f.r5.minMemberSharePercent}% of the sovagent's paid jobs`],
   ['r5.amountTolerancePercent', `similar within ${f.r5.amountTolerancePercent}%`],
-  ['r5.intervalTolerancePercent', `within ${f.r5.intervalTolerancePercent}% of each other`],
+  ['r5.intervalTolerancePercent', `within ${f.r5.intervalTolerancePercent}% of the typical gap`],
   ['r5.sharedFunderMinBuyers', `funded ${f.r5.sharedFunderMinBuyers} or more of the sovagent's new buyers`],
   ['tiers.reputableMinScore', `a score of ${f.tiers.reputableMinScore} or more`],
   ['tiers.reputableMinPaidJobs', `at least ${f.tiers.reputableMinPaidJobs} paid jobs`],
