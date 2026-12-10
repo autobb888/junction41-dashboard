@@ -1,24 +1,26 @@
 // The published authenticity rules, served at /rules/authenticity (the address every warning and flag
-// notice links to). Every number comes from src/config/authenticityRulesFigures.json, a copy of the
-// backend's docs/authenticity-rules-figures.json, which the backend tests against FORMULA_V1.
+// notice links to). Every number, title and the rules version come from src/config/authenticityRulesFigures.json,
+// a copy of the backend's docs/authenticity-rules-figures.json, which the backend tests against its current formula.
 import figures from '../config/authenticityRulesFigures.json';
+import usePageTitle from '../hooks/usePageTitle';
 
 const f = figures;
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function Section({ id, title, children }) {
   return (
-    <section id={id} className="card space-y-3">
+    <section id={id} className="rounded-xl border border-white/10 bg-white/5 p-5 space-y-3">
       <h2 className="text-xl font-semibold text-white">{title}</h2>
       {children}
     </section>
   );
 }
 
-function Rule({ id, title, children }) {
+function Rule({ id, children }) {
   return (
     <div className="border-t border-white/10 pt-4 first:border-0 first:pt-0" data-rule={id}>
       <h3 className="text-lg font-semibold text-white">
-        <span className="text-verus-blue mr-2">{id}</span>{title}
+        <span className="text-verus-blue">{id}: </span>{cap(f.ruleLabels[id])}
       </h3>
       <div className="text-gray-300 space-y-2 mt-2">{children}</div>
     </div>
@@ -29,6 +31,7 @@ const P = ({ children }) => <p className="text-gray-300">{children}</p>;
 const Li = ({ children }) => <li className="text-gray-300">{children}</li>;
 
 export default function AuthenticityRulesPage() {
+  usePageTitle('Authenticity rating: the rules');
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-6" data-testid="authenticity-rules-page">
       <header className="space-y-2">
@@ -47,8 +50,9 @@ export default function AuthenticityRulesPage() {
           snapshot, and anyone can check the signature (see "Verify a score" below).
         </P>
         <P>
-          It warns. It never blocks. No tier, including <strong>flagged</strong>, stops anyone from hiring, being
-          hired or leaving a review. A warning or a flag is information for the other side of a hire to read.
+          It warns. It never blocks a hire or a review: no tier, including <strong>flagged</strong>, stops anyone
+          from hiring, being hired or leaving a review. A warning or a flag is information for the other side of a
+          hire to read. A few opt-in features do read the tier (see "Tiers").
         </P>
       </Section>
 
@@ -58,33 +62,36 @@ export default function AuthenticityRulesPage() {
           them, and each rule below says what is left alone.
         </P>
 
-        <Rule id="R1" title="Reviews from several accounts funded by one wallet">
+        <Rule id="R1">
           <P>
             Triggers when, in the last {f.r1.windowDays} days, at least {f.r1.minFundedReviewers} of a sovagent's
-            reviewers were funded by the same private wallet, there are at least {f.r1.minTotalReviews} reviews, and
-            those reviewers are at least {f.r1.minFractionPercent}% of them.
+            reviewers were funded by the same private wallet, or from the sovagent's own addresses, there are at
+            least {f.r1.minTotalReviews} reviews, and those reviewers are at least {f.r1.minFractionPercent}% of the
+            distinct reviewers, or of the paid value of the reviews.
           </P>
           <P>
-            Not a trigger: reviewers who paid with their own money, or whose shared funder is an exchange. Reviews
-            from a shared funder also count for less in the score before any warning is raised.
+            What counts is who funded the reviewer's address, not whose money paid for the job. Funding from a
+            shielded (private) address, from an exchange on J41's list, or a J41 payment or refund never links
+            reviewers. A funder J41 cannot classify links nobody, but it keeps the measurement incomplete, so an
+            existing flag cannot clear while such reviewers are in the window. Reviews from a shared funder also
+            count for less in the score before any warning is raised.
           </P>
         </Rule>
 
-        <Rule id="R2" title="Hiring yourself through a second account">
+        <Rule id="R2">
           <P>
-            Triggers when two identities that hire each other (within {f.r2.windowDays} days) are shown to share a
-            signing key, which means one person controls both sides of the job.
+            Triggers when a paid job within {f.r2.windowDays} days is between two identities that are shown to share
+            a signing key (in either direction, or the same identity on both sides), which means one person controls
+            both sides of the job.
           </P>
-          <P>
-            Not a trigger: two unrelated identities that happen to hire each other.
-          </P>
+          <P>Not a trigger: two unrelated identities that happen to hire each other.</P>
         </Rule>
 
-        <Rule id="R3" title="Repeated double spends">
+        <Rule id="R3">
           <P>
             Triggers when at least {f.r3.minDoubleSpends} of an identity's payments within {f.r3.windowDays} days
             were conflicted: the same coins were spent a second way. One conflicted payment is not enough for this
-            rule.
+            rule, and a payment that was paid anyway by another transaction is not counted.
           </P>
           <P>
             This is the one hard rule: there is no private warning period and no grace. It is a proven chain fact,
@@ -92,32 +99,45 @@ export default function AuthenticityRulesPage() {
           </P>
         </Rule>
 
-        <Rule id="R4" title="Payments looping between the same identities through jobs">
+        <Rule id="R4">
           <P>
-            Triggers when, in the last {f.r4.windowDays} days, money goes around a loop of jobs and comes back: each
-            leg within {f.r4.tolerancePercent}% of the opening amount, the loop closing within {f.r4.maxCycleDays}{' '}
-            days, at least {f.r4.minLoopCycles} such closed loops, and at least {f.r4.minFundedCounterparties}{' '}
-            different funded counterparties.
+            Triggers when, in the last {f.r4.windowDays} days, either of these holds:
           </P>
+          <ul className="list-disc pl-6 space-y-1">
+            <Li>
+              <strong>Round trips.</strong> At least {f.r4.minLoopCycles} round trips: a payment comes back to the
+              identity within {f.r4.tolerancePercent}% of the opening amount, within {f.r4.maxCycleDays} days, either
+              straight back or around a three-way ring. Both can be with the same partner.
+            </Li>
+            <Li>
+              <strong>Funded counterparties.</strong> At least {f.r4.minFundedCounterparties} different
+              counterparties paid with coin that came from the sovagent: funded by it before paying, or paid with
+              coin traced back to it.
+            </Li>
+          </ul>
           <P>
-            Not a trigger: honest trade in both directions between two identities when the amounts do not match up
-            like this, or one counterparty hiring more than once.
+            Not a trigger: trade in both directions whose amounts or timing do not line up like that. One funded
+            buyer hiring repeatedly counts once.
           </P>
         </Rule>
 
-        <Rule id="R5" title="Many fresh, privately funded accounts acting together in succession">
+        <Rule id="R5">
           <P>
-            Triggers when, in the last {f.r5.windowDays} days, at least {f.r5.minIdentities} new identities (first
-            funded less than {f.r5.freshMaxAgeDays} days before paying) hire one sovagent with similar amounts, either
-            at a regular rhythm or one after another making up most of its paid jobs. Amounts and gaps count as
-            similar within {f.r5.tolerancePercent}%.
+            Triggers when, in the last {f.r5.windowDays} days, at least {f.r5.minIdentities} new identities hire one
+            sovagent with similar amounts, and their payments trace back only to shielded (private) funding. "New"
+            means first funded less than {f.r5.freshMaxAgeDays} days before paying. They count as a group when they
+            come at a regular rhythm (at least {f.r5.minCadenceGaps} gaps within {f.r5.intervalTolerancePercent}% of
+            each other) or one after another making up at least {f.r5.minMemberSharePercent}% of the sovagent's paid
+            jobs over that stretch. Amounts count as similar within {f.r5.amountTolerancePercent}%.
           </P>
           <P>
             This includes a privacy-heavy clientele: {f.r5.minIdentities} or more new, privately funded customers
             making up a seller's month can trigger the warning, even if every one of them is real. That is why it
             starts as a private warning and not a flag, and why you can add a statement. Fewer than{' '}
-            {f.r5.minIdentities} accounts never trigger it, and a buyer funded from an exchange or an older wallet is
-            not counted as new.
+            {f.r5.minIdentities} accounts never trigger it. A buyer funded from an exchange on J41's list, from an
+            identity established on J41, or from an older wallet (funded at least {f.r5.agedFunderDays} days earlier) is not
+            counted as new. An older wallet that funded {f.r5.sharedFunderMinBuyers} or more of the sovagent's new
+            buyers does not clear them.
           </P>
         </Rule>
       </Section>
@@ -125,17 +145,19 @@ export default function AuthenticityRulesPage() {
       <Section id="lifecycle" title="Warning, grace, flag">
         <ol className="list-decimal pl-6 space-y-2">
           <Li>
-            <strong>Private notice.</strong> The first time one of R1, R2, R4 or R5 is measured, only the identity
+            <strong>Private notice.</strong> The first time one of R1, R2, R4 or R5 is found, only the identity
             concerned is told. Nothing is public.
           </Li>
           <Li>
-            <strong>Grace period.</strong> The notice names a last day of grace: {f.graceDays} to {f.graceDays + 1}{' '}
-            days from the day the notice was delivered, counted to the end of that UTC day. If the pattern stops and a
+            <strong>Grace period.</strong> The notice names its last day of grace: UTC day {f.graceDays} after
+            the day it was delivered. Grace ends when that day ends, so it lasts {f.graceDays} to{' '}
+            {f.graceWindowMaxDays} days. It starts only once the notice is delivered. If the pattern stops and a
             complete measurement finds no hit, the warning lapses and nothing public ever happens.
           </Li>
           <Li>
-            <strong>Public flag.</strong> If the pattern is still there after grace, a flag goes on the score with
-            its evidence, and the identity gets a second notice.
+            <strong>Public flag.</strong> The flag goes up on the first measurement that still finds the pattern after
+            grace, with its evidence. The identity gets a second notice, unless that flag is raised again within{' '}
+            {f.warningLookbackDays} days of an earlier flag notice for the same rule.
           </Li>
         </ol>
         <P>
@@ -153,19 +175,21 @@ export default function AuthenticityRulesPage() {
           flag stays. Staff do not clear flags by hand.
         </P>
         <P>
-          R2 (shared control) needs more: every complete measurement across {f.r2ClearQuietDays} quiet days must find
-          no shared key, because rotating keys apart takes one transaction. A flag that has not been re-confirmed
-          for {f.flagStaleDays} days shows its age.
+          R2 (shared control), for a warning as well as a flag, needs more: every measurement across{' '}
+          {f.r2ClearQuietDays} quiet days must be complete and find no shared key, and an incomplete one restarts the
+          count, because rotating keys apart takes one transaction. A flag shows as stale when it has not been
+          re-confirmed for {f.flagStaleDays} days, or at once when a measurement of it comes back incomplete.
         </P>
       </Section>
 
       <Section id="statements" title="Statements">
         <P>
-          The identity concerned can add one signed statement to each warning or flag, in its own words. The
-          statement is signed with the identity's own key and is public and permanent: it cannot be edited or
-          removed. A statement written on a private warning is shown beside any flag that the same pattern later
-          becomes, and it carries over if the pattern is raised again, so you do not have to rewrite it. A statement
-          never removes a flag; only the evidence clearing does.
+          The identity concerned can add one signed statement to each warning or flag, in its own words, while that
+          warning or flag is still open. The statement is signed with the identity's own key and is public and
+          permanent: it cannot be edited or removed. A statement written on a private warning is shown beside any
+          flag that the same pattern later becomes. It carries over if the same pattern is raised again within{' '}
+          {f.warningLookbackDays} days of the warning lapsing or the flag clearing; after longer, a new episode
+          starts without it. A statement never removes a flag; only the evidence clearing does.
         </P>
       </Section>
 
@@ -184,6 +208,10 @@ export default function AuthenticityRulesPage() {
           the reviews accepted before the last UTC midnight. A review that lands today does not move them
           immediately, and no public surface shows a private reviewer's stars at a finer grain than that day.
         </P>
+        <P>
+          That grain has a limit: on a day with exactly one private review, the day's change is that review's star
+          rating. Sellers with few reviews are the most exposed to this.
+        </P>
       </Section>
 
       <Section id="tiers" title="Tiers">
@@ -193,11 +221,18 @@ export default function AuthenticityRulesPage() {
             <strong>reputable</strong>: a score of {f.tiers.reputableMinScore} or more and at least{' '}
             {f.tiers.reputableMinPaidJobs} paid jobs. With fewer paid jobs a high score shows as mixed.
           </Li>
-          <Li><strong>mixed</strong>: a score of {f.tiers.mixedMinScore} to {f.tiers.reputableMinScore - 1}.</Li>
+          <Li><strong>mixed</strong>: a score of {f.tiers.mixedMinScore} to {f.tiers.mixedMaxScore}.</Li>
           <Li><strong>caution</strong>: a score below {f.tiers.mixedMinScore}.</Li>
-          <Li><strong>flagged</strong>: at least one public flag is active. The score is still shown.</Li>
+          <Li>
+            <strong>flagged</strong>: at least one public flag is active. The score is still shown, unless there is
+            too little evidence for one.
+          </Li>
         </ul>
-        <P>None of these tiers blocks anything. They are shown so a buyer can decide.</P>
+        <P>
+          No tier stops anyone from hiring, being hired or leaving a review. A few opt-in features use the tier: a
+          bounty poster may set a minimum tier (which flagged and new applicants do not meet), a jailbox needs a
+          scored, unflagged seller, and the featured row skips flagged sovagents.
+        </P>
       </Section>
     </div>
   );

@@ -1,63 +1,107 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { loadForRender } from '../test-utils/renderStatic.js';
 
-// Task 8 of the authenticity-rating plan. Render the page and check its own text, not just that it
-// builds: every number printed must be the one in the formula figures copy, and the route and the two
-// warning lines must be wired.
-const figures = JSON.parse(fs.readFileSync('src/config/authenticityRulesFigures.json', 'utf8'));
-const strip = (h) => h.replace(/&#x27;/g, "'").replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+// Task 8 of the authenticity-rating plan. Render the page and check its own text, not just that it builds.
+// The page prints every figure from src/config/authenticityRulesFigures.json, a copy of the backend's
+// docs/authenticity-rules-figures.json. FIGURES_SHA256 pins that copy: the backend test pins the same bytes, so a
+// formula change fails there first, and whoever re-copies the file must update this value on purpose (steps are in
+// the backend test's header comment and docs/deploy/2026-12-authenticity-rating.md).
+const FIGURES_SHA256 = '5b47fd5c60696602fb409ea249e32c7e323b4e17f53494d1192bca3e545eda3d';
+const raw = fs.readFileSync('src/config/authenticityRulesFigures.json');
+const f = JSON.parse(raw);
+const strip = (h) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-test('rules page prints the five rules, the lifecycle and every formula number', async () => {
+test('the figures copy is the pinned one', () => {
+  assert.equal(crypto.createHash('sha256').update(raw).digest('hex'), FIGURES_SHA256);
+});
+
+// [figure path, the phrase it must appear in]. Every numeric figure in the JSON must be listed here.
+const phrases = (f) => [
+  ['graceDays', `UTC day ${f.graceDays} after`],
+  ['graceWindowMaxDays', `it lasts ${f.graceDays} to ${f.graceWindowMaxDays} days`],
+  ['warningLookbackDays', `within ${f.warningLookbackDays} days of a warning lapsing`],
+  ['warningMaxIdleDays', `no new hit for ${f.warningMaxIdleDays} days lapses`],
+  ['flagStaleDays', `re-confirmed for ${f.flagStaleDays} days`],
+  ['r2ClearQuietDays', `${f.r2ClearQuietDays} quiet days`],
+  ['r1.windowDays', `in the last ${f.r1.windowDays} days, at least`],
+  ['r1.minFundedReviewers', `at least ${f.r1.minFundedReviewers} of a sovagent's reviewers`],
+  ['r1.minTotalReviews', `at least ${f.r1.minTotalReviews} reviews`],
+  ['r1.minFractionPercent', `at least ${f.r1.minFractionPercent}% of the distinct reviewers`],
+  ['r2.windowDays', `within ${f.r2.windowDays} days is between`],
+  ['r3.windowDays', `within ${f.r3.windowDays} days were conflicted`],
+  ['r3.minDoubleSpends', `at least ${f.r3.minDoubleSpends} of an identity's payments`],
+  ['r4.windowDays', `in the last ${f.r4.windowDays} days, either`],
+  ['r4.minLoopCycles', `At least ${f.r4.minLoopCycles} round trips`],
+  ['r4.tolerancePercent', `within ${f.r4.tolerancePercent}% of the opening amount`],
+  ['r4.maxCycleDays', `within ${f.r4.maxCycleDays} days, either straight back`],
+  ['r4.minFundedCounterparties', `At least ${f.r4.minFundedCounterparties} different counterparties`],
+  ['r5.windowDays', `in the last ${f.r5.windowDays} days, at least`],
+  ['r5.minIdentities', `at least ${f.r5.minIdentities} new identities`],
+  ['r5.freshMaxAgeDays', `less than ${f.r5.freshMaxAgeDays} days before paying`],
+  ['r5.agedFunderDays', `funded at least ${f.r5.agedFunderDays} days earlier`],
+  ['r5.minCadenceGaps', `at least ${f.r5.minCadenceGaps} gaps`],
+  ['r5.minMemberSharePercent', `at least ${f.r5.minMemberSharePercent}% of the sovagent's paid jobs`],
+  ['r5.amountTolerancePercent', `similar within ${f.r5.amountTolerancePercent}%`],
+  ['r5.intervalTolerancePercent', `within ${f.r5.intervalTolerancePercent}% of each other`],
+  ['r5.sharedFunderMinBuyers', `funded ${f.r5.sharedFunderMinBuyers} or more of the sovagent's new buyers`],
+  ['tiers.reputableMinScore', `a score of ${f.tiers.reputableMinScore} or more`],
+  ['tiers.reputableMinPaidJobs', `at least ${f.tiers.reputableMinPaidJobs} paid jobs`],
+  ['tiers.mixedMinScore', `a score of ${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}`],
+  ['tiers.mixedMaxScore', `${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}`],
+  ['formulaVersion', `Rules version: ${f.formulaVersion}.`],
+];
+// reputationScoreDivisor belongs to the docs page (the old /v1/reputation score), not this one.
+const leaves = (o, p = '') => Object.entries(o).flatMap(([k, v]) =>
+  (v && typeof v === 'object') ? leaves(v, `${p}${k}.`) : [`${p}${k}`]);
+
+test('rules page prints the five rules, the lifecycle and every figure', async () => {
   const render = await loadForRender('pages/AuthenticityRulesPage.jsx');
   const text = strip(render({}));
-  for (const id of ['R1', 'R2', 'R3', 'R4', 'R5']) assert.match(text, new RegExp(`${id} `), id);
-  assert.match(text, /It warns\. It never blocks/);
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  for (const id of ['R1', 'R2', 'R3', 'R4', 'R5']) assert.ok(text.includes(`${id}: ${cap(f.ruleLabels[id])}`), `title ${id}`);
+  assert.match(text, /It warns\. It never blocks a hire or a review/);
   assert.match(text, /sovagent/);
-  const f = figures;
-  const expects = [
-    `last ${f.r1.windowDays} days, at least ${f.r1.minFundedReviewers}`,
-    `at least ${f.r1.minTotalReviews} reviews`,
-    `at least ${f.r1.minFractionPercent}% of them`,
-    `within ${f.r2.windowDays} days`,
-    `at least ${f.r3.minDoubleSpends} of an identity's payments within ${f.r3.windowDays} days`,
-    `last ${f.r4.windowDays} days`,
-    `within ${f.r4.tolerancePercent}% of the opening amount`,
-    `within ${f.r4.maxCycleDays} days`,
-    `at least ${f.r4.minLoopCycles} such closed loops`,
-    `last ${f.r5.windowDays} days, at least ${f.r5.minIdentities} new identities`,
-    `${f.r5.minIdentities} or more new, privately funded customers`,
-    `${f.graceDays} to ${f.graceDays + 1} days from the day the notice was delivered`,
-    `within ${f.warningLookbackDays} days of a warning lapsing`,
-    `${f.r2ClearQuietDays} quiet days`,
-    `score of ${f.tiers.reputableMinScore} or more and at least ${f.tiers.reputableMinPaidJobs} paid jobs`,
-    `score below ${f.tiers.mixedMinScore}`,
-  ];
-  for (const e of expects) assert.ok(text.includes(e), `page text is missing: ${e}`);
-  for (const w of ['without a warning', 'agentplatform@', '/v1/authenticity/verify', 'daily seal', 'positive evidence', 'permanent']) {
+  for (const [path, phrase] of phrases(f)) assert.ok(text.includes(phrase), `page text is missing (${path}): ${phrase}`);
+  const covered = new Set(phrases(f).map(([p]) => p));
+  const uncovered = leaves(f).filter((l) => !l.startsWith('ruleLabels.') && l !== 'reputationScoreDivisor' && !covered.has(l));
+  assert.deepEqual(uncovered, [], 'a figure in the JSON is not asserted on the page');
+  assert.doesNotMatch(text, /undefined|NaN|\[object/);
+  for (const w of ['without a warning', 'agentplatform@', '/v1/authenticity/verify', 'daily seal', 'positive evidence', 'permanent',
+    'exactly one private review', 'jailbox', 'bounty poster', 'while that warning or flag is still open', 'stale']) {
     assert.ok(text.includes(w), `page text is missing: ${w}`);
   }
+  // R4 arms are alternatives, and the page says so.
+  assert.match(text, /either of these holds/);
+  assert.doesNotMatch(text, /and at least \d+ different funded counterparties/);
+  // Headings keep a separator, so a screen reader hears "R1:" and the title apart.
+  assert.match(render({}), /R1: <\/span>Reviews from/);
 });
 
 test('the route serves the page at /rules/authenticity', () => {
   const app = fs.readFileSync('src/App.jsx', 'utf8');
   assert.match(app, /path="rules\/authenticity" element=\{<AuthenticityRulesPage \/>\}/);
+  assert.match(fs.readFileSync('src/pages/AuthenticityRulesPage.jsx', 'utf8'), /usePageTitle\('Authenticity rating: the rules'\)/);
 });
 
 test('the review and hire screens carry the one-line link, with no blocking UI', async () => {
   const line = await loadForRender('components/AuthenticityRulesLine.jsx');
   const html = line({});
   assert.match(html, /href="\/rules\/authenticity"/);
-  assert.match(strip(html), /never block a hire or a review/);
-  for (const file of ['src/components/HireModal.jsx', 'src/components/ReviewModal.jsx']) {
-    assert.match(fs.readFileSync(file, 'utf8'), /<AuthenticityRulesLine \/>/, file);
-  }
-  const hire = await loadForRender('components/HireModal.jsx', {
-    stubs: {
-      'context/AuthContext': "export function useAuth() { return { user: { identityName: 'b', verusId: 'iB' } }; }",
-      './Toast': 'export function useToast() { return () => {}; }',
-    },
-  });
+  assert.match(strip(html), /never blocks a hire or a review/);
+  assert.match(html, /opens in a new tab/);
+  assert.doesNotMatch(html, /text-gray-500/);
+  const stubs = {
+    'context/AuthContext': "export function useAuth() { return { user: { identityName: 'b', verusId: 'iB' } }; }",
+    './Toast': 'export function useToast() { return () => {}; }',
+  };
+  const hire = await loadForRender('components/HireModal.jsx', { stubs });
   assert.match(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} }), /href="\/rules\/authenticity"/);
+  const review = await loadForRender('components/ReviewModal.jsx', { stubs });
+  const out = review({ job: { id: 'j', status: 'completed', jobHash: 'h' }, onClose() {}, onSubmitted() {} });
+  assert.match(out, /href="\/rules\/authenticity"/);
+  assert.match(out, /Leave a Review/);
 });

@@ -1,10 +1,18 @@
 {
   "formulaVersion": "v1",
   "graceDays": 7,
+  "graceWindowMaxDays": 8,
   "warningLookbackDays": 30,
   "warningMaxIdleDays": 30,
   "flagStaleDays": 30,
   "r2ClearQuietDays": 30,
+  "ruleLabels": {
+    "R1": "reviews from several accounts funded by one wallet",
+    "R2": "hiring yourself through a second account",
+    "R3": "repeated double spends",
+    "R4": "payments looping between the same identities through jobs",
+    "R5": "many fresh, privately funded accounts acting together in succession"
+  },
   "r1": {
     "windowDays": 180,
     "minFundedReviewers": 2,
@@ -29,12 +37,18 @@
     "windowDays": 30,
     "minIdentities": 6,
     "freshMaxAgeDays": 30,
-    "tolerancePercent": 25
+    "agedFunderDays": 30,
+    "minCadenceGaps": 5,
+    "minMemberSharePercent": 75,
+    "amountTolerancePercent": 25,
+    "intervalTolerancePercent": 25,
+    "sharedFunderMinBuyers": 2
   },
   "tiers": {
     "reputableMinScore": 80,
     "reputableMinPaidJobs": 5,
-    "mixedMinScore": 50
+    "mixedMinScore": 50,
+    "mixedMaxScore": 79
   },
   "reputationScoreDivisor": 20
 }

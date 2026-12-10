@@ -19,6 +19,9 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
+      - name: Rules page render test
+        run: node --test src/pages/AuthenticityRulesPage.test.js
+
       - name: Vite build
         run: yarn build
 
