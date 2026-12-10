@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const RECENT_IDS_KEY = 'j41_recent_ids';
@@ -34,9 +36,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   const [showIdDropdown, setShowIdDropdown] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName } when wallet has signed, awaiting user confirm
   const [confirming, setConfirming] = useState(false);
-  // 'genreq' is Verus Mobile 1.1 sign-in. It does not need the experimental
-  // deeplink switch. 'legacy' is the older LoginConsentRequest, until 2027-01-15.
-  const [walletProtocol, setWalletProtocol] = useState('genreq');
+  // 'genreq' is Verus Mobile 1.1 sign-in (the default). 'legacy' is the older
+  // LoginConsentRequest, selectable until 2027-01-15 (utils/walletProtocol).
+  const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
   const pollIntervalRef = useRef(null);
   const fetchingRef = useRef(false);
   const fetchGenRef = useRef(0);
@@ -422,18 +424,19 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                     <select
                       value={walletProtocol}
                       onChange={(e) => {
-                        const p = e.target.value;
+                        const p = selectableWalletProtocol(e.target.value);
                         setWalletProtocol(p);
                         setChallenge(null);
                         setPendingConfirm(null);
                         doFetchChallenge(p);
                       }}
+                      aria-label="Wallet app"
                       className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-gray-200 text-xs"
                     >
-                      <option value="genreq">Verus Mobile 1.1</option>
-                      <option value="legacy">Older Verus Mobile (until 15 Jan 2027)</option>
+                      {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </div>
+                  {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-4" />}
                   {/* Desktop: open the local Verus Desktop app + scan-with-mobile QR */}
                   <div className="hidden md:block">
                     {safeDeeplink && (
@@ -457,9 +460,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                       </p>
                     )}
                     <p className="text-gray-400 text-xs mb-4">
-                      {walletProtocol === 'genreq'
-                        ? 'or scan with Verus Mobile 1.1. Sign-in does not need the experimental deeplink switch.'
-                        : 'or scan with an older Verus Mobile.'}
+                      {walletProtocol === 'genreq' ? `or scan with ${GENREQ_LABEL}:` : 'or scan with an older wallet:'}
                     </p>
                     <div className="bg-white p-4 rounded-lg inline-block mb-4">
                       {safeQrDataUrl ? (

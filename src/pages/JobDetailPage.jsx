@@ -97,17 +97,24 @@ export default function JobDetailPage() {
   }, [job?.status, loading]);
 
   // One review window, on this page, once the job can take it. Jobs stays a
-  // fallback if this visit missed the window.
+  // fallback if this visit missed the window. The effect reads plain values, so a
+  // poll that returns the same job does not re-run it.
+  const reviewJobId = job?.id;
+  const reviewJobBuyer = job?.buyerVerusId;
+  const jobServiceType = job?.serviceType;
+  const jobStatus = job?.status;
+  const jobReviewable = isJobReviewable(job);
+  const viewerVerusId = user?.verusId;
   useEffect(() => {
-    if (!job || job.id !== id || !user || !reviewChecked) return;
-    if (job.buyerVerusId !== user.verusId) return;
+    if (!reviewJobId || reviewJobId !== id || !viewerVerusId || !reviewChecked) return;
+    if (reviewJobBuyer !== viewerVerusId) return;
     if (existingReview || reviewDismissedRef.current) return;
-    if (!isJobReviewable(job)) return;
+    if (!jobReviewable) return;
     // A SovData hire shows the seller's answer first. The review stays a button.
-    if (job.serviceType === 'dataset') return;
+    if (jobServiceType === 'dataset') return;
     setReviewMounted(true);
     setShowReview(true);
-  }, [id, job?.status, job?.id, job?.serviceType, job?.reviewWindowExpiresAt, job?.buyerVerusId, reviewChecked, existingReview, user?.verusId]);
+  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobReviewable, viewerVerusId, reviewChecked, existingReview]);
 
   function requestReview() {
     if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview) return;
@@ -131,8 +138,10 @@ export default function JobDetailPage() {
     }
   }, [job, loading, searchParams, setSearchParams]);
 
+  // SovData: the seller's public count for the question. Read again when the job's status changes (a delivery).
+  const datasetQuestion = datasetQuestionText(job?.datasetTerms);
   useEffect(() => {
-    if (!job || job.id !== id || job.serviceType !== 'dataset') return undefined;
+    if (!reviewJobId || reviewJobId !== id || jobServiceType !== 'dataset') return undefined;
     let stopped = false;
     (async () => {
       try {
@@ -140,16 +149,16 @@ export default function JobDetailPage() {
         const data = await res.json().catch(() => ({}));
         if (stopped) return;
         if (!res.ok || !data.data) {
-          setDatasetResult({ kind: 'unread', question: datasetQuestionText(job.datasetTerms) });
+          setDatasetResult({ kind: 'unread', question: datasetQuestion });
           return;
         }
         setDatasetResult(data.data);
       } catch {
-        if (!stopped) setDatasetResult({ kind: 'unread', question: datasetQuestionText(job.datasetTerms) });
+        if (!stopped) setDatasetResult({ kind: 'unread', question: datasetQuestion });
       }
     })();
     return () => { stopped = true; };
-  }, [id, job?.id, job?.serviceType]);
+  }, [id, reviewJobId, jobServiceType, jobStatus, datasetQuestion]);
 
   function handleJobStarted() {
     fetchJob();

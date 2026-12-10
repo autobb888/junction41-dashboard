@@ -15,6 +15,12 @@ export const REWORK_COPY = {
   partLate: 'The leg already sent is not mined yet. The rework starts once both legs confirm.',
 };
 
+/**
+ * Task 6 (T2 parked minor): the pay panel's line when no wallet command can be built (the invoice lacks the leg's
+ * address or the sender name could not be read). It replaced an empty code block and a `./verus -testnet null` copy.
+ */
+export const PAY_COMMAND_MISSING = "The wallet command couldn't be built from this invoice. Reload the page. If it stays missing, send the amounts above from your wallet and paste the txid below.";
+
 /** The confirming panel's text for a reworkPayment() result. */
 export function reworkStatusText(rework) {
   return rework && rework.late ? REWORK_COPY.late : REWORK_COPY.confirming;

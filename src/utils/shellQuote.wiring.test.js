@@ -56,3 +56,21 @@ test('SignCopyButtons: a non-signing command (sendcurrency) gets no shell hint',
   assert.ok(!html.includes('bash/zsh'), html);
   assert.ok(!html.includes('Copy message'), html);
 });
+
+// Task 6 (T2 parked minors): the GUI note points at Copy message, which only a signing command has; and no command
+// renders nothing rather than `./verus -testnet null`.
+test('SignCopyButtons: a sendcurrency command the GUI cannot take gets no GUI copy and no Copy-message note', async () => {
+  const render = await loadForRender('components/SignCopyButtons.jsx');
+  const html = render({ command: "sendcurrency 'o'\\''brien@' '[]'" });
+  assert.ok(!html.includes('>GUI<'), html);
+  assert.ok(html.includes('>CLI<'), html);
+  assert.ok(!html.includes('Copy message') && !html.includes('console can'), html);
+  // A signing command the GUI cannot take still says why and offers Copy message.
+  const sign = render({ command: "signmessage 'me@' 'it'\\''s'", message: "it's" });
+  assert.ok(sign.includes('console can') && sign.includes('>Copy message<'), sign);
+});
+
+test('SignCopyButtons: a missing command renders nothing', async () => {
+  const render = await loadForRender('components/SignCopyButtons.jsx');
+  for (const command of [null, undefined, '', '  ']) assert.equal(render({ command }), '', String(command));
+});

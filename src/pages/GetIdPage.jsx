@@ -5,6 +5,8 @@ import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand, updateIdentityCommand } from '../utils/shellQuote';
 import { ID_KINDS } from '../config/verticals';
+import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -35,7 +37,7 @@ export default function GetIdPage() {
   // Primary (Verus Mobile) flow: signed provisioning QR + on-chain poll.
   const [prov, setProv] = useState(null); // { challengeId, name, identity, deeplink, qrDataUrl, expiresAt }
   // 'genreq' is Verus Mobile 1.1. 'legacy' is the older claim QR, until 2027-01-15.
-  const [walletProtocol, setWalletProtocol] = useState('genreq');
+  const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
   const [result, setResult] = useState(null); // { status, identity, iAddress, funded? }
 
   // Manual (CLI / Desktop) fallback — the legacy /v1/onboard challenge-sign flow.
@@ -93,9 +95,10 @@ export default function GetIdPage() {
   const nameUsable = name.trim().length >= 3 && (availability.state === 'available' || availability.state === 'error');
 
   // ---- Primary flow: request a signed provisioning QR ------------------
-  // walletProtocol: 'genreq' is Verus Mobile 1.1 name claim. It is a
-  // provisioning request, not a data packet, so the experimental deeplink
-  // switch is not required. 'legacy' remains until 2027-01-15.
+  // walletProtocol: 'genreq' is Verus Mobile 1.1 name claim (the default). It is a
+  // provisioning request, not a data packet, so the experimental deeplink switch is
+  // not required; the screen still names it for the hire that follows. 'legacy'
+  // remains selectable until 2027-01-15.
   async function requestChallenge(chosenName) {
     setError('');
     setLoading(true);
@@ -425,10 +428,9 @@ export default function GetIdPage() {
 
             <div className="mb-4 flex items-center gap-2 text-sm">
               <label htmlFor="wallet-protocol" className="text-gray-400">Wallet app:</label>
-              <select id="wallet-protocol" value={walletProtocol} onChange={(e) => setWalletProtocol(e.target.value)}
+              <select id="wallet-protocol" value={walletProtocol} onChange={(e) => setWalletProtocol(selectableWalletProtocol(e.target.value))}
                 className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-gray-200 text-sm">
-                <option value="genreq">Verus Mobile 1.1</option>
-                <option value="legacy">Older Verus Mobile (until 15 Jan 2027)</option>
+                {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
 
@@ -449,10 +451,11 @@ export default function GetIdPage() {
         <div className="card !p-8">
           <h2 className="text-xl font-semibold text-white mb-2">📲 Step 3: Scan to Claim</h2>
           <p className="text-gray-300 mb-6">
-            Open <strong>{walletProtocol === 'genreq' ? 'Verus Mobile 1.1' : 'an older Verus Mobile'}</strong>, scan this QR, and approve <strong className="text-gray-200">"request ID"</strong>.
-            {walletProtocol === 'genreq' ? ' Name claim does not need the experimental deeplink switch.' : ''}
+            Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong>, scan this QR, and approve <strong className="text-gray-200">"request ID"</strong>.
             {' '}The platform mints <span className="font-mono text-verus-blue">{prov?.identity}</span> as <span className="font-mono">{kind}</span> — free.
           </p>
+
+          {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-6 !mx-0" />}
 
           <div className="flex flex-col items-center mb-6">
             {prov?.qrDataUrl && (

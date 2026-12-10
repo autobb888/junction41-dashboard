@@ -7,6 +7,8 @@ import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { GENREQ_LABEL } from '../utils/walletProtocol';
+import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -366,10 +368,8 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
 
               {canSubmit && (
                 <div className="text-center space-y-3">
-                  <p className="text-gray-300 text-sm">Scan with Verus Mobile and approve the review. Five stars is selected until you change it. The code stays while you write, and it updates once when you leave the note.</p>
-                  <p className="text-amber-400/90 text-xs max-w-sm mx-auto leading-relaxed">
-                    On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks, because this review asks the wallet to sign the text.
-                  </p>
+                  <p className="text-gray-300 text-sm">Scan with {GENREQ_LABEL} and approve the review. Five stars is selected until you change it. The code stays while you write, and it updates once when you leave the note.</p>
+                  <ExperimentalDeeplinksNote required />
                   {safePhoneLink ? (
                     <>
                       <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">

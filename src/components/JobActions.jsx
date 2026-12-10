@@ -9,7 +9,8 @@ import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import ExtensionPayGate from './ExtensionPayGate';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
+import { payConversionText } from '../utils/paymentQrCopy';
+import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -159,8 +160,6 @@ function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
   // signed VerusPay V4 request, shown beside the pay scan when the API could sign it.
   const payDeeplink = safeWalletDeeplink(qrData.deeplink);
   const v4Deeplink = safeWalletDeeplink(qrData.genericRequestDeeplink);
-  const slippage = Number(qrData.maxEstimatedSlippagePercent);
-  const slippageLabel = Number.isFinite(slippage) ? slippage : 0.5;
   const amountLabel = `${qrData.amount?.toFixed?.(4) || amount} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
@@ -190,8 +189,7 @@ function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
-        The phone can take that from {currency}, or convert another currency on this same chain.
-        The conversion cap is {slippageLabel}%. Labour and the 5% fee are two scans.
+        {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
         Pay works with the experimental deeplink switch left off.
       </p>
       <div className="w-full bg-gray-950 rounded p-2 text-center">
@@ -555,6 +553,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   }
 
   // Step 2: Show sendcurrency command + txid input
+  const payCommand = rework ? reworkLegCommand(invoice, rework) : (invoice?.cliCommand || null);
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
       <h4 className="text-white font-medium text-sm">{rework ? 'Rework Payment' : 'Extension Payment'}</h4>
@@ -580,13 +579,18 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             </>
           )}
         </div>
-        <div>
-          <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
-          <div className="bg-gray-950 p-2 rounded mb-2">
-            <code className="text-xs font-mono text-white break-all">{rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand}</code>
+        {/* Task 6 (T2 parked minor): a command that cannot be built shows a line, not an empty block and `./verus -testnet null`. */}
+        {payCommand ? (
+          <div>
+            <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
+            <div className="bg-gray-950 p-2 rounded mb-2">
+              <code className="text-xs font-mono text-white break-all">{payCommand}</code>
+            </div>
+            <SignCopyButtons command={payCommand} />
           </div>
-          <SignCopyButtons command={rework ? reworkLegCommand(invoice, rework) : invoice.cliCommand} />
-        </div>
+        ) : (
+          <p className="text-xs text-amber-400" role="status">{PAY_COMMAND_MISSING}</p>
+        )}
         <div>
           <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
           <input type="text" value={txidInput} onChange={(e) => setTxidInput(e.target.value)}

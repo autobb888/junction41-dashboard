@@ -8,6 +8,8 @@ import { signMessageCommand } from '../utils/shellQuote';
 import { parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import AuthenticityCard from './AuthenticityCard';
@@ -61,10 +63,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
-  // Wallet request protocol: 'legacy' (LoginConsentRequest — stock Verus Mobile)
-  // | 'genreq' (Verus Mobile 1.1). Hire includes a data packet, so the phone
-  // must have Wallet Settings → General Settings → Enable experimental deeplinks.
-  const [walletProtocol, setWalletProtocol] = useState('genreq');
+  // Wallet request protocol: 'genreq' (Verus Mobile 1.1, the default) | 'legacy' (older
+  // wallets, until 2027-01-15). Hire includes a data packet, so the phone must have
+  // the experimental-deeplinks switch on (ExperimentalDeeplinksNote). A SovData hire is genreq only.
+  const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
   const [consent, setConsent] = useState(null);        // { challengeId, qrDataUrl, deeplink, expiresAt }
   const [consentPending, setConsentPending] = useState(null); // { verusId, identityName } once the wallet signed
   const [consentError, setConsentError] = useState('');
@@ -175,6 +177,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(0);
   const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
   const isDataset = service?.serviceType === 'dataset';
+  // The request the wallet gets: a SovData hire has no menu and is always 1.1.
+  const hireProtocol = isDataset ? 'genreq' : walletProtocol;
   const amount = listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -355,7 +359,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
         credentials: 'include',
         body: JSON.stringify({
           ...buildJobBody(),
-          protocol: isDataset ? 'genreq' : walletProtocol,
+          protocol: hireProtocol,
           ...(datasetTerms?.ok ? { datasetTerms: datasetTerms.terms } : {}),
         }),
       });
@@ -709,11 +713,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                     <span className="text-gray-500">Wallet app:</span>
                     <select
                       value={walletProtocol}
-                      onChange={(e) => { setWalletProtocol(e.target.value); setConsent(null); setConsentError(''); }}
+                      onChange={(e) => { setWalletProtocol(selectableWalletProtocol(e.target.value)); setConsent(null); setConsentError(''); }}
                       aria-label="Wallet app"
                       className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-gray-200 text-xs">
-                      <option value="genreq">Verus Mobile 1.1</option>
-                      <option value="legacy">Older Verus Mobile (until 15 Jan 2027)</option>
+                      {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </div>
                 )}
@@ -730,13 +733,9 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                 ) : consent && !consentExpired ? (
                   <>
                     <p className="text-gray-300 text-sm mb-3">
-                      Scan with <strong>{walletProtocol === 'genreq' ? 'Verus Mobile 1.1' : 'an older Verus Mobile'}</strong> and approve the request to sign this hire.
+                      Scan with <strong>{hireProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong> and approve the request to sign this hire.
                     </p>
-                    {walletProtocol === 'genreq' && (
-                      <p className="text-amber-400/90 text-xs mb-3 max-w-sm mx-auto leading-relaxed">
-                        On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks. Hire asks the wallet to sign the job text, and that request stays behind that switch. Sign-in does not.
-                      </p>
-                    )}
+                    {hireProtocol === 'genreq' && <ExperimentalDeeplinksNote required className="mb-3" />}
                     <div className="hidden md:block">
                       {safeConsentDeeplink && (
                         <a href={safeConsentDeeplink} className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-3">
