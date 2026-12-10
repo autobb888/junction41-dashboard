@@ -12,21 +12,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Authenticity follow-up (12-10 re-review): the repo tracks package-lock.json only, so cache and install with npm.
+      # With yarn here the job failed at setup and no step below ever ran. scripts/ci-workflow.test.js keeps it so.
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'yarn'
+          cache: 'npm'
 
-      - run: yarn install --frozen-lockfile
+      - run: npm ci
 
       # Final review D I-2 (ruling F13): every unit test, not only the rules page. Among them the cross-repo drift guards
       # (the view golden and rules-figures sha pins) and the authenticity card, panel, statement and wiring tests.
-      # `node --test` with no path finds every *.test.js under the repo (node_modules excluded).
+      # `node --test` with no path finds every *.test.js under the repo (node_modules excluded). The spec report goes to
+      # the log, a TAP copy to a file the step then checks: it fails if no test passed (none found) or any failed.
+      # `shell: bash` runs with -e and pipefail.
       - name: Unit tests
-        run: node --test
+        shell: bash
+        run: |
+          node --test --test-reporter=spec --test-reporter-destination=stdout \
+            --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/node-test.tap"
+          grep -E '^# (tests|pass|fail) ' "$RUNNER_TEMP/node-test.tap"
+          grep -Eq '^# pass [1-9]' "$RUNNER_TEMP/node-test.tap" || { echo "no unit test ran"; exit 1; }
+          grep -q '^# fail 0$' "$RUNNER_TEMP/node-test.tap"
 
       - name: Vite build
-        run: yarn build
+        run: npm run build
 
       - name: Docker build
         run: docker build -t junction41-dashboard .

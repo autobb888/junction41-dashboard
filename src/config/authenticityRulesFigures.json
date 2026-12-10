@@ -34,7 +34,8 @@
     "tolerancePercent": 25,
     "maxCycleDays": 30,
     "minLoopCycles": 2,
-    "minFundedCounterparties": 2
+    "minFundedCounterparties": 2,
+    "excusedReturnWindowDays": 30
   },
   "r5": {
     "windowDays": 30,

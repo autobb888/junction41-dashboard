@@ -9,7 +9,7 @@ import { loadForRender } from '../test-utils/renderStatic.js';
 // docs/authenticity-rules-figures.json. FIGURES_SHA256 pins that copy: the backend test pins the same bytes, so a
 // formula change fails there first, and whoever re-copies the file must update this value on purpose (steps are in
 // the backend test's header comment and docs/deploy/2026-12-authenticity-rating.md).
-const FIGURES_SHA256 = '4423cc5d11830820060307c6e3d704f54c87727cbca8eefb9787c013bc1831e2';
+const FIGURES_SHA256 = '391b4ebe25a142e9949b8db072cc7ef5f3cdf0cae3f50dae45b5b21521dfac00';
 const raw = fs.readFileSync('src/config/authenticityRulesFigures.json');
 const f = JSON.parse(raw);
 const strip = (h) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -42,6 +42,7 @@ const phrases = (f) => [
   ['r4.tolerancePercent', `within ${f.r4.tolerancePercent}% of the opening amount`],
   ['r4.maxCycleDays', `within ${f.r4.maxCycleDays} days, either straight back`],
   ['r4.minFundedCounterparties', `At least ${f.r4.minFundedCounterparties} different counterparties`],
+  ['r4.excusedReturnWindowDays', `counts as a refund once per buyer in any ${f.r4.excusedReturnWindowDays} days`],
   ['r5.windowDays', `in the last ${f.r5.windowDays} days, at least`],
   ['r5.minIdentities', `at least ${f.r5.minIdentities} new identities`],
   ['r5.freshMaxAgeDays', `less than ${f.r5.freshMaxAgeDays} days before paying`],
@@ -77,6 +78,10 @@ test('rules page prints the five rules, the lifecycle and every figure', async (
     'exactly one private review', 'jailbox', 'bounty poster', 'while that warning or flag is still open', 'stale']) {
     assert.ok(text.includes(w), `page text is missing: ${w}`);
   }
+  // R5 (authenticity follow-up, reverting F16): registration establishes an identity again; a named payment address does not (m-8)
+  assert.match(text, /registered as a sovagent on J41, or with a paid job, at least \d+ days earlier/);
+  assert.match(text, /naming the address as its payment address is not enough/);
+  assert.doesNotMatch(text, /being registered for that long/);
   // R4 arms are alternatives, and the page says so.
   assert.match(text, /either of these holds/);
   assert.doesNotMatch(text, /and at least \d+ different funded counterparties/);
