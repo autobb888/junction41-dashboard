@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { loadForRender } from '../test-utils/renderStatic.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const GOLDEN_SHA256 = '72ec3f995edb88624bc9c2f9a361150924a03a688b5ff8f96a91cd7417d94ae0';
+const GOLDEN_SHA256 = 'f8047b98f7f8bac0acff09cb54d203d62b98fb0bf2fe2df1c5bb0047ab5650fb';
 const raw = fs.readFileSync('src/test-fixtures/authenticityViewGolden.json');
 const golden = JSON.parse(raw);
 const strip = (h) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/<!-- -->/g, '')
@@ -42,6 +42,11 @@ test('the seller card renders every field it reads from the serializer output', 
   assert.match(text, /These were test hires before launch\./, 'a statement made on the earlier warning');
   assert.match(text, /Made on the private warning that came before this/, 'madeOn warning');
   assert.match(text, /I paid \$50 for each, from my own wallet\./, 'the statement made on this flag');
+  // T9 N-2: a statement migrated from the old contests, each contest shown, and the truncation note
+  assert.match(text, /Made under the old flag system/, 'format legacy-contest-v1');
+  assert.match(text, /They were my own test accounts\./, 'legacyContests[].text');
+  assert.match(text, /this earlier contest was signed without a statement/, 'legacyContests[].systemNote');
+  assert.match(html, /data-testid="authenticity-statements-truncated"/, 'statementsTruncated');
 });
 
 test('the buyer card: flagged with no score, from the same response', async () => {
@@ -70,5 +75,6 @@ test('the owner panel renders the party response: warning, grace day, the form o
   assert.match(t, /Your own hires counted 2/, 'the flag\'s party item');
   const forms = m.hosts().filter((n) => n.props['data-testid'] === 'statement-form');
   assert.equal(forms.length, 1, 'the warning takes a statement (canAddStatement true); the flag already has one');
+  assert.doesNotMatch(t, /Some older statements are not shown/, 'the party response is not truncated');
   m.unmount();
 });

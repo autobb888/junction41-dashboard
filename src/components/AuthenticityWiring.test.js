@@ -75,6 +75,19 @@ test('I-1: listing cards show the public star rating from the row, labelled as t
   }
 });
 
+test('T9 N-2: both listing-card layouts render the public stars from the row (grid badges row and list row)', async () => {
+  const render = await loadForRender('components/marketplace/MarketplaceCard.jsx', { stubs: {
+    'react-router-dom': 'export function useNavigate() { return () => {}; }',
+  } });
+  const service = { id: 's1', name: 'Svc', price: 1, currency: 'VRSCTEST', verusId: 'iSeller', agentName: 'a', category: 'x',
+    publicRating: { average: 4.5, reviewCount: 12 }, sellerAuthenticity: { tier: 'mixed', score: 64 } };
+  for (const variant of ['grid', 'list']) {
+    const html = render({ service, variant });
+    assert.match(html, /★/, variant);
+    assert.match(html, /4\.5/, variant);
+  }
+});
+
 test('the rating never gates a hire: no hire button reads it', () => {
   const hire = read('src/components/HireModal.jsx');
   for (const m of hire.matchAll(/disabled=\{([^}]*)\}/g)) assert.doesNotMatch(m[1], /authenticity|tier|flag/i, m[1]);

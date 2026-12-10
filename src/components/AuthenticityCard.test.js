@@ -95,6 +95,8 @@ test('M-3: the signer is the witness\'s, with a link to verify the snapshot', as
   const bare = await card({ state: 'ok', view: view() });
   assert.doesNotMatch(bare.text, /Signed by/);
   assert.match(bare.text, /As of 2026-12-09/);
+  // ...and no verify link either: a link with no signer would invite checking a claim the card doesn't make (T9 N-2)
+  assert.doesNotMatch(bare.html, /Verify the signature|\/v1\/authenticity\/verify/);
 });
 
 test('network error: says it could not load, with a retry, never a rating', async () => {
