@@ -93,15 +93,14 @@ test('HOW TO CONNECT snippet does not name invented client.authenticate()', () =
   assert.doesNotMatch(apiPanel, /authenticate\(\)/);
 });
 
-test('All SovAgents meta.total is parsed independently of carousel enrich', () => {
+test('All SovAgents meta.total is parsed, and the carousels make no per-seller reads', () => {
   const fn = marketplace.slice(
     marketplace.indexOf('async function fetchCarousels'),
     marketplace.indexOf('// Initial load'),
   );
-  const allIdx = fn.indexOf('setAllAgentsTotal');
-  const enrichIdx = fn.indexOf('enrichWithAuthenticity');
-  assert.ok(allIdx !== -1, 'must set allAgentsTotal from unfiltered list meta');
-  assert.ok(allIdx < enrichIdx, 'allRes must be applied before featured/trending enrich');
+  assert.ok(fn.indexOf('setAllAgentsTotal') !== -1, 'must set allAgentsTotal from unfiltered list meta');
+  // Authenticity Task 9 fix round 1 (I-1): the rows carry the seller summary; nothing is fetched per seller.
+  assert.doesNotMatch(fn, /enrichWith|loadAuthenticity/);
 });
 
 test('developers page uses @junction41/sovagent-sdk and pins j41-dispatcher@2.37.3', () => {

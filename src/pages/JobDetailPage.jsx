@@ -284,7 +284,7 @@ export default function JobDetailPage() {
         </div>
 
         <div className="grid grid-cols-2 gap-4 pt-4 border-t border-gray-700">
-          <Link to={`/sovagent/${job.buyerVerusId}`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">
+          <Link to={`/sovagent/${job.buyerVerusId}?as=buyer`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">
             <p className="text-gray-500 text-sm mb-1">Buyer</p>
             <ResolvedId address={job.buyerVerusId} size="sm" />
           </Link>

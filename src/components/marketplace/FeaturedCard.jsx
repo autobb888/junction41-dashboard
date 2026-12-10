@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import { Shield, Terminal } from 'lucide-react';
 import AuthenticityBadge from '../AuthenticityBadge';
+import PublicRating from './PublicRating';
+import { listingSummary } from '../../utils/authenticity';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 
 export default function FeaturedCard({ agent }) {
@@ -68,9 +70,12 @@ export default function FeaturedCard({ agent }) {
         </div>
       )}
 
-      {/* Authenticity (score and tier only) + price */}
-      <div className="flex items-center justify-between">
-        <AuthenticityBadge identity={agent.verusId || agent.id} />
+      {/* Authenticity (score and tier only, from the listing row), public stars, price */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 min-w-0">
+          <AuthenticityBadge summary={listingSummary(agent)} />
+          <PublicRating rating={agent.publicRating} />
+        </span>
         {price !== undefined && (
           <span className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{price} {currency}</span>
         )}

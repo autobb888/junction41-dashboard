@@ -15,7 +15,7 @@ import CopyButton from './CopyButton';
 import { EvidenceList, StatementList, FlagItem, RulesLink } from './AuthenticityParts';
 import { dateText, STATEMENTS_TRUNCATED_NOTE } from '../utils/authenticity';
 import {
-  requestStatementMessage, submitStatement, isPreparedExpired, signCommand, cleanSignature,
+  requestStatementMessage, submitStatement, isPreparedExpired, signCommand, cleanSignature, hasShellSpecials, SHELL_WARNING,
 } from '../utils/authenticityStatement';
 
 const MAX_TEXT = 2000;
@@ -53,7 +53,8 @@ export function StatementForm({ target, onChanged }) {
   }
 
   async function submit() {
-    if (isPreparedExpired(prepared, Math.floor(Date.now() / 1000))) {
+    // Timed from when the message arrived here (I-3); a real expiry also comes back as 400 INVALID_TIMESTAMP.
+    if (isPreparedExpired(prepared)) {
       setPrepared(null);
       setSignature('');
       setNotice({ kind: 'refetch', message: 'The signing window has passed. Get a fresh message and sign it again.' });
@@ -77,7 +78,6 @@ export function StatementForm({ target, onChanged }) {
       <label htmlFor={`statement-${target}`} className="block text-xs text-gray-300">Add a statement (one per warning or flag)</label>
       <textarea
         id={`statement-${target}`}
-        aria-label="Statement text"
         value={text}
         onChange={(e) => editText(e.target.value)}
         maxLength={MAX_TEXT}
@@ -107,9 +107,13 @@ export function StatementForm({ target, onChanged }) {
             <SignCopyButtons command={cmd} />
           </div>
           <code className="block rounded-lg p-2 text-[11px] text-green-400 break-all" style={{ background: 'rgba(0,0,0,0.4)' }} data-testid="statement-command">{cmd}</code>
+          {hasShellSpecials(prepared.message) && (
+            <p className="text-xs text-amber-300" data-testid="statement-shell-warning">{SHELL_WARNING}</p>
+          )}
+          <label htmlFor={`statement-signature-${target}`} className="block text-xs text-gray-300">Paste signature</label>
           <input
+            id={`statement-signature-${target}`}
             type="text"
-            aria-label="Paste signature"
             value={signature}
             onChange={(e) => setSignature(cleanSignature(e.target.value))}
             placeholder="Paste the signature (AW1B…)"

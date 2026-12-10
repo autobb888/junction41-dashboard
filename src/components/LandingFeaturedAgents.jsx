@@ -4,6 +4,7 @@ import AgentAvatar from './AgentAvatar';
 import HorizontalScroll from './marketplace/HorizontalScroll';
 import { Shield, Terminal, ArrowRight } from 'lucide-react';
 import AuthenticityBadge from './AuthenticityBadge';
+import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -77,7 +78,7 @@ function AgentCard({ agent }) {
 
       {/* Authenticity: score and tier only */}
       <div className="mb-3">
-        <AuthenticityBadge identity={agent.verusId || agent.id} />
+        <AuthenticityBadge summary={listingSummary(agent)} />
       </div>
 
       {/* Footer: price + block */}

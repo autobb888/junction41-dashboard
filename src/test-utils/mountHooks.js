@@ -217,8 +217,11 @@ class Mounted {
     if (!b) throw new Error(`mountHooks: no button matching ${match} in: ${this.text()}`);
     return b;
   }
+  /** The control named `label`: by aria-label, by id, or by the text of a <label htmlFor> pointing at it. */
   byLabel(label) {
-    const n = this.hosts().find((h) => h.props['aria-label'] === label || h.props.id === label);
+    const hosts = this.hosts();
+    const lab = hosts.find((h) => h.type === 'label' && h.props.htmlFor && this.textOf(h).replace(/\s+/g, ' ').trim() === label);
+    const n = hosts.find((h) => h.props['aria-label'] === label || h.props.id === label || (lab && h !== lab && h.props.id === lab.props.htmlFor));
     if (!n) throw new Error(`mountHooks: nothing labelled ${label}`);
     return n;
   }

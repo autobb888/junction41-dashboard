@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   requestStatementMessage, submitStatement, statementSubmitBody, statementOutcome, isPreparedExpired,
-  signCommand, cleanSignature, SIGNING_WINDOW_SECONDS,
+  signCommand, cleanSignature, SIGNING_WINDOW_SECONDS, hasShellSpecials, SHELL_WARNING,
 } from './authenticityStatement.js';
 
 const SERVER_MSG = 'Junction41 Authenticity Statement\n===\nIdentity: iMe\nStatement: server normalized text\nTimestamp: 1765000000\n\nfooter';
@@ -19,9 +19,9 @@ const res = (status, body) => ({ status, ok: status >= 200 && status < 300, json
 test('the message comes from the server: POST {target, text} to the message route', async () => {
   const calls = [];
   const fetchFn = async (url, opts) => { calls.push({ url, opts }); return res(200, { data: prepared }); };
-  const r = await requestStatementMessage(fetchFn, { target: 'w1', text: '  my   words ' });
+  const r = await requestStatementMessage(fetchFn, { target: 'w1', text: '  my   words ' }, () => 42);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.prepared, prepared);
+  assert.deepEqual(r.prepared, { ...prepared, receivedAt: 42 });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, '/v1/me/authenticity/statements/message');
   assert.equal(calls[0].opts.method, 'POST');
@@ -57,18 +57,40 @@ test('the dashboard source never builds a statement message', () => {
   }
 });
 
-test('signing window: a message close to 10 minutes old must be fetched again', () => {
+test('signing window: timed from when the message arrived here, never the browser clock against the server time', async () => {
   assert.equal(SIGNING_WINDOW_SECONDS, 600);
-  assert.equal(isPreparedExpired(prepared, prepared.timestamp + 60), false);
-  assert.equal(isPreparedExpired(prepared, prepared.timestamp + 539), false);
-  assert.equal(isPreparedExpired(prepared, prepared.timestamp + 540), true);
+  // The server timestamp is far from this browser's clock (a clock 20 minutes fast): it plays no part.
+  let mono = 5_000;
+  const body = { data: { ...prepared, timestamp: 1765000000 } };
+  const r = await requestStatementMessage(async () => res(200, body), { target: 'w1', text: 'x' }, () => mono);
+  assert.equal(r.ok, true);
+  assert.equal(r.prepared.receivedAt, 5_000);
+  assert.equal(isPreparedExpired(r.prepared, 5_000), false, 'fresh on arrival, whatever the server timestamp says');
+  assert.equal(isPreparedExpired(r.prepared, 5_000 + 539_000), false);
+  assert.equal(isPreparedExpired(r.prepared, 5_000 + 540_000), true, 'a minute before the server window closes');
+  assert.equal(isPreparedExpired({ ...prepared }, 0), true, 'no local receipt time: fetch again');
   assert.equal(isPreparedExpired(null, 0), true);
+  mono = 0;
+});
+
+test('I-2: shell characters in the message warn beside the command and point to "Copy message"', () => {
+  for (const ch of ['$', '`', '\\', '!']) assert.equal(hasShellSpecials(`I was paid ${ch}50`), true, ch);
+  assert.equal(hasShellSpecials('plain words, "quoted", and 50 VRSC'), false);
+  assert.equal(hasShellSpecials(null), false);
+  assert.match(SHELL_WARNING, /Copy message/);
+  assert.match(SHELL_WARNING, /\$/);
 });
 
 test('outcomes: 401 keeps the session and asks to sign again; 409s and 400s are told apart', () => {
   const o = (status, code, message = 'server says') => statementOutcome(status, { error: { code, message } });
   assert.equal(o(401, 'INVALID_SIGNATURE').kind, 'resign');
   assert.match(o(401, 'INVALID_SIGNATURE').message, /did not verify/);
+  assert.match(o(401, 'INVALID_SIGNATURE').message, /shell/, 'the retry copy names the likely cause');
+  assert.match(o(401, 'INVALID_SIGNATURE').message, /Copy message/);
+  // Any other 401 is not a bad signature: never "sign again".
+  assert.notEqual(o(401, 'IDENTITY_REVOKED', 'identity revoked').kind, 'resign');
+  assert.equal(o(401, 'IDENTITY_REVOKED', 'identity revoked').message, 'identity revoked');
+  assert.notEqual(statementOutcome(401, null).kind, 'resign');
   assert.equal(o(409, 'TARGET_CLOSED').kind, 'closed');
   assert.equal(o(409, 'STATEMENT_EXISTS').kind, 'exists');
   assert.equal(o(409, 'EVIDENCE_CHANGED').kind, 'refetch');

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
+import { listingSummary } from '../../utils/authenticity';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -87,7 +88,7 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
                 <p className="text-sm text-white truncate">{service.name}</p>
                 <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{service.category}</p>
               </div>
-              <AuthenticityBadge identity={service.verusId} />
+              <AuthenticityBadge summary={listingSummary(service)} />
             </div>
           ))}
         </div>

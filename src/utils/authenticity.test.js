@@ -9,7 +9,8 @@ import {
   PARTIAL_NOTE, partialNote, STALE_FLAG_NOTE, flagStaleNote, TRUNCATED_NOTE,
   scoreText, roleSummary, evidenceRows, classifyAuthenticityResponse, parseRetryAfter,
   loadAuthenticity, clearAuthenticityCache, bountyTierLabel, BOUNTY_MIN_TIERS, AUTHENTICITY_RULES_PATH,
-  UNAVAILABLE_TITLE, UNAVAILABLE_NOTE,
+  UNAVAILABLE_TITLE, UNAVAILABLE_NOTE, statusCopy, listingSummary, publicRatingText, authenticityCacheSize,
+  AUTHENTICITY_CACHE_MAX,
 } from './authenticity.js';
 
 const f = JSON.parse(fs.readFileSync('src/config/authenticityRulesFigures.json', 'utf8'));
@@ -116,10 +117,28 @@ test('evidence rows: server labels, readable values, truncated reads "older revi
   assert.deepEqual(evidenceRows(undefined), []);
 });
 
+test('M-8: evidence numbers are rounded for reading and raw ids are not shown', () => {
+  const rows = evidenceRows([
+    { key: 'reliability.uptimePct', label: 'Liveness checks answered (%)', value: 83.33333333333333, audience: 'public' },
+    { key: 'reviewProvenance.effectiveWeight', label: 'Weight', value: 3.456789, audience: 'public' },
+    { key: 'group.safety.score', label: 'Safety', value: 61.5, audience: 'public' },
+    { key: 'activity.volumeNative', label: 'Volume', value: 1250, audience: 'public' },
+    { key: 'group.safety.staleFromSnapshotId', label: 'Carried from snapshot', value: 'snap-older', audience: 'public' },
+    { key: 'group.safety.staleAsOf', label: 'Measured on', value: '2026-12-05T00:00:00.000Z', audience: 'public' },
+  ]);
+  assert.deepEqual(rows.map((r) => [r.label, r.value]), [
+    ['Liveness checks answered (%)', '83.33'],
+    ['Weight', '3.46'],
+    ['Safety', '61.5'],
+    ['Volume', '1250'],
+    ['Measured on', '2026-12-05'],
+  ]);
+});
+
 test('the 503 state: IDENTITY_LOOKUP_UNAVAILABLE is "temporarily unavailable", with Retry-After', async () => {
   const body = { error: { code: 'IDENTITY_LOOKUP_UNAVAILABLE', message: 'x' } };
   const r = await classifyAuthenticityResponse(res(503, body, { 'retry-after': '7' }));
-  assert.deepEqual(r, { state: 'unavailable', retryAfterMs: 7000 });
+  assert.deepEqual(r, { state: 'unavailable', reason: 'lookup', retryAfterMs: 7000 });
   assert.equal(UNAVAILABLE_TITLE, 'Rating temporarily unavailable');
   assert.match(UNAVAILABLE_NOTE, /not a rating/);
   // 404 is "no record": the new state, never an error.
@@ -127,8 +146,22 @@ test('the 503 state: IDENTITY_LOOKUP_UNAVAILABLE is "temporarily unavailable", w
   const ok = await classifyAuthenticityResponse(res(200, { data: { identity: 'i', seller: null, buyer: null, flags: [] } }));
   assert.equal(ok.state, 'ok');
   assert.equal(ok.view.identity, 'i');
-  assert.equal((await classifyAuthenticityResponse(res(500, {}))).state, 'error');
-  assert.equal((await classifyAuthenticityResponse(res(200, { nope: 1 }))).state, 'error');
+  assert.deepEqual(await classifyAuthenticityResponse(res(500, {})), { state: 'error', reason: 'server' });
+  assert.deepEqual(await classifyAuthenticityResponse(res(200, { nope: 1 })), { state: 'error', reason: 'server' });
+});
+
+test('M-6: a rate limit and a server error are told apart from a connection problem', async () => {
+  const busy = await classifyAuthenticityResponse(res(429, {}, { 'retry-after': '30' }));
+  assert.deepEqual(busy, { state: 'unavailable', reason: 'busy', retryAfterMs: 30000 });
+  const copy = (st) => statusCopy(st);
+  assert.match(copy(busy).note, /too many requests/i);
+  assert.match(copy({ state: 'unavailable', reason: 'lookup' }).note, /identity lookup/);
+  assert.match(copy({ state: 'error', reason: 'server' }).note, /server/i);
+  assert.match(copy({ state: 'error', reason: 'network' }).note, /connection/);
+  for (const st of [busy, { state: 'unavailable', reason: 'lookup' }, { state: 'error', reason: 'server' }, { state: 'error', reason: 'network' }]) {
+    assert.match(copy(st).note, /not a rating/, JSON.stringify(st));
+    if (st.reason !== 'network') assert.doesNotMatch(copy(st).note, /connection/, JSON.stringify(st));
+  }
 });
 
 test('Retry-After: seconds or an HTTP date, bounded, 5 s when missing', () => {
@@ -156,7 +189,7 @@ test('loader: one request per identity, answers cached, outages and errors never
   next = () => res(503, { error: { code: 'IDENTITY_LOOKUP_UNAVAILABLE' } }, { 'retry-after': '2' });
   assert.equal((await loadAuthenticity('iA', fetchFn)).state, 'unavailable');
   next = () => { throw new TypeError('network down'); };
-  assert.equal((await loadAuthenticity('iA', fetchFn)).state, 'error');
+  assert.deepEqual(await loadAuthenticity('iA', fetchFn), { state: 'error', reason: 'network' });
   next = () => res(200, { data: { identity: 'iA', seller: null, buyer: null, flags: [] } });
   assert.equal((await loadAuthenticity('iA', fetchFn)).state, 'ok', 'a failure is retried, not served from cache');
   assert.equal(calls, 4);
@@ -165,6 +198,52 @@ test('loader: one request per identity, answers cached, outages and errors never
   let seen;
   await loadAuthenticity('a b@', async (u) => { seen = u; return res(404, {}); });
   assert.equal(seen, '/v1/identity/a%20b%40/authenticity');
+});
+
+test('M-5: the loader cache is bounded and drops expired answers', async () => {
+  clearAuthenticityCache();
+  const fetchFn = async () => res(404, {});
+  for (let i = 0; i < AUTHENTICITY_CACHE_MAX + 50; i++) await loadAuthenticity(`i${i}`, fetchFn, 1000);
+  assert.equal(authenticityCacheSize(), AUTHENTICITY_CACHE_MAX, 'capped');
+  // The oldest were evicted: reading one again asks the server.
+  let calls = 0;
+  await loadAuthenticity('i0', async () => { calls++; return res(404, {}); }, 1000);
+  assert.equal(calls, 1);
+  // Recently used survive eviction (LRU): touch i60, add more, i60 is still cached.
+  await loadAuthenticity('i60', async () => { calls++; return res(404, {}); }, 1000);
+  assert.equal(calls, 1, 'i60 was cached');
+  for (let i = 0; i < AUTHENTICITY_CACHE_MAX - 1; i++) await loadAuthenticity(`j${i}`, fetchFn, 1000);
+  await loadAuthenticity('i60', async () => { calls++; return res(404, {}); }, 1000);
+  assert.equal(calls, 1, 'the recently used entry was kept');
+  // An expired answer is deleted when it is next looked at, not kept beside the fresh one.
+  clearAuthenticityCache();
+  await loadAuthenticity('iOld', fetchFn, 1000);
+  assert.equal(authenticityCacheSize(), 1);
+  await loadAuthenticity('iOld', async () => { calls++; return res(404, {}); }, Date.now() + 60_000);
+  assert.equal(calls, 2, 'expired: asked again');
+  assert.equal(authenticityCacheSize(), 1);
+});
+
+test('I-1: a listing row carries its seller summary; nothing is read per seller', () => {
+  assert.deepEqual(listingSummary({ sellerAuthenticity: { tier: 'mixed', score: 64.25 } }), { tier: 'mixed', score: 64.25 });
+  assert.deepEqual(listingSummary({ sellerAuthenticity: { tier: 'flagged', score: null } }), { tier: 'flagged', score: null });
+  assert.deepEqual(listingSummary({ sellerAuthenticity: { tier: 'mixed', score: 'x' } }), { tier: 'mixed', score: null });
+  // An older backend without the field: no summary (the card shows nothing), never a fetch.
+  assert.equal(listingSummary({}), null);
+  assert.equal(listingSummary({ sellerAuthenticity: { score: 5 } }), null);
+  assert.equal(listingSummary(null), null);
+});
+
+test('I-1: the public rating on a listing card: average and review count, labelled as the public rating', () => {
+  assert.deepEqual(publicRatingText({ average: 4.25, reviewCount: 12 }), {
+    average: '4.3', count: 12, countText: '12 public reviews', label: 'Public rating: 4.3 out of 5 from 12 reviews',
+  });
+  assert.equal(publicRatingText({ average: 5, reviewCount: 1 }).countText, '1 public review');
+  assert.equal(publicRatingText({ average: 5, reviewCount: 1 }).average, '5.0');
+  assert.equal(publicRatingText({ average: null, reviewCount: 0 }), null);
+  assert.equal(publicRatingText({ average: 4, reviewCount: 0 }), null);
+  assert.equal(publicRatingText(null), null);
+  assert.equal(publicRatingText(undefined), null);
 });
 
 test('bounty minimum tier: new names offered, old stored names shown as the tier they became', () => {

@@ -12,21 +12,10 @@ import { SkeletonList } from '../components/Skeleton';
 import FilterChips from '../components/FilterChips';
 import VerticalSwitcher from '../components/VerticalSwitcher';
 import usePageTitle from '../hooks/usePageTitle';
-import { apiFetch } from '../utils/api';
-import { loadAuthenticity, roleSummary } from '../utils/authenticity';
+import { listingSummary } from '../utils/authenticity';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const PAGE_SIZE = 24;
-
-// Each seller's authenticity tier and score (GET /v1/identity/:id/authenticity), for the tier filter, the
-// flagged section and the cards. loadAuthenticity shares one read per seller across the grid, the carousels and
-// the cards' own badges. An outage leaves the seller unrated here (null): it never counts as a bad rating.
-async function fetchAuthenticitySummary(verusId) {
-  const r = await loadAuthenticity(verusId, apiFetch);
-  if (r.state === 'ok') return roleSummary(r.view, 'seller');
-  if (r.state === 'none') return roleSummary(null, 'seller');
-  return null;
-}
 
 function useDebounce(value, delay) {
   const [debounced, setDebounced] = useState(value);
@@ -66,7 +55,6 @@ export default function MarketplacePage() {
   });
 
   const [services, setServices] = useState([]);
-  const [featured, setFeatured] = useState([]);
   const [trending, setTrending] = useState([]);
   const [categoryCounts, setCategoryCounts] = useState({});
   const [allAgentsTotal, setAllAgentsTotal] = useState(undefined);
@@ -106,15 +94,6 @@ export default function MarketplacePage() {
     return params;
   }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters, serviceType]);
 
-  // Enrich services with each seller's authenticity summary ({ tier, score, partial }).
-  async function enrichWithAuthenticity(serviceList) {
-    const agentIds = [...new Set(serviceList.map(s => s.verusId).filter(Boolean))];
-    const results = await Promise.all(agentIds.map(id => fetchAuthenticitySummary(id)));
-    const byId = {};
-    agentIds.forEach((id, i) => { byId[id] = results[i]; });
-    return serviceList.map(s => ({ ...s, authenticity: byId[s.verusId] || null }));
-  }
-
   // Fetch main services list
   async function fetchServices(isLoadMore = false) {
     if (isLoadMore) {
@@ -132,13 +111,9 @@ export default function MarketplacePage() {
 
       if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch');
 
-      // Enrich with each seller's authenticity summary — never let it block the page
-      let enriched;
-      try {
-        enriched = await enrichWithAuthenticity(data.data || []);
-      } catch {
-        enriched = (data.data || []).map(s => ({ ...s, authenticity: null }));
-      }
+      // Each row carries its seller's authenticity summary (sellerAuthenticity) for the tier filter, the flagged
+      // section and the badge: no per-seller read, and nothing else is awaited before the grid renders.
+      const enriched = (data.data || []).map(s => ({ ...s, authenticity: listingSummary(s) }));
       // Sort online agents first
       enriched.sort((a, b) => (b.agentOnline ? 1 : 0) - (a.agentOnline ? 1 : 0));
 
@@ -159,11 +134,10 @@ export default function MarketplacePage() {
     }
   }
 
-  // Fetch featured + trending carousels + category counts
+  // Fetch the trending carousel + category counts (the featured list is not shown, so it is not fetched)
   async function fetchCarousels() {
     try {
-      const [featuredRes, trendingRes, catRes, allRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/services/featured`).catch(() => null),
+      const [trendingRes, catRes, allRes] = await Promise.all([
         fetch(`${API_BASE}/v1/services/trending`).catch(() => null),
         fetch(`${API_BASE}/v1/services/categories`).catch(() => null),
         fetch(`${API_BASE}/v1/services?serviceType=agent&status=active&limit=1`).catch(() => null),
@@ -188,18 +162,10 @@ export default function MarketplacePage() {
           setCategoryCounts(normalized);
         } catch { /* category chips are independent of carousels */ }
       }
-      if (featuredRes?.ok) {
-        try {
-          const data = await featuredRes.json();
-          const enriched = await enrichWithAuthenticity(data.data || []);
-          setFeatured(enriched);
-        } catch { /* featured carousel is non-critical */ }
-      }
       if (trendingRes?.ok) {
         try {
           const data = await trendingRes.json();
-          const enriched = await enrichWithAuthenticity(data.data || []);
-          setTrending(enriched);
+          setTrending(data.data || []);
         } catch { /* trending carousel is non-critical */ }
       }
     } catch { /* carousel fetch is non-critical */ }

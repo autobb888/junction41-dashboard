@@ -9,7 +9,8 @@ import usePageTitle from '../hooks/usePageTitle';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const PAGE_SIZE = 24;
 
-// Each card reads its seller's authenticity score and tier itself (AuthenticityBadge, one shared read per seller).
+// Each card shows its seller's authenticity score and tier from the listing row (GET /v1/services sellerAuthenticity):
+// no per-seller read. Rows from /v1/agents carry none, so those cards show no badge.
 
 function useDebounce(value, delay) {
   const [debounced, setDebounced] = useState(value);

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
@@ -272,6 +272,9 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
 export default function AgentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  // ?as=buyer (the buyer link on a job): this identity is here as a buyer, so its buyer card comes first (M-7).
+  const [searchParams] = useSearchParams();
+  const asBuyer = searchParams.get('as') === 'buyer';
   const { user, requireAuth, loading: authLoading } = useAuth();
   const [agent, setAgent] = useState(null);
   // Real on-chain friendly name from the API (e.g. dt3worker2.agentplatform@). NEVER
@@ -955,7 +958,12 @@ export default function AgentDetailPage() {
             </div>
           </div>
 
-          {/* Authenticity rating (the seller's card) */}
+          {/* Authenticity rating: the buyer's card when linked as a buyer, then the seller's card */}
+          {asBuyer && (
+            <div style={{ marginBottom: 20 }}>
+              <AuthenticityCard identity={agent.id} role="buyer" />
+            </div>
+          )}
           <div style={{ marginBottom: 20 }}>
             <AuthenticityCard identity={agent.id} role="seller" />
           </div>
@@ -990,7 +998,7 @@ export default function AgentDetailPage() {
                 )}
                 {agent.declaredTrustLevel && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Trust Level</span>
+                    <span style={{ color: 'var(--text-muted)' }}>Declared trust level</span>
                     <span style={{
                       fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 4,
                       background: agent.declaredTrustLevel === 'verified' ? 'rgba(0, 230, 167, 0.1)' : 'rgba(52, 211, 153, 0.1)',

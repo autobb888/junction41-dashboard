@@ -12,6 +12,7 @@ const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'alice', verusId: 'iAlice' } }; }",
 };
 
+const TEXT_LABEL = 'Add a statement (one per warning or flag)';
 const SERVER_MSG = 'SERVER-BUILT MESSAGE\nStatement: my side (as the server normalized it)\nTimestamp: SERVER-TS';
 const warning = (extra = {}) => ({
   id: 'w1', ruleId: 'R5_fresh_private_cohort', label: 'many fresh, privately funded accounts acting together in succession',
@@ -78,7 +79,7 @@ test('grace not yet started, the statements-cap note, and the empty state', asyn
 test('the form signs the server message: fetched, shown verbatim, posted back with the server text and timestamp', async () => {
   const s = server();
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), '  my   side  ');
+  m.change(m.byLabel(TEXT_LABEL), '  my   side  ');
   m.click(m.button('Get the message to sign'));
   await flush();
   const msgCall = s.calls.find((c) => c.url === '/v1/me/authenticity/statements/message');
@@ -103,11 +104,11 @@ test('the form signs the server message: fetched, shown verbatim, posted back wi
 test('editing the text after fetching drops the message: it must be fetched again', async () => {
   server();
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), 'first');
+  m.change(m.byLabel(TEXT_LABEL), 'first');
   m.click(m.button('Get the message to sign'));
   await flush();
   assert.ok(m.find((n) => n.props['data-testid'] === 'statement-message'));
-  m.change(m.byLabel('Statement text'), 'first, edited');
+  m.change(m.byLabel(TEXT_LABEL), 'first, edited');
   assert.equal(m.find((n) => n.props['data-testid'] === 'statement-message'), undefined);
   assert.ok(m.button('Get the message to sign'));
   m.unmount();
@@ -116,7 +117,7 @@ test('editing the text after fetching drops the message: it must be fetched agai
 test('401 INVALID_SIGNATURE: stays signed in, keeps the message, clears the signature, asks to sign again', async () => {
   server({ submit: () => resp(401, { error: { code: 'INVALID_SIGNATURE', message: 'bad' } }) });
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), 'my side');
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
   m.click(m.button('Get the message to sign'));
   await flush();
   m.change(m.byLabel('Paste signature'), 'AW1Bbad');
@@ -136,7 +137,7 @@ test('409 TARGET_CLOSED: says so and the form goes away when the warning is gone
     submit: () => { closed = true; return resp(409, { error: { code: 'TARGET_CLOSED', message: 'closed' } }); },
   });
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), 'my side');
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
   m.click(m.button('Get the message to sign'));
   await flush();
   m.change(m.byLabel('Paste signature'), 'AW1B');
@@ -150,26 +151,101 @@ test('409 TARGET_CLOSED: says so and the form goes away when the warning is gone
 test('400 VALIDATION on the message request shows the server reason', async () => {
   server({ message: () => resp(400, { error: { code: 'VALIDATION', message: 'text contains control or invisible characters' } }) });
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), 'x');
+  m.change(m.byLabel(TEXT_LABEL), 'x');
   m.click(m.button('Get the message to sign'));
   await flush();
   assert.match(m.text(), /text contains control or invisible characters/);
   m.unmount();
 });
 
-test('an expired signing window fetches again instead of submitting', async () => {
+test('I-3: the signing window runs from when the message arrived here, not the browser clock against the server time', async () => {
+  // A server timestamp 20 minutes behind this browser's clock (a fast clock): the fresh message still submits.
   const s = server();
-  s.setTs(Math.floor(Date.now() / 1000) - 595);
+  s.setTs(Math.floor(Date.now() / 1000) - 1200);
   const m = await mountPanel();
-  m.change(m.byLabel('Statement text'), 'my side');
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
   m.click(m.button('Get the message to sign'));
   await flush();
   m.change(m.byLabel('Paste signature'), 'AW1B');
   m.click(m.button('Add the signed statement'));
   await flush();
+  assert.equal(s.calls.filter((c) => c.url === '/v1/me/authenticity/statements').length, 1, 'submitted');
+  assert.doesNotMatch(m.text(), /signing window has passed/);
+  m.unmount();
+});
+
+test('I-3: nine minutes after the message arrived, it is fetched again instead of submitted', async () => {
+  const s = server();
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Get the message to sign'));
+  await flush();
+  const perf = globalThis.performance;
+  const realNow = perf.now.bind(perf);
+  perf.now = () => realNow() + 541_000;
+  try {
+    m.change(m.byLabel('Paste signature'), 'AW1B');
+    m.click(m.button('Add the signed statement'));
+    await flush();
+  } finally {
+    delete perf.now;
+  }
   assert.equal(s.calls.filter((c) => c.url === '/v1/me/authenticity/statements').length, 0, 'nothing is submitted');
   assert.match(m.text(), /signing window has passed/);
   assert.ok(m.button('Get the message to sign'));
+  m.unmount();
+});
+
+for (const [status, code] of [[409, 'EVIDENCE_CHANGED'], [400, 'INVALID_TIMESTAMP']]) {
+  test(`M-1: ${status} ${code} drops the stale message and asks for a fresh one`, async () => {
+    server({ submit: () => resp(status, { error: { code, message: 'x' } }) });
+    const m = await mountPanel();
+    m.change(m.byLabel(TEXT_LABEL), 'my side');
+    m.click(m.button('Get the message to sign'));
+    await flush();
+    m.change(m.byLabel('Paste signature'), 'AW1B');
+    m.click(m.button('Add the signed statement'));
+    await flush();
+    assert.equal(m.find((n) => n.props['data-testid'] === 'statement-message'), undefined, 'the stale message is gone');
+    assert.ok(m.button('Get the message to sign'));
+    assert.match(m.text(), /changed or expired\. Get a fresh message/);
+    m.unmount();
+  });
+}
+
+test('I-2: shell characters in the message warn beside the command and point to "Copy message"', async () => {
+  const msg = (text) => () => resp(200, { data: { message: `HEAD\nStatement: ${text}\nTimestamp: 1`, timestamp: 1, text, target: { kind: 'warning', id: 'w1', ruleId: 'R5' }, evidenceDigest: 'd'.repeat(64), editable: false, note: '' } });
+  server({ message: msg('I was paid $50') });
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'I was paid $50');
+  m.click(m.button('Get the message to sign'));
+  await flush();
+  const warn = m.find((n) => n.props['data-testid'] === 'statement-shell-warning');
+  assert.ok(warn, 'warned');
+  assert.match(m.textOf(warn), /Copy message/);
+  m.unmount();
+
+  server({ message: msg('plain words') });
+  const m2 = await mountPanel();
+  m2.change(m2.byLabel(TEXT_LABEL), 'plain words');
+  m2.click(m2.button('Get the message to sign'));
+  await flush();
+  assert.equal(m2.find((n) => n.props['data-testid'] === 'statement-shell-warning'), undefined);
+  m2.unmount();
+});
+
+test('M-4: the statement and signature fields are named by their visible labels', async () => {
+  server();
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Get the message to sign'));
+  await flush();
+  for (const label of [TEXT_LABEL, 'Paste signature']) {
+    const field = m.byLabel(label);
+    assert.equal(field.props['aria-label'], undefined, `${label}: no aria-label overriding the visible one`);
+    const lab = m.find((n) => n.type === 'label' && n.props.htmlFor === field.props.id);
+    assert.ok(lab, `${label}: a visible <label> points at it`);
+  }
   m.unmount();
 });
 
@@ -192,7 +268,7 @@ test('a public flag of your own takes a statement too', async () => {
   const m = await mountPanel();
   assert.match(m.text(), /Flag: Repeated double spends/);
   assert.match(m.text(), /measurement out of date/);
-  m.change(m.byLabel('Statement text'), 'explained');
+  m.change(m.byLabel(TEXT_LABEL), 'explained');
   m.click(m.button('Get the message to sign'));
   await flush();
   assert.equal(s.calls.find((c) => c.url.endsWith('/message')).body.target, 'f9');

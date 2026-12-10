@@ -63,7 +63,17 @@ export const STATEMENTS_TRUNCATED_NOTE = 'Some older statements are not shown.';
 
 export const UNAVAILABLE_TITLE = 'Rating temporarily unavailable';
 export const UNAVAILABLE_NOTE = 'The identity lookup could not be answered just now. This is not a rating; try again shortly.';
+export const BUSY_NOTE = 'Too many requests just now. This is not a rating; try again in a moment.';
 export const ERROR_TITLE = "Couldn't load the authenticity rating";
+export const SERVER_ERROR_NOTE = 'The server could not answer just now. This is not a rating; try again shortly.';
+export const NETWORK_ERROR_NOTE = 'Check your connection and try again. This is not a rating.';
+
+/** { title, note } for an unavailable or error state, by its reason (M-6: a 429 or a 5xx is not a connection problem). */
+export function statusCopy(status) {
+  const s = status || {};
+  if (s.state === 'unavailable') return { title: UNAVAILABLE_TITLE, note: s.reason === 'busy' ? BUSY_NOTE : UNAVAILABLE_NOTE };
+  return { title: ERROR_TITLE, note: s.reason === 'network' ? NETWORK_ERROR_NOTE : SERVER_ERROR_NOTE };
+}
 export const NO_SCORE_NOTE = 'No score: there is too little evidence for one. The flag is shown below.';
 export const WARNS_ONLY_NOTE = 'The rating warns. It never blocks a hire or a review.';
 
@@ -82,18 +92,22 @@ export function roleSummary(view, role) {
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+/** Numbers rounded for reading (at most two decimals), dates as YYYY-MM-DD, booleans as yes/no. */
 function valueText(v) {
   if (v === null || v === undefined) return 'unknown';
   if (v === true) return 'yes';
   if (v === false) return 'no';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(Math.round(v * 100) / 100) : 'unknown';
   if (typeof v === 'string' && ISO.test(v)) return v.slice(0, 10);
   return String(v);
 }
+/** Items whose value is an internal id (a snapshot id a stale group was carried from): not for reading. */
+const ID_KEY = /Ids?$/;
 
 /**
  * Evidence items as rows { key, label, value }, using the labels the server signed. A `*.truncated` item that is
- * true reads "older reviews not shown" (no value); when false it says nothing and is left out. Malformed items are
- * skipped.
+ * true reads "older reviews not shown" (no value); when false it says nothing and is left out. Items naming an
+ * internal id are left out (the signed snapshot keeps them). Malformed items are skipped.
  */
 export function evidenceRows(items) {
   if (!Array.isArray(items)) return [];
@@ -104,6 +118,7 @@ export function evidenceRows(items) {
       if (e.value === true) rows.push({ key: e.key, label: TRUNCATED_NOTE, value: null });
       continue;
     }
+    if (ID_KEY.test(e.key)) continue;
     rows.push({ key: e.key, label: e.label, value: valueText(e.value) });
   }
   return rows;
@@ -132,40 +147,56 @@ export function parseRetryAfter(value, nowMs = Date.now()) {
 
 /**
  * A response from GET /v1/identity/:id/authenticity as a card state:
- *   { state: 'ok', view } | { state: 'none' } (404) | { state: 'unavailable', retryAfterMs } (503) | { state: 'error' }
+ *   { state: 'ok', view } | { state: 'none' } (404)
+ *   | { state: 'unavailable', reason: 'lookup' (503) | 'busy' (429), retryAfterMs }
+ *   | { state: 'error', reason: 'server' } (any other refusal, or a body that isn't a view)
+ * A failed fetch is { state: 'error', reason: 'network' } (loadAuthenticity).
  */
 export async function classifyAuthenticityResponse(res) {
   if (res.status === 404) return { state: 'none' };
-  if (res.status === 503) return { state: 'unavailable', retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) };
-  if (!res.ok) return { state: 'error' };
+  if (res.status === 503 || res.status === 429) {
+    return { state: 'unavailable', reason: res.status === 429 ? 'busy' : 'lookup', retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) };
+  }
+  if (!res.ok) return { state: 'error', reason: 'server' };
   let body;
-  try { body = await res.json(); } catch { return { state: 'error' }; }
+  try { body = await res.json(); } catch { return { state: 'error', reason: 'server' }; }
   const view = body && body.data;
-  if (!view || typeof view !== 'object' || Array.isArray(view)) return { state: 'error' };
+  if (!view || typeof view !== 'object' || Array.isArray(view)) return { state: 'error', reason: 'server' };
   return { state: 'ok', view };
 }
 
-// Answers ('ok', 'none') are kept briefly so the badge, the card and the marketplace share one read per identity
-// (the backend caches the public view for 15 s too). Outages and errors are never kept: a retry asks again.
+// Answers ('ok', 'none') are kept briefly so the badge and the card share one read per identity (the backend caches
+// the public view for 15 s too). Outages and errors are never kept: a retry asks again. Bounded (M-5): least recently
+// used first out, and an expired answer is dropped when it is next looked at.
 const CACHE_MS = 30_000;
+export const AUTHENTICITY_CACHE_MAX = 200;
 const cache = new Map();
 
 export function clearAuthenticityCache() {
   cache.clear();
 }
+export function authenticityCacheSize() {
+  return cache.size;
+}
 
-/** The card state for an identity. `fetchFn(path)` is apiFetch in the app, a stub in tests. Never throws. */
+/** The card state for an identity. `fetchFn(path)` is the app's fetch, a stub in tests. Never throws. */
 export function loadAuthenticity(identity, fetchFn, nowMs = Date.now()) {
   const key = String(identity);
   const hit = cache.get(key);
-  if (hit && (hit.pending || nowMs - hit.at < CACHE_MS)) return hit.promise;
+  if (hit) {
+    cache.delete(key);
+    if (hit.pending || nowMs - hit.at < CACHE_MS) {
+      cache.set(key, hit); // most recently used
+      return hit.promise;
+    }
+  }
   const entry = { pending: true, at: nowMs, promise: null };
   entry.promise = (async () => {
     let result;
     try {
       result = await classifyAuthenticityResponse(await fetchFn(`/v1/identity/${encodeURIComponent(key)}/authenticity`));
     } catch {
-      result = { state: 'error' };
+      result = { state: 'error', reason: 'network' };
     }
     entry.pending = false;
     if (result.state === 'ok' || result.state === 'none') entry.at = Date.now();
@@ -173,7 +204,39 @@ export function loadAuthenticity(identity, fetchFn, nowMs = Date.now()) {
     return result;
   })();
   cache.set(key, entry);
+  while (cache.size > AUTHENTICITY_CACHE_MAX) cache.delete(cache.keys().next().value);
   return entry.promise;
+}
+
+// ── Listing rows ─────────────────────────────────────────────────────────────────────────────────────────────────
+// GET /v1/services (and ?q=, featured, trending) carries each seller's { tier, score } as sellerAuthenticity and the
+// public star values as publicRating, read in the list query (Task 9 fix round 1, I-1). List pages read these and
+// never the per-identity view.
+
+/** A listing's seller summary { tier, score }, or null when the row doesn't carry one (an older backend). */
+export function listingSummary(service) {
+  const a = service && service.sellerAuthenticity;
+  if (!a || typeof a !== 'object' || typeof a.tier !== 'string') return null;
+  return { tier: a.tier, score: typeof a.score === 'number' && Number.isFinite(a.score) ? a.score : null };
+}
+
+/**
+ * The public star rating of a listing's seller, for display: { average: '4.3', count, countText, label }, or null
+ * when there are no public reviews. These are the public values (as of the last UTC midnight), not the authenticity
+ * score.
+ */
+export function publicRatingText(publicRating) {
+  const p = publicRating;
+  if (!p || typeof p !== 'object') return null;
+  const count = Number.isSafeInteger(p.reviewCount) ? p.reviewCount : 0;
+  if (count <= 0 || typeof p.average !== 'number' || !Number.isFinite(p.average)) return null;
+  const average = p.average.toFixed(1);
+  return {
+    average,
+    count,
+    countText: `${count} public review${count === 1 ? '' : 's'}`,
+    label: `Public rating: ${average} out of 5 from ${count} review${count === 1 ? '' : 's'}`,
+  };
 }
 
 // ── Bounty minimum tier ─────────────────────────────────────────────────────────────────────────────────────────

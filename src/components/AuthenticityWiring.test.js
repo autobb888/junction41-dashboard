@@ -47,12 +47,31 @@ test('the card is on the seller and buyer profiles, the hire modal, the incoming
   assert.match(read('src/pages/DashboardPage.jsx'), /<MyAuthenticityPanel hideWhenEmpty \/>/);
 });
 
-test('search results show the score and tier only (the badge, never the card)', () => {
+test('search results show the score and tier only (the badge, never the card), from the row: no per-seller read', () => {
   for (const f of ['src/components/marketplace/MarketplaceCard.jsx', 'src/components/marketplace/MarketplaceSearchBar.jsx',
     'src/components/marketplace/FeaturedCard.jsx', 'src/components/LandingFeaturedAgents.jsx']) {
     const src = read(f);
-    assert.match(src, /<AuthenticityBadge identity=/, f);
-    assert.doesNotMatch(src, /AuthenticityCard/, f);
+    // fix round 1 (I-1): the badge renders the listing row's summary (GET /v1/services sellerAuthenticity)
+    assert.match(src, /<AuthenticityBadge summary=\{listingSummary\(\w+\)\}/, f);
+    assert.doesNotMatch(src, /<AuthenticityBadge identity=/, f);
+    assert.doesNotMatch(src, /AuthenticityCard|useAuthenticity|loadAuthenticity/, f);
+  }
+});
+
+test('I-1: list pages make no per-seller authenticity read, and the marketplace drops the unused featured fetch', () => {
+  for (const f of ['src/pages/MarketplacePage.jsx', 'src/pages/ComputeMarketplacePage.jsx', 'src/components/marketplace/MarketplaceSearchBar.jsx', 'src/components/LandingFeaturedAgents.jsx']) {
+    const src = read(f);
+    assert.doesNotMatch(src, /loadAuthenticity|useAuthenticity|\/authenticity`|enrichWith/, f);
+  }
+  const market = read('src/pages/MarketplacePage.jsx');
+  assert.doesNotMatch(market, /\/v1\/services\/featured/);
+  assert.match(market, /authenticity: listingSummary\(s\)/, 'the tier filter and the flagged split read the row');
+});
+
+test('I-1: listing cards show the public star rating from the row, labelled as the public rating', () => {
+  for (const f of ['src/components/marketplace/MarketplaceCard.jsx', 'src/components/marketplace/FeaturedCard.jsx']) {
+    const src = read(f);
+    assert.match(src, /<PublicRating rating=\{\w+\.publicRating\}/, f);
   }
 });
 
@@ -100,4 +119,17 @@ test('bounties offer and show the new tier names', () => {
   assert.match(post, /BOUNTY_MIN_TIERS\.map/);
   assert.doesNotMatch(post, /value="(low|medium|high)"/);
   assert.match(read('src/pages/BountyDetailPage.jsx'), /bountyTierLabel\(bounty\.min_trust_tier\)/);
+});
+
+test('M-7: a buyer link from a job opens the buyer card, also on a sovagent\'s page', () => {
+  assert.match(read('src/pages/JobDetailPage.jsx'), /to=\{`\/sovagent\/\$\{job\.buyerVerusId\}\?as=buyer`\}/);
+  const agent = read('src/pages/AgentDetailPage.jsx');
+  assert.match(agent, /\n {2}const asBuyer = searchParams\.get\('as'\) === 'buyer';\n/);
+  assert.match(agent, /asBuyer && \(\s*<div[^>]*>\s*<AuthenticityCard identity=\{agent\.id\} role="buyer" \/>/);
+});
+
+test('M-9: the self-declared on-chain trust level says it is declared', () => {
+  const agent = read('src/pages/AgentDetailPage.jsx');
+  assert.match(agent, />Declared trust level</);
+  assert.doesNotMatch(agent, />Trust Level</);
 });

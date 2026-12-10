@@ -6,5 +6,6 @@ import AuthenticityCardView from './AuthenticityCardView';
 
 export default function AuthenticityCard({ identity, role = 'seller', compact = false }) {
   const status = useAuthenticity(identity);
+  if (status.state === 'absent') return null; // no identity yet: no claim, not even "New"
   return <AuthenticityCardView status={status} role={role} compact={compact} />;
 }

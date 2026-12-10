@@ -16,11 +16,30 @@ const REFRESH_MARGIN_SECONDS = 60;
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-/** True when the prepared message is too old to submit (or missing): fetch it again. */
-export function isPreparedExpired(prepared, nowSec) {
-  if (!prepared || !Number.isSafeInteger(prepared.timestamp)) return true;
-  return nowSec - prepared.timestamp >= SIGNING_WINDOW_SECONDS - REFRESH_MARGIN_SECONDS;
+/** A monotonic clock in ms (performance.now where there is one). */
+const monoNow = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
+
+/**
+ * True when the prepared message is too old to submit (or missing): fetch it again. Timed from when the message
+ * arrived here (prepared.receivedAt, the same clock as nowMono), never this browser's clock against the server's
+ * timestamp: a clock running fast would make every fresh message look expired. A real expiry still comes back from
+ * the server as 400 INVALID_TIMESTAMP, which fetches a fresh message.
+ */
+export function isPreparedExpired(prepared, nowMono = monoNow()) {
+  if (!prepared || !Number.isFinite(prepared.receivedAt)) return true;
+  return nowMono - prepared.receivedAt >= (SIGNING_WINDOW_SECONDS - REFRESH_MARGIN_SECONDS) * 1000;
 }
+
+/**
+ * Inside the double-quoted signmessage command a shell still expands $ and `, eats \ and (in bash) ! history, so the
+ * signed bytes would differ from the message and the signature would not verify. Fixing the escaping app-wide is
+ * out of scope (Task 9 fix round 1, I-2): warn instead.
+ */
+const SHELL_SPECIALS = /[$`\\!]/;
+export function hasShellSpecials(message) {
+  return typeof message === 'string' && SHELL_SPECIALS.test(message);
+}
+export const SHELL_WARNING = 'This statement contains $, `, \\ or !, which a shell can change inside the command below, and then the signature will not verify. Use "Copy message" and sign it in your wallet\'s sign-message dialog instead.';
 
 /** A pasted signature, or the signature field of pasted signmessage JSON output. */
 export function cleanSignature(raw) {
@@ -44,7 +63,7 @@ export function statementOutcome(status, body) {
   const code = body && body.error && body.error.code;
   const serverMessage = body && body.error && typeof body.error.message === 'string' ? body.error.message : null;
   if (status === 401 && code === 'INVALID_SIGNATURE') {
-    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature.' };
+    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature. If you signed with the command and the statement contains $, `, \\ or !, the shell changed it: use "Copy message" and your wallet\'s sign-message dialog instead.' };
   }
   if (status === 409 && code === 'TARGET_CLOSED') return { kind: 'closed', message: 'This warning or flag has closed, so a statement can no longer be added.' };
   if (status === 404) return { kind: 'closed', message: 'This warning or flag is no longer open on your account.' };
@@ -62,7 +81,7 @@ async function readBody(res) {
 }
 
 /** Ask the server for the exact message to sign. { ok: true, prepared } or { ok: false, outcome }. */
-export async function requestStatementMessage(fetchFn, { target, text }) {
+export async function requestStatementMessage(fetchFn, { target, text }, clock = monoNow) {
   let res;
   try {
     res = await fetchFn('/v1/me/authenticity/statements/message', json({ target, text }));
@@ -75,7 +94,7 @@ export async function requestStatementMessage(fetchFn, { target, text }) {
   if (!d || typeof d.message !== 'string' || !Number.isSafeInteger(d.timestamp) || typeof d.text !== 'string') {
     return { ok: false, outcome: { kind: 'error', message: 'The server sent an unexpected answer. Try again.' } };
   }
-  return { ok: true, prepared: d };
+  return { ok: true, prepared: { ...d, receivedAt: clock() } };
 }
 
 /** The statement POST body: the server's text and timestamp, and the signature. Never a message. */

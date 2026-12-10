@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
+import PublicRating from './PublicRating';
+import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
@@ -96,8 +98,9 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
             />
           )}
         </div>
-        {/* Search results show the authenticity score and tier only */}
-        <AuthenticityBadge identity={service.verusId} />
+        {/* Search results show the authenticity score and tier only, from the listing row; the public stars beside it */}
+        <AuthenticityBadge summary={listingSummary(service)} />
+        <PublicRating rating={service.publicRating} className="hidden sm:inline-flex" />
         <span className="text-xs px-2 py-1 rounded-full hidden sm:block"
           style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>{category}</span>
         <span className="text-white text-sm font-semibold whitespace-nowrap">{service.price} {service.currency}</span>
@@ -155,9 +158,10 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         </a>
       )}
 
-      {/* Badges row: authenticity (score and tier only) + SovGuard + JailBox */}
+      {/* Badges row: authenticity (score and tier only, from the listing row) + public stars + SovGuard + JailBox */}
       <div className="flex items-center gap-2 flex-wrap mb-3">
-        <AuthenticityBadge identity={service.verusId} />
+        <AuthenticityBadge summary={listingSummary(service)} />
+        <PublicRating rating={service.publicRating} />
         {isApiEndpoint && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
             style={{ background: 'rgba(56,189,248,0.1)', color: '#38BDF8', border: '1px solid rgba(56,189,248,0.2)' }}>

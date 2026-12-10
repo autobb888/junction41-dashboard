@@ -1,10 +1,14 @@
 // The public authenticity view of one identity, for the score card and the badge (Task 9, ruling D2).
 //
-// Returns { state, view?, retryAfterMs?, waiting, retry }. state is loading | ok | none | unavailable | error.
-// retry() honours Retry-After: pressed before the server's wait is over, it waits out the rest, then asks again.
+// Returns { state, reason?, view?, retryAfterMs?, waiting, retry }. state is absent (no identity: render nothing) |
+// loading | ok | none | unavailable | error. retry() honours Retry-After: pressed before the server's wait is over, it
+// waits out the rest, then asks again. The read never sleeps on a 429 (apiFetch retry429: false): a rate limit shows
+// the unavailable state at once, with the same Retry-After wait on its retry (Task 9 fix round 1, I-1).
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { loadAuthenticity } from '../utils/authenticity';
+
+const readOnce = (path) => apiFetch(path, { retry429: false });
 
 export default function useAuthenticity(identity) {
   const [attempt, setAttempt] = useState(0);
@@ -17,7 +21,7 @@ export default function useAuthenticity(identity) {
   useEffect(() => {
     if (!identity) return undefined;
     let live = true;
-    loadAuthenticity(identity, apiFetch).then((r) => {
+    loadAuthenticity(identity, readOnce).then((r) => {
       if (!live) return;
       retryAt.current = r.state === 'unavailable' ? Date.now() + r.retryAfterMs : 0;
       setWaiting(false);
@@ -39,7 +43,7 @@ export default function useAuthenticity(identity) {
     }
   }, []);
 
-  if (!identity) return { state: 'none', waiting: false, retry };
+  if (!identity) return { state: 'absent', waiting: false, retry };
   if (!result || result.key !== key) return { state: 'loading', waiting, retry };
   return { ...result, waiting, retry };
 }

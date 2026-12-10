@@ -29,15 +29,15 @@ function isGet(options) {
 }
 
 // fetch + retry on 429 (honours Retry-After, else exponential backoff)
-async function fetchWithRetry(fullUrl, options, attempt = 0) {
+async function fetchWithRetry(fullUrl, options, attempt = 0, maxRetries = 2) {
   const res = await fetch(fullUrl, { credentials: 'include', ...options });
-  if (res.status === 429 && attempt < 2) {
+  if (res.status === 429 && attempt < maxRetries) {
     const retryAfter = Number(res.headers.get('retry-after'));
     const delay = Number.isFinite(retryAfter) && retryAfter > 0
       ? retryAfter * 1000
       : 300 * 2 ** attempt;
     await new Promise(r => setTimeout(r, delay));
-    return fetchWithRetry(fullUrl, options, attempt + 1);
+    return fetchWithRetry(fullUrl, options, attempt + 1, maxRetries);
   }
   return res;
 }
@@ -56,9 +56,12 @@ async function handle(res) {
  * 1. Prepends API_BASE if path starts with /
  * 2. Always includes credentials
  * 3. Calls onSessionExpired on 401
- * 4. De-dupes concurrent GETs, caches agent/authenticity reads briefly, retries 429s
+ * 4. De-dupes concurrent GETs, caches agent/authenticity reads briefly, retries 429s (unless retry429: false)
  */
-export async function apiFetch(url, options = {}) {
+export async function apiFetch(url, opts = {}) {
+  // retry429: false answers a 429 at once (the caller shows its own "try again" state) instead of sleeping on it.
+  const { retry429 = true, ...options } = opts;
+  const maxRetries = retry429 ? 2 : 0;
   // Reject non-root URLs so a future bug or compromised value can't redirect
   // a credentialed fetch to an attacker-controlled origin.
   if (typeof url !== 'string' || !url.startsWith('/')) {
@@ -69,7 +72,7 @@ export async function apiFetch(url, options = {}) {
 
   // Non-GET (or requests with a body) bypass all caching/dedupe.
   if (!get) {
-    return handle(await fetchWithRetry(fullUrl, options));
+    return handle(await fetchWithRetry(fullUrl, options, 0, maxRetries));
   }
 
   // 1) Short read-cache for agent/authenticity reads — hand out a fresh clone.
@@ -86,7 +89,7 @@ export async function apiFetch(url, options = {}) {
     return handle(master.clone());
   }
 
-  const promise = fetchWithRetry(fullUrl, options);
+  const promise = fetchWithRetry(fullUrl, options, 0, maxRetries);
   inflight.set(fullUrl, promise);
   let master;
   try {

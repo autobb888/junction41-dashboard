@@ -58,7 +58,43 @@ test('503: a neutral "temporarily unavailable" with a retry, never a rating', as
   assert.doesNotMatch(html, /authenticity-tier/);
   const waiting = await card({ state: 'unavailable', retryAfterMs: 5000, waiting: true });
   assert.match(waiting.text, /Retrying shortly/);
-  assert.match(waiting.html, /disabled=""/);
+  // M-4: aria-disabled, not disabled, so keyboard focus stays on the button while it waits
+  assert.match(waiting.html, /aria-disabled="true"/);
+  assert.doesNotMatch(waiting.html, /disabled=""/);
+  // M-4: the change to this state is announced
+  assert.match(html, /role="status"/);
+});
+
+test('M-6: a rate limit and a server error say so, not "check your connection"', async () => {
+  const busy = await card({ state: 'unavailable', reason: 'busy', retryAfterMs: 30000, waiting: false });
+  assert.match(busy.text, /Too many requests just now/);
+  assert.doesNotMatch(busy.text, /connection/);
+  const server = await card({ state: 'error', reason: 'server' });
+  assert.match(server.text, /The server could not answer/);
+  assert.doesNotMatch(server.text, /connection/);
+  assert.match(server.html, /role="status"/);
+  const net = await card({ state: 'error', reason: 'network' });
+  assert.match(net.text, /Check your connection/);
+});
+
+test('M-1: the no-score note is only for a flagged snapshot (a new one has no flag to point at)', async () => {
+  for (const tier of ['new', 'caution', 'mixed']) {
+    const { text, html } = await card({ state: 'ok', view: view({ seller: snap({ tier, score: null }) }) });
+    assert.doesNotMatch(text, /The flag is shown below/, tier);
+    assert.doesNotMatch(html, /authenticity-noscore-note/, tier);
+  }
+});
+
+test('M-3: the signer is the witness\'s, with a link to verify the snapshot', async () => {
+  const witness = { schemaVersion: 1, signedBy: 'iP', signedByName: 'platformsigner@', signature: 'x', signatureHeight: 1, algorithm: 'verusid-signdata-sha256' };
+  const { text, html } = await card({ state: 'ok', view: view({ seller: snap({ id: 'snap-9', witness }) }) });
+  assert.match(text, /Signed by platformsigner@, as of 2026-12-09/);
+  assert.doesNotMatch(text, /agentplatform@/);
+  assert.match(html, /href="\/v1\/authenticity\/verify\?snapshot=snap-9"/);
+  // No witness: no signer claim at all.
+  const bare = await card({ state: 'ok', view: view() });
+  assert.doesNotMatch(bare.text, /Signed by/);
+  assert.match(bare.text, /As of 2026-12-09/);
 });
 
 test('network error: says it could not load, with a retry, never a rating', async () => {
@@ -76,7 +112,7 @@ test('a scored snapshot: score, tier, tier copy from the figures, evidence, sign
   assert.match(text, /Paid jobs 12/);
   assert.doesNotMatch(text, /older reviews not shown/, 'truncated false says nothing');
   assert.doesNotMatch(text, /Partial:/);
-  assert.match(text, /as of 2026-12-09/);
+  assert.match(text, /s of 2026-12-09/);
   assert.match(text, /never blocks a hire or a review/);
   assert.match(html, /href="\/rules\/authenticity"/);
   assert.match(text, /as a seller/);
@@ -206,4 +242,44 @@ test('AuthenticityBadge: score and tier only; nothing while loading or when the 
   await flush();
   assert.equal(m3.text(), 'New');
   m3.unmount();
+});
+
+test('M-2: no identity renders nothing and asks nothing (never a "New" claim)', async () => {
+  const calls = [];
+  globalThis.__authFetch = async (url) => { calls.push(url); return resp(404, {}); };
+  for (const comp of ['components/AuthenticityCard.jsx', 'components/AuthenticityBadge.jsx']) {
+    const mount = await loadForMount(comp, { stubs: API_STUB });
+    const m = mount({ identity: undefined, role: 'seller' });
+    await flush();
+    assert.equal(m.text(), '', comp);
+    m.unmount();
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('I-1: the per-identity read never sleeps on a 429: it asks without retries and shows "too many requests" at once', async () => {
+  const seen = [];
+  globalThis.__authFetch = async (url, opts) => { seen.push(opts); return resp(429, {}, { 'retry-after': '60' }); };
+  const mount = await loadForMount('components/AuthenticityCard.jsx', { stubs: API_STUB });
+  const m = mount({ identity: 'iBusy', role: 'seller' });
+  await flush();
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0] && seen[0].retry429, false);
+  assert.match(m.text(), /Too many requests just now/);
+  m.unmount();
+});
+
+test('I-1: a listing badge renders from the row\'s summary and reads nothing', async () => {
+  const calls = [];
+  globalThis.__authFetch = async (url) => { calls.push(url); return resp(404, {}); };
+  const mount = await loadForMount('components/AuthenticityBadge.jsx', { stubs: API_STUB });
+  const m = mount({ identity: 'iS', summary: { tier: 'mixed', score: 64.25 } });
+  await flush();
+  assert.equal(m.text(), '64 · Mixed');
+  m.unmount();
+  const m2 = mount({ identity: 'iS', summary: null });
+  await flush();
+  assert.equal(m2.text(), '', 'no summary on the row: nothing, and no fetch to make up for it');
+  m2.unmount();
+  assert.equal(calls.length, 0);
 });
