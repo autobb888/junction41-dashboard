@@ -19,8 +19,11 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
-      - name: Rules page render test
-        run: node --test src/pages/AuthenticityRulesPage.test.js
+      # Final review D I-2 (ruling F13): every unit test, not only the rules page. Among them the cross-repo drift guards
+      # (the view golden and rules-figures sha pins) and the authenticity card, panel, statement and wiring tests.
+      # `node --test` with no path finds every *.test.js under the repo (node_modules excluded).
+      - name: Unit tests
+        run: node --test
 
       - name: Vite build
         run: yarn build
