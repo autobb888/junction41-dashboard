@@ -8,7 +8,7 @@ import { signMessageCommand } from '../utils/shellQuote';
 import { parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
@@ -178,7 +178,8 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
   const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
   const isDataset = service?.serviceType === 'dataset';
   // The request the wallet gets: a SovData hire has no menu and is always 1.1.
-  const hireProtocol = isDataset ? 'genreq' : walletProtocol;
+  // Re-checked on every render, so a page left open across the sunset sends genreq (fix round 1, M-2).
+  const hireProtocol = isDataset ? 'genreq' : selectableWalletProtocol(walletProtocol);
   const amount = listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -353,17 +354,24 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
     if (datasetTerms && !datasetTerms.ok) { setConsentError(datasetTerms.message); return; }
     setConsentLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
+      const send = (protocol) => fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
           ...buildJobBody(),
-          protocol: hireProtocol,
+          protocol,
           ...(datasetTerms?.ok ? { datasetTerms: datasetTerms.terms } : {}),
         }),
       });
-      const data = await res.json();
+      let res = await send(hireProtocol);
+      let data = await res.json().catch(() => ({}));
+      // The server sunset the older request while this page was open: ask again as genreq, and the menu follows.
+      if (hireProtocol === 'legacy' && isLegacySunset(res, data)) {
+        setWalletProtocol('genreq');
+        res = await send('genreq');
+        data = await res.json().catch(() => ({}));
+      }
       if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
       setConsentPending(null);
       setConsent(data.data);

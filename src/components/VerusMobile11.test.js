@@ -293,11 +293,59 @@ test('sign-in: the first challenge asks for genreq, the menu lists 1.1 first, an
   m.unmount();
 });
 
+// ── The sunset at send time (fix round 1, M-2) ────────────────────────────────────────────────────
+const SUNSET = () => ({ ok: false, status: 410, json: async () => ({ error: { code: 'LEGACY_CONSENT_SUNSET', message: 'Legacy wallet consent is no longer issued' } }) });
+
+test('hire: if the server has sunset the older protocol, the request is sent again as genreq and the menu follows', async () => {
+  routes.push([/\/v1\/jobs\/consent\/challenge$/, (u, body) => (body.protocol === 'legacy' ? SUNSET() : ok({ challengeId: 'h5', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })())]);
+  routes.push([/\/v1\/jobs\/consent\/status\/h5$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
+  const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
+  await flush();
+  m.change(m.byLabel('Wallet app'), 'legacy');
+  m.change(m.byLabel('hire-description'), 'Write a haiku');
+  m.click(m.button('Continue with Verus Wallet'));
+  await flush();
+  const sent = calls.filter((c) => c.url.endsWith('/v1/jobs/consent/challenge')).map((c) => c.body.protocol);
+  assert.deepEqual(sent, ['legacy', 'genreq']);
+  assert.equal(m.find((n) => n.type === 'svg' && n.props['data-qr'])?.props['data-qr'], DEEPLINK);
+  assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL}`));
+  assert.doesNotMatch(m.text(), /no longer issued/);
+});
+
+test('sign-in: a sunset answer to the older protocol fetches a genreq challenge instead', async () => {
+  routes.push([/\/auth\/consent\/challenge\?protocol=legacy$/, SUNSET]);
+  routes.push([/\/auth\/consent\/challenge\?protocol=genreq$/, ok({ challengeId: 'l2', protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, qrDataUrl: 'data:image/png;base64,AAAA', expiresAt: '2099-01-01T00:00:00Z' })]);
+  routes.push([/\/auth\/consent\/status\//, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/AuthModal.jsx', { stubs: AUTH_STUBS });
+  const m = mount({ isOpen: true, onClose() {}, onSuccess() {} });
+  await flush();
+  m.change(m.byLabel('Wallet app'), 'legacy');
+  await flush();
+  const urls = calls.filter((c) => c.url.includes('/auth/consent/challenge')).map((c) => c.url.split('?')[1]);
+  assert.deepEqual(urls, ['protocol=genreq', 'protocol=legacy', 'protocol=genreq']);
+  assert.equal(m.byLabel('Wallet app').props.value, 'genreq');
+  assert.doesNotMatch(m.text(), /no longer issued/);
+});
+
+test('isLegacySunset reads the backend refusal; selectableWalletProtocol drops legacy at the sunset', async () => {
+  const { isLegacySunset } = await import('../utils/walletProtocol.js');
+  assert.equal(isLegacySunset({ status: 410 }, { error: { code: 'LEGACY_CONSENT_SUNSET' } }), true);
+  assert.equal(isLegacySunset({ status: 410 }, { error: { code: 'OTHER' } }), false);
+  assert.equal(isLegacySunset({ status: 400 }, { error: { code: 'LEGACY_CONSENT_SUNSET' } }), false);
+  assert.equal(isLegacySunset({ status: 410 }, null), false);
+  assert.equal(selectableWalletProtocol('legacy', LEGACY_SUNSET_MS), 'genreq');
+  for (const f of ['components/HireModal.jsx', 'components/AuthModal.jsx', 'pages/GetIdPage.jsx']) {
+    assert.match(fs.readFileSync(`src/${f}`, 'utf8'), /selectableWalletProtocol\(walletProtocol\)|selectableWalletProtocol\(protocolArg \?\? walletProtocol\)/, f);
+  }
+});
+
 // ── Name claim ────────────────────────────────────────────────────────────────────────────────────
 test('name claim: genreq by default (the 1.1 provisioning endpoint), legacy listed until the sunset, the switch named', () => {
   const src = fs.readFileSync('src/pages/GetIdPage.jsx', 'utf8');
   assert.match(src, /const \[walletProtocol, setWalletProtocol\] = useState\(DEFAULT_WALLET_PROTOCOL\);/);
-  assert.match(src, /if \(walletProtocol === 'genreq'\) \{\n\s*const res = await fetch\(`\$\{API_BASE\}\/v1\/onboard\/provision\/genreq\?/);
+  // The flow itself is mounted in pages/GetIdPage.claim.test.js (fix round 1, M-4).
+  assert.match(src, /if \(proto === 'genreq'\) \{\n\s*const res = await fetch\(`\$\{API_BASE\}\/v1\/onboard\/provision\/genreq\?/);
   assert.match(src, /\{walletProtocolOptions\(\)\.map\(\(o\) => <option key=\{o\.value\} value=\{o\.value\}>\{o\.label\}<\/option>\)\}/);
   assert.match(src, /\{walletProtocol === 'genreq' && <ExperimentalDeeplinksNote /);
   assert.doesNotMatch(src, /does not need the experimental deeplink switch/);

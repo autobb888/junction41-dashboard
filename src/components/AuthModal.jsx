@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -169,13 +169,19 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
     challengeAbortRef.current = controller;
     const timeoutId = setTimeout(() => controller.abort('timeout'), CHALLENGE_TIMEOUT_MS);
     try {
-      const proto = protocolArg ?? walletProtocol;
-      const q = proto === 'legacy' ? '?protocol=legacy' : '?protocol=genreq';
-      const res = await fetch(`${API_BASE}/auth/consent/challenge${q}`, {
+      // Re-checked at send time, so a page left open across the sunset asks for genreq (fix round 1, M-2).
+      const proto = selectableWalletProtocol(protocolArg ?? walletProtocol);
+      const ask = (p) => fetch(`${API_BASE}/auth/consent/challenge${p === 'legacy' ? '?protocol=legacy' : '?protocol=genreq'}`, {
         credentials: 'include',
         signal: controller.signal,
       });
-      const data = await res.json();
+      let res = await ask(proto);
+      let data = await res.json().catch(() => ({}));
+      if (proto === 'legacy' && isLegacySunset(res, data)) {
+        if (gen === fetchGenRef.current) setWalletProtocol('genreq');
+        res = await ask('genreq');
+        data = await res.json().catch(() => ({}));
+      }
       if (!res.ok) throw new Error(data.error?.message || 'Failed to get challenge');
       setChallenge(data.data);
     } catch (err) {

@@ -7,6 +7,7 @@ import { signMessageCommand, updateIdentityCommand } from '../utils/shellQuote';
 import { ID_KINDS } from '../config/verticals';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
+import { provisionErrorMessage } from '../utils/provisionError';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -105,11 +106,14 @@ export default function GetIdPage() {
     const lower = chosenName.toLowerCase().trim();
     try {
       let provData;
-      if (walletProtocol === 'genreq') {
+      // Re-checked at send time (fix round 1, M-2): past the sunset a stale 'legacy' pick asks for genreq.
+      const proto = selectableWalletProtocol(walletProtocol);
+      if (proto !== walletProtocol) setWalletProtocol(proto);
+      if (proto === 'genreq') {
         const res = await fetch(`${API_BASE}/v1/onboard/provision/genreq?name=${encodeURIComponent(lower)}&kind=${encodeURIComponent(kind)}&format=json`);
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (!res.ok || !data?.data?.qrDataUrl) {
-          setError(data?.error?.message || 'Could not create your QR code. Try a different name.');
+          setError(provisionErrorMessage(res, data));
           return;
         }
         // Same shape step 3 expects; the genreq endpoint has no expiry.

@@ -25,3 +25,11 @@ export function selectableWalletProtocol(value, nowMs = Date.now()) {
 
 /** Phone-signing screen copy. */
 export const EXPERIMENTAL_DEEPLINKS_PATH = 'Wallet Settings → General Settings → Enable experimental deeplinks';
+
+/**
+ * The backend refused to issue the older request: 410 LEGACY_CONSENT_SUNSET (consent/protocol.ts). A page that was
+ * open across the sunset sends the request again as genreq (fix round 1, M-2).
+ */
+export function isLegacySunset(res, data) {
+  return res?.status === 410 && data?.error?.code === 'LEGACY_CONSENT_SUNSET';
+}
