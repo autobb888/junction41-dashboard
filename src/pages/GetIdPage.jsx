@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import { ID_KINDS } from '../config/verticals';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -707,7 +708,7 @@ export default function GetIdPage() {
 
 function ChallengeSignStep({ challenge, name, address, onSubmit, onBack, loading }) {
   const [signature, setSignature] = useState('');
-  const signCommand = `signmessage "${address}" "${challenge}"`;
+  const signCommand = signMessageCommand(address, challenge);
 
   return (
     <div className="card !p-8">
@@ -721,7 +722,7 @@ function ChallengeSignStep({ challenge, name, address, onSubmit, onBack, loading
       <div className="mb-5">
         <div className="flex items-center justify-between mb-2">
           <label className="text-sm font-medium text-gray-400">CLI / GUI Console Command</label>
-          <SignCopyButtons command={signCommand} />
+          <SignCopyButtons command={signCommand} message={challenge} />
         </div>
         <div className="bg-[#050508] rounded-lg p-3 font-mono text-xs text-green-400 break-all overflow-x-auto">
           {signCommand}

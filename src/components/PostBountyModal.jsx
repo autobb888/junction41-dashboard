@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
@@ -144,7 +145,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const amountCanonical = Number.isFinite(amountNum) ? amountNum.toFixed(4) : '';
   const canSign = !!title.trim() && !!description.trim() && !isNaN(amountNum) && amountNum > 0;
   const signMessage = `J41-BOUNTY|Post:${title.trim()}|Amount:${amountCanonical}|Currency:${currency}|Ts:${timestamp}|I commit to funding this bounty.`;
-  const signCmd = `signmessage "${idName}" "${signMessage.replace(/"/g, '\\"')}"`;
+  const signCmd = signMessageCommand(idName, signMessage);
 
   function handleSigInput(val) {
     if (val.trim().startsWith('{')) {
@@ -307,7 +308,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
               </p>
               <div style={{ position: 'relative' }}>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
-                  <SignCopyButtons command={signCmd} />
+                  <SignCopyButtons command={signCmd} message={signMessage} />
                 </div>
                 <code style={{ display: 'block', background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', borderRadius: 8, padding: 10, fontSize: 11, color: 'var(--accent-primary)', wordBreak: 'break-all', fontFamily: 'monospace' }}>
                   {signCmd}

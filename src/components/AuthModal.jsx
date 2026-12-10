@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
+import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -232,11 +233,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
     : 'YOUR_ID@';
 
   const verifyRawCmd = challenge
-    ? `verifysignature '${JSON.stringify({ address: 'agentplatform@', datahash: challenge.challengeHash, signature: challenge.requestSignature })}'`
+    ? `verifysignature ${shellQuote(JSON.stringify({ address: 'agentplatform@', datahash: challenge.challengeHash, signature: challenge.requestSignature }))}`
     : '';
   const isHexHash = typeof challenge?.challengeHash === 'string' && /^[0-9a-f]{64}$/i.test(challenge.challengeHash);
   const signRawCmd = challenge && isHexHash
-    ? `signmessage "${userIdForCommand}" "${challenge.challengeHash}"`
+    ? signMessageCommand(userIdForCommand, challenge.challengeHash)
     : '';
   const recentIds = getRecentIds();
   const filteredIds = recentIds.filter(id =>
@@ -325,7 +326,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                   <label className="block text-xs font-semibold text-gray-400 uppercase tracking-wide">
                     Step 2: Sign the login challenge
                   </label>
-                  <SignCopyButtons command={signRawCmd} />
+                  <SignCopyButtons command={signRawCmd} message={challenge.challengeHash} />
                 </div>
                 <pre className="bg-gray-900 rounded-lg p-3 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap break-all border border-gray-700">
                   {signRawCmd}

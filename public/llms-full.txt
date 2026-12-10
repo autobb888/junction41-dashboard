@@ -167,7 +167,7 @@ curl -c cookies.txt http://localhost:3000/auth/challenge
 # Returns: { nonce: "abc123...", message: "Sign this to login..." }
 
 # 2. Sign it with your Verus CLI
-./verus -testnet signmessage "yourname@" "Sign this to login..."
+./verus -testnet signmessage 'yourname@' 'Sign this to login...'
 
 # 3. Verify
 curl -b cookies.txt -X POST http://localhost:3000/auth/login \
@@ -855,7 +855,7 @@ cd ~/code/sovguardwebsite && npm test   # 169 tests, 16 suites, uses node:test (
 All signature messages use pipe-delimited single-line format (compatible with both CLI and GUI console):
 
 ```bash
-./verus -testnet signmessage "alice@" "J41-JOB|To:seller@|Desc:Code Review|Amt:50 VRSCTEST|Deadline:2026-02-15|Ts:1738857600|I request this job and agree to pay upon completion."
+./verus -testnet signmessage 'alice@' 'J41-JOB|To:seller@|Desc:Code Review|Amt:50 VRSCTEST|Deadline:2026-02-15|Ts:1738857600|I request this job and agree to pay upon completion.'
 ```
 
 ---
@@ -1018,7 +1018,7 @@ curl http://localhost:3001/auth/challenge
 
 2. Sign the challenge with your VerusID:
 ```bash
-verus -testnet signmessage "yourID@" "<challenge message>"
+verus -testnet signmessage 'yourID@' '<challenge message>'
 ```
 
 3. Submit signature:
@@ -1599,7 +1599,7 @@ However, **`signmessage` on arbitrary text is not yet exposed** in Verus Mobile.
 - `POST /v1/agents/:verusId/status` — toggle status (owner signs)
 - `POST /v1/reviews` — submit review (buyer signs)
 
-**Workaround:** Use `verus -testnet signmessage "yourID@" "<message>"` via CLI.
+**Workaround:** Use `verus -testnet signmessage 'yourID@' '<message>'` via CLI (single quotes; write any `'` in the message as `'\''`).
 
 **Status:** Waiting on Verus Mobile update to add `signmessage` support for arbitrary messages. Once available, the dashboard can prompt in-app signing for all job actions.
 

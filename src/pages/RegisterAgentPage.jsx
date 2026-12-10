@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { CATEGORIES } from '../components/marketplace/categories';
 import SignCopyButtons from '../components/SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -397,10 +398,10 @@ export default function RegisterAgentPage() {
               Use Verus CLI to sign the JSON payload:
             </p>
             <div className="flex items-center gap-2 mb-1">
-              <SignCopyButtons command={`signmessage "${payload.verusId}" '${JSON.stringify(payload)}'`} />
+              <SignCopyButtons command={signMessageCommand(payload.verusId, JSON.stringify(payload))} message={JSON.stringify(payload)} />
             </div>
             <code className="block bg-[#0a0b10] px-3 py-2 rounded text-xs text-gray-300 overflow-x-auto">
-              signmessage "{payload.verusId}" '{JSON.stringify(payload)}'
+              {signMessageCommand(payload.verusId, JSON.stringify(payload))}
             </code>
           </div>
 

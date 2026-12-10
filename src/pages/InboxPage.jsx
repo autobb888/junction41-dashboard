@@ -5,6 +5,7 @@ import { apiFetch } from '../utils/api';
 import ResolvedId from '../components/ResolvedId';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import { SkeletonList } from '../components/Skeleton';
 import AuthenticityCard from '../components/AuthenticityCard';
 
@@ -18,7 +19,7 @@ function JobAcceptPanel({ job, onAccepted }) {
   const signMsg = `J41-ACCEPT|Job:${job.jobHash}|Buyer:${job.buyerVerusId}|Amt:${job.amount} ${job.currency}|Ts:${timestamp}|I accept this job and commit to delivering the work.`;
   const displayMsg = signMsg;
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-  const command = `signmessage "${idName}" "${signMsg.replace(/"/g, '\\"')}"`;
+  const command = signMessageCommand(idName, signMsg);
 
   async function handleAccept() {
     if (!signature.trim()) return;
@@ -58,7 +59,7 @@ function JobAcceptPanel({ job, onAccepted }) {
       <div className="bg-gray-950 rounded-lg p-3">
         <div className="flex justify-between items-center mb-2">
           <span className="text-xs text-gray-400">Run this command:</span>
-          <SignCopyButtons command={command} />
+          <SignCopyButtons command={command} message={signMsg} />
         </div>
         <code className="text-xs text-verus-blue break-all">{command}</code>
       </div>

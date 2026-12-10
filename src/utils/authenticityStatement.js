@@ -9,6 +9,8 @@
 // A 401 INVALID_SIGNATURE rejects the signature, not the session: apiFetch keeps the person logged in for it
 // (sessionExpiry.js), and the form asks them to sign again.
 
+import { signMessageCommand } from './shellQuote.js';
+
 /** The server accepts a statement timestamp up to 10 minutes old (statement-message.ts isStatementTimestampFresh). */
 export const SIGNING_WINDOW_SECONDS = 600;
 /** Fetch a fresh message a minute before the window closes, so a slow paste doesn't fail at the server. */
@@ -30,17 +32,6 @@ export function isPreparedExpired(prepared, nowMono = monoNow()) {
   return nowMono - prepared.receivedAt >= (SIGNING_WINDOW_SECONDS - REFRESH_MARGIN_SECONDS) * 1000;
 }
 
-/**
- * Inside the double-quoted signmessage command a shell still expands $ and `, eats \ and (in bash) ! history, so the
- * signed bytes would differ from the message and the signature would not verify. Fixing the escaping app-wide is
- * out of scope (Task 9 fix round 1, I-2): warn instead.
- */
-const SHELL_SPECIALS = /[$`\\!]/;
-export function hasShellSpecials(message) {
-  return typeof message === 'string' && SHELL_SPECIALS.test(message);
-}
-export const SHELL_WARNING = 'This statement contains $, `, \\ or !, which a shell can change inside the command below, and then the signature will not verify. Use "Copy message" and sign it in your wallet\'s sign-message dialog instead.';
-
 /** A pasted signature, or the signature field of pasted signmessage JSON output. */
 export function cleanSignature(raw) {
   const v = String(raw ?? '').trim();
@@ -53,9 +44,9 @@ export function cleanSignature(raw) {
   return v;
 }
 
-/** The signmessage command for the server's message, escaped like every other signmessage builder in the app. */
+/** The signmessage command for the server's message, quoted like every signmessage command in the app (utils/shellQuote). */
 export function signCommand(idName, message) {
-  return `signmessage "${idName}" "${String(message).replace(/"/g, '\\"')}"`;
+  return signMessageCommand(idName, message);
 }
 
 /** What the form does with a refusal. kind: resign | refetch | closed | exists | invalid | unavailable | error. */
@@ -63,7 +54,7 @@ export function statementOutcome(status, body) {
   const code = body && body.error && body.error.code;
   const serverMessage = body && body.error && typeof body.error.message === 'string' ? body.error.message : null;
   if (status === 401 && code === 'INVALID_SIGNATURE') {
-    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature. If you signed with the command and the statement contains $, `, \\ or !, the shell changed it: use "Copy message" and your wallet\'s sign-message dialog instead.' };
+    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature. If you used the command outside bash or zsh (for example on Windows), use "Copy message" and your wallet\'s sign-message dialog instead.' };
   }
   if (status === 409 && code === 'TARGET_CLOSED') return { kind: 'closed', message: 'This warning or flag has closed, so a statement can no longer be added.' };
   if (status === 404) return { kind: 'closed', message: 'This warning or flag is no longer open on your account.' };

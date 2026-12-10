@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -64,14 +65,12 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
   const signMessage = rating >= 1
     ? buildReviewMessage(agentVerusId, job.jobHash, message, rating, timestamp)
     : null;
-  // Keep REAL newlines — bash preserves them inside double quotes, so the pasted
+  // Keep REAL newlines — a POSIX shell preserves them inside single quotes, so the pasted
   // command signs the exact bytes the backend verifies (generateReviewMessage,
   // also .join('\n')). Escaping to literal "\n" made the wallet sign a different
-  // string → "Signature verification failed". Only quotes need escaping, same as
-  // every other signmessage builder in the app (#16).
-  const signCommand = signMessage
-    ? `signmessage "${idName}" "${signMessage.replace(/"/g, '\\"')}"`
-    : null;
+  // string → "Signature verification failed" (#16). Single quotes (utils/shellQuote) also
+  // stop the shell expanding $, `, \ or ! in the review text (Task 2).
+  const signCommand = signMessage ? signMessageCommand(idName, signMessage) : null;
 
   // Focus trap (F-22)
   const handleKeyDown = useCallback((e) => {
@@ -197,7 +196,7 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
                         {signCommand}
                       </code>
                     </div>
-                    <SignCopyButtons command={signCommand} className="mt-2" />
+                    <SignCopyButtons command={signCommand} message={signMessage} className="mt-2" />
                   </div>
 
                   {/* Signature Input */}

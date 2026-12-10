@@ -3,11 +3,13 @@ import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
 import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
+import { signMessageCommand } from '../utils/shellQuote';
+import SignCopyButtons from './SignCopyButtons';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 function buildSignCmd(idName, message) {
-  return `signmessage "${idName}" "${message.replace(/"/g, '\\"')}"`;
+  return signMessageCommand(idName, message);
 }
 
 export default function DisputeModal({ job, dispute, role, onClose, onAction }) {
@@ -184,7 +186,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     const cmd = buildSignCmd(idName, message);
     return (
       <div className="mt-3 space-y-2">
-        <p className="text-xs text-gray-400">Sign this in Verus CLI or Desktop console:</p>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <p className="text-xs text-gray-400">Sign this in Verus CLI or Desktop console:</p>
+          <SignCopyButtons command={cmd} message={message} />
+        </div>
         <div className="rounded-lg p-3 font-mono text-xs break-all whitespace-pre-wrap select-all"
           style={{ background: 'var(--bg-inset)', color: 'var(--accent-blue, #60a5fa)', border: '1px solid var(--border-subtle)' }}>
           {cmd}

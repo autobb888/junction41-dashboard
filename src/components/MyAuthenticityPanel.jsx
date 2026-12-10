@@ -15,7 +15,7 @@ import CopyButton from './CopyButton';
 import { EvidenceList, StatementList, FlagItem, RulesLink } from './AuthenticityParts';
 import { dateText, STATEMENTS_TRUNCATED_NOTE } from '../utils/authenticity';
 import {
-  requestStatementMessage, submitStatement, isPreparedExpired, signCommand, cleanSignature, hasShellSpecials, SHELL_WARNING,
+  requestStatementMessage, submitStatement, isPreparedExpired, signCommand, cleanSignature,
 } from '../utils/authenticityStatement';
 
 const MAX_TEXT = 2000;
@@ -107,9 +107,6 @@ export function StatementForm({ target, onChanged }) {
             <SignCopyButtons command={cmd} />
           </div>
           <code className="block rounded-lg p-2 text-[11px] text-green-400 break-all" style={{ background: 'rgba(0,0,0,0.4)' }} data-testid="statement-command">{cmd}</code>
-          {hasShellSpecials(prepared.message) && (
-            <p className="text-xs text-amber-300" data-testid="statement-shell-warning">{SHELL_WARNING}</p>
-          )}
           <label htmlFor={`statement-signature-${target}`} className="block text-xs text-gray-300">Paste signature</label>
           <input
             id={`statement-signature-${target}`}

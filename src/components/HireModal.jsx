@@ -4,6 +4,7 @@ import { useToast } from './Toast';
 import TimePicker from './TimePicker';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
@@ -764,7 +765,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                 <div className="bg-gray-950 rounded p-3">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-xs text-gray-400">Message to sign:</span>
-                    <CopyButton text={signMessage} label="Copy" />
+                    <CopyButton text={signMessage} label="Copy message" />
                   </div>
                   <div className="font-mono text-xs text-gray-300 whitespace-pre-wrap">{signMessage}</div>
                 </div>
@@ -776,10 +777,10 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
                 <div className="bg-gray-950 rounded p-3">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-xs text-gray-400">Run this command (CLI or GUI console):</span>
-                    <SignCopyButtons command={`signmessage "${user?.identityName ? `${user.identityName}@` : 'yourID@'}" "${signMessage.replace(/"/g, '\\"')}"`} />
+                    <SignCopyButtons command={signMessageCommand(user?.identityName ? `${user.identityName}@` : 'yourID@', signMessage)} />
                   </div>
-                  <code className="text-xs text-verus-blue break-all">
-                    signmessage "{user?.identityName ? `${user.identityName}@` : 'yourID@'}" "{signMessage.replace(/"/g, '\\"')}"
+                  <code className="text-xs text-verus-blue break-all whitespace-pre-wrap">
+                    {signMessageCommand(user?.identityName ? `${user.identityName}@` : 'yourID@', signMessage)}
                   </code>
                 </div>
                 <div>

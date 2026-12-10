@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 function buildSignCmd(idName, message) {
-  return `signmessage "${idName}" "${message.replace(/"/g, '\\"')}"`;
+  return signMessageCommand(idName, message);
 }
 
 /**
@@ -106,7 +107,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
             >
               ↻
             </button>
-            <SignCopyButtons command={cmd} />
+            <SignCopyButtons command={cmd} message={signMsg} />
           </div>
         </div>
         <div className="font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">

@@ -10,14 +10,15 @@ import DeliveryPanel from './DeliveryPanel';
 import ExtensionPayGate from './ExtensionPayGate';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
+import { signMessageCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 /**
- * Build a signmessage command — single-line format, works in CLI and GUI console.
+ * Build a signmessage command, signer and message single-quoted for a POSIX shell (utils/shellQuote).
  */
 function buildSignCmd(idName, message) {
-  return `signmessage "${idName}" "${message.replace(/"/g, '\\"')}"`;
+  return signMessageCommand(idName, message);
 }
 
 /**
@@ -1039,7 +1040,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
           <div className="bg-gray-950 rounded p-3">
             <div className="flex justify-between items-center mb-1">
               <span className="text-xs text-gray-400">Sign command:</span>
-              <SignCopyButtons command={signPanel.command} />
+              <SignCopyButtons command={signPanel.command} message={signPanel.message} />
             </div>
             <div className="font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">
               {signPanel.command}

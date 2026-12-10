@@ -95,7 +95,7 @@ test('the form signs the server message: fetched, shown verbatim, posted back wi
   const pre = m.find((n) => n.props['data-testid'] === 'statement-message');
   assert.equal(m.textOf(pre), SERVER_MSG, 'the message shown is the server message, byte for byte');
   const cmd = m.textOf(m.find((n) => n.props['data-testid'] === 'statement-command'));
-  assert.ok(cmd.startsWith('signmessage "alice@" "SERVER-BUILT MESSAGE'), cmd);
+  assert.ok(cmd.startsWith("signmessage 'alice@' 'SERVER-BUILT MESSAGE"), cmd);
   assert.match(m.text(), /Statements are public and permanent/);
 
   m.change(m.byLabel('Paste signature'), '{"signature":"AW1Bgood"}');
@@ -221,25 +221,18 @@ for (const [status, code] of [[409, 'EVIDENCE_CHANGED'], [400, 'INVALID_TIMESTAM
   });
 }
 
-test('I-2: shell characters in the message warn beside the command and point to "Copy message"', async () => {
+test('Task 2 (was I-2): shell characters are quoted, not warned about; Copy message and the shell hint stay', async () => {
   const msg = (text) => () => resp(200, { data: { message: `HEAD\nStatement: ${text}\nTimestamp: 1`, timestamp: 1, text, target: { kind: 'warning', id: 'w1', ruleId: 'R5' }, evidenceDigest: 'd'.repeat(64), editable: false, note: '' } });
-  server({ message: msg('I was paid $50') });
+  server({ message: msg("I was paid $50, it's `done`!") });
   const m = await mountPanel();
-  m.change(m.byLabel(TEXT_LABEL), 'I was paid $50');
+  m.change(m.byLabel(TEXT_LABEL), "I was paid $50, it's `done`!");
   m.click(m.button('Get the message to sign'));
   await flush();
-  const warn = m.find((n) => n.props['data-testid'] === 'statement-shell-warning');
-  assert.ok(warn, 'warned');
-  assert.match(m.textOf(warn), /Copy message/);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'statement-shell-warning'), undefined, 'no warning: the command is safe');
+  const cmd = m.textOf(m.find((n) => n.props['data-testid'] === 'statement-command'));
+  assert.equal(cmd, "signmessage 'alice@' 'HEAD\nStatement: I was paid $50, it'\\''s `done`!\nTimestamp: 1'");
+  assert.ok(m.button('Copy message'), 'Copy message stays');
   m.unmount();
-
-  server({ message: msg('plain words') });
-  const m2 = await mountPanel();
-  m2.change(m2.byLabel(TEXT_LABEL), 'plain words');
-  m2.click(m2.button('Get the message to sign'));
-  await flush();
-  assert.equal(m2.find((n) => n.props['data-testid'] === 'statement-shell-warning'), undefined);
-  m2.unmount();
 });
 
 test('M-4: the statement and signature fields are named by their visible labels', async () => {

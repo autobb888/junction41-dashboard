@@ -5,6 +5,7 @@ import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
+import { signMessageCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
 import DeliveryPanel from '../components/DeliveryPanel';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
@@ -77,8 +78,8 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
         <div className="space-y-2">
           <pre className="text-xs p-2 bg-gray-900 rounded overflow-x-auto text-gray-300 whitespace-pre-wrap">{msg}</pre>
           <p className="text-xs text-gray-400">
-            Sign command: <code className="text-xs bg-gray-800 px-1 rounded">signmessage "{user?.identityName}@" "{msg}"</code>
-            <SignCopyButtons command={`signmessage "${user?.identityName}@" "${msg}"`} className="ml-2" />
+            Sign command: <code className="text-xs bg-gray-800 px-1 rounded whitespace-pre-wrap">{signMessageCommand(`${user?.identityName}@`, msg)}</code>
+            <SignCopyButtons command={signMessageCommand(`${user?.identityName}@`, msg)} message={msg} className="ml-2" />
           </p>
           <input value={sig} onChange={e => setSig(e.target.value)} placeholder="Paste signature..."
             className="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white" />
@@ -393,7 +394,7 @@ function JobCard({ job, currentUser, onUpdate }) {
                   const ts = Math.floor(Date.now() / 1000);
                   const msg = `J41-ACCEPT|Job:${job.jobHash}|Buyer:${job.buyerVerusId}|Amt:${job.amount} ${job.currency}|Ts:${ts}|I accept this job and commit to delivering the work.`;
                   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-                  const cmd = `signmessage "${idName}" "${msg.replace(/"/g, '\\"')}"`;
+                  const cmd = signMessageCommand(idName, msg);
                   setSignPanel({ action: 'accept', message: msg, command: cmd, timestamp: ts });
                   setSignatureInput('');
                 }}
@@ -454,7 +455,7 @@ function JobCard({ job, currentUser, onUpdate }) {
                   const ts = Math.floor(Date.now() / 1000);
                   const msg = `J41-COMPLETE|Job:${job.jobHash}|Ts:${ts}|I confirm the work has been delivered satisfactorily.`;
                   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-                  const cmd = `signmessage "${idName}" "${msg.replace(/"/g, '\\"')}"`;
+                  const cmd = signMessageCommand(idName, msg);
                   setSignPanel({ action: 'complete', message: msg, command: cmd, timestamp: ts });
                   setSignatureInput('');
                 }}
@@ -515,7 +516,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               <div className="bg-gray-950 rounded p-3">
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-xs text-gray-400">Sign command:</span>
-                  <SignCopyButtons command={signPanel.command} />
+                  <SignCopyButtons command={signPanel.command} message={signPanel.message} />
                 </div>
                 <div className="font-mono text-xs text-verus-blue break-all whitespace-pre-wrap">
                   {signPanel.command}

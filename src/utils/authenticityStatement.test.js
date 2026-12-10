@@ -4,9 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import {
   requestStatementMessage, submitStatement, statementSubmitBody, statementOutcome, isPreparedExpired,
-  signCommand, cleanSignature, SIGNING_WINDOW_SECONDS, hasShellSpecials, SHELL_WARNING,
+  signCommand, cleanSignature, SIGNING_WINDOW_SECONDS,
 } from './authenticityStatement.js';
 
 const SERVER_MSG = 'Junction41 Authenticity Statement\n===\nIdentity: iMe\nStatement: server normalized text\nTimestamp: 1765000000\n\nfooter';
@@ -44,10 +45,14 @@ test('submit sends the server text and timestamp, the signature, and never a mes
   assert.doesNotMatch(calls[0].opts.body, /Junction41 Authenticity Statement/, 'no message text travels with the signature');
 });
 
-test('the sign command signs the server message verbatim (only quotes escaped, as every signmessage builder does)', () => {
+test('the sign command single-quotes the server message, so a real bash passes it through verbatim (Task 2)', () => {
   const cmd = signCommand('me@', 'a "quoted"\nline');
-  assert.equal(cmd, 'signmessage "me@" "a \\"quoted\\"\nline"');
+  assert.equal(cmd, `signmessage 'me@' 'a "quoted"\nline'`);
   assert.ok(signCommand('me@', SERVER_MSG).includes(SERVER_MSG));
+  for (const msg of [SERVER_MSG, "I was paid $50 for `x` at C:\\dir, it's done!! \"ok\" café 🦀\n"]) {
+    const out = execFileSync('bash', ['-c', `signmessage() { printf '%s\\0' "$@"; }; ${signCommand('me@', msg)}`], { encoding: 'utf8' });
+    assert.deepEqual(out.split('\0').slice(0, -1), ['me@', msg]);
+  }
 });
 
 test('the dashboard source never builds a statement message', () => {
@@ -73,19 +78,11 @@ test('signing window: timed from when the message arrived here, never the browse
   mono = 0;
 });
 
-test('I-2: shell characters in the message warn beside the command and point to "Copy message"', () => {
-  for (const ch of ['$', '`', '\\', '!']) assert.equal(hasShellSpecials(`I was paid ${ch}50`), true, ch);
-  assert.equal(hasShellSpecials('plain words, "quoted", and 50 VRSC'), false);
-  assert.equal(hasShellSpecials(null), false);
-  assert.match(SHELL_WARNING, /Copy message/);
-  assert.match(SHELL_WARNING, /\$/);
-});
-
 test('outcomes: 401 keeps the session and asks to sign again; 409s and 400s are told apart', () => {
   const o = (status, code, message = 'server says') => statementOutcome(status, { error: { code, message } });
   assert.equal(o(401, 'INVALID_SIGNATURE').kind, 'resign');
   assert.match(o(401, 'INVALID_SIGNATURE').message, /did not verify/);
-  assert.match(o(401, 'INVALID_SIGNATURE').message, /shell/, 'the retry copy names the likely cause');
+  assert.match(o(401, 'INVALID_SIGNATURE').message, /bash or zsh/, 'the retry copy names the likely cause');
   assert.match(o(401, 'INVALID_SIGNATURE').message, /Copy message/);
   // Any other 401 is not a bad signature: never "sign again".
   assert.notEqual(o(401, 'IDENTITY_REVOKED', 'identity revoked').kind, 'resign');

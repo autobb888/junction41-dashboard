@@ -32,6 +32,7 @@ import { payGateJob } from '../utils/extensionFlow';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { useToast } from './Toast';
+import { signMessageCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -50,10 +51,10 @@ async function fetchChatToken() {
 }
 
 /**
- * Build a signmessage command — single-line format, works in CLI and GUI console.
+ * Build a signmessage command, signer and message single-quoted for a POSIX shell (utils/shellQuote).
  */
 function buildSignCmd(idName, message) {
-  return `signmessage "${idName}" "${message.replace(/"/g, '\\"')}"`;
+  return signMessageCommand(idName, message);
 }
 
 function FileMessage({ content, jobId, messageId }) {
@@ -774,7 +775,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted }) 
           }}>
             {cmd}
           </div>
-          <SignCopyButtons command={cmd} />
+          <SignCopyButtons command={cmd} message={msg} />
           <input
             type="text"
             value={completeSig}
