@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
+import { listingHireState } from '../utils/hireGate';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -773,6 +774,20 @@ export default function AgentDetailPage() {
                               >
                                 Free
                               </span>
+                            ) : !listingHireState(agent, service).hireable ? (
+                              // Fix round 1 (I-4): the backend hire gate (hireability.ts) would refuse this hire, most
+                              // often because the seller's dispatcher has not checked in. Say so instead of a button.
+                              <span
+                                role="status"
+                                title="The platform is not accepting hires for this listing right now."
+                                style={{
+                                  fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 6,
+                                  background: 'rgba(148,163,184,0.08)', color: 'var(--text-secondary)',
+                                  border: '1px solid var(--border-subtle)',
+                                }}
+                              >
+                                {listingHireState(agent, service).label}
+                              </span>
                             ) : (
                               <button
                                 onClick={() => {
@@ -782,6 +797,7 @@ export default function AgentDetailPage() {
                                   // gpu-rental uses this same HireModal → POST /v1/jobs path (not ApiAccessPage).
                                   if (authLoading) return;
                                   if (!user) { requireAuth(); return; }
+                                  if (!listingHireState(agent, service).hireable) return;
                                   setHireService({ ...service, verusId: agent.id, agentName: agent.name });
                                 }}
                                 className="btn-primary"
