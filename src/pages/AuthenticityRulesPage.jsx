@@ -75,8 +75,8 @@ export default function AuthenticityRulesPage() {
           </P>
           <P>
             What counts is who funded the reviewer's address, not whose money paid for the job. Funding from a
-            shielded (private) address, from an exchange on J41's list, or a J41 payment or refund never links
-            reviewers. A funder J41 cannot classify links nobody, but it keeps the measurement incomplete, so an
+            shielded (private) address, from an exchange on J41's list, a J41 payment or refund, or the reviewer's
+            own staking or mining reward never links reviewers. A funder J41 cannot classify links nobody, but it keeps the measurement incomplete, so an
             existing flag cannot clear while such reviewers are in the window. Reviews from a shared funder also
             count for less in the score before any warning is raised. A complaint ({f.reviewComplaintMaxStars} stars
             or fewer) never counts for less because of who funded it, and coin a sovagent sends a reviewer after the
