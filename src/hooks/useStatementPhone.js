@@ -8,7 +8,7 @@ import { useState, useRef, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
-  requestStatementPhoneCode, statementPhoneStatus, confirmStatementPhone, PHONE_POLL_MS,
+  requestStatementPhoneCode, statementPhoneStatus, confirmStatementPhone, phoneRefusedMessage, PHONE_POLL_MS,
 } from '../utils/authenticityStatement';
 
 const ADDED = 'Your statement was added. It is public and permanent.';
@@ -78,7 +78,7 @@ export default function useStatementPhone({ target, onChanged }) {
       if (r.ok) { onChangedRef.current?.(ADDED); return; }
       const k = r.outcome.kind;
       if (k === 'closed' || k === 'exists') { onChangedRef.current?.(r.outcome.message); return; }
-      if (k === 'expired' || k === 'resign' || k === 'refetch' || k === 'invalid') {
+      if (k === 'expired' || k === 'resign' || k === 'refetch' || k === 'invalid' || k === 'signedout') {
         gen.current += 1;
         setChallenge(null);
         setError(r.outcome.message);
@@ -89,9 +89,18 @@ export default function useStatementPhone({ target, onChanged }) {
       setError(r.outcome.message);
     }
 
+    // End this code: stop asking, take it down (the effect's cleanup then drops the tab listener), and say why.
+    function end(message) {
+      if (timer) clearInterval(timer);
+      gen.current += 1;
+      setChallenge(null);
+      setError(message);
+    }
+
     async function tick() {
       const s = await statementPhoneStatus(apiFetch, id);
       if (!current() || !s) return;
+      if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; } // m-7: no polling a dead session
       if (s.status === 'awaiting_confirm') {
         if (timer) clearInterval(timer);
         confirm();
@@ -99,15 +108,9 @@ export default function useStatementPhone({ target, onChanged }) {
         if (timer) clearInterval(timer);
         onChangedRef.current?.(ADDED);
       } else if (s.status === 'expired') {
-        if (timer) clearInterval(timer);
-        gen.current += 1;
-        setChallenge(null);
-        setError('This code expired. Show a new phone code and approve it again.');
+        end('This code expired. Show a new phone code and approve it again.');
       } else if (s.status === 'refused') {
-        if (timer) clearInterval(timer);
-        gen.current += 1;
-        setChallenge(null);
-        setError('That signed statement was not saved. Show a new phone code and approve it again.');
+        end(phoneRefusedMessage(s.code));
       }
     }
 

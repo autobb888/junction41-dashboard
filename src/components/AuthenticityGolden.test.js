@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { loadForRender } from '../test-utils/renderStatic.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const GOLDEN_SHA256 = '0acf1371c4e6b28355d85f43d20c417247ab135e49c4adf96ae5fc150b795ef7';
+const GOLDEN_SHA256 = '08a74088edb443d9585b70f0fab793c2e8415d27a09ef047a1664a7818359788';
 const raw = fs.readFileSync('src/test-fixtures/authenticityViewGolden.json');
 const golden = JSON.parse(raw);
 const strip = (h) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/<!-- -->/g, '')

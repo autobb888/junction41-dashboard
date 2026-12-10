@@ -113,14 +113,40 @@ export async function submitStatement(fetchFn, target, prepared, signature) {
 // backend; this page polls the status and, once the phone has signed, confirms. The confirm runs the desktop POST's
 // acceptance on the server. Nothing here builds a message or sees a signature.
 
-/** react-qr-code (level L, byte mode) holds about 2,950 characters; past this the page shows only the deeplink button. */
-export const QR_MAX_CHARS = 2900;
+/**
+ * The longest deeplink drawn as a QR (Task 5 fix round 1, I-1). 1,700 characters is about QR version 30 at level L
+ * (1,732 bytes; 137 modules, so about 3.5 px a module at 480 px), the densest code a phone reliably reads off a screen.
+ * The shortest statement's link is about 1,200 characters, so roughly 290 ASCII characters of statement fit. Past this
+ * the page shows only the "Open in Verus Mobile" button.
+ */
+export const QR_MAX_CHARS = 1700;
+/** The QR's drawn size, as the review and hire QRs (Task 6). */
+export const QR_SIZE = 480;
 /** How often the page asks whether the phone has signed (coming back to the tab asks at once). */
 export const PHONE_POLL_MS = 2500;
+
+const SIGNED_OUT = 'You were signed out. Sign in again, then show a new phone code.';
+const CHANGED_AFTER_SIGNING = 'The warning or flag changed after you signed. Show a new phone code and approve it again.';
+
+/** The words for a request the server refused for good (status "refused" with its code), as a confirm would say. */
+export function phoneRefusedMessage(code) {
+  if (code === 'EVIDENCE_CHANGED') return CHANGED_AFTER_SIGNING;
+  if (code === 'IDENTITY_REVOKED') return phoneOutcome(401, { error: { code } }).message;
+  if (code === 'TARGET_CLOSED' || code === 'STATEMENT_EXISTS') return statementOutcome(409, { error: { code } }).message;
+  return 'That signed statement was not saved. Show a new phone code and approve it again.';
+}
 
 /** What the phone form does with a refusal: the desktop mapping, with the phone's own words where they differ. */
 export function phoneOutcome(status, body) {
   const code = body && body.error && body.error.code;
+  // m-7: the session is gone (the server answers 401 UNAUTHORIZED before anything else).
+  if (status === 401 && (code === 'UNAUTHORIZED' || !code)) return { kind: 'signedout', message: SIGNED_OUT };
+  // m-3: the identity was revoked after signing.
+  if (status === 401 && code === 'IDENTITY_REVOKED') {
+    return { kind: 'invalid', message: 'This VerusID is revoked on chain, so it can no longer add a statement.' };
+  }
+  // m-4: the message rebuilt at save time is not the one the phone signed: the warning or flag moved.
+  if (status === 409 && code === 'EVIDENCE_CHANGED') return { kind: 'refetch', message: CHANGED_AFTER_SIGNING };
   if (status === 401 && (code === 'INVALID_SIGNATURE' || code === 'TERMS_MISMATCH')) {
     return { kind: 'resign', message: 'The phone signature did not verify. Show a new phone code and approve it with the identity you are logged in with.' };
   }
@@ -155,9 +181,15 @@ export async function requestStatementPhoneCode(fetchFn, { target, text }) {
   return { ok: true, data: d };
 }
 
-/** pending | awaiting_confirm | confirming | completed | refused | expired, or null when it could not be read. */
+/**
+ * pending | awaiting_confirm | confirming | completed | refused | expired; `signed_out` when the session is gone (401)
+ * and `gone` when the code is not this sign-in's (404), both of which end the polling (m-7); null when it could not be
+ * read this time (the page asks again).
+ */
 export async function statementPhoneStatus(fetchFn, challengeId) {
   const r = await call(fetchFn, `/v1/me/authenticity/statements/consent/status/${encodeURIComponent(challengeId)}`, { method: 'GET' });
+  if (!r.ok && r.status === 401) return { status: 'signed_out', message: SIGNED_OUT };
+  if (!r.ok && r.status === 404) return { status: 'gone', message: 'This phone code is not on this sign-in. Show a new phone code.' };
   return r.ok && r.data && typeof r.data.status === 'string' ? r.data : null;
 }
 

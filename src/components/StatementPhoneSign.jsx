@@ -1,13 +1,14 @@
 // Follow-up Task 5: sign an authenticity statement with Verus Mobile, beside the desktop copy-and-sign path.
 //
-// It draws what useStatementPhone (src/hooks/useStatementPhone.js) holds: the "Show phone code" button, the QR (or, past
-// QR capacity, only the deeplink button, which is what a phone-only person taps), the message the phone will sign, the
-// experimental-deeplinks switch note (ExperimentalDeeplinksNote), and the stale-code and retry notices.
+// It draws what useStatementPhone (src/hooks/useStatementPhone.js) holds: the "Show phone code" button, the QR at
+// 480 px like the review and hire QRs (or, past QR_MAX_CHARS, about version 30, only the deeplink button, which is what
+// a phone-only person taps), the message the phone will sign, the experimental-deeplinks switch note
+// (ExperimentalDeeplinksNote), and the stale-code and retry notices.
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
-import { QR_MAX_CHARS } from '../utils/authenticityStatement';
+import { QR_MAX_CHARS, QR_SIZE } from '../utils/authenticityStatement';
 
 export default function StatementPhoneSign({ phone, text }) {
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
@@ -20,7 +21,7 @@ export default function StatementPhoneSign({ phone, text }) {
         <div className="space-y-2">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
-              <QRCode value={link} size={360} level="L" title="Statement QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(360px, 100%)' }} />
+              <QRCode value={link} size={QR_SIZE} level="L" title="Statement QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
             </div>
           ) : (
             <p className="text-xs text-amber-300" data-testid="statement-phone-too-long">

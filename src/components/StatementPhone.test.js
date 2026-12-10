@@ -4,16 +4,18 @@
 //  - editing the text takes a drawn code down and says so; a challenge answered after an edit is dropped;
 //  - the browser confirms once the phone has signed, and the panel reloads;
 //  - the "Enable experimental deeplinks" note shows; a statement too long for a QR keeps the button.
+// Fix round 1: the QR is 480 px and stops at about version 30 (I-1); evidence that moved after signing and a revoked
+// identity say so (m-4, m-3); a signed-out session stops the polling and says so (m-7).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount as loadForMountRaw } from '../test-utils/mountHooks.js';
-import { QR_MAX_CHARS } from '../utils/authenticityStatement.js';
+import { QR_MAX_CHARS, QR_SIZE } from '../utils/authenticityStatement.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 const NOTE = /On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks ?\./;
 const REQUIRED = /This request asks the wallet to sign text/;
 const TEXT_LABEL = 'Add a statement (one per warning or flag)';
-const QR_STUB = "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value, title: p.title }); }";
+const QR_STUB = "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value, 'data-size': p.size, 'data-width': p.style && p.style.width, title: p.title }); }";
 const STUBS = {
   'utils/api': 'export async function apiFetch(url, opts) { return globalThis.__meFetch(url, opts); }',
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'alice', verusId: 'iAlice' } }; }",
@@ -219,4 +221,97 @@ test('a link that is not a wallet deeplink is never drawn', async () => {
   assert.equal(qrOf(m), undefined);
   assert.equal(m.find((n) => n.type === 'a' && /javascript/.test(String(n.props.href))), undefined);
   assert.match(m.text(), /The phone link could not be drawn/);
+});
+
+test('fix round 1 (I-1): the QR is drawn at 480 px, like the review and hire QRs, and only up to about version 30', async () => {
+  assert.equal(QR_SIZE, 480);
+  assert.ok(QR_MAX_CHARS <= 1732, 'at most QR version 30 at level L (1,732 bytes): about 3.5 px a module at 480 px');
+  assert.ok(QR_MAX_CHARS >= 1200, 'the shortest real statement link (about 1,197 characters) still gets a QR');
+  const at = (n) => `${DEEPLINK}${'x'.repeat(n - DEEPLINK.length)}`;
+  routes.push([/consent\/challenge$/, challengeReply({ deeplink: at(QR_MAX_CHARS) })]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'pending' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  const qr = qrOf(m);
+  assert.ok(qr, 'a link of exactly QR_MAX_CHARS is drawn');
+  assert.equal(qr.props['data-qr'].length, QR_MAX_CHARS);
+  assert.equal(qr.props['data-size'], 480);
+  assert.equal(qr.props['data-width'], 'min(480px, 100%)');
+
+  routes.length = 0;
+  routes.push([/consent\/challenge$/, challengeReply({ deeplink: at(QR_MAX_CHARS + 1) })]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'pending' } })]);
+  m.change(m.byLabel(TEXT_LABEL), 'my side, longer');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(qrOf(m), undefined, 'one character more: no QR');
+  assert.ok(m.find((n) => n.type === 'a' && n.props.href === at(QR_MAX_CHARS + 1)), 'only the button');
+});
+
+test('fix round 1 (m-4): evidence that moved after signing says so, at confirm or as a refused code', async () => {
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'awaiting_confirm' } })]);
+  routes.push([/consent\/confirm\//, () => resp(409, { error: { code: 'EVIDENCE_CHANGED', message: 'x' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(qrOf(m), undefined, 'the code comes down');
+  assert.match(m.text(), /The warning or flag changed after you signed\. Show a new phone code/);
+  assert.doesNotMatch(m.text(), /identity you are logged in with/);
+
+  routes.length = 0;
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'refused', code: 'EVIDENCE_CHANGED' } })]);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /The warning or flag changed after you signed/);
+});
+
+test('fix round 1 (m-3): a revoked identity is told so, not to re-sign', async () => {
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'awaiting_confirm' } })]);
+  routes.push([/consent\/confirm\//, () => resp(401, { error: { code: 'IDENTITY_REVOKED', message: 'x' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /This VerusID is revoked on chain/);
+  assert.equal(qrOf(m), undefined);
+});
+
+test('fix round 1 (m-7): a signed-out session stops the polling and says to sign in again', async () => {
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(401, { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  const asked = () => calls.filter((c) => c.url.includes('/consent/status/')).length;
+  const n = asked();
+  assert.equal(n, 1);
+  assert.equal(qrOf(m), undefined, 'the code comes down');
+  assert.match(m.text(), /You were signed out\. Sign in again/);
+  assert.equal(m.find((n2) => n2.props && n2.props.role === 'status' && /Waiting for the phone/.test(String(n2.props.children))), undefined);
+  fireDoc('visibilitychange');
+  await new Promise((r) => setTimeout(r, 30));
+  await flush();
+  assert.equal(asked(), n, 'no more status requests: coming back to the tab does not ask again');
+  assert.equal(docListeners.filter(([t]) => t === 'visibilitychange').length, 0, 'the tab listener is gone');
+});
+
+test('fix round 1 (m-7): a code that is not this sign-in\'s (404) also stops', async () => {
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(404, { error: { code: 'NOT_FOUND', message: 'x' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /not on this sign-in/);
+  const n = calls.filter((c) => c.url.includes('/consent/status/')).length;
+  fireDoc('visibilitychange');
+  await flush();
+  assert.equal(calls.filter((c) => c.url.includes('/consent/status/')).length, n);
 });
