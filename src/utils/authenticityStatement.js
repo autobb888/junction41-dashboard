@@ -105,3 +105,63 @@ export async function submitStatement(fetchFn, target, prepared, signature) {
   if (!res.ok) return { ok: false, outcome: statementOutcome(res.status, body) };
   return { ok: true, data: body && body.data };
 }
+
+// ── Follow-up Task 5: the same statement, signed with Verus Mobile ─────────────────────────────────────────────────
+//
+// POST /v1/me/authenticity/statements/consent/challenge { target, text } returns a wallet deeplink whose one signable
+// object is the server's statement message (the bytes the desktop path signs). The phone signs it and posts to the
+// backend; this page polls the status and, once the phone has signed, confirms. The confirm runs the desktop POST's
+// acceptance on the server. Nothing here builds a message or sees a signature.
+
+/** react-qr-code (level L, byte mode) holds about 2,950 characters; past this the page shows only the deeplink button. */
+export const QR_MAX_CHARS = 2900;
+/** How often the page asks whether the phone has signed (coming back to the tab asks at once). */
+export const PHONE_POLL_MS = 2500;
+
+/** What the phone form does with a refusal: the desktop mapping, with the phone's own words where they differ. */
+export function phoneOutcome(status, body) {
+  const code = body && body.error && body.error.code;
+  if (status === 401 && (code === 'INVALID_SIGNATURE' || code === 'TERMS_MISMATCH')) {
+    return { kind: 'resign', message: 'The phone signature did not verify. Show a new phone code and approve it with the identity you are logged in with.' };
+  }
+  if (status === 400 && code === 'EXPIRED') return { kind: 'expired', message: 'This code expired. Show a new phone code and approve it again.' };
+  if (status === 409 && (code === 'CHALLENGE_USED' || code === 'NOT_READY')) {
+    return { kind: 'resign', message: 'This code can no longer be used. Show a new phone code.' };
+  }
+  if (status === 429) return { kind: 'error', message: (body && body.error && body.error.message) || 'Too many requests. Please wait a minute.' };
+  return statementOutcome(status, body);
+}
+
+async function call(fetchFn, url, init) {
+  let res;
+  try {
+    res = await fetchFn(url, init);
+  } catch {
+    return { ok: false, outcome: { kind: 'error', message: 'Could not reach Junction41. Check your connection and try again.' } };
+  }
+  const body = await readBody(res);
+  if (!res.ok) return { ok: false, status: res.status, outcome: phoneOutcome(res.status, body) };
+  return { ok: true, status: res.status, data: body && body.data };
+}
+
+/** Ask for a phone code for this statement. { ok: true, data: { challengeId, deeplink, message, … } } or { ok: false, outcome }. */
+export async function requestStatementPhoneCode(fetchFn, { target, text }) {
+  const r = await call(fetchFn, '/v1/me/authenticity/statements/consent/challenge', json({ target, text }));
+  if (!r.ok) return r;
+  const d = r.data;
+  if (!d || typeof d.challengeId !== 'string' || typeof d.deeplink !== 'string') {
+    return { ok: false, outcome: { kind: 'error', message: 'The server sent an unexpected answer. Try again.' } };
+  }
+  return { ok: true, data: d };
+}
+
+/** pending | awaiting_confirm | confirming | completed | refused | expired, or null when it could not be read. */
+export async function statementPhoneStatus(fetchFn, challengeId) {
+  const r = await call(fetchFn, `/v1/me/authenticity/statements/consent/status/${encodeURIComponent(challengeId)}`, { method: 'GET' });
+  return r.ok && r.data && typeof r.data.status === 'string' ? r.data : null;
+}
+
+/** Save the statement the phone signed. { ok: true, data } or { ok: false, outcome }. */
+export async function confirmStatementPhone(fetchFn, challengeId) {
+  return call(fetchFn, `/v1/me/authenticity/statements/consent/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST' });
+}

@@ -6,12 +6,15 @@
 //
 // The statement message is the server's (src/utils/authenticityStatement.js): fetched, shown, signed with the
 // person's VerusID through the signmessage path the other signed actions use, and posted back with the server's
-// own text and timestamp.
+// own text and timestamp. Follow-up Task 5: beside it, "Sign with Verus Mobile 1.1" (StatementPhoneSign.jsx) carries the
+// same server message to the phone; the server saves it through the same acceptance.
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
 import CopyButton from './CopyButton';
+import StatementPhoneSign from './StatementPhoneSign';
+import useStatementPhone from '../hooks/useStatementPhone';
 import { EvidenceList, StatementList, FlagItem, RulesLink } from './AuthenticityParts';
 import { dateText, STATEMENTS_TRUNCATED_NOTE } from '../utils/authenticity';
 import {
@@ -35,11 +38,13 @@ export function StatementForm({ target, onChanged }) {
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const phone = useStatementPhone({ target, onChanged });
 
   function editText(v) {
     setText(v);
-    // The message is bound to the text: an edit needs a fresh one.
+    // The message is bound to the text: an edit needs a fresh one, and a phone code drawn for the old text comes down.
     if (prepared) { setPrepared(null); setSignature(''); }
+    phone.invalidate();
   }
 
   async function getMessage() {
@@ -128,6 +133,7 @@ export function StatementForm({ target, onChanged }) {
         </div>
       )}
       <Notice notice={notice} />
+      <StatementPhoneSign phone={phone} text={text} />
     </div>
   );
 }
