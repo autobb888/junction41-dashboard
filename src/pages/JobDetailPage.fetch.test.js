@@ -87,12 +87,14 @@ test('M1: the review is fetched on the first load and on a status change, not on
 
 test('M1: submitting a review refetches it, though the status stays the same', async () => {
   {
-    const m = await mountPage(jobBody('completed'));
+    // A paid job: an unpaid one offers no review (task 6 fix round 1, I-5).
+    const paid = { payment: { verified: true } };
+    const m = await mountPage(jobBody('completed', paid));
     assert.equal(reviewCalls().length, 1);
     m.click(m.button(/Leave a Review/));
     globalThis.__jdpReviewModal.onSubmitted();
     await flush();
-    for (const c of pendingJob()) await answer(c, jobBody('completed'));
+    for (const c of pendingJob()) await answer(c, jobBody('completed', paid));
     assert.equal(reviewCalls().length, 2);
     m.unmount();
   }
