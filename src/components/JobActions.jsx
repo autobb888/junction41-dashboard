@@ -7,6 +7,7 @@ import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
+import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { payConversionText } from '../utils/paymentQrCopy';
@@ -912,6 +913,14 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
             >
               Confirm Complete
             </button>
+            {/* Follow-up Task 7: the same confirmation from the phone alone, with the review in the same scan. */}
+            <button
+              onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
+              disabled={loading}
+              className="btn-secondary text-sm"
+            >
+              Confirm with Verus Mobile
+            </button>
             {job.status === 'delivered' && (
               <button
                 onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
@@ -1072,7 +1081,21 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         />
       )}
 
-      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate'].includes(signPanel.type) && (
+      {/* Follow-up Task 7: confirm complete (and review) with Verus Mobile */}
+      {signPanel && signPanel.type === 'complete-phone' && (
+        <CompletePhoneSign
+          job={job}
+          onCancel={() => setSignPanel(null)}
+          onDone={({ reviewed }) => {
+            setSignPanel(null);
+            onUpdate?.();
+            // As after the desktop confirm, the review window opens, unless the review was saved in this scan.
+            if (!reviewed) onReviewRequested?.();
+          }}
+        />
+      )}
+
+      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone'].includes(signPanel.type) && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
           <p className="text-gray-400 text-xs">Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> value below.</p>
