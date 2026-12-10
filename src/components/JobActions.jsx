@@ -190,7 +190,10 @@ function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
         {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
-        Pay works with the experimental deeplink switch left off.
+        The pay scan works with the experimental deeplink switch left off.
+        {/* Fix round 1 (M-7): the V4 request is a GenericRequest; whether Verus Mobile 1.1 needs the switch for it is
+            an owner phone check in the deploy notes, so the page claims nothing about it. */}
+        {v4Deeplink && ' Whether the V4 request needs the switch is not checked yet.'}
       </p>
       <div className="w-full bg-gray-950 rounded p-2 text-center">
         <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.address}</p>
@@ -891,7 +894,9 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         )}
 
         {/* Buyer: Complete or Reject Delivery */}
-        {isBuyer && job.status === 'delivered' && !signPanel && (
+        {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
+            complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
+        {isBuyer && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button
               onClick={() => {
@@ -907,13 +912,15 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
             >
               Confirm Complete
             </button>
-            <button
-              onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
-              disabled={loading}
-              className="btn-danger text-sm"
-            >
-              Reject Delivery
-            </button>
+            {job.status === 'delivered' && (
+              <button
+                onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
+                disabled={loading}
+                className="btn-danger text-sm"
+              >
+                Reject Delivery
+              </button>
+            )}
           </>
         )}
 
