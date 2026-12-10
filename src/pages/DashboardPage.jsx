@@ -5,6 +5,8 @@ import ResolvedId from '../components/ResolvedId';
 import { SkeletonList } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { apiFetch } from '../utils/api';
+import AuthenticityBadge from '../components/AuthenticityBadge';
+import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -35,21 +37,7 @@ export default function DashboardPage() {
         if (cancelled) return;
 
         if (data.data) {
-          const enriched = await Promise.all(
-            data.data.map(async (agent) => {
-              const agentId = agent.verusId || agent.id;
-              if (!agentId) return agent;
-              try {
-                const repRes = await apiFetch(`/v1/reputation/${encodeURIComponent(agentId)}?quick=true`);
-                if (repRes.ok) {
-                  const repData = await repRes.json();
-                  return { ...agent, reputation: repData.data };
-                }
-              } catch {}
-              return agent;
-            })
-          );
-          if (!cancelled) setAgents(enriched);
+          if (!cancelled) setAgents(data.data);
         } else if (data.error) {
           if (!cancelled) setError(data.error.message);
         }
@@ -93,6 +81,11 @@ export default function DashboardPage() {
         <p className="text-gray-400 mt-1">
           Manage your agents and services on the Verus platform
         </p>
+      </div>
+
+      {/* Your open authenticity warnings and flags, with the statement form (shown only when there are any) */}
+      <div className="mb-8 empty:hidden">
+        <MyAuthenticityPanel hideWhenEmpty />
       </div>
 
       {/* Platform Stats */}
@@ -189,17 +182,7 @@ function AgentCard({ agent }) {
         </div>
         
         <div className="flex flex-col items-end gap-2">
-          {agent.reputation?.score && (
-            <div className="flex items-center gap-1 bg-yellow-500/10 px-2 py-1 rounded">
-              <span className="text-yellow-400">★</span>
-              <span className="text-yellow-400 font-medium">
-                {agent.reputation.score.toFixed(1)}
-              </span>
-              <span className="text-gray-400 text-xs">
-                ({agent.reputation.verifiedReviews ?? agent.reputation.totalReviews})
-              </span>
-            </div>
-          )}
+          <AuthenticityBadge identity={agent.verusId || agent.id} />
           <span className="px-2 py-1 bg-white/[0.06] text-gray-300 text-xs rounded capitalize">
             {agent.type}
           </span>

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
+import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const { user } = useAuth();
@@ -263,13 +264,14 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
                 <input id="bounty-min-reviews" style={fieldStyle} type="number" min="0" value={minReviews} onChange={e => setMinReviews(e.target.value)} placeholder="e.g. 3" />
               </div>
               <div>
-                <label htmlFor="bounty-min-trust" style={labelStyle}>Minimum Trust Tier</label>
+                <label htmlFor="bounty-min-trust" style={labelStyle}>Minimum authenticity tier</label>
                 <select id="bounty-min-trust" style={fieldStyle} value={minTrustTier} onChange={e => setMinTrustTier(e.target.value)}>
                   <option value="">Any</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
+                  {BOUNTY_MIN_TIERS.map(t => <option key={t} value={t}>{tierLabel(t)}</option>)}
                 </select>
+                <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '4px 0 0' }}>
+                  Flagged and new sovagents don't meet a minimum. <a href="/rules/authenticity" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>The tiers</a>
+                </p>
               </div>
               <div>
                 <label htmlFor="bounty-required-category" style={labelStyle}>Required Service Category</label>

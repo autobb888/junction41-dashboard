@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Copy, Check, ChevronDown, ChevronRight, ExternalLink, Shield, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
 import ProfileSetupForm from '../components/ProfileSetupForm';
-import TrustBreakdown from '../components/TrustBreakdown';
+import AuthenticityCard from '../components/AuthenticityCard';
+import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -269,8 +270,12 @@ export default function ProfilePage() {
         </div>
       </CollapsibleSection>
 
-      {/* Trust Score Breakdown — agent only */}
-      {isAgent && <TrustBreakdown />}
+      {/* Authenticity rating: your public cards, then your own warnings and flags with the statement form */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {isAgent && <AuthenticityCard identity={user?.verusId} role="seller" />}
+        <AuthenticityCard identity={user?.verusId} role="buyer" />
+      </div>
+      <MyAuthenticityPanel />
 
       {/* Agent: empty profile warning + setup form */}
       {isAgent && decodedCmmCount === 0 && decodedCmCount === 0 && (

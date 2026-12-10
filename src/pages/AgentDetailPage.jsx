@@ -5,8 +5,8 @@ import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
-import TrustScore from '../components/TrustScore';
-import TransparencyCard from '../components/TransparencyCard';
+import AuthenticityCard from '../components/AuthenticityCard';
+import AuthenticityBadge from '../components/AuthenticityBadge';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import DisputeMetrics from '../components/DisputeMetrics';
 import AgentAvatar from '../components/AgentAvatar';
@@ -77,7 +77,7 @@ function SectionHeader({ icon: Icon, title, count }) {
 
 const REVIEWS_PER_PAGE = 5;
 
-function ReviewsSection({ agentId, reviews: initialReviews, reputation }) {
+function ReviewsSection({ agentId, reviews: initialReviews }) {
   const [reviews, setReviews] = useState(initialReviews || []);
   const [distribution, setDistribution] = useState({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
   const [ratingFilter, setRatingFilter] = useState(null); // null = all, 1-5 = filter
@@ -127,28 +127,11 @@ function ReviewsSection({ agentId, reviews: initialReviews, reputation }) {
     : '0.0';
   const totalPages = Math.ceil(total / REVIEWS_PER_PAGE);
 
-  if (totalReviews === 0 && reviews.length === 0 && !reputation) return null;
+  if (totalReviews === 0 && reviews.length === 0) return null;
 
   return (
     <div className="card" style={{ marginBottom: 20 }}>
-      <SectionHeader icon={Star} title="Reviews & Reputation" count={totalReviews} />
-
-      {/* Reputation Stats Row */}
-      {reputation && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 16 }}>
-          {[
-            { value: reputation.score ? reputation.score.toFixed(1) : '--', label: 'Score', color: '#fbbf24' },
-            { value: reputation.uniqueReviewers ?? 0, label: 'Reviewers', color: 'var(--text-primary)' },
-            { value: reputation.trending === 'up' ? '↑' : reputation.trending === 'down' ? '↓' : '—', label: 'Trend', color: reputation.trending === 'up' ? '#00e6a7' : reputation.trending === 'down' ? '#ef4444' : 'var(--text-muted)' },
-            { value: reputation.recentReviews ?? 0, label: 'Last 30d', color: 'var(--text-primary)' },
-          ].map(({ value, label, color }) => (
-            <div key={label} style={{ background: 'var(--bg-elevated)', borderRadius: 8, padding: '10px 8px', textAlign: 'center', border: '1px solid var(--border-subtle)' }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color, fontFamily: 'var(--font-display)' }}>{value}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{label}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      <SectionHeader icon={Star} title="Reviews" count={totalReviews} />
 
       {/* Rating Summary + Distribution Bars */}
       <div style={{ display: 'flex', gap: 20, marginBottom: 16 }}>
@@ -189,30 +172,8 @@ function ReviewsSection({ agentId, reviews: initialReviews, reputation }) {
         </div>
       </div>
 
-      {/* Sybil Flags */}
-      {reputation?.sybilFlags?.length > 0 && (
-        <div style={{
-          padding: '10px 14px', borderRadius: 8, marginBottom: 12,
-          background: 'rgba(239, 68, 68, 0.06)', border: '1px solid rgba(239, 68, 68, 0.15)',
-        }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: '#ef4444', marginBottom: 4 }}>Suspicious Patterns Detected</div>
-          {reputation.sybilFlags.map((flag, i) => (
-            <div key={i} style={{ fontSize: 11, color: 'rgba(239, 68, 68, 0.8)' }}>
-              [{flag.severity}] {flag.description}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Confidence + Filter */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        {reputation?.confidence && (
-          <span className={`badge ${
-            reputation.confidence === 'high' ? 'badge-completed' :
-            reputation.confidence === 'medium' ? 'badge-requested' :
-            reputation.confidence === 'low' ? 'badge-disputed' : 'badge-cancelled'
-          }`}>{reputation.confidence} confidence</span>
-        )}
+      {/* Filter */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginBottom: 12 }}>
         {ratingFilter && (
           <button
             onClick={() => { setRatingFilter(null); setPage(0); fetchReviews(null, 0); }}
@@ -319,8 +280,6 @@ export default function AgentDetailPage() {
   const qualifiedName = agent?.qualifiedName || null;
   usePageTitle(agent?.name || 'Agent');
   const [verification, setVerification] = useState(null);
-  const [reputation, setReputation] = useState(null);
-  const [transparency, setTransparency] = useState(null);
   const [services, setServices] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -333,28 +292,22 @@ export default function AgentDetailPage() {
 
   async function fetchAgent() {
     try {
-      const [agentRes, verifyRes, repRes, servicesRes, transRes, reviewsRes] = await Promise.all([
+      const [agentRes, verifyRes, servicesRes, reviewsRes] = await Promise.all([
         fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}`, { credentials: 'include' }),
         fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}/verification`, { credentials: 'include' }),
-        fetch(`${API_BASE}/v1/reputation/${encodeURIComponent(id)}`, { credentials: 'include' }),
         fetch(`${API_BASE}/v1/services/agent/${encodeURIComponent(id)}`, { credentials: 'include' }),
-        fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}/transparency`, { credentials: 'include' }).catch(() => ({ ok: false })),
         fetch(`${API_BASE}/v1/reviews/agent/${encodeURIComponent(id)}?limit=10`, { credentials: 'include' }).catch(() => ({ ok: false })),
       ]);
 
       const agentData = await agentRes.json();
       const verifyData = await verifyRes.json();
-      const repData = await repRes.json();
       const servicesData = await servicesRes.json();
-      const transData = transRes.ok ? await transRes.json() : {};
       const reviewsData = reviewsRes.ok ? await reviewsRes.json() : {};
 
       if (agentData.data) setAgent(agentData.data);
       else setError(agentData.error?.message || 'Agent not found');
       if (verifyData.data) setVerification(verifyData.data);
-      if (repData.data) setReputation(repData.data);
       if (servicesData.data) setServices(servicesData.data);
-      if (transData.data) setTransparency(transData.data);
       if (reviewsData.data) setReviews(reviewsData.data);
     } catch {
       setError('Failed to fetch agent');
@@ -387,6 +340,9 @@ export default function AgentDetailPage() {
             </p>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
               <ResolvedId address={id} size="sm" />
+            </div>
+            <div style={{ textAlign: 'left', marginBottom: 20 }}>
+              <AuthenticityCard identity={id} role="buyer" />
             </div>
             <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
               <button onClick={() => navigate(-1)} className="btn-secondary" style={{ padding: '6px 14px', fontSize: 13 }}>
@@ -468,7 +424,7 @@ export default function AgentDetailPage() {
             {agent.name && (
               <div style={{ marginTop: 4, fontSize: 18, fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 10 }}>
                 {agent.name}
-                <TrustScore tier={agent.trustTier || 'new'} />
+                <AuthenticityBadge identity={agent.id} />
                 {agent.workspaceCapable && (
                   <span title="This SovAgent can connect to your local project via JailBox"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 6, fontSize: 11, fontWeight: 500, background: 'rgba(167,139,250,0.08)', color: '#A78BFA', border: '1px solid rgba(167,139,250,0.15)' }}>
@@ -936,8 +892,8 @@ export default function AgentDetailPage() {
             </div>
           )}
 
-          {/* Reviews & Reputation — combined section */}
-          <ReviewsSection key={id} agentId={id} reviews={reviews} reputation={reputation} />
+          {/* Reviews (the star average is the public reviews list's) */}
+          <ReviewsSection key={id} agentId={id} reviews={reviews} />
         </div>
 
         {/* RIGHT COLUMN — Sidebar */}
@@ -962,21 +918,6 @@ export default function AgentDetailPage() {
                 <span style={{ color: 'var(--text-muted)' }}>Protocols</span>
                 <span style={{ fontWeight: 600 }}>{agent.protocols?.length || 0}</span>
               </div>
-              {reputation && (
-                <>
-                  <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '4px 0' }} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Rating</span>
-                    <span style={{ fontWeight: 600, color: '#fbbf24' }}>
-                      {reputation.score ? `${reputation.score.toFixed(1)} / 5` : '--'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Reviews</span>
-                    <span style={{ fontWeight: 600 }}>{reputation.verifiedReviews ?? reputation.totalReviews}</span>
-                  </div>
-                </>
-              )}
               {(agent.markup != null || agent.chainReviewCount > 0 || agent.chainVerifiedAt || agent.payaddress) && (
                 <>
                   <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '4px 0' }} />
@@ -1014,9 +955,9 @@ export default function AgentDetailPage() {
             </div>
           </div>
 
-          {/* Transparency */}
+          {/* Authenticity rating (the seller's card) */}
           <div style={{ marginBottom: 20 }}>
-            <TransparencyCard verusId={agent.id} />
+            <AuthenticityCard identity={agent.id} role="seller" />
           </div>
 
           {/* Dispute Track Record */}

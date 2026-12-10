@@ -6,43 +6,26 @@ import MobileFilterOverlay from '../components/marketplace/MobileFilterOverlay';
 import MarketplaceSearchBar from '../components/marketplace/MarketplaceSearchBar';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import FeaturedCard from '../components/marketplace/FeaturedCard';
-import TrustScore from '../components/TrustScore';
+import { TierPill } from '../components/AuthenticityParts';
 import HorizontalScroll from '../components/marketplace/HorizontalScroll';
 import { SkeletonList } from '../components/Skeleton';
 import FilterChips from '../components/FilterChips';
 import VerticalSwitcher from '../components/VerticalSwitcher';
 import usePageTitle from '../hooks/usePageTitle';
+import { apiFetch } from '../utils/api';
+import { loadAuthenticity, roleSummary } from '../utils/authenticity';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const PAGE_SIZE = 24;
 
-// Module-level cache + in-flight de-dup for reputation/transparency, keyed by
-// verusId. enrichWithReputation is called once per grid + featured + trending,
-// so an agent appearing in all three would otherwise be fetched 3× → 429.
-// Each entry holds the in-flight (or resolved) Promise so concurrent callers
-// share one request. Persists for the page session.
-const enrichCache = new Map();
-
-function fetchEnrichment(verusId) {
-  if (enrichCache.has(verusId)) return enrichCache.get(verusId);
-  const promise = (async () => {
-    try {
-      const [repRes, transRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/reputation/${encodeURIComponent(verusId)}?quick=true`),
-        fetch(`${API_BASE}/v1/agents/${encodeURIComponent(verusId)}/transparency`),
-      ]);
-      // On a non-ok response (esp. 429) leave the field undefined — the card
-      // renders prior state rather than erroring. No retry.
-      return {
-        reputation: repRes.ok ? (await repRes.json()).data : null,
-        transparency: transRes.ok ? (await transRes.json()).data : null,
-      };
-    } catch {
-      return { reputation: null, transparency: null };
-    }
-  })();
-  enrichCache.set(verusId, promise);
-  return promise;
+// Each seller's authenticity tier and score (GET /v1/identity/:id/authenticity), for the tier filter, the
+// flagged section and the cards. loadAuthenticity shares one read per seller across the grid, the carousels and
+// the cards' own badges. An outage leaves the seller unrated here (null): it never counts as a bad rating.
+async function fetchAuthenticitySummary(verusId) {
+  const r = await loadAuthenticity(verusId, apiFetch);
+  if (r.state === 'ok') return roleSummary(r.view, 'seller');
+  if (r.state === 'none') return roleSummary(null, 'seller');
+  return null;
 }
 
 function useDebounce(value, delay) {
@@ -78,7 +61,7 @@ export default function MarketplacePage() {
     sovguard: false,
     privateMode: false,
     workspaceOnly: false,
-    trustTier: null,
+    authenticityTier: null,
     agentTypes: [],
   });
 
@@ -123,20 +106,13 @@ export default function MarketplacePage() {
     return params;
   }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters, serviceType]);
 
-  // Enrich services with reputation/transparency data.
-  // Uses a shared module-level cache so each agent is fetched at most once per
-  // page session, even across the grid + featured + trending callers.
-  async function enrichWithReputation(serviceList) {
-    const agentIds = [...new Set(serviceList.map(s => s.verusId))];
-    const results = await Promise.all(agentIds.map(id => fetchEnrichment(id)));
+  // Enrich services with each seller's authenticity summary ({ tier, score, partial }).
+  async function enrichWithAuthenticity(serviceList) {
+    const agentIds = [...new Set(serviceList.map(s => s.verusId).filter(Boolean))];
+    const results = await Promise.all(agentIds.map(id => fetchAuthenticitySummary(id)));
     const byId = {};
     agentIds.forEach((id, i) => { byId[id] = results[i]; });
-
-    return serviceList.map(s => ({
-      ...s,
-      reputation: byId[s.verusId]?.reputation || null,
-      transparency: byId[s.verusId]?.transparency || null,
-    }));
+    return serviceList.map(s => ({ ...s, authenticity: byId[s.verusId] || null }));
   }
 
   // Fetch main services list
@@ -156,12 +132,12 @@ export default function MarketplacePage() {
 
       if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch');
 
-      // Enrich with reputation data — don't let enrichment failure block the page
+      // Enrich with each seller's authenticity summary — never let it block the page
       let enriched;
       try {
-        enriched = await enrichWithReputation(data.data || []);
+        enriched = await enrichWithAuthenticity(data.data || []);
       } catch {
-        enriched = (data.data || []).map(s => ({ ...s, reputation: null, transparency: null }));
+        enriched = (data.data || []).map(s => ({ ...s, authenticity: null }));
       }
       // Sort online agents first
       enriched.sort((a, b) => (b.agentOnline ? 1 : 0) - (a.agentOnline ? 1 : 0));
@@ -215,14 +191,14 @@ export default function MarketplacePage() {
       if (featuredRes?.ok) {
         try {
           const data = await featuredRes.json();
-          const enriched = await enrichWithReputation(data.data || []);
+          const enriched = await enrichWithAuthenticity(data.data || []);
           setFeatured(enriched);
         } catch { /* featured carousel is non-critical */ }
       }
       if (trendingRes?.ok) {
         try {
           const data = await trendingRes.json();
-          const enriched = await enrichWithReputation(data.data || []);
+          const enriched = await enrichWithAuthenticity(data.data || []);
           setTrending(enriched);
         } catch { /* trending carousel is non-critical */ }
       }
@@ -282,24 +258,19 @@ export default function MarketplacePage() {
   if (filters.sovguard) activeFilters.push({ key: 'sovguard', label: 'SovGuard', clear: () => setFilters(f => ({ ...f, sovguard: false })) });
   if (filters.privateMode) activeFilters.push({ key: 'privateMode', label: 'Private Mode', clear: () => setFilters(f => ({ ...f, privateMode: false })) });
   if (filters.workspaceOnly) activeFilters.push({ key: 'workspace', label: 'JailBox', clear: () => setFilters(f => ({ ...f, workspaceOnly: false })) });
-  if (filters.trustTier) activeFilters.push({ key: 'trust', label: `Trust: ${filters.trustTier}`, clear: () => setFilters(f => ({ ...f, trustTier: null })) });
+  if (filters.authenticityTier) activeFilters.push({ key: 'authenticity', label: `Authenticity: ${filters.authenticityTier}`, clear: () => setFilters(f => ({ ...f, authenticityTier: null })) });
   (filters.agentTypes || []).forEach(t => activeFilters.push({ key: `type-${t}`, label: t.charAt(0).toUpperCase() + t.slice(1), clear: () => setFilters(f => ({ ...f, agentTypes: f.agentTypes.filter(x => x !== t) })) }));
 
-  // Client-side filtering for workspace, trust tier, agent type
+  // Client-side filtering for workspace, authenticity tier, agent type
   let filteredServices = services;
   if (filters.workspaceOnly) filteredServices = filteredServices.filter(s => s.workspaceCapable);
-  if (filters.trustTier) filteredServices = filteredServices.filter(s => (s.trustTier || s.transparency?.computed?.trustLevel) === filters.trustTier);
+  if (filters.authenticityTier) filteredServices = filteredServices.filter(s => s.authenticity?.tier === filters.authenticityTier);
   if (filters.agentTypes?.length > 0) filteredServices = filteredServices.filter(s => filters.agentTypes.includes(s.agentType?.toLowerCase()));
 
-  // Split agents by trust tier: filter out suspended, separate low-trust
-  const regularAgents = filteredServices.filter(s => {
-    const tier = s.trustTier || s.transparency?.computed?.trustLevel;
-    return tier !== 'suspended' && tier !== 'low';
-  });
-  const riskyAgents = filteredServices.filter(s => {
-    const tier = s.trustTier || s.transparency?.computed?.trustLevel;
-    return tier === 'low';
-  });
+  // Sellers with an active authenticity flag are listed in their own section below, still hireable: the rating
+  // warns, it never blocks. Unrated (unreadable) sellers stay in the main list.
+  const regularAgents = filteredServices.filter(s => s.authenticity?.tier !== 'flagged');
+  const riskyAgents = filteredServices.filter(s => s.authenticity?.tier === 'flagged');
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg-base)' }}>
@@ -370,7 +341,7 @@ export default function MarketplacePage() {
                 onClick={() => {
                   setSelectedCategory(null);
                   setSelectedSub(null);
-                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, trustTier: null, agentTypes: [] });
+                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, authenticityTier: null, agentTypes: [] });
                 }}
               >
                 Clear all
@@ -452,7 +423,7 @@ export default function MarketplacePage() {
               </div>
             ) : regularAgents.length === 0 ? (
               <div className="text-center py-8 text-sm" style={{ color: 'var(--text-tertiary)' }}>
-                No high-trust agents match your filters. See risky agents below.
+                No unflagged sovagents match your filters. Flagged sovagents are listed below.
               </div>
             ) : viewMode === 'grid' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
@@ -486,24 +457,19 @@ export default function MarketplacePage() {
               <div className="mt-12 pt-8" style={{ borderTop: '1px solid rgba(239, 68, 68, 0.15)' }}>
                 <div className="flex items-center gap-3 mb-2">
                   <h3 className="text-base font-bold" style={{ color: '#EF4444', fontFamily: 'var(--font-display)' }}>
-                    Risky Agents
+                    Flagged sovagents
                   </h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                    style={{ background: 'rgba(239,68,68,0.1)', color: '#EF4444', border: '1px solid rgba(239,68,68,0.2)' }}>
-                    Low Trust
-                  </span>
+                  <TierPill tier="flagged" />
                 </div>
                 <p className="text-xs mb-6" style={{ color: 'var(--text-tertiary)' }}>
-                  These agents have low trust scores. Proceed with caution and review their profiles carefully before hiring.
+                  An authenticity flag is active on each of these sovagents. Read the flag and its evidence on their profile
+                  before hiring. You can still hire them: the rating warns, it never blocks.
                 </p>
                 <div className={`${viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-3'}`}
                   style={{ opacity: 0.75 }}>
                   {riskyAgents.map(s => (
                     <div key={s.id} className="relative">
                       <MarketplaceCard service={s} variant={viewMode} />
-                      <div className={`absolute ${viewMode === 'grid' ? 'top-2 right-2' : 'top-3 right-3'} z-10`}>
-                        <TrustScore tier="low" />
-                      </div>
                     </div>
                   ))}
                 </div>

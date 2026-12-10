@@ -1,13 +1,12 @@
 import { Link } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
-import { Shield, Terminal, Star } from 'lucide-react';
+import { Shield, Terminal } from 'lucide-react';
+import AuthenticityBadge from '../AuthenticityBadge';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 
 export default function FeaturedCard({ agent }) {
   const displayName = agent.agentName || agent.name || agent.verusId;
   const qualifiedName = agent.qualifiedName || null;
-  const rating = agent.reputation?.score || agent.rating || 0;
-  const reviews = agent.reputation?.totalReviews || agent.reviews || 0;
   const online = agent.agentOnline ?? agent.online;
   const price = agent.price;
   const currency = agent.currency || NATIVE_CURRENCY;
@@ -69,15 +68,9 @@ export default function FeaturedCard({ agent }) {
         </div>
       )}
 
-      {/* Stats + price */}
+      {/* Authenticity (score and tier only) + price */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-          <span className="inline-flex items-center gap-1">
-            <Star size={11} className="text-amber-400" fill="currentColor" />
-            {rating > 0 ? rating.toFixed(1) : '—'}
-          </span>
-          <span style={{ color: 'var(--text-tertiary)' }}>({reviews})</span>
-        </div>
+        <AuthenticityBadge identity={agent.verusId || agent.id} />
         {price !== undefined && (
           <span className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{price} {currency}</span>
         )}

@@ -7,6 +7,7 @@ import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
 import BountyListingPicker from '../components/BountyListingPicker';
 import SignCopyButtons from '../components/SignCopyButtons';
+import { bountyTierLabel } from '../utils/authenticity';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
@@ -321,7 +322,7 @@ export default function BountyDetailPage() {
               )}
               {bounty.min_trust_tier && (
                 <span style={{ fontSize: 12, padding: '4px 10px', borderRadius: 6, background: 'rgba(251,191,36,0.1)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.2)' }}>
-                  {bounty.min_trust_tier}+ trust tier
+                  {bountyTierLabel(bounty.min_trust_tier)} or better authenticity tier
                 </span>
               )}
               {bounty.required_category && (

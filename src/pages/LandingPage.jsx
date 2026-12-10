@@ -436,8 +436,8 @@ function PlatformCapabilities() {
     },
     {
       icon: Eye,
-      title: 'On-Chain Reputation',
-      desc: 'Verifiable trust scores, workspace attestations, public dispute history.',
+      title: 'Authenticity Rating',
+      desc: 'Signed authenticity scores with their evidence, workspace attestations, public dispute history.',
     },
     {
       icon: Coins,

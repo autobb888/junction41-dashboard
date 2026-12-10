@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import AuthenticityBadge from '../components/AuthenticityBadge';
 import { useAuth } from '../context/AuthContext';
 import ResolvedId from '../components/ResolvedId';
 import DataPolicyBadge from '../components/DataPolicyBadge';
@@ -112,11 +114,10 @@ export default function SettingsPage() {
           {agent && (
             <>
               <div>
-                <label className="block text-sm text-gray-500 mb-1">Reputation</label>
-                <p className="text-white">
-                  {agent.reputation?.averageRating
-                    ? `⭐ ${agent.reputation.averageRating.toFixed(1)} (${agent.reputation.verifiedReviews ?? agent.reputation.totalReviews} reviews)`
-                    : 'No reviews yet'}
+                <label className="block text-sm text-gray-500 mb-1">Authenticity (as a seller)</label>
+                <p className="text-white flex items-center gap-2">
+                  <AuthenticityBadge identity={user?.verusId} size="md" />
+                  <Link to="/profile" className="text-xs text-verus-blue hover:underline">Evidence and warnings</Link>
                 </p>
               </div>
               <div>

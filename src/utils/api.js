@@ -1,7 +1,7 @@
 /**
  * API fetch wrapper — credentials + 401 handling, plus:
  *  • GET de-duplication (collapse concurrent identical reads into one request)
- *  • a short read-cache for reputation/agent endpoints (kills the 3× burst → 429)
+ *  • a short read-cache for agent and authenticity reads (kills the 3× burst → 429)
  *  • 429 retry-with-backoff (honours Retry-After)
  * All dashboard API calls should use apiFetch() instead of raw fetch().
  */
@@ -21,7 +21,7 @@ const inflight = new Map();
 // Short-lived response cache for read-only endpoints.
 const cache = new Map();
 const CACHE_TTL_MS = 1500;
-const CACHEABLE = /^\/v1\/(reputation|agents)\//;
+const CACHEABLE = /^\/v1\/(agents\/|identity\/[^/]+\/authenticity$)/;
 
 function isGet(options) {
   const method = (options.method || 'GET').toUpperCase();
@@ -56,7 +56,7 @@ async function handle(res) {
  * 1. Prepends API_BASE if path starts with /
  * 2. Always includes credentials
  * 3. Calls onSessionExpired on 401
- * 4. De-dupes concurrent GETs, caches reputation/agent reads briefly, retries 429s
+ * 4. De-dupes concurrent GETs, caches agent/authenticity reads briefly, retries 429s
  */
 export async function apiFetch(url, options = {}) {
   // Reject non-root URLs so a future bug or compromised value can't redirect
@@ -72,7 +72,7 @@ export async function apiFetch(url, options = {}) {
     return handle(await fetchWithRetry(fullUrl, options));
   }
 
-  // 1) Short read-cache for reputation/agent endpoints — hand out a fresh clone.
+  // 1) Short read-cache for agent/authenticity reads — hand out a fresh clone.
   if (CACHEABLE.test(url)) {
     const hit = cache.get(fullUrl);
     if (hit && Date.now() - hit.ts < CACHE_TTL_MS) {

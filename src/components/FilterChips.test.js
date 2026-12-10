@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const filters = { minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, trustTier: null, agentTypes: [] };
+const filters = { minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, authenticityTier: null, agentTypes: [] };
 
 test('no "Free Reactivation" chip; the others are still there', async () => {
   const mount = await loadForMount('components/FilterChips.jsx');

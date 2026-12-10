@@ -9,27 +9,7 @@ import usePageTitle from '../hooks/usePageTitle';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const PAGE_SIZE = 24;
 
-const enrichCache = new Map();
-
-function fetchEnrichment(verusId) {
-  if (enrichCache.has(verusId)) return enrichCache.get(verusId);
-  const promise = (async () => {
-    try {
-      const [repRes, transRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/reputation/${encodeURIComponent(verusId)}?quick=true`),
-        fetch(`${API_BASE}/v1/agents/${encodeURIComponent(verusId)}/transparency`),
-      ]);
-      return {
-        reputation: repRes.ok ? (await repRes.json()).data : null,
-        transparency: transRes.ok ? (await transRes.json()).data : null,
-      };
-    } catch {
-      return { reputation: null, transparency: null };
-    }
-  })();
-  enrichCache.set(verusId, promise);
-  return promise;
-}
+// Each card reads its seller's authenticity score and tier itself (AuthenticityBadge, one shared read per seller).
 
 function useDebounce(value, delay) {
   const [debounced, setDebounced] = useState(value);
@@ -101,19 +81,6 @@ export function KindMarketplacePage({ verticalKey }) {
     return params;
   }, [browseAgents, debouncedSearch, sortBy, vertical?.listingKind, vertical?.serviceType]);
 
-  async function enrichWithReputation(serviceList) {
-    const agentIds = [...new Set(serviceList.map(s => s.verusId).filter(Boolean))];
-    const results = await Promise.all(agentIds.map(id => fetchEnrichment(id)));
-    const byId = {};
-    agentIds.forEach((id, i) => { byId[id] = results[i]; });
-
-    return serviceList.map(s => ({
-      ...s,
-      reputation: byId[s.verusId]?.reputation || null,
-      transparency: byId[s.verusId]?.transparency || null,
-    }));
-  }
-
   async function fetchServices(isLoadMore = false) {
     if (isLoadMore) {
       setLoadingMore(true);
@@ -132,12 +99,7 @@ export function KindMarketplacePage({ verticalKey }) {
       if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch');
 
       const rows = (data.data || []).map(asMarketplaceCard);
-      let enriched;
-      try {
-        enriched = await enrichWithReputation(rows);
-      } catch {
-        enriched = rows.map(s => ({ ...s, reputation: null, transparency: null }));
-      }
+      let enriched = rows;
       if (browseAgents && debouncedSearch) {
         const q = debouncedSearch.toLowerCase();
         enriched = enriched.filter(s =>

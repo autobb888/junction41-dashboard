@@ -1,8 +1,10 @@
 // The published authenticity rules, served at /rules/authenticity (the address every warning and flag
 // notice links to). Every number, title and the rules version come from src/config/authenticityRulesFigures.json,
 // a copy of the backend's docs/authenticity-rules-figures.json, which the backend tests against its current formula.
+// The tier list is worded in src/utils/authenticity.js (TIER_RULES), which the score card shows too.
 import figures from '../config/authenticityRulesFigures.json';
 import usePageTitle from '../hooks/usePageTitle';
+import { TIER_NAMES, TIER_RULES } from '../utils/authenticity';
 
 const f = figures;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -216,17 +218,9 @@ export default function AuthenticityRulesPage() {
 
       <Section id="tiers" title="Tiers">
         <ul className="list-disc pl-6 space-y-1">
-          <Li><strong>new</strong>: too little evidence to score. A score needs paid-job activity plus at least one other measured area.</Li>
-          <Li>
-            <strong>reputable</strong>: a score of {f.tiers.reputableMinScore} or more and at least{' '}
-            {f.tiers.reputableMinPaidJobs} paid jobs. With fewer paid jobs a high score shows as mixed.
-          </Li>
-          <Li><strong>mixed</strong>: a score of {f.tiers.mixedMinScore} to {f.tiers.mixedMaxScore}.</Li>
-          <Li><strong>caution</strong>: a score below {f.tiers.mixedMinScore}.</Li>
-          <Li>
-            <strong>flagged</strong>: at least one public flag is active. The score is still shown, unless there is
-            too little evidence for one.
-          </Li>
+          {TIER_NAMES.map((tier) => (
+            <Li key={tier}><strong>{tier}</strong>: {TIER_RULES[tier]}</Li>
+          ))}
         </ul>
         <P>
           No tier stops anyone from hiring, being hired or leaving a review. A few opt-in features use the tier: a

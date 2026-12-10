@@ -14,6 +14,7 @@ import ReviewModal from '../components/ReviewModal';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
+import AuthenticityCard from '../components/AuthenticityCard';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { Terminal } from 'lucide-react';
 
@@ -373,6 +374,11 @@ export default function JobDetailPage() {
       {/* Dispute Timeline */}
       {['disputed', 'resolved', 'resolved_rejected', 'rework'].includes(job.status) && (
         <DisputeTimeline jobId={id} onLoaded={handleDisputeLoaded} />
+      )}
+
+      {/* Incoming job: the buyer's authenticity card, for the seller deciding whether to accept (information only) */}
+      {isSeller && job.status === 'requested' && job.buyerVerusId && (
+        <AuthenticityCard identity={job.buyerVerusId} role="buyer" compact />
       )}
 
       {/* Job Actions */}

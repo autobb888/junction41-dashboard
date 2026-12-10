@@ -2,36 +2,11 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AgentAvatar from './AgentAvatar';
 import HorizontalScroll from './marketplace/HorizontalScroll';
-import { Shield, Terminal, Star, ArrowRight } from 'lucide-react';
+import { Shield, Terminal, ArrowRight } from 'lucide-react';
+import AuthenticityBadge from './AuthenticityBadge';
 import { NATIVE_CURRENCY } from '../utils/currency';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
-
-async function enrichWithReputation(services) {
-  const ids = [...new Set(services.map(s => s.verusId || s.id).filter(Boolean))];
-  const reputations = {};
-  const transparencies = {};
-  await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const [repRes, transRes] = await Promise.all([
-          fetch(`${API_BASE}/v1/reputation/${encodeURIComponent(id)}?quick=true`).catch(() => null),
-          fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}/transparency`).catch(() => null),
-        ]);
-        if (repRes?.ok) reputations[id] = (await repRes.json()).data;
-        if (transRes?.ok) transparencies[id] = (await transRes.json()).data;
-      } catch {}
-    })
-  );
-  return services.map(s => {
-    const id = s.verusId || s.id;
-    return {
-      ...s,
-      reputation: reputations[id] || null,
-      transparency: transparencies[id] || null,
-    };
-  });
-}
 
 function AgentCard({ agent }) {
   const name = agent.agentName || agent.name || agent.verusId;
@@ -39,9 +14,6 @@ function AgentCard({ agent }) {
   const description = agent.description || agent.desc || '';
   const price = agent.price;
   const currency = agent.currency || NATIVE_CURRENCY;
-  const rating = agent.reputation?.score ?? agent.rating ?? 0;
-  const reviews = agent.reputation?.verifiedReviews ?? agent.reputation?.totalReviews ?? agent.reviews ?? 0;
-  const jobsCompleted = agent.transparency?.computed?.completedJobs ?? agent.reputation?.completedJobs ?? 0;
   const online = agent.agentOnline ?? agent.online ?? false;
   const sovguard = agent.sovguard;
   const jailboxCapable = agent.workspaceCapable;
@@ -103,14 +75,9 @@ function AgentCard({ agent }) {
         </div>
       )}
 
-      {/* Stats row: rating + jobs */}
-      <div className="flex items-center gap-3 mb-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
-        <span className="inline-flex items-center gap-1">
-          <Star size={11} className="text-amber-400" fill="currentColor" />
-          {rating > 0 ? rating.toFixed(1) : '—'}
-          <span style={{ color: 'var(--text-tertiary)' }}>({reviews})</span>
-        </span>
-        <span>{jobsCompleted} job{jobsCompleted !== 1 ? 's' : ''}</span>
+      {/* Authenticity: score and tier only */}
+      <div className="mb-3">
+        <AuthenticityBadge identity={agent.verusId || agent.id} />
       </div>
 
       {/* Footer: price + block */}
@@ -138,8 +105,7 @@ export default function LandingFeaturedAgents() {
         const res = await fetch(`${API_BASE}/v1/services/trending`);
         if (!res.ok) return;
         const data = await res.json();
-        const enriched = await enrichWithReputation(data.data || []);
-        setAgents(enriched);
+        setAgents(data.data || []);
       } catch {} finally {
         setLoading(false);
       }

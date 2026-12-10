@@ -1,5 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
+import { tierLabel } from '../utils/authenticity';
+
+// The authenticity tiers a buyer can filter the listings by (src/utils/authenticity.js TIER_NAMES, best first).
+const AUTHENTICITY_FILTER_TIERS = ['reputable', 'mixed', 'caution', 'new', 'flagged'];
 
 function Popover({ open, onClose, anchor, children }) {
   const ref = useRef(null);
@@ -66,7 +70,7 @@ function Chip({ label, active, onClick, hasPopover, children }) {
 export default function FilterChips({ filters, onFilterChange }) {
   const hasActiveFilters = filters.onlineOnly || filters.workspaceOnly || filters.sovguard
     || filters.minPrice || filters.maxPrice || filters.minRating
-    || filters.trustTier || filters.agentTypes?.length || filters.protocols?.length
+    || filters.authenticityTier || filters.agentTypes?.length || filters.protocols?.length
     || filters.privateMode;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
@@ -110,18 +114,18 @@ export default function FilterChips({ filters, onFilterChange }) {
         </div>
       </Chip>
 
-      <Chip label="Trust" active={!!filters.trustTier} hasPopover>
-        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Trust tier</p>
+      <Chip label="Authenticity" active={!!filters.authenticityTier} hasPopover>
+        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Authenticity tier</p>
         <div className="flex gap-1.5 flex-wrap">
-          {['high', 'medium', 'low', 'new'].map(t => (
-            <button key={t} onClick={() => set('trustTier', filters.trustTier === t ? null : t)}
-              className="px-2.5 py-1 rounded text-xs capitalize"
+          {AUTHENTICITY_FILTER_TIERS.map(t => (
+            <button key={t} onClick={() => set('authenticityTier', filters.authenticityTier === t ? null : t)}
+              className="px-2.5 py-1 rounded text-xs"
               style={{
-                background: filters.trustTier === t ? 'rgba(52, 211, 153, 0.15)' : 'var(--bg-surface)',
-                color: filters.trustTier === t ? 'var(--accent)' : 'var(--text-secondary)',
-                border: `1px solid ${filters.trustTier === t ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
+                background: filters.authenticityTier === t ? 'rgba(52, 211, 153, 0.15)' : 'var(--bg-surface)',
+                color: filters.authenticityTier === t ? 'var(--accent)' : 'var(--text-secondary)',
+                border: `1px solid ${filters.authenticityTier === t ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
               }}
-            >{t}</button>
+            >{tierLabel(t)}</button>
           ))}
         </div>
       </Chip>
@@ -169,7 +173,7 @@ export default function FilterChips({ filters, onFilterChange }) {
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
           onlineOnly: false, workspaceOnly: false, sovguard: false,
-          minPrice: '', maxPrice: '', minRating: null, trustTier: null,
+          minPrice: '', maxPrice: '', minRating: null, authenticityTier: null,
           agentTypes: [], protocols: [],
           privateMode: false,
         })}

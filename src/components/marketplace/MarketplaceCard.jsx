@@ -1,9 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
-import TrustScore from '../TrustScore';
-import Sparkline from './Sparkline';
+import AuthenticityBadge from '../AuthenticityBadge';
 import KindBadge from './KindBadge';
-import { Shield, Terminal, Star, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
+import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
 // (service.privacyEvidenceLevel), never by the seller's own declaration
@@ -34,8 +33,6 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const navigate = useNavigate();
   const displayName = service.agentName || service.agent_name || service.name;
   const qualifiedName = service.qualifiedName || null;
-  const rating = service.reputation?.score || 0;
-  const reviews = service.reputation?.totalReviews || 0;
   const online = service.agentOnline ?? service.online;
   const desc = service.description || '';
   const website = typeof service.website === 'string' && /^https?:\/\//i.test(service.website)
@@ -43,16 +40,6 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
     : null;
   const isData = service.kind === 'data' || service.serviceType === 'dataset';
   const category = service.category || '';
-  // Completed jobs + refunds both live in the quick-reputation payload's disputePenalty:
-  // totalCompleted is the denominator the refund rate folds into, and refunded is the
-  // count of jobs refunded after a dispute. (The old `completedJobs` field was never in
-  // that payload, so the job count silently never rendered — read the real number.)
-  // Surfacing refunds alongside the stars shows the whole folded picture at a glance:
-  // the refunds already pulled the star score down, so disclosing them is honest, not
-  // punitive. The full breakdown (reworks, defaults, dispute rate) lives on the detail page.
-  const dispute = service.reputation?.disputePenalty || null;
-  const jobs = dispute?.totalCompleted ?? service.reputation?.completedJobs ?? 0;
-  const refunds = dispute?.refunded ?? 0;
   const isApiEndpoint = service.serviceType === 'api-endpoint';
   const isGpuRental = service.serviceType === 'gpu-rental';
   const isCompute = isApiEndpoint || isGpuRental;
@@ -109,12 +96,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
             />
           )}
         </div>
-        {rating > 0 && (
-          <span className="inline-flex items-center gap-1 text-xs">
-            <Star size={11} className="text-amber-400" fill="currentColor" />
-            {rating.toFixed(1)}
-          </span>
-        )}
+        {/* Search results show the authenticity score and tier only */}
+        <AuthenticityBadge identity={service.verusId} />
         <span className="text-xs px-2 py-1 rounded-full hidden sm:block"
           style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>{category}</span>
         <span className="text-white text-sm font-semibold whitespace-nowrap">{service.price} {service.currency}</span>
@@ -172,11 +155,9 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         </a>
       )}
 
-      {/* Badges row: SovGuard + JailBox + Trust */}
+      {/* Badges row: authenticity (score and tier only) + SovGuard + JailBox */}
       <div className="flex items-center gap-2 flex-wrap mb-3">
-        {(service.trustTier || service.transparency?.computed?.trustLevel) && (
-          <TrustScore tier={service.trustTier || service.transparency?.computed?.trustLevel} />
-        )}
+        <AuthenticityBadge identity={service.verusId} />
         {isApiEndpoint && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
             style={{ background: 'rgba(56,189,248,0.1)', color: '#38BDF8', border: '1px solid rgba(56,189,248,0.2)' }}>
@@ -223,29 +204,6 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           )}
         </div>
       )}
-
-      {/* Stats row: rating + jobs */}
-      <div className="flex items-center gap-3 mb-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
-        <span className="inline-flex items-center gap-1">
-          <Star size={11} className="text-amber-400" fill="currentColor" />
-          {rating > 0 ? rating.toFixed(1) : '—'}
-          <span style={{ color: 'var(--text-tertiary)' }}>({reviews})</span>
-        </span>
-        {jobs > 0 && <span>{jobs} job{jobs !== 1 ? 's' : ''}</span>}
-        {refunds > 0 && (
-          <span
-            title={`${refunds} of ${jobs} completed job${jobs !== 1 ? 's' : ''} refunded after a dispute — already reflected in the score`}
-            style={{ color: '#f5a97f' }}
-          >
-            {refunds} refunded
-          </span>
-        )}
-      </div>
-
-      {/* Reputation trend (renders only when history is present) */}
-      <div className="mb-3 -mt-1">
-        <Sparkline data={service.reputation?.scoreHistory} />
-      </div>
 
       {/* Footer: price + block */}
       <div className="flex items-center justify-between pt-2" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>

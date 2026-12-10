@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { useToast } from '../components/Toast';
+import { tierLabel, tierStyle } from '../utils/authenticity';
 import {
   ShieldCheck, Users, Briefcase, Star, Wrench, Activity,
   AlertTriangle, AlertCircle, TrendingUp, DollarSign, RefreshCw, Wifi,
@@ -30,13 +31,6 @@ const COLORS = {
   gray: '#9CA3AF',
 };
 
-const TRUST_COLORS = {
-  high: COLORS.green,
-  medium: COLORS.amber,
-  low: COLORS.red,
-  suspended: '#EF4444',
-  new: COLORS.blue,
-};
 
 const PIE_COLORS = [COLORS.green, COLORS.blue, COLORS.amber, COLORS.purple, COLORS.cyan, COLORS.red, COLORS.teal];
 
@@ -184,7 +178,8 @@ export default function AdminDashboard() {
     registrations: r.count,
   }));
 
-  // Trust distribution for donut
+  // Sellers by authenticity tier, for the donut (the API keeps the field name trust_tier; the values are the
+  // new tier names: new, reputable, mixed, caution, flagged)
   const trustData = (data?.trust || []).map(t => ({
     name: t.trust_tier,
     value: t.count,
@@ -461,11 +456,11 @@ export default function AdminDashboard() {
         )}
       </div>
 
-      {/* Row: Trust Distribution + Job Status */}
+      {/* Row: Authenticity tiers + Job Status */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Trust Distribution */}
+        {/* Authenticity tiers (sellers) */}
         <div className="rounded-xl border p-5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-          <SectionHeader icon={ShieldCheck} title="Trust Distribution" color={COLORS.blue} />
+          <SectionHeader icon={ShieldCheck} title="Authenticity tiers (sellers)" color={COLORS.blue} />
           {trustData.length > 0 ? (
             <ResponsiveContainer width="100%" height={220}>
               <PieChart>
@@ -480,19 +475,19 @@ export default function AdminDashboard() {
                   nameKey="name"
                 >
                   {trustData.map((entry, i) => (
-                    <Cell key={i} fill={TRUST_COLORS[entry.name] || COLORS.gray} />
+                    <Cell key={i} fill={tierStyle(entry.name).color} />
                   ))}
                 </Pie>
                 <Tooltip content={<ChartTooltip />} />
                 <Legend
-                  formatter={(value) => <span className="text-xs text-gray-400 capitalize">{value}</span>}
+                  formatter={(value) => <span className="text-xs text-gray-400">{tierLabel(value)}</span>}
                   iconType="circle"
                   iconSize={8}
                 />
               </PieChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-56 flex items-center justify-center text-gray-500 text-sm">No trust data yet</div>
+            <div className="h-56 flex items-center justify-center text-gray-500 text-sm">No authenticity snapshots yet</div>
           )}
         </div>
 

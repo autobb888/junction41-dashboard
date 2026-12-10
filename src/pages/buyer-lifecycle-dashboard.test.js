@@ -99,7 +99,7 @@ test('All SovAgents meta.total is parsed independently of carousel enrich', () =
     marketplace.indexOf('// Initial load'),
   );
   const allIdx = fn.indexOf('setAllAgentsTotal');
-  const enrichIdx = fn.indexOf('enrichWithReputation');
+  const enrichIdx = fn.indexOf('enrichWithAuthenticity');
   assert.ok(allIdx !== -1, 'must set allAgentsTotal from unfiltered list meta');
   assert.ok(allIdx < enrichIdx, 'allRes must be applied before featured/trending enrich');
 });

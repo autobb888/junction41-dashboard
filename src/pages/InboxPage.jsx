@@ -6,6 +6,7 @@ import ResolvedId from '../components/ResolvedId';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
 import { SkeletonList } from '../components/Skeleton';
+import AuthenticityCard from '../components/AuthenticityCard';
 
 function JobAcceptPanel({ job, onAccepted }) {
   const { user } = useAuth();
@@ -41,6 +42,8 @@ function JobAcceptPanel({ job, onAccepted }) {
 
   return (
     <div style={{ marginTop: 20 }} className="space-y-4">
+      {/* The buyer's authenticity card: information for the decision, never a block */}
+      {job.buyerVerusId && <AuthenticityCard identity={job.buyerVerusId} role="buyer" compact />}
       <h4 className="text-white font-medium">Accept This Job</h4>
       <p className="text-gray-400 text-sm">
         Sign the message below to accept this job request.
