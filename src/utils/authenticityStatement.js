@@ -54,7 +54,7 @@ export function statementOutcome(status, body) {
   const code = body && body.error && body.error.code;
   const serverMessage = body && body.error && typeof body.error.message === 'string' ? body.error.message : null;
   if (status === 401 && code === 'INVALID_SIGNATURE') {
-    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature. If you used the command outside bash or zsh (for example on Windows), use "Copy message" and your wallet\'s sign-message dialog instead.' };
+    return { kind: 'resign', message: 'The signature did not verify. Sign the message above with the same VerusID you are logged in with, then paste the new signature. If you used the Verus Desktop GUI console, or a shell other than bash or zsh (for example on Windows), use "Copy message" and your wallet\'s sign-message dialog instead.' };
   }
   if (status === 409 && code === 'TARGET_CLOSED') return { kind: 'closed', message: 'This warning or flag has closed, so a statement can no longer be added.' };
   if (status === 404) return { kind: 'closed', message: 'This warning or flag is no longer open on your account.' };

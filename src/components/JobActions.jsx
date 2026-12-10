@@ -10,7 +10,7 @@ import DeliveryPanel from './DeliveryPanel';
 import ExtensionPayGate from './ExtensionPayGate';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { signMessageCommand } from '../utils/shellQuote';
+import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -570,8 +570,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
               <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
               <div className="flex items-center gap-2">
-                <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{txidInput.trim()}"]'</code>
-                <SignCopyButtons command={`z_getoperationresult '["${txidInput.trim()}"]'`} />
+                <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(txidInput)}</code>
+                <SignCopyButtons command={opResultCommand(txidInput)} />
               </div>
               <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
             </div>
@@ -1114,8 +1114,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
               <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                 <p className="text-xs text-amber-400 mb-1.5">That's an operation ID, not a transaction ID. Run this in your wallet to get the txid:</p>
                 <div className="flex items-center gap-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
-                  <SignCopyButtons command={`z_getoperationresult '["${signatureInput.trim()}"]'`} />
+                  <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
+                  <SignCopyButtons command={opResultCommand(signatureInput)} />
                 </div>
                 <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
               </div>
@@ -1170,8 +1170,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
               <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                 <p className="text-xs text-amber-400 mb-1.5">That's an operation ID, not a transaction ID. Run this in your wallet to get the txid:</p>
                 <div className="flex items-center gap-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
-                  <SignCopyButtons command={`z_getoperationresult '["${signatureInput.trim()}"]'`} />
+                  <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
+                  <SignCopyButtons command={opResultCommand(signatureInput)} />
                 </div>
                 <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
               </div>
@@ -1247,8 +1247,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
               <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                 <p className="text-xs text-amber-400 mb-1.5">That's an operation ID, not a transaction ID. Run this in your wallet to get the txid:</p>
                 <div className="flex items-center gap-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
-                  <SignCopyButtons command={`z_getoperationresult '["${signatureInput.trim()}"]'`} />
+                  <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
+                  <SignCopyButtons command={opResultCommand(signatureInput)} />
                 </div>
                 <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
               </div>
@@ -1294,8 +1294,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
               <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                 <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
                 <div className="flex items-center gap-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
-                  <SignCopyButtons command={`z_getoperationresult '["${signatureInput.trim()}"]'`} />
+                  <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
+                  <SignCopyButtons command={opResultCommand(signatureInput)} />
                 </div>
                 <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
               </div>
@@ -1414,8 +1414,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                   <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                     <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
                     <div className="flex items-center gap-2">
-                      <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
-                      <SignCopyButtons command={`z_getoperationresult '["${signatureInput.trim()}"]'`} />
+                      <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
+                      <SignCopyButtons command={opResultCommand(signatureInput)} />
                     </div>
                     <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
                   </div>

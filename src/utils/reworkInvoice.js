@@ -5,6 +5,7 @@
 // Fix round 1 (I5): never invite a second on-chain payment. A late payment ('unpaid') or a
 // payment whose legs are both recorded is "confirming"; with one leg recorded, only the
 // missing leg is offered.
+import { firstQuotedArg, sendCurrencyCommand } from './shellQuote.js';
 
 // Final fix wave (lane C M4): what the confirming panel says. A late payment (the invoice is
 // 'unpaid', or a recorded leg reads late: reworkInvoice.paymentLate) is not "received".
@@ -53,9 +54,11 @@ export function reworkLegCommand(invoice, { payAgent, payFee }) {
   if (!payAgent && !payFee) return null;
   const want = payAgent ? invoice.agentPayment?.address : invoice.feePayment?.address;
   const param = (invoice.sendcurrencyParams || []).find((p) => p && p.address === want);
-  const sender = /^sendcurrency "([^"]+)"/.exec(invoice.cliCommand || '')?.[1];
+  // The backend quotes the sender with shellQuote (Task 2 fix round 1, I-2); firstQuotedArg also reads an older
+  // backend's plain double-quoted name, and the leg command is re-quoted either way.
+  const sender = firstQuotedArg(invoice.cliCommand, 'sendcurrency');
   if (!param || !sender) return null;
-  return `sendcurrency "${sender}" '${JSON.stringify([param])}'`;
+  return sendCurrencyCommand(sender, [param]);
 }
 
 /** The payment POST body for only the legs still missing. */

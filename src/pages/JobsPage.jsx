@@ -5,7 +5,7 @@ import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
-import { signMessageCommand } from '../utils/shellQuote';
+import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
 import DeliveryPanel from '../components/DeliveryPanel';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
@@ -583,7 +583,7 @@ function JobCard({ job, currentUser, onUpdate }) {
                   <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
                     <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
                     <div className="flex items-center gap-2">
-                      <code className="text-xs font-mono text-white flex-1 break-all">z_getoperationresult '["{signatureInput.trim()}"]'</code>
+                      <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
                     </div>
                     <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
                   </div>

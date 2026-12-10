@@ -5,6 +5,7 @@ import ProfileSetupForm from '../components/ProfileSetupForm';
 import AuthenticityCard from '../components/AuthenticityCard';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
+import { updateIdentityCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -260,8 +261,8 @@ export default function ProfilePage() {
                     Learn more about VerusID security →
                   </a>
                   <div className="mt-3 relative">
-                    <pre className="bg-gray-900 rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{`updateidentity '{"name":"${identity.fullyqualifiedname || 'yourname@'}","parent":"${identity.parent}","revocationauthority":"YOUR_PERSONAL_ID@","recoveryauthority":"YOUR_PERSONAL_ID@"}'`}</pre>
-                    <CopyButton text={`updateidentity '{"name":"${identity.fullyqualifiedname || 'yourname@'}","parent":"${identity.parent}","revocationauthority":"YOUR_PERSONAL_ID@","recoveryauthority":"YOUR_PERSONAL_ID@"}'`} />
+                    <pre className="bg-gray-900 rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{updateIdentityCommand({ name: identity.fullyqualifiedname || 'yourname@', parent: identity.parent, revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })}</pre>
+                    <CopyButton text={updateIdentityCommand({ name: identity.fullyqualifiedname || 'yourname@', parent: identity.parent, revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })} />
                   </div>
                 </div>
               </div>

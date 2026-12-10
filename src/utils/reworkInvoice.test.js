@@ -57,8 +57,9 @@ const extInvoice = {
 
 test('I5: the command pays only the legs still missing', () => {
   assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: true }), extInvoice.cliCommand);
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: true }), `sendcurrency "buyer@" '[{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`);
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: false }), `sendcurrency "buyer@" '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"}]'`);
+  // Re-quoted with shellQuote (Task 2 fix round 1, I-2), from the older double-quoted form as well.
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: true }), `sendcurrency 'buyer@' '[{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`);
+  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: false }), `sendcurrency 'buyer@' '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"}]'`);
   assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: false }), null);
 });
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import CopyButton from './CopyButton';
 import SessionLengthPicker from './SessionLengthPicker';
 import { profileServiceEntries } from '../utils/serviceForm';
+import { updateIdentityCommand } from '../utils/shellQuote';
 
 // Agent DefinedKeys (agentplatform@)
 const AGENT_KEYS = {
@@ -84,7 +85,7 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
     const idObj = { name: identityName || 'yourname@', contentmultimap: cmm };
     if (parentIAddress) idObj.parent = parentIAddress;
 
-    return { command: `updateidentity '${JSON.stringify(idObj)}'` };
+    return { command: updateIdentityCommand(idObj) };
   }
 
   const { command, error: commandError } = buildCommand();

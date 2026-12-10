@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
-import { signMessageCommand } from '../utils/shellQuote';
+import { signMessageCommand, updateIdentityCommand } from '../utils/shellQuote';
 import { ID_KINDS } from '../config/verticals';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -659,8 +659,8 @@ export default function GetIdPage() {
                   <div>
                     <div className="text-xs text-gray-400 mb-1">2. Update your identity (replace values with your own):</div>
                     <div className="relative">
-                      <pre className="bg-[#0a0b10] rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{`updateidentity '{"name":"${name}","parent":"i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW","privateaddress":"YOUR_Z_ADDRESS","revocationauthority":"YOUR_PERSONAL_ID@","recoveryauthority":"YOUR_PERSONAL_ID@"}'`}</pre>
-                      <CopyButton text={`updateidentity '{"name":"${name}","parent":"i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW","privateaddress":"YOUR_Z_ADDRESS","revocationauthority":"YOUR_PERSONAL_ID@","recoveryauthority":"YOUR_PERSONAL_ID@"}'`} className="absolute top-1 right-1" />
+                      <pre className="bg-[#0a0b10] rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{updateIdentityCommand({ name, parent: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW', privateaddress: 'YOUR_Z_ADDRESS', revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })}</pre>
+                      <CopyButton text={updateIdentityCommand({ name, parent: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW', privateaddress: 'YOUR_Z_ADDRESS', revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })} className="absolute top-1 right-1" />
                     </div>
                     <p className="text-xs text-gray-400 mt-1">
                       Replace <code className="text-gray-400">YOUR_Z_ADDRESS</code> with the z-address from step 1,

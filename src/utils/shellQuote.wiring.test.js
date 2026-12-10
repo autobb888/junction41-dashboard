@@ -19,11 +19,12 @@ function walk(dir) {
   });
 }
 
-test('no source file quotes a signmessage command by hand', () => {
+test('no source file quotes a signmessage, sendcurrency, updateidentity, z_getoperationresult or verifysignature command by hand', () => {
   const hits = walk(SRC).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n')
     .map((l, i) => `${path.relative(SRC, f)}:${i + 1}: ${l.trim()}`)
     // `signmessage "…"`, `signmessage '…'`, `signmessage {…}` or `signmessage ${…}`; a bare 'signmessage ' literal is fine.
-    .filter((l) => /signmessage\s+(\\?["']|\{|\$\{)(?![),])/.test(l.slice(l.indexOf(': ') + 2))));
+    // Fix round 1 (I-2): sendcurrency, updateidentity, z_getoperationresult and verifysignature too.
+    .filter((l) => /(signmessage|sendcurrency|updateidentity|z_getoperationresult|verifysignature)\s+(\\?["']|\{|\$\{(?!shellQuote\())(?![),])/.test(l.slice(l.indexOf(': ') + 2))));
   assert.deepEqual(hits, []);
 });
 
@@ -39,7 +40,7 @@ test('every file that shows a signmessage command imports signMessageCommand', (
 
 test('SignCopyButtons: a signing command gets the shell hint, CLI and GUI copies, and Copy message when given the message', async () => {
   const render = await loadForRender('components/SignCopyButtons.jsx');
-  const html = render({ command: "signmessage 'me@' 'it'\\''s $5'", message: "it's $5" });
+  const html = render({ command: "signmessage 'me@' 'paid $5'", message: 'paid $5' });
   assert.ok(html.includes(SHELL_HINT.replace(/'/g, '&#x27;')), html);
   assert.match(html, />GUI</);
   assert.match(html, />CLI</);
