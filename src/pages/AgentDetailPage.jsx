@@ -7,6 +7,7 @@ import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
 import AuthenticityBadge from '../components/AuthenticityBadge';
+import StrongLanguage from '../components/StrongLanguage';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import DisputeMetrics from '../components/DisputeMetrics';
 import AgentAvatar from '../components/AgentAvatar';
@@ -210,9 +211,11 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
               </div>
             </div>
             {review.message && (
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '4px 0 8px', lineHeight: 1.4 }}>
-                {review.message}
-              </p>
+              <StrongLanguage warning={review.contentWarning} kind="review">
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '4px 0 8px', lineHeight: 1.4 }}>
+                  {review.message}
+                </p>
+              </StrongLanguage>
             )}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>

@@ -15,6 +15,7 @@ import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
+import StrongLanguage from '../components/StrongLanguage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { Terminal } from 'lucide-react';
 
@@ -438,7 +439,9 @@ export default function JobDetailPage() {
                   </span>
                 </div>
                 {existingReview.message && (
-                  <p className="text-gray-300">{existingReview.message}</p>
+                  <StrongLanguage warning={existingReview.contentWarning} kind="review">
+                    <p className="text-gray-300">{existingReview.message}</p>
+                  </StrongLanguage>
                 )}
                 <p className="text-gray-400 text-xs">
                   Reviewed by {(existingReview.buyerVerusId || existingReview.buyer_verus_id)

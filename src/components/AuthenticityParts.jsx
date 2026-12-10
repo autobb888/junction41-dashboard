@@ -4,6 +4,7 @@
 import {
   AUTHENTICITY_RULES_PATH, tierLabel, tierStyle, evidenceRows, flagStaleNote, dateText,
 } from '../utils/authenticity';
+import StrongLanguage from './StrongLanguage';
 
 const cap = (s) => (typeof s === 'string' && s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
@@ -67,11 +68,15 @@ export function StatementList({ statements }) {
           {s.format === 'legacy-contest-v1' && Array.isArray(s.legacyContests) && s.legacyContests.length > 0 ? (
             <ul className="space-y-1">
               {s.legacyContests.map((c, j) => (
-                <li key={j} className={c.text ? 'text-gray-200' : 'text-gray-400 italic'}>{c.text ?? c.systemNote}</li>
+                <li key={j} className={c.text ? 'text-gray-200' : 'text-gray-400 italic'}>
+                  <StrongLanguage warning={c.contentWarning} kind="statement">{c.text ?? c.systemNote}</StrongLanguage>
+                </li>
               ))}
             </ul>
           ) : (
-            <p className="text-gray-200 whitespace-pre-wrap break-words">{s.text}</p>
+            <StrongLanguage warning={s.contentWarning} kind="statement">
+              <p className="text-gray-200 whitespace-pre-wrap break-words">{s.text}</p>
+            </StrongLanguage>
           )}
         </li>
       ))}

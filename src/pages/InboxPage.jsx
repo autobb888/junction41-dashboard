@@ -8,6 +8,7 @@ import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import { SkeletonList } from '../components/Skeleton';
 import AuthenticityCard from '../components/AuthenticityCard';
+import StrongLanguage from '../components/StrongLanguage';
 
 function JobAcceptPanel({ job, onAccepted }) {
   const { user } = useAuth();
@@ -450,8 +451,10 @@ export default function InboxPage() {
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
+                            fontStyle: item.contentWarning ? 'italic' : undefined,
                           }}>
-                            "{item.message}"
+                            {/* follow-up Task 3: the row is itself clickable, so the preview only says so; the detail opens it */}
+                            {item.contentWarning ? 'This review contains strong language — open it to read' : `"${item.message}"`}
                           </p>
                         )}
                       </div>
@@ -539,17 +542,19 @@ export default function InboxPage() {
                     {selectedItem.message && (
                       <div style={{ marginTop: 20 }}>
                         <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Message</span>
-                        <p style={{
-                          color: 'var(--text-primary)',
-                          marginTop: 8,
-                          background: 'rgba(255,255,255,0.03)',
-                          borderRadius: 8,
-                          padding: 16,
-                          fontSize: 14,
-                          lineHeight: 1.5,
-                        }}>
-                          "{selectedItem.message}"
-                        </p>
+                        <StrongLanguage warning={selectedItem.contentWarning} kind="review">
+                          <p style={{
+                            color: 'var(--text-primary)',
+                            marginTop: 8,
+                            background: 'rgba(255,255,255,0.03)',
+                            borderRadius: 8,
+                            padding: 16,
+                            fontSize: 14,
+                            lineHeight: 1.5,
+                          }}>
+                            "{selectedItem.message}"
+                          </p>
+                        </StrongLanguage>
                       </div>
                     )}
                   </>
