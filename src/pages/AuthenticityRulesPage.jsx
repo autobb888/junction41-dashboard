@@ -162,9 +162,10 @@ export default function AuthenticityRulesPage() {
       <Section id="statements" title="Statements">
         <P>
           The identity concerned can add one signed statement to each warning or flag, in its own words. The
-          statement is signed with the identity's own key. On a flag it is public and permanent: it shows next to the
-          flag, cannot be edited, and never removes the flag. A statement on a warning carries over if the pattern is
-          raised again later, so you do not have to rewrite it.
+          statement is signed with the identity's own key and is public and permanent: it cannot be edited or
+          removed. A statement written on a private warning is shown beside any flag that the same pattern later
+          becomes, and it carries over if the pattern is raised again, so you do not have to rewrite it. A statement
+          never removes a flag; only the evidence clearing does.
         </P>
       </Section>
 
