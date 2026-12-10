@@ -184,7 +184,8 @@ export default function MyAuthenticityPanel({ hideWhenEmpty = false }) {
     return hideWhenEmpty ? null : <p className="text-xs text-gray-400" role="status">Loading your authenticity warnings…</p>;
   }
   if (current.state === 'error') {
-    if (hideWhenEmpty) return null;
+    // Final review D M-6: even where the panel hides when empty (the dashboard), a failed load is not "nothing open":
+    // say so, with a retry, so an open warning is not silently out of sight during an outage.
     return (
       <section className="card space-y-2" data-testid="my-authenticity" style={{ padding: '18px 20px' }}>
         <p className="text-sm text-gray-200">Couldn't load your authenticity warnings.</p>

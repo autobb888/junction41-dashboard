@@ -4,7 +4,8 @@
 // the tier rules and every number come from src/config/authenticityRulesFigures.json, the pinned copy the rules page
 // (/rules/authenticity) also prints from, so the card and the rules can't drift apart.
 //
-// The API: GET /v1/identity/:id/authenticity (public). 404 means the identity has no record (shown as the new tier);
+// The API: GET /v1/identity/:id/authenticity (public). An identity with no snapshot is 200 with seller/buyer null, and a
+// 404 is a friendly name that does not resolve: both show as the new tier (final review C M-1). A flagged seller keeps its score;
 // 503 IDENTITY_LOOKUP_UNAVAILABLE with Retry-After means the node couldn't resolve a friendly name, which says nothing
 // about the identity. The rating warns; nothing here blocks a hire or a review.
 import figures from '../config/authenticityRulesFigures.json' with { type: 'json' };

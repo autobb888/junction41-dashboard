@@ -76,6 +76,14 @@ test('grace not yet started, the statements-cap note, and the empty state', asyn
   hidden.unmount();
 });
 
+test('final review D M-6 (ruling F15): on the dashboard (hideWhenEmpty) a failed load still says so, with a retry', async () => {
+  globalThis.__meFetch = async () => resp(500, { error: { code: 'INTERNAL', message: 'boom' } });
+  const m = await mountPanel({ hideWhenEmpty: true });
+  assert.match(m.text(), /Couldn't load your authenticity warnings/);
+  assert.ok(m.button('Retry'));
+  m.unmount();
+});
+
 test('the form signs the server message: fetched, shown verbatim, posted back with the server text and timestamp', async () => {
   const s = server();
   const m = await mountPanel();

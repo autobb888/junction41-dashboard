@@ -22,3 +22,9 @@ test('the marketplace keeps no reactivation filter', () => {
     assert.doesNotMatch(src, /freeReactivation|Free Reactivation/, f);
   }
 });
+
+test('final review D M-4 (ruling F15): the authenticity tier filter says it filters the loaded page only', () => {
+  const src = readFileSync(new URL('./FilterChips.jsx', import.meta.url), 'utf8');
+  const chip = src.slice(src.indexOf('<Chip label="Authenticity"'), src.indexOf('</Chip>', src.indexOf('<Chip label="Authenticity"')));
+  assert.match(chip, /listings loaded on this page/);
+});

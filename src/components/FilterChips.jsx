@@ -116,6 +116,8 @@ export default function FilterChips({ filters, onFilterChange }) {
 
       <Chip label="Authenticity" active={!!filters.authenticityTier} hasPopover>
         <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Authenticity tier</p>
+        {/* Final review D M-4: the list route has no tier parameter, so this filters what is already loaded. */}
+        <p className="text-xs mb-2" style={{ color: 'var(--text-tertiary)' }}>Filters the listings loaded on this page; load more to see further matches.</p>
         <div className="flex gap-1.5 flex-wrap">
           {AUTHENTICITY_FILTER_TIERS.map(t => (
             <button key={t} onClick={() => set('authenticityTier', filters.authenticityTier === t ? null : t)}
