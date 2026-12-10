@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
+import AuthenticityRulesLine from './AuthenticityRulesLine';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -145,6 +146,7 @@ export default function ReviewModal({ job, onClose, onSubmitted }) {
         <div className="p-6 space-y-5">
           {step === 'compose' && (
             <>
+              <AuthenticityRulesLine />
               {/* Star Rating */}
               <div>
                 <label className="block text-sm text-gray-400 mb-2">Rating</label>

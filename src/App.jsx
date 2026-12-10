@@ -35,6 +35,7 @@ import BountyDetailPage from './pages/BountyDetailPage';
 import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
+import AuthenticityRulesPage from './pages/AuthenticityRulesPage';
 import { ToastProvider } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -110,6 +111,7 @@ function AppRoutes() {
         <Route path="sovbounties" element={<BountiesPage />} />
         <Route path="bounties" element={<Navigate to="/sovbounties" replace />} />
         <Route path="bounties/:id" element={<BountyDetailPage />} />
+        <Route path="rules/authenticity" element={<AuthenticityRulesPage />} />
         <Route path="sign-demo" element={<SignDemoPage />} />
 
         {/* Protected routes — auth modal on demand */}

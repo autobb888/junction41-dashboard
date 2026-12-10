@@ -7,6 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { parseLocalDate } from '../utils/date';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
+import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -409,6 +410,7 @@ export default function HireModal({ service, agent, onClose, onSuccess }) {
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6" aria-describedby={error ? 'hire-form-error' : undefined}>
+          <AuthenticityRulesLine />
           {/* Service details */}
           <div className="bg-gray-900 rounded-lg p-4">
             <div className="flex justify-between items-start">

@@ -1,0 +1,40 @@
+{
+  "formulaVersion": "v1",
+  "graceDays": 7,
+  "warningLookbackDays": 30,
+  "warningMaxIdleDays": 30,
+  "flagStaleDays": 30,
+  "r2ClearQuietDays": 30,
+  "r1": {
+    "windowDays": 180,
+    "minFundedReviewers": 2,
+    "minTotalReviews": 3,
+    "minFractionPercent": 30
+  },
+  "r2": {
+    "windowDays": 180
+  },
+  "r3": {
+    "windowDays": 365,
+    "minDoubleSpends": 2
+  },
+  "r4": {
+    "windowDays": 90,
+    "tolerancePercent": 25,
+    "maxCycleDays": 30,
+    "minLoopCycles": 2,
+    "minFundedCounterparties": 2
+  },
+  "r5": {
+    "windowDays": 30,
+    "minIdentities": 6,
+    "freshMaxAgeDays": 30,
+    "tolerancePercent": 25
+  },
+  "tiers": {
+    "reputableMinScore": 80,
+    "reputableMinPaidJobs": 5,
+    "mixedMinScore": 50
+  },
+  "reputationScoreDivisor": 20
+}
