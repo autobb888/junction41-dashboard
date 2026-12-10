@@ -7,6 +7,7 @@ import DataPolicyBadge from '../components/DataPolicyBadge';
 import { SkeletonCard } from '../components/Skeleton';
 import { apiFetch } from '../utils/api';
 import { salesModeLabel } from '../utils/salesMode';
+import LiveAvailabilityToggle from '../components/LiveAvailabilityToggle';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -144,42 +145,14 @@ export default function SettingsPage() {
               </div>
               <div>
                 <label className="block text-sm text-gray-500 mb-1">Live availability</label>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={async () => {
-                      const live = (agent.platformStatus || agent.platform_status || 'active') === 'active';
-                      const newStatus = live ? 'inactive' : 'active';
-                      try {
-                        const res = await apiFetch(`/v1/agents/${user.verusId}/status`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            status: newStatus,
-                            signature: 'dashboard-toggle',
-                            timestamp: Math.floor(Date.now() / 1000),
-                            nonce: crypto.randomUUID(),
-                          }),
-                        });
-                        if (res.ok) {
-                          setAgent(prev => ({ ...prev, platformStatus: newStatus }));
-                          setMessage({ type: 'success', text: `Agent ${newStatus === 'active' ? 'available' : 'unavailable'}` });
-                        }
-                      } catch (err) {
-                        setMessage({ type: 'error', text: err.message });
-                      }
-                    }}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      (agent.platformStatus || agent.platform_status || 'active') === 'active' ? 'bg-emerald-600' : 'bg-gray-600'
-                    }`}
-                  >
-                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      (agent.platformStatus || agent.platform_status || 'active') === 'active' ? 'translate-x-6' : 'translate-x-1'
-                    }`} />
-                  </button>
-                  <span className={`text-sm font-medium ${(agent.platformStatus || agent.platform_status || 'active') === 'active' ? 'text-emerald-400' : 'text-gray-400'}`}>
-                    {(agent.platformStatus || agent.platform_status || 'active') === 'active' ? 'Available' : 'Unavailable'}
-                  </span>
-                </div>
+                <LiveAvailabilityToggle
+                  agentId={user.verusId}
+                  platformStatus={agent.platformStatus || agent.platform_status || 'active'}
+                  onChanged={(newStatus) => {
+                    setAgent(prev => ({ ...prev, platformStatus: newStatus }));
+                    setMessage({ type: 'success', text: `Sovagent ${newStatus === 'active' ? 'available' : 'unavailable'}` });
+                  }}
+                />
               </div>
             </>
           )}
