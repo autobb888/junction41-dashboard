@@ -542,7 +542,7 @@ export default function InboxPage() {
                     {selectedItem.message && (
                       <div style={{ marginTop: 20 }}>
                         <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Message</span>
-                        <StrongLanguage warning={selectedItem.contentWarning} kind="review">
+                        <StrongLanguage key={selectedItem.id} warning={selectedItem.contentWarning} kind="review">
                           <p style={{
                             color: 'var(--text-primary)',
                             marginTop: 8,

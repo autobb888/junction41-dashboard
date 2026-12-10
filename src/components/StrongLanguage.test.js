@@ -88,7 +88,8 @@ test('wiring: every place that shows review text collapses it, and the stars sta
   const job = read('src/pages/JobDetailPage.jsx');
   assert.match(job, /<StrongLanguage warning=\{existingReview\.contentWarning\} kind="review">\s*<p[^>]*>\{existingReview\.message\}/);
   const inbox = read('src/pages/InboxPage.jsx');
-  assert.match(inbox, /<StrongLanguage warning=\{selectedItem\.contentWarning\} kind="review">/);
+  // fix round 1 M-1: keyed by the item, so opening one review never leaves the next one open
+  assert.match(inbox, /<StrongLanguage key=\{selectedItem\.id\} warning=\{selectedItem\.contentWarning\} kind="review">/);
   assert.match(inbox, /item\.contentWarning \? 'This review contains strong language — open it to read' : `"\$\{item\.message\}"`/, 'the list preview never prints flagged text');
   const parts = read('src/components/AuthenticityParts.jsx');
   assert.match(parts, /<StrongLanguage warning=\{s\.contentWarning\} kind="statement">/);
