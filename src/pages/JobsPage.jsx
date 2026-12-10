@@ -8,6 +8,7 @@ import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
 import DeliveryPanel from '../components/DeliveryPanel';
+import CompletePhoneSign from '../components/CompletePhoneSign';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
@@ -466,6 +467,16 @@ function JobCard({ job, currentUser, onUpdate }) {
                 Confirm Complete
               </button>
             )}
+            {/* Task 7 fix round 1 (m-6, audit B5): the same confirmation from the phone alone, as on the job page. */}
+            {isBuyer && job.status === 'delivered' && !signPanel && (
+              <button
+                onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
+                disabled={loading}
+                className="btn-secondary text-sm"
+              >
+                Confirm with Verus Mobile
+              </button>
+            )}
 
             {isBuyer && job.status === 'requested' && (
               <button
@@ -507,8 +518,18 @@ function JobCard({ job, currentUser, onUpdate }) {
             />
           )}
 
+          {/* Confirm complete (and review) with Verus Mobile. The list reloads once the panel is done: a reload redraws
+              the cards, so it waits until the panel has nothing left to say about the review. */}
+          {signPanel && signPanel.type === 'complete-phone' && (
+            <CompletePhoneSign
+              job={job}
+              onCancel={() => setSignPanel(null)}
+              onDone={() => { setSignPanel(null); onUpdate(); }}
+            />
+          )}
+
           {/* Sign Panel */}
-          {signPanel && signPanel.type !== 'txid' && signPanel.type !== 'delivery' && (
+          {signPanel && signPanel.type !== 'txid' && signPanel.type !== 'delivery' && signPanel.type !== 'complete-phone' && (
             <div className="mt-4 bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
               <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
               <p className="text-gray-400 text-xs">

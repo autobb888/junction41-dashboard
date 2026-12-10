@@ -6,7 +6,7 @@
 // status and, once the phone has signed, confirms. The confirm runs the desktop completion's acceptance and the phone
 // review's acceptance on the server. Nothing here builds a message or sees a signature.
 
-export { QR_MAX_CHARS, PHONE_POLL_MS } from './authenticityStatement.js';
+export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js';
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -58,11 +58,16 @@ async function call(fetchFn, url, init) {
   return { ok: true, status: res.status, data: body && body.data };
 }
 
-/** The body the challenge takes: stars only when chosen (no rating is ever chosen for the buyer). */
-export function completeChallengeBody(jobId, { rating, message } = {}) {
+/**
+ * The body the challenge takes: stars only when chosen (no rating is ever chosen for the buyer). On a shielded hire the
+ * "prose public" choice goes too, as the review window sends it (fix round 1, m-7); elsewhere it means nothing.
+ */
+export function completeChallengeBody(jobId, { rating, message, prosePublic, shielded } = {}) {
   if (!(Number.isInteger(rating) && rating >= 1 && rating <= 5)) return { jobId };
   const note = typeof message === 'string' ? message.trim() : '';
-  return { jobId, review: note ? { rating, message: note } : { rating } };
+  const review = note ? { rating, message: note } : { rating };
+  if (shielded) review.prosePublic = prosePublic !== false;
+  return { jobId, review };
 }
 
 /** Ask for a phone code. { ok: true, data: { challengeId, deeplink, completionMessage, reviewMessage, … } } or { ok: false, outcome }. */
@@ -76,10 +81,26 @@ export async function requestCompletePhoneCode(fetchFn, jobId, review) {
   return { ok: true, data: d };
 }
 
-/** pending | awaiting_confirm | confirming | completed | refused | expired, or null when it could not be read. */
+const SIGNED_OUT = 'You were signed out. Sign in again, then show a new phone code.';
+
+/**
+ * pending | awaiting_confirm | confirming | completed | refused | expired, or null when it could not be read. Fix round
+ * 1 (m-1): signed_out (401) and gone (404, a code from another sign-in or one long since cleared) end the polling.
+ */
 export async function completePhoneStatus(fetchFn, challengeId) {
   const r = await call(fetchFn, `/v1/jobs/complete-consent/status/${encodeURIComponent(challengeId)}`, { method: 'GET' });
+  if (!r.ok && r.status === 401) return { status: 'signed_out', message: SIGNED_OUT };
+  if (!r.ok && r.status === 404) return { status: 'gone', message: 'This phone code is not on this sign-in. Show a new phone code.' };
   return r.ok && r.data && typeof r.data.status === 'string' ? r.data : null;
+}
+
+/** The words for a request the server refused for good (status "refused" with its code). */
+export function completeRefusedMessage(code) {
+  if (code === 'INVALID_STATUS' || code === 'STATE_CONFLICT') {
+    return 'This job can no longer be confirmed: it was completed, disputed or changed in the meantime.';
+  }
+  if (code === 'STALLED') return 'That confirm stopped before it finished, and nothing was completed. Show a new phone code and approve it again.';
+  return 'That signed confirmation was not accepted. Show a new phone code and approve it again.';
 }
 
 /** Confirm what the phone signed. { ok: true, data: { job, review, updated } } or { ok: false, outcome }. */
@@ -92,5 +113,6 @@ export function reviewOutcomeText(review) {
   if (!review) return null;
   if (review.state === 'recorded') return 'Your review was saved.';
   if (review.state === 'refused') return `The job is complete, but your review was not saved: ${review.message || review.code || 'it was refused'}.`;
+  if (review.state === 'expired') return 'The job is complete. The review was not saved in time: leave it from the review window.';
   return 'The job is complete. The review could not be saved just now.';
 }

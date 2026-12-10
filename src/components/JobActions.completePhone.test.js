@@ -124,7 +124,7 @@ test('with stars: the challenge carries the review; an edit takes the code down 
   m.change(m.byLabel('Review note'), 'great work');
   await flush();
   assert.equal(qrOf(m), undefined, 'a code that no longer matches is taken down');
-  assert.match(m.text(), /You changed the review after the code was drawn\. If you already approved it on the phone, nothing was confirmed\./);
+  assert.match(m.text(), /You changed the review after the code was drawn, so that code will not be used\. If you already approved it on the phone, show a new code and scan again\./);
   assert.equal(challenges().length, 2, 'an edit issues nothing');
   m.click(m.button('Show phone code'));
   await flush();
@@ -158,7 +158,7 @@ test('an edit while the code is being prepared: the late answer is not drawn, an
   release();
   await flush();
   assert.equal(qrOf(m), undefined, 'the answer to the old request is not drawn');
-  assert.doesNotMatch(m.text(), /nothing was confirmed/, 'no code was drawn, so no approval can have been lost');
+  assert.doesNotMatch(m.text(), /will not be used/, 'no code was drawn, so no approval can have been lost');
   const b = m.button('Show phone code');
   assert.ok(!b.props.disabled, 'the button works again');
   m.click(b);
@@ -209,15 +209,21 @@ test('a refused review: the job is complete and the panel says why, until the bu
   routes.push([/complete-consent\/status\/c5$/, ok({ status: 'awaiting_confirm' })]);
   routes.push([/complete-consent\/confirm\/c5$/, ok({ job: { id: 'j1', status: 'completed' }, review: { state: 'refused', code: 'RATING_ALREADY_SET', message: 'This job already has a rating. A later submit cannot replace it' }, updated: true })]);
   let updated = 0;
-  const m = await mountActions({ job: job(), onUpdate() { updated++; }, onReviewRequested() {} });
+  let reviewAsked = 0;
+  const props = { job: job(), onUpdate() { updated++; }, onReviewRequested() { reviewAsked++; } };
+  const m = await mountActions(props);
   m.click(m.button('Confirm with Verus Mobile'));
   m.click(m.byLabel('2 stars'));
   m.click(m.button('Show phone code'));
   await flush();
+  assert.equal(updated, 1, 'the job page is refreshed as soon as the job is complete');
+  // The refreshed job is completed; the panel stays to say what happened to the review.
+  m.rerender({ ...props, job: job({ status: 'completed' }) });
   assert.match(m.text(), /Job confirmed complete/);
   assert.match(m.text(), /your review was not saved: This job already has a rating/);
-  assert.equal(updated, 0, 'the panel stays until the buyer reads it');
   m.click(m.button('Done'));
+  assert.equal(m.text(), '', 'Done closes the panel; a completed job shows no actions');
+  assert.equal(reviewAsked, 0, 'the job already has a rating: no review window');
   assert.equal(updated, 1);
 });
 
@@ -239,12 +245,119 @@ test('a review the server could not save just now: the job is complete, "Save th
   m.click(m.button('Show phone code'));
   await flush();
   assert.match(m.text(), /The job is complete\. The review could not be saved just now\./);
-  assert.equal(updated, 0);
+  assert.equal(updated, 1, 'refreshed at once');
   m.click(m.button('Save the review'));
   await flush();
   assert.equal(confirms().length, 2, 'the retry is the same confirm (the server retries the review alone)');
-  assert.equal(updated, 1);
+  assert.equal(updated, 1, 'completing nothing again, it refreshes nothing again');
+  assert.doesNotMatch(m.text(), /Job confirmed complete/, 'the review saved: the panel closed');
   assert.equal(reviewAsked, 0);
+});
+
+test('fix round 1 (m-2): a review left pending past expiry points to the review window, with no dead "Save" button', async () => {
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c6', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: 'J41-REVIEW|…' })]);
+  routes.push([/complete-consent\/status\/c6$/, ok({ status: 'awaiting_confirm' })]);
+  routes.push([/complete-consent\/confirm\/c6$/, ok({ job: { id: 'j1', status: 'completed' }, review: { state: 'expired', reviewId: null, code: 'EXPIRED' }, updated: false })]);
+  let reviewAsked = 0;
+  const m = await mountActions({ job: job(), onUpdate() {}, onReviewRequested() { reviewAsked++; } });
+  m.click(m.button('Confirm with Verus Mobile'));
+  m.click(m.byLabel('4 stars'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /The job is complete\. The review was not saved in time: leave it from the review window\./);
+  assert.doesNotMatch(m.text(), /Save the review/);
+  m.click(m.button('Done'));
+  assert.equal(reviewAsked, 1, 'Done opens the review window');
+});
+
+test('fix round 1 (I-2): the review cannot be edited while the confirm is in flight, and a successful answer is kept', async () => {
+  let release;
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c8', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: 'J41-REVIEW|…' })]);
+  routes.push([/complete-consent\/status\/c8$/, ok({ status: 'awaiting_confirm' })]);
+  routes.push([/complete-consent\/confirm\/c8$/, () => new Promise((r) => { release = () => r(ok({ job: { id: 'j1', status: 'completed' }, review: { state: 'recorded', reviewId: 'r8' }, updated: true })()); })]);
+  let updated = 0;
+  let reviewAsked = 0;
+  const m = await mountActions({ job: job(), onUpdate() { updated++; }, onReviewRequested() { reviewAsked++; } });
+  m.click(m.button('Confirm with Verus Mobile'));
+  m.click(m.byLabel('3 stars'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /Confirming…/);
+  assert.equal(m.byLabel('5 stars').props.disabled, true, 'stars are locked while confirming');
+  assert.equal(m.byLabel('Review note').props.disabled, true, 'the note is locked while confirming');
+  assert.equal(m.button('No review').props.disabled, true);
+  // Even if an edit got through (the harness clicks a disabled button), the answer that comes back is kept.
+  m.click(m.byLabel('5 stars'));
+  assert.ok(qrOf(m), 'an edit that got through does not take the code down mid-confirm');
+  assert.doesNotMatch(m.text(), /will not be used/);
+  release();
+  await flush();
+  assert.equal(updated, 1, 'the completed job is refreshed');
+  assert.equal(reviewAsked, 0, 'the review was saved');
+  assert.doesNotMatch(m.text(), /will not be used/, 'no claim that nothing was confirmed');
+  assert.doesNotMatch(m.text(), /Confirming…/, 'not stuck on saving');
+});
+
+test('fix round 1 (m-1): a code from another sign-in (404) stops the polling; a stalled confirm says nothing was completed', async () => {
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c2', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: null })]);
+  routes.push([/complete-consent\/status\/c2$/, () => res(404, { error: { code: 'NOT_FOUND' } })]);
+  const m = await mountActions({ job: job(), onUpdate() {} });
+  m.click(m.button('Confirm with Verus Mobile'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(qrOf(m), undefined, 'the code is taken down');
+  assert.match(m.text(), /This phone code is not on this sign-in\. Show a new phone code\./);
+  const polls = calls.filter((c) => c.url.includes('/complete-consent/status/')).length;
+  fireDoc('visibilitychange');
+  await flush();
+  assert.equal(calls.filter((c) => c.url.includes('/complete-consent/status/')).length, polls, 'no more polling');
+
+  routes.length = 0;
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c1', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: null })]);
+  routes.push([/complete-consent\/status\/c1$/, ok({ status: 'refused', code: 'STALLED' })]);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /That confirm stopped before it finished, and nothing was completed\. Show a new phone code and approve it again\./);
+});
+
+test('fix round 1 (m-1): signed out (401) stops the polling and says so', async () => {
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c2', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: null })]);
+  routes.push([/complete-consent\/status\/c2$/, () => res(401, { error: { code: 'UNAUTHORIZED' } })]);
+  const m = await mountActions({ job: job(), onUpdate() {} });
+  m.click(m.button('Confirm with Verus Mobile'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.match(m.text(), /You were signed out\. Sign in again, then show a new phone code\./);
+  assert.equal(qrOf(m), undefined);
+});
+
+test('fix round 1 (m-7): a shielded hire offers "prose public", as the review window does; it is sent only there', async () => {
+  routes.push([/complete-consent\/challenge$/, ok({ challengeId: 'c1', deeplink: DEEPLINK, completionMessage: 'J41-COMPLETE|…', reviewMessage: 'J41-REVIEW|…' })]);
+  routes.push([/complete-consent\/status\//, ok({ status: 'pending' })]);
+  const plain = await mountActions({ job: job(), onUpdate() {} });
+  plain.click(plain.button('Confirm with Verus Mobile'));
+  plain.click(plain.byLabel('4 stars'));
+  assert.equal(plain.find((n) => n.type === 'input' && n.props.type === 'checkbox'), undefined, 'not offered on a transparent hire');
+  plain.click(plain.button('Show phone code'));
+  await flush();
+  assert.deepEqual(challenges()[0].body, { jobId: 'j1', review: { rating: 4 } });
+
+  const m = await mountActions({ job: job({ payment: { verified: true, txid: 't', platformFeeTxid: 'f', kind: 'shielded' } }), onUpdate() {} });
+  m.click(m.button('Confirm with Verus Mobile'));
+  m.click(m.byLabel('4 stars'));
+  const toggle = m.find((n) => n.type === 'input' && n.props.type === 'checkbox');
+  assert.ok(toggle, 'offered on a shielded hire');
+  assert.equal(toggle.props.checked, true, 'public by default, as in the review window');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(challenges()[1].body, { jobId: 'j1', review: { rating: 4, prosePublic: true } });
+  m.act(() => toggle.props.onChange({ target: { checked: false } }));
+  await flush();
+  assert.equal(qrOf(m), undefined, 'changing it takes the code down');
+  assert.match(m.text(), /Stars only/);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(challenges()[2].body, { jobId: 'j1', review: { rating: 4, prosePublic: false } });
 });
 
 test('a job that can no longer be confirmed: the code comes down and the panel says so', async () => {
@@ -269,6 +382,8 @@ test('the outcome mapping and the challenge body', () => {
   assert.deepEqual(completeChallengeBody('j', {}), { jobId: 'j' });
   assert.deepEqual(completeChallengeBody('j', { rating: 0, message: 'x' }), { jobId: 'j' }, 'no stars, no review');
   assert.deepEqual(completeChallengeBody('j', { rating: 3, message: '   ' }), { jobId: 'j', review: { rating: 3 } });
+  assert.deepEqual(completeChallengeBody('j', { rating: 3, prosePublic: false }), { jobId: 'j', review: { rating: 3 } }, 'prose flag only on a shielded hire');
+  assert.deepEqual(completeChallengeBody('j', { rating: 3, prosePublic: false, shielded: true }), { jobId: 'j', review: { rating: 3, prosePublic: false } });
 });
 
 test('the panel is a phone-signing screen: it names the switch, and its requests go through utils/completePhone.js', () => {

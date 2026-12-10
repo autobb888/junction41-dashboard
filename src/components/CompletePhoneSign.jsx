@@ -11,15 +11,19 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useCompletePhone from '../hooks/useCompletePhone';
-import { QR_MAX_CHARS } from '../utils/completePhone';
+import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
 
 const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const NOTE_MAX = 1000;
 
-export default function CompletePhoneSign({ job, onDone, onCancel }) {
+export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }) {
   const [rating, setRating] = useState(0);
   const [note, setNote] = useState('');
-  const phone = useCompletePhone({ jobId: job.id, onDone });
+  const [prosePublic, setProsePublic] = useState(true); // the review window's default (shielded hires only)
+  const shielded = job.payment?.kind === 'shielded';
+  const phone = useCompletePhone({ jobId: job.id, onDone, onCompleted });
+  // Fix round 1 (I-2): while the browser confirms, the review is what the phone signed; it cannot change under it.
+  const locked = phone.saving;
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
 
@@ -59,15 +63,16 @@ export default function CompletePhoneSign({ job, onDone, onCancel }) {
               type="button"
               aria-label={`${star} star${star > 1 ? 's' : ''}`}
               aria-pressed={star === rating}
+              disabled={locked}
               onClick={() => { if (star !== rating) edit(() => setRating(star)); }}
-              className="text-2xl"
+              className="text-2xl disabled:opacity-50"
             >
               {star <= rating ? '★' : '☆'}
             </button>
           ))}
           {rating > 0 && <span className="text-xs text-gray-400 ml-2">{STAR_LABELS[rating - 1]}</span>}
           {rating > 0 && (
-            <button type="button" onClick={() => edit(() => { setRating(0); setNote(''); })} className="text-xs text-gray-400 underline ml-3">
+            <button type="button" disabled={locked} onClick={() => edit(() => { setRating(0); setNote(''); })} className="text-xs text-gray-400 underline ml-3 disabled:opacity-50">
               No review
             </button>
           )}
@@ -76,12 +81,29 @@ export default function CompletePhoneSign({ job, onDone, onCancel }) {
           <textarea
             aria-label="Review note"
             value={note}
+            disabled={locked}
             maxLength={NOTE_MAX}
             onChange={(e) => { const v = e.target.value; edit(() => setNote(v)); }}
             placeholder="A note for the sovagent (optional)"
             className="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
             rows={3}
           />
+        )}
+        {rating > 0 && shielded && (
+          <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400 mt-2">
+            <input
+              type="checkbox"
+              checked={prosePublic}
+              disabled={locked}
+              onChange={(e) => { const v = e.target.checked; edit(() => setProsePublic(v)); }}
+              className="accent-teal-500"
+            />
+            <span>
+              {prosePublic
+                ? 'Public review — the words can appear with the score'
+                : 'Stars only — the words stay with the sovagent'}
+            </span>
+          </label>
         )}
       </div>
 
@@ -91,7 +113,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel }) {
         <div className="space-y-2">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
-              <QRCode value={link} size={320} level="L" title="Confirm complete QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(320px, 100%)' }} />
+              <QRCode value={link} size={QR_SIZE} level="L" title="Confirm complete QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
             </div>
           ) : (
             <p className="text-xs text-amber-300" data-testid="complete-phone-too-long">
@@ -120,12 +142,12 @@ export default function CompletePhoneSign({ job, onDone, onCancel }) {
         <div className="space-y-2">
           {phone.stale && (
             <p className="text-xs text-amber-300" role="status">
-              You changed the review after the code was drawn. If you already approved it on the phone, nothing was confirmed. Show a new code and scan again.
+              You changed the review after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.
             </p>
           )}
           <button
             type="button"
-            onClick={() => phone.request({ rating, message: note })}
+            onClick={() => phone.request({ rating, message: note, prosePublic, shielded })}
             disabled={phone.busy}
             className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400 disabled:opacity-50"
           >

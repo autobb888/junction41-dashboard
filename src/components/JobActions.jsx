@@ -759,7 +759,9 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     }
   }
 
-  if (['completed', 'cancelled'].includes(job.status)) return null;
+  // A completed job shows no actions, except the phone panel that completed it while it reports on the review (the
+  // same tree, so the panel keeps its state; every other block here is keyed to an earlier status).
+  if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone')) return null;
   if (job.status === 'failed' && !payAgain) return null;
 
   return (
@@ -1086,9 +1088,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         <CompletePhoneSign
           job={job}
           onCancel={() => setSignPanel(null)}
+          // Fix round 1 (I-2): the job page refreshes as soon as the job is complete; the panel stays mounted on the
+          // completed job (see the status gate below) while it has something to say about the review.
+          onCompleted={() => onUpdate?.()}
           onDone={({ reviewed }) => {
             setSignPanel(null);
-            onUpdate?.();
             // As after the desktop confirm, the review window opens, unless the review was saved in this scan.
             if (!reviewed) onReviewRequested?.();
           }}
