@@ -25,8 +25,9 @@ export const PRICE_ABOVE_ZERO_MESSAGE = 'The price must be greater than zero. A 
  * dataset placeholder of a SovData seller is kept inactive the same way for one of two reasons
  * (Task 2 fix round 1, review M-1): the seller has listings of its own (published on chain, or created
  * here), which replace it; or the identity no longer holds sovagent data (owner decision 2026-12-11). It
- * comes back when neither holds. `listings` is the seller's listings (the page's list): one other than the
- * placeholder that is not off chain means it was replaced, which is the backend's own rule for bringing it back.
+ * comes back at the next index pass once neither holds. `listings` is the seller's listings (the page's
+ * list), read by the backend's own rule (keepsPlaceholderAway): any other listing replaces it unless it is
+ * off chain, or one created here that the seller retired (fix round 2, m-3); a paused one still counts.
  */
 export function chainRemovedNote(service, listings = []) {
   if (!service || service.chainRemoved !== true) return null;
@@ -34,9 +35,10 @@ export function chainRemovedNote(service, listings = []) {
     return "Your identity no longer lists this service, so it stays inactive. Publish it again in your identity's services to list it.";
   }
   if (typeof service.id === 'string' && service.id.startsWith('dataset:')) {
-    const replaced = Array.isArray(listings) && listings.some((l) => l && l.id !== service.id && l.chainRemoved !== true);
+    const replaced = Array.isArray(listings) && listings.some((l) => l && l.id !== service.id && l.chainRemoved !== true
+      && !(l.source !== 'chain' && l.status === 'deprecated'));
     if (replaced) {
-      return 'Your own listings replace this dataset placeholder, so it stays inactive. It comes back if you have none left.';
+      return 'Your own listings replace this dataset placeholder, so it stays inactive (a paused listing still counts). It comes back at the next index pass (Refresh) once you have retired the ones you created here and removed the rest from your identity\'s services.';
     }
     return 'Your identity no longer holds your sovagent profile, so this dataset listing stays inactive. Publish your profile again (Profile page) to list it.';
   }

@@ -259,11 +259,12 @@ test('chainRemovedNote M-1: a placeholder the seller\'s own listings replace say
   const { chainRemovedNote } = await import('./serviceForm.js');
   const ph = { id: 'dataset:a1', source: 'api', chainRemoved: true };
   const published = { id: 's1', source: 'chain', chainRemoved: false, status: 'active' };
-  const ownApi = { id: 's2', source: 'api', chainRemoved: false, status: 'deprecated' }; // even retired: the backend keeps the placeholder off
-  for (const others of [[published], [ownApi], [ph, published]]) {
-    assert.match(chainRemovedNote(ph, others), /Your own listings replace this dataset placeholder[\s\S]*comes back if you have none left/);
+  const ownPaused = { id: 's2', source: 'api', chainRemoved: false, status: 'inactive' }; // a paused one still counts
+  const ownRetired = { id: 's3', source: 'api', chainRemoved: false, status: 'deprecated' }; // fix round 2, m-3: not any more
+  for (const others of [[published], [ownPaused], [ph, published], [ownRetired, ownPaused], [{ ...published, status: 'deprecated' }]]) {
+    assert.match(chainRemovedNote(ph, others), /Your own listings replace this dataset placeholder[\s\S]*paused listing still counts[\s\S]*next index pass[\s\S]*retired the ones you created here/);
   }
-  for (const others of [[], [ph], [{ ...published, chainRemoved: true }], undefined, null]) {
+  for (const others of [[], [ph], [{ ...published, chainRemoved: true }], [ownRetired], undefined, null]) {
     assert.match(chainRemovedNote(ph, others), /no longer holds your sovagent profile/);
   }
   assert.match(chainRemovedNote({ source: 'chain', chainRemoved: true }, [published]), /Your identity no longer lists this service/);

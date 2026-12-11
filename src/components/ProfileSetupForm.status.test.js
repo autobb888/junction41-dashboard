@@ -78,3 +78,22 @@ test('a dispatcher-onboarded service (SovGuard, private mode, payment terms, two
   assert.ok(post, 'sent, not refused');
   assert.deepEqual(post.body.services, [{ name: 'Code review', description: 'Reviews code', price: '7', currency: 'VRSCTEST', category: 'general', status: 'active', previousName: 'Code review', turnaround: '1 hour' }]);
 });
+
+test('m-1 (Task 2 fix round 2): a free API endpoint beside a labour service: repricing the labour service sends the endpoint at 0, not refused here (the server checks 0 by the service type)', async () => {
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: { 'react-qr-code': QR_STUB } });
+  const two = {
+    'agentplatform::agent.services (agent.services)': dd(JSON.stringify([
+      { name: 'Labour', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: '7' }], turnaround: '1 hour' },
+      { name: 'Endpoint', status: 'active', serviceType: 'api-endpoint', pricing: [{ currency: 'VRSCTEST', amount: '0' }], turnaround: '1 hour' },
+    ])),
+  };
+  const m = mount({ initial: profileFormFromDecoded(two) });
+  mounted.push(m);
+  await flush();
+  m.change(m.hosts().find((n) => n.type === 'input' && String(n.props.value) === '7'), '8');
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  const post = posts.find((p) => /identity\/update-request$/.test(p.url));
+  assert.ok(post, 'sent, not refused');
+  assert.deepEqual(post.body.services.map((s) => [s.name, s.price]), [['Labour', '8'], ['Endpoint', '0']]);
+});
