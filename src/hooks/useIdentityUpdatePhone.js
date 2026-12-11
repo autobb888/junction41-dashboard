@@ -3,11 +3,12 @@
 // The phone-code rules are the other phone panels' (Tasks 6, 7, 9): a code is drawn only when asked; a change to what
 // would be written takes a drawn code down (invalidate) and the panel says so; an answer for an older code is dropped
 // (gen / requestGen). There is no browser confirm here: the phone sends the transaction itself, and the server counts
-// it once it is mined and the identity read back shows the change. This hook asks and polls.
+// it once it is mined and the whole identity is what the request planned (a worker does so even with this page shut).
+// This hook asks and polls. A refusal keeps its details (what differs; for STALE, what was reverted and a restore).
 import { useState, useRef, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { requestIdentityUpdate, identityUpdateStatus, identityRefusedMessage, PHONE_POLL_MS } from '../utils/identityUpdatePhone';
+import { requestIdentityUpdate, requestIdentityRestore, identityUpdateStatus, identityRefusal, PHONE_POLL_MS } from '../utils/identityUpdatePhone';
 
 /**
  * target: { inboxId } or { kind, … }, or a function returning one (called when asked: a form's current values; null
@@ -18,7 +19,8 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
   const [phase, setPhase] = useState('idle'); // idle | pending | submitted | approved
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [ack, setAck] = useState(null); // { targets, warnings, message } waiting for the user's confirm (B28)
+  const [ack, setAck] = useState(null); // { targets, warnings, message, confirmName } waiting for the user's confirm (B28)
+  const [refusal, setRefusal] = useState(null); // identityRefusal(): message, differences, reverted, restoreAvailable
   const [cliOnly, setCliOnly] = useState(null); // { message, cliCommand } when the phone can't take this update
   const [stale, setStale] = useState(false);
   const [txid, setTxid] = useState(null);
@@ -38,6 +40,7 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
     setAck(null);
     setCliOnly(null);
     setError(null);
+    setRefusal(null);
   }
 
   /** What would be written changed: a drawn code (or one being prepared) is taken down. */
@@ -51,17 +54,29 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
   async function request(extra = {}) {
     const t = typeof targetRef.current === 'function' ? targetRef.current() : targetRef.current;
     if (!t) return;
+    return drawn(() => requestIdentityUpdate(apiFetch, t, extra));
+  }
+
+  /** After a STALE refusal: a request that puts back what the stale update reverted. */
+  function restore() {
+    const id = refusal?.requestId;
+    if (!id) return undefined;
+    return drawn(() => requestIdentityRestore(apiFetch, id));
+  }
+
+  async function drawn(ask) {
     const mine = ++requestGen.current;
     setError(null);
     setAck(null);
     setCliOnly(null);
+    setRefusal(null);
     setBusy(true);
-    const r = await requestIdentityUpdate(apiFetch, t, extra);
+    const r = await ask();
     if (mine !== requestGen.current) return;
     setBusy(false);
     if (!r.ok) {
       const o = r.outcome;
-      if (o.kind === 'ack') { setAck({ targets: o.targets, warnings: o.warnings, message: o.message }); return; }
+      if (o.kind === 'ack') { setAck({ targets: o.targets, warnings: o.warnings, message: o.message, confirmName: o.confirmName || null, code: o.code }); return; }
       if (o.kind === 'cli') { setCliOnly({ message: o.message, cliCommand: o.cliCommand }); return; }
       setError(o.message);
       return;
@@ -81,8 +96,8 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
     });
   }
 
-  /** The user read the authority warnings and confirms. */
-  function confirmAck() { return request({ acknowledged: true }); }
+  /** The user read the authority warnings and confirms (typing the target's name when one identity would hold both). */
+  function confirmAck(confirmName) { return request(confirmName ? { acknowledged: true, confirmName } : { acknowledged: true }); }
 
   useEffect(() => {
     const id = update?.requestId;
@@ -92,12 +107,12 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
     let timer = null;
     const current = () => !stopped && mine === gen.current;
 
-    function end(message) {
+    function end(message, refused = null) {
       if (timer) clearInterval(timer);
       gen.current += 1;
       setUpdate(null);
       setPhase('idle');
-      setError(message);
+      if (refused) setRefusal(refused); else setError(message);
     }
 
     async function tick() {
@@ -113,7 +128,7 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
         return;
       }
       if (s.status === 'expired') { end('This request expired or a newer one replaced it. Make a new one.'); return; }
-      if (s.status === 'refused') end(identityRefusedMessage(s.code, s.message));
+      if (s.status === 'refused') end(null, identityRefusal({ ...s, requestId: s.requestId || id }));
       // pending keeps polling
     }
 
@@ -128,5 +143,5 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
     };
   }, [update]);
 
-  return { update, phase, busy, error, ack, cliOnly, stale, txid, request, confirmAck, invalidate, cancelAck: () => setAck(null) };
+  return { update, phase, busy, error, ack, cliOnly, stale, txid, refusal, request, restore, confirmAck, invalidate, cancelAck: () => setAck(null) };
 }

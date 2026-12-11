@@ -1,18 +1,22 @@
 // Follow-up Task 10: update your identity from Verus Mobile (audit B26, S12, S2, B28, B29).
 //
-// The server builds every update: it reads the identity as it is on chain, keeps everything this update does not own,
-// and returns a wallet deeplink (an IdentityUpdateRequest) together with the same update as a shell-quoted
-// `verus updateidentity` command for Verus Desktop or the CLI. The phone sends the transaction itself and posts its id
-// back; this page polls until the transaction is mined and the identity read back shows the change. Nothing here
-// builds content or sees a key.
+// The server builds every update: it reads the identity as it is on chain (as bytes), keeps everything this update
+// does not own, and returns a wallet deeplink (an IdentityUpdateRequest) together with the same full update as a
+// shell-quoted `verus updateidentity` command for a terminal. The phone sends the transaction itself and posts its id
+// back. The server counts it once it is mined and the WHOLE identity is exactly what the request planned (fix round 1,
+// I-2); a worker does this even when no page is open (I-4). Nothing here builds content or sees a key.
 //
-//   POST /v1/me/inbox/:id/update-request        the buyer receipt (job_record) or a review on the sovagent's identity
-//   POST /v1/me/identity/update-request         { kind: 'profile' | 'authorities' | 'private_address', … }
-//   GET  /v1/me/identity/update-request/:id     pending | submitted | approved | refused (code) | expired
+//   POST /v1/me/inbox/:id/update-request              the buyer receipt (job_record) or a review on the sovagent's identity
+//   POST /v1/me/identity/update-request               { kind: 'profile' | 'authorities' | 'private_address', … }
+//   GET  /v1/me/identity/update-request/:id           pending | submitted | approved | refused (code, differences, stale) | expired
+//   POST /v1/me/identity/update-request/:id/restore   after a STALE refusal: a request that puts back what it reverted
 
 export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js';
 
-export const IDENTITY_UPDATE_KINDS = ['job_record', 'review', 'profile', 'authorities', 'private_address'];
+export const IDENTITY_UPDATE_KINDS = ['job_record', 'review', 'profile', 'authorities', 'private_address', 'restore'];
+
+/** The command is quoted for a shell (bash/zsh); Verus Desktop's console does not read shell quoting. */
+export const CLI_LABEL = 'Or run this in a terminal with the Verus command-line tool (verus). It is quoted for a shell, so don\'t paste it into the Verus Desktop console.';
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -22,7 +26,8 @@ async function readBody(res) {
 
 /**
  * What the panel does with a refusal. kind:
- *   ack     — the server names the authority targets and warnings; the user must confirm (B28);
+ *   ack     — the server names the authority targets and warnings; the user must confirm (B28). confirmName: one
+ *             identity would hold both roles (TAKEOVER) and the user must type its name;
  *   cli     — the phone can't take this update; the CLI command (when given) still can;
  *   retry   — a passing failure (the node, a rate limit): try again;
  *   error   — say the message.
@@ -31,8 +36,11 @@ export function identityUpdateOutcome(status, body) {
   const e = (body && body.error) || {};
   const code = e.code;
   const msg = e.message;
-  if (status === 409 && code === 'ACK_REQUIRED') {
-    return { kind: 'ack', code, message: msg || 'Read the warnings, then confirm.', targets: e.targets || [], warnings: e.warnings || [] };
+  if (status === 409 && (code === 'ACK_REQUIRED' || code === 'CONFIRM_NAME_REQUIRED')) {
+    return {
+      kind: 'ack', code, message: msg || 'Read the warnings, then confirm.', targets: e.targets || [], warnings: e.warnings || [],
+      confirmName: typeof e.confirmName === 'string' ? e.confirmName : null,
+    };
   }
   if (code === 'FOREIGN_KEYS' || code === 'LEGACY_REVIEW' || code === 'UNSUPPORTED_VALUE' || code === 'IDENTITY_UPDATE_ENCODING') {
     return { kind: 'cli', code, message: msg || 'Verus Mobile can\'t make this update. Use the command below.', cliCommand: typeof e.cliCommand === 'string' ? e.cliCommand : null };
@@ -54,6 +62,15 @@ export function identityUpdateCall(target, extra = {}) {
 /** Ask for an update. { ok: true, data } or { ok: false, status, outcome }. */
 export async function requestIdentityUpdate(fetchFn, target, extra = {}) {
   const { url, init } = identityUpdateCall(target, extra);
+  return send(fetchFn, url, init);
+}
+
+/** After a STALE refusal: ask for a request that puts back what the stale update reverted. Same answer as above. */
+export async function requestIdentityRestore(fetchFn, requestId) {
+  return send(fetchFn, `/v1/me/identity/update-request/${encodeURIComponent(requestId)}/restore`, { method: 'POST' });
+}
+
+async function send(fetchFn, url, init) {
   let res;
   try {
     res = await fetchFn(url, init);
@@ -84,11 +101,32 @@ export async function identityUpdateStatus(fetchFn, requestId) {
   return body && body.data && typeof body.data.status === 'string' ? body.data : null;
 }
 
-/** The words for a request the server refused for good. */
-export function identityRefusedMessage(code, serverMessage) {
-  if (code === 'STALE') return 'Your identity changed between this request and the update, so the update was not counted. Nothing else on your identity was lost by this request. Make a new one.';
-  if (code === 'CONTENT_MISMATCH') return 'The transaction did not write what this request asked for, so it was not counted. Make a new request.';
+/**
+ * The words for a request the server refused for good. Never says nothing was lost unless the server's full compare
+ * proved it (stale.nothingElseChanged).
+ */
+export function identityRefusedMessage(code, serverMessage, stale = null) {
+  if (code === 'STALE') {
+    const base = 'Your identity changed after this code was drawn, and the phone built the update on the newer identity, so it was not counted. The update may have reverted changes made since the code was drawn.';
+    if (stale && stale.nothingElseChanged) return `${base} Junction41 compared the whole identity: nothing else changed. Make a new request.`;
+    if (stale && Array.isArray(stale.reverted) && stale.reverted.length > 0) return `${base} It put back an older version of the entries listed below.`;
+    return `${base} Junction41 could not check what it replaced: look at your identity before making a new request.`;
+  }
+  if (code === 'WALLET_ALTERED') return 'The wallet wrote something other than this request, so it was not counted. These parts of your identity differ from what was asked:';
   if (code === 'READBACK_MISMATCH') return 'The identity read back from the chain does not show this update, so it was not counted. Make a new request.';
   if (code === 'TX_DROPPED') return 'The update transaction never made it into a block. Make a new request.';
   return serverMessage || 'The update was not counted. Make a new request.';
+}
+
+/** The refusal the panel shows: message, the parts that differ, and (STALE) what was reverted and whether it can be restored. */
+export function identityRefusal(s) {
+  const stale = s && s.stale && typeof s.stale === 'object' ? s.stale : null;
+  return {
+    requestId: s?.requestId ?? null,
+    code: s?.code ?? null,
+    message: identityRefusedMessage(s?.code, s?.message, stale),
+    differences: Array.isArray(s?.differences) ? s.differences : [],
+    reverted: stale && Array.isArray(stale.reverted) ? stale.reverted : [],
+    restoreAvailable: !!(stale && stale.restoreAvailable),
+  };
 }

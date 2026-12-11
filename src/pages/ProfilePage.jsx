@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Copy, Check, ChevronDown, ChevronRight, ExternalLink, Shield, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronRight, ExternalLink, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import AuthenticityCard from '../components/AuthenticityCard';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
 import IdentitySecurityUpdate from '../components/IdentitySecurityUpdate';
+import { profileFormFromDecoded, hasProfileContent } from '../utils/profileUpdate';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -293,8 +294,19 @@ export default function ProfilePage() {
               </div>
             </div>
           </div>
-          <ProfileSetupForm />
+          <ProfileSetupForm onDone={fetchIdentity} />
         </>
+      )}
+
+      {/* Agent with a profile on chain: the edit flow (Verus Mobile or the full merged command), prefilled from chain */}
+      {isAgent && hasProfileContent(identity.decoded?.contentmultimap) && (
+        <CollapsibleSection title="Edit your profile" icon={User}>
+          <ProfileSetupForm
+            key={identity.txid || JSON.stringify(identity.decoded?.contentmultimap || {})}
+            initial={profileFormFromDecoded(identity.decoded?.contentmultimap)}
+            onDone={fetchIdentity}
+          />
+        </CollapsibleSection>
       )}
 
       {/* Buyer: not registered as agent */}
@@ -337,7 +349,7 @@ export default function ProfilePage() {
           )}
           {decodedCmmCount === 0 && decodedCmCount === 0 && (
             <p className="text-gray-500 text-sm italic">
-              No data published yet. Use the setup form above or <code className="text-teal-400">updateidentity</code> to publish your agent profile.
+              No data published yet. Use the setup form above to publish your sovagent profile.
             </p>
           )}
         </CollapsibleSection>
@@ -360,23 +372,13 @@ export default function ProfilePage() {
             </CollapsibleSection>
           )}
 
-          {/* updateidentity Helper */}
-          <CollapsibleSection title="updateidentity Command" icon={Shield}>
-            <p className="text-gray-400 text-sm mb-3">
-              Use this CLI command to update your identity's on-chain data:
-            </p>
-            <div className="relative">
-              <pre className="font-mono text-xs text-green-400 bg-black/30 rounded-lg p-4 overflow-x-auto whitespace-pre-wrap">
-                {identity.updateHint}
-              </pre>
-              <div className="absolute top-2 right-2">
-                <CopyButton text={identity.updateHint} />
-              </div>
-            </div>
-            <p className="text-gray-600 text-xs mt-2">
-              Replace the contentmultimap values with hex-encoded JSON. Use the DefinedKey i-addresses from the schema reference below.
-            </p>
-          </CollapsibleSection>
+          {/* No one-key updateidentity template here: updateidentity replaces the whole content map, so a template wipes the
+              rest of the identity. "Edit your profile" draws the full, merged command from the chain instead. */}
+          <p className="text-gray-500 text-xs" data-testid="profile-no-template">
+            To change this data, use <strong className="text-gray-300">Edit your profile</strong>: it comes with the full{' '}
+            <code className="text-teal-400">updateidentity</code> command, built from your identity as it is on chain. A command
+            with only some keys would delete every other entry.
+          </p>
 
           {/* Schema Reference */}
           <CollapsibleSection title="DefinedKey Schema Reference (33 keys)" icon={Key}>

@@ -9,11 +9,16 @@
 //  - a change to the form takes a drawn code down;
 //  - the profile, authorities and private-address forms send typed bodies, never content; the pages carry no
 //    client-built identity command any more.
+// Fix round 1: WALLET_ALTERED names what differs; STALE never says "nothing was lost" unless the server's full compare
+// proved it, lists what was reverted and offers a restore request; TAKEOVER needs the name typed; drawn targets stay
+// visible (M-4); the CLI label says terminal, not the Desktop console (M-6); B29 doesn't promise a mobile Z wallet (M-5);
+// the profile edit flow starts from the chain (I-5).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadForMount, h } from '../test-utils/mountHooks.js';
-import { identityUpdateOutcome, identityUpdateCall, identityRefusedMessage, QR_MAX_CHARS, QR_SIZE } from '../utils/identityUpdatePhone.js';
+import { identityUpdateOutcome, identityUpdateCall, identityRefusedMessage, identityRefusal, QR_MAX_CHARS, QR_SIZE } from '../utils/identityUpdatePhone.js';
+import { profileFormFromDecoded, hasProfileContent } from '../utils/profileUpdate.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 const NOTE = /On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks ?\. Verus Mobile 1\.1 keeps identity updates behind this switch\./;
@@ -78,6 +83,8 @@ test('inbox review: asks nothing on mount; the button issues; QR 480, the switch
   assert.match(m.text(), /seller\.agentplatform\.VRSCTEST@ iSeller/);
   assert.match(m.text(), /Keep the other 2 entries/);
   assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-cli')), CLI);
+  assert.match(m.text(), /run this in a terminal/i);
+  assert.doesNotMatch(m.text(), /Debug Window → Console/, 'the shell-quoted command is not for the Desktop console (M-6)');
   assert.match(m.text(), /Waiting for the phone/);
   status = 'submitted';
   await sleep(2600); await flush();
@@ -105,7 +112,7 @@ test(`past ${QR_MAX_CHARS} characters there is no QR, only the deeplink button`,
 
 test('B28: the targets by friendly name and i-address with the warning; only a confirm sends acknowledged', async () => {
   const targets = [{ role: 'revocation', name: 'friend.agentplatform.VRSCTEST@', iAddress: 'iFriend' }, { role: 'recovery', name: 'mine@', iAddress: 'iMine' }];
-  const warnings = [{ code: 'MAY_NOT_CONTROL', role: 'revocation', message: "J41 can't tell whether you control friend.agentplatform.VRSCTEST@ (iFriend)." }];
+  const warnings = [{ code: 'IRREVERSIBLE', role: 'revocation', message: "After this, only friend.agentplatform.VRSCTEST@ (iFriend) can change the revocation authority. J41 can't tell whether you control it." }];
   routes.push([/\/v1\/me\/identity\/update-request$/, (u, body) => (body.acknowledged
     ? res(200, { data: { requestId: 'iReq1', deeplink: DEEPLINK, lines: ['Set the revocation authority to friend… (iFriend)'], cliCommand: CLI, targets, warnings } })
     : res(409, { error: { code: 'ACK_REQUIRED', message: 'Read the warnings, then confirm.', targets, warnings } }))]);
@@ -133,7 +140,62 @@ test('B28: the targets by friendly name and i-address with the warning; only a c
   const second = posts(/identity\/update-request$/);
   assert.equal(second.length, 2);
   assert.equal(second[1].body.acknowledged, true);
+  assert.equal(second[1].body.confirmName, undefined);
   assert.equal(qrOf(m).props['data-qr'], DEEPLINK);
+  // M-4: with the code drawn, the targets are still on the page, not folded into a <details>.
+  const drawn = m.find((n) => n.props['data-testid'] === 'identity-update-drawn-targets');
+  assert.ok(drawn, 'drawn targets shown');
+  assert.match(m.textOf(drawn), /friend\.agentplatform\.VRSCTEST@\s+iFriend/);
+  assert.equal(m.hosts(m.find((n) => n.type === 'details')).some((n) => n.props['data-testid'] === 'identity-update-drawn-targets'), false);
+});
+
+test('B28 TAKEOVER: the strongest warning, then the typed name is sent; a wrong name is refused by the server and said', async () => {
+  const targets = [{ role: 'revocation', name: 'friend.agentplatform@', iAddress: 'iFriend' }, { role: 'recovery', name: 'friend.agentplatform@', iAddress: 'iFriend' }];
+  const warnings = [{ code: 'TAKEOVER', message: 'friend.agentplatform@ (iFriend) alone could take this identity: it can revoke it, then recover it with its own keys.' }];
+  routes.push([/\/v1\/me\/identity\/update-request$/, (u, body) => {
+    if (!body.acknowledged) return res(409, { error: { code: 'ACK_REQUIRED', message: 'Read the warnings, then confirm.', targets, warnings, confirmName: 'friend.agentplatform@' } });
+    if (body.confirmName !== 'friend.agentplatform@') return res(409, { error: { code: 'CONFIRM_NAME_REQUIRED', message: 'Type friend.agentplatform@ to confirm that this identity may take yours.', targets, warnings, confirmName: 'friend.agentplatform@' } });
+    return res(200, { data: { requestId: 'iReq1', deeplink: DEEPLINK, lines: [], cliCommand: CLI, targets, warnings } });
+  }]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/IdentitySecurityUpdate.jsx', { stubs: STUBS });
+  const m = mount({ privateAddress: null });
+  mounted.push(m);
+  await flush();
+  m.change(m.byLabel('Revocation identity'), 'friend.agentplatform@');
+  m.change(m.byLabel('Recovery identity'), 'friend.agentplatform@');
+  m.click(m.hosts(m.find((n) => n.props['data-testid'] === 'authorities-phone')).find((n) => n.type === 'button'));
+  await flush();
+  assert.match(m.text(), /alone could take this identity/);
+  assert.equal(m.find((n) => n.type === 'button' && /I understand, continue/.test(m.textOf(n))), undefined, 'no one-click confirm');
+  const go = () => m.button('Let this identity take mine');
+  assert.equal(go().props.disabled, true, 'nothing typed: nothing to send');
+  m.change(m.byLabel('Type the identity name to confirm'), 'someone@');
+  m.click(go());
+  await flush();
+  assert.match(m.text(), /Type friend\.agentplatform@ to confirm/);
+  assert.equal(qrOf(m), undefined);
+  m.change(m.byLabel('Type the identity name to confirm'), 'friend.agentplatform@');
+  m.click(go());
+  await flush();
+  const sent = posts(/identity\/update-request$/);
+  assert.deepEqual(sent.at(-1).body, { kind: 'authorities', revocation: 'friend.agentplatform@', recovery: 'friend.agentplatform@', acknowledged: true, confirmName: 'friend.agentplatform@' });
+  assert.equal(qrOf(m).props['data-qr'], DEEPLINK);
+});
+
+test('B28: a platform identity is refused outright, with nothing to click through', async () => {
+  routes.push([/\/v1\/me\/identity\/update-request$/, () => res(409, { error: { code: 'PLATFORM_AUTHORITY', message: 'agentplatform@ (i7xKUp) is a Junction41 platform identity. It can never be the revocation authority of your identity.' } })]);
+  const mount = await loadForMount('components/IdentitySecurityUpdate.jsx', { stubs: STUBS });
+  const m = mount({ privateAddress: null });
+  mounted.push(m);
+  await flush();
+  assert.match(m.text(), /Junction41's own identities can never be chosen/);
+  m.change(m.byLabel('Revocation identity'), 'AgentPlatform@');
+  m.click(m.hosts(m.find((n) => n.props['data-testid'] === 'authorities-phone')).find((n) => n.type === 'button'));
+  await flush();
+  assert.match(m.text(), /can never be the revocation authority/);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'identity-update-ack'), undefined);
+  assert.equal(qrOf(m), undefined);
 });
 
 test('B29: the private address must look like zs1…; the body is typed; the note says it is public', async () => {
@@ -144,7 +206,8 @@ test('B29: the private address must look like zs1…; the body is typed; the not
   mounted.push(m);
   await flush();
   assert.match(m.text(), /Anyone can see a private address on an identity/);
-  assert.match(m.text(), /private \(Z\) wallet in Verus Mobile/);
+  assert.match(m.text(), /Verus Mobile if your version has a private wallet/);
+  assert.doesNotMatch(m.text(), /private \(Z\) wallet in Verus Mobile/, 'M-5: no promise that Verus Mobile has a private wallet');
   const zPhone = () => m.find((n) => n.props['data-testid'] === 'private-address-phone');
   const zButton = () => m.hosts(zPhone()).find((n) => n.type === 'button');
   m.change(m.byLabel('Private address'), 'zs1short');
@@ -185,12 +248,30 @@ test('refusals: foreign keys hand over the CLI command; a stale update says what
 
   routes.length = 0;
   routes.push([/inbox\/in-s\/update-request$/, issued()]);
-  routes.push([/update-request\/iReq1$/, ok({ status: 'refused', code: 'STALE' })]);
+  routes.push([/update-request\/iReq1$/, ok({ requestId: 'iReq1', status: 'refused', code: 'STALE', stale: { reverted: ['the agent.displayname entry'], asked: ['the review.record entry'], nothingElseChanged: false, restoreAvailable: true } })]);
+  routes.push([/update-request\/iReq1\/restore$/, ok({ requestId: 'iReq2', deeplink: DEEPLINK, kind: 'restore', lines: ['Put back the agent.displayname entry'], cliCommand: CLI })]);
+  routes.push([/update-request\/iReq2$/, ok({ requestId: 'iReq2', status: 'pending' })]);
   m = await mountPhone({ target: { inboxId: 'in-s' } });
   m.click(m.button('Update with Verus Mobile'));
   await flush();
-  assert.match(m.text(), /Your identity changed between this request and the update/);
+  assert.match(m.text(), /may have reverted changes made since the code was drawn/);
+  assert.doesNotMatch(m.text(), /nothing else .*lost|was lost/i, 'never "nothing was lost" without the full compare');
+  assert.match(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-reverted')), /the agent\.displayname entry/);
   assert.equal(qrOf(m), undefined);
+  m.click(m.find((n) => n.props['data-testid'] === 'identity-update-restore'));
+  await flush();
+  assert.equal(posts(/update-request\/iReq1\/restore$/).length, 1);
+  assert.equal(qrOf(m).props['data-qr'], DEEPLINK, 'the restore request is drawn');
+
+  routes.length = 0;
+  routes.push([/inbox\/in-w\/update-request$/, issued({ requestId: 'iReq3' })]);
+  routes.push([/update-request\/iReq3$/, ok({ requestId: 'iReq3', status: 'refused', code: 'WALLET_ALTERED', differences: ['the review.record entry', 'the revocation authority'] })]);
+  m = await mountPhone({ target: { inboxId: 'in-w' } });
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.match(m.text(), /wrote something other than this request/);
+  assert.match(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-differences')), /the review\.record entry.*the revocation authority/s);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'identity-update-restore'), undefined);
 
   routes.length = 0;
   routes.push([/inbox\/in-d\/update-request$/, () => res(503, { error: { code: 'RPC_UNAVAILABLE', message: 'Chain is unavailable. Try again shortly.' } })]);
@@ -230,7 +311,49 @@ test('utils: outcomes and calls', () => {
   assert.equal(identityUpdateOutcome(503, {}).kind, 'retry');
   assert.deepEqual(identityUpdateCall({ inboxId: 'a/b' }).url, '/v1/me/inbox/a%2Fb/update-request');
   assert.equal(identityUpdateCall({ kind: 'profile' }, { acknowledged: true }).init.body, JSON.stringify({ kind: 'profile', acknowledged: true }));
-  for (const code of ['STALE', 'CONTENT_MISMATCH', 'READBACK_MISMATCH', 'TX_DROPPED']) assert.match(identityRefusedMessage(code), /\S/);
+  for (const code of ['STALE', 'WALLET_ALTERED', 'READBACK_MISMATCH', 'TX_DROPPED']) assert.match(identityRefusedMessage(code), /\S/);
+  assert.equal(identityUpdateOutcome(409, { error: { code: 'CONFIRM_NAME_REQUIRED', confirmName: 'f@' } }).confirmName, 'f@');
+  // "Nothing else changed" only when the server's full compare proved it.
+  assert.doesNotMatch(identityRefusedMessage('STALE'), /nothing else changed/);
+  assert.doesNotMatch(identityRefusedMessage('STALE', null, { reverted: null }), /nothing else changed/);
+  assert.match(identityRefusedMessage('STALE', null, { reverted: [], nothingElseChanged: true }), /nothing else changed/);
+  assert.deepEqual(identityRefusal({ requestId: 'r', code: 'STALE', stale: { reverted: ['x'], restoreAvailable: true } }).reverted, ['x']);
+});
+
+test('profile edit flow: the form starts from the chain (SDK DataDescriptors and plain values), services included', async () => {
+  const dd = (message) => ({ i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv: { version: 1, flags: 96, mimetype: 'text/plain', objectdata: { message }, label: 'k' } });
+  const decoded = {
+    'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
+    'agentplatform::agent.description (agent.description)': 'Reviews code',
+    'agentplatform::agent.network.capabilities (agent.network.capabilities)': dd('["code","review"]'),
+    'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: 5 }], turnaround: '2 hours' }])),
+    'agentplatform::review.record (review.record)': { rating: 5 },
+  };
+  assert.equal(hasProfileContent(decoded), true);
+  assert.equal(hasProfileContent({ 'agentplatform::review.record (review.record)': {} }), false);
+  const init = profileFormFromDecoded(decoded);
+  assert.equal(init.values.name, 'Seller bot');
+  assert.equal(init.values.description, 'Reviews code');
+  assert.equal(init.values.capabilities, 'code, review');
+  assert.equal(init.values.type, '');
+  assert.deepEqual(init.services[0], { name: 'Review', description: '', price: '5', currency: 'VRSCTEST', category: '', lengthAmount: '2', lengthUnit: 'hours' });
+
+  routes.push([/\/v1\/me\/identity\/update-request$/, issued({ kind: 'profile' })]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: STUBS });
+  const m = mount({ initial: init });
+  mounted.push(m);
+  await flush();
+  assert.ok(m.find((n) => n.props['data-testid'] === 'profile-edit-intro'));
+  assert.equal(m.byLabel('Display Name').props.value, 'Seller bot');
+  m.change(m.byLabel('Description'), 'Reviews code fast');
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  const body = posts(/identity\/update-request$/)[0].body;
+  assert.equal(body.profile.displayname, 'Seller bot');
+  assert.equal(body.profile.description, 'Reviews code fast');
+  assert.equal(body.profile.type, undefined, 'a field the chain does not have is not written');
+  assert.deepEqual(body.services, [{ name: 'Review', price: '5', currency: 'VRSCTEST', turnaround: '2 hours' }], 'the services on chain are carried into the update');
 });
 
 test('wiring: the inbox offers it for reviews and receipts; the profile page for authorities and the private address; no page builds an identity command itself', () => {
@@ -239,7 +362,8 @@ test('wiring: the inbox offers it for reviews and receipts; the profile page for
   assert.match(inbox, /<IdentityUpdatePhone[\s\S]*?target=\{\{ inboxId: selectedItem\.id \}\}/);
   const profile = fs.readFileSync('src/pages/ProfilePage.jsx', 'utf8');
   assert.match(profile, /<IdentitySecurityUpdate privateAddress=\{identity\.privateaddress\} onDone=\{fetchIdentity\} \/>/);
-  assert.match(profile, /<ProfileSetupForm \/>/);
+  assert.match(profile, /<ProfileSetupForm onDone=\{fetchIdentity\} \/>/);
+  assert.doesNotMatch(profile, /updateHint/, 'I-5: no one-key updateidentity template (it wipes the content map)');
   for (const f of ['src/pages/ProfilePage.jsx', 'src/pages/GetIdPage.jsx', 'src/components/ProfileSetupForm.jsx']) {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /updateIdentityCommand\(/, `${f}: no client-built updateidentity (it would replace the content map)`);
   }

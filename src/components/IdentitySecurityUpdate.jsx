@@ -1,10 +1,12 @@
 // Follow-up Task 10: change your revocation and recovery authorities (audit B28) and your private address (B29) from
 // Verus Mobile or with the CLI command that comes with the phone code.
 //
-// The server resolves each authority on chain and refuses one that is missing or revoked (or this identity being
-// revoked); it never touches primary addresses or minimum signatures. Before drawing a code it shows each target by
-// friendly name AND i-address, with a plain warning for an identity you may not control, and you confirm. Both writes
-// carry the identity's whole content map forward (an updateidentity without it wipes the content; testnet 2026-12-11).
+// The server resolves each authority on chain and refuses one that is missing or revoked, any Junction41 platform
+// identity (never, whatever is clicked: fix round 1, C-1), this identity being revoked, and a change only the current
+// authority may sign; it never touches primary addresses or minimum signatures. Before drawing a code it shows each
+// target by friendly name AND i-address with plain warnings judged on the resulting pair (freeze; one identity holding
+// both roles needs its name typed), and you confirm. Both writes carry the identity's whole content map forward (an
+// updateidentity without it wipes the content; testnet 2026-12-11).
 import { useState } from 'react';
 import IdentityUpdatePhone from './IdentityUpdatePhone';
 
@@ -21,6 +23,7 @@ export function AuthoritiesUpdate({ onDone }) {
       <p className="text-xs text-gray-400">
         Name a separate VerusID you control (a friendly name like <span className="font-mono">yourname@</span> or an i-address). Leave one empty to keep it.
         Whoever controls the revocation identity can freeze this identity; whoever controls the recovery identity can take it back.
+        Junction41's own identities can never be chosen.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -54,8 +57,8 @@ export function PrivateAddressUpdate({ current, onDone }) {
         Anyone can see a private address on an identity. Payments to it stay shielded, but the address itself is public.
       </p>
       <p className="text-xs text-gray-400">
-        Copy a <span className="font-mono">zs1…</span> address from the private (Z) wallet in Verus Mobile, or make one with{' '}
-        <span className="font-mono">z_getnewaddress</span> in Verus Desktop. Verus Mobile then asks you to approve the change; it shows a private-address change as a high-risk update.
+        Copy a <span className="font-mono">zs1…</span> address from a wallet that holds private funds: Verus Desktop (make one with{' '}
+        <span className="font-mono">z_getnewaddress</span>), or Verus Mobile if your version has a private wallet. Verus Mobile then asks you to approve the change.
       </p>
       <div>
         <label htmlFor="private-address" className="block text-xs text-gray-400 mb-1">Private address</label>

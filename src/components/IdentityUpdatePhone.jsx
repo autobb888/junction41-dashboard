@@ -5,20 +5,22 @@
 // It draws what useIdentityUpdatePhone holds: the button, the authority targets and warnings to confirm (each target by
 // friendly name AND i-address), the QR (or, past QR capacity, only the deeplink button a phone-only user taps), what
 // the phone will be asked to do, the experimental-deeplinks switch note, the status while the transaction is mined, and
-// the same update as a shell-quoted command for Verus Desktop or the CLI. The server builds the update from the
-// identity as it is on chain, so nothing else on the identity is lost.
-import { useEffect, useRef } from 'react';
+// the same full update as a shell-quoted command for a terminal. The server builds the update from the identity as it
+// is on chain and counts it only when the whole identity is what it planned. A refusal says what differs; a STALE one
+// lists what the update may have reverted and offers a restore request (fix round 1, I-2 / I-3). One identity holding
+// both authorities (TAKEOVER) needs its name typed (I-7). The targets are always shown, never folded away (M-4).
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useIdentityUpdatePhone from '../hooks/useIdentityUpdatePhone';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
-import { QR_MAX_CHARS, QR_SIZE } from '../utils/identityUpdatePhone';
+import { QR_MAX_CHARS, QR_SIZE, CLI_LABEL } from '../utils/identityUpdatePhone';
 
 const WHY = 'Verus Mobile 1.1 keeps identity updates behind this switch.';
 
-function CliCommand({ command, label = 'Or paste this into Verus Desktop (Help → Debug Window → Console) or the CLI:' }) {
+function CliCommand({ command, label = CLI_LABEL }) {
   if (!command) return null;
   return (
     <div className="space-y-1">
@@ -27,6 +29,59 @@ function CliCommand({ command, label = 'Or paste this into Verus Desktop (Help �
         <pre data-testid="identity-update-cli" className="bg-gray-900 rounded-lg p-3 pr-20 text-[11px] text-green-400 overflow-x-auto whitespace-pre-wrap break-all border border-gray-700 max-h-48 overflow-y-auto">{command}</pre>
         <CopyButton text={command} className="absolute top-2 right-2" />
       </div>
+    </div>
+  );
+}
+
+function TypedConfirm({ name, busy, onConfirm, onCancel }) {
+  const [typed, setTyped] = useState('');
+  return (
+    <div className="space-y-2" data-testid="identity-update-typed-confirm">
+      <label htmlFor="identity-update-confirm-name" className="block text-xs text-gray-300">
+        To continue, type <strong className="font-mono text-white">{name}</strong>
+      </label>
+      <input
+        id="identity-update-confirm-name"
+        aria-label="Type the identity name to confirm"
+        value={typed}
+        onChange={(e) => setTyped(e.target.value)}
+        autoComplete="off"
+        className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white font-mono focus:outline-none focus:border-red-400"
+      />
+      <div className="flex gap-2">
+        <button type="button" onClick={() => onConfirm(typed.trim())} disabled={busy || !typed.trim()} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-red-400 disabled:opacity-50">
+          Let this identity take mine
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs px-3 py-1.5 rounded-lg text-gray-300 border border-white/10">
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Refusal({ refusal, busy, onRestore }) {
+  return (
+    <div className="space-y-2" data-testid="identity-update-refused">
+      <p role="alert" className="text-xs text-amber-300">{refusal.message}</p>
+      {refusal.differences.length > 0 && (
+        <ul className="list-disc pl-5 text-[11px] text-gray-200" data-testid="identity-update-differences">
+          {refusal.differences.map((d) => <li key={d}>{d}</li>)}
+        </ul>
+      )}
+      {refusal.reverted.length > 0 && (
+        <>
+          <p className="text-xs text-gray-300">These may have been put back to an older version:</p>
+          <ul className="list-disc pl-5 text-[11px] text-gray-200" data-testid="identity-update-reverted">
+            {refusal.reverted.map((d) => <li key={d}>{d}</li>)}
+          </ul>
+        </>
+      )}
+      {refusal.restoreAvailable && (
+        <button type="button" onClick={onRestore} disabled={busy} data-testid="identity-update-restore" className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400 disabled:opacity-50">
+          {busy ? 'Preparing…' : 'Restore them with Verus Mobile'}
+        </button>
+      )}
     </div>
   );
 }
@@ -94,6 +149,12 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
               </div>
             </>
           )}
+          {u.targets.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs text-gray-300">This sets:</p>
+              <ul className="space-y-1" data-testid="identity-update-drawn-targets">{u.targets.map((t) => <Target key={t.role} t={t} />)}</ul>
+            </div>
+          )}
           <details>
             <summary className="text-xs text-gray-300 cursor-pointer">What the phone will ask you to do</summary>
             <ul className="mt-2 list-disc pl-5 text-[11px] text-gray-200 space-y-0.5" data-testid="identity-update-lines">
@@ -110,18 +171,23 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
       ) : phone.ack ? (
         <div className="space-y-2" data-testid="identity-update-ack">
           <p className="text-xs text-gray-300">You are about to set:</p>
-          <ul className="space-y-1">{phone.ack.targets.map((t) => <Target key={t.role} t={t} />)}</ul>
+          <ul className="space-y-1" data-testid="identity-update-targets">{phone.ack.targets.map((t) => <Target key={t.role} t={t} />)}</ul>
           {phone.ack.warnings.map((w, i) => (
-            <p key={i} role="alert" className="text-xs text-amber-300">{w.message}</p>
+            <p key={i} role="alert" className={`text-xs ${w.code === 'TAKEOVER' ? 'text-red-300 font-medium' : 'text-amber-300'}`}>{w.message}</p>
           ))}
-          <div className="flex gap-2">
-            <button type="button" onClick={() => ask({ acknowledged: true })} disabled={phone.busy} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-amber-400 disabled:opacity-50">
-              I understand, continue
-            </button>
-            <button type="button" onClick={phone.cancelAck} className="text-xs px-3 py-1.5 rounded-lg text-gray-300 border border-white/10">
-              Cancel
-            </button>
-          </div>
+          {phone.ack.code === 'CONFIRM_NAME_REQUIRED' && <p role="alert" className="text-xs text-red-300">{phone.ack.message}</p>}
+          {phone.ack.confirmName ? (
+            <TypedConfirm name={phone.ack.confirmName} busy={phone.busy} onConfirm={(typed) => phone.confirmAck(typed)} onCancel={phone.cancelAck} />
+          ) : (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => phone.confirmAck()} disabled={phone.busy} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-amber-400 disabled:opacity-50">
+                I understand, continue
+              </button>
+              <button type="button" onClick={phone.cancelAck} className="text-xs px-3 py-1.5 rounded-lg text-gray-300 border border-white/10">
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-2">
@@ -139,9 +205,10 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
       {phone.cliOnly && (
         <div className="space-y-2" data-testid="identity-update-cli-only">
           <p role="alert" className="text-xs text-amber-300">{phone.cliOnly.message}</p>
-          <CliCommand command={phone.cliOnly.cliCommand} label="Paste this into Verus Desktop (Help → Debug Window → Console) or the CLI:" />
+          <CliCommand command={phone.cliOnly.cliCommand} label="Run this in a terminal with the Verus command-line tool (verus). It is quoted for a shell, so don't paste it into the Verus Desktop console." />
         </div>
       )}
+      {phone.refusal && <Refusal refusal={phone.refusal} busy={phone.busy} onRestore={phone.restore} />}
       {phone.error && <p role="alert" className="text-xs text-amber-300" data-testid="identity-update-error">{phone.error}</p>}
     </div>
   );

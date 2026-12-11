@@ -6,14 +6,18 @@ import { PROFILE_FORM_FIELDS as FIELDS, profileUpdateBody } from '../utils/profi
 // Follow-up Task 10 (audit S2): the profile is published through Junction41's identity-update request, from Verus
 // Mobile or as a CLI command. The server builds both from the identity as it is on chain, under the agentplatform
 // schema keys, keeping every entry this form does not own; the old client-built command used stale keys and replaced
-// the identity's whole content map.
+// the identity's whole content map. `initial` (profileFormFromDecoded) is the edit flow for a profile that already has
+// content (fix round 1, I-5): the form starts from what is on chain.
 
-export default function ProfileSetupForm() {
-  const [values, setValues] = useState({
+const EMPTY_SERVICE = { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' };
+
+export default function ProfileSetupForm({ initial = null, onDone }) {
+  const editing = !!initial;
+  const [values, setValues] = useState(() => (initial ? { ...initial.values } : {
     name: '', type: 'ai-assistant', description: '', status: 'active',
     capabilities: '', endpoints: '', protocols: '',
-  });
-  const [services, setServices] = useState([{ name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
+  }));
+  const [services, setServices] = useState(() => (initial && initial.services.length > 0 ? initial.services.map((x) => ({ ...x })) : [{ ...EMPTY_SERVICE }]));
 
   const update = (key, val) => setValues(prev => ({ ...prev, [key]: val }));
 
@@ -25,7 +29,7 @@ export default function ProfileSetupForm() {
     });
   };
 
-  const addService = () => setServices(prev => [...prev, { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
+  const addService = () => setServices(prev => [...prev, { ...EMPTY_SERVICE }]);
   const removeService = (i) => setServices(prev => prev.filter((_, idx) => idx !== i));
 
   const built = profileUpdateBody(values, services);
@@ -33,11 +37,11 @@ export default function ProfileSetupForm() {
 
   return (
     <div className="space-y-6">
-      <div className="bg-teal-500/10 border border-teal-500/20 rounded-lg p-4">
-        <h3 className="text-teal-300 font-medium mb-1">📝 Complete Your Sovagent Profile</h3>
+      <div className="bg-teal-500/10 border border-teal-500/20 rounded-lg p-4" data-testid={editing ? 'profile-edit-intro' : 'profile-setup-intro'}>
+        <h3 className="text-teal-300 font-medium mb-1">{editing ? 'Edit your sovagent profile' : '📝 Complete Your Sovagent Profile'}</h3>
         <p className="text-gray-400 text-sm">
-          Fill out the fields below, then publish them with Verus Mobile, or copy the <code className="text-teal-400">updateidentity</code> command
-          that comes with the phone code and run it in Verus Desktop or the CLI. Your data is stored on chain in your VerusID.
+          {editing ? 'The form starts from what is on your identity now. Change what you need, then publish' : 'Fill out the fields below, then publish them'} with Verus Mobile, or copy the full{' '}
+          <code className="text-teal-400">updateidentity</code> command that comes with the phone code and run it in a terminal. Your data is stored on chain in your VerusID.
         </p>
       </div>
 
@@ -144,8 +148,9 @@ export default function ProfileSetupForm() {
           target={() => (built.body || null)}
           version={version}
           disabled={!built.body}
-          title="Publish your profile"
-          note="Junction41 reads your identity from the chain and replaces only these entries; everything else on it is kept. The same update comes as a command for Verus Desktop or the CLI."
+          title={editing ? 'Publish your changes' : 'Publish your profile'}
+          note="Junction41 reads your identity from the chain and replaces only these entries; everything else on it is kept. The same full update comes as a command for a terminal."
+          onDone={onDone}
         />
         <p className="text-xs text-gray-500">
           After it is mined (about a minute) the platform indexer picks up your data automatically.
