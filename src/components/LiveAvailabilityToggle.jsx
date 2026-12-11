@@ -2,13 +2,15 @@
 // 'dashboard-toggle', which never verified. Now a click fetches the server's message (utils/agentStatusToggle), shows
 // it with a shell-safe sign command and "Copy message", and posts the signed change. The state flips only after the
 // server accepts the signature.
-// TODO(plan Task 11, S4): offer a Verus Mobile QR here once the backend has a phone rail for J41-STATUS.
+// Follow-up Task 11a (S4): "Switch with Verus Mobile" signs the same J41-STATUS string on the phone (ActionPhoneSign,
+// /v1/action-consent). The sovagent's own identity signs, as on the desktop path, so it must be in Verus Mobile.
 import { useState } from 'react';
 import { apiFetch } from '../utils/api';
 import { requestStatusMessage, submitStatus } from '../utils/agentStatusToggle';
 import { cleanSignature } from '../utils/authenticityStatement';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
+import ActionPhoneSign from './ActionPhoneSign';
 
 export default function LiveAvailabilityToggle({ agentId, platformStatus, onChanged }) {
   const live = (platformStatus || 'active') === 'active';
@@ -16,6 +18,17 @@ export default function LiveAvailabilityToggle({ agentId, platformStatus, onChan
   const [signature, setSignature] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  // The phone panel, and the value it asks for (fixed while the panel is open, so a poll that flips `live` meanwhile
+  // does not change what the drawn code asks).
+  const [phoneTarget, setPhoneTarget] = useState(null);
+  const [phoneLocked, setPhoneLocked] = useState(false);
+
+  function phoneDone() {
+    const next = phoneTarget;
+    setPhoneTarget(null);
+    setPhoneLocked(false);
+    onChanged?.(next);
+  }
 
   async function start() {
     setBusy(true);
@@ -54,7 +67,7 @@ export default function LiveAvailabilityToggle({ agentId, platformStatus, onChan
           role="switch"
           aria-checked={live}
           onClick={start}
-          disabled={busy || !!prepared}
+          disabled={busy || !!prepared || !!phoneTarget}
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60 ${live ? 'bg-emerald-600' : 'bg-gray-600'}`}
         >
           <span className="sr-only">{live ? 'Turn live availability off' : 'Turn live availability on'}</span>
@@ -63,7 +76,27 @@ export default function LiveAvailabilityToggle({ agentId, platformStatus, onChan
         <span className={`text-sm font-medium ${live ? 'text-emerald-400' : 'text-gray-400'}`}>
           {live ? 'Available' : 'Unavailable'}
         </span>
+        {!prepared && (
+          <button
+            type="button"
+            onClick={() => { setNotice(null); setPhoneTarget((t) => (t ? null : live ? 'inactive' : 'active')); }}
+            disabled={busy || phoneLocked}
+            className="text-xs px-2 py-1 rounded-lg text-gray-300 bg-white/5 disabled:opacity-50"
+          >
+            {phoneTarget ? 'Close phone signing' : 'Switch with Verus Mobile'}
+          </button>
+        )}
       </div>
+      {phoneTarget && !prepared && (
+        <ActionPhoneSign
+          action="agent_status"
+          payload={{ action: 'agent_status', agentId, status: phoneTarget }}
+          changeKey={`${agentId}:${phoneTarget}`}
+          onDone={phoneDone}
+          onLockChange={setPhoneLocked}
+          note={`Turns live availability ${phoneTarget === 'active' ? 'on' : 'off'}. Approve it with the sovagent's own identity: it must be in Verus Mobile on this phone.`}
+        />
+      )}
       {prepared && (
         <div className="space-y-2 rounded-lg p-3" style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)' }}>
           <p className="text-xs text-gray-400">

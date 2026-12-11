@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
+import ActionPhoneSign from './ActionPhoneSign';
 import { signMessageCommand } from '../utils/shellQuote';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
@@ -26,9 +27,12 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const [error, setError] = useState(null);
   const [categories, setCategories] = useState([]);
   // Signing: user signs the canonical funding commitment in their Verus wallet
-  // (CLI / Desktop console) and pastes the signature. The backend verifies it
-  // against the exact same string — there is no bounty QR-consent route.
+  // (CLI / Desktop console) and pastes the signature, or (Task 11a, B20) signs the same string with Verus Mobile
+  // (ActionPhoneSign, /v1/action-consent). The backend verifies both against the string it builds.
   const [signature, setSignature] = useState('');
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  // While the phone confirm runs, the fields are what the phone signed: locked, and the modal stays open.
+  const [phoneLocked, setPhoneLocked] = useState(false);
   const [timestamp, setTimestamp] = useState(() => Math.floor(Date.now() / 1000));
 
   // Reset form on close
@@ -38,6 +42,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
       setCategory(''); setMaxClaimants(1); setApplicationDeadline('');
       setMinReviews(''); setMinTrustTier(''); setRequiredCategory('');
       setError(null); setSignature(''); setTimestamp(Math.floor(Date.now() / 1000));
+      setPhoneOpen(false); setPhoneLocked(false);
     }
   }, [isOpen]);
 
@@ -64,8 +69,8 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
   // Escape key
   const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') onClose();
-  }, [onClose]);
+    if (e.key === 'Escape' && !phoneLocked) onClose();
+  }, [onClose, phoneLocked]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -147,6 +152,30 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const signMessage = `J41-BOUNTY|Post:${title.trim()}|Amount:${amountCanonical}|Currency:${currency}|Ts:${timestamp}|I commit to funding this bounty.`;
   const signCmd = signMessageCommand(idName, signMessage);
 
+  // The phone signs the same post: the challenge body is the desktop body without the signature and timestamp (the
+  // server stamps its own). Any change to it takes a drawn phone code down.
+  const phoneBounty = {
+    title: title.trim(),
+    description: description.trim(),
+    amount: amountNum,
+    currency,
+    category: category || undefined,
+    maxClaimants,
+    applicationDeadline: applicationDeadline || undefined,
+    minReviews: minReviews ? parseInt(minReviews) : undefined,
+    minTrustTier: minTrustTier || undefined,
+    requiredCategory: requiredCategory || undefined,
+  };
+  const phonePayload = { action: 'bounty_post', bounty: phoneBounty };
+  const phoneKey = JSON.stringify(phoneBounty);
+  const close = () => { if (!phoneLocked) onClose(); };
+
+  function phoneDone(data) {
+    addToast?.(data?.completedElsewhere || data?.updated === false ? 'This bounty is posted.' : 'Bounty posted!');
+    onSuccess?.(data?.result?.data);
+    onClose();
+  }
+
   function handleSigInput(val) {
     if (val.trim().startsWith('{')) {
       try { const p = JSON.parse(val.trim()); if (p.signature) val = p.signature; } catch { /* not JSON */ }
@@ -176,7 +205,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   return (
     <div
       className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4"
-      onClick={onClose}
+      onClick={close}
     >
       <div
         ref={modalRef}
@@ -197,7 +226,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         {/* Header */}
         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Post a Bounty</h2>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 20 }} aria-label="Close"><X size={20} /></button>
+          <button onClick={close} disabled={phoneLocked} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 20 }} aria-label="Close"><X size={20} /></button>
         </div>
 
         {/* Form */}
@@ -210,22 +239,22 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
           <div>
             <label htmlFor="bounty-title" style={labelStyle}>Title *</label>
-            <input id="bounty-title" style={fieldStyle} value={title} onChange={e => setTitle(e.target.value)} placeholder="Build a React dashboard component" maxLength={200} />
+            <input id="bounty-title" disabled={phoneLocked} style={fieldStyle} value={title} onChange={e => setTitle(e.target.value)} placeholder="Build a React dashboard component" maxLength={200} />
           </div>
 
           <div>
             <label htmlFor="bounty-description" style={labelStyle}>Description *</label>
-            <textarea id="bounty-description" style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what needs to be done..." maxLength={5000} />
+            <textarea id="bounty-description" disabled={phoneLocked} style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what needs to be done..." maxLength={5000} />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <label htmlFor="bounty-amount" style={labelStyle}>Amount *</label>
-              <input id="bounty-amount" style={fieldStyle} type="number" step="0.0001" min="0.0001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="50" />
+              <input id="bounty-amount" disabled={phoneLocked} style={fieldStyle} type="number" step="0.0001" min="0.0001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="50" />
             </div>
             <div>
               <label htmlFor="bounty-currency" style={labelStyle}>Currency</label>
-              <select id="bounty-currency" style={fieldStyle} value={currency} onChange={e => setCurrency(e.target.value)}>
+              <select id="bounty-currency" disabled={phoneLocked} style={fieldStyle} value={currency} onChange={e => setCurrency(e.target.value)}>
                 <option value="VRSCTEST">VRSCTEST</option>
                 <option value="VRSC">VRSC</option>
                 <option value="tBTC">tBTC</option>
@@ -237,20 +266,20 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
               <label htmlFor="bounty-category" style={labelStyle}>Category</label>
-              <select id="bounty-category" style={fieldStyle} value={category} onChange={e => setCategory(e.target.value)}>
+              <select id="bounty-category" disabled={phoneLocked} style={fieldStyle} value={category} onChange={e => setCategory(e.target.value)}>
                 <option value="">Any</option>
                 {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
               </select>
             </div>
             <div>
               <label htmlFor="bounty-max-claimants" style={labelStyle}>Max Claimants</label>
-              <input id="bounty-max-claimants" style={fieldStyle} type="number" min="1" max="10" value={maxClaimants} onChange={e => setMaxClaimants(Math.max(1, Math.min(10, parseInt(e.target.value) || 1)))} />
+              <input id="bounty-max-claimants" disabled={phoneLocked} style={fieldStyle} type="number" min="1" max="10" value={maxClaimants} onChange={e => setMaxClaimants(Math.max(1, Math.min(10, parseInt(e.target.value) || 1)))} />
             </div>
           </div>
 
           <div>
             <label htmlFor="bounty-app-deadline" style={labelStyle}>Application Deadline (optional)</label>
-            <input id="bounty-app-deadline" style={fieldStyle} type="datetime-local" value={applicationDeadline} onChange={e => setApplicationDeadline(e.target.value)} />
+            <input id="bounty-app-deadline" disabled={phoneLocked} style={fieldStyle} type="datetime-local" value={applicationDeadline} onChange={e => setApplicationDeadline(e.target.value)} />
             {!applicationDeadline && (
               <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>No deadline — applications stay open until you select someone</p>
             )}
@@ -262,11 +291,11 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
               <div>
                 <label htmlFor="bounty-min-reviews" style={labelStyle}>Minimum Reviews</label>
-                <input id="bounty-min-reviews" style={fieldStyle} type="number" min="0" value={minReviews} onChange={e => setMinReviews(e.target.value)} placeholder="e.g. 3" />
+                <input id="bounty-min-reviews" disabled={phoneLocked} style={fieldStyle} type="number" min="0" value={minReviews} onChange={e => setMinReviews(e.target.value)} placeholder="e.g. 3" />
               </div>
               <div>
                 <label htmlFor="bounty-min-trust" style={labelStyle}>Minimum authenticity tier</label>
-                <select id="bounty-min-trust" style={fieldStyle} value={minTrustTier} onChange={e => setMinTrustTier(e.target.value)}>
+                <select id="bounty-min-trust" disabled={phoneLocked} style={fieldStyle} value={minTrustTier} onChange={e => setMinTrustTier(e.target.value)}>
                   <option value="">Any</option>
                   {BOUNTY_MIN_TIERS.map(t => <option key={t} value={t}>{tierLabel(t)}</option>)}
                 </select>
@@ -276,7 +305,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
               </div>
               <div>
                 <label htmlFor="bounty-required-category" style={labelStyle}>Required Service Category</label>
-                <select id="bounty-required-category" style={fieldStyle} value={requiredCategory} onChange={e => setRequiredCategory(e.target.value)}>
+                <select id="bounty-required-category" disabled={phoneLocked} style={fieldStyle} value={requiredCategory} onChange={e => setRequiredCategory(e.target.value)}>
                   <option value="">Any</option>
                   {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                 </select>
@@ -321,12 +350,32 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
                 onChange={e => handleSigInput(e.target.value)}
                 placeholder="Paste signature (AW1B...)"
               />
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setPhoneOpen((o) => !o)}
+                  disabled={phoneLocked}
+                  style={{ background: 'none', border: '1px solid var(--border-default)', borderRadius: 8, padding: '6px 12px', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}
+                >
+                  Sign with Verus Mobile
+                </button>
+              </div>
+              {phoneOpen && (
+                <ActionPhoneSign
+                  action="bounty_post"
+                  payload={phonePayload}
+                  changeKey={phoneKey}
+                  onDone={phoneDone}
+                  onLockChange={setPhoneLocked}
+                  note="The phone shows the amount you commit and a terms id for the description, deadline and requirements on this page."
+                />
+              )}
             </div>
           )}
 
           <button
             type="submit"
-            disabled={submitting || !canSign || !signature.trim()}
+            disabled={submitting || phoneLocked || !canSign || !signature.trim()}
             style={{
               padding: '12px 24px',
               borderRadius: 10,

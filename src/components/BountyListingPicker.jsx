@@ -1,9 +1,9 @@
 /**
  * The bounty apply form's listing picker. `listings` is null while loading. `loadError` is set
  * when the fetch failed, which is not the same as having no listing: the picker then says so and
- * offers a retry (J41 1.2b minor).
+ * offers a retry (J41 1.2b minor). `disabled` locks it while a Verus Mobile confirm runs (Task 11a).
  */
-export default function BountyListingPicker({ listings, loadError, onRetry, value, onChange }) {
+export default function BountyListingPicker({ listings, loadError, onRetry, value, onChange, disabled }) {
   const placeholder = loadError ? "Couldn't load listings" : listings === null ? 'Loading your listings...' : 'Select a listing';
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--text-secondary)' }}>
@@ -12,6 +12,7 @@ export default function BountyListingPicker({ listings, loadError, onRetry, valu
         <select
           value={value}
           onChange={onChange}
+          disabled={disabled}
           style={{ padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border-default)', backgroundColor: 'var(--bg-inset)', color: 'var(--text-primary)', fontSize: 14 }}
         >
           <option value="">{placeholder}</option>

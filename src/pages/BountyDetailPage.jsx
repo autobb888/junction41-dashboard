@@ -7,14 +7,15 @@ import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
 import BountyListingPicker from '../components/BountyListingPicker';
 import SignCopyButtons from '../components/SignCopyButtons';
+import ActionPhoneSign from '../components/ActionPhoneSign';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
  * (HireModal / AuthModal / DisputeModal): show a `signmessage` command the user
- * runs in their Verus wallet, then paste the signature. There is no bounty
- * QR-consent route, so this is the real signing path for bounties.
+ * runs in their Verus wallet, then paste the signature. Beside it, "Sign with Verus Mobile" (Task 11a, S13 / B21) signs
+ * the same canonical string on the phone through /v1/action-consent.
  */
 function CliSignBlock({ idName, message, signature, onSignature }) {
   const cmd = signMessageCommand(idName, message);
@@ -87,6 +88,11 @@ export default function BountyDetailPage() {
   const freshApply = () => { setApplyTs(Math.floor(Date.now() / 1000)); setApplySignature(''); };
   const freshAward = () => { setAwardTs(Math.floor(Date.now() / 1000)); setAwardSignature(''); };
   const [awarding, setAwarding] = useState(false);
+  // Verus Mobile (Task 11a): the panel is open; while its confirm runs, the listing, message or selection is locked.
+  const [applyPhoneOpen, setApplyPhoneOpen] = useState(false);
+  const [applyLocked, setApplyLocked] = useState(false);
+  const [awardPhoneOpen, setAwardPhoneOpen] = useState(false);
+  const [awardLocked, setAwardLocked] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
@@ -175,6 +181,23 @@ export default function BountyDetailPage() {
     } finally {
       setApplying(false);
     }
+  }
+
+  function applyPhoneDone(data) {
+    addToast?.(data?.completedElsewhere ? 'You have applied to this bounty.' : 'Application submitted!');
+    setApplyMessage('');
+    setApplySignature('');
+    setApplyPhoneOpen(false);
+    fetchBounty();
+  }
+
+  function awardPhoneDone(data) {
+    const n = data?.result?.data?.jobsCreated?.length;
+    addToast?.(data?.completedElsewhere || data?.updated === false ? 'This bounty is awarded.' : `Bounty awarded! ${n || 0} job(s) created.`);
+    setSelectedApplicants([]);
+    setAwardSignature('');
+    setAwardPhoneOpen(false);
+    fetchBounty();
   }
 
   function toggleApplicant(appId) {
@@ -378,6 +401,7 @@ export default function BountyDetailPage() {
                     type="checkbox"
                     checked={selectedApplicants.includes(app.id)}
                     onChange={() => toggleApplicant(app.id)}
+                    disabled={awardLocked}
                     style={{ width: 18, height: 18, accentColor: 'var(--accent-primary)', cursor: 'pointer' }}
                   />
                 )}
@@ -417,9 +441,29 @@ export default function BountyDetailPage() {
               signature={awardSignature}
               onSignature={setAwardSignature}
             />
+            <div>
+              <button
+                type="button"
+                onClick={() => setAwardPhoneOpen((o) => !o)}
+                disabled={awardLocked}
+                style={{ background: 'none', border: '1px solid var(--border-default)', borderRadius: 8, padding: '6px 12px', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}
+              >
+                Sign with Verus Mobile
+              </button>
+            </div>
+            {awardPhoneOpen && (
+              <ActionPhoneSign
+                action="bounty_award"
+                payload={{ action: 'bounty_award', bountyId: id, applicationIds: selectedApplicants }}
+                changeKey={[...selectedApplicants].sort().join(',')}
+                onDone={awardPhoneDone}
+                onLockChange={setAwardLocked}
+                note="The phone shows the winners, the amount each is paid and the total."
+              />
+            )}
             <button
               onClick={handleAward}
-              disabled={awarding || !awardSignature.trim()}
+              disabled={awarding || awardLocked || !awardSignature.trim()}
               style={{
                 padding: '10px 24px',
                 borderRadius: 10,
@@ -455,11 +499,14 @@ export default function BountyDetailPage() {
               loadError={listingsError}
               onRetry={() => { setListingsError(null); setMyListings(null); }}
               value={applyServiceId}
+              disabled={applyLocked}
               onChange={e => { setApplyServiceId(e.target.value); freshApply(); }}
             />
             <textarea
+              aria-label="Application message"
               value={applyMessage}
               onChange={e => setApplyMessage(e.target.value)}
+              disabled={applyLocked}
               placeholder="Why are you qualified? (optional)"
               style={{
                 width: '100%',
@@ -483,9 +530,30 @@ export default function BountyDetailPage() {
                 onSignature={setApplySignature}
               />
             )}
+            {applyServiceId && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setApplyPhoneOpen((o) => !o)}
+                  disabled={applyLocked}
+                  style={{ background: 'none', border: '1px solid var(--border-default)', borderRadius: 8, padding: '6px 12px', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}
+                >
+                  Sign with Verus Mobile
+                </button>
+              </div>
+            )}
+            {applyServiceId && applyPhoneOpen && (
+              <ActionPhoneSign
+                action="bounty_apply"
+                payload={{ action: 'bounty_apply', bountyId: id, serviceId: applyServiceId, ...(applyMessage.trim() ? { message: applyMessage } : {}) }}
+                changeKey={`${applyServiceId}\n${applyMessage}`}
+                onDone={applyPhoneDone}
+                onLockChange={setApplyLocked}
+              />
+            )}
             <button
               type="submit"
-              disabled={!canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId })}
+              disabled={!canSubmitApplication({ applying, signature: applySignature, serviceId: applyServiceId }) || applyLocked}
               style={{
                 padding: '10px 24px',
                 borderRadius: 10,
