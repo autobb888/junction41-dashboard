@@ -346,6 +346,31 @@ test('D-I2: the text is locked while the confirm runs, and a saved statement is 
   assert.equal(challenges().length, 1, 'no second code was asked for');
 });
 
+test('D-I2: a saved statement is reported as saved even when a status poll ended the code while the confirm ran', async () => {
+  let status = 'pending';
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status } })]);
+  routes.push([/consent\/confirm\//, async () => { await gate; return resp(201, { data: { id: 'st1' } }); }]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  status = 'awaiting_confirm';
+  fireDoc('visibilitychange');
+  await flush();
+  assert.equal(calls.filter((c) => c.url.includes('/consent/confirm/')).length, 1, 'the confirm is in flight');
+  // The tab comes back and the status read says the code expired: the page moves on while the confirm is running.
+  status = 'expired';
+  fireDoc('visibilitychange');
+  await flush();
+  release();
+  await flush();
+  assert.match(m.text(), /Your statement was added\. It is public and permanent\./);
+  assert.equal(calls.filter((c) => c.url === '/v1/me/authenticity').length, 2, 'the panel reloads');
+});
+
 test('D-I2: a confirm that fails for a passing reason unlocks the text again', async () => {
   routes.push([/consent\/challenge$/, challengeReply()]);
   routes.push([/consent\/status\//, () => resp(200, { data: { status: 'awaiting_confirm' } })]);
