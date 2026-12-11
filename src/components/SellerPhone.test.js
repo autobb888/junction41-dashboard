@@ -19,7 +19,7 @@ const QR_STUB = "import { createElement } from 'react'; export default function 
 const none = 'export default function Stub() { return null; }';
 const COPY = "import { createElement } from 'react'; export default function S() { return createElement('span', null, 'Copy for CLI / GUI'); }";
 const STUBS = {
-  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'seller', verusId: 'iSeller' } }; }",
+  'context/AuthContext': "export function useAuth() { return { user: globalThis.__testUser ?? { identityName: 'seller', verusId: 'iSeller' } }; }",
   'react-qr-code': QR_STUB,
   'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function useNavigate() { return () => {}; }",
   './SignCopyButtons': COPY, '../components/SignCopyButtons': COPY,
@@ -56,7 +56,7 @@ beforeEach(() => {
     return res(404, {});
   };
 });
-afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); delete globalThis.__testUser; });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const flush = async () => { for (let i = 0; i < 8; i++) await sleep(0); };
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
@@ -112,6 +112,13 @@ test('accept: "Accept with Verus Mobile" beside the CLI accept; the code carries
   assert.equal(confirms().length, 1);
   assert.ok(loads() > before, 'the list reloads');
   assert.equal(calls.filter((c) => /\/v1\/jobs\/job-0001-abcd\/accept$/.test(c.url)).length, 0, 'the desktop route is not used');
+});
+
+test('accept: the buyer of a requested job is not offered "Accept with Verus Mobile" (D1)', async () => {
+  globalThis.__testUser = { identityName: 'buyer', verusId: 'iBuyer' };
+  const m = await mountList('requested');
+  assert.doesNotMatch(m.text(), /Accept with Verus Mobile/);
+  assert.doesNotMatch(m.text(), /Accept Job/);
 });
 
 test('deletion claim: "Sign with Verus Mobile" beside the CLI signing; the code carries the job; done, the claim shows', async () => {
@@ -229,6 +236,7 @@ test('refund: the seller gets the one-output invoice QR to the buyer, a txid pas
   assert.equal(qrOf(m)?.props['data-qr'], DEEPLINK);
   assert.equal(qrOf(m).props.size, 480);
   assert.match(m.text(), /We couldn't tell which payment this is/);
+  assert.match(m.text(), /recorded by itself, unless it could be the payment for something else/);
   assert.match(m.text(), new RegExp('cd'.repeat(32)));
   assert.doesNotMatch(m.text(), new RegExp('ef'.repeat(32)), 'only this refund\'s ambiguity');
   m.change(m.byLabel('Refund transaction ID'), 'nope');

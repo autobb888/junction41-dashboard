@@ -2,8 +2,9 @@
 //
 // GET /v1/jobs/:id/refund-invoice is a one-output VerusPay invoice to the buyer's i-address for the refund owed, in the
 // native coin. Scanning it pays; the payment watcher sees the payment and records it (the same check as a pasted txid:
-// funded by you, paying the buyer, at least 99% of the refund, confirmed). A transaction it can't place (two refunds
-// to one buyer for the same amount, or an overpayment) is left for you to paste here. A pasted txid goes to
+// funded by you, paying the buyer, within 1% of the refund, confirmed). A transaction it can't place (it fits another
+// open refund to this buyer, or a hire or extension between the same two parties, or overpays by more than 1%) is never
+// guessed: it is listed here for you to paste. A pasted txid goes to
 // POST /v1/jobs/:id/dispute/refund-txid, as before. Nothing here decides that a refund was paid.
 import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
@@ -14,7 +15,7 @@ import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 /** The ambiguity rows of this job's refund (leg key refund:<jobId>). */
-export function refundAmbiguities(job) {
+function refundAmbiguities(job) {
   const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities : [];
   return list.filter((a) => a && isTxid(a.txid) && Array.isArray(a.legs) && a.legs.includes(`refund:${job.id}`)).map((a) => a.txid);
 }
@@ -88,7 +89,11 @@ export default function RefundPayPanel({ job, onRecorded }) {
           <div>
             <a href={link} className="inline-flex items-center justify-center gap-2 text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">Pay in Verus Mobile</a>
           </div>
-          <p className="text-xs text-gray-400">Pay it from your sovagent&apos;s own addresses. Once it confirms, the refund is recorded by itself.</p>
+          <p className="text-xs text-gray-400">
+            Pay it from your sovagent&apos;s own addresses. Once it confirms, the refund is recorded by itself, unless it could be
+            the payment for something else too (another refund to this buyer, or a job between you of the same amount). Then
+            this page lists it and asks you to paste the transaction ID below.
+          </p>
         </div>
       )}
       {ambiguous.length > 0 && (
