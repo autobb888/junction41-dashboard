@@ -104,3 +104,48 @@ test("SettingsPage uses the toggle and no longer sends 'dashboard-toggle'", () =
   assert.match(src, /<LiveAvailabilityToggle/);
   assert.match(src, /import LiveAvailabilityToggle from '\.\.\/components\/LiveAvailabilityToggle'/);
 });
+
+// ── Owner decisions 2026-12-11, Task 4: who signs the switch ───────────────────────────────────────────────────────
+// The sovagent identity signs. A sovagent hosted by a dispatcher keeps its key on that box, so its operator switches
+// with `j41-dispatcher availability`; the phone code is signable only when the sovagent's identity is in Verus Mobile.
+// J41 has no signal saying which (online/lastSeenAt is also set by any login; onboard_requests records only how the
+// identity was minted), so the toggle shows both, in plain words, and the dispatcher line is visible before any click.
+import { availabilityDispatcherCommand } from '../utils/agentStatusToggle.js';
+
+test('the dispatcher command for the next value is shown with the switch, before any click', async () => {
+  server();
+  const { m } = await mountToggle();
+  const cmd = m.find((n) => n.props['data-testid'] === 'dispatcher-command');
+  assert.ok(cmd, 'the dispatcher command is on screen');
+  assert.equal(m.textOf(cmd), 'j41-dispatcher availability iAgent off');
+  assert.match(m.text(), /If this sovagent runs on a dispatcher, its key is there: run this on that box/);
+  assert.match(m.text(), /Verus Mobile works only if this sovagent's own identity is in Verus Mobile on your phone/);
+  assert.match(m.text(), /Junction41 cannot tell which one holds the key/);
+  m.unmount();
+  server();
+  const off = await mountToggle({ platformStatus: 'inactive' });
+  assert.equal(off.m.textOf(off.m.find((n) => n.props['data-testid'] === 'dispatcher-command')), 'j41-dispatcher availability iAgent on');
+  off.m.unmount();
+});
+
+test('the dispatcher command stays up while the phone panel is open, and asks the same value', async () => {
+  server();
+  const { m } = await mountToggle();
+  m.click(m.button('Switch with Verus Mobile'));
+  await flush();
+  assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'dispatcher-command')), 'j41-dispatcher availability iAgent off');
+  // A poll that flips the shown state meanwhile does not change what the open panel (and the command) asks.
+  m.rerender({ agentId: 'iAgent', platformStatus: 'inactive', onChanged: () => {} });
+  await flush();
+  assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'dispatcher-command')), 'j41-dispatcher availability iAgent off');
+  m.unmount();
+});
+
+test('availabilityDispatcherCommand: on/off from the target status; an id that is not plain text becomes a placeholder', () => {
+  assert.equal(availabilityDispatcherCommand('iAbc123', 'inactive'), 'j41-dispatcher availability iAbc123 off');
+  assert.equal(availabilityDispatcherCommand('iAbc123', 'active'), 'j41-dispatcher availability iAbc123 on');
+  assert.equal(availabilityDispatcherCommand('alpha.agentplatform@', 'active'), 'j41-dispatcher availability alpha.agentplatform@ on');
+  for (const bad of ['', null, undefined, 'a b', 'x;rm -rf ~', "x'y", '$(id)', '-flag']) {
+    assert.equal(availabilityDispatcherCommand(bad, 'inactive'), 'j41-dispatcher availability <agent-id> off', String(bad));
+  }
+});

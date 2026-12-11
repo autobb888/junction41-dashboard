@@ -63,3 +63,14 @@ export async function submitStatus(fetchFn, agentId, prepared, signature) {
   if (!res.ok) return { ok: false, outcome: statusOutcome(res.status, body) };
   return { ok: true, data: body && body.data };
 }
+
+/**
+ * The dispatcher command that switches availability to `status` (owner decisions 2026-12-11, Task 4): a sovagent the
+ * dispatcher hosts keeps its key there, and `j41-dispatcher availability <agent> on|off` signs the server's message with
+ * it. The dispatcher accepts the i-address or identity name. An id that is not plain text (spaces, quotes, shell
+ * characters, a leading dash) is never put in a command to paste; a placeholder stands in.
+ */
+export function availabilityDispatcherCommand(agentId, status) {
+  const id = typeof agentId === 'string' && /^[A-Za-z0-9][A-Za-z0-9._@-]*$/.test(agentId) ? agentId : '<agent-id>';
+  return `j41-dispatcher availability ${id} ${status === 'active' ? 'on' : 'off'}`;
+}
