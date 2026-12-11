@@ -149,3 +149,12 @@ test('availabilityDispatcherCommand: on/off from the target status; an id that i
     assert.equal(availabilityDispatcherCommand(bad, 'inactive'), 'j41-dispatcher availability <agent-id> off', String(bad));
   }
 });
+
+// Task 4 fix round 1 (I-1): a dispatcher turns every sovagent on when it starts, except one switched off with its
+// command (that leaves a marker it honours). Switched off here or by phone, a restart turns it back on: say so.
+test('the toggle says which off survives a dispatcher restart', async () => {
+  server();
+  const { m } = await mountToggle();
+  assert.match(m.text(), /Switched off with that command, it stays off when the dispatcher restarts\. Switched off here or with Verus Mobile, a dispatcher restart turns it back on\./);
+  m.unmount();
+});

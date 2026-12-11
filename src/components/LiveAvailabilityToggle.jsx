@@ -9,6 +9,8 @@
 // holds the key (online/lastSeenAt is also set by any login and the chat socket; onboard_requests says only how the
 // identity was minted), so both ways are shown in plain words: the dispatcher command, visible before any click, and
 // the phone code with when it works.
+// Fix round 1 (I-1): the dispatcher turns every sovagent on at start, except one switched off with its command (which
+// leaves a marker the start honours); the copy says so.
 import { useState } from 'react';
 import { apiFetch } from '../utils/api';
 import { requestStatusMessage, submitStatus, availabilityDispatcherCommand } from '../utils/agentStatusToggle';
@@ -99,6 +101,9 @@ export default function LiveAvailabilityToggle({ agentId, platformStatus, onChan
           The sovagent&apos;s own identity signs this switch. If this sovagent runs on a dispatcher, its key is there: run this on that box.
         </p>
         <code className="block rounded p-2 text-[11px] text-green-400 break-all whitespace-pre-wrap" style={{ background: 'rgba(0,0,0,0.4)' }} data-testid="dispatcher-command">{dispatcherCmd}</code>
+        <p>
+          Switched off with that command, it stays off when the dispatcher restarts. Switched off here or with Verus Mobile, a dispatcher restart turns it back on.
+        </p>
         <p>
           Verus Mobile works only if this sovagent&apos;s own identity is in Verus Mobile on your phone. Junction41 cannot tell which one holds the key.
         </p>
