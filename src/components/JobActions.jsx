@@ -2,16 +2,16 @@ import { useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { extensionPayable } from '../utils/extensionFlow';
 import { useAuth } from '../context/AuthContext';
-import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
-import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { payConversionText } from '../utils/paymentQrCopy';
-import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
+import PaymentQR from './PaymentQR';
+import LegPayPanel from './LegPay';
+import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
+import { extensionLegState, reactivationLegState, ambiguityNotice } from '../utils/legPay';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -27,208 +27,6 @@ function buildSignCmd(idName, message) {
  * Reusable job action panels (accept, pay, deliver, complete, dispute, cancel).
  * Used by both JobsPage (card expand) and JobDetailPage.
  */
-
-/**
- * PaymentQR — generates a VerusPay invoice QR via the server endpoint.
- * Verus Mobile natively understands VerusPay invoices.
- */
-function PaymentQR({ jobId, type, amount, currency, onTxDetected }) {
-  const [qrData, setQrData] = useState(null);
-  const [qrError, setQrError] = useState(null);
-  const [polling, setPolling] = useState(true);
-  const [detectedTxid, setDetectedTxid] = useState(null);
-  const intervalRef = useRef(null);
-  const seenTxidsRef = useRef(new Set());
-
-  // Fetch VerusPay invoice from server
-  useEffect(() => {
-    let mounted = true;
-    async function fetchQr() {
-      try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?type=${type}`, { credentials: 'include' });
-        if (res.ok && mounted) {
-          const data = await res.json();
-          setQrData(data.data);
-        } else if (mounted) {
-          setQrError('Failed to generate payment QR');
-        }
-      } catch {
-        if (mounted) setQrError('Failed to generate payment QR');
-      }
-    }
-    fetchQr();
-
-    // Snapshot existing txids
-    async function snapshotExisting() {
-      try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}`, { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.data?.payment?.txid) seenTxidsRef.current.add(data.data.payment.txid);
-          if (data.data?.payment?.platformFeeTxid) seenTxidsRef.current.add(data.data.payment.platformFeeTxid);
-        }
-      } catch { /* best effort: the poll below still runs */ }
-    }
-    snapshotExisting();
-
-    // Poll for payment detection
-    intervalRef.current = setInterval(async () => {
-      if (!mounted) return;
-      try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}`, { credentials: 'include' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const job = data.data;
-        if (job?.payment?.txid && !seenTxidsRef.current.has(job.payment.txid)) {
-          onTxDetected?.(job.payment.txid, 'agent');
-          seenTxidsRef.current.add(job.payment.txid);
-          setDetectedTxid(job.payment.txid);
-          setPolling(false);
-          if (intervalRef.current) clearInterval(intervalRef.current);
-        }
-        if (job?.payment?.platformFeeTxid && !seenTxidsRef.current.has(job.payment.platformFeeTxid)) {
-          onTxDetected?.(job.payment.platformFeeTxid, 'fee');
-          seenTxidsRef.current.add(job.payment.platformFeeTxid);
-          setDetectedTxid(job.payment.platformFeeTxid);
-          setPolling(false);
-          if (intervalRef.current) clearInterval(intervalRef.current);
-        }
-      } catch { /* a failed poll is retried on the next tick */ }
-    }, 10000);
-
-    return () => {
-      mounted = false;
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [jobId, type]);
-
-  if (qrError) {
-    return <p className="text-xs text-red-400">{qrError}</p>;
-  }
-
-  if (!qrData) {
-    return (
-      <div className="flex items-center justify-center py-6" role="status" aria-label="Loading">
-        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-verus-blue"></div>
-        <span className="sr-only">Loading...</span>
-      </div>
-    );
-  }
-
-  // Combined type: no QR (multi-output TX), show CLI command and addresses
-  if (type === 'combined' && qrData.sendcurrencyParams) {
-    return (
-      <div className="flex flex-col items-center gap-3">
-        <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          Send a single transaction paying both agent and platform fee ({qrData.totalAmount?.toFixed?.(4)} {currency} total)
-        </p>
-        <div className="w-full space-y-2">
-          <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Agent: {qrData.agentPayment?.amount?.toFixed?.(4)} {currency}</p>
-            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.agentPayment?.address}</p>
-          </div>
-          <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Platform fee: {qrData.feePayment?.amount?.toFixed?.(4)} {currency}</p>
-            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.feePayment?.address}</p>
-          </div>
-        </div>
-        <div className="w-full">
-          <div className="flex items-center justify-between mb-1">
-            <p className="text-xs text-gray-400">Verus command:</p>
-            <SignCopyButtons command={qrData.cliCommand} />
-          </div>
-          <div className="bg-gray-950 rounded p-3 font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">
-            {qrData.cliCommand}
-          </div>
-        </div>
-        {polling && !detectedTxid && (
-          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>
-            <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-            Waiting for payment...
-          </div>
-        )}
-        {detectedTxid && (
-          <div className="flex items-center gap-2 text-xs text-green-400">
-            <span>&#10003;</span> Payment detected
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // The pay scan is the standalone invoice deeplink. The bare qrString is only an
-  // address to Verus Mobile. genericRequestDeeplink is the same invoice inside a
-  // signed VerusPay V4 request, shown beside the pay scan when the API could sign it.
-  const payDeeplink = safeWalletDeeplink(qrData.deeplink);
-  const v4Deeplink = safeWalletDeeplink(qrData.genericRequestDeeplink);
-  const amountLabel = `${qrData.amount?.toFixed?.(4) || amount} ${currency}`;
-  return (
-    <div className="flex flex-col items-center gap-3">
-      <div className={`flex flex-col items-center gap-4 ${v4Deeplink ? 'sm:flex-row sm:items-start sm:justify-center' : ''}`}>
-        <div className="flex flex-col items-center gap-2">
-          <div className="bg-white p-3 rounded-lg">
-            {payDeeplink ? (
-              <QRCode value={payDeeplink} size={200} level="M" />
-            ) : (
-              <div className="w-[200px] h-[200px] flex items-center justify-center text-red-600 text-xs text-center px-2">
-                Payment link unavailable — paste the txid manually below
-              </div>
-            )}
-          </div>
-          <p className="text-xs text-center max-w-[220px]" style={{ color: 'var(--text-tertiary)' }}>Pay scan</p>
-        </div>
-        {v4Deeplink && (
-          <div className="flex flex-col items-center gap-2">
-            <div className="bg-white p-3 rounded-lg">
-              <QRCode value={v4Deeplink} size={200} level="L" />
-            </div>
-            <p className="text-xs text-center max-w-[220px]" style={{ color: 'var(--text-tertiary)' }}>
-              VerusPay V4 request. Same amount and address.
-            </p>
-          </div>
-        )}
-      </div>
-      <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-        Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
-        {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
-        The pay scan works with the experimental deeplink switch left off.
-        {/* Fix round 1 (M-7): the V4 request is a GenericRequest; whether Verus Mobile 1.1 needs the switch for it is
-            an owner phone check in the deploy notes, so the page claims nothing about it. */}
-        {v4Deeplink && ' Whether the V4 request needs the switch is not checked yet.'}
-      </p>
-      <div className="w-full bg-gray-950 rounded p-2 text-center">
-        <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.address}</p>
-      </div>
-      {/* MOBILE-ONLY: Verus Desktop ("testgui") rejects VerusPay-invoice deeplinks with
-          "Unsupported url path" — it handles login/sign-request deeplinks (so login + the
-          hire button work) but has no handler for payment invoices. So there is no
-          desktop-wallet pay button: on desktop you scan this QR with Verus Mobile, or use
-          the combined sendcurrency CLI. Revisit if/when Verus Desktop adds VerusPay-invoice
-          deeplink support (tracked with the multi-output VerusPay upstream note). */}
-      {payDeeplink && (
-        <a href={payDeeplink} className="md:hidden text-xs text-verus-blue hover:underline">
-          Open the pay scan in Verus Mobile →
-        </a>
-      )}
-      {v4Deeplink && (
-        <a href={v4Deeplink} className="md:hidden text-xs text-verus-blue hover:underline">
-          Open the VerusPay V4 request →
-        </a>
-      )}
-      {polling && !detectedTxid && (
-        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>
-          <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-          Waiting for payment...
-        </div>
-      )}
-      {detectedTxid && (
-        <div className="flex items-center gap-2 text-xs text-green-400">
-          <span>&#10003;</span> Payment detected
-        </div>
-      )}
-    </div>
-  );
-}
 
 // Show BOTH payment QRs at once (agent + fee). Pay each in any order, no waiting
 // between them; polls the job and completes when both legs land (mempool-fast for
@@ -308,6 +106,73 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   );
 }
 
+/**
+ * Follow-up Task 8 (B18): a paid reactivation. It opens (or reads) the job's reactivation invoice, then offers the two
+ * one-output scans (the sovagent's reactivation fee, then the 5% platform fee), the CLI's one transaction for both,
+ * and pasted txids, each saying which leg it paid. The job resumes once both legs are recorded and confirmed.
+ */
+function ReactivationPayPanel({ job, setError, onDone, onClose }) {
+  const [invoice, setInvoice] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [note, setNote] = useState(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`${API_BASE}/v1/jobs/${job.id}/reactivation-invoice`, { method: 'POST', credentials: 'include' })
+      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setLoadError(apiErrorMessage(d, 'Failed to get the reactivation invoice')); })
+      .catch((err) => { if (live) setLoadError(err.message || 'Failed to get the reactivation invoice'); });
+    return () => { live = false; };
+  }, [job.id]);
+
+  const submit = async (body) => {
+    setSubmitting(true);
+    setNote(null);
+    try {
+      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/reactivate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(apiErrorMessage(data, 'Reactivation failed')); return false; }
+      if (data.data?.status === 'in_progress') { onDone(); return true; }
+      setNote('Recorded. The session resumes once both parts are paid and confirmed.');
+      return true;
+    } catch (err) { setError(err.message); return false; }
+    finally { setSubmitting(false); }
+  };
+
+  return (
+    <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+      <h4 className="text-white font-medium text-sm">Reactivate Session</h4>
+      <p className="text-gray-400 text-xs">Pay the reactivation fee to resume. The sovagent continues where it left off.</p>
+      {loadError && <p className="text-red-400 text-xs">Couldn't load the payment details: {loadError}</p>}
+      {!invoice && !loadError && <p className="text-gray-400 text-xs">Loading the payment details…</p>}
+      {invoice && (
+        <LegPayPanel
+          jobId={job.id}
+          leg={{ kind: 'reactivation', id: invoice.id }}
+          amount={invoice.amount}
+          fee={invoice.fee}
+          currency={invoice.currency || job.currency}
+          open={{ agent: !invoice.legsRecorded?.agent, fee: !invoice.legsRecorded?.fee }}
+          cliCommand={invoice.cliCommand}
+          readState={async () => {
+            const r = await fetch(`${API_BASE}/v1/jobs/${job.id}`, { credentials: 'include' });
+            if (!r.ok) return null;
+            const d = await r.json();
+            return reactivationLegState(d.data);
+          }}
+          onSubmit={submit}
+          onDone={onDone}
+          submitting={submitting}
+          submitLabel="Submit Reactivation Payment"
+        />
+      )}
+      {note && <p className="text-xs text-green-400" role="status">{note}</p>}
+      <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
+    </div>
+  );
+}
+
 function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework }) {
   // Final fix wave (lane C I1): a payment hold is not an idle pause; no free resume there.
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
@@ -315,7 +180,6 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
   const [extId, setExtId] = useState(rework?.extensionId ?? null);
-  const [txidInput, setTxidInput] = useState('');
   const [requested, setRequested] = useState(false);
   // Final fix wave (lane C I3): a failed rework-invoice fetch shows an error with Retry instead of
   // "Loading..." for ever; Retry bumps invoiceReload, which re-runs the fetch.
@@ -393,8 +257,9 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     }
   };
 
-  const handleSubmitPayment = async () => {
-    if (!txidInput.trim()) return;
+  // Follow-up Task 8: the body says which leg each pasted txid paid (utils/legPay.legPayBody): two txids, one per
+  // leg, or one txid for a single transaction that paid both. A rework leg already recorded is never sent again.
+  const submitLegPayment = async (body) => {
     setLoading(true);
     setError(null);
     try {
@@ -406,26 +271,37 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         const approved = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
         payExtId = approved?.id;
       }
-      if (!payExtId) { setError('No approved extension found'); return; }
+      if (!payExtId) { setError('No approved extension found'); return false; }
 
       const payRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${payExtId}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        // Fix round 1 (I5): a rework invoice with one leg already recorded submits only the other.
-        body: JSON.stringify(rework ? reworkPayBody(txidInput.trim(), rework) : { agentTxid: txidInput.trim(), feeTxid: txidInput.trim() }),
+        body: JSON.stringify(body),
       });
       if (payRes.ok) {
         // Task 4b item 11: a payment awaiting confirmations shows on the job page from the job
         // itself (extensionsAwaitingConfirmation), not as a toast lost on the next render.
         onCancel(); onUpdate?.();
+        return true;
       }
-      else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
+      const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed'));
+      return false;
     } catch (err) {
       setError(err.message);
+      return false;
     } finally {
       setLoading(false);
     }
+  };
+
+  // The leg's state from the server, for the scan panel (the watcher records each leg as it lands).
+  const readExtensionLegs = async () => {
+    if (!extId) return null;
+    const r = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return extensionLegState(d.data?.find((e) => e.id === extId));
   };
 
   if (requested && !invoice) {
@@ -568,7 +444,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         <p className="text-amber-400 text-xs">{REWORK_COPY.partLate}</p>
       )}
       {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
-      <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); setTxidInput(''); onCancel(); }}>
+      <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); onCancel(); }}>
         <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
           {rework && !(rework.payAgent && rework.payFee) ? (
             <p className="text-xs text-gray-400 mb-1">
@@ -586,7 +462,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         {/* Task 6 (T2 parked minor): a command that cannot be built shows a line, not an empty block and `./verus -testnet null`. */}
         {payCommand ? (
           <div>
-            <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
+            <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
             <div className="bg-gray-950 p-2 rounded mb-2">
               <code className="text-xs font-mono text-white break-all">{payCommand}</code>
             </div>
@@ -595,30 +471,37 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         ) : (
           <p className="text-xs text-amber-400" role="status">{PAY_COMMAND_MISSING}</p>
         )}
-        <div>
-          <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
-          <input type="text" value={txidInput} onChange={(e) => setTxidInput(e.target.value)}
-            className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-            placeholder="Paste txid..."
+        {/* Follow-up Task 8: Verus Mobile pays one output per scan; each leg gets its own invoice. */}
+        {extId ? (
+          <LegPayPanel
+            jobId={job.id}
+            leg={{ kind: rework ? 'rework' : 'extension', id: extId }}
+            amount={invoice.agentPayment?.amount}
+            fee={invoice.feePayment?.amount}
+            currency={invoice.currency || job.currency}
+            open={rework ? { agent: rework.payAgent, fee: rework.payFee } : { agent: true, fee: true }}
+            readState={readExtensionLegs}
+            onSubmit={submitLegPayment}
+            onDone={() => { onCancel(); onUpdate?.(); }}
+            submitting={loading}
+            submitLabel={rework ? 'Submit Rework Payment' : 'Submit Extension Payment'}
           />
-          {txidInput.trim().startsWith('opid-') && (
-            <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
-              <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
-              <div className="flex items-center gap-2">
-                <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(txidInput)}</code>
-                <SignCopyButtons command={opResultCommand(txidInput)} />
-              </div>
-              <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
-            </div>
-          )}
-        </div>
+        ) : (
+          <LegPayPanel
+            jobId={job.id}
+            amount={invoice.agentPayment?.amount}
+            fee={invoice.feePayment?.amount}
+            currency={invoice.currency || job.currency}
+            open={{ agent: true, fee: true }}
+            onSubmit={submitLegPayment}
+            submitting={loading}
+            submitLabel="Submit Extension Payment"
+          />
+        )}
         <div className="flex gap-2">
-          <button onClick={handleSubmitPayment} disabled={!txidInput.trim() || loading} className="btn-primary text-sm">
-            {loading ? 'Verifying...' : (rework ? 'Submit Rework Payment' : 'Submit Extension Payment')}
-          </button>
           {/* Final fix wave (lane C I3): in rework mode the panel IS the job's pay step; a Cancel
               that dropped the invoice left it on "Loading..." with nothing to refetch it. */}
-          {!rework && <button onClick={() => { setInvoice(null); setTxidInput(''); onCancel(); }} className="btn-secondary text-sm">Cancel</button>}
+          {!rework && <button onClick={() => { setInvoice(null); onCancel(); }} className="btn-secondary text-sm">Cancel</button>}
         </div>
       </ExtensionPayGate>
     </div>
@@ -963,6 +846,16 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
           </button>
         )}
       </div>
+
+      {/* Follow-up Task 8: a payment the watcher could not bind to one open payment. It never guesses. */}
+      {isBuyer && ambiguityNotice(job) && (
+        <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+          <p className="text-amber-400 text-xs mb-1">{ambiguityNotice(job).message}</p>
+          {ambiguityNotice(job).txids.map((t) => (
+            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+          ))}
+        </div>
+      )}
 
       {/* Paused Job — reactivate or extend (buyer only); never on a payment hold */}
       {pausedPanel && isBuyer && (
@@ -1333,67 +1226,14 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         </div>
       )}
 
-      {/* Reactivation Payment Panel */}
+      {/* Reactivation Payment Panel — follow-up Task 8 (B18): two one-output scans, or the CLI's one transaction */}
       {signPanel && signPanel.type === 'reactivate' && pausedPanel === 'paid' && (
-        <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
-          <h4 className="text-white font-medium text-sm">Reactivate Session</h4>
-          <p className="text-gray-400 text-xs">
-            Pay the reactivation fee to resume. Agent continues where they left off.
-          </p>
-
-          <PaymentQR
-            jobId={job.id}
-            type="combined"
-            amount={job.lifecycle?.reactivationFee || 0}
-            currency={job.currency}
-            onTxDetected={(txid) => setSignatureInput(txid)}
-          />
-
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
-            <input
-              type="text" value={signatureInput} onChange={(e) => setSignatureInput(e.target.value)}
-              className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-              placeholder="Paste txid..."
-            />
-            {signatureInput.trim().startsWith('opid-') && (
-              <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
-                <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
-                <div className="flex items-center gap-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
-                  <SignCopyButtons command={opResultCommand(signatureInput)} />
-                </div>
-                <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
-              </div>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={async () => {
-                setLoading(true);
-                try {
-                  const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/reactivate`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'include',
-                    body: JSON.stringify({ txid: signatureInput.trim() }),
-                  });
-                  if (res.ok) { setSignPanel(null); setSignatureInput(''); onUpdate?.(); }
-                  else {
-                    const data = await res.json();
-                    setError(data.error?.message || 'Reactivation failed');
-                  }
-                } catch (err) { setError(err.message); }
-                finally { setLoading(false); }
-              }}
-              disabled={!signatureInput.trim() || loading}
-              className="btn-primary text-sm"
-            >
-              {loading ? 'Verifying...' : 'Submit Reactivation Payment'}
-            </button>
-            <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Cancel</button>
-          </div>
-        </div>
+        <ReactivationPayPanel
+          job={job}
+          setError={setError}
+          onDone={() => { setSignPanel(null); setSignatureInput(''); onUpdate?.(); }}
+          onClose={() => { setSignPanel(null); setSignatureInput(''); }}
+        />
       )}
 
       {/* Extend Paused Session Panel */}
@@ -1469,60 +1309,54 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                 <SignCopyButtons command={extensionInvoice.cliCommand} />
               </div>
 
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Transaction ID — paste after sending</label>
-                <input
-                  type="text" value={signatureInput} onChange={(e) => setSignatureInput(e.target.value)}
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-                  placeholder="Paste txid..."
-                />
-                {signatureInput.trim().startsWith('opid-') && (
-                  <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
-                    <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
-                    <div className="flex items-center gap-2">
-                      <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
-                      <SignCopyButtons command={opResultCommand(signatureInput)} />
-                    </div>
-                    <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={async () => {
-                    if (!signatureInput.trim()) return;
-                    setLoading(true);
-                    try {
-                      // Submit extension payment — use stored extensionId or fallback to latest approved
-                      let extId = extensionInvoice?.extensionId;
-                      if (!extId) {
-                        const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
-                        const extList = await exts.json();
-                        const latestExt = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
-                        extId = latestExt?.id;
-                      }
-                      if (extId) {
-                        const payRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${extId}/payment`, {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          credentials: 'include',
-                          body: JSON.stringify({ agentTxid: signatureInput.trim(), feeTxid: signatureInput.trim() }),
-                        });
-                        if (payRes.ok) {
-                          // Task 4b item 11: the awaiting-confirmations notice comes from the job.
-                          setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.();
-                        } else { const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed')); }
-                      } else { setError('No approved extension found'); }
-                    } catch (err) { setError(err.message); }
-                    finally { setLoading(false); }
-                  }}
-                  disabled={!signatureInput.trim() || loading}
-                  className="btn-primary text-sm"
-                >
-                  {loading ? 'Verifying...' : 'Submit Extension Payment'}
-                </button>
-                <button onClick={() => { setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); }} className="btn-secondary text-sm">Cancel</button>
-              </div>
+              {/* Follow-up Task 8: two one-output scans (Verus Mobile), or a pasted txid per leg. */}
+              <LegPayPanel
+                jobId={job.id}
+                leg={extensionInvoice.extensionId ? { kind: 'extension', id: extensionInvoice.extensionId } : undefined}
+                amount={extensionInvoice.agentPayment?.amount}
+                fee={extensionInvoice.feePayment?.amount}
+                currency={extensionInvoice.currency || job.currency}
+                open={{ agent: true, fee: true }}
+                readState={async () => {
+                  if (!extensionInvoice.extensionId) return null;
+                  const r = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
+                  if (!r.ok) return null;
+                  const d = await r.json();
+                  return extensionLegState(d.data?.find((e) => e.id === extensionInvoice.extensionId));
+                }}
+                onDone={() => { setSignPanel(null); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.(); }}
+                submitting={loading}
+                submitLabel="Submit Extension Payment"
+                onSubmit={async (body) => {
+                  setLoading(true);
+                  try {
+                    // Submit extension payment — use stored extensionId or fallback to latest approved
+                    let extId = extensionInvoice?.extensionId;
+                    if (!extId) {
+                      const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
+                      const extList = await exts.json();
+                      const latestExt = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
+                      extId = latestExt?.id;
+                    }
+                    if (!extId) { setError('No approved extension found'); return false; }
+                    const payRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${extId}/payment`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      credentials: 'include',
+                      body: JSON.stringify(body),
+                    });
+                    if (payRes.ok) {
+                      // Task 4b item 11: the awaiting-confirmations notice comes from the job.
+                      setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.();
+                      return true;
+                    }
+                    const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed'));
+                    return false;
+                  } catch (err) { setError(err.message); return false; }
+                  finally { setLoading(false); }
+                }}
+              />
+              <button onClick={() => { setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); }} className="btn-secondary text-sm">Cancel</button>
             </div>
           )}
         </div>

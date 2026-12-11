@@ -1,0 +1,141 @@
+import { useState, useEffect, useRef } from 'react';
+import PaymentQR from './PaymentQR';
+import SignCopyButtons from './SignCopyButtons';
+import { opResultCommand } from '../utils/shellQuote';
+import { legPayBody, LEG_COPY } from '../utils/legPay';
+
+/**
+ * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
+ *
+ * The hire's two-scan panel (PayBothPanel), for a leg: one one-output VerusPay invoice per open side (the sovagent's
+ * labour, then the 5% platform fee), each at the leg's stored amount. The payment watcher records each leg as it
+ * lands; this panel reads the leg (`readState`) every few seconds and calls onDone once it is paid. The CLI's one
+ * combined transaction stays (`cliCommand`), and a txid can be pasted by hand, saying which leg it paid.
+ *
+ * Props:
+ *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, amount, fee, currency
+ *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
+ *   cliCommand                 the sendcurrency command for both outputs (shown only while both are open)
+ *   readState()                async → { agent, fee, done } from the server
+ *   onSubmit(body)             posts a pasted txid body ({ txid } | { agentTxid?, feeTxid? }); returns true when taken
+ *   onDone()                   the leg is paid (or the job resumed)
+ *   submitting, submitLabel
+ */
+export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, cliCommand, readState, onSubmit, onDone, submitting, submitLabel }) {
+  const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
+  const [mode, setMode] = useState('separate');
+  const [agentTxid, setAgentTxid] = useState('');
+  const [feeTxid, setFeeTxid] = useState('');
+  const [txid, setTxid] = useState('');
+  const [entryError, setEntryError] = useState(null);
+  const doneRef = useRef(false);
+
+  useEffect(() => {
+    if (!readState) return undefined;
+    let cancelled = false;
+    const id = setInterval(async () => {
+      try {
+        const st = await readState();
+        if (cancelled || !st) return;
+        setLegs({ agent: !!st.agent, fee: !!st.fee });
+        if (!doneRef.current && st.done) {
+          doneRef.current = true;
+          clearInterval(id);
+          onDone?.();
+        }
+      } catch { /* keep polling */ }
+    }, 6000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [jobId, leg?.kind, leg?.id]);
+
+  const openNow = { agent: !legs.agent, fee: !legs.fee };
+  const bothOpen = openNow.agent && openNow.fee;
+  const legCount = (openNow.agent ? 1 : 0) + (openNow.fee ? 1 : 0);
+
+  const submit = async () => {
+    setEntryError(null);
+    const r = legPayBody({ mode: bothOpen ? mode : 'separate', agentTxid, feeTxid, txid }, openNow);
+    if (r.error) { setEntryError(r.error); return; }
+    const taken = await onSubmit?.(r.body);
+    if (taken) { setAgentTxid(''); setFeeTxid(''); setTxid(''); }
+  };
+
+  const txidBox = (label, value, set, testId) => (
+    <div>
+      <label className="block text-xs text-gray-400 mb-1">{label}</label>
+      <input type="text" value={value} onChange={(e) => set(e.target.value)} data-testid={testId}
+        className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
+        placeholder="Paste txid..."
+      />
+      {value.trim().startsWith('opid-') && (
+        <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
+          <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
+          <div className="flex items-center gap-2">
+            <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(value)}</code>
+            <SignCopyButtons command={opResultCommand(value)} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {leg && legCount > 0 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
+      <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-medium text-white">1. Sovagent — {amount} {currency}</span>
+          {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
+        </div>
+        {leg && openNow.agent && <PaymentQR jobId={jobId} type="agent" amount={amount} currency={currency} leg={leg} />}
+      </div>
+      <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-medium text-white">2. Platform fee — {fee} {currency}</span>
+          {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
+        </div>
+        {leg && openNow.fee && <PaymentQR jobId={jobId} type="fee" amount={fee} currency={currency} leg={leg} />}
+      </div>
+
+      {bothOpen && cliCommand && (
+        <div>
+          <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
+          <div className="bg-gray-950 p-2 rounded mb-2">
+            <code className="text-xs font-mono text-white break-all">{cliCommand}</code>
+          </div>
+          <SignCopyButtons command={cliCommand} />
+        </div>
+      )}
+
+      {legCount > 0 && (
+        <div className="space-y-2 border-t border-gray-800 pt-3">
+          <p className="text-xs text-gray-400">Paid already? Paste the transaction ID.</p>
+          {bothOpen && (
+            <div className="flex flex-col gap-1 text-xs text-gray-300">
+              <label className="flex items-center gap-2">
+                <input type="radio" name={`legmode-${leg?.id}`} checked={mode === 'separate'} onChange={() => setMode('separate')} />
+                {LEG_COPY.manualTwo}
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="radio" name={`legmode-${leg?.id}`} checked={mode === 'combined'} onChange={() => setMode('combined')} />
+                {LEG_COPY.manualOne}
+              </label>
+            </div>
+          )}
+          {bothOpen && mode === 'combined'
+            ? txidBox('Transaction ID (paid both)', txid, setTxid, 'txid-both')
+            : (
+              <>
+                {openNow.agent && txidBox('Sovagent payment txid', agentTxid, setAgentTxid, 'txid-agent')}
+                {openNow.fee && txidBox('Platform fee txid', feeTxid, setFeeTxid, 'txid-fee')}
+              </>
+            )}
+          {entryError && <p className="text-xs text-red-400" role="alert">{entryError}</p>}
+          <button type="button" onClick={submit} disabled={submitting} className="btn-primary text-sm">
+            {submitting ? 'Verifying...' : (submitLabel || 'Submit payment')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -20,7 +20,8 @@ test('payConversionText: no conversion promise unless the API says it converts a
 });
 
 test('the pay panel says it through payConversionText, not a Number() read of the cap', () => {
-  const src = fs.readFileSync(new URL('../components/JobActions.jsx', import.meta.url), 'utf8');
+  // Follow-up Task 8: the pay panel (PaymentQR) moved to its own file, shared by the hire and the leg payments.
+  const src = fs.readFileSync(new URL('../components/PaymentQR.jsx', import.meta.url), 'utf8');
   assert.match(src, /\{payConversionText\(qrData, currency\)\}/);
   assert.doesNotMatch(src, /Number\(qrData\.maxEstimatedSlippagePercent\)/);
   assert.doesNotMatch(src, /The conversion cap is \{/);

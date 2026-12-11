@@ -460,7 +460,7 @@ test('every phone-signing screen renders ExperimentalDeeplinksNote, and only wal
 
 // ── Pay panel (fix round 1, M-7) ─────────────────────────────────────────────────────────────────
 test('pay panel: "switch left off" is said of the pay scan only; the V4 request is not claimed either way', () => {
-  const src = fs.readFileSync('src/components/JobActions.jsx', 'utf8');
+  const src = fs.readFileSync('src/components/PaymentQR.jsx', 'utf8'); // Task 8: moved out of JobActions.jsx
   assert.doesNotMatch(src, /\n\s*Pay works with the experimental deeplink switch left off\./);
   assert.match(src, /The pay scan works with the experimental deeplink switch left off\./);
   assert.match(src, /\{v4Deeplink && ' Whether the V4 request needs the switch is not checked yet\.'\}/);

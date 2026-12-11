@@ -80,7 +80,9 @@ test('minor: both JobActions fallbacks and the rework pay body are wired', () =>
   const fallbacks = src.match(/extList\.data\?\.find\(e => [^)]*\)/g) || [];
   assert.equal(fallbacks.length, 2, fallbacks.join('\n'));
   for (const f of fallbacks) assert.match(f, /e\.status === 'approved' && !isReworkExtension\(e\)/);
-  assert.match(src, /body: JSON\.stringify\(rework \? reworkPayBody\(txidInput\.trim\(\), rework\) :/);
+  // Follow-up Task 8: the rework panel offers only its open legs (LegPayPanel open=…) and sends what legPayBody built.
+  assert.match(src, /open=\{rework \? \{ agent: rework\.payAgent, fee: rework\.payFee \} : \{ agent: true, fee: true \}\}/);
+  assert.match(src, /const submitLegPayment = async \(body\) => \{[\s\S]*?body: JSON\.stringify\(body\),/);
   assert.match(src, /if \(rework\?\.confirming\) \{/);
   assert.match(src, /const payCommand = rework \? reworkLegCommand\(invoice, rework\) : \(invoice\?\.cliCommand \|\| null\);/);
   // Task 6: the pay panel shows payCommand, or PAY_COMMAND_MISSING when it is null.

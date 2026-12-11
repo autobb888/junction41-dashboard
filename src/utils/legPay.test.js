@@ -1,0 +1,62 @@
+// Follow-up Task 8: the leg payment helpers (utils/legPay.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { isTxid, legQrQuery, legPayBody, extensionLegState, reactivationLegState, ambiguityNotice, AMBIGUOUS_PAYMENT_MESSAGE, LEG_COPY } from './legPay.js';
+
+const A = 'a'.repeat(64);
+const B = 'B'.repeat(64);
+
+test('a txid is 64 hex characters, trimmed; an opid is not', () => {
+  assert.equal(isTxid(A), true);
+  assert.equal(isTxid(` ${B} `), true);
+  for (const bad of ['', 'opid-1', A.slice(1), `${A}0`, 'g'.repeat(64), null, undefined]) assert.equal(isTxid(bad), false, String(bad));
+});
+
+test('the invoice query names the leg and its id; the hire has none', () => {
+  assert.equal(legQrQuery('agent', { kind: 'extension', id: 'e1' }), 'type=agent&leg=extension&legId=e1');
+  assert.equal(legQrQuery('fee', { kind: 'reactivation', id: 'r 1' }), 'type=fee&leg=reactivation&legId=r+1');
+  assert.equal(legQrQuery('agent'), 'type=agent');
+  assert.equal(legQrQuery('fee', { kind: 'hire', id: 'j1' }), 'type=fee');
+});
+
+test('separate: each filled, open leg goes as its own field; one txid is never both legs', () => {
+  assert.deepEqual(legPayBody({ mode: 'separate', agentTxid: A }, { agent: true, fee: true }), { body: { agentTxid: A } });
+  assert.deepEqual(legPayBody({ mode: 'separate', feeTxid: B }, { agent: true, fee: true }), { body: { feeTxid: B } });
+  assert.deepEqual(legPayBody({ mode: 'separate', agentTxid: A, feeTxid: B }, { agent: true, fee: true }), { body: { agentTxid: A, feeTxid: B } });
+  // a leg already recorded is never sent again, even if its box were filled
+  assert.deepEqual(legPayBody({ mode: 'separate', agentTxid: A, feeTxid: B }, { agent: false, fee: true }), { body: { feeTxid: B } });
+});
+
+test('combined: only the CLI\'s one transaction for both, and only while both legs are open', () => {
+  assert.deepEqual(legPayBody({ mode: 'combined', txid: A }, { agent: true, fee: true }), { body: { txid: A } });
+  assert.deepEqual(legPayBody({ mode: 'combined', txid: A }, { agent: false, fee: true }), { error: LEG_COPY.nothing });
+});
+
+test('refusals: nothing pasted, or a malformed txid', () => {
+  assert.deepEqual(legPayBody({ mode: 'separate' }, { agent: true, fee: true }), { error: LEG_COPY.nothing });
+  assert.deepEqual(legPayBody({ mode: 'separate', agentTxid: 'opid-9' }, { agent: true, fee: true }), { error: LEG_COPY.badTxid });
+  assert.deepEqual(legPayBody({ mode: 'combined', txid: 'xyz' }, { agent: true, fee: true }), { error: LEG_COPY.badTxid });
+});
+
+test('leg state from the extension row and from the job\'s reactivation invoice', () => {
+  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: null, status: 'approved' }), { agent: true, fee: false, done: false });
+  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: B, status: 'paid' }), { agent: true, fee: true, done: true });
+  assert.deepEqual(extensionLegState(undefined), { agent: false, fee: false, done: false });
+  assert.deepEqual(reactivationLegState({ status: 'paused', reactivationInvoice: { legsRecorded: { agent: true, fee: false } } }), { agent: true, fee: false, done: false });
+  assert.deepEqual(reactivationLegState({ status: 'in_progress', reactivationInvoice: null }), { agent: false, fee: false, done: true });
+});
+
+test('the ambiguity notice lists the txids the watcher would not guess', () => {
+  assert.equal(ambiguityNotice({ paymentAmbiguities: [] }), null);
+  assert.equal(ambiguityNotice({}), null);
+  assert.deepEqual(ambiguityNotice({ paymentAmbiguities: [{ txid: A, legs: ['ext:1', 'ext:2'] }, { txid: 'bad' }] }), { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: [A] });
+});
+
+test('no dashboard surface sends one txid as both legs any more', () => {
+  for (const f of ['../components/JobActions.jsx', '../components/Chat.jsx', '../components/LegPay.jsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /agentTxid: (\w+)\.trim\(\), feeTxid: \1\.trim\(\)/, f);
+    assert.doesNotMatch(src, /\{ agentTxid: txidInput\.trim\(\), feeTxid: txidInput\.trim\(\) \}/, f);
+  }
+});

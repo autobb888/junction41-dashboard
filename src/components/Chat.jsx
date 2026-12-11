@@ -29,6 +29,9 @@ import { apiFetch } from '../utils/api';
 import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import ExtensionPayGate from './ExtensionPayGate';
+import LegPayPanel from './LegPay';
+import { extensionLegState } from '../utils/legPay';
+import { apiErrorMessage } from '../utils/paymentState';
 import { payGateJob } from '../utils/extensionFlow';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
@@ -134,7 +137,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
   // Budget request state
   const [budgetRequests, setBudgetRequests] = useState([]);
   const [budgetPayment, setBudgetPayment] = useState(null);
-  const [budgetTxid, setBudgetTxid] = useState('');
+  const [budgetPayError, setBudgetPayError] = useState(null);
   const [addBudgetOpen, setAddBudgetOpen] = useState(false);
   const [addBudgetAmount, setAddBudgetAmount] = useState('');
   const [addBudgetReason, setAddBudgetReason] = useState('');
@@ -1033,7 +1036,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
           <div style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid #1a1a2e', background: '#0f0f14', fontFamily: 'inherit' }}>
             <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>payment</div>
             {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
-            <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetTxid(''); }}>
+            <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetPayError(null); }}>
               <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
                 Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
               </div>
@@ -1043,25 +1046,37 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
                 </pre>
                 <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input type="text" value={budgetTxid} onChange={e => setBudgetTxid(e.target.value)} placeholder="Transaction ID"
-                  style={{ flex: 1, background: 'transparent', border: '1px solid #1a1a2e', borderRadius: 3, padding: '6px 8px', color: '#d1d5db', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
-                />
-                <button
-                  onClick={async () => {
-                    if (!budgetTxid.trim()) return;
-                    try {
-                      const res = await apiFetch(`/v1/jobs/${jobId}/extensions/${budgetPayment.extensionId}/payment`, {
-                        method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ agentTxid: budgetTxid.trim(), feeTxid: budgetTxid.trim() }),
-                      });
-                      if (res.ok) { setBudgetPayment(null); setBudgetTxid(''); onJobStatusChanged?.(); }
-                    } catch {}
-                  }}
-                  disabled={!budgetTxid.trim()}
-                  style={{ padding: '6px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: budgetTxid.trim() ? 'rgba(52,211,153,0.1)' : 'transparent', color: budgetTxid.trim() ? '#34d399' : '#374151', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 3 }}
-                >submit</button>
-              </div>
+              {/* Follow-up Task 8: a budget top-up is an extension; Verus Mobile pays it in two one-output scans, and a
+                  pasted txid says which leg it paid (one txid as both legs is only the CLI's combined transaction). */}
+              <LegPayPanel
+                jobId={jobId}
+                leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
+                amount={budgetPayment.amount}
+                fee={budgetPayment.fee}
+                currency={budgetPayment.currency}
+                open={{ agent: true, fee: true }}
+                readState={async () => {
+                  const r = await apiFetch(`/v1/jobs/${jobId}/extensions`);
+                  if (!r.ok) return null;
+                  const d = await r.json();
+                  return extensionLegState(d.data?.find((e) => e.id === budgetPayment.extensionId));
+                }}
+                onDone={() => { setBudgetPayment(null); setBudgetPayError(null); onJobStatusChanged?.(); }}
+                submitLabel="submit"
+                onSubmit={async (body) => {
+                  try {
+                    const res = await apiFetch(`/v1/jobs/${jobId}/extensions/${budgetPayment.extensionId}/payment`, {
+                      method: 'POST', headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify(body),
+                    });
+                    if (res.ok) { setBudgetPayment(null); setBudgetPayError(null); onJobStatusChanged?.(); return true; }
+                    const d = await res.json().catch(() => ({}));
+                    setBudgetPayError(apiErrorMessage(d, 'Payment failed'));
+                    return false;
+                  } catch (err) { setBudgetPayError(err?.message || 'Payment failed'); return false; }
+                }}
+              />
+              {budgetPayError && <div role="alert" style={{ fontSize: 11, color: '#ef4444', marginTop: 6 }}>{budgetPayError}</div>}
             </ExtensionPayGate>
           </div>
         )}

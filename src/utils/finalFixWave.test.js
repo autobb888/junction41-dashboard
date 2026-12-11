@@ -53,7 +53,7 @@ test('I2: both extension request paths show the invoice only for an approved ext
 // ── I3: the Rework Payment panel never strands ──────────────────────────────────────────────
 test('I3: rework mode has no Cancel that drops the invoice; a failed fetch shows an error with Retry', () => {
   const a = src('../components/JobActions.jsx');
-  assert.match(a, /\{!rework && <button onClick=\{\(\) => \{ setInvoice\(null\); setTxidInput\(''\); onCancel\(\); \}\} className="btn-secondary text-sm">Cancel<\/button>\}/);
+  assert.match(a, /\{!rework && <button onClick=\{\(\) => \{ setInvoice\(null\); onCancel\(\); \}\} className="btn-secondary text-sm">Cancel<\/button>\}/);
   assert.match(a, /if \(rework && !invoice && invoiceLoadError\) \{/);
   assert.match(a, /onClick=\{\(\) => \{ setInvoiceLoadError\(null\); setInvoiceReload\(\(n\) => n \+ 1\); \}\}/);
   assert.match(a, /\}, \[rework\?\.extensionId, rework\?\.amount, rework\?\.confirming, job\.id, invoiceReload\]\);/);

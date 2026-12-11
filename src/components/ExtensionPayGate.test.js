@@ -91,9 +91,10 @@ test('ExtensionPayGate hides the payment behind the warning until confirmed', as
 
 test('the extension pay steps go through the gate (JobActions, Chat)', () => {
   const ja = readFileSync(new URL('./JobActions.jsx', import.meta.url), 'utf8');
-  assert.match(ja, /<ExtensionPayGate job=\{job\} rework=\{Boolean\(rework\)\} onCancel=\{\(\) => \{ setInvoice\(null\); setTxidInput\(''\); onCancel\(\); \}\}>/);
+  // Follow-up Task 8: the pasted txids moved into LegPayPanel, so the gate's Cancel only drops the invoice.
+  assert.match(ja, /<ExtensionPayGate job=\{job\} rework=\{Boolean\(rework\)\} onCancel=\{\(\) => \{ setInvoice\(null\); onCancel\(\); \}\}>/);
   const chat = readFileSync(new URL('./Chat.jsx', import.meta.url), 'utf8');
-  assert.match(chat, /<ExtensionPayGate job=\{payGateJob\(job, jobStatus\)\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetTxid\(''\); \}\}>/);
+  assert.match(chat, /<ExtensionPayGate job=\{payGateJob\(job, jobStatus\)\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetPayError\(null\); \}\}>/);
 });
 
 test('clicking "I understand, show the payment" reveals the payment step (M7); Cancel calls onCancel', async () => {
