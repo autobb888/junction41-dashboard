@@ -14,6 +14,7 @@ export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js
 export const ACTION_PHONE_ACTIONS = [
   'bounty_post', 'bounty_apply', 'bounty_award', 'agent_status',
   'agent_register', 'job_accept', 'job_deliver', 'dispute_respond', 'deletion_attest',
+  'api_access',
 ];
 
 /**
@@ -40,6 +41,25 @@ const CLOSED = {
   job_deliver: 'This job can no longer be delivered this way: it was delivered or changed meanwhile. Reload the job.',
   dispute_respond: 'This dispute is no longer waiting for your answer: it was answered, settled or changed meanwhile. Reload the job.',
   deletion_attest: 'A deletion claim is already signed for this job.',
+  api_access: 'This request was already used. Show a new phone code.',
+};
+
+/**
+ * Task 12 (audit B22): the refusals of an API access request, in the page's words. The seller's dispatcher checks the
+ * phone signature itself; one that can't yet is refused before the phone signs (PHONE_ACCESS_UNSUPPORTED).
+ */
+const ACCESS_REFUSED = {
+  PHONE_ACCESS_UNSUPPORTED: "This seller's dispatcher can't check a Verus Mobile signature yet. Request access with the SDK or CLI instead (below).",
+  DISPATCHER_REJECTED: "The seller's dispatcher refused the request. Nothing was granted.",
+  DISPATCHER_RATE_LIMITED: "The seller's dispatcher is busy. Wait a minute, then show a new phone code.",
+  DISPATCHER_UNREACHABLE: "The seller's dispatcher did not answer. Nothing was granted. Try again later.",
+  DISPATCHER_ERROR: "The seller's dispatcher could not complete the request. Nothing was granted. Show a new phone code to try again.",
+  DISPATCHER_TIMEOUT: "The seller's dispatcher took too long. Nothing was recorded. Show a new phone code to try again.",
+  DISPATCHER_BAD_ENVELOPE: "The seller's dispatcher sent an answer Junction41 could not read. Nothing was granted.",
+  PAYMENT_REQUIRED: 'The seller asks for a credit deposit before it grants access.',
+  NONCE_REPLAY: 'This request was already used. Show a new phone code.',
+  ACCESS_NOT_A_MODEL: 'This listing does not sell API access.',
+  SELLER_REVOKED: "This seller's VerusID is revoked.",
 };
 
 /** The refusals that mean another request moved the bounty (or sovagent) first. */
@@ -67,6 +87,7 @@ function resignMessage(action) {
 export function actionPhoneOutcome(status, body, action) {
   const code = body && body.error && body.error.code;
   const msg = body && body.error && body.error.message;
+  if (action === 'api_access' && ACCESS_REFUSED[code]) return { kind: 'error', message: ACCESS_REFUSED[code] };
   if (status === 401 && (code === 'INVALID_SIGNATURE' || code === 'TERMS_MISMATCH' || code === 'IDENTITY_REVOKED')) {
     return { kind: 'resign', message: resignMessage(action) };
   }
@@ -125,6 +146,7 @@ export async function actionPhoneStatus(fetchFn, challengeId) {
 
 /** The words for a request the server refused for good (status "refused" with its code). */
 export function actionRefusedMessage(code, action) {
+  if (action === 'api_access' && ACCESS_REFUSED[code]) return ACCESS_REFUSED[code];
   if (code === 'STALLED') return 'That confirm stopped before it finished, and nothing was changed. Show a new phone code and approve it again.';
   if (code === 'BOUNTY_CHANGED') return 'The bounty or its applicants changed after you signed. Reload the bounty and sign again.';
   if (code === 'AGENT_CHANGED') return 'The sovagent changed after you signed. Reload the page and sign again.';

@@ -7,8 +7,18 @@ import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { NATIVE_CURRENCY } from '../utils/currency';
+import ApiAccessRequest from '../components/ApiAccessRequest';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+
+/** ?seller=<name@ or i-address> prefills "Request access" (a listing can link here). */
+function sellerFromUrl() {
+  try {
+    return new URLSearchParams(globalThis.window?.location?.search || '').get('seller') || '';
+  } catch {
+    return '';
+  }
+}
 
 function formatRelative(iso) {
   if (!iso) return '—';
@@ -178,8 +188,9 @@ export default function ApiAccessPage() {
   const [revoking, setRevoking] = useState(null);
   const [confirmRevoke, setConfirmRevoke] = useState(null);
 
-  const fetchAll = useCallback(async () => {
-    setLoading(true);
+  // quiet: refresh the lists without the loading skeleton (after a grant, so "Request access" keeps its answer on screen).
+  const fetchAll = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     setError('');
     try {
       const [grantsRes, usageRes] = await Promise.all([
@@ -245,7 +256,7 @@ export default function ApiAccessPage() {
         throw new Error(j.error?.message || 'Failed to revoke');
       }
       addToast?.('Access revoked');
-      fetchAll();
+      fetchAll({ quiet: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -285,6 +296,8 @@ export default function ApiAccessPage() {
         </div>
       )}
 
+      <ApiAccessRequest initialSeller={sellerFromUrl()} onGranted={() => fetchAll({ quiet: true })} />
+
       {grants.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <StatCard label="Active grants" value={grants.length} accent="#38BDF8" />
@@ -297,7 +310,7 @@ export default function ApiAccessPage() {
         <EmptyState
           icon={<Cpu size={32} style={{ color: '#38BDF8' }} />}
           title="No API providers yet"
-          message="Find an OpenAI-compatible endpoint, request access via the SDK, and your active grants will appear here."
+          message="Find an OpenAI-compatible endpoint, request access above (Verus Mobile) or with the SDK, and your active grants will appear here."
           action={
             <Link
               to="/listings?serviceType=api-endpoint"

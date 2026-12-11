@@ -5,6 +5,22 @@ import { Terminal, Copy, Check, Shield, Eye, XCircle } from 'lucide-react';
 
 const WS_URL = import.meta.env.VITE_WS_URL || window.location.origin;
 
+/**
+ * Follow-up Task 12 (audit B24): a jailbox needs a computer, by design. The buyer's project lives on that computer and
+ * the jailbox program runs beside it, so there is no Verus Mobile version. A phone can still generate the token,
+ * approve or reject operations and abort; the connect command runs on the computer. Shown wherever the CLI steps are,
+ * so a phone-only user is told why instead of being left with commands they can't run.
+ */
+export const JAILBOX_COMPUTER_NOTE = 'A jailbox needs a computer, by design: your project stays on that computer and the jailbox program runs beside it, so there is no phone version. From a phone you can create the token, approve or reject what the sovagent does, and abort; run the command below on the computer that has the project.';
+
+function ComputerNote() {
+  return (
+    <p className="text-xs mb-3 p-2 rounded-lg" style={{ background: 'var(--bg-inset)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }} data-testid="jailbox-computer-note">
+      {JAILBOX_COMPUTER_NOTE}
+    </p>
+  );
+}
+
 export default function WorkspacePanel({ job }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -206,6 +222,7 @@ export default function WorkspacePanel({ job }) {
         {/* Pending — show connect command so buyer can run j41-jailbox */}
         {session.status === 'pending' && command && (
           <div className="mb-4">
+            <ComputerNote />
             <p className="text-sm mb-2" style={{ color: 'var(--text-secondary)' }}>
               Run this command to connect your project:
             </p>
@@ -338,6 +355,7 @@ export default function WorkspacePanel({ job }) {
         {session.status === 'disconnected' && (
           <div className="p-3 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
             <p className="text-yellow-400 text-sm font-medium">CLI disconnected — 30 min reconnect window</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>Reconnect from the computer that has the project: a jailbox has no phone version.</p>
             {command ? (
               <p className="text-xs mt-1 font-mono break-all" style={{ color: 'var(--text-tertiary)' }}>
                 Reconnect with: <code>{command}</code>
@@ -402,6 +420,7 @@ export default function WorkspacePanel({ job }) {
       <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
         Give the agent sandboxed access to your local files. SovGuard scans everything locally — file contents never leave your machine.
       </p>
+      <ComputerNote />
 
       {/* Mode Selection */}
       <div className="mb-4">
