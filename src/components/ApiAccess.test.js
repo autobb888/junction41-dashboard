@@ -71,6 +71,8 @@ const challengeReply = (over = {}) => ok({
   challengeId: 'c1', deeplink: DEEPLINK, message: `J41-ACCESS-REQUEST|Buyer:iBuyer|Seller:${SELLER}|EphPub:${KEY}|Nonce:${'a'.repeat(32)}|Ts:1`,
   lines: [`Request API access on Junction41 from Seventy B (${SELLER})`], ...over,
 });
+const SIGNER = 'RBgxQwD7mMLCfciTN68RjBQHsH68vcnUKb';
+const configRoute = (data = { isTestnet: true, platformSigner: SIGNER }) => [/\/v1\/config$/, ok(data)];
 const ENVELOPE = { ciphertext: 'Y2lwaGVy', iv: 'aa', authTag: 'bb', dispatcherEphPub: '03dd', dispatcherSignature: 'c2ln', expiresAt: '2027-01-10T00:00:00.000Z', timestamp: 2 };
 
 async function mount(path, props) {
@@ -81,7 +83,8 @@ async function mount(path, props) {
   return m;
 }
 
-async function requestPanel(props = {}) {
+async function requestPanel(props = {}, { config = configRoute() } = {}) {
+  if (config && !routes.some(([m]) => String(m) === String(config[0]))) routes.push(config);
   const granted = [];
   const m = await mount('components/ApiAccessRequest.jsx', { onGranted() { granted.push(1); }, ...props });
   return { m, granted };
@@ -108,6 +111,35 @@ test('B22: the request shows the key step, the phone panel and the SDK path; no 
   assert.equal(m.button('Show phone code').props.disabled, false);
   assert.match(m.text(), /Key 030f0f0f0f…0f0f0f0f: the phone shows the same\./);
   assert.equal(challenges().length, 0);
+});
+
+test('I-1: both snippets pin the platform signer from /v1/config before the SDK reads identity keys; the SDK one needs no login', async () => {
+  const { m } = await requestPanel({ initialSeller: SELLER });
+  const sdk = byTestId(m, 'api-access-sdk-snippet').props.children;
+  assert.match(sdk, new RegExp(`process\\.env\\.J41_PLATFORM_SIGNER \\|\\|= '${SIGNER}';`));
+  assert.ok(sdk.indexOf('J41_PLATFORM_SIGNER') < sdk.indexOf('openAccessEnvelope('), 'pinned before the open');
+  assert.doesNotMatch(sdk, /authenticate\(/, 'the access route takes the signed request; no session');
+  assert.doesNotMatch(sdk, /new J41Client\(\{[^}]*wif/, 'the key is not handed to the client');
+  assert.match(sdk, /network: 'verustest'/, 'the network /v1/config names');
+  assert.match(sdk, new RegExp(`const seller = '${SELLER}';`));
+  assert.match(sdk, /console\.log\(grant\.endpointUrl, grant\.apiKey\)/);
+  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'c8' })]);
+  routes.push([/action-consent\/status\/c8$/, ok({ status: 'awaiting_confirm' })]);
+  routes.push([/action-consent\/confirm\/c8$/, ok({ action: 'api_access', subjectId: SELLER, updated: true, result: { envelope: ENVELOPE, nonce: 'n'.repeat(32), grantId: 'g8', sellerId: SELLER } })]);
+  await fill(m, SELLER, KEY);
+  m.click(m.button('Show phone code'));
+  await flush();
+  const open = byTestId(m, 'api-access-open').props.children;
+  assert.match(open, new RegExp(`process\\.env\\.J41_PLATFORM_SIGNER \\|\\|= '${SIGNER}';`));
+  assert.ok(open.indexOf('J41_PLATFORM_SIGNER') < open.indexOf('openAccessEnvelope('));
+  assert.match(open, /network: 'verustest'/);
+});
+
+test('I-1: a deployment that publishes no platform signer: the snippets stop with a clear error instead of failing in the SDK', async () => {
+  const { m } = await requestPanel({}, { config: configRoute({ isTestnet: false, platformSigner: null }) });
+  const sdk = byTestId(m, 'api-access-sdk-snippet').props.children;
+  assert.match(sdk, /if \(!process\.env\.J41_PLATFORM_SIGNER\) throw new Error\('Set J41_PLATFORM_SIGNER to platformSigner from https:\/\/api\.junction41\.io\/v1\/config'\);/);
+  assert.match(sdk, /network: 'verus'/);
 });
 
 test('B22: the code carries the seller and the public key only; an edit takes it down; the next one carries the new key', async () => {
@@ -163,7 +195,7 @@ test('B22: once the phone signs the page confirms with the inputs locked, then s
   assert.equal(m.byLabel('api-access-key').props.value, '', 'a new request needs a new key');
 });
 
-test('B22: a confirm that finished elsewhere without the envelope says to revoke and request again', async () => {
+test('B22: a confirm that finished elsewhere without the envelope says that grant cannot be used and to request again (m3)', async () => {
   routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'c5' })]);
   routes.push([/action-consent\/status\/c5$/, ok({ status: 'completed' })]);
   routes.push([/action-consent\/confirm\/c5$/, ok({ action: 'api_access', subjectId: SELLER, updated: false })]);
@@ -172,7 +204,8 @@ test('B22: a confirm that finished elsewhere without the envelope says to revoke
   m.click(m.button('Show phone code'));
   await flush();
   assert.ok(byTestId(m, 'api-access-no-envelope'));
-  assert.match(m.text(), /did not get the envelope back\. Revoke that grant below, then request again with a new key pair\./);
+  assert.match(m.text(), /did not get the envelope back, and only that envelope holds the key, so that grant can't be used\. Request again with a new key pair\./);
+  assert.doesNotMatch(m.text(), /Revoke that grant/, 'no revoke advice: a revoke today reaches every key you hold with this seller');
 });
 
 test('B22: a seller whose dispatcher cannot check a phone signature is told before signing, with the SDK path', async () => {
@@ -197,6 +230,22 @@ test('B22: the dispatcher refusing at confirm reads as such; nothing granted', a
   assert.equal(granted.length, 0);
 });
 
+test('I-2: the dispatcher rate-limiting at confirm takes the code down, says to wait and draw a new one; no same-code retry', async () => {
+  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'c6' })]);
+  routes.push([/action-consent\/status\/c6$/, ok({ status: 'awaiting_confirm' })]);
+  routes.push([/action-consent\/confirm\/c6$/, fail(409, 'DISPATCHER_RATE_LIMITED')]);
+  const { m, granted } = await requestPanel();
+  await fill(m, SELLER, KEY);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.equal(confirms().length, 1);
+  assert.equal(qrOf(m), undefined, 'the code is down');
+  assert.match(m.text(), /The seller's dispatcher is limiting requests right now, so this request was refused and nothing was granted\. Wait a minute, then show a new phone code\./);
+  assert.equal(granted.length, 0);
+  await flush();
+  assert.equal(confirms().length, 1, 'the same code is not confirmed again');
+});
+
 test('B22: the API access page mounts the request above the grants, prefilled from ?seller=, and keeps it after a grant', async () => {
   globalThis.window.location.search = `?seller=${SELLER}`;
   routes.push([/\/v1\/me\/api-access$/, ok([])]);
@@ -212,9 +261,21 @@ test('B22: the API access page mounts the request above the grants, prefilled fr
 test('B22 rules: api_access is a rail action; its refusals have their own words; nothing builds the bytes', () => {
   assert.ok(ACTION_PHONE_ACTIONS.includes('api_access'));
   assert.match(actionPhoneOutcome(409, { error: { code: 'PHONE_ACCESS_UNSUPPORTED' } }, 'api_access').message, /can't check a Verus Mobile signature yet/);
-  assert.match(actionRefusedMessage('PAYMENT_REQUIRED', 'api_access'), /credit deposit/);
+  assert.match(actionRefusedMessage('PAYMENT_REQUIRED', 'api_access'), /The seller asks for payment before it grants access/);
   assert.match(actionRefusedMessage('PAYMENT_REQUIRED', 'job_deliver'), /not paid in full/, 'other actions keep their words');
   assert.equal(actionPhoneOutcome(503, {}, 'api_access').kind, 'retry');
+  // I-2 / DP1: rate-limited is a refusal of this code, never a same-code retry (even from a backend that sends 429).
+  const rl = actionPhoneOutcome(429, { error: { code: 'DISPATCHER_RATE_LIMITED' } }, 'api_access');
+  assert.equal(rl.kind, 'closed');
+  assert.equal(rl.message, "The seller's dispatcher is limiting requests right now, so this request was refused and nothing was granted. Wait a minute, then show a new phone code.");
+  assert.equal(actionRefusedMessage('DISPATCHER_RATE_LIMITED', 'api_access'), rl.message);
+  // m7: a dispatcher that fails the phone check points to the SDK, not to another phone code.
+  assert.equal(actionRefusedMessage('DISPATCHER_ERROR', 'api_access'), "The seller's dispatcher could not complete the request. Nothing was granted. Request access with the SDK or CLI instead (below).");
+  // m5: no promise about how calls are paid.
+  assert.doesNotMatch(actionRefusedMessage('PAYMENT_REQUIRED', 'api_access'), /credit|deposit/);
+  for (const f of ['src/utils/apiAccess.js', 'src/components/ApiAccessRequest.jsx']) {
+    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /credit|deposit/i, `${f} promises no payment model`);
+  }
   for (const f of ['src/components/ApiAccessRequest.jsx', 'src/utils/apiAccess.js']) {
     const s = fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
     assert.doesNotMatch(s, /J41-ACCESS-REQUEST/, `${f} builds no message`);

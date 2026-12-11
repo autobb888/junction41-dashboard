@@ -7,10 +7,11 @@
 // confirm says the access is granted, the page shows the envelope the seller's dispatcher sent (encrypted to the
 // program's key) with the nonce, and how the program opens it. A seller whose dispatcher can't check a phone signature
 // yet is refused before the phone signs; the SDK path below always works.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import ActionPhoneSign from './ActionPhoneSign';
+import { apiFetch } from '../utils/api';
 import {
-  isEphemeralPubKey, keyFingerprint, accessPhonePayload, accessOpenSnippet, ACCESS_KEY_SNIPPET, ACCESS_SDK_SNIPPET,
+  isEphemeralPubKey, keyFingerprint, accessPhonePayload, accessOpenSnippet, accessSdkSnippet, snippetNetwork, ACCESS_KEY_SNIPPET,
 } from '../utils/apiAccess';
 
 const PHONE_NOTE = "The seller's dispatcher checks your phone signature itself. If it can't yet, you are told before you sign: then use the SDK below.";
@@ -35,6 +36,22 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
   const [locked, setLocked] = useState(false);
   const [granted, setGranted] = useState(null);
   const [copied, setCopied] = useState(false);
+  // The deployment's platform signer and network (GET /v1/config), which the snippets pin for the SDK (fix round 1, I-1).
+  const [config, setConfig] = useState(null);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const res = await apiFetch('/v1/config');
+        const body = res.ok ? await res.json() : null;
+        if (live && body && body.data) setConfig(body.data);
+      } catch { /* the snippets then say where to get the signer */ }
+    })();
+    return () => { live = false; };
+  }, []);
+  const platformSigner = config ? config.platformSigner : null;
+  const network = snippetNetwork(config);
 
   const trimmedKey = key.trim();
   const keyOk = isEphemeralPubKey(trimmedKey);
@@ -81,13 +98,13 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
                 </button>
               </div>
               <p className="text-xs text-gray-300">Then open it on the computer that has <code>j41-access-key.json</code>:</p>
-              <Code testId="api-access-open">{accessOpenSnippet({ nonce: result.nonce, sellerId: result.sellerId })}</Code>
+              <Code testId="api-access-open">{accessOpenSnippet({ nonce: result.nonce, sellerId: result.sellerId, platformSigner, network })}</Code>
             </>
           ) : (
             <>
               <p className="text-sm text-amber-300" data-testid="api-access-no-envelope">
-                Access was granted, but this page did not get the envelope back. Revoke that grant below, then request
-                again with a new key pair.
+                Access was granted, but this page did not get the envelope back, and only that envelope holds the key, so
+                that grant can't be used. Request again with a new key pair.
               </p>
               <button type="button" onClick={reset} className="text-xs px-3 py-1.5 rounded-lg font-medium text-white bg-white/[0.06]">
                 Request again
@@ -152,7 +169,7 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
 
       <details>
         <summary className="text-xs text-gray-300 cursor-pointer">Or request it with the SDK and your own key (no phone)</summary>
-        <Code testId="api-access-sdk-snippet">{ACCESS_SDK_SNIPPET}</Code>
+        <Code testId="api-access-sdk-snippet">{accessSdkSnippet({ seller, platformSigner, network })}</Code>
       </details>
     </section>
   );

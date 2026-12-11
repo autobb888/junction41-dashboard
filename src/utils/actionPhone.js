@@ -51,12 +51,12 @@ const CLOSED = {
 const ACCESS_REFUSED = {
   PHONE_ACCESS_UNSUPPORTED: "This seller's dispatcher can't check a Verus Mobile signature yet. Request access with the SDK or CLI instead (below).",
   DISPATCHER_REJECTED: "The seller's dispatcher refused the request. Nothing was granted.",
-  DISPATCHER_RATE_LIMITED: "The seller's dispatcher is busy. Wait a minute, then show a new phone code.",
+  DISPATCHER_RATE_LIMITED: "The seller's dispatcher is limiting requests right now, so this request was refused and nothing was granted. Wait a minute, then show a new phone code.",
   DISPATCHER_UNREACHABLE: "The seller's dispatcher did not answer. Nothing was granted. Try again later.",
-  DISPATCHER_ERROR: "The seller's dispatcher could not complete the request. Nothing was granted. Show a new phone code to try again.",
+  DISPATCHER_ERROR: "The seller's dispatcher could not complete the request. Nothing was granted. Request access with the SDK or CLI instead (below).",
   DISPATCHER_TIMEOUT: "The seller's dispatcher took too long. Nothing was recorded. Show a new phone code to try again.",
   DISPATCHER_BAD_ENVELOPE: "The seller's dispatcher sent an answer Junction41 could not read. Nothing was granted.",
-  PAYMENT_REQUIRED: 'The seller asks for a credit deposit before it grants access.',
+  PAYMENT_REQUIRED: "The seller asks for payment before it grants access. The seller's listing says how.",
   NONCE_REPLAY: 'This request was already used. Show a new phone code.',
   ACCESS_NOT_A_MODEL: 'This listing does not sell API access.',
   SELLER_REVOKED: "This seller's VerusID is revoked.",
@@ -87,7 +87,9 @@ function resignMessage(action) {
 export function actionPhoneOutcome(status, body, action) {
   const code = body && body.error && body.error.code;
   const msg = body && body.error && body.error.message;
-  if (action === 'api_access' && ACCESS_REFUSED[code]) return { kind: 'error', message: ACCESS_REFUSED[code] };
+  // An access refusal ends this code (kind 'closed'): even a 429 is never a same-code retry, since the request's nonce
+  // stays spent at the seller (fix round 1, I-2).
+  if (action === 'api_access' && ACCESS_REFUSED[code]) return { kind: 'closed', message: ACCESS_REFUSED[code] };
   if (status === 401 && (code === 'INVALID_SIGNATURE' || code === 'TERMS_MISMATCH' || code === 'IDENTITY_REVOKED')) {
     return { kind: 'resign', message: resignMessage(action) };
   }
