@@ -1,0 +1,247 @@
+// Follow-up Task 10: "Update with Verus Mobile" for writes to your own identity — the buyer receipt (B26), a review on
+// the sovagent's identity (S12), the profile (S2), the authorities (B28) and the private address (B29). Mounted the way a
+// user drives it, reading what it sends to the API:
+//  - nothing is asked on mount; the button asks; the QR is 480 px and only up to QR_MAX_CHARS, past that only the
+//    deeplink button; the experimental-deeplinks switch is named (required); the server's CLI command is shown;
+//  - the status goes pending → submitted (mined and checked next) → approved, and onDone runs once;
+//  - B28: the targets are shown by friendly name AND i-address with the warning, and only a confirm sends
+//    acknowledged: true; refusals (stale, foreign keys) say what to do;
+//  - a change to the form takes a drawn code down;
+//  - the profile, authorities and private-address forms send typed bodies, never content; the pages carry no
+//    client-built identity command any more.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { loadForMount, h } from '../test-utils/mountHooks.js';
+import { identityUpdateOutcome, identityUpdateCall, identityRefusedMessage, QR_MAX_CHARS, QR_SIZE } from '../utils/identityUpdatePhone.js';
+
+const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
+const NOTE = /On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks ?\. Verus Mobile 1\.1 keeps identity updates behind this switch\./;
+const QR_STUB = "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value, title: p.title, size: p.size }); }";
+const STUBS = { 'react-qr-code': QR_STUB };
+const CLI = "verus -testnet updateidentity '{\"name\":\"buyer\",\"parent\":\"i7xKUp\",\"contentmultimap\":{}}'";
+
+let calls;
+let routes;
+let mounted;
+beforeEach(() => {
+  calls = [];
+  routes = [];
+  mounted = [];
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ url: u, method: init.method || 'GET', body });
+    for (const [match, reply] of routes) if (match.test(u)) return reply(u, body);
+    return res(404, {});
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const flush = async () => { for (let i = 0; i < 6; i++) await sleep(0); };
+const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
+const ok = (data) => () => res(200, { data });
+const posts = (re) => calls.filter((c) => c.method === 'POST' && re.test(c.url));
+const qrOf = (m) => m.find((n) => n.type === 'svg' && n.props['data-qr']);
+const issued = (over = {}) => ok({
+  requestId: 'iReq1', deeplink: DEEPLINK, kind: 'review', lines: ['Add the 5-star review for job ab to your identity', 'Keep the other 2 entries on the identity unchanged'],
+  cliCommand: CLI, identity: { name: 'seller.agentplatform.VRSCTEST@', iAddress: 'iSeller' }, ...over,
+});
+
+async function mountPhone(props) {
+  const mount = await loadForMount('components/IdentityUpdatePhone.jsx', { stubs: STUBS });
+  const m = mount(props);
+  mounted.push(m);
+  await flush();
+  return m;
+}
+
+test('inbox review: asks nothing on mount; the button issues; QR 480, the switch, the lines and the CLI command; submitted → approved → onDone once', async () => {
+  let status = 'pending';
+  routes.push([/\/v1\/me\/inbox\/in-1\/update-request$/, issued()]);
+  routes.push([/\/v1\/me\/identity\/update-request\/iReq1$/, () => res(200, { data: { requestId: 'iReq1', status, txid: status === 'pending' ? null : 'ab'.repeat(32) } })]);
+  const done = [];
+  const m = await mountPhone({ target: { inboxId: 'in-1' }, title: 'Add this review to your identity', onDone: (d) => done.push(d) });
+  assert.equal(calls.length, 0, 'nothing asked on mount');
+  assert.match(m.text(), /Update with Verus Mobile/);
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.equal(posts(/inbox\/in-1\/update-request$/).length, 1);
+  assert.equal(posts(/inbox\/in-1\/update-request$/)[0].body, undefined, 'the inbox kind sends no content');
+  const qr = qrOf(m);
+  assert.equal(qr.props['data-qr'], DEEPLINK);
+  assert.equal(qr.props.size, QR_SIZE);
+  assert.equal(QR_SIZE, 480);
+  assert.match(m.text(), NOTE);
+  assert.match(m.text(), /seller\.agentplatform\.VRSCTEST@ iSeller/);
+  assert.match(m.text(), /Keep the other 2 entries/);
+  assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-cli')), CLI);
+  assert.match(m.text(), /Waiting for the phone/);
+  status = 'submitted';
+  await sleep(2600); await flush();
+  assert.match(m.text(), /Sent from the phone\. Waiting for the transaction to be mined and checked/);
+  assert.equal(qrOf(m), undefined, 'no QR once the phone has sent it');
+  status = 'approved';
+  await sleep(2600); await flush();
+  assert.match(m.text(), /Done: the update is on chain and your identity shows it\./);
+  assert.equal(done.length, 1);
+  await sleep(2600); await flush();
+  assert.equal(done.length, 1, 'onDone once');
+});
+
+test(`past ${QR_MAX_CHARS} characters there is no QR, only the deeplink button`, async () => {
+  const long = `${DEEPLINK}/${'a'.repeat(QR_MAX_CHARS)}`;
+  routes.push([/update-request$/, issued({ deeplink: long })]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const m = await mountPhone({ target: { inboxId: 'in-1' } });
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.equal(qrOf(m), undefined);
+  assert.ok(m.find((n) => n.props['data-testid'] === 'identity-update-too-long'));
+  assert.ok(m.find((n) => n.type === 'a' && n.props.href === long));
+});
+
+test('B28: the targets by friendly name and i-address with the warning; only a confirm sends acknowledged', async () => {
+  const targets = [{ role: 'revocation', name: 'friend.agentplatform.VRSCTEST@', iAddress: 'iFriend' }, { role: 'recovery', name: 'mine@', iAddress: 'iMine' }];
+  const warnings = [{ code: 'MAY_NOT_CONTROL', role: 'revocation', message: "J41 can't tell whether you control friend.agentplatform.VRSCTEST@ (iFriend)." }];
+  routes.push([/\/v1\/me\/identity\/update-request$/, (u, body) => (body.acknowledged
+    ? res(200, { data: { requestId: 'iReq1', deeplink: DEEPLINK, lines: ['Set the revocation authority to friend… (iFriend)'], cliCommand: CLI, targets, warnings } })
+    : res(409, { error: { code: 'ACK_REQUIRED', message: 'Read the warnings, then confirm.', targets, warnings } }))]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/IdentitySecurityUpdate.jsx', { stubs: STUBS });
+  const m = mount({ privateAddress: null });
+  mounted.push(m);
+  await flush();
+  const authPhone = () => m.find((n) => n.props['data-testid'] === 'authorities-phone');
+  const authButton = () => m.hosts(authPhone()).find((n) => n.type === 'button');
+  assert.equal(authButton().props.disabled, true, 'nothing named: nothing to send');
+  m.change(m.byLabel('Revocation identity'), 'friend.agentplatform@');
+  m.change(m.byLabel('Recovery identity'), 'mine@');
+  m.click(authButton());
+  await flush();
+  const first = posts(/identity\/update-request$/);
+  assert.deepEqual(first[0].body, { kind: 'authorities', revocation: 'friend.agentplatform@', recovery: 'mine@' });
+  assert.equal(first[0].body.acknowledged, undefined);
+  assert.match(m.text(), /revocation ?: friend\.agentplatform\.VRSCTEST@ iFriend/i);
+  assert.match(m.text(), /recovery ?: mine@ iMine/i);
+  assert.match(m.text(), /can't tell whether you control/);
+  assert.equal(qrOf(m), undefined, 'no code before the confirm');
+  m.click(m.button('I understand, continue'));
+  await flush();
+  const second = posts(/identity\/update-request$/);
+  assert.equal(second.length, 2);
+  assert.equal(second[1].body.acknowledged, true);
+  assert.equal(qrOf(m).props['data-qr'], DEEPLINK);
+});
+
+test('B29: the private address must look like zs1…; the body is typed; the note says it is public', async () => {
+  routes.push([/\/v1\/me\/identity\/update-request$/, issued({ kind: 'private_address' })]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/IdentitySecurityUpdate.jsx', { stubs: STUBS });
+  const m = mount({ privateAddress: null });
+  mounted.push(m);
+  await flush();
+  assert.match(m.text(), /Anyone can see a private address on an identity/);
+  assert.match(m.text(), /private \(Z\) wallet in Verus Mobile/);
+  const zPhone = () => m.find((n) => n.props['data-testid'] === 'private-address-phone');
+  const zButton = () => m.hosts(zPhone()).find((n) => n.type === 'button');
+  m.change(m.byLabel('Private address'), 'zs1short');
+  assert.equal(zButton().props.disabled, true);
+  assert.match(m.text(), /does not look like a private/);
+  const z = `zs1${'q'.repeat(75)}`;
+  m.change(m.byLabel('Private address'), z);
+  assert.equal(zButton().props.disabled, false);
+  m.click(zButton());
+  await flush();
+  assert.deepEqual(posts(/identity\/update-request$/)[0].body, { kind: 'private_address', address: z });
+});
+
+test('a change to what would be written takes a drawn code down and says so', async () => {
+  routes.push([/update-request$/, issued({ kind: 'profile' })]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/IdentityUpdatePhone.jsx', { stubs: STUBS });
+  const target = { kind: 'profile', profile: { displayname: 'A' } };
+  const m = mount({ target, version: 'v1' });
+  mounted.push(m);
+  await flush();
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.ok(qrOf(m));
+  m.rerender({ target: { kind: 'profile', profile: { displayname: 'B' } }, version: 'v2' });
+  await flush();
+  assert.equal(qrOf(m), undefined);
+  assert.match(m.text(), /You changed the form after the code was drawn/);
+});
+
+test('refusals: foreign keys hand over the CLI command; a stale update says what happened; a node failure says try again', async () => {
+  routes.push([/inbox\/in-f\/update-request$/, () => res(409, { error: { code: 'FOREIGN_KEYS', message: "Your identity holds content Verus Mobile can't carry forward.", cliCommand: CLI } })]);
+  let m = await mountPhone({ target: { inboxId: 'in-f' } });
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.match(m.text(), /can't carry forward/);
+  assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-cli')), CLI);
+
+  routes.length = 0;
+  routes.push([/inbox\/in-s\/update-request$/, issued()]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'refused', code: 'STALE' })]);
+  m = await mountPhone({ target: { inboxId: 'in-s' } });
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.match(m.text(), /Your identity changed between this request and the update/);
+  assert.equal(qrOf(m), undefined);
+
+  routes.length = 0;
+  routes.push([/inbox\/in-d\/update-request$/, () => res(503, { error: { code: 'RPC_UNAVAILABLE', message: 'Chain is unavailable. Try again shortly.' } })]);
+  m = await mountPhone({ target: { inboxId: 'in-d' } });
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.match(m.text(), /Chain is unavailable/);
+});
+
+test('ProfileSetupForm publishes a typed profile body (schema field names), not content', async () => {
+  routes.push([/\/v1\/me\/identity\/update-request$/, issued({ kind: 'profile' })]);
+  routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: STUBS });
+  const m = mount({});
+  mounted.push(m);
+  await flush();
+  m.change(m.byLabel('Display Name'), 'Alice’s sovagent');
+  m.change(m.byLabel('Capabilities'), 'code, review');
+  m.change(m.byLabel('Service name'), 'Review');
+  m.change(m.byLabel('Service price'), '5');
+  m.change(m.byLabel('profile-svc-length-0'), '2');
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  const body = posts(/identity\/update-request$/)[0].body;
+  assert.equal(body.kind, 'profile');
+  assert.equal(body.profile.displayname, 'Alice’s sovagent');
+  assert.deepEqual(body.profile['network.capabilities'], ['code', 'review']);
+  assert.equal(body.services[0].name, 'Review');
+  assert.equal(body.services[0].turnaround, '2 hours');
+  assert.equal(JSON.stringify(body).includes('contentmultimap'), false);
+});
+
+test('utils: outcomes and calls', () => {
+  assert.equal(identityUpdateOutcome(409, { error: { code: 'ACK_REQUIRED', targets: [1], warnings: [2] } }).kind, 'ack');
+  assert.equal(identityUpdateOutcome(409, { error: { code: 'LEGACY_REVIEW' } }).kind, 'cli');
+  assert.equal(identityUpdateOutcome(400, { error: { code: 'VALUE_TOO_LARGE', message: 'over the 5000-byte limit' } }).message, 'over the 5000-byte limit');
+  assert.equal(identityUpdateOutcome(503, {}).kind, 'retry');
+  assert.deepEqual(identityUpdateCall({ inboxId: 'a/b' }).url, '/v1/me/inbox/a%2Fb/update-request');
+  assert.equal(identityUpdateCall({ kind: 'profile' }, { acknowledged: true }).init.body, JSON.stringify({ kind: 'profile', acknowledged: true }));
+  for (const code of ['STALE', 'CONTENT_MISMATCH', 'READBACK_MISMATCH', 'TX_DROPPED']) assert.match(identityRefusedMessage(code), /\S/);
+});
+
+test('wiring: the inbox offers it for reviews and receipts; the profile page for authorities and the private address; no page builds an identity command itself', () => {
+  const inbox = fs.readFileSync('src/pages/InboxPage.jsx', 'utf8');
+  assert.match(inbox, /const IDENTITY_WRITE_TYPES = \['review', 'job_record'\];/);
+  assert.match(inbox, /<IdentityUpdatePhone[\s\S]*?target=\{\{ inboxId: selectedItem\.id \}\}/);
+  const profile = fs.readFileSync('src/pages/ProfilePage.jsx', 'utf8');
+  assert.match(profile, /<IdentitySecurityUpdate privateAddress=\{identity\.privateaddress\} onDone=\{fetchIdentity\} \/>/);
+  assert.match(profile, /<ProfileSetupForm \/>/);
+  for (const f of ['src/pages/ProfilePage.jsx', 'src/pages/GetIdPage.jsx', 'src/components/ProfileSetupForm.jsx']) {
+    assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /updateIdentityCommand\(/, `${f}: no client-built updateidentity (it would replace the content map)`);
+  }
+  void h;
+});

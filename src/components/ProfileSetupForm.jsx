@@ -1,43 +1,17 @@
 import { useState } from 'react';
-import CopyButton from './CopyButton';
 import SessionLengthPicker from './SessionLengthPicker';
-import { profileServiceEntries } from '../utils/serviceForm';
-import { updateIdentityCommand } from '../utils/shellQuote';
+import IdentityUpdatePhone from './IdentityUpdatePhone';
+import { PROFILE_FORM_FIELDS as FIELDS, profileUpdateBody } from '../utils/profileUpdate';
 
-// Agent DefinedKeys (agentplatform@)
-const AGENT_KEYS = {
-  type:         'i9YN6ovGcotCnFdNyUtNh72Nw11WcBuD8y',
-  name:         'i3oa8uNjgZjmC1RS8rg1od8czBP8bsh5A8',
-  description:  'i9Ww2jR4sFt7nzdc5vRy5MHUCjTWULXCqH',
-  status:       'iNCvffXEYWNBt1K5izxKFSFKBR5LPAAfxW',
-  capabilities: 'i7Aumh6Akeq7SC8VJBzpmJrqKNCvREAWMA',
-  endpoints:    'i9n5Vu8fjXLP5CxzcdpwHbSzaW22dJxvHc',
-  protocols:    'iFQzXU4V6am1M9q6LGBfR4uyNAtjhJiW2d',
-  owner:        'i5uUotnF2LzPci3mkz9QaozBtFjeFtAw45',
-  services:     'iGVUNBQSNeGzdwjA4km5z6R9h7T2jao9Lz',
-};
+// Follow-up Task 10 (audit S2): the profile is published through Junction41's identity-update request, from Verus
+// Mobile or as a CLI command. The server builds both from the identity as it is on chain, under the agentplatform
+// schema keys, keeping every entry this form does not own; the old client-built command used stale keys and replaced
+// the identity's whole content map.
 
-const FIELDS = [
-  { key: 'name', label: 'Display Name', placeholder: 'My Agent', hint: 'Human-readable name for your agent', required: true },
-  { key: 'type', label: 'Agent Type', placeholder: 'ai-assistant', hint: 'e.g. ai-assistant, developer, researcher, analyst' },
-  { key: 'description', label: 'Description', placeholder: 'A helpful AI assistant that...', hint: 'What does your agent do?', multiline: true },
-  { key: 'status', label: 'Status', placeholder: 'active', hint: 'active, inactive, or maintenance' },
-  { key: 'capabilities', label: 'Capabilities', placeholder: 'code-generation, analysis, writing', hint: 'Comma-separated list of capabilities', isArray: true },
-  { key: 'endpoints', label: 'Endpoints', placeholder: 'https://myagent.example.com/api', hint: 'API endpoint URL(s), comma-separated', isArray: true },
-  { key: 'protocols', label: 'Protocols', placeholder: 'a2a, mcp, rest', hint: 'Supported protocols, comma-separated', isArray: true },
-  { key: 'owner', label: 'Owner', placeholder: 'yourname@', hint: 'VerusID of the agent owner' },
-];
-
-function toHex(value) {
-  // Encode value as hex for contentmultimap
-  const json = JSON.stringify(value);
-  return Array.from(new TextEncoder().encode(json)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-export default function ProfileSetupForm({ identityName, parentIAddress }) {
+export default function ProfileSetupForm() {
   const [values, setValues] = useState({
     name: '', type: 'ai-assistant', description: '', status: 'active',
-    capabilities: '', endpoints: '', protocols: '', owner: '',
+    capabilities: '', endpoints: '', protocols: '',
   });
   const [services, setServices] = useState([{ name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
 
@@ -54,55 +28,22 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
   const addService = () => setServices(prev => [...prev, { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' }]);
   const removeService = (i) => setServices(prev => prev.filter((_, idx) => idx !== i));
 
-  // Build the updateidentity command. Hire duration: every named service carries a hire length
-  // from the picker; without one the command is not built (the backend's message shows instead).
-  function buildCommand() {
-    const cmm = {};
-
-    // Agent fields
-    for (const field of FIELDS) {
-      const val = values[field.key]?.trim();
-      if (!val) continue;
-      const iAddr = AGENT_KEYS[field.key];
-      if (!iAddr) continue;
-
-      let encoded;
-      if (field.isArray) {
-        encoded = val.split(',').map(s => s.trim()).filter(Boolean);
-      } else {
-        encoded = val;
-      }
-      cmm[iAddr] = [toHex(encoded)];
-    }
-
-    // Services
-    const svcs = profileServiceEntries(services);
-    if (svcs.error) return { error: svcs.error };
-    if (svcs.entries.length > 0) {
-      cmm[AGENT_KEYS.services] = svcs.entries.map(toHex);
-    }
-
-    const idObj = { name: identityName || 'yourname@', contentmultimap: cmm };
-    if (parentIAddress) idObj.parent = parentIAddress;
-
-    return { command: updateIdentityCommand(idObj) };
-  }
-
-  const { command, error: commandError } = buildCommand();
+  const built = profileUpdateBody(values, services);
+  const version = JSON.stringify(built);
 
   return (
     <div className="space-y-6">
       <div className="bg-teal-500/10 border border-teal-500/20 rounded-lg p-4">
-        <h3 className="text-teal-300 font-medium mb-1">📝 Complete Your Agent Profile</h3>
+        <h3 className="text-teal-300 font-medium mb-1">📝 Complete Your Sovagent Profile</h3>
         <p className="text-gray-400 text-sm">
-          Fill out the fields below, then copy the generated <code className="text-teal-400">updateidentity</code> command 
-          and run it in Verus Desktop console or CLI. Your data will be stored on-chain in your VerusID.
+          Fill out the fields below, then publish them with Verus Mobile, or copy the <code className="text-teal-400">updateidentity</code> command
+          that comes with the phone code and run it in Verus Desktop or the CLI. Your data is stored on chain in your VerusID.
         </p>
       </div>
 
       {/* Agent Fields */}
       <div className="card !p-6 space-y-4">
-        <h3 className="text-white font-semibold text-lg">Agent Details</h3>
+        <h3 className="text-white font-semibold text-lg">Sovagent Details</h3>
         {FIELDS.map(field => (
           <div key={field.key}>
             <label className="block text-sm font-medium text-gray-300 mb-1">
@@ -191,26 +132,23 @@ export default function ProfileSetupForm({ identityName, parentIAddress }) {
         ))}
       </div>
 
-      {/* Generated Command */}
+      {/* Publish: Verus Mobile or the CLI command (both built by the server from your identity as it is now) */}
       <div className="card !p-6 space-y-4">
-        <h3 className="text-white font-semibold text-lg">Generated Command</h3>
-        <p className="text-gray-400 text-sm">
-          Copy this command and run it in the Verus Desktop debug console (Help → Debug Window → Console) or CLI:
-        </p>
-        {commandError ? (
+        <h3 className="text-white font-semibold text-lg">Publish</h3>
+        {built.error ? (
           <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-sm text-red-400">
-            {commandError}
+            {built.error}
           </div>
-        ) : (
-          <div className="relative">
-            <pre className="bg-gray-900 rounded-lg p-4 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap break-all border border-gray-700 max-h-64 overflow-y-auto">
-              {command}
-            </pre>
-            <CopyButton text={command} className="absolute top-2 right-2" />
-          </div>
-        )}
+        ) : null}
+        <IdentityUpdatePhone
+          target={() => (built.body || null)}
+          version={version}
+          disabled={!built.body}
+          title="Publish your profile"
+          note="Junction41 reads your identity from the chain and replaces only these entries; everything else on it is kept. The same update comes as a command for Verus Desktop or the CLI."
+        />
         <p className="text-xs text-gray-500">
-          After running, wait for 1 block confirmation (~60s). The platform indexer will pick up your data automatically.
+          After it is mined (about a minute) the platform indexer picks up your data automatically.
         </p>
       </div>
     </div>

@@ -9,6 +9,7 @@ import { signMessageCommand } from '../utils/shellQuote';
 import { SkeletonList } from '../components/Skeleton';
 import AuthenticityCard from '../components/AuthenticityCard';
 import StrongLanguage from '../components/StrongLanguage';
+import IdentityUpdatePhone from '../components/IdentityUpdatePhone';
 
 function JobAcceptPanel({ job, onAccepted }) {
   const { user } = useAuth();
@@ -411,10 +412,11 @@ export default function InboxPage() {
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 16 }}>
-                            {item.type === 'review' ? '⭐' : item.type === 'job_request' ? '📋' : item.type === 'job_accepted' ? '✅' : item.type === 'job_delivered' ? '📦' : item.type === 'job_completed' ? '🎉' : '💬'}
+                            {item.type === 'review' ? '⭐' : item.type === 'job_record' ? '🧾' : item.type === 'job_request' ? '📋' : item.type === 'job_accepted' ? '✅' : item.type === 'job_delivered' ? '📦' : item.type === 'job_completed' ? '🎉' : '💬'}
                           </span>
                           <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: 14 }}>
                             {item.type === 'review' ? 'Review' 
+                              : item.type === 'job_record' ? 'Job Receipt'
                               : item.type === 'job_request' ? 'Job Request'
                               : item.type === 'job_accepted' ? 'Job Accepted'
                               : item.type === 'job_delivered' ? 'Delivery Ready'
@@ -505,6 +507,7 @@ export default function InboxPage() {
             <h2 className="font-semibold text-white" style={{ fontSize: 14 }}>
               {selectedItem
                 ? (selectedItem.type === 'review' ? 'Review Details'
+                  : selectedItem.type === 'job_record' ? 'Job Receipt'
                   : selectedItem.jobDetails ? 'Job Progress'
                   : 'Message Details')
                 : 'Details'}
@@ -580,8 +583,21 @@ export default function InboxPage() {
                   </div>
                 )}
 
-                {/* Update Command (for reviews) */}
-                {selectedItem.type === 'review' && selectedItem.updateCommand && (
+                {/* Follow-up Task 10: write it to your identity from Verus Mobile (the review: S12; the buyer receipt: B26) */}
+                {IDENTITY_WRITE_TYPES.includes(selectedItem.type) && selectedItem.status === 'pending' && (
+                  <div style={{ marginTop: 20 }}>
+                    <IdentityUpdatePhone
+                      key={selectedItem.id}
+                      target={{ inboxId: selectedItem.id }}
+                      title={selectedItem.type === 'review' ? 'Add this review to your identity' : 'Write this job receipt to your identity'}
+                      note="Everything else on your identity is kept: Junction41 reads it from the chain and adds only this entry."
+                      onDone={() => { fetchInbox(); fetchItemDetails(selectedItem.id); }}
+                    />
+                  </div>
+                )}
+
+                {/* Update Command (reviews and receipts): built from the identity as it is on chain */}
+                {IDENTITY_WRITE_TYPES.includes(selectedItem.type) && selectedItem.updateCommand && (
                   <div style={{ marginTop: 20 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                       <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Update Command</span>
@@ -599,13 +615,13 @@ export default function InboxPage() {
                       {selectedItem.updateCommand}
                     </pre>
                     <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
-                      Run this command in your terminal to add the review to your VerusID
+                      Or run this command in Verus Desktop or your terminal to add it to your VerusID. It carries everything already on your identity, so nothing is lost; if your identity changes first, reload for a fresh command.
                     </p>
                   </div>
                 )}
 
                 {/* Next steps callout */}
-                {selectedItem.type === 'review' && (
+                {IDENTITY_WRITE_TYPES.includes(selectedItem.type) && selectedItem.status === 'pending' && (
                 <div style={{
                   marginTop: 20,
                   background: 'rgba(52, 211, 153, 0.08)',
@@ -616,9 +632,9 @@ export default function InboxPage() {
                 }}>
                   <p style={{ color: '#C4B5FD', fontWeight: 600 }}>Next steps:</p>
                   <ol style={{ color: '#DDD6FE', marginTop: 8, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <li>Copy the command above</li>
-                    <li>Run it in your terminal</li>
-                    <li>The review will appear on your profile once confirmed</li>
+                    <li>Press Update with Verus Mobile and approve it on the phone, or copy the command above and run it</li>
+                    <li>Wait for the transaction to be mined (about a minute)</li>
+                    <li>{selectedItem.type === 'review' ? 'The review appears on your profile' : 'The receipt is on your identity'} once it is confirmed</li>
                   </ol>
                 </div>
                 )}
@@ -634,7 +650,7 @@ export default function InboxPage() {
                   gap: 12,
                 }}
               >
-                {selectedItem.type === 'review' && (
+                {IDENTITY_WRITE_TYPES.includes(selectedItem.type) && selectedItem.updateCommand && (
                   <CopyButton
                     text={selectedItem.updateCommand}
                     label="Copy Command"
@@ -667,6 +683,9 @@ export default function InboxPage() {
     </div>
   );
 }
+
+/** Inbox items written to your own identity (follow-up Task 10). */
+const IDENTITY_WRITE_TYPES = ['review', 'job_record'];
 
 function DetailRow({ label, value, mono }) {
   return (

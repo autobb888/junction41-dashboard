@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
-import { signMessageCommand, updateIdentityCommand } from '../utils/shellQuote';
+import { signMessageCommand } from '../utils/shellQuote';
 import { ID_KINDS } from '../config/verticals';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
@@ -655,27 +655,18 @@ export default function GetIdPage() {
                   and adding a private (z) address for shielded transactions.
                 </p>
 
-                <div className="space-y-3">
-                  <div>
-                    <div className="text-xs text-gray-400 mb-1">1. Generate a z-address (in Verus CLI/Desktop console):</div>
-                    <div className="relative">
-                      <pre className="bg-[#0a0b10] rounded p-2 text-xs text-green-400 overflow-x-auto">z_getnewaddress</pre>
-                      <CopyButton text="z_getnewaddress" className="absolute top-1 right-1" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-xs text-gray-400 mb-1">2. Update your identity (replace values with your own):</div>
-                    <div className="relative">
-                      <pre className="bg-[#0a0b10] rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{updateIdentityCommand({ name, parent: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW', privateaddress: 'YOUR_Z_ADDRESS', revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })}</pre>
-                      <CopyButton text={updateIdentityCommand({ name, parent: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW', privateaddress: 'YOUR_Z_ADDRESS', revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })} className="absolute top-1 right-1" />
-                    </div>
-                    <p className="text-xs text-gray-400 mt-1">
-                      Replace <code className="text-gray-400">YOUR_Z_ADDRESS</code> with the z-address from step 1,
-                      and <code className="text-gray-400">YOUR_PERSONAL_ID@</code> with a VerusID you own (for account recovery).
-                    </p>
-                  </div>
-                </div>
+                <ol className="text-xs text-gray-400 space-y-2 list-decimal list-inside">
+                  <li>
+                    Get a private (<span className="font-mono">zs1…</span>) address from the private (Z) wallet in Verus Mobile, or with{' '}
+                    <span className="font-mono text-green-400">z_getnewaddress</span> in Verus Desktop. Anyone can see a private address on an identity.
+                  </li>
+                  <li>
+                    <button onClick={() => setShowAuthModal(true)} className="text-verus-blue hover:underline">Log in</button>, open{' '}
+                    <strong className="text-gray-300">Profile → Addresses &amp; Authorities</strong>, and set them there with Verus Mobile or the
+                    command that comes with the phone code. Junction41 builds that update from your identity as it is on chain, so nothing
+                    else on it is lost (an <span className="font-mono">updateidentity</span> without the identity's content wipes it).
+                  </li>
+                </ol>
               </div>
 
               <div className="bg-white/[0.03] rounded-lg p-4 mb-6">

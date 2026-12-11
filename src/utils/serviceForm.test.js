@@ -110,7 +110,9 @@ test('MyServicesPage builds its payload with buildServicePayload and loads edits
 });
 
 test('ProfileSetupForm writes services through profileServiceEntries and refuses the command without a length', () => {
-  const src = readFileSync(new URL('../components/ProfileSetupForm.jsx', import.meta.url), 'utf8');
+  // Follow-up Task 10: the body is built in utils/profileUpdate.js (the server builds the command).
+  const src = readFileSync(new URL('../components/ProfileSetupForm.jsx', import.meta.url), 'utf8')
+    + readFileSync(new URL('./profileUpdate.js', import.meta.url), 'utf8');
   assert.match(src, /const svcs = profileServiceEntries\(services\);/);
   assert.match(src, /if \(svcs\.error\) return \{ error: svcs\.error \};/);
   assert.match(src, /<SessionLengthPicker/);
@@ -119,7 +121,7 @@ test('ProfileSetupForm writes services through profileServiceEntries and refuses
 
 test('ProfileSetupForm renders the picker and the command (no named service yet)', async () => {
   const render = await loadForRender('components/ProfileSetupForm.jsx');
-  const html = render({ identityName: 'me@' });
+  const html = render({});
   assert.match(html, /Hire length/);
   assert.match(html, /updateidentity/);
   assert.doesNotMatch(html, /Turnaround/);
@@ -195,18 +197,19 @@ test('MyServicesPage: the card shows sellerCardLength, never the raw turnaround'
   assert.doesNotMatch(src, /\{service\.turnaround\}/);
 });
 
-test('ProfileSetupForm (I3b): a named service with no length shows the backend message, not the Copy box', async () => {
-  const mount = await loadForMount('components/ProfileSetupForm.jsx');
-  const m = mount({ identityName: 'me@' });
-  assert.ok(m.find((n) => n.type === 'pre'), 'no service named yet: the command shows');
+test('ProfileSetupForm (I3b): a named service with no length shows the backend message and cannot be published', async () => {
+  // Follow-up Task 10: the command is built by the server (with the phone code) from the identity as it is on chain,
+  // so the form no longer prints one; it refuses to publish a service without a hire length instead.
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: { 'react-qr-code': "export default function Q() { return null; }" } });
+  const m = mount({});
+  const publish = () => m.find((n) => n.type === 'button' && m.textOf(n) === 'Update with Verus Mobile');
+  assert.equal(publish().props.disabled, false, 'no service named yet: publishable');
+  assert.doesNotMatch(m.text(), /updateidentity '/, 'no client-built command');
   m.change(m.byLabel('Service name'), 'Audit');
   assert.match(m.text(), new RegExp(SESSION_LENGTH_REQUIRED_MESSAGE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.ok(m.find((n) => n.props.role === 'alert' && m.textOf(n).includes(SESSION_LENGTH_REQUIRED_MESSAGE)));
-  assert.equal(m.find((n) => n.type === 'pre'), undefined, 'no command box');
-  assert.doesNotMatch(m.text(), /updateidentity '/);
-  // With a length the command comes back.
+  assert.equal(publish().props.disabled, true, 'no publishing without a length');
   m.change(m.byLabel('profile-svc-length-0'), '4');
-  assert.ok(m.find((n) => n.type === 'pre'));
-  assert.match(m.text(), /updateidentity '/);
+  assert.equal(publish().props.disabled, false);
   assert.doesNotMatch(m.text(), new RegExp('Set how long a hire lasts'));
 });

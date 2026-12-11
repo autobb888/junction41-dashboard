@@ -5,7 +5,7 @@ import ProfileSetupForm from '../components/ProfileSetupForm';
 import AuthenticityCard from '../components/AuthenticityCard';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
-import { updateIdentityCommand } from '../utils/shellQuote';
+import IdentitySecurityUpdate from '../components/IdentitySecurityUpdate';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -244,6 +244,7 @@ export default function ProfilePage() {
           </div>
           <FieldRow label="Recovery Authority" value={identity.recoveryauthority} mono copyable />
           <FieldRow label="Revocation Authority" value={identity.revocationauthority} mono copyable />
+          <FieldRow label="Private Address" value={identity.privateaddress || 'None'} mono copyable={!!identity.privateaddress} />
 
           {/* Warning if revocation/recovery point to self */}
           {(identity.revocationauthority === identity.iAddress || identity.recoveryauthority === identity.iAddress) && (
@@ -260,14 +261,14 @@ export default function ProfilePage() {
                     className="text-teal-400 hover:text-teal-300 text-xs font-medium mt-2 inline-block">
                     Learn more about VerusID security →
                   </a>
-                  <div className="mt-3 relative">
-                    <pre className="bg-gray-900 rounded p-2 text-xs text-green-400 overflow-x-auto whitespace-pre-wrap">{updateIdentityCommand({ name: identity.fullyqualifiedname || 'yourname@', parent: identity.parent, revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })}</pre>
-                    <CopyButton text={updateIdentityCommand({ name: identity.fullyqualifiedname || 'yourname@', parent: identity.parent, revocationauthority: 'YOUR_PERSONAL_ID@', recoveryauthority: 'YOUR_PERSONAL_ID@' })} />
-                  </div>
+                  <p className="text-gray-400 text-xs mt-2">Change them below, from Verus Mobile or with the command that comes with the phone code.</p>
                 </div>
               </div>
             </div>
           )}
+          <div className="border-t border-white/10 pt-4">
+            <IdentitySecurityUpdate privateAddress={identity.privateaddress} onDone={fetchIdentity} />
+          </div>
         </div>
       </CollapsibleSection>
 
@@ -292,7 +293,7 @@ export default function ProfilePage() {
               </div>
             </div>
           </div>
-          <ProfileSetupForm identityName={identity.fullyqualifiedname} parentIAddress={identity.parent} />
+          <ProfileSetupForm />
         </>
       )}
 
