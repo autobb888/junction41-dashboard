@@ -126,6 +126,17 @@ export default function ProfileSetupForm({ initial = null, onDone }) {
               />
             </div>
             <div>
+              {/* The chain always wins (owner decision 2026-12-11): a listing is paused or retired here, on chain. A
+                  service keeps its own status unless it is changed here (an edit never reactivates a retired one). */}
+              <label className="block text-xs text-gray-400 mb-1">Status</label>
+              <select value={svc.status || 'active'} onChange={e => updateService(i, 'status', e.target.value)}
+                aria-label="Service status" className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white focus:outline-none focus:border-verus-blue">
+                <option value="active">Listed (active)</option>
+                <option value="inactive">Paused (inactive)</option>
+                <option value="deprecated">Retired (deprecated)</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-xs text-gray-400 mb-1">Description</label>
               <textarea value={svc.description} onChange={e => updateService(i, 'description', e.target.value)}
                 placeholder="What this service includes..." rows={2}

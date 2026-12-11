@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
-import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote } from '../utils/serviceForm';
+import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, chainSourcedNote } from '../utils/serviceForm';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
+import ProfileSetupForm from '../components/ProfileSetupForm';
+import { profileFormFromDecoded } from '../utils/profileUpdate';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -34,6 +36,10 @@ export default function MyServicesPage() {
   // The form as loaded for an edit: a save that changed only the status sends only the status.
   const [originalForm, setOriginalForm] = useState(null);
   const [saving, setSaving] = useState(false);
+  // The chain always wins (owner decision 2026-12-11): a chain listing is edited on chain, through the identity-update
+  // rail (ProfileSetupForm: Verus Mobile QR or deeplink, or the updateidentity command), never with the form below,
+  // which J41 would refuse (409 CHAIN_SOURCED). { service, loading, error, initial }.
+  const [chainEdit, setChainEdit] = useState(null);
 
   useEffect(() => {
     fetchServices();
@@ -73,6 +79,26 @@ export default function MyServicesPage() {
     setOriginalForm(loaded);
     setEditingService(service);
     setShowForm(true);
+  }
+
+  async function openChainEdit(service) {
+    setChainEdit({ service, loading: true, error: null, initial: null });
+    try {
+      const res = await fetch(`${API_BASE}/v1/me/identity`, { credentials: 'include' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || 'Could not read your identity from the chain');
+      const initial = profileFormFromDecoded(data.data?.decoded?.contentmultimap);
+      // An answer for an editor that was closed or reopened for another listing is dropped.
+      setChainEdit((cur) => (cur && cur.service === service ? { service, loading: false, error: null, initial } : cur));
+    } catch (err) {
+      setChainEdit((cur) => (cur && cur.service === service ? { service, loading: false, error: err.message, initial: null } : cur));
+    }
+  }
+
+  function chainEditDone() {
+    setChainEdit(null);
+    addToast?.('Published on chain. Your listings follow at the next index pass.');
+    fetchServices();
   }
 
   function closeForm() {
@@ -216,6 +242,9 @@ export default function MyServicesPage() {
                   {chainRemovedNote(service) && (
                     <p className="text-amber-400 text-sm mt-2">{chainRemovedNote(service)}</p>
                   )}
+                  {chainSourcedNote(service) && (
+                    <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>
+                  )}
                   <div className="flex flex-wrap gap-4 mt-3 text-sm">
                     <span className="text-verus-blue font-medium">
                       {service.price} {service.currency}
@@ -266,22 +295,60 @@ export default function MyServicesPage() {
                   )}
                 </div>
                 <div className="flex gap-2 ml-4">
-                  <button
-                    onClick={() => openEdit(service)}
-                    className="btn-secondary text-sm"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(service)}
-                    className="btn-danger text-sm"
-                  >
-                    Delete
-                  </button>
+                  {isChainSourced(service) ? (
+                    // On chain: edited (or removed) in the identity's services; J41 refuses an API edit or delete.
+                    <button
+                      onClick={() => openChainEdit(service)}
+                      className="btn-secondary text-sm"
+                    >
+                      Edit on chain
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => openEdit(service)}
+                        className="btn-secondary text-sm"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDelete(service)}
+                        className="btn-danger text-sm"
+                      >
+                        Delete
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Edit on chain: the identity-update rail, prefilled from the identity as it is on chain */}
+      {chainEdit && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-[#0d0e14] rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto" data-testid="chain-edit">
+            <div className="p-6 border-b border-white/10 flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-semibold text-white">Edit on chain: {chainEdit.service.name}</h2>
+                <p className="text-gray-400 text-sm mt-1">
+                  This listing comes from your identity's on-chain services, and the chain always wins. Change it (price, length,
+                  status, or remove it) in your services below and publish with Verus Mobile, or run the command it gives you.
+                  The listing here follows at the next index pass.
+                </p>
+              </div>
+              <button type="button" onClick={() => setChainEdit(null)} className="text-gray-400 hover:text-white text-sm" aria-label="Close">
+                Close
+              </button>
+            </div>
+            <div className="p-6">
+              {chainEdit.loading && <p className="text-gray-400 text-sm" role="status">Reading your identity from the chain…</p>}
+              {chainEdit.error && <p className="text-red-400 text-sm" role="alert">{chainEdit.error}</p>}
+              {chainEdit.initial && <ProfileSetupForm initial={chainEdit.initial} onDone={chainEditDone} />}
+            </div>
+          </div>
         </div>
       )}
 

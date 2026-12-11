@@ -21,11 +21,37 @@ export const PRICE_ABOVE_ZERO_MESSAGE = 'The price must be greater than zero. A 
 
 /**
  * A listing that follows the identity's on-chain services and is no longer listed there: J41 keeps it
- * inactive (PUT status active answers 409 SERVICE_NOT_ON_CHAIN) until the identity lists it again.
+ * inactive (PUT status active answers 409 SERVICE_NOT_ON_CHAIN) until the identity lists it again. The
+ * dataset placeholder of a SovData seller whose identity no longer holds sovagent data is kept inactive
+ * the same way (owner decision 2026-12-11); it comes back when the profile is published again.
  */
 export function chainRemovedNote(service) {
-  if (!service || service.source !== 'chain' || service.chainRemoved !== true) return null;
-  return "Your identity no longer lists this service, so it stays inactive. Publish it again in your identity's services to list it.";
+  if (!service || service.chainRemoved !== true) return null;
+  if (service.source === 'chain') {
+    return "Your identity no longer lists this service, so it stays inactive. Publish it again in your identity's services to list it.";
+  }
+  if (typeof service.id === 'string' && service.id.startsWith('dataset:')) {
+    return 'Your identity no longer holds your sovagent profile, so this dataset listing stays inactive. Publish your profile again (Profile page) to list it.';
+  }
+  return null;
+}
+
+/**
+ * The chain always wins (owner decision 2026-12-11): a listing with source 'chain' is rewritten from the
+ * identity's on-chain services at every index pass, so J41 refuses to edit or delete it through the API
+ * (409 CHAIN_SOURCED). It is edited on chain, through the identity-update rail (Verus Mobile, or the
+ * updateidentity command it gives for a terminal). A listing created here (source 'api') keeps its API edits.
+ */
+export function isChainSourced(service) {
+  return !!service && service.source === 'chain';
+}
+
+export const CHAIN_SOURCED_NOTE = 'This listing comes from your identity\'s on-chain services, and the chain always wins, so it is changed on chain: "Edit on chain" publishes the change with Verus Mobile or the updateidentity command. It shows here at the next index pass.';
+
+/** The note for a chain listing still on chain (one no longer on chain has chainRemovedNote instead). */
+export function chainSourcedNote(service) {
+  if (!isChainSourced(service) || service.chainRemoved === true) return null;
+  return CHAIN_SOURCED_NOTE;
 }
 
 export function emptyServiceForm() {

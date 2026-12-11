@@ -121,7 +121,7 @@ export function profileFormFromDecoded(decoded) {
       price: price.amount != null ? String(price.amount) : price.price != null ? String(price.price) : '',
       currency: String(price.currency ?? 'VRSCTEST'), category: String(svc.category ?? ''),
       lengthAmount: length.amount, lengthUnit: length.unit,
-      // Kept as it is (an edit never reactivates a retired service); the form has no status control.
+      // Kept as it is (an edit never reactivates a retired service); the form's status control starts from it.
       ...(typeof svc.status === 'string' && svc.status ? { status: svc.status } : {}),
       ...(extraFields.length > 0 ? { extraFields } : {}),
     };

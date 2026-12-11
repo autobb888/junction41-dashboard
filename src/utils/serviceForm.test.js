@@ -242,14 +242,29 @@ test('a status-only edit of a legacy price-0 listing is still sent (it can be pa
   assert.deepEqual(buildServicePayload({ ...original, status: 'inactive' }, original), { payload: { status: 'inactive' } });
 });
 
-test('chainRemovedNote: only for a chain listing the identity no longer lists', async () => {
+test('chainRemovedNote: a chain listing the identity no longer lists, and a wiped SovData seller\'s placeholder', async () => {
   const { chainRemovedNote } = await import('./serviceForm.js');
   assert.match(chainRemovedNote({ source: 'chain', chainRemoved: true }), /Your identity no longer lists this service/);
   assert.equal(chainRemovedNote({ source: 'chain', chainRemoved: false }), null);
-  assert.equal(chainRemovedNote({ source: 'api', chainRemoved: true }), null);
+  assert.equal(chainRemovedNote({ id: 'uuid', source: 'api', chainRemoved: true }), null);
+  // Owner decision 2026-12-11: the placeholder of a seller whose identity holds no sovagent data is kept inactive.
+  assert.match(chainRemovedNote({ id: 'dataset:a1', source: 'api', chainRemoved: true }), /no longer holds your sovagent profile[\s\S]*Publish your profile again/);
+  assert.equal(chainRemovedNote({ id: 'dataset:a1', source: 'api', chainRemoved: false }), null);
   assert.equal(chainRemovedNote({ source: 'api' }), null);
   assert.equal(chainRemovedNote({}), null);
   assert.equal(chainRemovedNote(null), null);
+});
+
+test('the chain always wins: a chain listing is edited on chain; the note says so; an API listing is not', async () => {
+  const { isChainSourced, chainSourcedNote } = await import('./serviceForm.js');
+  assert.equal(isChainSourced({ source: 'chain' }), true);
+  assert.equal(isChainSourced({ source: 'chain', chainRemoved: true }), true);
+  assert.equal(isChainSourced({ source: 'api' }), false);
+  assert.equal(isChainSourced({}), false);
+  assert.equal(isChainSourced(null), false);
+  assert.match(chainSourcedNote({ source: 'chain', chainRemoved: false }), /chain always wins[\s\S]*Edit on chain[\s\S]*Verus Mobile or the updateidentity command/);
+  assert.equal(chainSourcedNote({ source: 'chain', chainRemoved: true }), null, 'the removed note is shown instead');
+  assert.equal(chainSourcedNote({ source: 'api' }), null);
 });
 
 test('wiring: the seller\'s listing card shows the note', () => {

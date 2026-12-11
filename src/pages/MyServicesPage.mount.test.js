@@ -1,0 +1,136 @@
+// Owner decision 2026-12-11, the chain always wins: the real My Services page in the hooks stand-in (mountHooks.js).
+//  - a listing that comes from the identity's on-chain services (source 'chain') is edited on chain: "Edit on chain"
+//    reads the identity and opens the identity-update rail (ProfileSetupForm: Verus Mobile QR or deeplink, or the
+//    updateidentity command), prefilled from the chain; it never opens the form J41 would refuse (409 CHAIN_SOURCED),
+//    sends no PUT and offers no Delete;
+//  - a listing created here (source 'api') keeps Edit (the PUT form) and Delete.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const none = 'export default function Stub() { return null; }';
+const STUBS = {
+  'context/AuthContext': "const auth = { user: { verusId: 'iSeller' } }; export function useAuth() { return auth; }",
+  '/Toast': "export function useToast() { return (m) => (globalThis.__toasts ||= []).push(m); }",
+  '/Skeleton': 'export function SkeletonList() { return null; } export function EmptyState() { return null; }',
+  '/SessionLengthPicker': none,
+  '/ProfileSetupForm': "import { createElement } from 'react'; export default function ProfileSetupForm(p) { (globalThis.__forms ||= []).push(p); return createElement('div', { 'data-testid': 'on-chain-form' }); }",
+};
+const dd = (message) => ({ i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv: { version: 1, flags: 96, mimetype: 'text/plain', objectdata: { message }, label: 'k' } });
+const LISTINGS = [
+  { id: 's-chain', name: 'Review', price: 5, currency: 'VRSCTEST', status: 'active', serviceType: 'agent', turnaround: '2 hours', source: 'chain', chainRemoved: false },
+  { id: 's-api', name: 'Solo', price: 2, currency: 'VRSCTEST', status: 'active', serviceType: 'agent', turnaround: '1 hour', source: 'api', chainRemoved: false },
+];
+
+let calls;
+let mounted;
+beforeEach(() => {
+  calls = [];
+  mounted = [];
+  globalThis.__forms = [];
+  globalThis.__toasts = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    calls.push({ url: u, method: init.method || 'GET' });
+    if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: LISTINGS }) };
+    if (u.endsWith('/v1/me/identity')) {
+      return { ok: true, status: 200, json: async () => ({ data: { decoded: { contentmultimap: {
+        'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
+        'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: '5' }], turnaround: '2 hours' }])),
+      } } } }) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+async function mountPage() {
+  const mount = await loadForMount('pages/MyServicesPage.jsx', { stubs: STUBS });
+  const m = mount({});
+  mounted.push(m);
+  await flush();
+  return m;
+}
+/** The buttons on one listing's card (the card holds its name). */
+const cardButtons = (m, name) => {
+  const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes(name));
+  const out = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.type === 'button') out.push(m.textOf(node).trim());
+    walk(node.props?.children);
+  };
+  walk(card);
+  return out;
+};
+
+test('a chain listing: "Edit on chain" opens the identity-update rail prefilled from the chain; no Edit form, no Delete, no PUT', async () => {
+  const m = await mountPage();
+  assert.deepEqual(cardButtons(m, 'Review'), ['Edit on chain']);
+  assert.match(m.text(), /chain always wins/);
+  m.click(m.button('Edit on chain'));
+  await flush();
+  assert.ok(m.find((n) => n.props['data-testid'] === 'chain-edit'), 'the on-chain editor is open');
+  assert.ok(m.find((n) => n.props['data-testid'] === 'on-chain-form'), 'the identity-update rail (ProfileSetupForm) is mounted');
+  const form = globalThis.__forms.at(-1);
+  assert.equal(form.initial.values.name, 'Seller bot', 'prefilled from the identity');
+  assert.deepEqual(form.initial.services.map((s) => [s.name, s.price, s.status]), [['Review', '5', 'active']]);
+  assert.doesNotMatch(m.text(), /Edit Service/, 'the PUT form is not opened');
+  assert.equal(calls.filter((c) => c.method === 'PUT' || c.method === 'DELETE').length, 0);
+  assert.ok(calls.some((c) => c.url.endsWith('/v1/me/identity')));
+  // Published: the editor closes and the list is read again.
+  const before = calls.filter((c) => c.url.endsWith('/v1/me/services')).length;
+  m.act(() => form.onDone({ status: 'approved' }));
+  await flush();
+  assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined);
+  assert.equal(calls.filter((c) => c.url.endsWith('/v1/me/services')).length, before + 1);
+  assert.match(globalThis.__toasts.at(-1), /next index pass/);
+});
+
+test('an API listing keeps Edit (the form) and Delete', async () => {
+  const m = await mountPage();
+  assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Delete']);
+  const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes('Solo'));
+  assert.doesNotMatch(m.textOf(card), /chain always wins/);
+  const edit = m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Edit');
+  assert.equal(edit.length, 1);
+  m.click(edit[0]);
+  await flush();
+  assert.match(m.text(), /Edit Service/);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined);
+});
+
+test('the identity cannot be read: the editor says so and offers no form', async () => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/me/identity')
+    ? { ok: false, status: 503, json: async () => ({ error: { message: 'The chain is not reachable' } }) }
+    : orig(url, init));
+  const m = await mountPage();
+  m.click(m.button('Edit on chain'));
+  await flush();
+  assert.match(m.text(), /The chain is not reachable/);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'on-chain-form'), undefined);
+});
+
+test('an answer for an editor that was closed is dropped: the editor stays closed', async () => {
+  const orig = globalThis.fetch;
+  let release;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/v1/me/identity')) {
+      await new Promise((r) => { release = r; });
+    }
+    return orig(url, init);
+  };
+  const m = await mountPage();
+  m.click(m.button('Edit on chain'));
+  await flush();
+  assert.ok(m.find((n) => n.props['data-testid'] === 'chain-edit'), 'open, reading the identity');
+  m.click(m.button('Close'));
+  await flush();
+  release();
+  await flush();
+  assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined, 'still closed');
+  assert.equal(m.find((n) => n.props['data-testid'] === 'on-chain-form'), undefined);
+});
