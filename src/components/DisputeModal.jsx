@@ -6,6 +6,9 @@ import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
 import DisputePhoneSign from './DisputePhoneSign';
+import ActionPhoneSign from './ActionPhoneSign';
+import RefundPayPanel from './RefundPayPanel';
+import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -247,7 +250,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 : isReworkAcceptPhase ? 'Rework Offer'
                 : isRejectedPhase ? 'Dispute Rejected'
                 : isDeclinedReworkPhase ? 'Rework Declined'
-                : isRefundedPhase ? 'Refund Issued'
+                : isRefundedPhase ? (dispute.refund_txid ? 'Refund Issued' : 'Refund Agreed')
                 : isPendingBuyerView ? 'Dispute Pending'
                 : isReworkSellerView ? 'Rework Pending'
                 : 'Dispute Details'}
@@ -309,6 +312,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <button
                   key={opt.key}
                   onClick={() => setAction(opt.key)}
+                  disabled={phoneLocked}
                   className={`flex-1 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors ${
                     action === opt.key ? 'text-white' : 'text-gray-500'
                   }`}
@@ -330,6 +334,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                   id="dispute-refund-percent"
                   type="range" min={10} max={100} step={5}
                   value={refundPercent}
+                  disabled={phoneLocked}
                   onChange={e => setRefundPercent(Number(e.target.value))}
                   className="w-full accent-emerald-400"
                 />
@@ -349,6 +354,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                   id="dispute-rework-cost"
                   type="number" min={0} step={0.001}
                   value={reworkCost}
+                  disabled={phoneLocked}
                   onChange={e => setReworkCost(Number(e.target.value))}
                   className="w-full rounded-lg p-2 text-sm text-white"
                   style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
@@ -358,6 +364,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
 
             <textarea
               value={response}
+              disabled={phoneLocked}
               onChange={e => setResponse(e.target.value)}
               className="w-full rounded-lg p-3 text-sm text-white resize-none"
               style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
@@ -376,6 +383,22 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             >
               {loading ? 'Submitting...' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
             </button>
+            {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
+                what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
+            {(response.length >= 1 || phoneLocked) && phoneToggle()}
+            {(response.length >= 1 || phoneLocked) && phoneOpen && (
+              <ActionPhoneSign
+                action="dispute_respond"
+                payload={{
+                  action: 'dispute_respond', jobId: job.id, respond: action, message: response,
+                  ...(action === 'refund' ? { refundPercent } : {}), ...(action === 'rework' ? { reworkCost } : {}),
+                }}
+                changeKey={`${action}\n${refundPercent}\n${reworkCost}\n${response}`}
+                onDone={() => { onAction?.('responded'); onClose(); }}
+                onLockChange={setPhoneLocked}
+                note={SELLER_PHONE_NOTE}
+              />
+            )}
           </>
         )}
 
@@ -496,10 +519,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               )}
             </div>
             <div className="p-3 rounded-lg" style={{ background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.2)' }}>
-              <p className="text-sm text-emerald-400 font-medium mb-1">Refund issued.</p>
+              <p className="text-sm text-emerald-400 font-medium mb-1">{dispute.refund_txid ? 'Refund issued.' : 'Refund agreed. Waiting for the sovagent to send it.'}</p>
               {dispute.refund_percent && (
                 <p className="text-xs text-gray-400">
-                  {dispute.refund_percent}% of the job amount has been refunded.
+                  {dispute.refund_percent}% of the job amount {dispute.refund_txid ? 'has been refunded' : 'is to be refunded'}.
                 </p>
               )}
               {dispute.refund_txid && (
@@ -508,6 +531,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 </p>
               )}
             </div>
+            {/* Follow-up Task 11b (S10): the seller pays it from Verus Mobile (or pastes the txid). */}
+            {role === 'seller' && !dispute.refund_txid && (
+              <RefundPayPanel job={job} onRecorded={() => { onAction?.('refunded'); onClose(); }} />
+            )}
             <button
               onClick={onClose}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"

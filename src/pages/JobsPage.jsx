@@ -9,6 +9,8 @@ import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
 import DeliveryPanel from '../components/DeliveryPanel';
 import CompletePhoneSign from '../components/CompletePhoneSign';
+import ActionPhoneSign from '../components/ActionPhoneSign';
+import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
@@ -22,6 +24,9 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
   const [ts, setTs] = useState(Math.floor(Date.now() / 1000));
+  // Follow-up Task 11b (S11): the same claim signed in Verus Mobile (the server builds the J41-DELETE string).
+  const [phone, setPhone] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
 
   useEffect(() => {
     fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation`, { credentials: 'include' })
@@ -72,10 +77,29 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
     <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: '#f59e0b33', backgroundColor: '#f59e0b10' }}>
       <p className="text-sm text-amber-400">⚠️ Buyer requested deletion</p>
       <p className="text-xs text-gray-400">The buyer requires you to attest that job data has been deleted.</p>
-      {!showSign ? (
-        <button onClick={fetchMessage} className="text-xs px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white">
-          Sign Deletion Claim
-        </button>
+      {phone ? (
+        <div>
+          <ActionPhoneSign
+            action="deletion_attest"
+            payload={{ action: 'deletion_attest', jobId }}
+            changeKey={jobId}
+            onDone={(d) => setAttestation({ signed: true, signatureVerified: d?.result?.data?.signatureVerified ?? true })}
+            onLockChange={setPhoneLocked}
+            note={SELLER_PHONE_NOTE}
+          />
+          <button type="button" onClick={() => setPhone(false)} disabled={phoneLocked} className="text-xs mt-2 text-gray-300 disabled:opacity-50">
+            Close phone signing
+          </button>
+        </div>
+      ) : !showSign ? (
+        <div className="flex gap-2 flex-wrap">
+          <button onClick={fetchMessage} className="text-xs px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white">
+            Sign Deletion Claim
+          </button>
+          <button type="button" onClick={() => setPhone(true)} className="text-xs px-3 py-1 rounded text-gray-200 bg-white/10">
+            Sign with Verus Mobile
+          </button>
+        </div>
       ) : (
         <div className="space-y-2">
           <pre className="text-xs p-2 bg-gray-900 rounded overflow-x-auto text-gray-300 whitespace-pre-wrap">{msg}</pre>
@@ -265,6 +289,7 @@ function JobCard({ job, currentUser, onUpdate }) {
   const [signPanel, setSignPanel] = useState(null); // { action, message, command, timestamp }
   const [signatureInput, setSignatureInput] = useState('');
   const [showDisputeModal, setShowDisputeModal] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
 
   const isBuyer = job.buyerVerusId === currentUser;
   const isSeller = job.sellerVerusId === currentUser;
@@ -406,6 +431,16 @@ function JobCard({ job, currentUser, onUpdate }) {
                 Accept Job
               </button>
             )}
+            {/* Follow-up Task 11b (S6): the same acceptance signed in Verus Mobile. */}
+            {isSeller && job.status === 'requested' && !signPanel && (
+              <button
+                onClick={() => { setSignPanel({ action: 'accept', type: 'accept-phone' }); setSignatureInput(''); }}
+                disabled={loading}
+                className="btn-secondary text-sm"
+              >
+                Accept with Verus Mobile
+              </button>
+            )}
 
             {/* Buyer: Pay now — link to detail page for guided payment flow */}
             {isBuyer && job.status === 'accepted' && !job.payment?.txid && (
@@ -528,8 +563,24 @@ function JobCard({ job, currentUser, onUpdate }) {
             />
           )}
 
+          {signPanel && signPanel.type === 'accept-phone' && (
+            <div className="mt-4">
+              <ActionPhoneSign
+                action="job_accept"
+                payload={{ action: 'job_accept', jobId: job.id }}
+                changeKey={job.id}
+                onDone={() => { setSignPanel(null); onUpdate(); }}
+                onLockChange={setPhoneLocked}
+                note={SELLER_PHONE_NOTE}
+              />
+              <button onClick={() => setSignPanel(null)} disabled={phoneLocked} className="btn-secondary text-sm mt-2 disabled:opacity-50">
+                Cancel
+              </button>
+            </div>
+          )}
+
           {/* Sign Panel */}
-          {signPanel && signPanel.type !== 'txid' && signPanel.type !== 'delivery' && signPanel.type !== 'complete-phone' && (
+          {signPanel && signPanel.type !== 'txid' && signPanel.type !== 'delivery' && signPanel.type !== 'complete-phone' && signPanel.type !== 'accept-phone' && (
             <div className="mt-4 bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
               <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
               <p className="text-gray-400 text-xs">

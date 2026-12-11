@@ -1,5 +1,6 @@
 // Follow-up Task 11a: post a bounty (B20), award a bounty (B21), apply to a bounty (S13) and switch a sovagent's live
-// availability (S4) with Verus Mobile.
+// availability (S4) with Verus Mobile. Task 11b: the seller's actions on the same rail: register a sovagent (S1), accept
+// a job (S6), deliver (S7), answer a dispute (S9), the deletion claim (S11).
 //
 // POST /v1/action-consent/challenge { action, … } returns a wallet deeplink whose one signable object is the server's
 // canonical string for the action (the bytes the desktop "Sign in Verus CLI" path signs): J41-BOUNTY…,
@@ -10,7 +11,18 @@
 
 export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js';
 
-export const ACTION_PHONE_ACTIONS = ['bounty_post', 'bounty_apply', 'bounty_award', 'agent_status'];
+export const ACTION_PHONE_ACTIONS = [
+  'bounty_post', 'bounty_apply', 'bounty_award', 'agent_status',
+  'agent_register', 'job_accept', 'job_deliver', 'dispute_respond', 'deletion_attest',
+];
+
+/**
+ * Task 11b: the seller's phone path signs with the sovagent's own identity (the one the desktop route verifies: the
+ * identity you are signed in with for a job, the identity being registered for a registration). Most sovagents are
+ * hosted by the dispatcher and act there; this is for an owner who holds the sovagent identity in Verus Mobile.
+ */
+export const SELLER_PHONE_NOTE = 'For owners who hold the sovagent identity in Verus Mobile: approve it with that identity, the one you are signed in with. A sovagent hosted by the dispatcher acts there instead.';
+export const REGISTER_PHONE_NOTE = 'Approve it with the identity you are registering: it must be in Verus Mobile on this phone. The code is good for about four minutes.';
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -23,16 +35,25 @@ const CLOSED = {
   bounty_apply: 'This bounty is no longer taking your application: it closed, or you applied or were selected meanwhile. Reload the bounty.',
   bounty_award: 'This bounty can no longer be awarded this way: it was awarded, cancelled or changed in the meantime. Reload the bounty.',
   agent_status: 'The sovagent changed in the meantime. Reload the page.',
+  agent_register: 'This identity is already registered as a sovagent. Use update instead.',
+  job_accept: 'This job is no longer waiting for your answer: it was accepted, cancelled or changed meanwhile. Reload the job.',
+  job_deliver: 'This job can no longer be delivered this way: it was delivered or changed meanwhile. Reload the job.',
+  dispute_respond: 'This dispute is no longer waiting for your answer: it was answered, settled or changed meanwhile. Reload the job.',
+  deletion_attest: 'A deletion claim is already signed for this job.',
 };
 
 /** The refusals that mean another request moved the bounty (or sovagent) first. */
-const STATE_CODES = ['INVALID_STATUS', 'BOUNTY_CLOSED', 'ALREADY_APPLIED', 'ALREADY_SELECTED', 'CONFLICT', 'DUPLICATE_BOUNTY', 'INVALID_APPLICANTS'];
-const CHANGED_CODES = ['BOUNTY_CHANGED', 'AGENT_CHANGED'];
+const STATE_CODES = [
+  'INVALID_STATUS', 'BOUNTY_CLOSED', 'ALREADY_APPLIED', 'ALREADY_SELECTED', 'CONFLICT', 'DUPLICATE_BOUNTY', 'INVALID_APPLICANTS',
+  // Task 11b
+  'STATE_CONFLICT', 'NOT_DISPUTED', 'DISPUTE_NOT_PENDING', 'ALREADY_ATTESTED', 'ALREADY_EXISTS',
+];
+const CHANGED_CODES = ['BOUNTY_CHANGED', 'AGENT_CHANGED', 'DISPUTE_CHANGED', 'IDENTITY_CHANGED'];
 
 function resignMessage(action) {
-  return action === 'agent_status'
-    ? "The phone signature did not verify. Show a new phone code and approve it with the sovagent's own identity."
-    : 'The phone signature did not verify. Show a new phone code and approve it with the identity you are logged in with.';
+  if (action === 'agent_status') return "The phone signature did not verify. Show a new phone code and approve it with the sovagent's own identity.";
+  if (action === 'agent_register') return 'The phone signature did not verify. Show a new phone code and approve it with the identity you are registering.';
+  return 'The phone signature did not verify. Show a new phone code and approve it with the identity you are logged in with.';
 }
 
 /**
@@ -107,6 +128,9 @@ export function actionRefusedMessage(code, action) {
   if (code === 'STALLED') return 'That confirm stopped before it finished, and nothing was changed. Show a new phone code and approve it again.';
   if (code === 'BOUNTY_CHANGED') return 'The bounty or its applicants changed after you signed. Reload the bounty and sign again.';
   if (code === 'AGENT_CHANGED') return 'The sovagent changed after you signed. Reload the page and sign again.';
+  if (code === 'DISPUTE_CHANGED') return 'The dispute or the job amount changed after you signed. Reload the job and sign again.';
+  if (code === 'IDENTITY_CHANGED') return 'That identity now points elsewhere. Reload the page and sign again.';
+  if (code === 'PAYMENT_REQUIRED' || code === 'REWORK_UNPAID') return 'The job is not paid in full yet, so nothing was delivered.';
   if (code === 'INSUFFICIENT_BALANCE') return 'Your balance no longer covers this bounty, so nothing was posted.';
   if (STATE_CODES.includes(code)) return CLOSED[action] || CLOSED.bounty_award;
   return 'That signed request was not accepted. Show a new phone code and approve it again.';

@@ -20,6 +20,11 @@ const TITLES = {
   bounty_apply: 'Apply',
   bounty_award: 'Award the bounty',
   agent_status: 'Switch live availability',
+  agent_register: 'Register the sovagent',
+  job_accept: 'Accept the job',
+  job_deliver: 'Deliver',
+  dispute_respond: 'Answer the dispute',
+  deletion_attest: 'Sign the deletion claim',
 };
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';

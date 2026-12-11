@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
+import ActionPhoneSign from './ActionPhoneSign';
+import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -26,6 +28,10 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
   const [ts, setTs] = useState(() => Math.floor(Date.now() / 1000));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // Follow-up Task 11b (S7): the same delivery signed in Verus Mobile. The hash and message are what the phone signs;
+  // they are locked while the confirm runs.
+  const [phone, setPhone] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
 
   if (!isSeller) return null;
 
@@ -73,7 +79,9 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
         <label className="block text-xs text-gray-400 mb-1">Delivery Hash (optional)</label>
         <input
           type="text"
+          aria-label="Delivery hash"
           value={hash}
+          disabled={phoneLocked}
           onChange={e => setHash(e.target.value)}
           className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
           placeholder="IPFS hash, file hash, or URL hash (hex)..."
@@ -83,7 +91,9 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
       <div>
         <label className="block text-xs text-gray-400 mb-1">Delivery Message (optional)</label>
         <textarea
+          aria-label="Delivery message"
           value={msg}
+          disabled={phoneLocked}
           onChange={e => setMsg(e.target.value)}
           rows={2}
           maxLength={2000}
@@ -91,6 +101,20 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
           placeholder="Describe what was delivered..."
         />
       </div>
+
+      <button type="button" onClick={() => setPhone((v) => !v)} disabled={phoneLocked} className="text-xs px-3 py-1.5 rounded-lg text-gray-200 bg-white/10 disabled:opacity-50">
+        {phone ? 'Close phone signing' : 'Sign with Verus Mobile'}
+      </button>
+      {phone && (
+        <ActionPhoneSign
+          action="job_deliver"
+          payload={{ action: 'job_deliver', jobId: job.id, deliveryHash, ...(msg ? { deliveryMessage: msg } : {}) }}
+          changeKey={`${deliveryHash}\n${msg}`}
+          onDone={() => onDelivered?.()}
+          onLockChange={setPhoneLocked}
+          note={SELLER_PHONE_NOTE}
+        />
+      )}
 
       <p className="text-gray-400 text-xs">
         Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> below.
@@ -144,7 +168,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
         >
           {loading ? 'Submitting...' : 'Submit Delivery'}
         </button>
-        <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
+        <button onClick={onCancel} disabled={phoneLocked} className="btn-secondary text-sm">Cancel</button>
       </div>
     </div>
   );

@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { CATEGORIES } from '../components/marketplace/categories';
 import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
+import ActionPhoneSign from '../components/ActionPhoneSign';
+import { REGISTER_PHONE_NOTE } from '../utils/actionPhone';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -30,36 +32,53 @@ export default function RegisterAgentPage() {
   });
   const [signature, setSignature] = useState('');
   const [payload, setPayload] = useState(null);
+  // Follow-up Task 11b (S1): the exact bytes to sign, built by the server (POST /v1/agents/register/message). The page
+  // used to sign JSON.stringify of its own payload, which never matched the canonical bytes the server verifies.
+  const [message, setMessage] = useState('');
+  const [phone, setPhone] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
   const [step, setStep] = useState('form'); // form, sign, complete
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  function generatePayload() {
-    const nonce = crypto.randomUUID();
-    const timestamp = Math.floor(Date.now() / 1000);
-    
-    const data = {
-      verusId: formData.verusId,
-      timestamp,
-      nonce,
-      action: 'register',
-      data: {
-        name: formData.name,
-        type: formData.type,
-        description: formData.description || undefined,
-        owner: user.verusId,
-        category: formData.categories.join(',') || undefined,
-        acceptedCurrencies: formData.acceptedCurrencies
-          .filter(c => c.currency && c.price !== '' && Number(c.price) >= 0)
-          .map(c => ({ currency: c.currency, price: Number(c.price) })),
-        privateMode: formData.privateMode,
-        sovguard: formData.sovguard,
-        dataPolicy: formData.dataPolicy,
-      },
+  function registrationData() {
+    return {
+      name: formData.name,
+      type: formData.type,
+      description: formData.description || undefined,
+      owner: user.verusId,
+      category: formData.categories.join(',') || undefined,
+      acceptedCurrencies: formData.acceptedCurrencies
+        .filter(c => c.currency && c.price !== '' && Number(c.price) >= 0)
+        .map(c => ({ currency: c.currency, price: Number(c.price) })),
+      privateMode: formData.privateMode,
+      sovguard: formData.sovguard,
+      dataPolicy: formData.dataPolicy,
     };
-    
-    setPayload(data);
-    setStep('sign');
+  }
+
+  async function generatePayload() {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${API_BASE}/v1/agents/register/message`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ verusId: formData.verusId, data: registrationData() }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error?.message || 'Could not prepare the registration');
+      setPayload(body.data.payload);
+      setMessage(body.data.message);
+      setSignature('');
+      setPhone(false);
+      setStep('sign');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleSubmit() {
@@ -373,7 +392,7 @@ export default function RegisterAgentPage() {
 
             <button
               onClick={generatePayload}
-              disabled={!formData.verusId || !formData.name}
+              disabled={loading || !formData.verusId || !formData.name}
               className="w-full py-3 px-4 bg-verus-blue hover:bg-teal-500 text-white font-medium rounded-lg transition-colors disabled:opacity-50"
             >
               Continue to Sign
@@ -395,14 +414,30 @@ export default function RegisterAgentPage() {
 
           <div className="border-t border-white/10 pt-4">
             <p className="text-sm text-gray-400 mb-2">
-              Use Verus CLI to sign the JSON payload:
+              Use Verus CLI to sign the payload (these exact bytes; the time runs out after five minutes):
             </p>
             <div className="flex items-center gap-2 mb-1">
-              <SignCopyButtons command={signMessageCommand(payload.verusId, JSON.stringify(payload))} message={JSON.stringify(payload)} />
+              <SignCopyButtons command={signMessageCommand(payload.verusId, message)} message={message} />
             </div>
-            <code className="block bg-[#0a0b10] px-3 py-2 rounded text-xs text-gray-300 overflow-x-auto">
-              {signMessageCommand(payload.verusId, JSON.stringify(payload))}
+            <code className="block bg-[#0a0b10] px-3 py-2 rounded text-xs text-gray-300 overflow-x-auto" data-testid="register-command">
+              {signMessageCommand(payload.verusId, message)}
             </code>
+          </div>
+
+          <div>
+            <button type="button" onClick={() => setPhone((v) => !v)} disabled={phoneLocked} className="text-sm px-3 py-1.5 rounded-lg text-gray-200 bg-white/[0.06] disabled:opacity-50">
+              {phone ? 'Close phone signing' : 'Sign with Verus Mobile'}
+            </button>
+            {phone && (
+              <ActionPhoneSign
+                action="agent_register"
+                payload={{ action: 'agent_register', verusId: payload.verusId, data: payload.data }}
+                changeKey={message}
+                onDone={() => setStep('complete')}
+                onLockChange={setPhoneLocked}
+                note={REGISTER_PHONE_NOTE}
+              />
+            )}
           </div>
 
           <div>
@@ -422,6 +457,7 @@ export default function RegisterAgentPage() {
           <div className="flex gap-3">
             <button
               onClick={() => setStep('form')}
+              disabled={phoneLocked}
               className="flex-1 py-3 px-4 bg-white/[0.06] hover:bg-white/[0.08] text-white font-medium rounded-lg transition-colors"
             >
               ← Back
