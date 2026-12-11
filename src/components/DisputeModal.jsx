@@ -5,6 +5,7 @@ import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUT
 import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
+import DisputePhoneSign from './DisputePhoneSign';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -26,6 +27,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const [sig, setSig] = useState('');
   const [ts] = useState(() => Math.floor(Date.now() / 1000));
   const [withdrawing, setWithdrawing] = useState(false);
+  // Follow-up Task 9: "Sign with Verus Mobile" (file, rework accept, withdraw). While its confirm runs, the reason is
+  // what the phone signed and cannot change (phoneLocked).
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  const [phoneLocked, setPhoneLocked] = useState(false);
 
   // A1: dialog semantics — focus trap + Escape + focus-on-open (ported from AuthModal), so
   // keyboard / screen-reader users can safely operate this money-critical dispute/refund modal
@@ -182,6 +187,28 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     }
   }
 
+  // A phone confirm put the action in place: the same follow-up as the desktop button's.
+  function phoneDone(kind) {
+    onAction?.(kind);
+    onClose();
+  }
+
+  // Called as a function, not a component: a component defined here would remount (and drop focus) on every render.
+  function phoneToggle() {
+    return (
+      <button
+        type="button"
+        onClick={() => setPhoneOpen((o) => !o)}
+        disabled={phoneLocked}
+        aria-expanded={phoneOpen}
+        className="w-full mt-3 py-2 rounded-lg text-sm font-medium text-teal-300 disabled:opacity-50"
+        style={{ border: '1px solid rgba(45, 212, 191, 0.3)' }}
+      >
+        {phoneOpen ? 'Hide Verus Mobile signing' : 'Sign with Verus Mobile'}
+      </button>
+    );
+  }
+
   function SignatureSection({ message }) {
     const cmd = buildSignCmd(idName, message);
     return (
@@ -238,6 +265,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
+              disabled={phoneLocked}
               className="w-full rounded-lg p-3 text-sm text-white resize-none"
               style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
               rows={4}
@@ -247,6 +275,12 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             />
             <p className="text-xs text-gray-500 mt-1 text-right">{reason.length}/2000</p>
             {reason.length >= 10 && <SignatureSection message={fileMsg} />}
+            {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}
+            {role === 'buyer' && reason.length >= 10 && phoneToggle()}
+            {/* Kept mounted while its confirm runs, whatever the reason reads: the answer that comes back is kept. */}
+            {role === 'buyer' && (reason.length >= 10 || phoneLocked) && phoneOpen && (
+              <DisputePhoneSign jobId={job.id} action="file" reason={reason} onLockChange={setPhoneLocked} onDone={() => phoneDone('filed')} />
+            )}
             <button
               onClick={handleFile}
               disabled={loading || reason.length < 10 || !sig.trim()}
@@ -361,6 +395,17 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               )}
             </div>
             <SignatureSection message={reworkAcceptMsg} />
+            {phoneToggle()}
+            {phoneOpen && (
+              <>
+                <DisputePhoneSign jobId={job.id} action="rework_accept" onLockChange={setPhoneLocked} onDone={() => phoneDone('rework_accepted')} />
+                {dispute.rework_cost > 0 && (
+                  <p className="text-xs text-gray-400 mt-2" data-testid="dispute-phone-rework-pay">
+                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for the sovagent and one for the platform fee.
+                  </p>
+                )}
+              </>
+            )}
             <div className="flex gap-3 mt-4">
               <button
                 onClick={handleReworkAccept}
@@ -498,6 +543,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                   <p className="text-sm text-white font-medium">Withdraw this dispute</p>
                   <p className="text-xs text-amber-400 mt-1">{DISPUTE_WITHDRAW_WARNING}</p>
                   <SignatureSection message={withdrawMsg} />
+                  {phoneToggle()}
+                  {phoneOpen && (
+                    <DisputePhoneSign jobId={job.id} action="withdraw" onLockChange={setPhoneLocked} onDone={() => phoneDone('withdrawn')} />
+                  )}
                   <div className="flex gap-3 mt-4">
                     <button
                       onClick={handleWithdraw}
@@ -507,7 +556,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                       {loading ? 'Withdrawing...' : 'Withdraw Dispute'}
                     </button>
                     <button
-                      onClick={() => { setWithdrawing(false); setSig(''); setError(''); }}
+                      onClick={() => { setWithdrawing(false); setPhoneOpen(false); setSig(''); setError(''); }}
+                      disabled={phoneLocked}
                       className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400"
                       style={{ border: '1px solid rgba(255,255,255,0.1)' }}
                     >

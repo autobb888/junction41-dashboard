@@ -440,6 +440,8 @@ test('every phone-signing screen renders ExperimentalDeeplinksNote, and only wal
     'components/StatementPhoneSign.jsx': /<ExperimentalDeeplinksNote required/,
     // follow-up Task 7: confirm complete (and review) with the phone (its requests go through utils/completePhone.js)
     'components/CompletePhoneSign.jsx': /<ExperimentalDeeplinksNote required/,
+    // follow-up Task 9: file / rework accept / withdraw a dispute with the phone (requests go through utils/disputePhone.js)
+    'components/DisputePhoneSign.jsx': /<ExperimentalDeeplinksNote required/,
   };
   for (const [f, re] of Object.entries(screens)) assert.match(fs.readFileSync(`src/${f}`, 'utf8'), re, f);
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
