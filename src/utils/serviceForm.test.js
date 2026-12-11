@@ -213,3 +213,47 @@ test('ProfileSetupForm (I3b): a named service with no length shows the backend m
   assert.equal(publish().props.disabled, false);
   assert.doesNotMatch(m.text(), new RegExp('Set how long a hire lasts'));
 });
+
+// Task 10 fix round 4: the price rule by listing type, and the note on a listing the chain no longer shows.
+test('a price of 0 is sent only for an API endpoint or a dataset listing', async () => {
+  const { PRICE_ABOVE_ZERO_MESSAGE, ZERO_PRICE_SERVICE_TYPES } = await import('./serviceForm.js');
+  assert.deepEqual(ZERO_PRICE_SERVICE_TYPES, ['api-endpoint', 'dataset']);
+  assert.equal(buildServicePayload(agentForm({ price: '0' }), null).error, PRICE_ABOVE_ZERO_MESSAGE);
+  assert.equal(buildServicePayload(agentForm({ price: '0.0' }), null).error, PRICE_ABOVE_ZERO_MESSAGE);
+  assert.equal(buildServicePayload(agentForm({ price: '0', serviceType: 'gpu-rental', lengthAmount: '', turnaround: '1 hour' }), null).error, PRICE_ABOVE_ZERO_MESSAGE);
+  assert.equal(buildServicePayload(agentForm({ price: '-1' }), null).error, 'Please enter a valid price.');
+  // A form with no type is a labour listing (the backend's default), so 0 is refused.
+  assert.equal(buildServicePayload(agentForm({ price: '0', serviceType: undefined }), null).error, PRICE_ABOVE_ZERO_MESSAGE);
+  assert.equal(buildServicePayload(agentForm({ price: '0', serviceType: '' }), null).error, PRICE_ABOVE_ZERO_MESSAGE);
+  const api = buildServicePayload(agentForm({
+    price: '0', serviceType: 'api-endpoint', endpointUrl: 'https://api.example/v1',
+    modelPricing: [{ model: 'm', inputTokenRate: '1', outputTokenRate: '2' }],
+  }), null);
+  assert.equal(api.error, undefined);
+  assert.equal(api.payload.price, 0);
+  const data = buildServicePayload(agentForm({ price: '0', serviceType: 'dataset' }), null);
+  assert.equal(data.error, undefined);
+  assert.equal(data.payload.price, 0);
+  assert.equal(buildServicePayload(agentForm({ price: '0.5' }), null).payload.price, 0.5);
+});
+
+test('a status-only edit of a legacy price-0 listing is still sent (it can be paused)', () => {
+  const original = serviceFormFromListing({ id: 's1', name: 'A', price: 0, currency: 'VRSCTEST', status: 'active', serviceType: 'agent', turnaround: '2 hours' });
+  assert.deepEqual(buildServicePayload({ ...original, status: 'inactive' }, original), { payload: { status: 'inactive' } });
+});
+
+test('chainRemovedNote: only for a chain listing the identity no longer lists', async () => {
+  const { chainRemovedNote } = await import('./serviceForm.js');
+  assert.match(chainRemovedNote({ source: 'chain', chainRemoved: true }), /Your identity no longer lists this service/);
+  assert.equal(chainRemovedNote({ source: 'chain', chainRemoved: false }), null);
+  assert.equal(chainRemovedNote({ source: 'api', chainRemoved: true }), null);
+  assert.equal(chainRemovedNote({ source: 'api' }), null);
+  assert.equal(chainRemovedNote({}), null);
+  assert.equal(chainRemovedNote(null), null);
+});
+
+test('wiring: the seller\'s listing card shows the note', () => {
+  const page = readFileSync(new URL('../pages/MyServicesPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /import \{[^}]*chainRemovedNote[^}]*\} from '\.\.\/utils\/serviceForm'/);
+  assert.match(page, /\{chainRemovedNote\(service\) && \(\s*<p className="text-amber-400 text-sm mt-2">\{chainRemovedNote\(service\)\}<\/p>/);
+});

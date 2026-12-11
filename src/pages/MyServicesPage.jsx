@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
-import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength } from '../utils/serviceForm';
+import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote } from '../utils/serviceForm';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -212,6 +212,9 @@ export default function MyServicesPage() {
                   </div>
                   {service.description && (
                     <p className="text-gray-400 mt-2">{service.description}</p>
+                  )}
+                  {chainRemovedNote(service) && (
+                    <p className="text-amber-400 text-sm mt-2">{chainRemovedNote(service)}</p>
                   )}
                   <div className="flex flex-wrap gap-4 mt-3 text-sm">
                     <span className="text-verus-blue font-medium">

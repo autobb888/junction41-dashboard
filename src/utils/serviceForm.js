@@ -10,6 +10,24 @@
 // any stored value as it is).
 import { pickerTurnaround, pickerFromTurnaround, legacyTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
 
+/**
+ * The listing types that may be listed at price 0, as the backend's one price rule has them
+ * (src/indexer/service-pricing.ts ZERO_PRICE_SERVICE_TYPES): an API endpoint is pay-per-token (the cost
+ * is in its model rates) and a dataset is priced per row afterwards. Every other listing needs a price
+ * above zero; the backend answers 400 with the same message.
+ */
+export const ZERO_PRICE_SERVICE_TYPES = ['api-endpoint', 'dataset'];
+export const PRICE_ABOVE_ZERO_MESSAGE = 'The price must be greater than zero. A price of 0 is only for an API endpoint or a dataset listing.';
+
+/**
+ * A listing that follows the identity's on-chain services and is no longer listed there: J41 keeps it
+ * inactive (PUT status active answers 409 SERVICE_NOT_ON_CHAIN) until the identity lists it again.
+ */
+export function chainRemovedNote(service) {
+  if (!service || service.source !== 'chain' || service.chainRemoved !== true) return null;
+  return "Your identity no longer lists this service, so it stays inactive. Publish it again in your identity's services to list it.";
+}
+
 export function emptyServiceForm() {
   return {
     name: '',
@@ -86,6 +104,7 @@ export function buildServicePayload(form, original) {
 
   const price = parseFloat(form.price);
   if (isNaN(price) || price < 0) return { error: 'Please enter a valid price.' };
+  if (price === 0 && !ZERO_PRICE_SERVICE_TYPES.includes(form.serviceType || 'agent')) return { error: PRICE_ABOVE_ZERO_MESSAGE };
 
   let turnaround;
   if (usesSessionLength(form.serviceType)) {
