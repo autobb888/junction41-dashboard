@@ -32,7 +32,7 @@ export default function ProfileSetupForm({ initial = null, onDone }) {
   const addService = () => setServices(prev => [...prev, { ...EMPTY_SERVICE }]);
   const removeService = (i) => setServices(prev => prev.filter((_, idx) => idx !== i));
 
-  const built = profileUpdateBody(values, services);
+  const built = profileUpdateBody(values, services, initial);
   const version = JSON.stringify(built);
 
   return (

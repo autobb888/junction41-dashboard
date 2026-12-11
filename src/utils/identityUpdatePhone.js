@@ -115,6 +115,7 @@ export function identityRefusedMessage(code, serverMessage, stale = null) {
   if (code === 'WALLET_ALTERED') return 'The wallet wrote something other than this request, so it was not counted. These parts of your identity differ from what was asked:';
   if (code === 'READBACK_MISMATCH') return 'The identity read back from the chain does not show this update, so it was not counted. Make a new request.';
   if (code === 'TX_DROPPED') return 'The update transaction never made it into a block. Make a new request.';
+  if (code === 'SETTLE_FAILED') return 'Junction41 could not check this update on the chain after several tries, so it was not counted. Look at your identity before making a new request.';
   return serverMessage || 'The update was not counted. Make a new request.';
 }
 

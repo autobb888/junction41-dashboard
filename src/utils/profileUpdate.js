@@ -14,28 +14,63 @@ export const PROFILE_FORM_FIELDS = [
   { key: 'protocols', profile: 'network.protocols', label: 'Protocols', placeholder: 'a2a, mcp, rest', hint: 'Supported protocols, comma-separated', isArray: true },
 ];
 
-/** The body POST /v1/me/identity/update-request takes for this form, or { error }. */
-export function profileUpdateBody(values, services) {
+const fieldValue = (field, raw) => {
+  const val = (raw || '').trim();
+  if (!val) return null;
+  return field.isArray ? val.split(',').map((x) => x.trim()).filter(Boolean) : val;
+};
+
+/**
+ * The body POST /v1/me/identity/update-request takes for this form, or { error }. With `initial` (the edit flow,
+ * profileFormFromDecoded), only what the user changed is sent: a field or service list equal to what is on the
+ * identity now is left out, so the identity keeps its current value (fix round 2, C-2). The server also drops any
+ * key whose current value already is the one asked for.
+ */
+export function profileUpdateBody(values, services, initial = null) {
   const profile = {};
   for (const field of PROFILE_FORM_FIELDS) {
-    const val = (values[field.key] || '').trim();
-    if (!val) continue;
-    profile[field.profile] = field.isArray ? val.split(',').map((x) => x.trim()).filter(Boolean) : val;
+    const val = fieldValue(field, values[field.key]);
+    if (val === null) continue;
+    if (initial && JSON.stringify(val) === JSON.stringify(fieldValue(field, initial.values[field.key]))) continue;
+    profile[field.profile] = val;
   }
   const svcs = profileServiceEntries(services);
   if (svcs.error) return { error: svcs.error };
   const body = { kind: 'profile', profile };
-  if (svcs.entries.length > 0) body.services = svcs.entries;
-  if (Object.keys(profile).length === 0 && !body.services) return { error: 'Fill in at least one field or service.' };
+  const before = initial ? profileServiceEntries(initial.services) : null;
+  const servicesChanged = !initial || before.error || JSON.stringify(before.entries) !== JSON.stringify(svcs.entries);
+  if (svcs.entries.length > 0 && servicesChanged) {
+    // A service carrying settings this form doesn't show would lose them if the list were rewritten from the form.
+    const lost = [...new Set((initial ? initial.services : []).flatMap((x) => x.extraFields || []))];
+    if (lost.length > 0) return { error: `Your services carry settings this form can't keep (${lost.join(', ')}). Change services with the SDK or the CLI instead; other fields can still be published here.` };
+    body.services = svcs.entries;
+  }
+  if (Object.keys(profile).length === 0 && !body.services) {
+    return { error: initial ? 'Nothing changed: the form matches your identity.' : 'Fill in at least one field or service.' };
+  }
   return { body };
 }
 
 
 const DD_KEY = 'i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv';
+/** Service fields this form shows or keeps (anything else on a service is named before the list is rewritten). */
+const SERVICE_FORM_KEYS = ['name', 'status', 'description', 'category', 'pricing', 'price', 'currency', 'turnaround'];
+
+/**
+ * The CURRENT entry of a decoded single-valued key (fix round 2, C-2, the dashboard side of the server's
+ * currentContentMultimap). The profile route sends one entry per key; if it ever sends a key's history (an array of
+ * entries, oldest first: DataDescriptors, lists, or the text of a text field), the LAST entry is the current one,
+ * never the first. A plain list of text under a list field is the value itself.
+ */
+export function currentEntry(v, { list = false } = {}) {
+  if (!Array.isArray(v) || v.length === 0) return v;
+  const entries = v.every((x) => x && typeof x === 'object' && (Array.isArray(x) || x[DD_KEY]));
+  return entries || !list ? v[v.length - 1] : v;
+}
 
 /** A decoded value as text: a DataDescriptor (as the SDK writes it) gives its message; a string stays; else ''. */
 function textOf(v) {
-  if (Array.isArray(v)) v = v[0];
+  v = currentEntry(v);
   if (typeof v === 'string') return v;
   if (v && typeof v === 'object') {
     const dd = v[DD_KEY] || v;
@@ -48,6 +83,7 @@ function textOf(v) {
 
 /** A value that is a list: a JSON array (in a DataDescriptor or not), an array, or comma text. */
 function listOf(v) {
+  v = currentEntry(v, { list: true });
   if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return v;
   const t = textOf(v);
   if (!t) return Array.isArray(v) ? v : [];
@@ -75,14 +111,19 @@ export function profileFormFromDecoded(decoded) {
     const v = decodedField(decoded, f.profile);
     values[f.key] = v === undefined ? '' : f.isArray ? listOf(v).filter((x) => typeof x === 'string').join(', ') : textOf(v);
   }
-  const services = listOf(decodedField(decoded, 'services')).filter((x) => x && typeof x === 'object').map((svc) => {
+  const services = listOf(decodedField(decoded, 'services')).filter((x) => x && typeof x === 'object' && !Array.isArray(x)).map((svc) => {
     const price = Array.isArray(svc.pricing) && svc.pricing[0] ? svc.pricing[0] : svc;
     const length = pickerFromTurnaround(svc.turnaround);
+    const extraFields = Object.keys(svc).filter((k) => !SERVICE_FORM_KEYS.includes(k) && svc[k] != null)
+      .concat(Array.isArray(svc.pricing) && svc.pricing.length > 1 ? ['more than one price'] : []);
     return {
       name: String(svc.name ?? ''), description: String(svc.description ?? ''),
       price: price.amount != null ? String(price.amount) : price.price != null ? String(price.price) : '',
       currency: String(price.currency ?? 'VRSCTEST'), category: String(svc.category ?? ''),
       lengthAmount: length.amount, lengthUnit: length.unit,
+      // Kept as it is (an edit never reactivates a retired service); the form has no status control.
+      ...(typeof svc.status === 'string' && svc.status ? { status: svc.status } : {}),
+      ...(extraFields.length > 0 ? { extraFields } : {}),
     };
   });
   return { values, services };

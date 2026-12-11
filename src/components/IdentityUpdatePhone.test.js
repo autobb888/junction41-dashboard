@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadForMount, h } from '../test-utils/mountHooks.js';
 import { identityUpdateOutcome, identityUpdateCall, identityRefusedMessage, identityRefusal, QR_MAX_CHARS, QR_SIZE } from '../utils/identityUpdatePhone.js';
-import { profileFormFromDecoded, hasProfileContent } from '../utils/profileUpdate.js';
+import { profileFormFromDecoded, hasProfileContent, profileUpdateBody, currentEntry } from '../utils/profileUpdate.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 const NOTE = /On the phone, turn on Wallet Settings → General Settings → Enable experimental deeplinks ?\. Verus Mobile 1\.1 keeps identity updates behind this switch\./;
@@ -312,6 +312,7 @@ test('utils: outcomes and calls', () => {
   assert.deepEqual(identityUpdateCall({ inboxId: 'a/b' }).url, '/v1/me/inbox/a%2Fb/update-request');
   assert.equal(identityUpdateCall({ kind: 'profile' }, { acknowledged: true }).init.body, JSON.stringify({ kind: 'profile', acknowledged: true }));
   for (const code of ['STALE', 'WALLET_ALTERED', 'READBACK_MISMATCH', 'TX_DROPPED']) assert.match(identityRefusedMessage(code), /\S/);
+  assert.match(identityRefusedMessage('SETTLE_FAILED'), /could not check this update/);
   assert.equal(identityUpdateOutcome(409, { error: { code: 'CONFIRM_NAME_REQUIRED', confirmName: 'f@' } }).confirmName, 'f@');
   // "Nothing else changed" only when the server's full compare proved it.
   assert.doesNotMatch(identityRefusedMessage('STALE'), /nothing else changed/);
@@ -336,7 +337,7 @@ test('profile edit flow: the form starts from the chain (SDK DataDescriptors and
   assert.equal(init.values.description, 'Reviews code');
   assert.equal(init.values.capabilities, 'code, review');
   assert.equal(init.values.type, '');
-  assert.deepEqual(init.services[0], { name: 'Review', description: '', price: '5', currency: 'VRSCTEST', category: '', lengthAmount: '2', lengthUnit: 'hours' });
+  assert.deepEqual(init.services[0], { name: 'Review', description: '', price: '5', currency: 'VRSCTEST', category: '', lengthAmount: '2', lengthUnit: 'hours', status: 'active' });
 
   routes.push([/\/v1\/me\/identity\/update-request$/, issued({ kind: 'profile' })]);
   routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
@@ -350,10 +351,43 @@ test('profile edit flow: the form starts from the chain (SDK DataDescriptors and
   m.click(m.button('Update with Verus Mobile'));
   await flush();
   const body = posts(/identity\/update-request$/)[0].body;
-  assert.equal(body.profile.displayname, 'Seller bot');
-  assert.equal(body.profile.description, 'Reviews code fast');
-  assert.equal(body.profile.type, undefined, 'a field the chain does not have is not written');
-  assert.deepEqual(body.services, [{ name: 'Review', price: '5', currency: 'VRSCTEST', turnaround: '2 hours' }], 'the services on chain are carried into the update');
+  assert.deepEqual(body.profile, { description: 'Reviews code fast' }, 'only the edited field is sent (fix round 2, C-2)');
+  assert.equal(body.services, undefined, 'unchanged services are not rewritten: the identity keeps them as they are');
+});
+
+test('C-2: the reviewer\'s probe: history [active, inactive], [Old Name, New Name], [[Retired], [Current]] prefills the CURRENT values; an untouched form sends nothing', () => {
+  const dd = (message) => ({ i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv: { version: 1, flags: 96, mimetype: 'text/plain', objectdata: { message }, label: 'k' } });
+  const svc = (name, status) => JSON.stringify([{ name, status, pricing: [{ currency: 'VRSCTEST', amount: '1' }], turnaround: '1 hour' }]);
+  for (const decoded of [
+    // the profile route before fix round 2: every write of a key, oldest first, as DataDescriptors
+    {
+      'agentplatform::agent.status (agent.status)': [dd('active'), dd('inactive')],
+      'agentplatform::agent.displayname (agent.displayname)': [dd('Old Name'), dd('New Name')],
+      'agentplatform::agent.services (agent.services)': [dd(svc('Retired', 'active')), dd(svc('Current', 'inactive'))],
+    },
+    // plain values (raw hex decoded to text / JSON)
+    {
+      'agentplatform::agent.status (agent.status)': ['active', 'inactive'],
+      'agentplatform::agent.displayname (agent.displayname)': ['Old Name', 'New Name'],
+      'agentplatform::agent.services (agent.services)': [JSON.parse(svc('Retired', 'active')), JSON.parse(svc('Current', 'inactive'))],
+    },
+  ]) {
+    const init = profileFormFromDecoded(decoded);
+    assert.equal(init.values.status, 'inactive', 'an inactive sovagent stays inactive');
+    assert.equal(init.values.name, 'New Name');
+    assert.deepEqual(init.services.map((x) => [x.name, x.status]), [['Current', 'inactive']], 'the current services, their status kept');
+    assert.deepEqual(profileUpdateBody(init.values, init.services, init), { error: 'Nothing changed: the form matches your identity.' });
+    const edited = profileUpdateBody({ ...init.values, description: 'New text' }, init.services, init);
+    assert.deepEqual(edited.body, { kind: 'profile', profile: { description: 'New text' } }, 'nothing else is reverted');
+    const svcEdit = profileUpdateBody(init.values, init.services.map((x) => ({ ...x, price: '2' })), init);
+    assert.deepEqual(svcEdit.body.services, [{ name: 'Current', status: 'inactive', price: '2', currency: 'VRSCTEST', turnaround: '1 hour' }], 'a retired service stays retired when the list is rewritten');
+  }
+  // A list field's own JSON list is the value, not a history.
+  assert.equal(currentEntry(['code', 'review'], { list: true }).length, 2);
+  // A service with settings the form can't show: the list is not rewritten from the form.
+  const rich = profileFormFromDecoded({ 'agentplatform::agent.services (agent.services)': [{ name: 'API', pricing: [{ currency: 'VRSCTEST', amount: '1' }], turnaround: '1 hour', serviceType: 'api-endpoint', privateMode: true }] });
+  assert.match(profileUpdateBody(rich.values, rich.services.map((x) => ({ ...x, price: '3' })), rich).error, /serviceType, privateMode/);
+  assert.deepEqual(profileUpdateBody({ ...rich.values, description: 'x' }, rich.services, rich).body, { kind: 'profile', profile: { description: 'x' } });
 });
 
 test('wiring: the inbox offers it for reviews and receipts; the profile page for authorities and the private address; no page builds an identity command itself', () => {

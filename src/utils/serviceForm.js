@@ -161,6 +161,7 @@ export function profileServiceEntries(services) {
     if (s.price) svc.price = s.price;
     if (s.currency) svc.currency = s.currency;
     if (s.category) svc.category = s.category;
+    if (s.status) svc.status = s.status; // a prefilled service's own status (profile edit flow), kept as it is
     svc.turnaround = turnaround;
     entries.push(svc);
   }
