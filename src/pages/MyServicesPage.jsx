@@ -165,10 +165,10 @@ export default function MyServicesPage() {
 
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error?.message || 'Failed to delete');
+        throw new Error(data.error?.message || 'Failed to retire the listing');
       }
 
-      addToast?.('Service deleted');
+      addToast?.('Listing retired');
       fetchServices();
     } catch (err) {
       setError(err.message);
@@ -239,8 +239,8 @@ export default function MyServicesPage() {
                   {service.description && (
                     <p className="text-gray-400 mt-2">{service.description}</p>
                   )}
-                  {chainRemovedNote(service) && (
-                    <p className="text-amber-400 text-sm mt-2">{chainRemovedNote(service)}</p>
+                  {chainRemovedNote(service, services) && (
+                    <p className="text-amber-400 text-sm mt-2">{chainRemovedNote(service, services)}</p>
                   )}
                   {chainSourcedNote(service) && (
                     <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>
@@ -315,7 +315,7 @@ export default function MyServicesPage() {
                         onClick={() => handleDelete(service)}
                         className="btn-danger text-sm"
                       >
-                        Delete
+                        Retire
                       </button>
                     </>
                   )}
@@ -352,13 +352,13 @@ export default function MyServicesPage() {
         </div>
       )}
 
-      {/* Delete Confirmation */}
+      {/* Retire confirmation: DELETE retires a listing (status deprecated); no listing is ever deleted, since jobs refer to it */}
       {confirmDelete && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-[#0d0e14] rounded-xl max-w-sm w-full p-6 space-y-4">
-            <h3 className="text-lg font-semibold text-white">Delete Service</h3>
-            <p className="text-gray-300">
-              Are you sure you want to delete <span className="font-medium text-white">"{confirmDelete.name}"</span>?
+            <h3 className="text-lg font-semibold text-white">Retire listing</h3>
+            <p className="text-gray-300" data-testid="retire-confirm">
+              Retire <span className="font-medium text-white">"{confirmDelete.name}"</span>? It can no longer be hired and stays on your list as deprecated. Hires already made on it are not affected.
             </p>
             <div className="flex gap-3">
               <button
@@ -371,7 +371,7 @@ export default function MyServicesPage() {
                 onClick={executeDelete}
                 className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-medium transition-colors"
               >
-                Delete
+                Retire
               </button>
             </div>
           </div>

@@ -22,15 +22,22 @@ export const PRICE_ABOVE_ZERO_MESSAGE = 'The price must be greater than zero. A 
 /**
  * A listing that follows the identity's on-chain services and is no longer listed there: J41 keeps it
  * inactive (PUT status active answers 409 SERVICE_NOT_ON_CHAIN) until the identity lists it again. The
- * dataset placeholder of a SovData seller whose identity no longer holds sovagent data is kept inactive
- * the same way (owner decision 2026-12-11); it comes back when the profile is published again.
+ * dataset placeholder of a SovData seller is kept inactive the same way for one of two reasons
+ * (Task 2 fix round 1, review M-1): the seller has listings of its own (published on chain, or created
+ * here), which replace it; or the identity no longer holds sovagent data (owner decision 2026-12-11). It
+ * comes back when neither holds. `listings` is the seller's listings (the page's list): one other than the
+ * placeholder that is not off chain means it was replaced, which is the backend's own rule for bringing it back.
  */
-export function chainRemovedNote(service) {
+export function chainRemovedNote(service, listings = []) {
   if (!service || service.chainRemoved !== true) return null;
   if (service.source === 'chain') {
     return "Your identity no longer lists this service, so it stays inactive. Publish it again in your identity's services to list it.";
   }
   if (typeof service.id === 'string' && service.id.startsWith('dataset:')) {
+    const replaced = Array.isArray(listings) && listings.some((l) => l && l.id !== service.id && l.chainRemoved !== true);
+    if (replaced) {
+      return 'Your own listings replace this dataset placeholder, so it stays inactive. It comes back if you have none left.';
+    }
     return 'Your identity no longer holds your sovagent profile, so this dataset listing stays inactive. Publish your profile again (Profile page) to list it.';
   }
   return null;
@@ -207,6 +214,7 @@ export function profileServiceEntries(services) {
     if (s.currency) svc.currency = s.currency;
     if (s.category) svc.category = s.category;
     if (s.status) svc.status = s.status; // a prefilled service's own status (profile edit flow), kept as it is
+    if (s.previousName) svc.previousName = s.previousName; // the name it has on chain: a rename keeps its other settings
     svc.turnaround = turnaround;
     entries.push(svc);
   }

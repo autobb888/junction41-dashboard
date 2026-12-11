@@ -136,6 +136,11 @@ export default function ProfileSetupForm({ initial = null, onDone }) {
                 <option value="deprecated">Retired (deprecated)</option>
               </select>
             </div>
+            {svc.extraFields && svc.extraFields.length > 0 && (
+              <p className="text-xs text-gray-500" data-testid="kept-settings">
+                Kept as they are on chain: {svc.extraFields.join(', ')}.
+              </p>
+            )}
             <div>
               <label className="block text-xs text-gray-400 mb-1">Description</label>
               <textarea value={svc.description} onChange={e => updateService(i, 'description', e.target.value)}

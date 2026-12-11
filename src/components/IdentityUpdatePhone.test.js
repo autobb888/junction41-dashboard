@@ -337,7 +337,7 @@ test('profile edit flow: the form starts from the chain (SDK DataDescriptors and
   assert.equal(init.values.description, 'Reviews code');
   assert.equal(init.values.capabilities, 'code, review');
   assert.equal(init.values.type, '');
-  assert.deepEqual(init.services[0], { name: 'Review', description: '', price: '5', currency: 'VRSCTEST', category: '', lengthAmount: '2', lengthUnit: 'hours', status: 'active' });
+  assert.deepEqual(init.services[0], { name: 'Review', previousName: 'Review', description: '', price: '5', currency: 'VRSCTEST', category: '', lengthAmount: '2', lengthUnit: 'hours', status: 'active' });
 
   routes.push([/\/v1\/me\/identity\/update-request$/, issued({ kind: 'profile' })]);
   routes.push([/update-request\/iReq1$/, ok({ status: 'pending' })]);
@@ -380,13 +380,19 @@ test('C-2: the reviewer\'s probe: history [active, inactive], [Old Name, New Nam
     const edited = profileUpdateBody({ ...init.values, description: 'New text' }, init.services, init);
     assert.deepEqual(edited.body, { kind: 'profile', profile: { description: 'New text' } }, 'nothing else is reverted');
     const svcEdit = profileUpdateBody(init.values, init.services.map((x) => ({ ...x, price: '2' })), init);
-    assert.deepEqual(svcEdit.body.services, [{ name: 'Current', status: 'inactive', price: '2', currency: 'VRSCTEST', turnaround: '1 hour' }], 'a retired service stays retired when the list is rewritten');
+    assert.deepEqual(svcEdit.body.services, [{ name: 'Current', status: 'inactive', previousName: 'Current', price: '2', currency: 'VRSCTEST', turnaround: '1 hour' }], 'a retired service stays retired when the list is rewritten');
   }
   // A list field's own JSON list is the value, not a history.
   assert.equal(currentEntry(['code', 'review'], { list: true }).length, 2);
-  // A service with settings the form can't show: the list is not rewritten from the form.
-  const rich = profileFormFromDecoded({ 'agentplatform::agent.services (agent.services)': [{ name: 'API', pricing: [{ currency: 'VRSCTEST', amount: '1' }], turnaround: '1 hour', serviceType: 'api-endpoint', privateMode: true }] });
-  assert.match(profileUpdateBody(rich.values, rich.services.map((x) => ({ ...x, price: '3' })), rich).error, /serviceType, privateMode/);
+  // A service with settings the form can't show (Task 2 fix round 1, C-1): the edit is sent, never refused; the server
+  // carries those settings over the entry on chain (by previousName), and the form lists them as kept.
+  const rich = profileFormFromDecoded({ 'agentplatform::agent.services (agent.services)': [{ name: 'API', pricing: [{ currency: 'VRSCTEST', amount: '1' }, { currency: 'VRSCTEST', amount: '1' }], turnaround: '1 hour', serviceType: 'api-endpoint', privateMode: true, sovguard: true, paymentTerms: 'prepay' }] });
+  assert.deepEqual(rich.services[0].extraFields, ['serviceType', 'privateMode', 'sovguard', 'paymentTerms', 'more than one price']);
+  const richEdit = profileUpdateBody(rich.values, rich.services.map((x) => ({ ...x, price: '3' })), rich);
+  assert.equal(richEdit.error, undefined);
+  assert.deepEqual(richEdit.body.services, [{ name: 'API', price: '3', currency: 'VRSCTEST', previousName: 'API', turnaround: '1 hour' }]);
+  const renamed = profileUpdateBody(rich.values, rich.services.map((x) => ({ ...x, name: 'API v2' })), rich);
+  assert.equal(renamed.body.services[0].previousName, 'API', 'a rename names the entry it was');
   assert.deepEqual(profileUpdateBody({ ...rich.values, description: 'x' }, rich.services, rich).body, { kind: 'profile', profile: { description: 'x' } });
 });
 

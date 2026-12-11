@@ -54,3 +54,27 @@ test('a new service starts listed; an untouched form changes nothing', () => {
   const paused = profileUpdateBody(init.values, init.services.map((s, i) => (i === 0 ? { ...s, status: 'inactive' } : s)), init);
   assert.deepEqual(paused.body.services.map((s) => s.status), ['inactive', 'deprecated']);
 });
+
+test('a dispatcher-onboarded service (SovGuard, private mode, payment terms, two prices) is repriced from the form, not refused; its other settings are listed as kept', async () => {
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: { 'react-qr-code': QR_STUB } });
+  const disp = {
+    'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{
+      name: 'Code review', status: 'active', description: 'Reviews code', category: 'general',
+      pricing: [{ currency: 'VRSCTEST', amount: '5' }, { currency: 'VRSCTEST', amount: '5' }],
+      turnaround: '1h', paymentTerms: 'prepay', privateMode: false, sovguard: true, resolutionWindow: 60,
+    }])),
+  };
+  const m = mount({ initial: profileFormFromDecoded(disp) });
+  mounted.push(m);
+  await flush();
+  const kept = m.find((n) => n.props && n.props['data-testid'] === 'kept-settings');
+  assert.ok(kept, 'the settings the form does not show are named as kept');
+  assert.match(m.textOf(kept), /paymentTerms, privateMode, sovguard, resolutionWindow, more than one price/);
+  const price = m.hosts().find((n) => n.type === 'input' && String(n.props.value) === '5');
+  m.change(price, '7');
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  const post = posts.find((p) => /identity\/update-request$/.test(p.url));
+  assert.ok(post, 'sent, not refused');
+  assert.deepEqual(post.body.services, [{ name: 'Code review', description: 'Reviews code', price: '7', currency: 'VRSCTEST', category: 'general', status: 'active', previousName: 'Code review', turnaround: '1 hour' }]);
+});

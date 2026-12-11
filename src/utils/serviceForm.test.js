@@ -255,6 +255,20 @@ test('chainRemovedNote: a chain listing the identity no longer lists, and a wipe
   assert.equal(chainRemovedNote(null), null);
 });
 
+test('chainRemovedNote M-1: a placeholder the seller\'s own listings replace says so; the wiped note only when none is left', async () => {
+  const { chainRemovedNote } = await import('./serviceForm.js');
+  const ph = { id: 'dataset:a1', source: 'api', chainRemoved: true };
+  const published = { id: 's1', source: 'chain', chainRemoved: false, status: 'active' };
+  const ownApi = { id: 's2', source: 'api', chainRemoved: false, status: 'deprecated' }; // even retired: the backend keeps the placeholder off
+  for (const others of [[published], [ownApi], [ph, published]]) {
+    assert.match(chainRemovedNote(ph, others), /Your own listings replace this dataset placeholder[\s\S]*comes back if you have none left/);
+  }
+  for (const others of [[], [ph], [{ ...published, chainRemoved: true }], undefined, null]) {
+    assert.match(chainRemovedNote(ph, others), /no longer holds your sovagent profile/);
+  }
+  assert.match(chainRemovedNote({ source: 'chain', chainRemoved: true }, [published]), /Your identity no longer lists this service/);
+});
+
 test('the chain always wins: a chain listing is edited on chain; the note says so; an API listing is not', async () => {
   const { isChainSourced, chainSourcedNote } = await import('./serviceForm.js');
   assert.equal(isChainSourced({ source: 'chain' }), true);
@@ -270,5 +284,5 @@ test('the chain always wins: a chain listing is edited on chain; the note says s
 test('wiring: the seller\'s listing card shows the note', () => {
   const page = readFileSync(new URL('../pages/MyServicesPage.jsx', import.meta.url), 'utf8');
   assert.match(page, /import \{[^}]*chainRemovedNote[^}]*\} from '\.\.\/utils\/serviceForm'/);
-  assert.match(page, /\{chainRemovedNote\(service\) && \(\s*<p className="text-amber-400 text-sm mt-2">\{chainRemovedNote\(service\)\}<\/p>/);
+  assert.match(page, /\{chainRemovedNote\(service, services\) && \(\s*<p className="text-amber-400 text-sm mt-2">\{chainRemovedNote\(service, services\)\}<\/p>/);
 });

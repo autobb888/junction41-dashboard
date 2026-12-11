@@ -2,8 +2,10 @@
 //  - a listing that comes from the identity's on-chain services (source 'chain') is edited on chain: "Edit on chain"
 //    reads the identity and opens the identity-update rail (ProfileSetupForm: Verus Mobile QR or deeplink, or the
 //    updateidentity command), prefilled from the chain; it never opens the form J41 would refuse (409 CHAIN_SOURCED),
-//    sends no PUT and offers no Delete;
-//  - a listing created here (source 'api') keeps Edit (the PUT form) and Delete.
+//    sends no PUT and offers no Retire;
+//  - a listing created here (source 'api') keeps Edit (the PUT form) and Retire (Task 2 fix round 1, I-4: DELETE retires;
+//    no listing is ever deleted).
+//  - M-1: a dataset placeholder replaced by the seller's own listings says so, not "publish your profile again".
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
@@ -66,7 +68,7 @@ const cardButtons = (m, name) => {
   return out;
 };
 
-test('a chain listing: "Edit on chain" opens the identity-update rail prefilled from the chain; no Edit form, no Delete, no PUT', async () => {
+test('a chain listing: "Edit on chain" opens the identity-update rail prefilled from the chain; no Edit form, no Retire, no PUT', async () => {
   const m = await mountPage();
   assert.deepEqual(cardButtons(m, 'Review'), ['Edit on chain']);
   assert.match(m.text(), /chain always wins/);
@@ -89,9 +91,9 @@ test('a chain listing: "Edit on chain" opens the identity-update rail prefilled 
   assert.match(globalThis.__toasts.at(-1), /next index pass/);
 });
 
-test('an API listing keeps Edit (the form) and Delete', async () => {
+test('an API listing keeps Edit (the form) and Retire', async () => {
   const m = await mountPage();
-  assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Delete']);
+  assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Retire']);
   const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes('Solo'));
   assert.doesNotMatch(m.textOf(card), /chain always wins/);
   const edit = m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Edit');
@@ -133,4 +135,39 @@ test('an answer for an editor that was closed is dropped: the editor stays close
   await flush();
   assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined, 'still closed');
   assert.equal(m.find((n) => n.props['data-testid'] === 'on-chain-form'), undefined);
+});
+
+test('Retire: the confirmation says the listing is retired, not deleted; the DELETE is sent; the toast says retired', async () => {
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => (init.method === 'DELETE'
+    ? (calls.push({ url: String(url), method: 'DELETE' }), { ok: true, status: 200, json: async () => ({ data: { success: true, id: 's-api', status: 'deprecated' } }) })
+    : orig(url, init));
+  const m = await mountPage();
+  const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes('Solo'));
+  const walk = (node, out = []) => { if (!node || typeof node !== 'object') return out; if (Array.isArray(node)) { node.forEach((x) => walk(x, out)); return out; } if (node.type === 'button') out.push(node); walk(node.props?.children, out); return out; };
+  m.click(walk(card).find((b) => m.textOf(b).trim() === 'Retire'));
+  await flush();
+  const confirm = m.find((n) => n.props['data-testid'] === 'retire-confirm');
+  assert.match(m.textOf(confirm), /no longer be hired[\s\S]*deprecated[\s\S]*Hires already made on it are not affected/);
+  assert.doesNotMatch(m.text(), /delete/i);
+  const buttons = m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Retire');
+  m.click(buttons.at(-1));
+  await flush();
+  assert.deepEqual(calls.filter((c) => c.method === 'DELETE').map((c) => c.url.split('/').pop()), ['s-api']);
+  assert.equal(globalThis.__toasts.at(-1), 'Listing retired');
+});
+
+test('M-1: the dataset placeholder\'s note says why it is off: replaced by the seller\'s own listings, or a wiped profile', async () => {
+  const orig = globalThis.fetch;
+  const placeholder = { id: 'dataset:a1', name: 'Seller bot data', price: 0.02, currency: 'VRSCTEST', status: 'inactive', serviceType: 'dataset', source: 'api', chainRemoved: true };
+  for (const [list, note] of [
+    [[placeholder, { ...LISTINGS[0], serviceType: 'dataset' }], /Your own listings replace this dataset placeholder/],
+    [[placeholder, { ...LISTINGS[0], chainRemoved: true, status: 'inactive' }], /no longer holds your sovagent profile/],
+  ]) {
+    globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/me/services') ? { ok: true, status: 200, json: async () => ({ data: list }) } : orig(url, init));
+    const m = await mountPage();
+    const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes('Seller bot data'));
+    assert.match(m.textOf(card), note);
+    m.unmount();
+  }
 });

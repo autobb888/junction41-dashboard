@@ -40,9 +40,9 @@ export function profileUpdateBody(values, services, initial = null) {
   const before = initial ? profileServiceEntries(initial.services) : null;
   const servicesChanged = !initial || before.error || JSON.stringify(before.entries) !== JSON.stringify(svcs.entries);
   if (svcs.entries.length > 0 && servicesChanged) {
-    // A service carrying settings this form doesn't show would lose them if the list were rewritten from the form.
-    const lost = [...new Set((initial ? initial.services : []).flatMap((x) => x.extraFields || []))];
-    if (lost.length > 0) return { error: `Your services carry settings this form can't keep (${lost.join(', ')}). Change services with the SDK or the CLI instead; other fields can still be published here.` };
+    // Settings this form doesn't show (SovGuard, private mode, payment terms, more prices, ...) are carried by the
+    // server: it writes each service over the entry already on chain (Task 2 fix round 1, C-1). `previousName` tells it
+    // which entry a renamed service was.
     body.services = svcs.entries;
   }
   if (Object.keys(profile).length === 0 && !body.services) {
@@ -53,7 +53,7 @@ export function profileUpdateBody(values, services, initial = null) {
 
 
 const DD_KEY = 'i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv';
-/** Service fields this form shows or keeps (anything else on a service is named before the list is rewritten). */
+/** Service fields this form shows. Anything else on a service is listed (extraFields) and kept as it is on chain. */
 const SERVICE_FORM_KEYS = ['name', 'status', 'description', 'category', 'pricing', 'price', 'currency', 'turnaround'];
 
 /**
@@ -117,7 +117,7 @@ export function profileFormFromDecoded(decoded) {
     const extraFields = Object.keys(svc).filter((k) => !SERVICE_FORM_KEYS.includes(k) && svc[k] != null)
       .concat(Array.isArray(svc.pricing) && svc.pricing.length > 1 ? ['more than one price'] : []);
     return {
-      name: String(svc.name ?? ''), description: String(svc.description ?? ''),
+      name: String(svc.name ?? ''), previousName: String(svc.name ?? ''), description: String(svc.description ?? ''),
       price: price.amount != null ? String(price.amount) : price.price != null ? String(price.price) : '',
       currency: String(price.currency ?? 'VRSCTEST'), category: String(svc.category ?? ''),
       lengthAmount: length.amount, lengthUnit: length.unit,
