@@ -183,19 +183,21 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
       <div className="w-full bg-gray-950 rounded p-2 text-center">
         <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.address}</p>
       </div>
-      {/* MOBILE-ONLY: Verus Desktop ("testgui") rejects VerusPay-invoice deeplinks with
+      {/* Final fix wave (lane D I-4): the links show at every width. A phone in landscape, a foldable or a tablet is
+          768 px or wider and cannot scan its own screen; hiding the link there left no way to pay.
+          Verus Desktop ("testgui") rejects VerusPay-invoice deeplinks with
           "Unsupported url path" — it handles login/sign-request deeplinks (so login + the
           hire button work) but has no handler for payment invoices. So there is no
           desktop-wallet pay button: on desktop you scan this QR with Verus Mobile, or use
           the combined sendcurrency CLI. Revisit if/when Verus Desktop adds VerusPay-invoice
           deeplink support (tracked with the multi-output VerusPay upstream note). */}
       {payDeeplink && (
-        <a href={payDeeplink} className="md:hidden text-xs text-verus-blue hover:underline">
+        <a href={payDeeplink} className="text-xs text-verus-blue hover:underline">
           Open the pay scan in Verus Mobile →
         </a>
       )}
       {v4Deeplink && (
-        <a href={v4Deeplink} className="md:hidden text-xs text-verus-blue hover:underline">
+        <a href={v4Deeplink} className="text-xs text-verus-blue hover:underline">
           Open the VerusPay V4 request →
         </a>
       )}

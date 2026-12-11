@@ -30,7 +30,7 @@ import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import ExtensionPayGate from './ExtensionPayGate';
 import LegPayPanel from './LegPay';
-import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded } from '../utils/legPay';
+import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice } from '../utils/legPay';
 import { apiErrorMessage } from '../utils/paymentState';
 import { payGateJob } from '../utils/extensionFlow';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
@@ -548,7 +548,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
           const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${extAmount}`);
           const invData = await invRes.json();
           if (invRes.ok && invData.data) {
-            setBudgetPayment({ extensionId, ...invData.data });
+            setBudgetPayment(budgetPaymentFromInvoice(invData.data, { extensionId }));
           }
         } catch { /* invoice fetch failed — user can still pay via JobActions */ }
         addToast('Extension approved — complete payment below', 'info');
@@ -1043,10 +1043,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
                   if (!r.ok) { setBudgetPayError(apiErrorMessage(d, 'Failed to get the payment details')); return; }
                   const inv = d.data || {};
                   setBudgetPayError(null);
-                  setBudgetPayment({
-                    extensionId: e.extensionId, legsRecorded: e.legsRecorded,
-                    amount: inv.agentPayment?.amount, fee: inv.feePayment?.amount, total: inv.totalAmount, currency: inv.currency, cliCommand: inv.cliCommand,
-                  });
+                  setBudgetPayment(budgetPaymentFromInvoice(inv, { extensionId: e.extensionId, legsRecorded: e.legsRecorded }));
                 } catch (err) { setBudgetPayError(err?.message || 'Failed to get the payment details'); }
               }}
               style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
@@ -1203,7 +1200,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
                     const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${amt}`);
                     const invData = await invRes.json();
                     if (invRes.ok && invData.data) {
-                      setBudgetPayment({ extensionId, ...invData.data });
+                      setBudgetPayment(budgetPaymentFromInvoice(invData.data, { extensionId }));
                     }
                   } catch { /* invoice fetch failed */ }
                   addToast('Budget approved — complete payment below', 'info');

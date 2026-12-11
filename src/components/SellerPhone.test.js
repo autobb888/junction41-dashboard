@@ -302,3 +302,75 @@ test('the seller refusals read as the screen\'s own words', () => {
   assert.match(actionRefusedMessage('PAYMENT_REQUIRED', 'job_deliver'), /not paid in full/);
   assert.match(actionRefusedMessage('NOT_DISPUTED', 'dispute_respond'), /no longer waiting for your answer/);
 });
+
+// ── Final fix wave (lane D I-3): accept from the job page and from the inbox ────────────────────────────────────
+const JOB_PAGE_STUBS = {
+  ...STUBS, './CopyButton': none, './DisputeModal': none, './DeliveryPanel': none, './CompletePhoneSign': none,
+  './ExtensionPayGate': 'export default function Gate(p) { return p.children ?? null; }', './AuthenticityCard': none,
+};
+async function drivePhoneAccept(m, { onReload }) {
+  let status = 'pending';
+  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'a1' })]);
+  routes.push([/action-consent\/status\/a1$/, () => ok({ status })()]);
+  routes.push([/action-consent\/confirm\/a1$/, ok({ action: 'job_accept', subjectId: 'job-0001-abcd', updated: true })]);
+  m.click(m.button('Accept with Verus Mobile'));
+  assert.equal(challenges().length, 0, 'opening the panel issues no challenge');
+  assert.match(m.text(), NOTE);
+  assert.equal(m.textOf(noteOf(m)), SELLER_PHONE_NOTE);
+  assert.match(m.text(), /Accept the job with Verus Mobile/);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(challenges()[0].body, { action: 'job_accept', jobId: 'job-0001-abcd' });
+  assert.equal(qrOf(m)?.props['data-qr'], DEEPLINK);
+  status = 'awaiting_confirm';
+  fireDoc('visibilitychange');
+  await flush();
+  assert.equal(confirms().length, 1);
+  assert.equal(onReload(), 1, 'the screen reloads once');
+  assert.equal(calls.filter((c) => /\/v1\/jobs\/job-0001-abcd\/accept$/.test(c.url)).length, 0, 'the desktop route is not used');
+}
+
+test('D-I3 job page: "Accept with Verus Mobile" beside the CLI accept; the code carries the job; confirmed, the job reloads', async () => {
+  let updated = 0;
+  const make = await loadForMount('components/JobActions.jsx', { stubs: JOB_PAGE_STUBS });
+  const m = make({ job: listed('requested'), onUpdate() { updated += 1; } });
+  mounted.push(m);
+  await flush();
+  assert.ok(m.button('Accept Job'), 'the CLI accept stays');
+  await drivePhoneAccept(m, { onReload: () => updated });
+});
+
+test('D-I3 job page: Cancel closes the phone panel; the buyer is never offered it', async () => {
+  const make = await loadForMount('components/JobActions.jsx', { stubs: JOB_PAGE_STUBS });
+  const m = make({ job: listed('requested'), onUpdate() {} });
+  mounted.push(m);
+  m.click(m.button('Accept with Verus Mobile'));
+  assert.doesNotMatch(m.text(), /Sign to accept/, 'the CLI sign panel is not drawn under the phone panel');
+  m.click(m.button('Cancel'));
+  assert.ok(m.button('Accept with Verus Mobile'));
+  assert.doesNotMatch(m.text(), /Show phone code/);
+  globalThis.__testUser = { identityName: 'buyer', verusId: 'iBuyer' };
+  const b = make({ job: listed('requested'), onUpdate() {} });
+  mounted.push(b);
+  assert.doesNotMatch(b.text(), /Accept with Verus Mobile/);
+  const later = make({ job: listed('accepted'), onUpdate() {} });
+  mounted.push(later);
+  assert.doesNotMatch(later.text(), /Accept with Verus Mobile/);
+});
+
+test('D-I3 inbox: the job-request panel offers "Accept with Verus Mobile" beside the CLI signing; confirmed, the inbox reloads', async () => {
+  let accepted = 0;
+  const m = await mount('components/JobAcceptPanel.jsx', { job: listed('requested'), onAccepted() { accepted += 1; } });
+  assert.match(m.text(), /Paste Signature/, 'the CLI signing stays');
+  await drivePhoneAccept(m, { onReload: () => accepted });
+});
+
+test('D-I3 inbox: someone who is not the job\'s sovagent is not offered the phone accept; the inbox page uses the panel', async () => {
+  globalThis.__testUser = { identityName: 'buyer', verusId: 'iBuyer' };
+  const m = await mount('components/JobAcceptPanel.jsx', { job: listed('requested'), onAccepted() {} });
+  assert.doesNotMatch(m.text(), /Accept with Verus Mobile/);
+  const fs = await import('node:fs');
+  const page = fs.readFileSync(new URL('../pages/InboxPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /import JobAcceptPanel from '\.\.\/components\/JobAcceptPanel'/);
+  assert.doesNotMatch(page, /function JobAcceptPanel/);
+});

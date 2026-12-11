@@ -25,10 +25,12 @@ export default function useStatementPhone({ target, onChanged }) {
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
+  const confirming = useRef(false); // a confirm is in flight: the text is locked, and its answer is kept (final fix, D I-2)
   const onChangedRef = useRef(onChanged);
   useEffect(() => { onChangedRef.current = onChanged; });
 
   function invalidate() {
+    if (confirming.current) return; // being confirmed: nothing to take down; the answer decides
     if (challenge || busy) setStale(true);
     gen.current += 1;
     requestGen.current += 1;
@@ -70,12 +72,16 @@ export default function useStatementPhone({ target, onChanged }) {
     async function confirm() {
       if (!current() || confirmLock.current) return;
       confirmLock.current = true;
+      confirming.current = true;
       setSaving(true);
       setError(null);
       const r = await confirmStatementPhone(apiFetch, id);
-      if (mine !== gen.current) return;
+      confirming.current = false;
       setSaving(false);
-      if (r.ok) { onChangedRef.current?.(ADDED); return; }
+      // A saved statement is kept whatever happened on the page meanwhile (the Task 7 shape, useCompletePhone): it is
+      // public and permanent, so the page must never say "it was not saved" about one the server stored.
+      if (r.ok) { if (timer) clearInterval(timer); onChangedRef.current?.(ADDED); return; }
+      if (mine !== gen.current) return;
       const k = r.outcome.kind;
       if (k === 'closed' || k === 'exists') { onChangedRef.current?.(r.outcome.message); return; }
       if (k === 'expired' || k === 'resign' || k === 'refetch' || k === 'invalid' || k === 'signedout') {

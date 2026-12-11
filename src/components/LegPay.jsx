@@ -2,7 +2,9 @@ import { useState, useEffect, useRef } from 'react';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
-import { legPayBody, LEG_COPY, missingLegText } from '../utils/legPay';
+import { legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
 
 /**
  * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
@@ -31,6 +33,25 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
   const [txid, setTxid] = useState('');
   const [entryError, setEntryError] = useState(null);
   const doneRef = useRef(false);
+  // Final fix wave (lane A I-4): a payment the watcher has seen for this leg that is still waiting for confirmations
+  // (the job view's paymentsSeen). While a part is seen its QR is taken down, so it is not scanned and paid twice.
+  const [seen, setSeen] = useState({ agent: null, fee: null });
+
+  useEffect(() => {
+    if (!leg) return undefined;
+    let cancelled = false;
+    const read = async () => {
+      try {
+        const r = await fetch(`${API_BASE}/v1/jobs/${jobId}`, { credentials: 'include' });
+        if (!r.ok) return;
+        const d = await r.json();
+        if (!cancelled) setSeen(seenForLeg(d.data, legKey(jobId, leg)));
+      } catch { /* keep polling */ }
+    };
+    read();
+    const id = setInterval(read, 6000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [jobId, leg?.kind, leg?.id]);
 
   useEffect(() => {
     if (!readState) return undefined;
@@ -102,14 +123,18 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
           <span className="text-sm font-medium text-white">1. Sovagent — {amount} {currency}</span>
           {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
-        {leg && openNow.agent && <PaymentQR jobId={jobId} type="agent" amount={amount} currency={currency} leg={leg} />}
+        {leg && openNow.agent && (seen.agent
+          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
+          : <PaymentQR jobId={jobId} type="agent" amount={amount} currency={currency} leg={leg} />)}
       </div>
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-medium text-white">2. Platform fee — {fee} {currency}</span>
           {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
-        {leg && openNow.fee && <PaymentQR jobId={jobId} type="fee" amount={fee} currency={currency} leg={leg} />}
+        {leg && openNow.fee && (seen.fee
+          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
+          : <PaymentQR jobId={jobId} type="fee" amount={fee} currency={currency} leg={leg} />)}
       </div>
 
       {bothOpen && cliCommand && (

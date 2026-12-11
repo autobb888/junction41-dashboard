@@ -85,6 +85,7 @@ export function StatementForm({ target, onChanged }) {
         id={`statement-${target}`}
         value={text}
         onChange={(e) => editText(e.target.value)}
+        disabled={phone.saving}
         maxLength={MAX_TEXT}
         rows={3}
         className="w-full rounded-lg p-2 text-sm text-white resize-none"

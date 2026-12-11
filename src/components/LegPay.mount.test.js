@@ -339,3 +339,120 @@ test('I4 chat: a half-paid top-up reopens on its fee leg (no new request); a pas
   assert.deepEqual(posts(/\/extensions\/e5\/payment$/).map((c) => c.body), [{ feeTxid: T2 }]);
   assert.equal(input(m, 'txid-fee'), undefined, 'the card closed');
 });
+
+// ── Final fix wave (lane A I-3, I-4, I-2) ───────────────────────────────────────────────────────
+async function mountChat(jobOver = {}) {
+  globalThis.__sock = undefined;
+  route(/\/v1\/chat\/token/, ok({ token: 't' }));
+  const mount = await loadForMount('components/Chat.jsx', { stubs: CHAT_STUBS });
+  const m = mount({ jobId: 'j1', job: job(jobOver), onJobStatusChanged() {}, onJobAccepted() {} });
+  mounted.push(m);
+  await flush();
+  for (let i = 0; i < 5 && !globalThis.__sock; i++) await flush();
+  m.act(() => globalThis.__sock.fire('connect'));
+  await flush();
+  return m;
+}
+
+test('A-I3 chat: an approved budget top-up shows the invoice amounts on the card and the pay panel, never "undefined"', async () => {
+  route(/\/budget-requests$/, ok([]));
+  route(/\/v1\/jobs\/j1\/extensions$/, ok({ id: 'e7', status: 'approved' }), 'POST');
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  route(/\/payment-qr\?/, QR);
+  const m = await mountChat();
+  m.click(m.find((n) => n.type === 'button' && n.props.title === 'Add budget'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'amount'), '2');
+  m.click(m.find((n) => n.type === 'button' && m.textOf(n).trim() === 'send'));
+  await flush();
+  const text = m.text();
+  assert.doesNotMatch(text, /undefined/);
+  assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
+  assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
+  assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
+  assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e7', 'type=fee&leg=extension&legId=e7'].sort());
+});
+
+test('A-I4 extension panel: a labour payment seen below its confirmations takes that QR down and says so; the fee QR stays', async () => {
+  route(/\/v1\/jobs\/j1$/, ok(job({ paymentsSeen: [{ txid: T1, leg: 'ext:e1', side: 'labour', confirmations: 2, required: 6 }, { txid: T2, leg: 'ext:other', side: 'fee', confirmations: 0, required: 1 }] })));
+  const m = await openExtension();
+  await flush();
+  assert.match(m.text(), /Payment seen — waiting for 6 confirmations \(2 so far\)\. Do not pay again\./);
+  const qrs = m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']);
+  assert.equal(qrs.length, 1, 'only the fee QR is left');
+  assert.ok(m.find((n) => n.props['data-testid'] === 'seen-agent'));
+  assert.equal(m.find((n) => n.props['data-testid'] === 'seen-fee'), undefined, 'a note for another leg is not this leg');
+});
+
+test('A-I4 extension panel: a fee payment seen takes the fee QR down; the labour QR stays', async () => {
+  route(/\/v1\/jobs\/j1$/, ok(job({ paymentsSeen: [{ txid: T2, leg: 'ext:e1', side: 'fee', confirmations: 0, required: 1 }] })));
+  const m = await openExtension();
+  await flush();
+  assert.ok(m.find((n) => n.props['data-testid'] === 'seen-fee'));
+  assert.equal(m.find((n) => n.props['data-testid'] === 'seen-agent'), undefined);
+  assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 1);
+  assert.match(m.text(), /Payment seen — waiting for 1 confirmation \(0 so far\)/);
+});
+
+test('A-I4 extension panel: nothing seen, both QRs stay', async () => {
+  route(/\/v1\/jobs\/j1$/, ok(job({ paymentsSeen: [] })));
+  const m = await openExtension();
+  await flush();
+  assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
+  assert.doesNotMatch(m.text(), /Payment seen/);
+});
+
+test('A-I4 hire: a fee payment seen in the mempool takes the fee QR down on the pay-both panel', async () => {
+  route(/\/payment-qr\?/, QR);
+  const j = job({ status: 'accepted', payment: { verified: false }, paymentsSeen: [{ txid: T2, leg: 'hire:j1', side: 'fee', confirmations: 0, required: 1 }] });
+  const m = await mountActions({ job: j });
+  m.click(m.button('Scan QR to Pay'));
+  await flush();
+  assert.match(m.text(), /Payment seen — waiting for 1 confirmation \(0 so far\)\. Do not pay again\./);
+  assert.deepEqual(qrCalls(), ['type=agent']);
+  assert.ok(m.find((n) => n.props['data-testid'] === 'seen-fee'));
+});
+
+test('A-I2 job page: a part-paid top-up whose job moved on is shown to the buyer with its txid, not to the seller', async () => {
+  const j = job({ status: 'completed', strandedExtensionPayments: [{ id: 'e9', paid: 2, agentTxid: T1, feeTxid: null, message: 'You paid 2 VRSCTEST toward a top-up that can no longer be finished because the job moved on. It was not applied. Contact support to get it back.' }] });
+  const m = await mountActions({ job: j });
+  assert.match(m.text(), /You paid 2 VRSCTEST toward a top-up that can no longer be finished because the job moved on\. It was not applied\. Contact support to get it back\./);
+  assert.match(m.text(), new RegExp(T1));
+  const seller = await mountActions({ job: { ...j, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' } });
+  assert.doesNotMatch(seller.text(), /top-up that can no longer/);
+  const live = await mountActions({ job: { ...j, status: 'in_progress' } });
+  assert.equal(live.text().split('top-up that can no longer').length, 2, 'shown once on a live job');
+});
+
+test('A-I3 chat: an extension approved from the session-ending bar shows the invoice amounts too, never "undefined"', async () => {
+  route(/\/budget-requests$/, ok([]));
+  route(/\/v1\/jobs\/j1\/extensions$/, ok({ id: 'e8', status: 'approved' }), 'POST');
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  route(/\/payment-qr\?/, QR);
+  const m = await mountChat();
+  m.act(() => globalThis.__sock.fire('session_ending', { requestedBy: 'iSeller', reason: 'done' }));
+  m.click(m.button('Extend Session'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'e.g. 100'), '2');
+  m.click(m.button('Request Extension'));
+  await flush();
+  const text = m.text();
+  assert.doesNotMatch(text, /undefined/);
+  assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
+  assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
+  assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
+  assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e8', 'type=fee&leg=extension&legId=e8'].sort());
+});
+
+// ── Final fix wave (lane D I-4): the tappable pay links show at every width ─────────────────────
+test('D-I4: the pay scan link (and the V4 link) is offered at every screen width, for every pay leg', async () => {
+  route(/\/payment-qr\?/, ok({ deeplink: 'verus://pay', genericRequestDeeplink: 'verus://v4', amount: 1, address: 'RSeller', acceptsConversion: false }));
+  const mount = await loadForMount('components/PaymentQR.jsx', { stubs: JOB_STUBS });
+  for (const props of [{ jobId: 'j1', type: 'agent', amount: 1, currency: 'VRSCTEST' }, { jobId: 'j1', type: 'fee', amount: 1, currency: 'VRSCTEST', leg: { kind: 'extension', id: 'e1' } }]) {
+    const m = mount(props);
+    mounted.push(m);
+    await flush();
+    const links = m.hosts().filter((n) => n.type === 'a');
+    assert.deepEqual(links.map((a) => a.props.href), ['verus://pay', 'verus://v4']);
+    for (const a of links) assert.doesNotMatch(String(a.props.className), /hidden/, 'no width hides the link');
+    assert.match(m.text(), /Open the pay scan in Verus Mobile/);
+  }
+});

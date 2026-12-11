@@ -315,3 +315,49 @@ test('fix round 1 (m-7): a code that is not this sign-in\'s (404) also stops', a
   await flush();
   assert.equal(calls.filter((c) => c.url.includes('/consent/status/')).length, n);
 });
+
+// Final fix wave (lane D I-2): the Task 7 confirm shape. A statement the server saved is kept whatever happened on the
+// page while the confirm ran, and the text is locked while it runs.
+test('D-I2: the text is locked while the confirm runs, and a saved statement is reported as saved even if an edit got through', async () => {
+  let status = 'pending';
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status } })]);
+  routes.push([/consent\/confirm\//, async () => { await gate; return resp(201, { data: { id: 'st1' } }); }]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  status = 'awaiting_confirm';
+  fireDoc('visibilitychange');
+  await flush();
+  assert.equal(calls.filter((c) => c.url.includes('/consent/confirm/')).length, 1, 'the confirm is in flight');
+  const box = m.byLabel(TEXT_LABEL);
+  assert.equal(box.props.disabled, true, 'the text is locked while the confirm runs');
+  // An edit that still gets through (a queued key press, an input method) must not drop the answer.
+  m.change(box, 'my side, edited');
+  assert.ok(qrOf(m), 'the code is not taken down while it is being confirmed');
+  assert.doesNotMatch(m.text(), /it was not saved/i);
+  release();
+  await flush();
+  assert.match(m.text(), /Your statement was added\. It is public and permanent\./);
+  assert.equal(calls.filter((c) => c.url === '/v1/me/authenticity').length, 2, 'the panel reloads');
+  assert.equal(challenges().length, 1, 'no second code was asked for');
+});
+
+test('D-I2: a confirm that fails for a passing reason unlocks the text again', async () => {
+  routes.push([/consent\/challenge$/, challengeReply()]);
+  routes.push([/consent\/status\//, () => resp(200, { data: { status: 'awaiting_confirm' } })]);
+  routes.push([/consent\/confirm\//, () => resp(503, { error: { code: 'SERVICE_UNAVAILABLE', message: 'try again' } })]);
+  const m = await mountPanel();
+  m.change(m.byLabel(TEXT_LABEL), 'my side');
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.ok(!m.byLabel(TEXT_LABEL).props.disabled, 'unlocked once the confirm has answered');
+  assert.match(m.text(), /Save the statement/);
+  // And an edit now takes the code down again (the confirm is over).
+  assert.ok(qrOf(m));
+  m.change(m.byLabel(TEXT_LABEL), 'my side, changed after the failed save');
+  assert.equal(qrOf(m), undefined, 'the code for the old text comes down');
+});

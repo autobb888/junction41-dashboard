@@ -10,8 +10,9 @@ import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
+import AcceptPhonePanel from './AcceptPhonePanel';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY } from '../utils/legPay';
+import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -33,6 +34,8 @@ function buildSignCmd(idName, message) {
 // small amounts). Falls back to the step-by-step manual-txid flow via onManual.
 function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   const [legs, setLegs] = useState({ agent: !!job.payment?.txid, fee: !!job.payment?.platformFeeTxid });
+  // Final fix wave (lane A I-4): a hire payment seen but still below its confirmations takes that QR down.
+  const [seen, setSeen] = useState(() => seenForLeg(job, legKey(job.id)));
   const feeAmount = job.payment?.feeAmount ?? (Number(job.amount) * 0.05);
   const doneRef = useRef(false);
 
@@ -46,6 +49,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         const j = data.data;
         if (cancelled) return;
         setLegs({ agent: !!j?.payment?.txid, fee: !!j?.payment?.platformFeeTxid });
+        setSeen(seenForLeg(j, legKey(job.id)));
         if (!doneRef.current && (j?.status === 'in_progress' || (j?.payment?.txid && j?.payment?.platformFeeTxid))) {
           doneRef.current = true;
           clearInterval(id);
@@ -75,7 +79,9 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
           <span className="text-sm font-medium text-white">1. Agent — {job.amount} {job.currency}</span>
           {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
-        {!legs.agent && <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} onTxDetected={() => {}} />}
+        {!legs.agent && (seen.agent
+          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
+          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} onTxDetected={() => {}} />)}
       </div>
 
       {/* Fee leg */}
@@ -84,7 +90,9 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
           <span className="text-sm font-medium text-white">2. Platform fee — {feeAmount.toFixed(4)} {job.currency}</span>
           {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
-        {!legs.fee && <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} onTxDetected={() => {}} />}
+        {!legs.fee && (seen.fee
+          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
+          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} onTxDetected={() => {}} />)}
       </div>
 
       <div className="flex items-center gap-2 text-xs">
@@ -689,8 +697,22 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
 
   // A completed job shows no actions, except the phone panel that completed it while it reports on the review (the
   // same tree, so the panel keeps its state; every other block here is keyed to an earlier status).
-  if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone')) return null;
-  if (job.status === 'failed' && !payAgain) return null;
+  // Final fix wave (lane A I-2): money the buyer paid that was not applied (a part-paid top-up or a closed reactivation
+  // whose job moved on) is still shown on a finished job, where it most often happens.
+  const strandedOnly = isBuyer && strandedNotices(job).length > 0 ? (
+    <div>
+      {strandedNotices(job).map((n) => (
+        <div key={n.id} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+          <p className="text-red-400 text-xs mb-1">{n.message}</p>
+          {n.txids.map((t) => (
+            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+          ))}
+        </div>
+      ))}
+    </div>
+  ) : null;
+  if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone')) return strandedOnly;
+  if (job.status === 'failed' && !payAgain) return strandedOnly;
 
   return (
     <div className="space-y-3">
@@ -732,6 +754,16 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
             className="btn-primary text-sm"
           >
             Accept Job
+          </button>
+        )}
+        {/* Final fix wave (lane D I-3): the same acceptance signed in Verus Mobile (seller only). */}
+        {isSeller && job.status === 'requested' && !signPanel && (
+          <button
+            onClick={() => { setSignPanel({ action: 'accept', type: 'accept-phone' }); setSignatureInput(''); }}
+            disabled={loading}
+            className="btn-secondary text-sm"
+          >
+            Accept with Verus Mobile
           </button>
         )}
 
@@ -1072,7 +1104,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         />
       )}
 
-      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone'].includes(signPanel.type) && (
+      {isSeller && job.status === 'requested' && signPanel && signPanel.type === 'accept-phone' && (
+        <AcceptPhonePanel job={job} onDone={() => { setSignPanel(null); onUpdate?.(); }} onCancel={() => setSignPanel(null)} />
+      )}
+
+      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
           <p className="text-gray-400 text-xs">Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> value below.</p>

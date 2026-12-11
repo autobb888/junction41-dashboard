@@ -136,9 +136,67 @@ export function openFromRecorded(legsRecorded) {
  */
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
-  return list.filter(Boolean).map((s) => ({
+  const react = list.filter(Boolean).map((s) => ({
     id: s.id,
     message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. Contact support to get it back.`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
+  // Final fix wave (lane A I-2): a top-up or extension with one part paid whose job moved on (completed, disputed,
+  // cancelled) before the other part was paid (the job view's strandedExtensionPayments). Same line, same rule.
+  const exts = Array.isArray(job?.strandedExtensionPayments) ? job.strandedExtensionPayments : [];
+  const ext = exts.filter(Boolean).map((s) => ({
+    id: s.id,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. Contact support to get it back.`,
+    txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
+  }));
+  return [...react, ...ext];
+}
+
+/**
+ * Final fix wave (lane A I-3): the chat top-up card's payment, from GET /v1/jobs/:id/extension-invoice. The invoice
+ * names its amounts agentPayment.amount, feePayment.amount and totalAmount; the card and the pay panel read amount,
+ * fee and total. Spreading the invoice into the card (the old code, in two places) showed "undefined" for all three.
+ */
+export function budgetPaymentFromInvoice(invoice, extra = {}) {
+  const inv = invoice || {};
+  return {
+    ...extra,
+    amount: inv.agentPayment?.amount,
+    fee: inv.feePayment?.amount,
+    total: inv.totalAmount,
+    currency: inv.currency,
+    cliCommand: inv.cliCommand,
+  };
+}
+
+/** The key the backend names a leg by (paymentsSeen[].leg, paymentAmbiguities[].legs): hire:<job>, ext:<id>, react:<id>. */
+export function legKey(jobId, leg) {
+  if (!leg || !leg.kind || leg.kind === 'hire') return `hire:${jobId}`;
+  if (leg.kind === 'reactivation') return `react:${leg.id}`;
+  return `ext:${leg.id}`;
+}
+
+/**
+ * Final fix wave (lane A I-4): payments the watcher has seen for this leg that are still waiting for confirmations
+ * (the job view's paymentsSeen). Returns { agent, fee }, each null or { txid, confirmations, required }. While a part
+ * is seen its QR comes down, so the buyer does not scan (and pay) it again.
+ */
+export function seenForLeg(job, key) {
+  const out = { agent: null, fee: null };
+  const list = Array.isArray(job?.paymentsSeen) ? job.paymentsSeen : [];
+  for (const s of list) {
+    if (!s || s.leg !== key || !isTxid(s.txid)) continue;
+    const side = s.side === 'fee' ? 'fee' : s.side === 'labour' ? 'agent' : null;
+    if (!side || out[side]) continue;
+    out[side] = { txid: s.txid, confirmations: Number(s.confirmations) || 0, required: Number(s.required) || 0 };
+  }
+  return out;
+}
+
+/** "Payment seen — waiting for 6 confirmations (2 so far)." */
+export function seenText(seen) {
+  if (!seen) return null;
+  const n = seen.required;
+  if (!n) return 'Payment seen — waiting for it to confirm.';
+  return `Payment seen — waiting for ${n} confirmation${n === 1 ? '' : 's'} (${Math.min(seen.confirmations, n)} so far). Do not pay again.`;
 }

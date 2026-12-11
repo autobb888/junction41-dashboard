@@ -40,7 +40,9 @@ test('the card is on the seller and buyer profiles, the hire modal, the incoming
   assert.match(agent, /<AuthenticityCard identity=\{id\} role="buyer" \/>/, 'a non-sovagent identity: the buyer profile');
   assert.match(read('src/components/HireModal.jsx'), /<AuthenticityCard identity=\{sellerVerusId\} role="seller" compact \/>/);
   assert.match(read('src/pages/JobDetailPage.jsx'), /isSeller && job\.status === 'requested' && job\.buyerVerusId && \(\s*<AuthenticityCard identity=\{job\.buyerVerusId\} role="buyer" compact \/>/);
-  assert.match(read('src/pages/InboxPage.jsx'), /<AuthenticityCard identity=\{job\.buyerVerusId\} role="buyer" compact \/>/);
+  // The inbox's job-request panel moved to its own component (final review, lane D I-3); the inbox page draws it.
+  assert.match(read('src/components/JobAcceptPanel.jsx'), /<AuthenticityCard identity=\{job\.buyerVerusId\} role="buyer" compact \/>/);
+  assert.match(read('src/pages/InboxPage.jsx'), /import JobAcceptPanel from '\.\.\/components\/JobAcceptPanel';[\s\S]*<JobAcceptPanel\s/);
   const profile = read('src/pages/ProfilePage.jsx');
   assert.match(profile, /<AuthenticityCard identity=\{user\?\.verusId\} role="buyer" \/>/);
   assert.match(profile, /<MyAuthenticityPanel \/>/);
