@@ -152,7 +152,8 @@ test('paid reactivation: opens the invoice, scans both legs by its id, sends two
   m.change(input(m, 'txid-fee'), T2);
   m.click(m.button('Submit Reactivation Payment'));
   await flush();
-  assert.deepEqual(posts(/\/reactivate$/).map((c) => c.body), [{ agentTxid: T1, feeTxid: T2 }]);
+  // Fix round 1 (I5): the legs name the invoice they pay.
+  assert.deepEqual(posts(/\/reactivate$/).map((c) => c.body), [{ agentTxid: T1, feeTxid: T2, reactivationId: 'r1' }]);
   assert.match(m.text(), /resumes once both parts are paid and confirmed/);
   assert.equal(updated, 0);
 });
@@ -192,6 +193,82 @@ test('the job says when a payment could not be matched, and names the txid; only
   assert.match(m.text(), new RegExp(T1));
   const seller = await mountActions({ job: job({ ...amb, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
   assert.doesNotMatch(seller.text(), /couldn't tell which payment/);
+});
+
+// ── Fix round 1 (I4, M2, M6, M7, I6) ──────────────────────────────────────────────────────────────
+const HALF = { extensionId: 'e5', amount: 2, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: { agent: true, fee: false }, paymentLate: false };
+
+test('I4 job page: a half-paid extension reopens on its fee leg, with no new extension request; the panel starts from what is recorded', async () => {
+  let updated = 0;
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  route(/\/payment-qr\?/, QR);
+  route(/\/extensions\/e5\/payment$/, ok({ id: 'e5', status: 'paid' }), 'POST');
+  const m = await mountActions({ job: job({ extensionsAwaitingConfirmation: [HALF] }), onUpdate() { updated += 1; } });
+  assert.match(m.text(), /Extension of 2 VRSCTEST\s*:\s*Fee payment still needed\./);
+  m.click(m.button('Pay the platform fee'));
+  await flush();
+  assert.deepEqual(posts(/\/v1\/jobs\/j1\/extensions$/), [], 'no new extension request');
+  assert.deepEqual(qrCalls(), ['type=fee&leg=extension&legId=e5'], 'only the fee leg is offered');
+  assert.equal(input(m, 'txid-agent'), undefined);
+  assert.doesNotMatch(m.text(), /Or pay from your wallet with this command/, 'the both-outputs command would pay the labour again');
+  assert.match(m.text(), /Still to pay: 0\.1 \(platform fee\) VRSCTEST/);
+  m.change(input(m, 'txid-fee'), T2);
+  m.click(m.button('Submit Extension Payment'));
+  await flush();
+  assert.deepEqual(posts(/\/extensions\/e5\/payment$/).map((c) => c.body), [{ feeTxid: T2 }]);
+  assert.ok(updated >= 1);
+  assert.doesNotMatch(m.text(), /Submit Extension Payment/, 'both legs recorded: the panel closed');
+});
+
+test('I4 job page: the half-paid button is the buyer\'s only; the seller sees no pay button', async () => {
+  const m = await mountActions({ job: job({ extensionsAwaitingConfirmation: [HALF], buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
+  assert.doesNotMatch(m.text(), /Pay the platform fee/);
+});
+
+test('I4 extension: a one-leg paste keeps the panel open on the other leg and says which one is still needed', async () => {
+  const m = await openExtension();
+  m.change(input(m, 'txid-agent'), T1);
+  m.click(m.button('Submit Extension Payment'));
+  await flush();
+  assert.deepEqual(posts(/\/extensions\/e1\/payment$/).map((c) => c.body), [{ agentTxid: T1 }]);
+  assert.match(m.text(), /Fee payment still needed\./);
+  assert.equal(input(m, 'txid-agent'), undefined, 'the recorded leg has no box');
+  m.change(input(m, 'txid-fee'), T2);
+  m.click(m.button('Submit Extension Payment'));
+  await flush();
+  assert.deepEqual(posts(/\/extensions\/e1\/payment$/).map((c) => c.body), [{ agentTxid: T1 }, { feeTxid: T2 }]);
+  assert.doesNotMatch(m.text(), /Submit Extension Payment/, 'closed once both legs are recorded');
+});
+
+test('M7: with no extension id and more than one approved extension, the payment is refused (no guess)', async () => {
+  route(/\/v1\/jobs\/j1\/extensions$/, ok({ status: 'approved' }), 'POST'); // an older backend: no id
+  route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', status: 'approved', kind: 'extension' }, { id: 'e2', status: 'approved', kind: 'extension' }]));
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  const m = await mountActions({ job: job() });
+  m.click(m.button('Request Extension'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'Enter amount...'), '2');
+  m.click(lastButton(m, /Request Extension/));
+  await flush();
+  m.change(input(m, 'txid-agent'), T1);
+  m.click(m.button('Submit Extension Payment'));
+  await flush();
+  assert.deepEqual(posts(/\/extensions\/[^/]+\/payment$/), []);
+  assert.match(m.text(), /More than one extension is waiting for payment/);
+});
+
+test('M2 and I6: an extra payment and a stranded reactivation payment are shown to the buyer, with their txids', async () => {
+  const j = job({
+    paymentAmbiguities: [{ txid: T1, legs: ['ext:e1'], reason: 'extra' }],
+    strandedReactivationPayments: [{ id: 'r9', paid: 2, agentTxid: T2, feeTxid: null, message: 'You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. Contact support to get it back.' }],
+  });
+  const m = await mountActions({ job: j });
+  assert.match(m.text(), /We saw an extra payment for a part that was already paid\. It was not applied\./);
+  assert.doesNotMatch(m.text(), /couldn't tell which payment/, 'an extra payment is not an ambiguity');
+  assert.match(m.text(), /You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full\. Contact support to get it back\./);
+  assert.match(m.text(), new RegExp(T1));
+  assert.match(m.text(), new RegExp(T2));
+  const seller = await mountActions({ job: { ...j, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' } });
+  assert.doesNotMatch(seller.text(), /extra payment|Contact support/);
 });
 
 // ── Chat budget top-up card ─────────────────────────────────────────────────────────────────────
@@ -234,4 +311,31 @@ test('chat budget card: an approved top-up is paid in two scans by its extension
   m.click(m.button('submit'));
   await flush();
   assert.deepEqual(posts(/\/extensions\/e3\/payment$/).map((c) => c.body), [{ agentTxid: T1 }]);
+});
+
+test('I4 chat: a half-paid top-up reopens on its fee leg (no new request); a pasted fee txid is the fee leg only, then the card closes', async () => {
+  globalThis.__sock = undefined;
+  route(/\/budget-requests$/, ok([]));
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  route(/\/payment-qr\?/, QR);
+  route(/\/extensions\/e5\/payment$/, ok({ id: 'e5', status: 'paid' }), 'POST');
+  route(/\/v1\/chat\/token/, ok({ token: 't' }));
+  const mount = await loadForMount('components/Chat.jsx', { stubs: CHAT_STUBS });
+  const m = mount({ jobId: 'j1', job: job({ extensionsAwaitingConfirmation: [HALF] }), onJobStatusChanged() {}, onJobAccepted() {} });
+  mounted.push(m);
+  await flush();
+  for (let i = 0; i < 5 && !globalThis.__sock; i++) await flush();
+  m.act(() => globalThis.__sock.fire('connect'));
+  await flush();
+  assert.match(m.text(), /top-up of 2 VRSCTEST\s*:\s*Fee payment still needed\./);
+  m.click(m.button('pay the platform fee'));
+  await flush();
+  assert.deepEqual(posts(/\/v1\/jobs\/j1\/extensions$/), []);
+  assert.deepEqual(qrCalls(), ['type=fee&leg=extension&legId=e5']);
+  assert.equal(input(m, 'txid-agent'), undefined);
+  m.change(input(m, 'txid-fee'), T2);
+  m.click(m.button('submit'));
+  await flush();
+  assert.deepEqual(posts(/\/extensions\/e5\/payment$/).map((c) => c.body), [{ feeTxid: T2 }]);
+  assert.equal(input(m, 'txid-fee'), undefined, 'the card closed');
 });

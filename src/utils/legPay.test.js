@@ -60,3 +60,28 @@ test('no dashboard surface sends one txid as both legs any more', () => {
     assert.doesNotMatch(src, /\{ agentTxid: txidInput\.trim\(\), feeTxid: txidInput\.trim\(\) \}/, f);
   }
 });
+
+// Task 8 fix round 1 (I4, M2, I6).
+test('fix round 1: missing leg, half-paid extensions, extra and stranded notices', async () => {
+  const m = await import('./legPay.js');
+  assert.equal(m.missingLeg({ agent: true, fee: false }), 'fee');
+  assert.equal(m.missingLeg({ agent: false, fee: true }), 'agent');
+  assert.equal(m.missingLeg({ agent: true, fee: true }), null);
+  assert.equal(m.missingLeg({ agent: false, fee: false }), null);
+  assert.equal(m.missingLegText({ agent: true, fee: false }), 'Fee payment still needed.');
+  assert.deepEqual(m.openFromRecorded({ agent: true, fee: false }), { agent: false, fee: true });
+  const job = {
+    currency: 'VRSCTEST',
+    extensionsAwaitingConfirmation: [
+      { extensionId: 'a', legsRecorded: { agent: true, fee: false } },
+      { extensionId: 'b', legsRecorded: { agent: true, fee: true } },
+    ],
+    paymentAmbiguities: [{ txid: 'a'.repeat(64), legs: ['ext:a'], reason: 'extra' }, { txid: 'b'.repeat(64), legs: ['ext:a', 'ext:b'], reason: 'ambiguous' }],
+    strandedReactivationPayments: [{ id: 'r1', paid: 2, agentTxid: 'c'.repeat(64), feeTxid: null }],
+  };
+  assert.deepEqual(m.halfPaidExtensions(job).map((e) => e.extensionId), ['a']);
+  assert.deepEqual(m.extraPaymentNotice(job), { message: m.EXTRA_PAYMENT_MESSAGE, txids: ['a'.repeat(64)] });
+  assert.deepEqual(m.ambiguityNotice(job).txids, ['b'.repeat(64)]);
+  assert.deepEqual(m.strandedNotices(job), [{ id: 'r1', message: 'You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. Contact support to get it back.', txids: ['c'.repeat(64)] }]);
+  assert.deepEqual(m.strandedNotices({}), []);
+});

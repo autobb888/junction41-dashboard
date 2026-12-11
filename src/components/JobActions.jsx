@@ -11,7 +11,7 @@ import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice } from '../utils/legPay';
+import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY } from '../utils/legPay';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -129,7 +129,8 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
     setNote(null);
     try {
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/reactivate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(body),
+        // Fix round 1 (I5): name the invoice these legs pay, so a price change in between never re-prices it.
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', body: JSON.stringify(invoice?.id ? { ...body, reactivationId: invoice.id } : body),
       });
       const data = await res.json();
       if (!res.ok) { setError(apiErrorMessage(data, 'Reactivation failed')); return false; }
@@ -173,13 +174,17 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
   );
 }
 
-function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework }) {
+/**
+ * `resume` (fix round 1, I4): a half-paid extension or top-up from the job's extensionsAwaitingConfirmation
+ * ({ extensionId, amount, legsRecorded }). The panel opens straight on the leg still owed; no new extension request.
+ */
+function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework, resume }) {
   // Final fix wave (lane C I1): a payment hold is not an idle pause; no free resume there.
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
-  const [extId, setExtId] = useState(rework?.extensionId ?? null);
+  const [extId, setExtId] = useState(rework?.extensionId ?? resume?.extensionId ?? null);
   const [requested, setRequested] = useState(false);
   // Final fix wave (lane C I3): a failed rework-invoice fetch shows an error with Retry instead of
   // "Loading..." for ever; Retry bumps invoiceReload, which re-runs the fetch.
@@ -197,6 +202,17 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       .catch((err) => { if (live) setInvoiceLoadError(err.message || 'Failed to get the rework invoice'); });
     return () => { live = false; };
   }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id, invoiceReload]);
+
+  // Fix round 1 (I4): a half-paid extension reopens on its invoice at the extension's own amount.
+  useEffect(() => {
+    if (!resume || rework) return;
+    let live = true;
+    setExtId(resume.extensionId);
+    fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${resume.amount}`, { credentials: 'include' })
+      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setInvoiceLoadError(apiErrorMessage(d, 'Failed to get the extension invoice')); })
+      .catch((err) => { if (live) setInvoiceLoadError(err.message || 'Failed to get the extension invoice'); });
+    return () => { live = false; };
+  }, [resume?.extensionId, resume?.amount, job.id, invoiceReload]);
 
   const handleFreeExtension = async () => {
     setLoading(true);
@@ -268,8 +284,10 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       if (!payExtId) {
         const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
         const extList = await exts.json();
-        const approved = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
-        payExtId = approved?.id;
+        const approved = (extList.data || []).filter(e => e.status === 'approved' && !isReworkExtension(e));
+        // Fix round 1 (M7): with more than one approved extension, a guess could pay the wrong one. Refuse.
+        if (approved.length > 1) { setError(LEG_COPY.moreThanOne); return false; }
+        payExtId = approved[0]?.id;
       }
       if (!payExtId) { setError('No approved extension found'); return false; }
 
@@ -281,8 +299,9 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       });
       if (payRes.ok) {
         // Task 4b item 11: a payment awaiting confirmations shows on the job page from the job
-        // itself (extensionsAwaitingConfirmation), not as a toast lost on the next render.
-        onCancel(); onUpdate?.();
+        // itself (extensionsAwaitingConfirmation), not as a toast lost on the next render. Fix round 1 (I4): the
+        // panel closes once both legs are recorded (LegPayPanel closeWhenRecorded); after one leg it stays on the other.
+        onUpdate?.();
         return true;
       }
       const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed'));
@@ -323,6 +342,21 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Rework Payment</h4>
         <p className="text-gray-400 text-xs">{reworkStatusText(rework)}</p>
+      </div>
+    );
+  }
+
+  if (resume && !rework && !invoice) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">Extension Payment</h4>
+        {invoiceLoadError
+          ? (<>
+            <p className="text-red-400 text-xs">Couldn't load the payment details: {invoiceLoadError}</p>
+            <button onClick={() => { setInvoiceLoadError(null); setInvoiceReload((n) => n + 1); }} className="btn-secondary text-sm">Retry</button>
+          </>)
+          : <p className="text-gray-400 text-xs">Loading the payment details…</p>}
+        <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
       </div>
     );
   }
@@ -433,6 +467,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   }
 
   // Step 2: Show sendcurrency command + txid input
+  // Fix round 1 (I4): a half-paid extension owes one leg; the CLI's command for both outputs would pay the other again.
+  const resumeOwed = resume && !rework ? missingLeg(resume.legsRecorded) : null;
   const payCommand = rework ? reworkLegCommand(invoice, rework) : (invoice?.cliCommand || null);
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
@@ -446,7 +482,13 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
       <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); onCancel(); }}>
         <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-          {rework && !(rework.payAgent && rework.payFee) ? (
+          {resumeOwed ? (
+            <p className="text-xs text-gray-400 mb-1">
+              {missingLegText(resume.legsRecorded)} Still to pay: <span className="text-white font-mono">
+                {resumeOwed === 'agent' ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
+              </span>
+            </p>
+          ) : rework && !(rework.payAgent && rework.payFee) ? (
             <p className="text-xs text-gray-400 mb-1">
               One leg is already received. Still to pay: <span className="text-white font-mono">
                 {rework.payAgent ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
@@ -460,7 +502,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           )}
         </div>
         {/* Task 6 (T2 parked minor): a command that cannot be built shows a line, not an empty block and `./verus -testnet null`. */}
-        {payCommand ? (
+        {resumeOwed ? null : payCommand ? (
           <div>
             <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
             <div className="bg-gray-950 p-2 rounded mb-2">
@@ -479,10 +521,11 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             amount={invoice.agentPayment?.amount}
             fee={invoice.feePayment?.amount}
             currency={invoice.currency || job.currency}
-            open={rework ? { agent: rework.payAgent, fee: rework.payFee } : { agent: true, fee: true }}
+            open={rework ? { agent: rework.payAgent, fee: rework.payFee } : resume ? openFromRecorded(resume.legsRecorded) : { agent: true, fee: true }}
             readState={readExtensionLegs}
             onSubmit={submitLegPayment}
             onDone={() => { onCancel(); onUpdate?.(); }}
+            closeWhenRecorded
             submitting={loading}
             submitLabel={rework ? 'Submit Rework Payment' : 'Submit Extension Payment'}
           />
@@ -494,6 +537,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             currency={invoice.currency || job.currency}
             open={{ agent: true, fee: true }}
             onSubmit={submitLegPayment}
+            onDone={() => { onCancel(); onUpdate?.(); }}
+            closeWhenRecorded
             submitting={loading}
             submitLabel="Submit Extension Payment"
           />
@@ -847,6 +892,41 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         )}
       </div>
 
+      {/* Fix round 1 (I4): a half-paid extension or top-up reopens on the leg still owed (no new request). */}
+      {isBuyer && !signPanel && halfPaidExtensions(job).map((e) => (
+        <div key={e.extensionId} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+          <p className="text-amber-400 text-xs mb-2">Extension of {e.amount} {job.currency}: {missingLegText(e.legsRecorded)}</p>
+          <button
+            onClick={() => { setSignPanel({ type: 'extension-resume', resume: e }); setSignatureInput(''); }}
+            disabled={loading}
+            className="btn-primary text-sm"
+          >
+            {missingLeg(e.legsRecorded) === 'fee' ? 'Pay the platform fee' : 'Pay the sovagent'}
+          </button>
+        </div>
+      ))}
+
+      {/* Fix round 1 (I6): a reactivation payment for an invoice that closed before it was paid in full. Never refunded
+          automatically; the buyer is told to contact support. */}
+      {isBuyer && strandedNotices(job).map((n) => (
+        <div key={n.id} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
+          <p className="text-red-400 text-xs mb-1">{n.message}</p>
+          {n.txids.map((t) => (
+            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+          ))}
+        </div>
+      ))}
+
+      {/* Fix round 1 (M2): a second payment for a part already paid (the same QR scanned twice). Not applied. */}
+      {isBuyer && extraPaymentNotice(job) && (
+        <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+          <p className="text-amber-400 text-xs mb-1">{extraPaymentNotice(job).message}</p>
+          {extraPaymentNotice(job).txids.map((t) => (
+            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+          ))}
+        </div>
+      )}
+
       {/* Follow-up Task 8: a payment the watcher could not bind to one open payment. It never guesses. */}
       {isBuyer && ambiguityNotice(job) && (
         <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
@@ -1149,6 +1229,15 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         </div>
       )}
 
+      {/* Fix round 1 (I4): a half-paid extension or top-up, reopened on the leg still owed */}
+      {signPanel && signPanel.type === 'extension-resume' && (
+        <ExtensionPanel
+          job={job} loading={loading} setLoading={setLoading} setError={setError}
+          onUpdate={onUpdate} resume={signPanel.resume}
+          onCancel={() => { setSignPanel(null); setSignatureInput(''); }}
+        />
+      )}
+
       {/* Extension Request + Payment Panel */}
       {signPanel && signPanel.type === 'extension' && (
         <ExtensionPanel
@@ -1324,7 +1413,8 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                   const d = await r.json();
                   return extensionLegState(d.data?.find((e) => e.id === extensionInvoice.extensionId));
                 }}
-                onDone={() => { setSignPanel(null); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.(); }}
+                onDone={() => { setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.(); }}
+                closeWhenRecorded
                 submitting={loading}
                 submitLabel="Submit Extension Payment"
                 onSubmit={async (body) => {
@@ -1335,8 +1425,10 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                     if (!extId) {
                       const exts = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
                       const extList = await exts.json();
-                      const latestExt = extList.data?.find(e => e.status === 'approved' && !isReworkExtension(e));
-                      extId = latestExt?.id;
+                      const approved = (extList.data || []).filter(e => e.status === 'approved' && !isReworkExtension(e));
+                      // Fix round 1 (M7): never guess between two approved extensions.
+                      if (approved.length > 1) { setError(LEG_COPY.moreThanOne); return false; }
+                      extId = approved[0]?.id;
                     }
                     if (!extId) { setError('No approved extension found'); return false; }
                     const payRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${extId}/payment`, {
@@ -1346,8 +1438,9 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
                       body: JSON.stringify(body),
                     });
                     if (payRes.ok) {
-                      // Task 4b item 11: the awaiting-confirmations notice comes from the job.
-                      setSignPanel(null); setSignatureInput(''); setExtensionAmount(''); setExtensionInvoice(null); onUpdate?.();
+                      // Task 4b item 11: the awaiting-confirmations notice comes from the job. Fix round 1 (I4): the
+                      // panel closes once both legs are recorded (closeWhenRecorded), not after one.
+                      onUpdate?.();
                       return true;
                     }
                     const d = await payRes.json(); setError(apiErrorMessage(d, 'Payment failed'));

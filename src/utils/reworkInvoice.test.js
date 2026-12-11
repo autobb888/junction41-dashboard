@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reworkPayment, reworkLegCommand, reworkPayBody, isReworkExtension } from './reworkInvoice.js';
+import { reworkPayment, reworkLegCommand, isReworkExtension } from './reworkInvoice.js';
+import * as reworkInvoice from './reworkInvoice.js';
 
 // WS5: a priced rework is paid before it starts.
 
@@ -63,10 +64,9 @@ test('I5: the command pays only the legs still missing', () => {
   assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: false }), null);
 });
 
-test('I5: the pay body submits only the missing legs', () => {
-  assert.deepEqual(reworkPayBody('t', { payAgent: true, payFee: true }), { agentTxid: 't', feeTxid: 't' });
-  assert.deepEqual(reworkPayBody('t', { payAgent: false, payFee: true }), { feeTxid: 't' });
-  assert.deepEqual(reworkPayBody('t', { payAgent: true, payFee: false }), { agentTxid: 't' });
+// Task 8 fix round 1 (M6): reworkPayBody sent one txid as both legs; the pay body is utils/legPay.legPayBody now.
+test('M6: reworkPayBody is gone (one txid is never sent as both legs)', () => {
+  assert.equal(reworkInvoice.reworkPayBody, undefined);
 });
 
 test('minor: the "first approved extension" fallbacks skip rework invoices', () => {
@@ -77,14 +77,18 @@ test('minor: the "first approved extension" fallbacks skip rework invoices', () 
 
 test('minor: both JobActions fallbacks and the rework pay body are wired', () => {
   const src = readFileSync(new URL('../components/JobActions.jsx', import.meta.url), 'utf8');
-  const fallbacks = src.match(/extList\.data\?\.find\(e => [^)]*\)/g) || [];
+  // Fix round 1 (M7): the pay fallback filters the approved non-rework extensions and refuses more than one.
+  assert.equal((src.match(/extList\.data\?\.find\(/g) || []).length, 0, 'no first-match guess');
+  const fallbacks = src.match(/\(extList\.data \|\| \[\]\)\.filter\(e => [^)]*\)/g) || [];
   assert.equal(fallbacks.length, 2, fallbacks.join('\n'));
   for (const f of fallbacks) assert.match(f, /e\.status === 'approved' && !isReworkExtension\(e\)/);
+  assert.equal((src.match(/if \(approved\.length > 1\) \{ setError\(LEG_COPY\.moreThanOne\); return false; \}/g) || []).length, 2);
   // Follow-up Task 8: the rework panel offers only its open legs (LegPayPanel open=…) and sends what legPayBody built.
-  assert.match(src, /open=\{rework \? \{ agent: rework\.payAgent, fee: rework\.payFee \} : \{ agent: true, fee: true \}\}/);
+  // Fix round 1 (I4): a half-paid extension (resume) opens on the legs not yet recorded.
+  assert.match(src, /open=\{rework \? \{ agent: rework\.payAgent, fee: rework\.payFee \} : resume \? openFromRecorded\(resume\.legsRecorded\) : \{ agent: true, fee: true \}\}/);
   assert.match(src, /const submitLegPayment = async \(body\) => \{[\s\S]*?body: JSON\.stringify\(body\),/);
   assert.match(src, /if \(rework\?\.confirming\) \{/);
   assert.match(src, /const payCommand = rework \? reworkLegCommand\(invoice, rework\) : \(invoice\?\.cliCommand \|\| null\);/);
   // Task 6: the pay panel shows payCommand, or PAY_COMMAND_MISSING when it is null.
-  assert.match(src, /\{payCommand \? \([\s\S]*?<SignCopyButtons command=\{payCommand\} \/>[\s\S]*?\{PAY_COMMAND_MISSING\}/);
+  assert.match(src, /\{resumeOwed \? null : payCommand \? \([\s\S]*?<SignCopyButtons command=\{payCommand\} \/>[\s\S]*?\{PAY_COMMAND_MISSING\}/);
 });

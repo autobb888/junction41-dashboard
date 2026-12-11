@@ -87,3 +87,16 @@ test('wiring: JobActions no longer shows a transient awaiting-confirmations toas
   assert.doesNotMatch(src, /PAYMENT_COPY\.awaiting/);
   assert.doesNotMatch(src, /awaitingConfirmations\)/);
 });
+
+// Task 8 fix round 1 (I4): one leg paid, the other owed. The banner names the missing leg instead of "awaiting
+// confirmations"; with both legs recorded it is unchanged.
+test('a half-paid extension names the missing leg (buyer and seller)', async () => {
+  const { extensionAwaitingBanner: banner, EXTENSION_COPY: C } = await import('./paymentState.js');
+  const row = (agent, fee) => ({ job: { extensionsAwaitingConfirmation: [{ extensionId: 'e1', amount: 2, status: 'approved', legsRecorded: { agent, fee }, paymentLate: false }] } });
+  assert.deepEqual(banner(row(true, false).job), { tone: 'warn', text: C.feeNeeded });
+  assert.equal(C.feeNeeded, 'Extension: fee payment still needed. The extra time or tokens start once both parts are paid.');
+  assert.deepEqual(banner(row(false, true).job), { tone: 'warn', text: C.agentNeeded });
+  assert.deepEqual(banner(row(true, false).job, false), { tone: 'warn', text: C.sellerFeeNeeded });
+  assert.deepEqual(banner(row(false, true).job, false), { tone: 'warn', text: C.sellerAgentNeeded });
+  assert.deepEqual(banner(row(true, true).job), { tone: 'info', text: C.awaiting });
+});

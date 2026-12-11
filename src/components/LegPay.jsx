@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
-import { legPayBody, LEG_COPY } from '../utils/legPay';
+import { legPayBody, LEG_COPY, missingLegText } from '../utils/legPay';
 
 /**
  * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
@@ -19,9 +19,11 @@ import { legPayBody, LEG_COPY } from '../utils/legPay';
  *   readState()                async → { agent, fee, done } from the server
  *   onSubmit(body)             posts a pasted txid body ({ txid } | { agentTxid?, feeTxid? }); returns true when taken
  *   onDone()                   the leg is paid (or the job resumed)
+ *   closeWhenRecorded          call onDone once both legs are recorded by pasted txids (extensions, top-ups). A
+ *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, cliCommand, readState, onSubmit, onDone, submitting, submitLabel }) {
+export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, cliCommand, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
   const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
@@ -57,8 +59,20 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
     const r = legPayBody({ mode: bothOpen ? mode : 'separate', agentTxid, feeTxid, txid }, openNow);
     if (r.error) { setEntryError(r.error); return; }
     const taken = await onSubmit?.(r.body);
-    if (taken) { setAgentTxid(''); setFeeTxid(''); setTxid(''); }
+    if (!taken) return;
+    setAgentTxid(''); setFeeTxid(''); setTxid('');
+    // Fix round 1 (I4): what was just taken is recorded; the panel stays on whatever is still owed.
+    const now = {
+      agent: legs.agent || 'agentTxid' in r.body || 'txid' in r.body,
+      fee: legs.fee || 'feeTxid' in r.body || 'txid' in r.body,
+    };
+    setLegs(now);
+    if (closeWhenRecorded && now.agent && now.fee && !doneRef.current) {
+      doneRef.current = true;
+      onDone?.();
+    }
   };
+  const stillNeeded = missingLegText(legs);
 
   const txidBox = (label, value, set, testId) => (
     <div>
@@ -81,7 +95,8 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
 
   return (
     <div className="space-y-3">
-      {leg && legCount > 0 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
+      {leg && legCount > 1 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
+      {stillNeeded && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm font-medium text-white">1. Sovagent — {amount} {currency}</span>

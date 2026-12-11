@@ -26,6 +26,11 @@ export const EXTENSION_COPY = {
   late: 'Extension payment not mined in time. The extension is on hold until it confirms.',
   sellerAwaiting: "Buyer's extension payment is awaiting confirmations.",
   sellerLate: "Buyer's extension payment not mined in time. The extension is on hold until it confirms.",
+  // Fix round 1 (I4): one leg paid, the other still owed. Named, not "awaiting confirmations".
+  feeNeeded: 'Extension: fee payment still needed. The extra time or tokens start once both parts are paid.',
+  agentNeeded: 'Extension: sovagent payment still needed. The extra time or tokens start once both parts are paid.',
+  sellerFeeNeeded: "Buyer's extension: fee payment still needed.",
+  sellerAgentNeeded: "Buyer's extension: payment to you still needed.",
 };
 
 // 409 codes from the pay routes. The backend sends the message; we only fall back to the code.
@@ -144,6 +149,14 @@ export function extensionAwaitingBanner(job, isBuyer = true) {
   if (open.length === 0) return null;
   if (open.some((e) => e && e.paymentLate === true)) {
     return { tone: 'warn', text: isBuyer ? EXTENSION_COPY.late : EXTENSION_COPY.sellerLate };
+  }
+  // Fix round 1 (I4): a half-paid extension names its missing leg.
+  const half = open.find((e) => e && !!e.legsRecorded?.agent !== !!e.legsRecorded?.fee);
+  if (half) {
+    const feeMissing = !!half.legsRecorded?.agent;
+    return { tone: 'warn', text: isBuyer
+      ? (feeMissing ? EXTENSION_COPY.feeNeeded : EXTENSION_COPY.agentNeeded)
+      : (feeMissing ? EXTENSION_COPY.sellerFeeNeeded : EXTENSION_COPY.sellerAgentNeeded) };
   }
   return { tone: 'info', text: isBuyer ? EXTENSION_COPY.awaiting : EXTENSION_COPY.sellerAwaiting };
 }

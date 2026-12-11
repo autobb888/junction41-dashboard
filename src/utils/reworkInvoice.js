@@ -67,14 +67,6 @@ export function reworkLegCommand(invoice, { payAgent, payFee }) {
   return sendCurrencyCommand(sender, [param]);
 }
 
-/** The payment POST body for only the legs still missing. */
-export function reworkPayBody(txid, { payAgent, payFee }) {
-  const body = {};
-  if (payAgent) body.agentTxid = txid;
-  if (payFee) body.feeTxid = txid;
-  return body;
-}
-
 /** A rework invoice row (GET /extensions `kind`) is not an extension to pay from the extension flow. */
 export function isReworkExtension(ext) {
   return !!(ext && ext.kind === 'rework');

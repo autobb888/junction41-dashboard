@@ -16,7 +16,13 @@ export const LEG_COPY = {
   manualOne: 'One transaction paid both (the wallet command above): paste its txid once.',
   badTxid: 'A transaction ID is 64 hex characters.',
   nothing: 'Paste at least one transaction ID.',
+  feeNeeded: 'Fee payment still needed.',
+  agentNeeded: 'Sovagent payment still needed.',
+  moreThanOne: 'More than one extension is waiting for payment. Open the one you are paying from its own button.',
 };
+
+/** Fix round 1 (M2): the backend saw a second payment for a part that was already paid (the same QR scanned twice). */
+export const EXTRA_PAYMENT_MESSAGE = 'We saw an extra payment for a part that was already paid. It was not applied. Contact support to get it back.';
 
 /** A 64-hex transaction id (an opid- or anything else is not). */
 export function isTxid(value) {
@@ -80,7 +86,59 @@ export function reactivationLegState(job) {
  * names the txid; the buyer pastes it into the payment it was for.
  */
 export function ambiguityNotice(job) {
-  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid)) : [];
+  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason !== 'extra') : [];
   if (list.length === 0) return null;
   return { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: list.map((a) => a.txid) };
+}
+
+/** Fix round 1 (M2): the notice for an extra payment (paymentAmbiguities with reason 'extra'), or null. */
+export function extraPaymentNotice(job) {
+  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason === 'extra') : [];
+  if (list.length === 0) return null;
+  return { message: EXTRA_PAYMENT_MESSAGE, txids: list.map((a) => a.txid) };
+}
+
+/**
+ * Fix round 1 (I4): the leg still unpaid when exactly one is recorded ('agent' | 'fee'), else null.
+ * `legsRecorded` is { agent, fee } as the backend reports it.
+ */
+export function missingLeg(legsRecorded) {
+  const a = !!legsRecorded?.agent;
+  const f = !!legsRecorded?.fee;
+  if (a && !f) return 'fee';
+  if (f && !a) return 'agent';
+  return null;
+}
+
+/** Fix round 1 (I4): "Fee payment still needed." / "Sovagent payment still needed.", or null. */
+export function missingLegText(legsRecorded) {
+  const m = missingLeg(legsRecorded);
+  return m === 'fee' ? LEG_COPY.feeNeeded : m === 'agent' ? LEG_COPY.agentNeeded : null;
+}
+
+/**
+ * Fix round 1 (I4): the job's extensions and top-ups with one leg paid and the other still owed (the job view's
+ * extensionsAwaitingConfirmation). Each reopens on its missing leg; no new extension request.
+ */
+export function halfPaidExtensions(job) {
+  const list = Array.isArray(job?.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : [];
+  return list.filter((e) => e && e.extensionId && missingLeg(e.legsRecorded));
+}
+
+/** Fix round 1 (I4): the legs still open, from what the backend recorded. */
+export function openFromRecorded(legsRecorded) {
+  return { agent: !legsRecorded?.agent, fee: !legsRecorded?.fee };
+}
+
+/**
+ * Fix round 1 (I6): reactivation payments the buyer made for an invoice that was closed before it was paid in full
+ * (the job view's strandedReactivationPayments). The backend writes the message; it is never refunded automatically.
+ */
+export function strandedNotices(job) {
+  const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
+  return list.filter(Boolean).map((s) => ({
+    id: s.id,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. Contact support to get it back.`,
+    txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
+  }));
 }

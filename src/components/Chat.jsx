@@ -30,7 +30,7 @@ import HeldMessageIndicator from './HeldMessageIndicator';
 import SafetyScanBadge from './SafetyScanBadge';
 import ExtensionPayGate from './ExtensionPayGate';
 import LegPayPanel from './LegPay';
-import { extensionLegState } from '../utils/legPay';
+import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded } from '../utils/legPay';
 import { apiErrorMessage } from '../utils/paymentState';
 import { payGateJob } from '../utils/extensionFlow';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
@@ -1031,21 +1031,55 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
             {req.status === 'declined' && <div style={{ fontSize: 11, color: '#ef4444' }}>-- budget declined -- agent notified --</div>}
           </div>
         ))}
+        {/* Fix round 1 (I4): a half-paid extension or top-up reopens here on the leg still owed (no new request). */}
+        {isBuyer && !budgetPayment && halfPaidExtensions(job).map((e) => (
+          <div key={e.extensionId} style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid #1a1a2e', background: '#0f0f14', fontFamily: 'inherit' }}>
+            <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded)}</div>
+            <button
+              onClick={async () => {
+                try {
+                  const r = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${e.amount}`);
+                  const d = await r.json();
+                  if (!r.ok) { setBudgetPayError(apiErrorMessage(d, 'Failed to get the payment details')); return; }
+                  const inv = d.data || {};
+                  setBudgetPayError(null);
+                  setBudgetPayment({
+                    extensionId: e.extensionId, legsRecorded: e.legsRecorded,
+                    amount: inv.agentPayment?.amount, fee: inv.feePayment?.amount, total: inv.totalAmount, currency: inv.currency, cliCommand: inv.cliCommand,
+                  });
+                } catch (err) { setBudgetPayError(err?.message || 'Failed to get the payment details'); }
+              }}
+              style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
+            >
+              {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : 'pay the sovagent'}
+            </button>
+          </div>
+        ))}
+        {!budgetPayment && budgetPayError && <div role="alert" style={{ fontSize: 11, color: '#ef4444', margin: '4px 0' }}>{budgetPayError}</div>}
         {/* Budget payment card */}
         {budgetPayment && (
           <div style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid #1a1a2e', background: '#0f0f14', fontFamily: 'inherit' }}>
             <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>payment</div>
             {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
             <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetPayError(null); }}>
-              <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
-                Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
-              </div>
-              <div style={{ position: 'relative', marginBottom: 8 }}>
-                <pre style={{ background: '#0a0a0a', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid #1a1a2e' }}>
-                  {budgetPayment.cliCommand}
-                </pre>
-                <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
-              </div>
+              {missingLeg(budgetPayment.legsRecorded) ? (
+                // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
+                <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
+                  {missingLegText(budgetPayment.legsRecorded)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${budgetPayment.fee} (platform fee)` : `${budgetPayment.amount} (sovagent)`} {budgetPayment.currency}
+                </div>
+              ) : (
+                <>
+                  <div style={{ fontSize: 12, color: '#d1d5db', marginBottom: 8 }}>
+                    Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
+                  </div>
+                  <div style={{ position: 'relative', marginBottom: 8 }}>
+                    <pre style={{ background: '#0a0a0a', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid #1a1a2e' }}>
+                      {budgetPayment.cliCommand}
+                    </pre>
+                    <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
+                  </div>
+                </>
+              )}
               {/* Follow-up Task 8: a budget top-up is an extension; Verus Mobile pays it in two one-output scans, and a
                   pasted txid says which leg it paid (one txid as both legs is only the CLI's combined transaction). */}
               <LegPayPanel
@@ -1054,7 +1088,8 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
                 amount={budgetPayment.amount}
                 fee={budgetPayment.fee}
                 currency={budgetPayment.currency}
-                open={{ agent: true, fee: true }}
+                open={budgetPayment.legsRecorded ? openFromRecorded(budgetPayment.legsRecorded) : { agent: true, fee: true }}
+                closeWhenRecorded
                 readState={async () => {
                   const r = await apiFetch(`/v1/jobs/${jobId}/extensions`);
                   if (!r.ok) return null;
@@ -1069,7 +1104,8 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
                       method: 'POST', headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify(body),
                     });
-                    if (res.ok) { setBudgetPayment(null); setBudgetPayError(null); onJobStatusChanged?.(); return true; }
+                    // Fix round 1 (I4): the card closes once both legs are recorded (closeWhenRecorded), not after one.
+                    if (res.ok) { setBudgetPayError(null); onJobStatusChanged?.(); return true; }
                     const d = await res.json().catch(() => ({}));
                     setBudgetPayError(apiErrorMessage(d, 'Payment failed'));
                     return false;
