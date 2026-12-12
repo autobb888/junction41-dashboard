@@ -2,7 +2,7 @@
 //  - a listing that comes from the identity's on-chain services (source 'chain') is edited on chain: "Edit on chain"
 //    reads the identity and opens the identity-update rail (ProfileSetupForm: Verus Mobile QR or deeplink, or the
 //    updateidentity command), prefilled from the chain; it never opens the form J41 would refuse (409 CHAIN_SOURCED),
-//    sends no PUT and offers no Retire;
+//    sends no PUT and offers no Retire while it is still on chain (off chain it can be retired: final review B-I5);
 //  - a listing created here (source 'api') keeps Edit (the PUT form) and Retire (Task 2 fix round 1, I-4: DELETE retires;
 //    no listing is ever deleted).
 //  - M-1: a dataset placeholder replaced by the seller's own listings says so, not "publish your profile again".
@@ -170,4 +170,32 @@ test('M-1: the dataset placeholder\'s note says why it is off: replaced by the s
     assert.match(m.textOf(card), note);
     m.unmount();
   }
+});
+
+// Final review B-I5: a chain listing the identity no longer lists could be neither edited nor retired here, although
+// J41 accepts the DELETE for it. It now has Retire beside "Edit on chain"; one still on chain does not.
+test('B-I5: a chain listing no longer on chain offers Retire, and the DELETE is sent for it', async () => {
+  const orig = globalThis.fetch;
+  const gone = { id: 's-gone', name: 'Gone one', price: 5, currency: 'VRSCTEST', status: 'inactive', serviceType: 'agent', turnaround: '2 hours', source: 'chain', chainRemoved: true };
+  const retired = { ...gone, id: 's-retired', name: 'Retired one', status: 'deprecated' };
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'DELETE') {
+      calls.push({ url: String(url), method: 'DELETE' });
+      return { ok: true, status: 200, json: async () => ({ data: { success: true, id: 's-gone', status: 'deprecated' } }) };
+    }
+    if (String(url).endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: [...LISTINGS, gone, retired] }) };
+    return orig(url, init);
+  };
+  const m = await mountPage();
+  assert.deepEqual(cardButtons(m, 'Gone one'), ['Edit on chain', 'Retire']);
+  assert.deepEqual(cardButtons(m, 'Review'), ['Edit on chain'], 'still on chain: removed on chain, never here');
+  assert.deepEqual(cardButtons(m, 'Retired one'), ['Edit on chain'], 'already retired: nothing left to retire');
+  const card = m.hosts().find((n) => n.props.className === 'card' && m.textOf(n).includes('Gone one'));
+  const walk = (node, out = []) => { if (!node || typeof node !== 'object') return out; if (Array.isArray(node)) { node.forEach((x) => walk(x, out)); return out; } if (node.type === 'button') out.push(node); walk(node.props?.children, out); return out; };
+  m.click(walk(card).find((b) => m.textOf(b).trim() === 'Retire'));
+  await flush();
+  assert.ok(m.find((n) => n.props['data-testid'] === 'retire-confirm'));
+  m.click(m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Retire').at(-1));
+  await flush();
+  assert.deepEqual(calls.filter((c) => c.method === 'DELETE').map((c) => c.url.split('/').pop()), ['s-gone']);
 });

@@ -55,6 +55,14 @@ export function isChainSourced(service) {
   return !!service && service.source === 'chain';
 }
 
+/**
+ * A chain listing the identity no longer lists (chainRemoved) can be retired here: J41 accepts DELETE for it (it
+ * refuses only while the listing is still on chain). Final review B-I5.
+ */
+export function canRetireChainListing(service) {
+  return isChainSourced(service) && service.chainRemoved === true && service.status !== 'deprecated';
+}
+
 export const CHAIN_SOURCED_NOTE = 'This listing comes from your identity\'s on-chain services, and the chain always wins, so it is changed on chain: "Edit on chain" publishes the change with Verus Mobile or the updateidentity command. It shows here at the next index pass.';
 
 /** The note for a chain listing still on chain (one no longer on chain has chainRemovedNote instead). */

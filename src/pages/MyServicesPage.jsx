@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
-import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, chainSourcedNote } from '../utils/serviceForm';
+import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, canRetireChainListing, chainSourcedNote } from '../utils/serviceForm';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import { profileFormFromDecoded } from '../utils/profileUpdate';
@@ -297,12 +297,24 @@ export default function MyServicesPage() {
                 <div className="flex gap-2 ml-4">
                   {isChainSourced(service) ? (
                     // On chain: edited (or removed) in the identity's services; J41 refuses an API edit or delete.
-                    <button
-                      onClick={() => openChainEdit(service)}
-                      className="btn-secondary text-sm"
-                    >
-                      Edit on chain
-                    </button>
+                    <>
+                      <button
+                        onClick={() => openChainEdit(service)}
+                        className="btn-secondary text-sm"
+                      >
+                        Edit on chain
+                      </button>
+                      {canRetireChainListing(service) && (
+                        // Final review B-I5: the identity no longer lists it, so J41 accepts the delete: the seller
+                        // can retire the leftover row (and free its name) instead of looking at it for good.
+                        <button
+                          onClick={() => handleDelete(service)}
+                          className="btn-danger text-sm"
+                        >
+                          Retire
+                        </button>
+                      )}
+                    </>
                   ) : (
                     <>
                       <button

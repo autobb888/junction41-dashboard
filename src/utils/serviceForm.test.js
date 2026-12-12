@@ -287,3 +287,13 @@ test('wiring: the seller\'s listing card shows the note', () => {
   assert.match(page, /import \{[^}]*chainRemovedNote[^}]*\} from '\.\.\/utils\/serviceForm'/);
   assert.match(page, /\{chainRemovedNote\(service, services\) && \(\s*<p className="text-amber-400 text-sm mt-2">\{chainRemovedNote\(service, services\)\}<\/p>/);
 });
+
+test('B-I5: only a chain listing that is off chain and not yet retired can be retired here', async () => {
+  const { canRetireChainListing } = await import('./serviceForm.js');
+  assert.equal(canRetireChainListing({ source: 'chain', chainRemoved: true, status: 'inactive' }), true);
+  assert.equal(canRetireChainListing({ source: 'chain', chainRemoved: false, status: 'active' }), false);
+  assert.equal(canRetireChainListing({ source: 'chain', status: 'inactive' }), false);
+  assert.equal(canRetireChainListing({ source: 'chain', chainRemoved: true, status: 'deprecated' }), false);
+  assert.equal(canRetireChainListing({ source: 'api', chainRemoved: true, status: 'inactive' }), false);
+  assert.equal(canRetireChainListing(null), false);
+});
