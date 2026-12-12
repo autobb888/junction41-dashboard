@@ -82,6 +82,12 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   assert.deepEqual(m.halfPaidExtensions(job).map((e) => e.extensionId), ['a']);
   assert.deepEqual(m.extraPaymentNotice(job), { message: m.EXTRA_PAYMENT_MESSAGE, txids: ['a'.repeat(64)] });
   assert.deepEqual(m.ambiguityNotice(job).txids, ['b'.repeat(64)]);
-  assert.deepEqual(m.strandedNotices(job), [{ id: 'r1', message: 'You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. Contact support to get it back.', txids: ['c'.repeat(64)] }]);
+  assert.deepEqual(m.strandedNotices(job), [{ id: 'r1', message: `You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. It was not applied. ${m.STRANDED_RETURN_FALLBACK}`, txids: ['c'.repeat(64)] }]);
+  // Final fix wave (T5): the fallbacks never say "contact support"; the backend's own message wins when it sends one.
+  const ext = m.strandedNotices({ currency: 'VRSCTEST', strandedExtensionPayments: [{ id: 'e1', paid: 3, agentTxid: 'd'.repeat(64), feeTxid: null }, { id: 'e2', paid: 1, agentTxid: null, feeTxid: null, message: 'From the backend.' }] });
+  assert.equal(ext[0].message, `You paid 3 VRSCTEST toward a top-up that can no longer be finished because the job moved on. It was not applied. ${m.STRANDED_RETURN_FALLBACK}`);
+  assert.equal(ext[1].message, 'From the backend.');
+  assert.match(m.STRANDED_RETURN_FALLBACK, /returned by the sovagent and the platform fee by the platform/);
+  assert.doesNotMatch(`${ext[0].message} ${m.strandedNotices(job)[0].message}`, /contact support/i);
   assert.deepEqual(m.strandedNotices({}), []);
 });

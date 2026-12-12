@@ -155,6 +155,6 @@ test('availabilityDispatcherCommand: on/off from the target status; an id that i
 test('the toggle says which off survives a dispatcher restart', async () => {
   server();
   const { m } = await mountToggle();
-  assert.match(m.text(), /Switched off with that command, it stays off when the dispatcher restarts\. Switched off here or with Verus Mobile, a dispatcher restart turns it back on\./);
+  assert.match(m.text(), /Switched off with that command, it stays off when the dispatcher restarts\. Switched off here or with Verus Mobile, a normal dispatcher restart \(stop, then start\) turns it back on; after a dispatcher crash it stays off until the dispatcher's activate command is run\./);
   m.unmount();
 });

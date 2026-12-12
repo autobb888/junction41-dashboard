@@ -132,13 +132,18 @@ export function openFromRecorded(legsRecorded) {
 
 /**
  * Fix round 1 (I6): reactivation payments the buyer made for an invoice that was closed before it was paid in full
- * (the job view's strandedReactivationPayments). The backend writes the message; it is never refunded automatically.
+ * (the job view's strandedReactivationPayments). The backend writes the message (how each part comes back: the
+ * sovagent's part from the sovagent, the platform fee from the platform). The text here is only the fallback for a
+ * backend that sent none.
  */
+/** How a stranded payment comes back, when the backend sent no message (final fix wave, T5: never "contact support"). */
+export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and the platform fee by the platform. The transactions are listed below.";
+
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
   const react = list.filter(Boolean).map((s) => ({
     id: s.id,
-    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. Contact support to get it back.`,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. It was not applied. ${STRANDED_RETURN_FALLBACK}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
   // Final fix wave (lane A I-2): a top-up or extension with one part paid whose job moved on (completed, disputed,
@@ -146,7 +151,7 @@ export function strandedNotices(job) {
   const exts = Array.isArray(job?.strandedExtensionPayments) ? job.strandedExtensionPayments : [];
   const ext = exts.filter(Boolean).map((s) => ({
     id: s.id,
-    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. Contact support to get it back.`,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${STRANDED_RETURN_FALLBACK}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
   return [...react, ...ext];

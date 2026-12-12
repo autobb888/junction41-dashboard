@@ -938,8 +938,9 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         </div>
       ))}
 
-      {/* Fix round 1 (I6): a reactivation payment for an invoice that closed before it was paid in full. Never refunded
-          automatically; the buyer is told to contact support. */}
+      {/* Fix round 1 (I6): a reactivation or top-up payment for something that closed before it was paid in full. The
+          backend's message says how each part comes back (the sovagent's part from the sovagent, through its owner's
+          approval; the platform fee from the platform). */}
       {isBuyer && strandedNotices(job).map((n) => (
         <div key={n.id} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
           <p className="text-red-400 text-xs mb-1">{n.message}</p>

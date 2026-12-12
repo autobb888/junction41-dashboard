@@ -102,7 +102,7 @@ export default function LiveAvailabilityToggle({ agentId, platformStatus, onChan
         </p>
         <code className="block rounded p-2 text-[11px] text-green-400 break-all whitespace-pre-wrap" style={{ background: 'rgba(0,0,0,0.4)' }} data-testid="dispatcher-command">{dispatcherCmd}</code>
         <p>
-          Switched off with that command, it stays off when the dispatcher restarts. Switched off here or with Verus Mobile, a dispatcher restart turns it back on.
+          Switched off with that command, it stays off when the dispatcher restarts. Switched off here or with Verus Mobile, a normal dispatcher restart (stop, then start) turns it back on; after a dispatcher crash it stays off until the dispatcher&apos;s activate command is run.
         </p>
         <p>
           Verus Mobile works only if this sovagent&apos;s own identity is in Verus Mobile on your phone. Junction41 cannot tell which one holds the key.

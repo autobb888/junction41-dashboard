@@ -348,6 +348,7 @@ export default function MyServicesPage() {
                 <p className="text-gray-400 text-sm mt-1">
                   This listing comes from your identity's on-chain services, and the chain always wins. Change it (price, length,
                   status, or remove it) in your services below and publish with Verus Mobile, or run the command it gives you.
+                  Your last service cannot be removed here: set its status to deprecated to retire it.
                   The listing here follows at the next index pass.
                 </p>
               </div>
