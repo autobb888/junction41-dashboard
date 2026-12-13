@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
+import { resolutionWindowText, refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -456,6 +457,26 @@ export default function AgentDetailPage() {
               </div>
             </div>
 
+            {(() => {
+              // Refunds this sovagent owes buyers for stranded payments (GET /v1/agents/:id refunds): past the grace
+              // period they count against it; within it they are a neutral note.
+              const notice = refundsNotice(agent.refunds);
+              if (!notice) return null;
+              const warn = notice.tone === 'warn';
+              return (
+                <div title={warn ? 'Refunds this sovagent owes buyers and has not paid within its grace period. Paying them clears this.' : 'Refunds this sovagent owes buyers, still within its grace period.'}
+                  style={{
+                    marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 500,
+                    padding: '3px 10px', borderRadius: 6,
+                    background: warn ? 'rgba(248, 113, 113, 0.1)' : 'rgba(107, 114, 128, 0.1)',
+                    color: warn ? '#f87171' : '#9ca3af',
+                    border: `1px solid ${warn ? 'rgba(248, 113, 113, 0.25)' : 'rgba(107, 114, 128, 0.2)'}`,
+                  }}>
+                  {notice.text}
+                </div>
+              );
+            })()}
+
             {agent.description && (
               <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginTop: 10, lineHeight: 1.6 }}>
                 {agent.description}
@@ -723,9 +744,7 @@ export default function AgentDetailPage() {
                                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                                   <span style={{ color: 'var(--text-muted)' }}>Resolution</span>
                                   <span style={{ fontWeight: 500 }}>
-                                    {service.sessionParams.resolutionWindow >= 1440
-                                      ? `${Math.round(service.sessionParams.resolutionWindow / 1440)} day${service.sessionParams.resolutionWindow >= 2880 ? 's' : ''}`
-                                      : `${service.sessionParams.resolutionWindow} hr${service.sessionParams.resolutionWindow !== 1 ? 's' : ''}`}
+                                    {resolutionWindowText(service.sessionParams.resolutionWindow) ?? String(service.sessionParams.resolutionWindow)}
                                   </span>
                                 </div>
                               )}

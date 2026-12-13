@@ -9,7 +9,7 @@ import { loadForRender } from '../test-utils/renderStatic.js';
 // docs/authenticity-rules-figures.json. FIGURES_SHA256 pins that copy: the backend test pins the same bytes, so a
 // formula change fails there first, and whoever re-copies the file must update this value on purpose (steps are in
 // the backend test's header comment and docs/deploy/2026-12-authenticity-rating.md).
-const FIGURES_SHA256 = '391b4ebe25a142e9949b8db072cc7ef5f3cdf0cae3f50dae45b5b21521dfac00';
+const FIGURES_SHA256 = '24d166dc932a851ba51b03beebcd986625d53dd05f770e13b70870fc354900a3';
 const raw = fs.readFileSync('src/config/authenticityRulesFigures.json');
 const f = JSON.parse(raw);
 const strip = (h) => h.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -57,6 +57,10 @@ const phrases = (f) => [
   ['tiers.mixedMinScore', `a score of ${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}`],
   ['tiers.mixedMaxScore', `${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}`],
   ['formulaVersion', `Rules version: ${f.formulaVersion}.`],
+  ['paymentHonesty.graceDefaultHours', `otherwise ${f.paymentHonesty.graceDefaultHours} hours`],
+  ['paymentHonesty.graceMaxDays', `never more than ${f.paymentHonesty.graceMaxDays} days`],
+  ['paymentHonesty.unpaidRefundPenalty', `each unpaid refund takes ${f.paymentHonesty.unpaidRefundPenalty} points`],
+  ['paymentHonesty.unpaidFeeWeight', `with weight ${f.paymentHonesty.unpaidFeeWeight}, as a double spend does`],
 ];
 // reputationScoreDivisor belongs to the docs page (the old /v1/reputation score), not this one.
 const leaves = (o, p = '') => Object.entries(o).flatMap(([k, v]) =>

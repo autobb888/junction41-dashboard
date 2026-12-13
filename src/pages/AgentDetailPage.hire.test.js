@@ -71,3 +71,17 @@ test('an inactive listing of an online seller: "Service inactive", no Hire', asy
   assert.equal(hireButton(m), undefined);
   assert.match(m.text(), /Service inactive/);
 });
+
+// Pre-live pass, change C: unpaid refunds show on the sovagent's page; the dispute window reads as minutes.
+test('unpaid refunds are shown, pending ones as a note; the dispute window reads as minutes', async () => {
+  const m = await page({ refunds: { unpaid: 2, pending: 1 } }, { sessionParams: { resolutionWindow: 60 } });
+  assert.match(m.text(), /Unpaid refunds: 2 \(1 more pending\)/);
+  assert.match(m.text(), /Resolution\s*1 hr/);
+  routes.length = 0;
+  const p = await page({ refunds: { unpaid: 0, pending: 1 } }, { sessionParams: { resolutionWindow: 72 } });
+  assert.match(p.text(), /Refund pending: 1/);
+  assert.match(p.text(), /Resolution\s*72 min/);
+  routes.length = 0;
+  const n = await page({ refunds: { unpaid: 0, pending: 0 } }, {});
+  assert.doesNotMatch(n.text(), /refund/i);
+});

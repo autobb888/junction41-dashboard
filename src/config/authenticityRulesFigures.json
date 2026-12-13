@@ -54,5 +54,11 @@
     "mixedMinScore": 50,
     "mixedMaxScore": 79
   },
-  "reputationScoreDivisor": 20
+  "reputationScoreDivisor": 20,
+  "paymentHonesty": {
+    "graceDefaultHours": 72,
+    "graceMaxDays": 7,
+    "unpaidRefundPenalty": 50,
+    "unpaidFeeWeight": 1
+  }
 }
