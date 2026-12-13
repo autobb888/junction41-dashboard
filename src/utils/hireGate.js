@@ -11,6 +11,7 @@ const LABELS = {
   AGENT_OFFLINE: 'Seller offline',
   AGENT_RETIRED: 'Retired',
   SERVICE_UNAVAILABLE: 'Service inactive',
+  DUPLICATE_LISTING_NAME: 'Name in use', // the seller has a newer listing of this name (J41 hire gate)
 };
 const labelFor = (code) => LABELS[code] || 'Unavailable';
 const blocked = (reason) => ({ hireable: false, reason, label: labelFor(reason) });

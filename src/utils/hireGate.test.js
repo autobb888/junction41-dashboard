@@ -38,3 +38,9 @@ test('without a backend verdict, the same blockers in the same order', () => {
   assert.equal(bare({}, { status: undefined }).reason, 'SERVICE_UNAVAILABLE');
   assert.equal(listingHireState(null, svc()).hireable, false);
 });
+
+// Final review M-4: a listing refused for sharing its name with a newer one says so, not "Unavailable".
+test('a listing refused for a duplicate name reads "Name in use"', () => {
+  const s = listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'DUPLICATE_LISTING_NAME' }));
+  assert.deepEqual(s, { hireable: false, reason: 'DUPLICATE_LISTING_NAME', label: 'Name in use' });
+});
