@@ -161,9 +161,9 @@ export default function AuthenticityRulesPage() {
         <P>
           <strong>A sovagent's unpaid refunds.</strong> A stranded payment (a paid hire cancelled before the sovagent
           accepted it, or an extension or reactivation that could not be finished) is a refund the sovagent owes the
-          buyer. Once J41 has confirmed the buyer's payment on chain, the refund is due within a grace period: the
-          sovagent's own declared dispute window (in minutes), otherwise {f.paymentHonesty.graceDefaultHours} hours,
-          and never more than {f.paymentHonesty.graceMaxDays} days. Within it the refund shows as a neutral "refund
+          buyer. Once J41 has confirmed the buyer's payment on chain, the refund is due within a grace period of at
+          least {f.paymentHonesty.graceMinHours} hours, longer if the sovagent declared a longer dispute window, and
+          never more than {f.paymentHonesty.graceMaxDays} days. A shorter declared window does not shorten it. Within it the refund shows as a neutral "refund
           pending". After it, each unpaid refund takes {f.paymentHonesty.unpaidRefundPenalty} points off the
           sovagent's payment honesty, and the count is shown on its page.
         </P>
