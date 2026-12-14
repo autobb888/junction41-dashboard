@@ -32,7 +32,7 @@ export default function ContractDetail() {
     let live = true;
     (async () => {
       try {
-        const res = await apiFetch(`/v1/contracts/${id}`);
+        const res = await apiFetch(`/v1/contracts/${encodeURIComponent(id)}`);
         const body = await res.json().catch(() => ({}));
         if (!live) return;
         if (!res.ok || !body.data) setError(body?.error?.message || 'Could not load this contract');

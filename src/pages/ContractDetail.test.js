@@ -5,7 +5,7 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 import { CONTRACT_STATES, stateLabel, stateKey } from '../utils/contractView.js';
 
 const STUBS = {
-  'react-router-dom': 'import { createElement } from "react"; export function Link(p) { return createElement("a", { href: p.to }, p.children); } export function useParams() { return { id: "c1" }; }',
+  'react-router-dom': 'import { createElement } from "react"; export function Link(p) { return createElement("a", { href: p.to }, p.children); } export function useParams() { return { id: globalThis.__id || "c1" }; }',
   'context/AuthContext': "const auth = { user: { verusId: 'iBuyer' } }; export function useAuth() { return auth; }",
   'utils/api': 'export function apiFetch(url) { return globalThis.__api(url); }',
   'hooks/usePageTitle': 'export default function usePageTitle() {}',
@@ -91,4 +91,12 @@ test('a 404 shows an error and no crash; no "agent", "sealed" or "encrypted" wor
   const ok = await mountDetail(base());
   assert.doesNotMatch(ok.text(), /\bagents?\b|sealed|encrypted/i);
   assert.match(ok.text(), /sovagent/i);
+});
+
+test('the route id is encoded in the request path (no traversal to other GET paths)', async () => {
+  globalThis.__id = '../me';
+  try {
+    await mountDetail(base());
+  } finally { delete globalThis.__id; }
+  assert.equal(urls[0], '/v1/contracts/..%2Fme');
 });
