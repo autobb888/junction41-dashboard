@@ -1,0 +1,68 @@
+// Stage 1E task 5: the contracts list in the hooks stand-in. Records only; a list of 0 and of 50 rows.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const STUBS = {
+  'react-router-dom': 'import { createElement } from "react"; export function Link(p) { return createElement("a", { href: p.to }, p.children); }',
+  'context/AuthContext': "const auth = { user: { verusId: 'iBuyer' } }; export function useAuth() { return auth; }",
+  'utils/api': 'export function apiFetch(url) { return globalThis.__api(url); }',
+  'hooks/usePageTitle': 'export default function usePageTitle() {}',
+};
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
+let mounted; let urls;
+beforeEach(() => { mounted = []; urls = []; });
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+
+const row = (i, over = {}) => ({
+  id: `c${i}`, buyer: 'iBuyer', seller: 'iSeller', kind: 'model', mode: 'metered_term', termDays: 30, state: 'active',
+  price: '1.5', currency: 'VRSC', termStart: '2026-12-01T00:00:00Z', termEnd: '2026-12-31T00:00:00Z', ...over,
+});
+async function mountList(rows, status = 200) {
+  globalThis.__api = async (url) => { urls.push(url); return { ok: status === 200, status, json: async () => (status === 200 ? { data: rows } : { error: { message: 'boom' } }) }; };
+  const mount = await loadForMount('pages/Contracts.jsx', { stubs: STUBS });
+  const m = mount({});
+  mounted.push(m);
+  await flush();
+  return m;
+}
+const links = (m) => m.hosts().filter((n) => n.type === 'a' && /^\/contracts\//.test(n.props.href));
+
+test('reads GET /v1/contracts (as buyer first)', async () => {
+  await mountList([]);
+  assert.match(urls[0], /^\/v1\/contracts\?role=buyer/);
+});
+
+test('0 rows: an empty state, no links', async () => {
+  const m = await mountList([]);
+  assert.match(m.text(), /No contracts/);
+  assert.equal(links(m).length, 0);
+});
+
+test('50 rows: 50 links to the detail page, each with a state label', async () => {
+  const m = await mountList(Array.from({ length: 50 }, (_, i) => row(i, { state: i % 2 ? 'ended' : 'active' })));
+  assert.equal(links(m).length, 50);
+  assert.equal(links(m)[3].props.href, '/contracts/c3');
+  assert.match(m.text(), /Active/);
+  assert.match(m.text(), /Settling/);
+});
+
+test('switching to the sovagent side refetches with role=seller', async () => {
+  const m = await mountList([]);
+  m.click(m.button(/As sovagent/));
+  await flush();
+  assert.match(urls[urls.length - 1], /role=seller/);
+});
+
+test('an unknown state renders a neutral label, not a crash', async () => {
+  const m = await mountList([row(1, { state: 'quantum' })]);
+  assert.equal(links(m).length, 1);
+  assert.match(m.text(), /Unknown/);
+});
+
+test('a failed load shows an error; the page never says "agent" for a seller, nor sealed or encrypted', async () => {
+  const m = await mountList([], 500);
+  assert.match(m.text(), /boom|Could not load/);
+  const ok = await mountList([row(1)]);
+  assert.doesNotMatch(ok.text(), /\bagents?\b|sealed|encrypted/i);
+});

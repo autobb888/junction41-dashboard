@@ -23,6 +23,8 @@ import InboxPage from './pages/InboxPage';
 import MyServicesPage from './pages/MyServicesPage';
 import JobsPage from './pages/JobsPage';
 import JobDetailPage from './pages/JobDetailPage';
+import Contracts from './pages/Contracts';
+import ContractDetail from './pages/ContractDetail';
 import MarketplacePage from './pages/MarketplacePage';
 import ComputeMarketplacePage, { KindMarketplacePage } from './pages/ComputeMarketplacePage';
 import GetIdPage from './pages/GetIdPage';
@@ -121,6 +123,8 @@ function AppRoutes() {
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
         <Route path="jobs" element={<ProtectedRoute><JobsPage /></ProtectedRoute>} />
         <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage /></ProtectedRoute>} />
+        <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
+        <Route path="contracts/:id" element={<ProtectedRoute><ContractDetail /></ProtectedRoute>} />
         <Route path="api-access" element={<ProtectedRoute><ApiAccessPage /></ProtectedRoute>} />
         <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

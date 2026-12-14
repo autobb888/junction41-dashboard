@@ -1,6 +1,6 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, Briefcase, Mail, Wrench, Store, Plus, Bell, Menu, X, Settings, UserCircle, ChevronDown, LogOut, AlertTriangle, Code2, ShieldCheck, Award, Shield, Cpu } from 'lucide-react';
+import { LayoutDashboard, Briefcase, Mail, Wrench, Store, Plus, Bell, Menu, X, Settings, UserCircle, ChevronDown, LogOut, AlertTriangle, Code2, ShieldCheck, Award, Shield, Cpu, FileText } from 'lucide-react';
 import ResolvedId from './ResolvedId';
 import StreetSignLogo from './StreetSignLogo';
 import InfoTicker from './InfoTicker';
@@ -100,6 +100,7 @@ export default function Layout() {
     ...(user ? [
       { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { path: '/jobs', label: 'Jobs', icon: Briefcase },
+      { path: '/contracts', label: 'Contracts', icon: FileText },
     ] : []),
   ];
 
@@ -123,6 +124,7 @@ export default function Layout() {
     ...(user ? [
       { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { path: '/jobs', label: 'Jobs', icon: Briefcase },
+      { path: '/contracts', label: 'Contracts', icon: FileText },
       { path: '/inbox', label: 'Inbox', icon: Mail },
       { path: '/services', label: 'Services', icon: Wrench },
       { path: '/api-access', label: 'API Access', icon: Cpu },
