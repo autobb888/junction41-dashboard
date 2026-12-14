@@ -30,13 +30,28 @@ const links = (m) => m.hosts().filter((n) => n.type === 'a' && /^\/contracts\//.
 
 test('reads GET /v1/contracts (as buyer first)', async () => {
   await mountList([]);
-  assert.match(urls[0], /^\/v1\/contracts\?role=buyer/);
+  assert.match(urls[0], /^\/v1\/contracts\?role=buyer&limit=200$/);
 });
 
 test('0 rows: an empty state, no links', async () => {
   const m = await mountList([]);
   assert.match(m.text(), /No contracts/);
   assert.equal(links(m).length, 0);
+});
+
+test('200 rows: 50 shown, Show more adds 50, and the 200-most-recent line appears', async () => {
+  const m = await mountList(Array.from({ length: 200 }, (_, i) => row(i)));
+  assert.equal(links(m).length, 50);
+  assert.match(m.text(), /Only the 200 most recent/);
+  m.click(m.button(/Show more/));
+  await flush();
+  assert.equal(links(m).length, 100);
+});
+
+test('30 rows: all shown, no Show more, no 200 line', async () => {
+  const m = await mountList(Array.from({ length: 30 }, (_, i) => row(i)));
+  assert.equal(links(m).length, 30);
+  assert.doesNotMatch(m.text(), /Show more|most recent/);
 });
 
 test('50 rows: 50 links to the detail page, each with a state label', async () => {

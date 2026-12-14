@@ -4,17 +4,21 @@ import { apiFetch } from '../utils/api';
 import usePageTitle from '../hooks/usePageTitle';
 import { stateLabel, stateTone, modeLabel, money, when } from '../utils/contractView';
 
+const PAGE = 50;
+const MAX = 200;
+
 export default function Contracts() {
   usePageTitle('Contracts');
   const [role, setRole] = useState('buyer');
   const [rows, setRows] = useState(null);
   const [error, setError] = useState(null);
+  const [shown, setShown] = useState(PAGE);
 
   useEffect(() => {
     let live = true;
     (async () => {
       try {
-        const res = await apiFetch(`/v1/contracts?role=${role}&limit=50`);
+        const res = await apiFetch(`/v1/contracts?role=${role}&limit=200`);
         const body = await res.json().catch(() => ({}));
         if (!live) return;
         if (!res.ok) setError(body?.error?.message || 'Could not load contracts');
@@ -29,7 +33,7 @@ export default function Contracts() {
   const tab = (key, label) => (
     <button
       type="button"
-      onClick={() => { if (key !== role) { setRows(null); setError(null); setRole(key); } }}
+      onClick={() => { if (key !== role) { setRows(null); setError(null); setShown(PAGE); setRole(key); } }}
       className={`px-4 py-1.5 rounded-md text-sm ${role === key ? 'bg-verus-blue text-white' : 'text-gray-400 hover:text-white'}`}
     >{label}</button>
   );
@@ -54,7 +58,7 @@ export default function Contracts() {
       )}
       {rows && rows.length > 0 && (
         <div className="space-y-3">
-          {rows.map((c) => (
+          {rows.slice(0, shown).map((c) => (
             <Link key={c.id} to={`/contracts/${c.id}`} className="block bg-gray-800/50 hover:bg-gray-800 rounded-xl p-4 border border-gray-700/50">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="text-white font-medium">{c.kind || 'Contract'} · {modeLabel(c.mode)}</div>
@@ -67,6 +71,14 @@ export default function Contracts() {
               </div>
             </Link>
           ))}
+          {rows.length > shown && (
+            <button type="button" onClick={() => setShown((n) => n + PAGE)} className="w-full py-2 text-sm text-verus-blue hover:underline">
+              Show more
+            </button>
+          )}
+          {rows.length >= MAX && (
+            <p className="text-xs text-gray-500 text-center">Only the {MAX} most recent contracts are listed.</p>
+          )}
         </div>
       )}
     </div>

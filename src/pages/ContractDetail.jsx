@@ -104,7 +104,7 @@ function Body({ c, me }) {
 
       <Card title="Payments">
         {payments.length === 0 ? <p className="text-sm text-gray-400">No payment credited yet.</p> : payments.map((p) => (
-          <Row key={p.txid} label={`${p.kind} ${p.txid}`}>{money(p.amount, c.currency)}</Row>
+          <Row key={`${p.txid}-${p.kind}`} label={`${p.kind} ${p.txid}`}>{money(p.amount, c.currency)}</Row>
         ))}
       </Card>
     </>
