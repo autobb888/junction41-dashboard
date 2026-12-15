@@ -1,33 +1,43 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import AlertBanner from '../components/AlertBanner';
-import HeldMessageIndicator from '../components/HeldMessageIndicator';
-import ChatComposer from '../components/chat/ChatComposer';
-import ChatMessage from '../components/chat/ChatMessage';
-import { useDisplayName } from '../context/IdentityContext';
+import JobSessionLine from '../components/JobSessionLine';
 import { useAttach } from '../context/AttachContext';
+import { PausedContext } from '../context/PausedContext';
+import { useMessageFiles } from '../hooks/useMessageFiles';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
+import { commandsFor } from './commands';
+import Cost from './Cost';
 import { shouldFollow } from './follow';
+import Prompt from './Prompt';
 import RecordCard from './RecordCard';
-import { recordCards, streamItems } from './stream';
+import Step from './Step';
+import { foldSteps, recordCards, streamItems } from './stream';
+import Turn from './Turn';
 import { useSellerName } from './useSellerName';
-
-function TypingName({ verusId }) {
-  return useDisplayName(verusId);
-}
+import { waitingOn } from './waiting';
+import Working from './Working';
 
 function composerHint(status, name, attached) {
   if (attached > 0 && canWrite(status)) return `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?`;
   if (status === 'paused') return 'Paused. Resume it to write again.';
-  return chatIsLive(status) ? `Message ${name}…` : 'This hire has ended.';
+  return chatIsLive(status) ? `Tell ${name} what to do` : 'This hire has ended.';
 }
 
-/** The open project: what it is waiting on from the chain, its conversation, and where you type. */
-export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, extensions, onChanged, children }) {
+function toEnd(el, place) {
+  el.scrollTop = el.scrollHeight;
+  place.current = { following: true, top: el.scrollTop };
+}
+
+/**
+ * The open project: what it is waiting on from the chain, its conversation, and where you type. The conversation is a
+ * transcript: what you typed, what the sovagent said, and between them the steps that were done (spec 2026-12-15 §14.6).
+ */
+export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, extensions, canReview, onCommand, children }) {
   const { short } = useSellerName(project.root);
   const { messages, heldMessages, typingUser, readReceipts, sessionWarning, hasEarlier, loadEarlier } = chat;
   const logRef = useRef(null);
-  const follow = useRef(true);
+  const place = useRef({ following: true, top: 0 });
   // How far from the end you were when you asked for earlier messages, so they do not push you away from your place.
   const fromEnd = useRef(null);
 
@@ -35,6 +45,10 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const banners = [paymentBanner(job, true), extensionAwaitingBanner(job, true)].filter(Boolean);
   const status = chat.jobStatus ?? job.status;
   const closed = !canWrite(status) || chat.endPanel === 'done';
+  const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
+  const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
+  const fileOf = useMessageFiles(job.id, messages);
+  const unseen = useContext(PausedContext);
   const attached = useAttach()?.listings(job.id).length ?? 0;
 
   const last = messages.at(-1);
@@ -46,17 +60,14 @@ export default function ProjectStream({ session, chat, job, project, user, draft
     if (fromEnd.current !== null) {
       el.scrollTop = el.scrollHeight - fromEnd.current;
       fromEnd.current = null;
-    } else if (follow.current || mineJustSent) {
-      follow.current = true;
-      el.scrollTop = el.scrollHeight;
-    }
+    } else if (place.current.following || mineJustSent) toEnd(el, place);
   }, [contents, mineJustSent]);
 
   // Cards fill in after they appear, pictures load, and the composer grows: stay at the end through all of it.
   useEffect(() => {
     const el = logRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => { if (follow.current) el.scrollTop = el.scrollHeight; });
+    const observer = new ResizeObserver(() => { if (place.current.following) toEnd(el, place); });
     observer.observe(el);
     observer.observe(el.firstElementChild);
     return () => observer.disconnect();
@@ -77,31 +88,30 @@ export default function ProjectStream({ session, chat, job, project, user, draft
 
       <div
         ref={logRef} className="swam-log" role="log" aria-live="polite" aria-label="Conversation" tabIndex={0}
-        onScroll={(e) => { follow.current = shouldFollow(e.currentTarget); }}
+        onScroll={({ currentTarget: el }) => { place.current = { following: shouldFollow(el, place.current), top: el.scrollTop }; }}
       >
         <div className="swam-stream">
           {hasEarlier && <button type="button" className="swam-earlier" onClick={earlier}>Earlier messages</button>}
-          {items.map((item) => (item.kind === 'card' ? (
-            <RecordCard key={item.key} card={item.card} job={job} session={session} user={user} node={project.root} onLookInside={onLookInside} />
+          {foldSteps(items).map((item) => (item.kind === 'card' ? (
+            <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} />
           ) : (
-            <div key={item.key} className="swam-message" data-mine={item.message.senderVerusId === user?.verusId || undefined}>
-              <ChatMessage msg={item.message} job={job} user={user} readReceipts={readReceipts} jobId={job.id} />
-            </div>
+            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} />
           )))}
-          {heldMessages.map((h) => <HeldMessageIndicator key={h.id} />)}
+          {heldMessages.map((h) => <Step key={h.id} verb="Message held" what="for SovGuard review" tone="wait" />)}
         </div>
       </div>
 
       <div className="swam-foot">
         {sessionWarning && <p className="swam-status" data-tone="warn" role="status">{sessionWarning}</p>}
-        {typingUser && <p className="swam-status"><TypingName verusId={typingUser} /> is typing…</p>}
         {children}
-        <div className="swam-composer">
-          <ChatComposer
-            chat={chat} job={job} user={user} onJobStatusChanged={onChanged}
-            disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached)}
-          />
-        </div>
+        {!closed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
+        <Prompt
+          chat={chat} disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached)}
+          commands={commandsFor({ status, needs, canReview })} onCommand={onCommand}
+        >
+          <Cost project={project} />
+          <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />
+        </Prompt>
       </div>
     </>
   );

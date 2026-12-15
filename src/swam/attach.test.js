@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { flush, job, reply, STUBS, swamRig } from '../test-utils/swamRig.js';
+import { flush, job, reply, STUBS, swamRig, textBox } from '../test-utils/swamRig.js';
 
 const PROBE = `
   import { createElement, useEffect } from 'react';
@@ -44,7 +44,7 @@ async function shell(jobs, path = `/swam/${jobs[0].id}`) {
   m.settle = async () => { await flush(); while (globalThis.__nav.next) { globalThis.__nav.path = globalThis.__nav.next; globalThis.__nav.next = null; m.rerender({}); await flush(); } };
   m.go = async (to) => { globalThis.__nav.path = to; m.rerender({}); await m.settle(); };
   m.press = async (node) => { m.click(node); await m.settle(); };
-  m.box = () => m.find((n) => n.type === 'input' && n.props.type === 'text' && n.props.maxLength === 4000);
+  m.box = () => textBox(m);
   m.use = async (id) => m.press(m.hosts().find((n) => n.type === 'button' && n.props['data-use'] === id));
   m.chips = () => m.hosts().filter((n) => n.props['data-attached']).map((n) => n.props['data-attached']);
   await m.settle();
@@ -53,6 +53,19 @@ async function shell(jobs, path = `/swam/${jobs[0].id}`) {
 const chatButtons = (m) => m.hosts().filter((n) => n.type === 'button' && n.props['data-use']);
 const sent = (id) => rig.sockets.flatMap((s) => s.emitted).filter(([e, d]) => e === 'message' && d.jobId === id).map(([, d]) => d.content);
 const submit = async (m) => { m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} })); await m.settle(); };
+
+test('/attach offers the same, and after picking you can type at once', async () => {
+  const m = await shell([job('p1')]);
+  const focused = [];
+  m.box().props.ref.current = { style: {}, scrollHeight: 20, focus: () => focused.push(globalThis.__nav.path) };
+  m.change(m.box(), '/attach');
+  m.act(() => m.box().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} }));
+  assert.ok(m.button('A file'));
+  focused.length = 0;
+  await m.press(m.button('Something from Junction41'));
+  await m.use('l-tea');
+  assert.deepEqual(focused, ['/swam/p1']);
+});
 
 test('+ offers a file or something from Junction41; picking one puts it on the message, and it is sent with your words', async () => {
   const m = await shell([job('p1')]);

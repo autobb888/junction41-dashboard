@@ -1,30 +1,12 @@
 import { useState, useEffect } from 'react';
-import Markdown from 'react-markdown';
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import ResolvedId from '../ResolvedId';
 import SafetyScanBadge from '../SafetyScanBadge';
-import { listingsIn } from '../../utils/listing';
-import ListingCard from './ListingCard';
+import MessageText from './MessageText';
 import { apiFetch } from '../../utils/api';
+import { fileSize, flaggedFor, isFileMessage, isFlagged as flagged } from '../../utils/chatMessage';
 import { parseDate } from '../../utils/date';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
-
-// Stable plugin reference + tightened schema. The default rehype-sanitize
-// schema preserves `style` attributes, which lets a crafted message render
-// off-screen background-images that beacon to attacker hosts. We strip
-// `style` (and lock the array reference so react-markdown doesn't rebuild
-// the unified processor on every chat re-render).
-const SANITIZE_SCHEMA = {
-  ...defaultSchema,
-  attributes: Object.fromEntries(
-    Object.entries(defaultSchema.attributes || {}).map(([tag, attrs]) => [
-      tag,
-      (attrs || []).filter((a) => (Array.isArray(a) ? a[0] !== 'style' : a !== 'style')),
-    ])
-  ),
-};
-const REHYPE_PLUGINS = [[rehypeSanitize, SANITIZE_SCHEMA]];
 
 function FileMessage({ content, jobId, messageId }) {
   const [fileInfo, setFileInfo] = useState(null);
@@ -72,9 +54,7 @@ function FileAttachment({ fileInfo, jobId }) {
         <span style={{ fontSize: 13, color: 'var(--text-secondary)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {fileInfo.filename}
           <span style={{ color: 'var(--text-muted)', marginLeft: 6, fontSize: 11 }}>
-            {fileInfo.sizeBytes < 1024 ? `${fileInfo.sizeBytes} B`
-              : fileInfo.sizeBytes < 1048576 ? `${(fileInfo.sizeBytes / 1024).toFixed(1)} KB`
-              : `${(fileInfo.sizeBytes / 1048576).toFixed(1)} MB`}
+            {fileSize(fileInfo.sizeBytes)}
           </span>
         </span>
         <a
@@ -95,17 +75,6 @@ function FileAttachment({ fileInfo, jobId }) {
   );
 }
 
-/** A message's words, and a card for each listing it links to. */
-function MessageText({ content }) {
-  const { text, listings } = listingsIn(content);
-  return (
-    <>
-      {text && <Markdown rehypePlugins={REHYPE_PLUGINS}>{text}</Markdown>}
-      {listings.map((l) => <ListingCard key={l.id} id={l.id} seller={l.seller} />)}
-    </>
-  );
-}
-
 /** One chat message: who, when, whether it was signed or flagged, and its text or file. */
 export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
   const isMe = msg.senderVerusId === user?.verusId;
@@ -114,7 +83,8 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
   // Only the block tier (>=0.7) wears the "flagged" treatment. A visible
   // message was allowed through, so a moderate score must not read as
   // "blocked" — matches SafetyScanBadge (tester: a delivered msg looked flagged).
-  const isFlagged = msg.safetyScore != null && msg.safetyScore >= 0.7;
+  const isFlagged = flagged(msg);
+  const reason = flaggedFor(msg);
   return (
     <div
       style={{
@@ -126,13 +96,13 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
     >
       {/* Role prefix + metadata line */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-        <span className="chat-role" style={{
+        <span style={{
           fontSize: 11, fontWeight: 600, fontFamily: 'inherit',
           color: isMe ? '#34d399' : '#818cf8',
         }}>
           {isMe ? 'you' : isSeller ? (job.buyerVerusId || 'buyer') : (job.seller?.name || job.sellerVerusId || 'agent')}
         </span>
-        <span className="chat-role" style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
+        <span style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
         <span style={{ fontSize: 10, color: 'var(--chat-dim, #374151)', fontFamily: 'inherit' }}>
           <ResolvedId address={msg.senderVerusId} size="sm" showAddress={false} />
         </span>
@@ -143,7 +113,7 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         {isFlagged && (
           <span style={{ fontSize: 9, color: '#eab308', fontFamily: 'inherit' }}>flagged</span>
         )}
-        <span className="chat-time" style={{ fontSize: 10, color: 'var(--chat-dim, #1f2937)', fontFamily: 'inherit' }}>
+        <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--chat-dim, #1f2937)', fontFamily: 'inherit' }}>
           {sentAt ? sentAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
         </span>
         {isMe && (
@@ -161,12 +131,8 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         }}>
           <span style={{ flexShrink: 0 }}>!</span>
           <span>
-            {msg.safetyDetail.classification && msg.safetyDetail.classification.replace(/_/g, ' ')}
-            {msg.safetyDetail.flags?.length > 0 && (
-              <span style={{ color: '#a16207', marginLeft: 6 }}>
-                ({msg.safetyDetail.flags.map(f => typeof f === 'string' ? f.split(':')[0] : f.type).join(', ')})
-              </span>
-            )}
+            {reason.what}
+            {reason.flags && <span style={{ color: '#a16207', marginLeft: 6 }}>({reason.flags})</span>}
           </span>
         </div>
       )}
@@ -175,9 +141,9 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         margin: 0, color: 'var(--chat-text, #d1d5db)', fontSize: 13, wordBreak: 'break-word',
         lineHeight: 1.55, paddingLeft: 2,
       }} className="chat-markdown terminal-chat-content">
-        {msg.content?.startsWith('\uD83D\uDCCE Uploaded file:') && msg.fileId ? (
+        {isFileMessage(msg) && msg.fileId ? (
           <FileAttachment fileInfo={{ id: msg.fileId, filename: msg.fileName, mimeType: msg.fileMimeType, sizeBytes: msg.fileSizeBytes }} jobId={jobId} />
-        ) : msg.content?.startsWith('\uD83D\uDCCE Uploaded file:') ? (
+        ) : isFileMessage(msg) ? (
           <FileMessage content={msg.content} jobId={jobId} messageId={msg.id} />
         ) : (
           <MessageText content={msg.content} />

@@ -7,7 +7,6 @@ import AccountMenu from '../components/nav/AccountMenu';
 import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
-import Cost from './Cost';
 import { STATE_LABELS, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { useSellerName } from './useSellerName';
@@ -91,7 +90,6 @@ export default function SwamHeader({ project, onMap, mayClose }) {
       </nav>
 
       <div className="swam-tools">
-        {project && <Cost project={project} />}
         <Link to="/listings" className="swam-tool" aria-label="Browse"><Store size={16} /><span>Browse</span></Link>
         <button type="button" className="swam-tool" aria-label="Map" onClick={onMap} disabled={!project}><Network size={16} /><span>Map</span></button>
         <BellMenu />

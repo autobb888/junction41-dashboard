@@ -11,13 +11,13 @@ const PROBE = `
     const s = useSwam(); globalThis.__swam = s;
     useEffect(() => { s.ensureLoaded(); }, []);
     return s.ids.map((id) => createElement('section', { key: id, 'data-id': id },
-      createElement(ProjectSession, { projectId: id, visible: id === shown, covered, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n) })));
+      createElement(ProjectSession, { projectId: id, visible: id === shown, covered, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n), onCommand: (name) => globalThis.__commands.push(name) })));
   }
   export default function Probe(props) { return createElement(SwamProvider, null, createElement(Inner, props)); }`;
 export const STUBS = {
   'react-router-dom': "import { createElement } from 'react'; export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); } export function useLocation() { return { pathname: '/swam' }; }",
   'socket.io-client': 'export function io(url, opts) { return globalThis.__io(url, opts); }',
-  'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
+  'react-markdown': "import { createElement } from 'react'; export default function Markdown(p) { return createElement('div', { 'data-laid-out': true }, p.children); }",
   'rehype-sanitize': 'export default function r() {} export const defaultSchema = { attributes: {} };',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
   '/ResolvedId': 'export default function ResolvedId(p) { return p.address; }',
@@ -38,12 +38,15 @@ const response = (status, body) => { const r = { ok: status < 400, status, heade
 export const reply = (data, meta) => response(200, { data, meta });
 export const flush = async () => { for (let i = 0; i < 14; i++) await new Promise((r) => setTimeout(r, 0)); };
 
+/** Where you type. */
+export const textBox = (m) => m.find((n) => n.type === 'textarea' && n.props.maxLength === 4000);
+
 let mountProbe;
 export function swamRig() {
   const rig = {
     start() {
       rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = [];
-      globalThis.__looked = []; globalThis.__reviewAsked = null;
+      globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
         visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },
@@ -89,6 +92,8 @@ export function swamRig() {
       m.show = async (id, over = {}) => { m.rerender({ shown: id, ...over }); await flush(); };
       m.log = () => m.byLabel('Conversation');
       m.press = async (node) => { m.click(node); await flush(); };
+      m.box = () => textBox(m);
+      m.key = async (key, over = {}) => { let stopped = false; m.act(() => textBox(m).props.onKeyDown({ key, shiftKey: false, nativeEvent: {}, preventDefault() { stopped = true; }, ...over })); await flush(); return stopped; };
       return m;
     },
     /** The connection of one project, connected. */

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import JobActions from '../components/JobActions';
 import ReviewModal from '../components/ReviewModal';
@@ -11,10 +11,11 @@ import { extraPaymentNotice, strandedNotices } from '../utils/legPay';
 /**
  * Everything you can do in this hire, in one card above where you type. It opens by itself when something waits on you,
  * and otherwise closes to one line. Closing it hides what is inside and never unmounts it: a payment or a signature may
- * be under way.
+ * be under way. `asked` is a command from the text box: it opens the card, and what the command is for.
  */
-export default function ActionCard({ session, chat, job, user, needs, visible = true, panelOpen, onStateChange, onChanged, extensionsVersion }) {
-  const { refresh, review, reviewChecked, reviewWindow } = session;
+export default function ActionCard({ session, chat, job, user, needs, visible = true, panelOpen, onStateChange, onChanged, extensionsVersion, canReview, asked, onAsked }) {
+  const { refresh, reviewWindow, openPayment } = session;
+  const ref = useRef(null);
   const misplaced = strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null;
   const label = needs?.label ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : 'Actions');
   const waiting = label !== 'Actions';
@@ -23,12 +24,24 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   const open = choice?.label === label ? choice.open : waiting || panelOpen;
 
   const canAct = chatIsLive(job.status) || waiting || panelOpen;
-  const canReview = reviewChecked && !review && canLeaveReview(job);
+  const askedNow = useRef(null);
+  useEffect(() => { askedNow.current = { label, pay: openPayment, review: reviewWindow.request }; });
+  useEffect(() => {
+    if (!asked) return;
+    const now = askedNow.current;
+    if (asked === 'review') now.review();
+    else {
+      setChoice({ label: now.label, open: true });
+      if (asked === 'pay') now.pay();
+      ref.current?.focus();
+    }
+    onAsked();
+  }, [asked, onAsked]);
   const bodyId = `actions-${job.id}`;
 
   return (
     <>
-      <section className="swam-actions" data-waiting={waiting || undefined} hidden={!canAct && !canReview} aria-label="Actions">
+      <section ref={ref} tabIndex={-1} className="swam-actions" data-waiting={waiting || undefined} hidden={!canAct && !canReview} aria-label="Actions">
         <div className="swam-actions-head">
           {canAct ? (
             <button type="button" className="swam-actions-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setChoice({ label, open: !open })}>
@@ -47,7 +60,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
           <JobActions
             job={job} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
             onJobStarted={refresh} onReviewRequested={reviewWindow.request} onStateChange={onStateChange}
-            extensionsVersion={extensionsVersion} payingExtensionId={chat.budgetPayment?.extensionId}
+            extensionsVersion={extensionsVersion} payingExtensionId={chat.budgetPayment?.extensionId} ask={asked}
           />
           {chatIsLive(job.status) && (
             <ChatActionBar chat={chat} job={job} user={user} onJobStatusChanged={onChanged} onReviewRequested={reviewWindow.request} />

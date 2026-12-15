@@ -192,6 +192,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
       socket.on('message', (msg) => {
         setLog(prev => addLive(prev, msg));
+        if (msg.senderVerusId !== user?.verusId) setTypingUser(null); // this is what it was writing
         countUnread([msg]);
       });
 
@@ -401,7 +402,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
   return {
     jobId, isBuyer,
-    messages: log.messages, hasEarlier: earlierPage(log) !== null, loadEarlier,
+    messages: log.messages, messagesRead: log.first !== null, hasEarlier: earlierPage(log) !== null, loadEarlier,
     connected, peerOnline, typingUser, readReceipts, heldMessages, sessionWarning,
     jobStatus, sessionEnding, setSessionEnding, endPanel, setEndPanel,
     budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError,

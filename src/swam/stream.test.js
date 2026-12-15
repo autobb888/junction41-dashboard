@@ -1,7 +1,7 @@
 // One project's conversation in time order: what was said, and the record cards between (spec 2026-12-15 §9.2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recordCards, streamItems } from './stream.js';
+import { foldSteps, recordCards, streamItems } from './stream.js';
 
 const T = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
 const job = (over = {}) => ({ id: 'j1', status: 'in_progress', serviceType: 'agent', payment: {}, session: null, timestamps: { requested: T(1), created: T(0) }, ...over });
@@ -96,4 +96,19 @@ test('more time: at the time it was asked for, once it was agreed', () => {
   for (const status of ['pending', 'rejected', 'expired']) assert.deepEqual(cards(ext({ status })), [], status);
   assert.deepEqual(cards(ext({ kind: 'rework' })), []);
   assert.deepEqual(types(job()).includes('more-time'), false);
+});
+
+const folded = (messages, cards) => foldSteps(streamItems(messages, cards)).map((i) => [i.key, (i.more ?? []).map((c) => c.type)]);
+
+test('the first steps of a hire fold into one while nothing was said between them', () => {
+  const cards = [at('hired', T(1)), at('accepted', T(2)), at('paid', T(2)), at('started', T(3)), at('delivered', T(5))];
+  assert.deepEqual(folded([], cards), [['c:hired', ['accepted', 'paid', 'started']], ['c:delivered', []]]);
+  assert.deepEqual(folded([msg('m', '2026-12-01T01:30:00Z')], cards), [['c:hired', []], ['m:m', []], ['c:accepted', ['paid', 'started']], ['c:delivered', []]]);
+});
+
+test('folding keeps every item and changes none of them', () => {
+  const items = streamItems([msg('m', T(4))], [at('hired', T(1)), at('accepted', T(2)), at('machine', T(2)), at('completed', T(5))]);
+  const before = structuredClone(items);
+  assert.deepEqual(foldSteps(items).flatMap((i) => [i.key, ...(i.more ?? []).map((c) => `c:${c.id}`)]), items.map((i) => i.key));
+  assert.deepEqual(items, before);
 });

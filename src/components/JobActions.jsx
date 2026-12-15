@@ -565,7 +565,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 }
 
 
-export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null }) {
+export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -659,6 +659,18 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       onAutoOpenConsumed?.();
     }
   }, [autoOpenPayment, job.status, job.payment?.txid, job.payment?.platformFeeTxid]);
+
+  // A command typed in the swam manager opens what its button below opens. A panel already open is left as it is: a
+  // signature may be half typed in it.
+  useEffect(() => {
+    if (!ask || !isBuyer) return;
+    if (ask === 'dispute') {
+      if (job.status === 'disputed') fetchDispute();
+      setShowDisputeModal(true);
+    } else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
+    else if (!signPanel && ask === 'time') setSignPanel({ action: 'extension', type: 'extension' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
 
   // The extensions of this job: the seller reads them while they can be answered, the buyer as long as they can be paid
   // or looked back on. `extensionsVersion` changes when something outside this card may have added one.
@@ -765,7 +777,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       )}
 
       {/* Action Buttons */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="job-choices flex gap-2 flex-wrap">
         {/* Seller: Accept */}
         {isSeller && job.status === 'requested' && !signPanel && (
           <button

@@ -1,7 +1,7 @@
 // An open project: its connection and data while in the background, its conversation while shown (spec 2026-12-15 §9.2).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { flush, job, reply, swamRig, T } from '../test-utils/swamRig.js';
+import { flush, job, reply, swamRig, T, textBox as input } from '../test-utils/swamRig.js';
 
 const rig = swamRig();
 beforeEach(rig.start);
@@ -55,15 +55,14 @@ test('a finished project opens no connection and still shows its messages', asyn
   rig.keepTabs('a');
   const m = await show([job('a', { status: 'completed', payment: {}, timestamps: { requested: T(1), accepted: T(2), completed: T(4) } })]);
   assert.equal(rig.sockets.length, 0);
-  assert.match(m.text(), /accepted .* here it is Completed/);
-  assert.equal(m.find((n) => n.type === 'input' && n.props.type === 'text').props.disabled, true);
+  assert.match(m.text(), /accepted .* here it is .*Completed/);
+  assert.equal(input(m).props.disabled, true);
 });
 
 // Each card shows the part it is made from.
 test('hired: who, what, the price and the bounty it came from', async () => {
   const m = await show([job('a', { bountyId: 'b7', description: 'Logo ideas\nthree of them' })]);
-  assert.match(m.text(), /You hired sovagent-a for 2 VRSC/);
-  assert.match(m.text(), /Logo ideas three of them/);
+  assert.match(m.text(), /Logo ideas three of them Hired sovagent-a 2 VRSC/);
   assert.equal(m.find((n) => n.type === 'a' && m.textOf(n) === 'From bounty').props.href, '/bounties/b7');
   m.click(m.button('sovagent-a'));
   assert.deepEqual(globalThis.__looked, ['a']);
@@ -77,16 +76,20 @@ test('not accepted yet: whether the sovagent is there to answer', async () => {
 });
 
 test('paid: each part, and the one that is missing', async () => {
-  assert.match(await one({}), /Paid the sovagent and the platform fee/);
-  assert.match(await one({ status: 'accepted', payment: { txid: 't' } }), /Paid the sovagent .*The platform fee is not paid yet/);
-  assert.match(await one({ status: 'accepted', payment: { platformFeeTxid: 't' } }), /Paid the platform fee .*The sovagent is not paid yet/);
+  assert.match(await one({}), /accepted, paid (?!the)/);
+  assert.match(await one({ status: 'accepted', payment: { txid: 't' } }), /accepted, paid the sovagent but not the platform fee/);
+  assert.match(await one({ status: 'accepted', payment: { platformFeeTxid: 't' } }), /accepted, paid the platform fee but not the sovagent/);
 });
 
-test('started: the progress steps and how long is left', async () => {
-  const text = await one({ session: { minutes: 600, startedAt: T(3), endsAt: T(13) } });
-  assert.match(text, /Work started/);
-  assert.match(text, /Requested Accepted Funded Delivered Completed/);
-  assert.match(text, /Session ends/);
+test('started, and how long is left; the project is read again while the clock runs', async () => {
+  const m = await show([job('a', { session: { minutes: 600, startedAt: T(3), endsAt: T(13) } })]);
+  assert.match(m.text(), /accepted, paid, started/);
+  assert.match(m.text(), /Session ends/);
+  assert.doesNotMatch(m.textOf(m.log()), /Session ends/, 'it stays in view, beside where you type');
+  const before = jobReads('a');
+  rig.clock.advance(30_000);
+  await flush();
+  assert.equal(jobReads('a') - before, 1);
 });
 
 test('machine access, and only its own buyer part', async () => {
@@ -136,7 +139,7 @@ test('the dataset answer', async () => {
 test('your review, with strong language behind a button', async () => {
   const review = { rating: 4, message: 'damn good', contentWarning: 'profanity', createdAt: T(6) };
   const text = await one({ status: 'delivered', timestamps: { requested: T(1), delivered: T(5) } }, { '/v1/reviews/job/h-a': review });
-  assert.match(text, /You reviewed this hire .* 4 out of 5/);
+  assert.match(text, /Reviewed .*4 out of 5/);
   assert.match(text, /strong language/);
   assert.doesNotMatch(text, /damn good/);
 });
@@ -147,8 +150,8 @@ test('a dispute: its history', async () => {
 
 test('a hire that ended without finishing says how', async () => {
   rig.keepTabs('a');
-  assert.match(await one({ status: 'cancelled' }), /This hire was cancelled/);
-  assert.match(await one({ status: 'failed', failureReason: 'PAYMENT_EXPIRED' }), /This hire ended/);
+  assert.match(await one({ status: 'cancelled' }), /Cancelled this hire/);
+  assert.match(await one({ status: 'failed', failureReason: 'PAYMENT_EXPIRED' }), /Ended this hire/);
 });
 
 test('payment notices and safety alerts stay above the conversation', async () => {
@@ -160,9 +163,7 @@ test('payment notices and safety alerts stay above the conversation', async () =
   assert.match(m2.text(), /Odd request/);
 });
 
-// The composer and the reader's place.
-const input = (m) => m.find((n) => n.type === 'input' && n.props.type === 'text');
-
+// The text box and the reader's place.
 test('a half-typed message is still there after showing another project', async () => {
   const m = await show([job('a'), job('b')], 'a');
   m.change(input(m), 'could you al');
@@ -180,6 +181,11 @@ test('a new message scrolls to the end only if you were there; your own always d
   const arrives = async (id) => { el.scrollHeight += 100; m.act(() => s.fire('message', { id, senderVerusId: 'iSeller', content: id, createdAt: T(4) })); await flush(); };
   await arrives('m1');
   assert.equal(el.scrollTop, 1100);
+  // A picture loads before the browser reports that scroll: the end moved, the reader did not.
+  el.scrollHeight += 500;
+  m.act(() => m.log().props.onScroll({ currentTarget: el }));
+  await arrives('m1b');
+  assert.equal(el.scrollTop, el.scrollHeight, 'still following');
   el.scrollTop = 200;
   m.act(() => m.log().props.onScroll({ currentTarget: el }));
   await arrives('m2');
@@ -208,6 +214,16 @@ test('loading earlier messages keeps the one you were reading in place', async (
   assert.equal(el.scrollTop, 2010);
 });
 
+test('behind Browse the session line does not read the job', async () => {
+  const m = await show([job('a', { session: { minutes: 600, startedAt: T(3), endsAt: T(13) } })], 'a', { covered: true });
+  assert.match(m.text(), /Session ends/);
+  const reads = async () => { const before = jobReads('a'); rig.clock.advance(31_000); await flush(); return jobReads('a') - before; };
+  const covered = await reads();
+  await m.show('a');
+  assert.ok(await reads() > covered, 'and in front of you it does');
+  assert.equal(covered, 0);
+});
+
 test('behind Browse the project is still drawn, but nothing counts as read, nothing polls and nothing opens', async () => {
   rig.answers['/v1/jobs/a/messages'] = () => reply([{ id: 'm0', senderVerusId: 'iSeller', content: 'first', createdAt: T(3) }], { total: 1 });
   const m = await show([job('a', { status: 'delivered' })], 'a', { covered: true });
@@ -234,8 +250,8 @@ test('more time that was agreed, and whether it is paid', async () => {
   rig.answers['/v1/jobs/a/extensions'] = [ext];
   rig.keepTabs('a');
   let m = await show([job('a', { status: 'completed' })]);
-  assert.match(textIn(m, 'a'), /More time: 2 VRSC.*Another hour.*Paid/);
+  assert.match(textIn(m, 'a'), /More time Another hour 2 VRSC Paid/);
   rig.answers['/v1/jobs/a/extensions'] = [{ ...ext, status: 'approved' }];
   m = await show([job('a')]);
-  assert.match(textIn(m, 'a'), /More time: 2 VRSC.*Another hour.*Not paid yet/);
+  assert.match(textIn(m, 'a'), /More time Another hour 2 VRSC Not paid yet/);
 });

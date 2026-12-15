@@ -5,6 +5,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { canWrite } from '../utils/chatReconnect';
 import { MAX_LISTINGS } from '../utils/listing';
 import ClosePicker from './ClosePicker';
+import FilesPanel from './FilesPanel';
 import HistoryPage from './HistoryPage';
 import LookInsidePanel from './LookInsidePanel';
 import MapPanel from './MapPanel';
@@ -85,6 +86,7 @@ export default function SwamShell() {
   const [problem, setProblem] = useState(null); // { id, kind }
   const [attempt, setAttempt] = useState(0);
   const [mapOpen, setMapOpen] = useState(false);
+  const [filesOpen, setFilesOpen] = useState(false);
   const [insideId, setInsideId] = useState(null);
   const [reviewFirst, setReviewFirst] = useState(null); // the project you could not close
   const [reviewAsked, setReviewAsked] = useState(null);
@@ -124,6 +126,14 @@ export default function SwamShell() {
     setReviewFirst(null);
     navigate(`/swam/${reviewFirst}`);
   }
+  // The commands of the text box that are not about one hire.
+  const commands = {
+    files: () => setFilesOpen(true),
+    map: () => setMapOpen(true),
+    record: () => setInsideId(project.root.id),
+    browse: () => navigate('/listings'),
+    history: () => navigate('/swam/history'),
+  };
   const backToProject = () => navigate(shownId ? `/swam/${shownId}` : '/swam');
 
   if (pathname === '/swam' && shownId) return <Navigate to={`/swam/${shownId}`} replace />;
@@ -157,7 +167,7 @@ export default function SwamShell() {
           {ids.map((id) => (
             <ProjectSession
               key={id} projectId={id} visible={id === project?.id} covered={browsing} payAsked={payAsked && id === routeId && id === project?.id}
-              onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId}
+              onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId} onCommand={(name) => commands[name]()}
             />
           ))}
         </main>
@@ -174,6 +184,7 @@ export default function SwamShell() {
         {project && mapOpen && (
           <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
         )}
+        {project && filesOpen && <FilesPanel project={project} onClose={() => setFilesOpen(false)} />}
         {inside && <LookInsidePanel node={inside} project={project} onClose={() => setInsideId(null)} />}
       </div>
     </AttachContext.Provider>

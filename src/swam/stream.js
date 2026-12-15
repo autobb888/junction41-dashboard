@@ -48,3 +48,17 @@ export function streamItems(messages, cards) {
   ];
   return items.sort((a, b) => a.rank - b.rank || (a.time ?? 0) - (b.time ?? 0)).map((x) => x.item);
 }
+
+const SMALL_STEPS = ['hired', 'accepted', 'paid', 'started'];
+
+/** The small steps of a hire that follow each other with nothing said between them, as the first of them plus `more`. */
+export function foldSteps(items) {
+  const out = [];
+  for (const item of items) {
+    const small = item.kind === 'card' && SMALL_STEPS.includes(item.card.type);
+    const open = out.at(-1)?.more;
+    if (small && open) open.push(item.card);
+    else out.push(small ? { ...item, more: [] } : item);
+  }
+  return out;
+}

@@ -4,21 +4,27 @@ import { PausedContext } from '../context/PausedContext';
 import { useJobChat } from '../hooks/useJobChat';
 import { useJobSession } from '../hooks/useJobSession';
 import { chatIsLive } from '../utils/chatReconnect';
+import { canLeaveReview } from '../utils/jobReview';
 import ActionCard from './ActionCard';
 import ProjectStream from './ProjectStream';
 import { useSwam } from './SwamContext';
+
+// The commands of the text box that are about this hire. The others are the frame's.
+const OWN_COMMANDS = ['pay', 'confirm', 'review', 'time', 'dispute', 'actions'];
 
 /**
  * One open project. It stays mounted while its tab is open, so its chat stays connected and a half-typed message is
  * kept; only the project being shown (`visible`) draws anything. While Browse is open over it (`covered`) it is still
  * drawn, but nobody is reading it: it polls nothing, marks nothing read and opens nothing by itself.
  */
-export default function ProjectSession({ projectId, visible, covered = false, payAsked = false, onPayOpened, reviewAsked = false, onReviewOpened, onLookInside }) {
+export default function ProjectSession({ projectId, visible, covered = false, payAsked = false, onPayOpened, reviewAsked = false, onReviewOpened, onLookInside, onCommand }) {
   const { user } = useAuth();
   const inFront = visible && !covered;
   const { jobsById, projects, listReads, setJob, setExtra, refresh, owesReview } = useSwam();
   const [draft, setDraft] = useState('');
   const [actions, setActions] = useState({ panelOpen: false, extensionRequests: 0, extensionsToPay: 0, extensions: [] });
+  const [asked, setAsked] = useState(null); // a command the action card has not answered yet
+  const answered = useCallback(() => setAsked(null), []);
   // Something was asked for or agreed in the chat's own controls: read the job and its extensions again.
   const [changes, setChanges] = useState(0);
   const known = jobsById[projectId] ?? null;
@@ -64,6 +70,9 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, unread, setExtra]);
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
+  const canReview = reviewChecked && !review && canLeaveReview(session.job);
+  const command = (name) => (OWN_COMMANDS.includes(name) ? setAsked(name) : onCommand?.(name));
+
   const refreshRef = useRef(session.refresh);
   useEffect(() => { refreshRef.current = session.refresh; });
   const changed = useCallback(() => { refreshRef.current(); setChanges((n) => n + 1); }, []);
@@ -82,11 +91,11 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
         <ProjectStream
           session={session} chat={chat} job={job} project={project} user={user}
           draft={draft} onDraft={setDraft} onLookInside={onLookInside}
-          extensions={actions.extensions} onChanged={changed}
+          extensions={actions.extensions} canReview={canReview} onCommand={command}
         >
           <ActionCard
             session={session} chat={chat} job={job} user={user} needs={project.needs} visible={inFront}
-            panelOpen={actions.panelOpen} onStateChange={setActions}
+            panelOpen={actions.panelOpen} onStateChange={setActions} canReview={canReview} asked={asked} onAsked={answered}
             onChanged={changed} extensionsVersion={`${changes}:${listReads}`}
           />
         </ProjectStream>

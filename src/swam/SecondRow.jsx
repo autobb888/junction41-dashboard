@@ -1,4 +1,3 @@
-import Cost from './Cost';
 import { allNodes, KIND_LABELS, STATE_LABELS } from './project';
 import { useSellerName } from './useSellerName';
 
@@ -43,8 +42,6 @@ export default function SecondRow({ project, onNode, onMap }) {
           {[finished && `${finished} finished`, failed && `${failed} ended`].filter(Boolean).join(', ')}
         </button>
       )}
-      {/* On a phone, where the top bar has no room for it. */}
-      <Cost project={project} />
     </div>
   );
 }

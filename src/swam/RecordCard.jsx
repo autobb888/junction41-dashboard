@@ -1,19 +1,15 @@
+import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DisputeTimeline from '../components/DisputeTimeline';
 import GpuRentalAccess from '../components/GpuRentalAccess';
-import JobSessionLine from '../components/JobSessionLine';
-import JobStepper from '../components/JobStepper';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
-import { formatDateTime, parseDate, secondsAgo } from '../utils/date';
+import { secondsAgo, shortTime } from '../utils/date';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
+import Step, { Result } from './Step';
+import { Typed } from './Turn';
 import { useSellerName } from './useSellerName';
-
-/** Short enough to sit beside a title on a phone. The full date is on hover. */
-function shortTime(value) {
-  return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
-}
 
 /** Is the sovagent there to accept the hire? */
 function acceptText(lastSeenAt) {
@@ -29,94 +25,107 @@ function SellerName({ node, onLookInside }) {
   return <button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{short}</button>;
 }
 
-/** What each card says: a title, and what goes under it. */
-const CARDS = {
-  hired: ({ job, node, onLookInside }) => ({
-    title: <>You hired <SellerName node={node} onLookInside={onLookInside} /> for {job.amount} {job.currency}</>,
-    body: (
-      <>
-        <p className="swam-brief">{job.description}</p>
-        {job.bountyId && <Link to={`/bounties/${job.bountyId}`} className="swam-link">From bounty</Link>}
-        {job.status === 'requested' && <p role="status">{acceptText(job.seller?.lastSeenAt)}</p>}
-      </>
-    ),
-  }),
-  accepted: ({ node, onLookInside }) => ({ title: <><SellerName node={node} onLookInside={onLookInside} /> accepted</> }),
-  paid: ({ job }) => {
-    const { txid, platformFeeTxid } = job.payment;
-    if (txid && platformFeeTxid) return { title: 'Paid the sovagent and the platform fee' };
-    return txid
-      ? { title: 'Paid the sovagent', body: <p>The platform fee is not paid yet.</p> }
-      : { title: 'Paid the platform fee', body: <p>The sovagent is not paid yet.</p> };
+function paidText({ txid, platformFeeTxid }) {
+  if (txid && platformFeeTxid) return '';
+  return txid ? 'the sovagent but not the platform fee' : 'the platform fee but not the sovagent';
+}
+
+/** The small steps of a hire: what each says in a fold, and its rows when the fold is open. */
+const SMALL = {
+  accepted: { said: () => 'accepted', rows: (job, at) => [['Accepted', shortTime(at)]] },
+  paid: {
+    said: (job) => `paid ${paidText(job.payment)}`.trim(),
+    rows: ({ payment: { txid, platformFeeTxid } }) => [txid && ['Paid the sovagent', txid], platformFeeTxid && ['Paid the platform fee', platformFeeTxid]].filter(Boolean),
   },
-  started: ({ job, session }) => ({
-    title: 'Work started',
+  started: { said: () => 'started', rows: (job, at) => [['Started', shortTime(at)]] },
+};
+
+/** The small steps that followed at once, on one line that opens. */
+function Fold({ cards, job }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <>
+      <button type="button" className="swam-result swam-fold" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        {cards.map((c) => SMALL[c.type].said(job)).join(', ')}
+      </button>
+      <dl id={id} className="swam-details" hidden={!open}>
+        {cards.flatMap((c) => SMALL[c.type].rows(job, c.at)).map(([what, value]) => <div key={what}><dt>{what}</dt> <dd>{value}</dd></div>)}
+      </dl>
+    </>
+  );
+}
+
+/** What each step says. `what` and `num` go on its line, `body` under it. */
+const STEPS = {
+  hired: ({ job, node, onLookInside }) => ({
+    verb: 'Hired',
+    what: <SellerName node={node} onLookInside={onLookInside} />,
+    num: `${job.amount} ${job.currency}`,
     body: (
       <>
-        <div className="swam-steps"><JobStepper status={job.status} hasPayment={Boolean(job.payment?.txid)} disputeAction={session.disputeAction} /></div>
-        <JobSessionLine job={job} onRefresh={session.refresh} />
+        {job.bountyId && <Result><Link to={`/bounties/${job.bountyId}`}>From bounty</Link></Result>}
+        {job.status === 'requested' && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
       </>
     ),
   }),
+  accepted: ({ node, onLookInside }) => ({ verb: 'Accepted', what: <>by <SellerName node={node} onLookInside={onLookInside} /></> }),
+  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job.payment) || 'the sovagent and the platform fee' }),
+  started: () => ({ verb: 'Started', what: 'the work' }),
   'more-time': ({ job, card: { extension: e } }) => ({
-    title: <>More time: {e.amount} {job.currency}</>,
-    body: (
-      <>
-        {e.reason && <p className="swam-brief">{e.reason}</p>}
-        <p>{e.status === 'paid' ? 'Paid.' : e.agentTxid && e.feeTxid ? 'Paid. Waiting for the payment to confirm.' : 'Not paid yet.'}</p>
-      </>
-    ),
+    verb: 'More time',
+    what: e.reason,
+    num: `${e.amount} ${job.currency}`,
+    tone: e.status === 'paid' ? undefined : 'wait',
+    body: <Result>{e.status === 'paid' ? 'Paid' : e.agentTxid && e.feeTxid ? 'Paid. Waiting for the payment to confirm.' : 'Not paid yet'}</Result>,
   }),
-  machine: ({ job }) => ({ title: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
-  jailbox: ({ job }) => ({ title: 'JailBox', body: <WorkspacePanel job={job} /> }),
+  machine: ({ job }) => ({ verb: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
+  jailbox: ({ job }) => ({ verb: 'JailBox', what: 'work on files on your own computer', body: <WorkspacePanel job={job} /> }),
   delivered: ({ job }) => ({
-    title: 'Delivered',
+    verb: 'Delivered',
     body: clockClosed(job) ? (
-      <p role="status">{SESSION_ENDED_MESSAGE} Review what you received, then confirm, reject or dispute it below.</p>
+      <Result role="status">{SESSION_ENDED_MESSAGE} Review what you received, then confirm, reject or dispute it below.</Result>
     ) : job.delivery && (
       <>
-        {job.delivery.message && <p className="swam-brief">{job.delivery.message}</p>}
+        {job.delivery.message && <p className="swam-said">{job.delivery.message}</p>}
         <p className="swam-hash">{job.delivery.hash}</p>
       </>
     ),
   }),
   dataset: ({ job, session }) => ({
-    title: 'The seller’s answer',
+    verb: 'Answer',
+    what: 'from the seller',
     body: (
       <>
-        <p>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</p>
-        <p className="swam-brief">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency) : 'Reading the seller’s answer…'}</p>
+        <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
+        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
       </>
     ),
   }),
-  completed: () => ({ title: 'Completed' }),
+  completed: () => ({ verb: 'Completed' }),
   reviewed: ({ session: { review } }) => ({
-    title: 'You reviewed this hire',
-    body: (
-      <>
-        <p><span className="swam-stars" aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(Math.max(0, 5 - review.rating))}</span> {review.rating} out of 5</p>
-        {review.message && <StrongLanguage warning={review.contentWarning} kind="review"><p className="swam-brief">{review.message}</p></StrongLanguage>}
-      </>
-    ),
+    verb: 'Reviewed',
+    what: <><span className="swam-stars" aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(Math.max(0, 5 - review.rating))}</span> {review.rating} out of 5</>,
+    body: review.message && <StrongLanguage warning={review.contentWarning} kind="review"><p className="swam-said">{review.message}</p></StrongLanguage>,
   }),
-  dispute: ({ job, session }) => ({ title: 'Dispute', body: <DisputeTimeline jobId={job.id} onLoaded={session.onDisputeLoaded} /> }),
-  ended: ({ job }) => ({ title: job.status === 'cancelled' ? 'This hire was cancelled' : 'This hire ended' }),
+  dispute: ({ job, session }) => ({ verb: 'Dispute', tone: 'wait', body: <DisputeTimeline jobId={job.id} onLoaded={session.onDisputeLoaded} /> }),
+  ended: ({ job }) => ({ verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' }),
 };
 
 /**
- * One thing that happened to the hire, as a stop on the line that runs down the conversation. It holds the job page's
- * own parts, whole.
+ * One thing that happened to the hire, as a step of the conversation. It holds the job page's own parts, whole. `more`
+ * are the small steps that followed at once. The hire starts with what you asked for, in your words.
  */
-export default function RecordCard({ card, job, session, user, node, onLookInside }) {
-  const { title, body } = CARDS[card.type]({ card, job, session, user, node, onLookInside });
-  return (
-    <section className="swam-record" data-type={card.type} data-node={node.id}>
-      <h2>
-        {title}
-        {card.at && <time dateTime={card.at} title={formatDateTime(card.at, '')}>{shortTime(card.at)}</time>}
-      </h2>
-      {body && <div className="swam-record-body">{body}</div>}
-    </section>
+export default function RecordCard({ card, more = [], job, session, node, onLookInside }) {
+  const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside });
+  const where = { 'data-type': card.type, 'data-node': node.id };
+  const asked = card.type === 'hired' && job.description;
+  const step = (
+    <Step verb={verb} what={what} num={num} at={card.at} tone={tone} {...(asked ? {} : where)}>
+      {body && <div className="swam-step-body">{body}</div>}
+      {more.length > 0 && <Fold cards={more} job={job} />}
+    </Step>
   );
+  return asked ? <div className="swam-opening" {...where}><Typed><p>{job.description}</p></Typed>{step}</div> : step;
 }

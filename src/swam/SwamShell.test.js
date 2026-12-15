@@ -18,8 +18,8 @@ const STUBS = {
   '/SwamContext': 'export function useSwam() { return globalThis.__swam; }',
   'context/IdentityContext': "export function useDisplayName(v) { return ({ iA: 'sovagent-a.agentplatform@', iB: 'gpu-node-7@' })[v] || 'iXyz...1234'; }",
   'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iMe' }, isAdmin: false }; }",
-  '/ProjectSession': 'export default function ProjectSession(p) { globalThis.__sessions[p.projectId] = p.visible; return null; }',
-  '/AuthenticityCard': none, 'utils/api': 'export async function apiFetch() { return { ok: false, status: 404, json: async () => ({}) }; }',
+  '/ProjectSession': 'export default function ProjectSession(p) { globalThis.__sessions[p.projectId] = p.visible; globalThis.__command = p.onCommand; return null; }',
+  '/AuthenticityCard': none, 'utils/api': 'export async function apiFetch(url) { return globalThis.__api?.(url) ?? { ok: false, status: 404, json: async () => ({}) }; }',
   '/BellMenu': none, '/AccountMenu': none, '/StreetSignLogo': none, '/usePageTitle': none,
 };
 const job = (id, over = {}) => ({ id, jobHash: `h-${id}`, status: 'in_progress', buyerVerusId: 'iMe', sellerVerusId: 'iA', serviceType: 'agent', description: `Work ${id}`, amount: 2, currency: 'VRSC', payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: {}, ...over });
@@ -28,6 +28,7 @@ let mounted;
 beforeEach(() => {
   mounted = [];
   globalThis.__sessions = {};
+  globalThis.__api = null;
   globalThis.document = { addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
   globalThis.window = {};
   globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
@@ -93,19 +94,10 @@ test('closing a tab: the open one goes to its neighbour, another stays where you
   assert.deepEqual(globalThis.__nav.went, []);
 });
 
-test('what the hire cost is shown, as paid only once it was paid', async () => {
-  setSwam([projectFromJob(job('a'))]);
-  assert.match((await shell()).text(), /Paid 2 VRSC/);
-  setSwam([projectFromJob(job('a', { status: 'requested', payment: {} }))]);
-  const m = await shell();
-  assert.match(m.text(), /Price 2 VRSC/);
-  assert.doesNotMatch(m.text(), /Paid/);
-});
-
 test('the second row: a tab for who you can talk to, a chip for what is running and cannot', async () => {
   setSwam([projectFromJob(job('a'))]);
   const row = (m) => m.textOf(m.byLabel('In this project')).replace(/\s+/g, ' ').trim();
-  assert.equal(row(await shell()), 'sovagent-a Paid 2 VRSC');
+  assert.equal(row(await shell()), 'sovagent-a');
   setSwam([projectFromJob(job('a', { serviceType: 'gpu-rental', sellerVerusId: 'iB' }))]);
   assert.match(row(await shell()), /gpu-node-7 SovCompute/);
 });
@@ -207,4 +199,51 @@ test('projects without a tab that need you are counted beside the tabs, with the
   setSwam([projectFromJob(job('a')), pay('b'), projectFromJob(job('d'))], { ids: ['a', 'b'] });
   m = await shell();
   assert.equal(more(m), undefined, 'a tab says it itself');
+});
+
+test('the commands that are not about one hire: the map, the record, Browse and History', async () => {
+  setSwam([projectFromJob(job('a'))]);
+  const m = await shell();
+  const opens = async (name) => { m.act(() => globalThis.__command(name)); await flush(); return m.hosts().filter((n) => n.props.role === 'dialog').map((n) => n.props['aria-label']); };
+  const close = async () => { m.click(m.hosts().find((n) => n.props['aria-label']?.startsWith('Close ') && n.props.className?.includes('icon-hover'))); await flush(); };
+  const map = await opens('map');
+  await close();
+  const record = await opens('record');
+  await close();
+  assert.equal(map.length, 1);
+  assert.equal(record.length, 1);
+  assert.notDeepEqual(map, record);
+  assert.match(String(record), /sovagent-a/);
+  await opens('browse');
+  await opens('history');
+  assert.deepEqual(globalThis.__nav.went, ['/listings', '/swam/history']);
+});
+
+test('/files: who sent what, how large, and where to get it', async () => {
+  setSwam([projectFromJob(job('a'))]);
+  globalThis.__api = async (url) => (url === '/v1/jobs/a/files' ? { ok: true, json: async () => ({ data: [
+    { id: 'f1', filename: 'menu.md', sizeBytes: 1229, uploaderVerusId: 'iMe', createdAt: '2026-12-01T10:00:00Z' },
+    { id: 'f2', filename: 'front.png', sizeBytes: 500, uploaderVerusId: 'iA', createdAt: '2026-12-01T11:00:00Z' },
+  ] }) } : undefined);
+  const m = await shell();
+  m.act(() => globalThis.__command('files'));
+  await flush();
+  const files = m.hosts().filter((n) => n.props.className === 'swam-file');
+  assert.deepEqual(files.map((f) => f.props.href), ['/v1/jobs/a/files/f1', '/v1/jobs/a/files/f2']);
+  assert.match(m.textOf(files[0]), /menu\.md from you, .*1\.2 KB/);
+  assert.match(m.textOf(files[1]), /front\.png from sovagent-a, .*500 B/);
+});
+
+test('/files that cannot be read says so and tries again; none is not the same as failed', async () => {
+  setSwam([projectFromJob(job('a'))]);
+  const m = await shell();
+  m.act(() => globalThis.__command('files'));
+  await flush();
+  assert.match(m.text(), /Couldn't read the files\./);
+  assert.doesNotMatch(m.text(), /No files yet/);
+  globalThis.__api = async () => ({ ok: true, json: async () => ({ data: [] }) });
+  m.click(m.button('Try again'));
+  await flush();
+  assert.match(m.text(), /No files yet/);
+  assert.doesNotMatch(m.text(), /Couldn't read/);
 });

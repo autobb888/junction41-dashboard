@@ -284,7 +284,7 @@ test('a review you sent is shown as a card', async () => {
   try { await m.press(m.hosts(dialog(m)).filter((n) => n.type === 'button' && /Submit/.test(m.textOf(n))).at(-1)); await flush(); } finally { globalThis.setTimeout = realTimeout; }
   assert.equal(rig.sent('/v1/reviews')[0].body.rating, 5);
   assert.equal(dialog(m), undefined);
-  assert.match(m.textOf(m.log()), /You reviewed this hire/);
+  assert.match(m.textOf(m.log()), /Reviewed/);
 });
 
 test('asked for the review (closing its tab), it opens even if you had closed it before', async () => {
@@ -421,7 +421,7 @@ test('a budget request you just approved is paid in one place', async () => {
   const m = await rig.show([job('a', { status: 'paused' }), job('b')], 'a');
   m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
   await m.press(m.button('approve'));
-  assert.match(m.textOf(m.log()), /More time:\s+1\s+VRSC/);
+  assert.match(m.textOf(m.log()), /More time .*1\s+VRSC/);
   rig.jobs.a = job('a', { status: 'in_progress' });
   m.act(() => rig.socket(m, 'a').fire('job_status_changed', { jobId: 'a', status: 'in_progress' }));
   await flush();
@@ -466,13 +466,13 @@ test('finishing a half-paid extension shows its payment and no empty signature f
 const ask = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending' })]; return reply({ id: 'e1', status: 'pending' }); };
 const answered = async (m) => { rig.answers['/v1/jobs/a/extensions'] = [AGREED()]; rig.clock.advance(10_000); await flush(); return head(m); };
 
-test('the same from the composer', async () => {
+test('the same from the text box, with /time', async () => {
   rig.answers['POST /v1/jobs/a/extensions'] = ask;
   const m = await rig.show([job('a')]);
-  rig.socket(m, 'a');
-  m.click(m.find((n) => n.type === 'button' && n.props.title === 'Add budget'));
-  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'amount'), '2');
-  await m.press(m.button('send'));
+  m.change(m.box(), '/time');
+  await m.key('Enter');
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'Enter amount...'), '2');
+  await m.press(lastButton(m, 'Request'));
   assert.equal(await answered(m), 'Pay for more time');
 });
 

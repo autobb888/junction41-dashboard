@@ -70,3 +70,8 @@ export function parseLocalDate(value) {
   }
   return parseDate(value);
 }
+
+/** Short enough to sit at the end of a line on a phone: "Dec 1, 14:05". Empty when it cannot be read. */
+export function shortTime(value) {
+  return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
+}
