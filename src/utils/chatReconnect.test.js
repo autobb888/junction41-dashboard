@@ -6,7 +6,7 @@
 // changed since the cut. A hire that leaves the open states and comes back counts as changed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatJobOpen, chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from './chatReconnect.js';
+import { chatIsLive, chatJobOpen, chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from './chatReconnect.js';
 
 const s = (endsAt, startedAt = '2026-12-08T10:00:00Z') => ({ minutes: 60, startedAt, endsAt, graceEndsAt: null });
 const T1 = '2026-12-08T11:00:00Z';
@@ -84,4 +84,9 @@ test('reconnectChatSocket: no token, a failed fetch, or a socket no longer curre
   assert.equal(await reconnectChatSocket(c, { fetchToken: async () => 'fresh', isCurrent: () => false }), false);
   assert.equal(c.connects, 0);
   assert.equal(c.auth.token, 'old');
+});
+
+test('chatIsLive: every status a chat can still happen in, and no finished one', () => {
+  for (const s of ['requested', 'accepted', 'in_progress', 'delivered', 'paused', 'rework', 'disputed']) assert.equal(chatIsLive(s), true, s);
+  for (const s of ['completed', 'cancelled', 'failed', 'resolved', 'resolved_rejected', undefined]) assert.equal(chatIsLive(s), false, String(s));
 });

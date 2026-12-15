@@ -1,0 +1,145 @@
+import SignCopyButtons from '../SignCopyButtons';
+import ExtensionPayGate from '../ExtensionPayGate';
+import LegPayPanel from '../LegPay';
+import { apiFetch } from '../../utils/api';
+import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice } from '../../utils/legPay';
+import { apiErrorMessage } from '../../utils/paymentState';
+import { payGateJob } from '../../utils/extensionFlow';
+
+/** Budget requests waiting for an answer, half-paid top-ups, and the payment one of them opened. */
+export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
+  const { jobId, jobStatus, budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError } = chat;
+  const isBuyer = job?.buyerVerusId === user?.verusId;
+  return (
+    <>
+      {/* Budget request action cards */}
+      {budgetRequests.map(req => (
+        <div key={req.id} style={{
+          padding: '10px 12px', margin: '4px 0', borderRadius: 4,
+          border: `1px solid ${req.status === 'pending' ? 'var(--chat-line, #1a1a2e)' : req.status === 'approved' ? 'rgba(52,211,153,0.3)' : 'rgba(239,68,68,0.3)'}`,
+          background: req.status === 'pending' ? 'var(--chat-bar, #0f0f14)' : 'transparent',
+          fontFamily: 'inherit',
+        }}>
+          {req.status === 'pending' && (
+            <>
+              <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>budget request</div>
+              <div style={{ fontSize: 13, color: 'var(--chat-text, #d1d5db)', marginBottom: 4 }}>
+                {req.requester === 'agent' ? 'Agent' : 'Buyer'} requests {req.amount} {req.currency || 'VRSCTEST'}
+              </div>
+              {req.reason && <div style={{ fontSize: 12, color: 'var(--chat-dim, #6b7280)', marginBottom: 4 }}>{req.reason}</div>}
+              {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #4b5563)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/approve`, { method: 'POST' });
+                      const data = await res.json();
+                      if (res.ok && data.data) {
+                        setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'approved' } : r));
+                        if (!data.data.free) setBudgetPayment({ reqId: req.id, ...data.data });
+                      }
+                    } catch { /* the request stays, to try again */ }
+                  }}
+                  style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(167,139,250,0.1)', color: '#A78BFA', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 3 }}
+                >approve</button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/decline`, { method: 'POST' });
+                      setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'declined' } : r));
+                    } catch { /* the request stays, to try again */ }
+                  }}
+                  style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(239,68,68,0.06)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 3 }}
+                >decline</button>
+              </div>
+            </>
+          )}
+          {req.status === 'approved' && <div style={{ fontSize: 11, color: '#A78BFA' }}>-- budget approved -- {req.amount} {req.currency || 'VRSCTEST'} --</div>}
+          {req.status === 'declined' && <div style={{ fontSize: 11, color: '#ef4444' }}>-- budget declined -- agent notified --</div>}
+        </div>
+      ))}
+      {/* Fix round 1 (I4): a half-paid extension or top-up reopens here on the leg still owed (no new request). */}
+      {isBuyer && !budgetPayment && halfPaidExtensions(job).map((e) => (
+        <div key={e.extensionId} style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', fontFamily: 'inherit' }}>
+          <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded)}</div>
+          <button
+            onClick={async () => {
+              try {
+                const r = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${e.amount}`);
+                const d = await r.json();
+                if (!r.ok) { setBudgetPayError(apiErrorMessage(d, 'Failed to get the payment details')); return; }
+                const inv = d.data || {};
+                setBudgetPayError(null);
+                setBudgetPayment(budgetPaymentFromInvoice(inv, { extensionId: e.extensionId, legsRecorded: e.legsRecorded }));
+              } catch (err) { setBudgetPayError(err?.message || 'Failed to get the payment details'); }
+            }}
+            style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
+          >
+            {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : 'pay the sovagent'}
+          </button>
+        </div>
+      ))}
+      {!budgetPayment && budgetPayError && <div role="alert" style={{ fontSize: 11, color: '#ef4444', margin: '4px 0' }}>{budgetPayError}</div>}
+      {/* Budget payment card */}
+      {budgetPayment && (
+        <div style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', fontFamily: 'inherit' }}>
+          <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>payment</div>
+          {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
+          <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetPayError(null); }}>
+            {missingLeg(budgetPayment.legsRecorded) ? (
+              // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
+              <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
+                {missingLegText(budgetPayment.legsRecorded)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${budgetPayment.fee} (platform fee)` : `${budgetPayment.amount} (sovagent)`} {budgetPayment.currency}
+              </div>
+            ) : (
+              <>
+                <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
+                  Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
+                </div>
+                <div style={{ position: 'relative', marginBottom: 8 }}>
+                  <pre style={{ background: 'var(--chat-bg, #0a0a0a)', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid var(--chat-line, #1a1a2e)' }}>
+                    {budgetPayment.cliCommand}
+                  </pre>
+                  <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
+                </div>
+              </>
+            )}
+            {/* Follow-up Task 8: a budget top-up is an extension; Verus Mobile pays it in two one-output scans, and a
+                pasted txid says which leg it paid (one txid as both legs is only the CLI's combined transaction). */}
+            <LegPayPanel
+              jobId={jobId}
+              leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
+              amount={budgetPayment.amount}
+              fee={budgetPayment.fee}
+              currency={budgetPayment.currency}
+              open={budgetPayment.legsRecorded ? openFromRecorded(budgetPayment.legsRecorded) : { agent: true, fee: true }}
+              closeWhenRecorded
+              readState={async () => {
+                const r = await apiFetch(`/v1/jobs/${jobId}/extensions`);
+                if (!r.ok) return null;
+                const d = await r.json();
+                return extensionLegState(d.data?.find((e) => e.id === budgetPayment.extensionId));
+              }}
+              onDone={() => { setBudgetPayment(null); setBudgetPayError(null); onJobStatusChanged?.(); }}
+              submitLabel="submit"
+              onSubmit={async (body) => {
+                try {
+                  const res = await apiFetch(`/v1/jobs/${jobId}/extensions/${budgetPayment.extensionId}/payment`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                  });
+                  // Fix round 1 (I4): the card closes once both legs are recorded (closeWhenRecorded), not after one.
+                  if (res.ok) { setBudgetPayError(null); onJobStatusChanged?.(); return true; }
+                  const d = await res.json().catch(() => ({}));
+                  setBudgetPayError(apiErrorMessage(d, 'Payment failed'));
+                  return false;
+                } catch (err) { setBudgetPayError(err?.message || 'Payment failed'); return false; }
+              }}
+            />
+            {budgetPayError && <div role="alert" style={{ fontSize: 11, color: '#ef4444', marginTop: 6 }}>{budgetPayError}</div>}
+          </ExtensionPayGate>
+        </div>
+      )}
+    </>
+  );
+}
