@@ -9,11 +9,12 @@ const STUBS = {
   'react-router-dom': `
     import { createElement } from 'react';
     export function useParams() { return { id: 'iSeller' }; }
-    export function useNavigate() { return () => {}; }
+    export function useNavigate() { return (to) => globalThis.__went?.push(to); }
     export function useSearchParams() { return [new URLSearchParams(''), () => {}]; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
   'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iBuyer', identityName: 'buyer' }, requireAuth() {}, loading: false }; }",
-  '/HireModal': "import { createElement } from 'react'; export default function HireModal() { return createElement('div', null, 'HIRE-WINDOW-OPEN'); }",
+  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
+  '/SwarmContext': 'export function useSwarm() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
   '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, '/DataPolicyBadge': none,
   '/DisputeMetrics': none, '/AgentAvatar': none, '/ApiEndpointPanel': none,
   '/StrongLanguage': 'export default function StrongLanguage(p) { return p.children ?? null; }',
@@ -55,6 +56,14 @@ test('an online seller with an active listing: Hire opens the hire window', asyn
   assert.ok(b, m.text());
   m.click(b);
   assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+});
+
+test('a hire opens as a project in the swarm manager', async () => {
+  globalThis.__hired = []; globalThis.__went = [];
+  const m = await page({}, {});
+  m.click(hireButton(m));
+  m.click(m.button('HIRE-WINDOW-OPEN'));
+  assert.deepEqual([globalThis.__hired, globalThis.__went], [['new-job'], ['/swarm/new-job']]);
 });
 
 test('a seller that has not checked in: "Seller offline", and nothing opens the hire window', async () => {

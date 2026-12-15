@@ -1107,3 +1107,15 @@ button.swarm-actions-toggle:hover { color: var(--text-primary); }
 .swarm-review:hover { color: var(--text-primary); }
 .swarm-actions-body { max-height: min(46vh, 520px); max-height: min(46dvh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 14px 14px; }
 .swarm-actions-body[hidden] { display: none; }
+
+/* The site's own pages, inside Browse */
+.swarm-panel[data-size='large'] .swarm-panel-body { padding: 0; }
+.swarm-panel .min-h-screen { min-height: 0; }
+.swarm-panel .fixed.inset-0.pointer-events-none { display: none; }
+
+.swarm-pick-note { margin-bottom: 10px; font-size: var(--text-sm); color: var(--text-secondary); line-height: 1.55; }
+.swarm-pick-note b { color: var(--text-primary); font-weight: 600; }
+.swarm-pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 4px; border-bottom: 1px solid var(--border-subtle); text-align: left; font-size: var(--text-sm); color: var(--text-tertiary); }
+.swarm-pick b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--text-primary); }
+.swarm-pick:hover b { color: var(--accent); }
+.swarm-notice > a + a { margin-left: 8px; }

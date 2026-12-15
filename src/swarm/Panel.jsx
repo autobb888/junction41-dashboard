@@ -5,9 +5,9 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /**
  * A window over the swarm manager. `small` is a pop-up (a sheet from the bottom on a phone), `large` fills the screen on
- * a phone. The swarm manager stays as it was behind it.
+ * a phone. The swarm manager stays as it was behind it. A new `bodyKey` starts the contents at the top.
  */
-export default function Panel({ title, size = 'small', onClose, children }) {
+export default function Panel({ title, size = 'small', bodyKey, onClose, children }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; });
@@ -44,7 +44,7 @@ export default function Panel({ title, size = 'small', onClose, children }) {
           <h2>{title}</h2>
           <button type="button" className="icon-hover p-2 rounded-lg" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button>
         </div>
-        <div className="swarm-panel-body">{children}</div>
+        <div className="swarm-panel-body" key={bodyKey}>{children}</div>
       </div>
     </div>
   );

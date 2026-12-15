@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
+import ClosePicker from './ClosePicker';
 import LookInsidePanel from './LookInsidePanel';
 import MapPanel from './MapPanel';
 import { allNodes } from './project';
+import Panel from './Panel';
 import ProjectSession from './ProjectSession';
 import SecondRow from './SecondRow';
 import SwarmHeader from './SwarmHeader';
@@ -46,8 +48,10 @@ function Notice({ title, text, children }) {
 export default function SwarmShell() {
   const swarm = useSwarm();
   const { pathname } = useLocation();
-  const { status, projects, ids, activeId, open } = swarm;
+  const navigate = useNavigate();
+  const { status, projects, ids, activeId, open, pendingOpen } = swarm;
   const routeId = projectInPath(pathname);
+  const browsing = !pathname.startsWith('/swarm');
   const ready = status === 'ready' || status === 'error';
   const [problem, setProblem] = useState(null); // { id, kind }
   const [attempt, setAttempt] = useState(0);
@@ -67,11 +71,13 @@ export default function SwarmShell() {
   const trouble = problem && problem.id === routeId ? PROBLEMS[problem.kind] : null;
   // The project in the address, at once; the one you had open while that is being read, or on any other address.
   const shownId = ids.includes(routeId) ? routeId : ids.includes(activeId) ? activeId : ids.at(-1) ?? null;
-  const opening = Boolean(routeId) && ready && !trouble && !ids.includes(routeId) && swarm.pendingOpen !== routeId;
+  const opening = Boolean(routeId) && ready && !trouble && !ids.includes(routeId) && pendingOpen !== routeId;
   const project = trouble || opening ? null : projects.find((p) => p.id === shownId) ?? null;
-  usePageTitle(project?.title ?? 'Swarm');
+  usePageTitle(browsing ? 'Browse' : project?.title ?? 'Swarm');
 
   const inside = project && insideId ? allNodes(project).find((n) => n.id === insideId) : null;
+
+  const backToProject = () => navigate(shownId ? `/swarm/${shownId}` : '/swarm');
 
   if (pathname === '/swarm' && shownId) return <Navigate to={`/swarm/${shownId}`} replace />;
 
@@ -92,9 +98,24 @@ export default function SwarmShell() {
             <button type="button" className="btn-primary" onClick={() => swarm.refresh({ now: true })}>Try again</button>
           </Notice>
         )}
+        {!trouble && !opening && !project && status === 'ready' && (
+          <Notice title="No open projects" text="Your earlier hires are in History. A new one starts with something from Browse.">
+            <Link to="/listings" className="btn-primary">Browse</Link>
+            <Link to="/swarm/history" className="btn-secondary">History</Link>
+          </Notice>
+        )}
         {/* Every tab keeps its chat connected; only the one shown draws anything. */}
         {ids.map((id) => <ProjectSession key={id} projectId={id} visible={id === project?.id} onLookInside={setInsideId} />)}
       </main>
+      {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
+      {pendingOpen && !browsing && (
+        <ClosePicker
+          opening={projects.find((p) => p.id === pendingOpen)}
+          projects={projects.filter((p) => ids.includes(p.id))}
+          onPick={(id) => { swarm.resolvePending(id); navigate(`/swarm/${pendingOpen}`); }}
+          onKeep={() => { swarm.resolvePending(null); backToProject(); }}
+        />
+      )}
       {project && mapOpen && (
         <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
       )}
