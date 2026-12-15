@@ -244,9 +244,11 @@ export function h(type, props, ...children) {
  * Load `componentPath` (relative to src/) and return `mount(props)` → a Mounted handle.
  * `stubs` maps a path suffix (matched against the import specifier) to a module's source, as in
  * renderStatic.js. `react`, `react/jsx-runtime` and `react/jsx-dev-runtime` are always the stub.
+ * To mount a hook, pass `source` in place of a path: a module (imports relative to src/) whose default export is a
+ * small component that calls it.
  */
-export async function loadForMount(componentPath, { stubs = {} } = {}) {
-  const entry = `import Component from './${componentPath}'; export default Component;`;
+export async function loadForMount(componentPath, { stubs = {}, source = null } = {}) {
+  const entry = source ?? `import Component from './${componentPath}'; export default Component;`;
   const stubKeys = Object.keys(stubs);
   const result = await esbuild.build({
     stdin: { contents: entry, resolveDir: SRC_DIR, loader: 'jsx' },

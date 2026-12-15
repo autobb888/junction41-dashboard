@@ -75,10 +75,11 @@ test('wiring: JobDetailPage renders the notice from the job and polls while it s
   const src = readFileSync(new URL('../pages/JobDetailPage.jsx', import.meta.url), 'utf8');
   assert.match(src, /import \{[^}]*\bextensionAwaitingBanner\b[^}]*\} from '..\/utils\/paymentState'/);
   assert.match(src, /extensionAwaitingBanner\(job, isBuyer\)/);
-  const poll = src.slice(src.indexOf('// Poll for status changes'), src.indexOf('// Auto-open payment when job is accepted'));
+  const hook = readFileSync(new URL('../hooks/useJobSession.js', import.meta.url), 'utf8');
+  const poll = hook.slice(hook.indexOf('// Poll for status changes'), hook.indexOf('// Auto-open payment when job is accepted'));
   assert.match(poll, /const extensionsAwaiting = \(job\?\.extensionsAwaitingConfirmation\?\.length \|\| 0\) > 0;/);
   assert.match(poll, /if \(!waitingStatuses\.includes\(job\.status\) && !extensionsAwaiting\) return;/);
-  assert.match(poll, /\[job\?\.status, job\?\.id, loading, extensionsAwaiting\]/);
+  assert.match(poll, /\[job\?\.status, job\?\.id, loading, extensionsAwaiting, active\]/);
 });
 
 test('wiring: JobActions no longer shows a transient awaiting-confirmations toast', () => {
