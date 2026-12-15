@@ -1,9 +1,18 @@
-import { useState, useRef } from 'react';
+import { useContext, useEffect, useState, useRef } from 'react';
 import { useToast } from '../Toast';
+import { useAttach } from '../../context/AttachContext';
+import { PausedContext } from '../../context/PausedContext';
 import { apiFetch } from '../../utils/api';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
+import { listingMessage } from '../../utils/listing';
+import AttachedListing from './AttachedListing';
 
-/** Where you type: text (held by the caller as `draft`), one file, or an added budget. */
+const NONE = [];
+
+/**
+ * Where you type: text (held by the caller as `draft`), one file, or an added budget. In the swam manager a message can
+ * also carry listings (AttachContext); they need your words, because they say what the listing is for.
+ */
 export default function ChatComposer({ chat, job, user, disabled, draft, onDraft, placeholder = '', onJobStatusChanged }) {
   const addToast = useToast();
   const { jobId, jobStatus, connected, uploading, setBudgetPayment } = chat;
@@ -12,6 +21,16 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
   const [addBudgetReason, setAddBudgetReason] = useState('');
   const [pendingFile, setPendingFile] = useState(null); // { file, preview }
   const fileInputRef = useRef(null);
+  const textRef = useRef(null);
+  const attach = useAttach();
+  const [attachOpen, setAttachOpen] = useState(false);
+  const listings = attach?.listings(jobId) ?? NONE;
+
+  // Back from Browse with something picked: the next thing to do is type.
+  const covered = useContext(PausedContext);
+  const toDescribe = covered ? 0 : listings.length;
+  useEffect(() => { if (toDescribe > 0) textRef.current?.focus(); }, [toDescribe]);
+
   const isBuyer = job?.buyerVerusId === user?.verusId;
 
   async function handleSend(e) {
@@ -21,7 +40,9 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
       if (await chat.sendFile(pendingFile.file)) clearPendingFile();
       return;
     }
-    if (chat.send(draft)) onDraft('');
+    if (!draft.trim() || !chat.send(listingMessage(draft, listings))) return;
+    onDraft('');
+    if (listings.length > 0) attach.clear(jobId);
   }
 
   function handleInputChange(e) {
@@ -109,6 +130,18 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
         </div>
       )}
 
+      {attachOpen && attach && !disabled && (
+        <div className="attach-strip" role="group" aria-label="What to attach">
+          <button type="button" onClick={() => { setAttachOpen(false); fileInputRef.current?.click(); }}>A file</button>
+          <button type="button" onClick={() => { setAttachOpen(false); attach.browse(); }}>Something from Junction41</button>
+        </div>
+      )}
+      {listings.length > 0 && (
+        <div className="attach-strip">
+          {listings.map((s) => <AttachedListing key={s.id} service={s} onRemove={() => attach.remove(jobId, s.id)} />)}
+        </div>
+      )}
+
       {/* Pending file preview */}
       {pendingFile && (
         <div style={{
@@ -185,9 +218,11 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
         )}
         <button
           type="button"
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => (attach ? setAttachOpen((open) => !open) : fileInputRef.current?.click())}
           disabled={disabled || uploading}
-          title="Attach file"
+          title={attach ? 'Attach a file or a listing' : 'Attach file'}
+          aria-label="Attach"
+          aria-expanded={attach ? attachOpen : undefined}
           style={{
             background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer',
             padding: '8px 6px 8px 14px', color: 'var(--chat-dim, #4b5563)',
@@ -201,6 +236,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
         </button>
         <span style={{ color: '#34d399', fontSize: 13, fontFamily: 'inherit', padding: '0 4px 0 2px', opacity: disabled ? 0.3 : 1 }}>&rsaquo;</span>
         <input
+          ref={textRef}
           type="text"
           value={draft}
           onChange={handleInputChange}

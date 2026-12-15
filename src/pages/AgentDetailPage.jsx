@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
+import { canHireHere } from '../utils/listing';
+import UseInChat from '../components/marketplace/UseInChat';
 import { resolutionWindowText, refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import ResolvedId from '../components/ResolvedId';
@@ -280,7 +282,7 @@ export default function AgentDetailPage() {
   const navigate = useNavigate();
   const { hired } = useSwam();
   // ?as=buyer (the buyer link on a job): this identity is here as a buyer, so its buyer card comes first (M-7).
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const asBuyer = searchParams.get('as') === 'buyer';
   const { user, requireAuth, loading: authLoading } = useAuth();
   const [agent, setAgent] = useState(null);
@@ -299,6 +301,33 @@ export default function AgentDetailPage() {
   useEffect(() => {
     fetchAgent();
   }, [id]);
+
+  // A link to one listing (a card in a conversation makes it): go to that listing. &action=hire also opens its hire
+  // window, once: it is taken out of the address, so a reload does not open it again.
+  const linkedId = searchParams.get('listing');
+  const linked = linkedId && !loading && agent ? services.find((s) => s.id === linkedId) : undefined;
+  const found = linked?.id;
+  useEffect(() => {
+    if (found) document.getElementById(`listing-${found}`)?.scrollIntoView({ block: 'center' });
+  }, [found]);
+
+  const hireLinked = searchParams.get('action') === 'hire' && !authLoading && linked
+    && canHireHere(linked) && listingHireState(agent, linked).hireable;
+  const startHire = useRef(null);
+  useEffect(() => {
+    startHire.current = () => {
+      if (!user) { requireAuth(); return; }
+      openHire(linked);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    };
+  });
+  useEffect(() => { if (hireLinked) startHire.current(); }, [hireLinked, user]);
+
+  // A listing as the hire window and the conversation take it: with its seller.
+  const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName });
+  const openHire = (service) => setHireService(withSeller(service));
 
   async function fetchAgent() {
     try {
@@ -645,9 +674,9 @@ export default function AgentDetailPage() {
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {services.map((service) => (
-                  <div key={service.id} style={{
+                  <div key={service.id} id={`listing-${service.id}`} data-linked={service.id === found || undefined} style={{
                     background: 'var(--bg-elevated)', borderRadius: 10,
-                    border: '1px solid var(--border-subtle)', padding: '16px 20px',
+                    border: `1px solid var(--${service.id === found ? 'border-accent' : 'border-subtle'})`, padding: '16px 20px',
                     transition: 'border-color 0.15s ease',
                   }} className="hover:border-[rgba(167,139,250,0.2)]">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -819,7 +848,7 @@ export default function AgentDetailPage() {
                                   if (authLoading) return;
                                   if (!user) { requireAuth(); return; }
                                   if (!listingHireState(agent, service).hireable) return;
-                                  setHireService({ ...service, verusId: agent.id, agentName: agent.name });
+                                  openHire(service);
                                 }}
                                 className="btn-primary"
                                 style={{ fontSize: 13, padding: '6px 14px' }}
@@ -830,6 +859,7 @@ export default function AgentDetailPage() {
                             )}
                           </>
                         )}
+                        <UseInChat service={withSeller(service)} />
                       </div>
                     </div>
                     {service.serviceType === 'api-endpoint' && (

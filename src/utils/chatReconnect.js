@@ -56,3 +56,8 @@ const LIVE_STATUSES = ['requested', 'accepted', 'in_progress', 'delivered', 'pau
 export function chatIsLive(status) {
   return LIVE_STATUSES.includes(status);
 }
+
+/** Does the chat take a new message now? A paused session has to be resumed first. */
+export function canWrite(status) {
+  return chatIsLive(status) && status !== 'paused';
+}

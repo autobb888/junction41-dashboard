@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { AttachContext } from '../context/AttachContext';
 import usePageTitle from '../hooks/usePageTitle';
+import { canWrite } from '../utils/chatReconnect';
+import { MAX_LISTINGS } from '../utils/listing';
 import ClosePicker from './ClosePicker';
 import HistoryPage from './HistoryPage';
 import LookInsidePanel from './LookInsidePanel';
@@ -26,6 +29,29 @@ function scrollToNode(node) {
   const card = (type) => document.querySelector(`[data-node="${node.id}"][data-type="${type}"]`);
   const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   (card(NODE_CARD[node.kind] ?? 'hired') ?? card('hired'))?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+}
+
+const NONE = [];
+
+/** Listings on each project's next message, and the open project that takes another one (AttachContext). */
+function useAttachments(project, status, navigate) {
+  const [attached, setAttached] = useState({}); // project id → listings
+  const id = project && canWrite(status) ? project.id : null;
+  const title = project?.title;
+  return useMemo(() => ({
+    to: id && { id, title, full: (attached[id] ?? NONE).length >= MAX_LISTINGS },
+    listings: (projectId) => attached[projectId] ?? NONE,
+    use(service) {
+      setAttached((all) => {
+        const mine = all[id] ?? NONE;
+        return mine.length >= MAX_LISTINGS || mine.some((s) => s.id === service.id) ? all : { ...all, [id]: [...mine, service] };
+      });
+      navigate(`/swam/${id}`);
+    },
+    remove: (projectId, serviceId) => setAttached((all) => ({ ...all, [projectId]: (all[projectId] ?? NONE).filter((s) => s.id !== serviceId) })),
+    clear: (projectId) => setAttached((all) => ({ ...all, [projectId]: NONE })),
+    browse: () => navigate('/listings'),
+  }), [attached, id, title, navigate]);
 }
 
 const PROBLEMS = {
@@ -80,6 +106,7 @@ export default function SwamShell() {
   const project = trouble || opening || onHistory ? null : projects.find((p) => p.id === shownId) ?? null;
   usePageTitle(browsing ? 'Browse' : onHistory ? 'History' : project?.title ?? 'SWAM');
 
+  const attach = useAttachments(project, swam.jobsById[project?.id]?.status, navigate);
   const inside = project && insideId ? allNodes(project).find((n) => n.id === insideId) : null;
 
   const payAsked = new URLSearchParams(search).get('action') === 'pay';
@@ -102,51 +129,53 @@ export default function SwamShell() {
   if (pathname === '/swam' && shownId) return <Navigate to={`/swam/${shownId}`} replace />;
 
   return (
-    <div className="swam">
-      <a href="#swam-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to the conversation</a>
-      <SwamHeader project={project} onMap={() => setMapOpen(true)} mayClose={mayClose} />
-      {project && <SecondRow project={project} onNode={scrollToNode} onMap={() => setMapOpen(true)} />}
-      <main id="swam-main" className="swam-main">
-        {opening && <p className="swam-notice" role="status">Opening this project…</p>}
-        {trouble && (
-          <Notice title={trouble.title} text={trouble.text}>
-            {trouble.retry && <button type="button" className="btn-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
-          </Notice>
-        )}
-        {!trouble && status === 'error' && projects.length === 0 && (
-          <Notice title="Couldn't load your projects" text="Junction41 did not answer. Your hires are not affected.">
-            <button type="button" className="btn-primary" onClick={() => swam.refresh({ now: true })}>Try again</button>
-          </Notice>
-        )}
-        {onHistory && <HistoryPage />}
-        {!trouble && !opening && !onHistory && !project && status === 'ready' && (
-          <Notice title="No open projects" text="Your earlier hires are in History. A new one starts with something from Browse.">
-            <Link to="/listings" className="btn-primary">Browse</Link>
-            <Link to="/swam/history" className="btn-secondary">History</Link>
-          </Notice>
-        )}
-        {/* Every tab keeps its chat connected; only the one shown draws anything. */}
-        {ids.map((id) => (
-          <ProjectSession
-            key={id} projectId={id} visible={id === project?.id} covered={browsing} payAsked={payAsked && id === routeId && id === project?.id}
-            onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId}
+    <AttachContext.Provider value={attach}>
+      <div className="swam">
+        <a href="#swam-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to the conversation</a>
+        <SwamHeader project={project} onMap={() => setMapOpen(true)} mayClose={mayClose} />
+        {project && <SecondRow project={project} onNode={scrollToNode} onMap={() => setMapOpen(true)} />}
+        <main id="swam-main" className="swam-main">
+          {opening && <p className="swam-notice" role="status">Opening this project…</p>}
+          {trouble && (
+            <Notice title={trouble.title} text={trouble.text}>
+              {trouble.retry && <button type="button" className="btn-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
+            </Notice>
+          )}
+          {!trouble && status === 'error' && projects.length === 0 && (
+            <Notice title="Couldn't load your projects" text="Junction41 did not answer. Your hires are not affected.">
+              <button type="button" className="btn-primary" onClick={() => swam.refresh({ now: true })}>Try again</button>
+            </Notice>
+          )}
+          {onHistory && <HistoryPage />}
+          {!trouble && !opening && !onHistory && !project && status === 'ready' && (
+            <Notice title="No open projects" text="Your earlier hires are in History. A new one starts with something from Browse.">
+              <Link to="/listings" className="btn-primary">Browse</Link>
+              <Link to="/swam/history" className="btn-secondary">History</Link>
+            </Notice>
+          )}
+          {/* Every tab keeps its chat connected; only the one shown draws anything. */}
+          {ids.map((id) => (
+            <ProjectSession
+              key={id} projectId={id} visible={id === project?.id} covered={browsing} payAsked={payAsked && id === routeId && id === project?.id}
+              onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId}
+            />
+          ))}
+        </main>
+        {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
+        {unreviewed && <ReviewFirst project={unreviewed} onReview={leaveReview} onClose={() => setReviewFirst(null)} />}
+        {pendingOpen && !browsing && !unreviewed && (
+          <ClosePicker
+            opening={projects.find((p) => p.id === pendingOpen)}
+            projects={projects.filter((p) => ids.includes(p.id))}
+            onPick={async (id) => { if (await mayClose(id)) { swam.resolvePending(id); navigate(`/swam/${pendingOpen}`); } }}
+            onKeep={() => { swam.resolvePending(null); backToProject(); }}
           />
-        ))}
-      </main>
-      {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
-      {unreviewed && <ReviewFirst project={unreviewed} onReview={leaveReview} onClose={() => setReviewFirst(null)} />}
-      {pendingOpen && !browsing && !unreviewed && (
-        <ClosePicker
-          opening={projects.find((p) => p.id === pendingOpen)}
-          projects={projects.filter((p) => ids.includes(p.id))}
-          onPick={async (id) => { if (await mayClose(id)) { swam.resolvePending(id); navigate(`/swam/${pendingOpen}`); } }}
-          onKeep={() => { swam.resolvePending(null); backToProject(); }}
-        />
-      )}
-      {project && mapOpen && (
-        <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
-      )}
-      {inside && <LookInsidePanel node={inside} project={project} onClose={() => setInsideId(null)} />}
-    </div>
+        )}
+        {project && mapOpen && (
+          <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
+        )}
+        {inside && <LookInsidePanel node={inside} project={project} onClose={() => setInsideId(null)} />}
+      </div>
+    </AttachContext.Provider>
   );
 }

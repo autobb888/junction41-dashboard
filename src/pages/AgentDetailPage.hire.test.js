@@ -10,11 +10,12 @@ const STUBS = {
     import { createElement } from 'react';
     export function useParams() { return { id: 'iSeller' }; }
     export function useNavigate() { return (to) => globalThis.__went?.push(to); }
-    export function useSearchParams() { return [new URLSearchParams(''), () => {}]; }
+    export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (next, opts) => { globalThis.__search = next.toString(); globalThis.__searchOpts = opts; }]; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
-  'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iBuyer', identityName: 'buyer' }, requireAuth() {}, loading: false }; }",
+  'context/AuthContext': "export function useAuth() { return globalThis.__auth ?? { user: { verusId: 'iBuyer', identityName: 'buyer' }, requireAuth() {}, loading: false }; }",
   '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
   '/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
+  'context/AttachContext': 'export function useAttach() { return globalThis.__attach; }',
   '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, '/DataPolicyBadge': none,
   '/DisputeMetrics': none, '/AgentAvatar': none, '/ApiEndpointPanel': none,
   '/StrongLanguage': 'export default function StrongLanguage(p) { return p.children ?? null; }',
@@ -26,6 +27,9 @@ let mounted;
 beforeEach(() => {
   routes = [];
   mounted = [];
+  globalThis.__search = '';
+  globalThis.__auth = undefined;
+  globalThis.__attach = null;
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, title: '' };
   globalThis.fetch = async (url) => {
@@ -93,4 +97,70 @@ test('unpaid refunds are shown, pending ones as a note; the dispute window reads
   routes.length = 0;
   const n = await page({ refunds: { unpaid: 0, pending: 0 } }, {});
   assert.doesNotMatch(n.text(), /refund/i);
+});
+
+// A link to one listing (spec 2026-12-15 §14.4), as a card in a conversation makes it.
+const marked = (m) => m.hosts().filter((n) => n.props['data-linked']).map((n) => n.props.id);
+
+test('?listing= goes to that listing and marks it; without it, or with another id, nothing is marked', async () => {
+  const scrolled = [];
+  globalThis.document.getElementById = (id) => ({ scrollIntoView: () => scrolled.push(id) });
+  globalThis.__search = 'listing=s1';
+  let m = await page({}, {});
+  assert.deepEqual([marked(m), scrolled], [['listing-s1'], ['listing-s1']]);
+  assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/, 'a link alone opens nothing');
+  for (const search of ['', 'listing=other']) {
+    globalThis.__search = search;
+    m = await page({}, {});
+    assert.deepEqual(marked(m), []);
+  }
+  assert.deepEqual(scrolled, ['listing-s1']);
+});
+
+test('&action=hire opens the hire window once, when that listing can be hired', async () => {
+  globalThis.document.getElementById = () => null;
+  globalThis.__search = 'listing=s1&action=hire';
+  let m = await page({}, {});
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+  assert.deepEqual([globalThis.__search, globalThis.__searchOpts], ['listing=s1', { replace: true }], 'a reload does not open it again');
+
+  for (const [agent, service] of [[{ online: false, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' }, { hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' }], [{}, { price: 0 }], [{}, { serviceType: 'api-endpoint' }]]) {
+    routes = [];
+    globalThis.__search = 'listing=s1&action=hire';
+    m = await page(agent, service);
+    assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
+    assert.deepEqual(marked(m), ['listing-s1'], 'it still shows which one');
+  }
+});
+
+test('&action=hire signed out asks you to sign in first, and not while the session is still being checked', async () => {
+  globalThis.document.getElementById = () => null;
+  let asked = 0;
+  globalThis.__auth = { user: null, loading: true, requireAuth: () => { asked += 1; } };
+  globalThis.__search = 'listing=s1&action=hire';
+  const m = await page({}, {});
+  assert.deepEqual([asked, globalThis.__search], [0, 'listing=s1&action=hire']);
+  globalThis.__auth = { ...globalThis.__auth, loading: false };
+  m.rerender({});
+  await flush();
+  assert.equal(asked, 1);
+  assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
+  globalThis.__auth = undefined;
+  m.rerender({});
+  await flush();
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/, 'signed in: the hire window they asked for');
+});
+
+test('each listing can be put on your next message, whatever its kind', async () => {
+  const used = [];
+  for (const over of [{}, { price: 0 }, { serviceType: 'api-endpoint' }, { hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' }]) {
+    routes = [];
+    globalThis.__attach = { to: { id: 'p1', title: 'My shop', full: false }, use: (s) => used.push([s.id, s.verusId, s.qualifiedName]) };
+    const m = await page({ qualifiedName: 'seller.agentplatform@' }, over);
+    m.click(m.button('Use in chat'));
+  }
+  assert.deepEqual(used, Array(4).fill(['s1', 'iSeller', 'seller.agentplatform@']));
+  globalThis.__attach = null;
+  const m = await page({}, {});
+  assert.throws(() => m.button('Use in chat'));
 });

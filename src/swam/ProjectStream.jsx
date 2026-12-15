@@ -4,7 +4,8 @@ import HeldMessageIndicator from '../components/HeldMessageIndicator';
 import ChatComposer from '../components/chat/ChatComposer';
 import ChatMessage from '../components/chat/ChatMessage';
 import { useDisplayName } from '../context/IdentityContext';
-import { chatIsLive } from '../utils/chatReconnect';
+import { useAttach } from '../context/AttachContext';
+import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { shouldFollow } from './follow';
 import RecordCard from './RecordCard';
@@ -15,7 +16,8 @@ function TypingName({ verusId }) {
   return useDisplayName(verusId);
 }
 
-function composerHint(status, name) {
+function composerHint(status, name, attached) {
+  if (attached > 0 && canWrite(status)) return `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?`;
   if (status === 'paused') return 'Paused. Resume it to write again.';
   return chatIsLive(status) ? `Message ${name}…` : 'This hire has ended.';
 }
@@ -32,7 +34,8 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const items = streamItems(messages, recordCards(job, { review: session.review, extensions }));
   const banners = [paymentBanner(job, true), extensionAwaitingBanner(job, true)].filter(Boolean);
   const status = chat.jobStatus ?? job.status;
-  const closed = !chatIsLive(status) || status === 'paused' || chat.endPanel === 'done';
+  const closed = !canWrite(status) || chat.endPanel === 'done';
+  const attached = useAttach()?.listings(job.id).length ?? 0;
 
   const last = messages.at(-1);
   const mineJustSent = Boolean(last?.pending);
@@ -96,7 +99,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         <div className="swam-composer">
           <ChatComposer
             chat={chat} job={job} user={user} onJobStatusChanged={onChanged}
-            disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short)}
+            disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached)}
           />
         </div>
       </div>

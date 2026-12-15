@@ -1,0 +1,82 @@
+// One listing, said in words, and as a link inside a chat message (spec 2026-12-15 §14.4). A message is plain text: a
+// sovagent reads the link, any client can show it, and this site draws it as a card. Only the ids in a link are ever
+// used; the name and the price on the card come from Junction41.
+import { KIND_LABELS, nodeKind } from '../swam/project.js';
+
+export const MAX_LISTINGS = 5;
+
+const SITE = 'https://junction41.io';
+const ID = /^[\w-]{1,64}$/;
+const URLS = /https?:\/\/[^\s<>()[\]"'`]+/g;
+// A line that is only a link: bare, <in brackets>, or [named](like this), perhaps in a list.
+const ONLY_A_LINK = /^\s*(?:[-*]\s+)?(?:\[[^\]]*\]\(\s*(https?:\/\/[^\s<>()]+)\s*\)|<?(https?:\/\/[^\s<>()]+?)>?)\s*$/;
+
+/** 'agent', 'data', 'compute' or 'model'. */
+export function listingKind(service) {
+  const kind = nodeKind(service.serviceType);
+  return kind === 'agent' && KIND_LABELS[service.kind] ? service.kind : kind;
+}
+
+export function listingPrice(service) {
+  if (service.serviceType === 'api-endpoint') {
+    const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
+    if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
+  }
+  return isFree(service) ? 'Free' : `${service.price} ${service.currency}`;
+}
+
+const isFree = (service) => Number(service.price) === 0 && service.serviceType !== 'gpu-rental';
+
+/** Does this listing have a Hire button right now? A model is connected to, a free listing is just used. */
+export function canHireHere(service) {
+  return service.hireable !== false && service.serviceType !== 'api-endpoint' && !isFree(service);
+}
+
+/** This listing on its seller's page. */
+export function listingPath(service) {
+  return `/sovagent/${encodeURIComponent(service.verusId)}?listing=${encodeURIComponent(service.id)}`;
+}
+
+// A seller chose these words. In a message they are one short piece of text: no line breaks, brackets or hidden characters.
+function plain(text, max) {
+  const line = String(text ?? '').replace(/[\p{C}\p{Zl}\p{Zp}[\]\\`<>]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/** What is sent: your words, then one line for each listing. */
+export function listingMessage(text, listings) {
+  const lines = listings.map((s) => {
+    const seller = plain(s.qualifiedName || s.agentName || s.verusId, 80);
+    return `[${KIND_LABELS[listingKind(s)]} listing: ${plain(s.name, 80)} by ${seller}, ${plain(listingPrice(s), 60)}](${window.location.origin}${listingPath(s)})`;
+  });
+  return [text.trim(), lines.join('\n')].filter(Boolean).join('\n\n');
+}
+
+/** The listing a link points at, or null when it is not a listing on this site. */
+function listingAt(link) {
+  try {
+    const url = new URL(link.replace(/[.,;:!?*]+$/, ''));
+    if (url.origin !== SITE && url.origin !== window.location.origin) return null;
+    const seller = /^\/sovagent\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+    const id = url.searchParams.get('listing');
+    return seller && ID.test(id ?? '') ? { id, seller: decodeURIComponent(seller) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a message holds: its text without the lines that are only a listing, and the listings it links to. */
+export function listingsIn(content) {
+  const text = String(content ?? '');
+  const found = new Map();
+  for (const [link] of text.matchAll(URLS)) {
+    const listing = found.size < MAX_LISTINGS && listingAt(link);
+    if (listing && !found.has(listing.id)) found.set(listing.id, listing);
+  }
+  if (found.size === 0) return { text, listings: [] };
+  const shown = (line) => {
+    const only = ONLY_A_LINK.exec(line);
+    return !(only && found.has(listingAt(only[1] ?? only[2])?.id));
+  };
+  return { text: text.split('\n').filter(shown).join('\n').trim(), listings: [...found.values()] };
+}

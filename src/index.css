@@ -1056,6 +1056,32 @@ h3 {
   .swam-foot { padding: 0 8px 8px; }
 }
 
+/* A listing: the button that puts it on a message, the message being written, and the card in the conversation */
+.use-in-chat { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--accent); background: var(--bg-elevated); border: 1px solid var(--border-accent); }
+.use-in-chat:hover:not(:disabled) { color: var(--bg-base); background: var(--accent); }
+.use-in-chat:disabled { opacity: 0.45; cursor: default; }
+.attach-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--chat-line, #1a1a2e); }
+.attach-strip:first-child { border-top: none; }
+.attach-strip > button { padding: 5px 11px; border-radius: 7px; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-elevated); }
+.attach-strip > button:hover { color: var(--accent); }
+.attached-listing { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 5px 4px 5px 11px; border-radius: 9px; background: var(--bg-elevated); border: 1px solid var(--border-accent); }
+.attached-listing > span { min-width: 0; line-height: 1.35; }
+.attached-listing b, .attached-listing small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attached-listing b { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+.attached-listing small { font-size: var(--text-xs); color: var(--text-secondary); }
+.attached-listing button { flex-shrink: 0; width: 28px; height: 28px; border-radius: 6px; font-size: 16px; line-height: 1; color: var(--text-secondary); }
+.attached-listing button:hover { color: var(--text-primary); background: var(--bg-overlay); }
+.listing-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 16px; max-width: 460px; margin: 6px 0; padding: 12px 14px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-default); font-family: var(--font-sans); }
+.listing-card > p { grid-column: 1 / -1; margin: 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.listing-card > p a, .listing-card > p button { color: var(--accent); }
+.listing-card-what b, .listing-card-what small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listing-card-what b { font-weight: 600; color: var(--text-primary); }
+.listing-card-what small, .listing-card-price small { font-size: var(--text-xs); color: var(--text-secondary); }
+.listing-card-price { text-align: right; font-size: var(--text-sm); font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.listing-card-price small { display: block; font-weight: 400; }
+.listing-card-do { grid-column: 1 / -1; display: flex; gap: 8px; }
+.listing-card-do a { padding: 5px 14px; font-size: var(--text-sm); }
+
 /* Windows over the swam manager */
 .swam-backdrop { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: flex-end; padding: 62px 16px 16px; background: rgba(6, 8, 22, 0.55); }
 .swam-backdrop[data-size='large'] { justify-content: center; padding: 28px; background: rgba(6, 8, 22, 0.72); }
@@ -1133,7 +1159,13 @@ button.swam-actions-toggle:hover { color: var(--text-primary); }
 
 /* History */
 .swam-history { width: 100%; max-width: 820px; margin: 0 auto; padding: 22px 20px 30px; }
-.swam-history h1 { font-size: var(--text-lg); margin-bottom: 10px; }
+.swam-history-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+.swam-history h1 { font-size: var(--text-lg); }
+.swam-history h2 { margin-top: 26px; padding: 0 4px 6px; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.swam-kinds { display: flex; flex-wrap: wrap; gap: 4px; }
+.swam-kinds button { padding: 4px 11px; border-radius: 7px; font-size: var(--text-sm); color: var(--text-secondary); }
+.swam-kinds button:hover { color: var(--text-primary); }
+.swam-kinds button[aria-pressed='true'] { color: var(--text-primary); background: var(--bg-elevated); }
 .swam-history-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto 96px; align-items: center; gap: 14px; padding: 11px 4px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); }
 .swam-history-row b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text-primary); }
 .swam-history-row:hover b { color: var(--accent); }

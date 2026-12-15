@@ -3,6 +3,8 @@ import Markdown from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import ResolvedId from '../ResolvedId';
 import SafetyScanBadge from '../SafetyScanBadge';
+import { listingsIn } from '../../utils/listing';
+import ListingCard from './ListingCard';
 import { apiFetch } from '../../utils/api';
 import { parseDate } from '../../utils/date';
 
@@ -93,6 +95,17 @@ function FileAttachment({ fileInfo, jobId }) {
   );
 }
 
+/** A message's words, and a card for each listing it links to. */
+function MessageText({ content }) {
+  const { text, listings } = listingsIn(content);
+  return (
+    <>
+      {text && <Markdown rehypePlugins={REHYPE_PLUGINS}>{text}</Markdown>}
+      {listings.map((l) => <ListingCard key={l.id} id={l.id} seller={l.seller} />)}
+    </>
+  );
+}
+
 /** One chat message: who, when, whether it was signed or flagged, and its text or file. */
 export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
   const isMe = msg.senderVerusId === user?.verusId;
@@ -167,7 +180,7 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         ) : msg.content?.startsWith('\uD83D\uDCCE Uploaded file:') ? (
           <FileMessage content={msg.content} jobId={jobId} messageId={msg.id} />
         ) : (
-          <Markdown rehypePlugins={REHYPE_PLUGINS}>{msg.content}</Markdown>
+          <MessageText content={msg.content} />
         )}
       </div>
     </div>
