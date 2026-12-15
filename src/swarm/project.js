@@ -2,7 +2,7 @@
 // the backend returns the same shape with children, and the screen does not change.
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
-import { halfPaidExtensions } from '../utils/legPay.js';
+import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -47,7 +47,7 @@ function needsLabel(job, budgetRequests, extensionRequests, disputeAction) {
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
   if (halfPaidExtensions(job).length > 0) return 'Finish paying for more time';
-  if ((job.paymentAmbiguities || []).length > 0) return 'Tell us which payment this was';
+  if (ambiguityNotice(job)) return 'Tell us which payment this was';
   if (budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';

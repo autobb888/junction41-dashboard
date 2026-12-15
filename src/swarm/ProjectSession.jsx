@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useJobChat } from '../hooks/useJobChat';
 import { useJobSession } from '../hooks/useJobSession';
 import { chatIsLive } from '../utils/chatReconnect';
+import ActionCard from './ActionCard';
 import ProjectStream from './ProjectStream';
 import { useSwarm } from './SwarmContext';
 
@@ -14,6 +15,7 @@ export default function ProjectSession({ projectId, visible, onLookInside }) {
   const { user } = useAuth();
   const { jobsById, projects, setJob, setExtra, refresh } = useSwarm();
   const [draft, setDraft] = useState('');
+  const [actions, setActions] = useState({ panelOpen: false, extensionRequests: 0 });
   const known = jobsById[projectId] ?? null;
   const session = useJobSession(projectId, { user, active: visible, initialJob: known });
   // The newest copy: what this session read is put there at once, and the list is read again when you come back.
@@ -35,14 +37,26 @@ export default function ProjectSession({ projectId, visible, onLookInside }) {
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);
 
   const { budgetRequests, unread } = chat;
-  useEffect(() => { setExtra(projectId, { budgetRequests, disputeAction, unread }); }, [projectId, budgetRequests, disputeAction, unread, setExtra]);
+  const { extensionRequests } = actions;
+  useEffect(() => {
+    setExtra(projectId, { budgetRequests, extensionRequests, disputeAction, unread });
+  }, [projectId, budgetRequests, extensionRequests, disputeAction, unread, setExtra]);
 
   const project = projects.find((p) => p.id === projectId);
-  if (!visible || !job || !project) return null;
+  // A payment, a signature or a half-written review under way stays alive out of sight, so switching tabs loses nothing.
+  const busy = actions.panelOpen || Boolean(chat.budgetPayment) || session.reviewWindow.mounted;
+  if ((!visible && !busy) || !job || !project) return null;
   return (
-    <ProjectStream
-      session={session} chat={chat} job={job} project={project} user={user}
-      draft={draft} onDraft={setDraft} onLookInside={onLookInside}
-    />
+    <div className="swarm-project" hidden={!visible}>
+      <ProjectStream
+        session={session} chat={chat} job={job} project={project} user={user}
+        draft={draft} onDraft={setDraft} onLookInside={onLookInside}
+      >
+        <ActionCard
+          session={session} chat={chat} job={job} user={user} needs={project.needs} visible={visible}
+          panelOpen={actions.panelOpen} onStateChange={setActions}
+        />
+      </ProjectStream>
+    </div>
   );
 }

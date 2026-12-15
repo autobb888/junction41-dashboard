@@ -562,7 +562,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 }
 
 
-export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested }) {
+export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -584,6 +584,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
   const [pendingExts, setPendingExts] = useState([]);
+
+  // The swarm manager keeps this mounted while a panel is open, and marks the tab while the seller waits for an answer.
+  const panelOpen = Boolean(signPanel) || showDisputeModal;
+  const extensionRequests = pendingExts.length;
+  useEffect(() => { onStateChange?.({ panelOpen, extensionRequests }); }, [panelOpen, extensionRequests, onStateChange]);
 
   async function fetchDispute() {
     try {

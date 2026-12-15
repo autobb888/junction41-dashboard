@@ -56,7 +56,7 @@ test('needsYou: delivery, rework, pause and half-paid time', () => {
   assert.equal(label({ status: 'paused', lifecycle: {} }), 'Resume the session');
   assert.equal(label({ status: 'paused', pauseReason: 'PAYMENT_NOT_MINED' }), null, 'held for an unmined payment: only waiting helps');
   assert.equal(label({ extensionsAwaitingConfirmation: [{ extensionId: 'e', legsRecorded: { agent: true, fee: false } }] }), 'Finish paying for more time');
-  assert.equal(label({ paymentAmbiguities: [{ txid: 'x' }] }), 'Tell us which payment this was');
+  assert.equal(label({ paymentAmbiguities: [{ txid: 'a'.repeat(64) }] }), 'Tell us which payment this was');
 });
 
 test('needsYou: what the seller asked, and not what the buyer asked', () => {
@@ -109,4 +109,11 @@ test('extra reaches needsYou, and allNodes walks the root then its children', ()
   assert.deepEqual(p.needs, { label: 'Answer a request for more time' });
   const tree = { ...p, root: { ...p.root, children: [{ id: 'c1' }, { id: 'c2' }] } };
   assert.deepEqual(allNodes(tree).map((n) => n.id), ['j1', 'c1', 'c2']);
+});
+
+test('a payment made twice is not a question for you', () => {
+  const txid = 'a'.repeat(64);
+  const base = { status: 'in_progress', amount: 1, payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: {} };
+  assert.equal(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'extra' }] }), null);
+  assert.deepEqual(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'ambiguous' }] }), { label: 'Tell us which payment this was' });
 });
