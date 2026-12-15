@@ -59,7 +59,7 @@ export const VERTICALS = [
     listingKind: 'data',
     noun: 'dataset',
     blurb: 'Provenanced bytes — datasets and live feeds.',
-    contract: 'Browse listings. You keep hosting the bytes.',
+    contract: 'Hire a dataset, pay per matching row. The seller hosts the bytes.',
     docs: 'https://docs.junction41.io/platform/sovdata',
     idKind: 'data',
   },
