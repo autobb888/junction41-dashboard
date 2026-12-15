@@ -21,7 +21,7 @@ const COPY = "import { createElement } from 'react'; export default function S()
 const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: globalThis.__testUser ?? { identityName: 'seller', verusId: 'iSeller' } }; }",
   'react-qr-code': QR_STUB,
-  'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function useNavigate() { return () => {}; }",
+  'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function Navigate() { return null; } export function useNavigate() { return () => {}; }",
   './SignCopyButtons': COPY, '../components/SignCopyButtons': COPY,
   '../components/ResolvedId': none, '../components/JobStepper': none, '../components/CopyButton': none,
   '../components/DisputeModal': none, '../components/DeliveryPanel': none,

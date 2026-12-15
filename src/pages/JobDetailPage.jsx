@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useJobSession } from '../hooks/useJobSession';
 import { formatDateTime, secondsAgo } from '../utils/date';
@@ -23,7 +23,8 @@ import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-export default function JobDetailPage() {
+/** One job. With `buyerInSwarm`, the buyer is sent to the same project in the swarm manager and only the seller stays. */
+export default function JobDetailPage({ buyerInSwarm = false }) {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
@@ -34,16 +35,17 @@ export default function JobDetailPage() {
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
+  const toSwarm = buyerInSwarm && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
 
   // Handle ?action=pay URL param
   useEffect(() => {
-    if (searchParams.get('action') === 'pay' && job && !loading) {
+    if (searchParams.get('action') === 'pay' && job && !loading && !toSwarm) {
       openPayment();
       // Clean up URL param
       searchParams.delete('action');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [job, loading, searchParams, setSearchParams, openPayment]);
+  }, [job, loading, searchParams, setSearchParams, openPayment, toSwarm]);
 
   function handleJobStarted() {
     fetchJob();
@@ -68,6 +70,7 @@ export default function JobDetailPage() {
   }
 
   if (!job) return null;
+  if (toSwarm) return <Navigate to={`/swarm/${id}${searchParams.get('action') === 'pay' ? '?action=pay' : ''}`} replace />;
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;

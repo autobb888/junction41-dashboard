@@ -212,7 +212,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     datasetResult,
     disputeAction,
     onDisputeLoaded: handleDisputeLoaded,
-    autoOpenPayment,
+    autoOpenPayment: autoOpenPayment && fresh,
     openPayment,
     paymentOpened,
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },

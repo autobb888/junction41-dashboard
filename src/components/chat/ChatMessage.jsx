@@ -113,13 +113,13 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
     >
       {/* Role prefix + metadata line */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-        <span style={{
+        <span className="chat-role" style={{
           fontSize: 11, fontWeight: 600, fontFamily: 'inherit',
           color: isMe ? '#34d399' : '#818cf8',
         }}>
           {isMe ? 'you' : isSeller ? (job.buyerVerusId || 'buyer') : (job.seller?.name || job.sellerVerusId || 'agent')}
         </span>
-        <span style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
+        <span className="chat-role" style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
         <span style={{ fontSize: 10, color: 'var(--chat-dim, #374151)', fontFamily: 'inherit' }}>
           <ResolvedId address={msg.senderVerusId} size="sm" showAddress={false} />
         </span>
@@ -130,7 +130,7 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         {isFlagged && (
           <span style={{ fontSize: 9, color: '#eab308', fontFamily: 'inherit' }}>flagged</span>
         )}
-        <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--chat-dim, #1f2937)', fontFamily: 'inherit' }}>
+        <span className="chat-time" style={{ fontSize: 10, color: 'var(--chat-dim, #1f2937)', fontFamily: 'inherit' }}>
           {sentAt ? sentAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
         </span>
         {isMe && (

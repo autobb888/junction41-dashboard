@@ -17,6 +17,7 @@ const open = (m) => toggle(m).props['aria-expanded'] === true;
 const lastButton = (m, text) => m.hosts().filter((n) => n.type === 'button' && m.textOf(n).includes(text)).at(-1);
 const invoices = () => rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams.get('type')).sort();
 const dialog = (m) => m.find((n) => n.props.role === 'dialog');
+const escape = async () => { rig.keys.slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {} })); await flush(); };
 const payable = () => { rig.answers['/v1/jobs/a/payment-qr'] = { deeplink: 'verus://pay', amount: 1, address: 'RSeller', acceptsConversion: false }; };
 
 test('pay both parts: the payment opens by itself, with an invoice for each', async () => {
@@ -98,8 +99,21 @@ test('confirm with a pasted signature', async () => {
   assert.equal(head(m), 'Confirm or dispute the delivery');
   m.click(m.button('Confirm Complete'));
   m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'AW1B...'), 'AWsig');
+  const before = rig.sent('/v1/jobs/a', 'GET').length;
   await m.press(m.button('Submit'));
   assert.equal(rig.sent('/v1/jobs/a/complete')[0].body.signature, 'AWsig');
+  assert.equal(rig.sent('/v1/jobs/a', 'GET').length, before + 1, 'and the hire is read again');
+});
+
+test('confirming asks for the review, even if you had closed it before', async () => {
+  rig.answers['POST /v1/jobs/a/complete'] = () => { rig.jobs.a = delivered({ status: 'completed' }); return reply({}); };
+  const m = await rig.show([delivered()]);
+  await escape();
+  assert.equal(dialog(m), undefined);
+  m.click(m.button('Confirm Complete'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'AW1B...'), 'AWsig');
+  await m.press(m.button('Submit'));
+  assert.equal(dialog(m).props['aria-label'], 'Leave a Review');
 });
 
 test('confirm with the phone', async () => {
@@ -136,8 +150,7 @@ test('review: the window opens by itself, and a button brings it back', async ()
   rig.keepTabs('a');
   const m = await rig.show([job('a', { status: 'completed', timestamps: { requested: T(1), completed: T(5) } })]);
   assert.equal(dialog(m).props['aria-label'], 'Leave a Review');
-  rig.keys.slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {} }));
-  await flush();
+  await escape();
   assert.equal(dialog(m), undefined);
   await m.press(m.button('Leave a review'));
   assert.equal(dialog(m).props['aria-label'], 'Leave a Review');
@@ -223,4 +236,52 @@ test('the card says what is next once the last thing is done, even if you had cl
   await flush();
   assert.equal(head(m), 'Confirm or dispute the delivery');
   assert.equal(open(m), true);
+});
+
+test('a payment you closed stays closed when its first part arrives', async () => {
+  payable();
+  const m = await rig.show([job('a', { status: 'accepted', payment: {} })]);
+  m.click(m.button('Close'));
+  assert.doesNotMatch(m.text(), /Pay both/);
+  rig.jobs.a = job('a', { status: 'accepted', payment: { txid: 'aaaa1111bbbb2222' } });
+  m.act(() => rig.socket(m, 'a').fire('job_status_changed', { status: 'in_progress' }));
+  await flush();
+  assert.equal(head(m), 'Pay the platform fee');
+  assert.equal(m.find((n) => n.type === 'input' && n.props.placeholder === 'Paste txid...'), undefined, 'no panel opened by itself');
+});
+
+test('a half-typed payment for extra budget survives looking at another project', async () => {
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  const m = await rig.show([job('a'), job('b')], 'a');
+  m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
+  await m.press(m.button('approve'));
+  const txid = () => m.hosts(m.section('a')).find((n) => n.type === 'input' && n.props['data-testid'] === 'txid-agent');
+  m.change(txid(), 'ab12');
+  await m.show('b');
+  await m.show('a');
+  assert.equal(txid().props.value, 'ab12');
+});
+
+test('a half-written review survives looking at another project, which its Escape key does not reach', async () => {
+  const m = await rig.show([delivered(), job('b')], 'a');
+  const words = () => m.find((n) => n.type === 'textarea');
+  m.change(words(), 'Good work, a little');
+  await m.show('b');
+  assert.equal(dialog(m), undefined, 'not over the other project');
+  await escape();
+  await m.show('a');
+  assert.equal(words().props.value, 'Good work, a little');
+});
+
+test('a review you sent is shown as a card', async () => {
+  rig.answers['POST /v1/reviews'] = () => { reviewed(); return reply({}); };
+  const m = await rig.show([delivered()]);
+  m.click(m.byLabel('5 stars'));
+  m.change(m.hosts(dialog(m)).find((n) => n.type === 'input' && n.props.type !== 'checkbox'), 'AWsig');
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 1000 ? 0 : ms, ...a); // the window says thanks for two seconds
+  try { await m.press(m.hosts(dialog(m)).filter((n) => n.type === 'button' && /Submit/.test(m.textOf(n))).at(-1)); await flush(); } finally { globalThis.setTimeout = realTimeout; }
+  assert.equal(rig.sent('/v1/reviews')[0].body.rating, 5);
+  assert.equal(dialog(m), undefined);
+  assert.match(m.textOf(m.log()), /You reviewed this hire/);
 });

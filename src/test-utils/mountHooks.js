@@ -6,8 +6,8 @@
 // small stand-in, not React: esbuild bundles the component with `react` and `react/jsx-runtime`
 // replaced by a stub. The harness calls function components itself and keeps each one's hook slots
 // (useState, useRef, useMemo, useCallback, useId, useContext) by its position in the tree. Effects
-// run after each render, the previous cleanup first when deps change, and every cleanup runs on
-// unmount. setState re-renders synchronously, batched inside act(). It is enough for the small
+// run after each render in React's order (layout effects before the rest, a child's before its parent's, cleanups
+// before new effects), and every cleanup runs on unmount. setState re-renders synchronously, batched inside act(). It is enough for the small
 // components it is used on.
 import esbuild from 'esbuild';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ export const jsxs = jsx;
 export const jsxDEV = jsx;
 export const useState = (i) => H().useState(i);
 export const useEffect = (f, d) => H().useEffect(f, d);
-export const useLayoutEffect = useEffect;
+export const useLayoutEffect = (f, d) => H().useLayoutEffect(f, d);
 export const useRef = (v) => H().useRef(v);
 export const useMemo = (f, d) => H().useMemo(f, d);
 export const useCallback = (f, d) => H().useMemo(() => f, d);
@@ -43,9 +43,16 @@ export const useId = () => H().useId();
 export function createContext(def) { const c = { $$context: true, _default: def }; c.Provider = { $$provider: c }; return c; }
 export const forwardRef = (render) => function ForwardRef(props) { return render(props, null); };
 export const memo = (c) => c;
+// Class components: only drawn (no lifecycle), enough for the router's error boundary.
+export class Component { constructor(props) { this.props = props; this.state = {}; } setState() {} }
+Component.prototype.isReactComponent = {};
+export const PureComponent = Component;
+export const startTransition = (fn) => fn();
+const kids = (c) => (Array.isArray(c) ? c.flat(Infinity) : c == null ? [] : [c]);
+export const Children = { forEach: (c, f) => kids(c).forEach(f), map: (c, f) => kids(c).map(f), toArray: (c) => kids(c).filter((x) => x != null && typeof x !== 'boolean'), count: (c) => kids(c).length };
 export const isValidElement = (x) => Boolean(x && x.$$mh);
 export const cloneElement = (e, props) => ({ ...e, props: { ...e.props, ...props } });
-export default { Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, createContext, forwardRef, memo, isValidElement, cloneElement };
+export default { Children, Component, PureComponent, startTransition, Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, createContext, forwardRef, memo, isValidElement, cloneElement };
 `;
 
 const FRAGMENT = Symbol.for('mountHooks.fragment');
@@ -68,6 +75,14 @@ class Mounted {
     this.mounted = true;
     this.renders = 0;
     const self = this;
+    const effect = (layout) => (fn, deps) => {
+      const slot = self.slot(() => ({ deps: undefined, cleanup: null, ran: false }));
+      if (!slot.ran || depsChanged(slot.deps, deps)) {
+        slot.deps = deps;
+        slot.ran = true;
+        self.current.effects.push({ slot, fn, layout });
+      }
+    };
     this.api = {
       useState(init) {
         const slot = self.slot(() => {
@@ -82,14 +97,8 @@ class Mounted {
         });
         return [slot.value, slot.set];
       },
-      useEffect(fn, deps) {
-        const slot = self.slot(() => ({ deps: undefined, cleanup: null, ran: false }));
-        if (!slot.ran || depsChanged(slot.deps, deps)) {
-          slot.deps = deps;
-          slot.ran = true;
-          self.pending.push({ slot, fn });
-        }
-      },
+      useEffect: effect(false),
+      useLayoutEffect: effect(true),
       useRef(v) { return self.slot(() => ({ current: v })); },
       useMemo(fn, deps) {
         const slot = self.slot(() => ({ deps: undefined, value: undefined, ran: false }));
@@ -140,10 +149,13 @@ class Mounted {
       }
       this.batching++;
       try {
-        for (const { slot, fn } of this.pending) {
-          if (typeof slot.cleanup === 'function') slot.cleanup();
-          const c = fn();
-          slot.cleanup = typeof c === 'function' ? c : null;
+        for (const layout of [true, false]) {
+          const due = this.pending.filter((e) => e.layout === layout);
+          for (const { slot } of due) { if (typeof slot.cleanup === 'function') slot.cleanup(); slot.cleanup = null; }
+          for (const { slot, fn } of due) {
+            const c = fn();
+            slot.cleanup = typeof c === 'function' ? c : null;
+          }
         }
       } finally {
         this.batching--;
@@ -174,9 +186,12 @@ class Mounted {
       const prev = this.current;
       this.current = inst;
       inst.index = 0;
+      inst.effects = [];
       let out;
-      try { out = type(props); } finally { this.current = prev; }
-      return this.expand(out, key);
+      try { out = type.prototype?.isReactComponent ? new type(props).render() : type(props); } finally { this.current = prev; }
+      const tree = this.expand(out, key);
+      this.pending.push(...inst.effects); // after its children's
+      return tree;
     }
     return { type, props: { ...props, children: this.expand(props.children, `${p}.${type}`) } };
   }

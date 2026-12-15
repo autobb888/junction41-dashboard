@@ -68,6 +68,17 @@ test('a background tab that waits on you or has new messages says so; the open o
   assert.deepEqual([a, b, c], [[], ['Needs you: Pay the sovagent'], ['1 new message']]);
 });
 
+test('the open project\'s tab is brought into view when there are more tabs than fit', async () => {
+  setSwarm([projectFromJob(job('a')), projectFromJob(job('b'))]);
+  const m = await shell();
+  const shown = [];
+  const wraps = m.hosts().filter((n) => n.props.className === 'swarm-tab-wrap');
+  wraps.forEach((n, i) => { n.props.ref.current = { scrollIntoView: () => shown.push('ab'[i]) }; });
+  globalThis.__nav.path = '/swarm/b';
+  m.rerender({});
+  assert.deepEqual(shown, ['b']);
+});
+
 test('closing a tab: the open one goes to its neighbour, another stays where you are', async () => {
   setSwarm([projectFromJob(job('a')), projectFromJob(job('b'))]);
   const m = await shell();
@@ -91,7 +102,7 @@ test('what the hire cost is shown, as paid only once it was paid', async () => {
 test('the second row: a tab for who you can talk to, a chip for what is running and cannot', async () => {
   setSwarm([projectFromJob(job('a'))]);
   const row = (m) => m.textOf(m.byLabel('In this project')).replace(/\s+/g, ' ').trim();
-  assert.equal(row(await shell()), 'sovagent-a');
+  assert.equal(row(await shell()), 'sovagent-a Paid 2 VRSC');
   setSwarm([projectFromJob(job('a', { serviceType: 'gpu-rental', sellerVerusId: 'iB' }))]);
   assert.match(row(await shell()), /gpu-node-7 SovCompute/);
 });

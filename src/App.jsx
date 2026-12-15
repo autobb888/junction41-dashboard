@@ -129,8 +129,8 @@ export function AppRoutes() {
         <Route path="register" element={<ProtectedRoute><RegisterAgentPage /></ProtectedRoute>} />
         <Route path="inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
-        <Route path="jobs" element={<ProtectedRoute><JobsPage /></ProtectedRoute>} />
-        <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage /></ProtectedRoute>} />
+        <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwarm /></ProtectedRoute>} />
+        <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwarm /></ProtectedRoute>} />
         <Route path="api-access" element={<ProtectedRoute><ApiAccessPage /></ProtectedRoute>} />
         <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

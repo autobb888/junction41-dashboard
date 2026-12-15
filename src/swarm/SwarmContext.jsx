@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import { projectFromJob } from './project';
@@ -153,7 +153,8 @@ export function SwarmProvider({ children }) {
 
   const [actions] = useState(() => swarmActions(state, setStored));
   const { sync: syncActions, commit, refresh } = actions;
-  useEffect(() => { syncActions(state); });
+  // In the layout phase: the effects of everything inside this provider run before its own, and they call these actions.
+  useLayoutEffect(() => { syncActions(state); });
 
   useEffect(() => {
     const back = () => refresh();

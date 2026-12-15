@@ -94,7 +94,30 @@ test('machine access, and only its own buyer part', async () => {
 });
 
 test('the jailbox', async () => {
-  assert.match(await one({ seller: { workspaceCapable: true } }, { '/v1/jailbox/a': null }), /JailBox/);
+  assert.match(await one({ seller: { workspaceCapable: true } }, { '/v1/jailbox/a': null }), /Generate JailBox Token/);
+});
+
+test('a message held for checking says so in the conversation', async () => {
+  const m = await show([job('a')]);
+  m.act(() => rig.socket(m, 'a').fire('message_held', { id: 'h1' }));
+  assert.match(m.textOf(m.log()), /Message held for SovGuard review/);
+});
+
+test('a message that arrives while you are looking is not counted as new', async () => {
+  const m = await show([job('a'), job('b')], 'a');
+  m.act(() => rig.socket(m, 'a').fire('message', { id: 'm1', senderVerusId: 'iSeller', content: 'hello', createdAt: T(3) }));
+  await m.show('b');
+  assert.equal(globalThis.__swarm.extras.a.unread, 0);
+});
+
+test('after the connection comes back the project itself is read again', async () => {
+  const m = await show([job('a')]);
+  const s = rig.socket(m, 'a');
+  const before = rig.sent('/v1/jobs/a', 'GET').length;
+  m.act(() => s.fire('disconnect', 'transport close'));
+  m.act(() => s.fire('connect'));
+  await flush();
+  assert.equal(rig.sent('/v1/jobs/a', 'GET').length, before + 1);
 });
 
 test('delivered: what the sovagent sent, or that the time ran out', async () => {

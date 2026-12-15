@@ -11,7 +11,7 @@ import { useSwarm } from './SwarmContext';
  * One open project. It stays mounted while its tab is open, so its chat stays connected and a half-typed message is
  * kept; only the project being shown (`visible`) draws anything or polls.
  */
-export default function ProjectSession({ projectId, visible, onLookInside }) {
+export default function ProjectSession({ projectId, visible, payAsked = false, onPayOpened, onLookInside }) {
   const { user } = useAuth();
   const { jobsById, projects, setJob, setExtra, refresh } = useSwarm();
   const [draft, setDraft] = useState('');
@@ -32,6 +32,14 @@ export default function ProjectSession({ projectId, visible, onLookInside }) {
     // Changes sent while the connection was down were missed.
     onReconnected: visible ? session.refresh : refresh,
   });
+
+  // A link that asks to pay (?action=pay). The panel itself waits for a fresh read of the job.
+  const { openPayment } = session;
+  useEffect(() => {
+    if (!payAsked) return;
+    openPayment();
+    onPayOpened?.();
+  }, [payAsked, openPayment, onPayOpened]);
 
   const { job: readJob, disputeAction } = session;
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);

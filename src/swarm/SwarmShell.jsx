@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import ClosePicker from './ClosePicker';
@@ -48,7 +48,7 @@ function Notice({ title, text, children }) {
  */
 export default function SwarmShell() {
   const swarm = useSwarm();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { status, projects, ids, activeId, open, pendingOpen } = swarm;
   const routeId = projectInPath(pathname);
@@ -79,6 +79,8 @@ export default function SwarmShell() {
 
   const inside = project && insideId ? allNodes(project).find((n) => n.id === insideId) : null;
 
+  const payAsked = new URLSearchParams(search).get('action') === 'pay';
+  const payOpened = useCallback(() => navigate(pathname, { replace: true }), [navigate, pathname]);
   const backToProject = () => navigate(shownId ? `/swarm/${shownId}` : '/swarm');
 
   if (pathname === '/swarm' && shownId) return <Navigate to={`/swarm/${shownId}`} replace />;
@@ -108,7 +110,12 @@ export default function SwarmShell() {
           </Notice>
         )}
         {/* Every tab keeps its chat connected; only the one shown draws anything. */}
-        {ids.map((id) => <ProjectSession key={id} projectId={id} visible={id === project?.id} onLookInside={setInsideId} />)}
+        {ids.map((id) => (
+          <ProjectSession
+            key={id} projectId={id} visible={id === project?.id} payAsked={payAsked && id === routeId && id === project?.id}
+            onPayOpened={payOpened} onLookInside={setInsideId}
+          />
+        ))}
       </main>
       {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
       {pendingOpen && !browsing && (

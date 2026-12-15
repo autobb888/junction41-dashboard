@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Network, Plus, Store, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +7,7 @@ import AccountMenu from '../components/nav/AccountMenu';
 import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
+import Cost from './Cost';
 import { STATE_LABELS } from './project';
 import { useSwarm } from './SwarmContext';
 import { useSellerName } from './useSellerName';
@@ -20,8 +22,10 @@ function badgeText(project, unread) {
 function ProjectTab({ project, active, unread, onClose }) {
   const { short, full } = useSellerName(project.root);
   const badge = active ? null : badgeText(project, unread);
+  const ref = useRef(null);
+  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
   return (
-    <div className="swarm-tab-wrap" data-active={active || undefined}>
+    <div ref={ref} className="swarm-tab-wrap" data-active={active || undefined}>
       <Link to={`/swarm/${project.id}`} className="swarm-tab" aria-current={active ? 'page' : undefined} title={`${full}: ${project.title}`}>
         <span className="swarm-tab-name">
           <span className="swarm-dot" data-state={project.state} aria-hidden="true" />
@@ -77,11 +81,7 @@ export default function SwarmHeader({ project, onMap }) {
       </nav>
 
       <div className="swarm-tools">
-        {project && (
-          <span className="swarm-cost">
-            {project.root.record?.agentTxid ? 'Paid' : 'Price'} <b>{project.paid.amount} {project.paid.currency}</b>
-          </span>
-        )}
+        {project && <Cost project={project} />}
         <Link to="/listings" className="swarm-tool" aria-label="Browse"><Store size={16} /><span>Browse</span></Link>
         <button type="button" className="swarm-tool" aria-label="Map" onClick={onMap} disabled={!project}><Network size={16} /><span>Map</span></button>
         <BellMenu />

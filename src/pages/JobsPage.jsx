@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DeletionAttestationView from '../components/DeletionAttestationView';
 import ResolvedId from '../components/ResolvedId';
@@ -122,7 +122,8 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-export default function JobsPage() {
+/** Every job, bought or sold. With `buyerInSwarm`, someone who has never sold goes to History in the swarm manager. */
+export default function JobsPage({ buyerInSwarm = false }) {
   usePageTitle('Jobs');
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
@@ -131,6 +132,7 @@ export default function JobsPage() {
   const [filter, setFilter] = useState('all'); // all, buyer, seller
   const [statusFilter, setStatusFilter] = useState('');
   const [counts, setCounts] = useState({ asBuyer: {}, asSeller: {} });
+  const [counted, setCounted] = useState(false);
 
   useEffect(() => {
     fetchJobs();
@@ -150,6 +152,7 @@ export default function JobsPage() {
 
       setJobs(data.data || []);
       setCounts(data.meta || { asBuyer: {}, asSeller: {} });
+      setCounted(Boolean(data.meta));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -170,6 +173,8 @@ export default function JobsPage() {
   const totalAsBuyer = Object.values(counts.asBuyer).reduce((a, b) => a + b, 0);
   const totalAsSeller = Object.values(counts.asSeller).reduce((a, b) => a + b, 0);
   const pendingAsSeller = (counts.asSeller.requested || 0);
+
+  if (buyerInSwarm && counted && totalAsSeller === 0) return <Navigate to="/swarm/history" replace />;
 
   return (
     <div className="space-y-6">

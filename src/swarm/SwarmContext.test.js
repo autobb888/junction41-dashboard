@@ -45,6 +45,29 @@ async function open({ load = true } = {}) {
 }
 const focus = async () => { for (const f of listeners.focus || []) f(); await flush(); };
 
+// As SwarmGate does it: the sign-in is known only after the first render, and the part that asks is inside the provider.
+test('your hires are read when the sign-in arrives after the page has loaded', async () => {
+  list = [job('a')];
+  globalThis.__user = null;
+  const GATE = `
+    import { createElement, useEffect } from 'react';
+    import { SwarmProvider, useSwarm } from './swarm/SwarmContext';
+    import { useAuth } from './context/AuthContext';
+    function Gate() {
+      const { user } = useAuth(); const s = useSwarm(); const me = user?.verusId;
+      useEffect(() => { if (me) s.ensureLoaded(); }, [me, s.ensureLoaded]);
+      return s.status + ' ' + s.ids.join(',');
+    }
+    export default function Probe() { return createElement(SwarmProvider, null, createElement(Gate)); }`;
+  const m = (await loadForMount(null, { source: GATE, stubs: STUBS }))({});
+  mounted.push(m);
+  globalThis.__user = { verusId: 'iMe' };
+  m.rerender({});
+  await flush();
+  assert.deepEqual(urls, [LIST]);
+  assert.equal(m.text(), 'ready a');
+});
+
 test('nothing is asked for until the swarm is opened, then your hires once', async () => {
   list = [job('a')];
   const m = await open({ load: false });

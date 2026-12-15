@@ -12,6 +12,7 @@ import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'react-router-dom': `
+    export function Navigate() { return null; }
     export function useParams() { return { id: globalThis.__jdpId }; }
     export function useSearchParams() { return [new URLSearchParams(), () => {}]; }
     export function Link(p) { return p.children ?? null; }`,
