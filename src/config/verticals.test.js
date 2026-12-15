@@ -30,6 +30,19 @@ test('Listings switcher: compute, data, and model are live', () => {
   assert.doesNotMatch(model, /status: 'soon'/);
 });
 
+// Stage 2B Task 6 (rule 9: this file and the docs' listings status table say what is live, together): SovData
+// offers standing query access, a data contract on one dataset paid per answered query, beside the per-row hire.
+test('SovData says a dataset is hired per matching row, or held by a contract paid per answered query', () => {
+  const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
+  const contract = data.match(/contract: '([^']*)'/);
+  assert.ok(contract, 'SovData has contract copy');
+  assert.match(contract[1], /per matching row/);
+  assert.match(contract[1], /contract on one dataset/);
+  assert.match(contract[1], /per answered query/);
+  assert.doesNotMatch(contract[1], /not offered|sealed|encrypted|private|end-to-end/i);
+  assert.match(data, /status: 'live'/);
+});
+
 test('SovModel tab is api-endpoint (includes old Cat-2); compute stays gpu-rental', () => {
   const compute = src.slice(src.indexOf("key: 'compute'"), src.indexOf("key: 'data'"));
   assert.match(compute, /serviceType: 'gpu-rental'/);
