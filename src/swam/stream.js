@@ -1,13 +1,14 @@
 // One project's conversation in time order: the messages, and the record cards between them (spec 2026-12-15 §9.2).
 // The order comes from stored times, never from the order the page happened to load.
 import { parseDate } from '../utils/date.js';
+import { isReworkExtension } from '../utils/reworkInvoice.js';
 
 const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected'];
 const ENDED = ['cancelled', 'failed'];
 const JAILBOX_OPEN = ['in_progress', 'delivered', 'paused'];
 
 /** The record cards a job has earned, in the order they happen. `at: null` means no time is stored: it goes last. */
-export function recordCards(job, { review = null } = {}) {
+export function recordCards(job, { review = null, extensions = [] } = {}) {
   const t = job.timestamps || {};
   const cards = [];
   const add = (when, type, at) => { if (when) cards.push({ id: type, type, at: at ?? null }); };
@@ -17,6 +18,10 @@ export function recordCards(job, { review = null } = {}) {
   add(job.session?.startedAt, 'started', job.session?.startedAt);
   add(job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status), 'machine', t.accepted);
   add(job.serviceType !== 'dataset' && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
+  // Only the time it was asked for is stored.
+  for (const e of extensions) {
+    if (['approved', 'paid'].includes(e.status) && !isReworkExtension(e)) cards.push({ id: `more-time-${e.id}`, type: 'more-time', at: e.createdAt ?? null, extension: e });
+  }
   add(t.delivered, 'delivered', t.delivered);
   add(job.serviceType === 'dataset', 'dataset', t.delivered);
   add(t.completed, 'completed', t.completed);

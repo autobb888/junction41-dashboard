@@ -228,3 +228,14 @@ test('behind Browse the project is still drawn, but nothing counts as read, noth
   await m.show('a', { covered: true });
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined, 'and it steps aside when Browse opens over it');
 });
+
+test('more time that was agreed, and whether it is paid', async () => {
+  const ext = { id: 'e1', status: 'paid', requester: 'iMe', amount: 2, reason: 'Another hour', kind: 'extension', createdAt: '2026-12-01 04:00:00' };
+  rig.answers['/v1/jobs/a/extensions'] = [ext];
+  rig.keepTabs('a');
+  let m = await show([job('a', { status: 'completed' })]);
+  assert.match(textIn(m, 'a'), /More time: 2 VRSC.*Another hour.*Paid/);
+  rig.answers['/v1/jobs/a/extensions'] = [{ ...ext, status: 'approved' }];
+  m = await show([job('a')]);
+  assert.match(textIn(m, 'a'), /More time: 2 VRSC.*Another hour.*Not paid yet/);
+});

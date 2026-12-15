@@ -31,14 +31,14 @@ function unpaidLeg(job) {
 
 /**
  * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
- * arrive over the chat, requests for more time (JobActions reads those), and the dispute's current step.
+ * arrive over the chat, time asked for or agreed (JobActions reads those), and the dispute's current step.
  */
-export function needsYou(job, { budgetRequests = [], extensionRequests = 0, disputeAction = null } = {}) {
-  const label = needsLabel(job, budgetRequests, extensionRequests, disputeAction);
+export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null } = {}) {
+  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction });
   return label ? { label } : null;
 }
 
-function needsLabel(job, budgetRequests, extensionRequests, disputeAction) {
+function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction }) {
   const leg = unpaidLeg(job);
   if (leg === 'agent') return 'Pay the sovagent';
   if (leg === 'fee') return 'Pay the platform fee';
@@ -48,6 +48,7 @@ function needsLabel(job, budgetRequests, extensionRequests, disputeAction) {
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
   if (halfPaidExtensions(job).length > 0) return 'Finish paying for more time';
+  if (extensionsToPay > 0) return 'Pay for more time';
   if (ambiguityNotice(job)) return 'Tell us which payment this was';
   if (budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
   if (extensionRequests > 0) return 'Answer a request for more time';

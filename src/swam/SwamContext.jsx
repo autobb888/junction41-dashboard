@@ -8,7 +8,7 @@ const SwamContext = createContext(null);
 const REFRESH_GAP_MS = 10_000;
 
 const blank = (me) => ({
-  me, status: 'idle', jobs: [], extras: {}, activeId: null, pendingOpen: null,
+  me, status: 'idle', jobs: [], listReads: 0, extras: {}, activeId: null, pendingOpen: null,
   tabs: me ? loadTabs(me, browserStorage()) : { opened: [], closed: [] },
 });
 
@@ -58,6 +58,7 @@ function swamActions(initial, setStored) {
     commit((s) => ({
       ...s,
       status: 'ready',
+      listReads: s.listReads + 1,
       jobs: rows.reduce((jobs, row) => (newer(row.id) && jobs.some((j) => j.id === row.id) ? jobs : withJob(jobs, row)), s.jobs),
     }));
   }
@@ -199,7 +200,7 @@ export function SwamProvider({ children }) {
 
   const value = {
     status: state.status, projects, jobsById, ids: sync.ids, hidden: sync.hidden,
-    activeId: state.activeId, pendingOpen: state.pendingOpen, extras,
+    activeId: state.activeId, pendingOpen: state.pendingOpen, extras, listReads: state.listReads,
     ensureLoaded: actions.ensureLoaded, refresh, open: actions.open, close: actions.close, owesReview: actions.owesReview, hired: actions.hired,
     setJob: actions.setJob, setExtra: actions.setExtra, resolvePending: actions.resolvePending,
   };

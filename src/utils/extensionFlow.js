@@ -1,3 +1,7 @@
+import { legKey, seenForLeg } from './legPay.js';
+import { isPaymentHeld } from './paymentState.js';
+import { isReworkExtension } from './reworkInvoice.js';
+
 // Final fix wave (lane C I2): an extension is paid only once it is approved. The backend
 // auto-approves a paused-job extension only when the seller asked for it or the buyer offers at
 // least the reactivation fee; anything else stays 'pending', and its payment is refused 400
@@ -7,6 +11,23 @@
 /** Is an extension with this status ready to be paid? */
 export function extensionPayable(status) {
   return status === 'approved';
+}
+
+// The backend takes an extension payment in these states (budget-limits.ts BUDGET_APPROVABLE_STATUSES).
+const CAN_PAY_EXTENSION = ['in_progress', 'paused', 'rework', 'delivered'];
+
+/**
+ * The extensions both sides agreed to and the buyer has not started paying (rows of GET /v1/jobs/:id/extensions). The
+ * other side often agrees later, when the panel it was asked from is long closed. One with a part paid is not here: it
+ * reopens on its missing part (legPay.halfPaidExtensions). Nor is a rework invoice, or anything on a payment hold.
+ */
+export function agreedExtensions(job, extensions) {
+  if (!job || !CAN_PAY_EXTENSION.includes(job.status) || isPaymentHeld(job)) return [];
+  return extensions.filter((e) => {
+    if (!extensionPayable(e.status) || isReworkExtension(e) || e.agentTxid || e.feeTxid) return false;
+    const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));
+    return !(seen.agent && seen.fee);
+  });
 }
 
 // Hire duration (J41 2026-12-06 plan, Task 3; Task 1 review): an extension paid on a `delivered`

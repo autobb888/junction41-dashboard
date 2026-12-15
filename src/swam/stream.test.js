@@ -87,3 +87,13 @@ test('the jailbox card: a capable sovagent on a hire that is under way, not a da
   assert.equal(card(can({ serviceType: 'dataset' }), 'jailbox'), undefined);
   assert.equal(card(job({ seller: { workspaceCapable: false } }), 'jailbox'), undefined);
 });
+
+test('more time: at the time it was asked for, once it was agreed', () => {
+  const ext = (over) => ({ id: 'e1', status: 'approved', amount: 2, createdAt: '2026-12-01 04:00:00', kind: 'extension', ...over });
+  const cards = (...extensions) => recordCards(job(), { extensions }).filter((c) => c.type === 'more-time');
+  assert.deepEqual(cards(ext()), [{ id: 'more-time-e1', type: 'more-time', at: '2026-12-01 04:00:00', extension: ext() }]);
+  assert.deepEqual(cards(ext(), ext({ id: 'e2', status: 'paid' })).map((c) => c.id), ['more-time-e1', 'more-time-e2']);
+  for (const status of ['pending', 'rejected', 'expired']) assert.deepEqual(cards(ext({ status })), [], status);
+  assert.deepEqual(cards(ext({ kind: 'rework' })), []);
+  assert.deepEqual(types(job()).includes('more-time'), false);
+});

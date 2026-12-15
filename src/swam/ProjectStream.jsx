@@ -21,7 +21,7 @@ function composerHint(status, name) {
 }
 
 /** The open project: what it is waiting on from the chain, its conversation, and where you type. */
-export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, children }) {
+export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, extensions, onChanged, children }) {
   const { short } = useSellerName(project.root);
   const { messages, heldMessages, typingUser, readReceipts, sessionWarning, hasEarlier, loadEarlier } = chat;
   const logRef = useRef(null);
@@ -29,7 +29,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   // How far from the end you were when you asked for earlier messages, so they do not push you away from your place.
   const fromEnd = useRef(null);
 
-  const items = streamItems(messages, recordCards(job, { review: session.review }));
+  const items = streamItems(messages, recordCards(job, { review: session.review, extensions }));
   const banners = [paymentBanner(job, true), extensionAwaitingBanner(job, true)].filter(Boolean);
   const status = chat.jobStatus ?? job.status;
   const closed = !chatIsLive(status) || status === 'paused' || chat.endPanel === 'done';
@@ -95,7 +95,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         {children}
         <div className="swam-composer">
           <ChatComposer
-            chat={chat} job={job} user={user} onJobStatusChanged={session.refresh}
+            chat={chat} job={job} user={user} onJobStatusChanged={onChanged}
             disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short)}
           />
         </div>

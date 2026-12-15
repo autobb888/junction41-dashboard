@@ -13,7 +13,7 @@ import { extraPaymentNotice, strandedNotices } from '../utils/legPay';
  * and otherwise closes to one line. Closing it hides what is inside and never unmounts it: a payment or a signature may
  * be under way.
  */
-export default function ActionCard({ session, chat, job, user, needs, visible = true, panelOpen, onStateChange }) {
+export default function ActionCard({ session, chat, job, user, needs, visible = true, panelOpen, onStateChange, onChanged, extensionsVersion }) {
   const { refresh, review, reviewChecked, reviewWindow } = session;
   const misplaced = strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null;
   const label = needs?.label ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : 'Actions');
@@ -43,13 +43,14 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
           )}
         </div>
         <div id={bodyId} className="swam-actions-body" hidden={!canAct || !open}>
-          <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={refresh} />
+          <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={onChanged} />
           <JobActions
             job={job} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
             onJobStarted={refresh} onReviewRequested={reviewWindow.request} onStateChange={onStateChange}
+            extensionsVersion={extensionsVersion} payingExtensionId={chat.budgetPayment?.extensionId}
           />
           {chatIsLive(job.status) && (
-            <ChatActionBar chat={chat} job={job} user={user} onJobStatusChanged={refresh} onReviewRequested={reviewWindow.request} />
+            <ChatActionBar chat={chat} job={job} user={user} onJobStatusChanged={onChanged} onReviewRequested={reviewWindow.request} />
           )}
         </div>
       </section>

@@ -14,6 +14,7 @@ const toggle = (m) => m.find((n) => n.type === 'button' && n.props['aria-control
 const head = (m) => m.textOf(toggle(m)).replace(/\s+/g, ' ').trim();
 const body = (m) => m.find((n) => n.props.id === toggle(m).props['aria-controls']);
 const open = (m) => toggle(m).props['aria-expanded'] === true;
+const has = (m, text) => m.hosts().some((n) => n.type === 'button' && m.textOf(n).includes(text));
 const lastButton = (m, text) => m.hosts().filter((n) => n.type === 'button' && m.textOf(n).includes(text)).at(-1);
 const invoices = () => rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams.get('type')).sort();
 const dialog = (m) => m.find((n) => n.props.role === 'dialog');
@@ -355,4 +356,133 @@ test('an open payment for extra budget asks nothing out of sight', async () => {
   assert.ok(await aMinute('/v1/jobs/a') > 0 && await aMinute('/v1/jobs/a/extensions') > 0);
   await m.show('b');
   assert.deepEqual([await aMinute('/v1/jobs/a'), await aMinute('/v1/jobs/a/extensions')], [0, 0]);
+});
+
+// The seller often answers later: by then the panel you asked from is closed, or another day's page is open.
+const AGREED = (over = {}) => ({ id: 'e1', status: 'approved', requester: 'iMe', amount: 2, reason: 'Another hour', kind: 'extension', agentTxid: null, feeTxid: null, createdAt: '2026-12-01 04:00:00', ...over });
+
+test('more time that was agreed but not paid: the card opens by itself and leads to the payment', async () => {
+  payable();
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED()];
+  rig.answers['/v1/jobs/a/extension-invoice'] = { ...INVOICE, agentPayment: { amount: 2, address: 'RSeller' }, feePayment: { amount: 0.1, address: 'RFee' }, totalAmount: 2.1 };
+  const m = await rig.show([job('a')]);
+  assert.equal(head(m), 'Pay for more time');
+  assert.equal(open(m), true);
+  assert.equal(globalThis.__swam.projects[0].state, 'needs-you');
+  await m.press(m.button('Pay 2 VRSC'));
+  assert.match(m.textOf(body(m)), /Total:\s+2.1/);
+  assert.doesNotMatch(m.textOf(body(m)), /Sign to|Paste Signature/, 'nothing to sign here');
+  const legs = rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams);
+  assert.deepEqual(legs.map((q) => [q.get('type'), q.get('leg'), q.get('legId')]).sort(), [['agent', 'extension', 'e1'], ['fee', 'extension', 'e1']]);
+  assert.equal(has(m, 'Pay 2 VRSC'), false, 'not offered twice while it is open');
+});
+
+test('you asked for more time: the answer is noticed while you wait, and not asked for out of sight', async () => {
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending' })];
+  const m = await rig.show([job('a'), job('b')], 'a');
+  assert.equal(head(m), 'Actions', 'nothing for you to do yet');
+  await m.show('b');
+  assert.equal(await aMinute('/v1/jobs/a/extensions'), 0);
+  await m.show('a', { covered: true });
+  assert.equal(await aMinute('/v1/jobs/a/extensions'), 0, 'behind Browse');
+  await m.show('a');
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED()];
+  const perMinute = await aMinute('/v1/jobs/a/extensions');
+  assert.ok(perMinute > 0 && perMinute <= 6, `${perMinute} a minute`);
+  assert.equal(head(m), 'Pay for more time');
+});
+
+test('approving the time the sovagent asked for goes on to its payment', async () => {
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending', requester: 'iSeller' })];
+  rig.answers['POST /v1/jobs/a/extensions/e1/approve'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ requester: 'iSeller' })]; return reply({}); };
+  const m = await rig.show([job('a')]);
+  await m.press(m.button('Approve'));
+  assert.equal(head(m), 'Pay for more time');
+  assert.ok(has(m, 'Pay 2 VRSC'));
+});
+
+test('agreed time is not asked for twice, nor when it cannot be paid', async () => {
+  const pays = async (ext, over) => { rig.answers['/v1/jobs/a/extensions'] = [AGREED(ext)]; const m = await rig.show([job('a', over)]); return has(m, 'Pay 2 VRSC'); };
+  assert.equal(await pays({}), true);
+  assert.equal(await pays({}, { status: 'delivered' }), true, 'the session ended first: paying reopens it');
+  assert.equal(await pays({ status: 'paid' }), false);
+  const seen = (...sides) => ({ paymentsSeen: sides.map((side) => ({ leg: 'ext:e1', side, txid: 'f'.repeat(64), confirmations: 0, required: 6 })) });
+  assert.equal(await pays({}, seen('labour')), true, 'the fee is still to pay');
+  assert.equal(await pays({}, seen('labour', 'fee')), false, 'both are on the chain already');
+  assert.equal(await pays({ agentTxid: 'f'.repeat(64) }), false, 'part-paid has its own button');
+  assert.equal(await pays({ kind: 'rework' }), false, 'a rework has its own button');
+  rig.keepTabs('a');
+  assert.equal(await pays({}, { status: 'completed' }), false);
+  assert.equal(await pays({}, { status: 'paused', pauseReason: 'PAYMENT_NOT_MINED' }), false, 'on hold until your payment is mined');
+});
+
+test('a budget request you just approved is paid in one place', async () => {
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ amount: 1 })]; return reply({ extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' }); };
+  const m = await rig.show([job('a', { status: 'paused' }), job('b')], 'a');
+  m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
+  await m.press(m.button('approve'));
+  assert.match(m.textOf(m.log()), /More time:\s+1\s+VRSC/);
+  rig.jobs.a = job('a', { status: 'in_progress' });
+  m.act(() => rig.socket(m, 'a').fire('job_status_changed', { jobId: 'a', status: 'in_progress' }));
+  await flush();
+  assert.match(m.textOf(body(m)), /Send\s+1.05/);
+  assert.equal(has(m, 'Pay 1 VRSC'), false);
+});
+
+test('time asked for or agreed elsewhere shows once your hires are read again (the bell, or coming back to the window)', async () => {
+  const m = await rig.show([job('a')]);
+  assert.equal(head(m), 'Actions');
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending', requester: 'iSeller' })];
+  rig.clock.advance(11_000);
+  m.act(() => globalThis.__swam.refresh());
+  await flush();
+  assert.equal(head(m), 'Answer a request for more time');
+});
+
+test('asking for more time is followed from then on', async () => {
+  rig.answers['POST /v1/jobs/a/extensions'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending' })]; return reply({ id: 'e1', status: 'pending' }); };
+  const m = await rig.show([job('a')]);
+  m.click(toggle(m));
+  await m.press(m.button('Request Extension'));
+  m.change(m.find((n) => n.type === 'input' && n.props.type === 'number'), '2');
+  await m.press(lastButton(m, 'Request'));
+  assert.equal(rig.sent('/v1/jobs/a/extensions').length, 1);
+  rig.answers['/v1/jobs/a/extensions'] = [AGREED()];
+  rig.clock.advance(10_000);
+  await flush();
+  assert.equal(head(m), 'Pay for more time');
+});
+
+test('finishing a half-paid extension shows its payment and no empty signature form', async () => {
+  payable();
+  rig.answers['/v1/jobs/a/extension-invoice'] = INVOICE;
+  const half = { extensionId: 'e1', amount: 1, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: {}, paymentLate: false };
+  const m = await rig.show([job('a', { extensionsAwaitingConfirmation: [half] })]);
+  await m.press(lastButton(m, 'Pay the platform fee'));
+  assert.match(m.textOf(body(m)), /Extension Payment/);
+  assert.doesNotMatch(m.textOf(body(m)), /Sign to|Paste Signature/);
+});
+
+const ask = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending' })]; return reply({ id: 'e1', status: 'pending' }); };
+const answered = async (m) => { rig.answers['/v1/jobs/a/extensions'] = [AGREED()]; rig.clock.advance(10_000); await flush(); return head(m); };
+
+test('the same from the composer', async () => {
+  rig.answers['POST /v1/jobs/a/extensions'] = ask;
+  const m = await rig.show([job('a')]);
+  rig.socket(m, 'a');
+  m.click(m.find((n) => n.type === 'button' && n.props.title === 'Add budget'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'amount'), '2');
+  await m.press(m.button('send'));
+  assert.equal(await answered(m), 'Pay for more time');
+});
+
+test('the same from the bar under the chat', async () => {
+  rig.answers['POST /v1/jobs/a/extensions'] = ask;
+  const m = await rig.show([job('a')]);
+  m.act(() => rig.socket(m, 'a').fire('session_ending', { requestedBy: 'iSeller', reason: 'done' }));
+  m.click(toggle(m));
+  m.click(lastButton(m, 'Extend'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'e.g. 100'), '2');
+  await m.press(lastButton(m, 'Request Extension'));
+  assert.equal(await answered(m), 'Pay for more time');
 });

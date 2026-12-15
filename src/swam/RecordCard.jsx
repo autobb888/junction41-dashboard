@@ -58,6 +58,15 @@ const CARDS = {
       </>
     ),
   }),
+  'more-time': ({ job, card: { extension: e } }) => ({
+    title: <>More time: {e.amount} {job.currency}</>,
+    body: (
+      <>
+        {e.reason && <p className="swam-brief">{e.reason}</p>}
+        <p>{e.status === 'paid' ? 'Paid.' : e.agentTxid && e.feeTxid ? 'Paid. Waiting for the payment to confirm.' : 'Not paid yet.'}</p>
+      </>
+    ),
+  }),
   machine: ({ job }) => ({ title: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
   jailbox: ({ job }) => ({ title: 'JailBox', body: <WorkspacePanel job={job} /> }),
   delivered: ({ job }) => ({
@@ -100,7 +109,7 @@ const CARDS = {
  * own parts, whole.
  */
 export default function RecordCard({ card, job, session, user, node, onLookInside }) {
-  const { title, body } = CARDS[card.type]({ job, session, user, node, onLookInside });
+  const { title, body } = CARDS[card.type]({ card, job, session, user, node, onLookInside });
   return (
     <section className="swam-record" data-type={card.type} data-node={node.id}>
       <h2>

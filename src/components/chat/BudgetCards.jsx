@@ -37,6 +37,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
                       if (res.ok && data.data) {
                         setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'approved' } : r));
                         if (!data.data.free) setBudgetPayment({ reqId: req.id, ...data.data });
+                        onJobStatusChanged?.();
                       }
                     } catch { /* the request stays, to try again */ }
                   }}
