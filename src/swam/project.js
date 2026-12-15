@@ -116,6 +116,11 @@ export function projectFromJob(job, extra = {}) {
   };
 }
 
+/** What this project wants from you, in words, or null. A finished hire can still want its review. */
+export function waitsOnYou(project) {
+  return project.needs?.label ?? (project.review === 'pending' ? 'Leave a review' : null);
+}
+
 /** Every node of a project, the root first. */
 export function allNodes(project) {
   return [project.root, ...project.root.children];

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../utils/api';
 import { formatDate } from '../utils/date';
-import { projectFromJob, STATE_LABELS } from './project';
+import { projectFromJob, STATE_LABELS, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { isDone } from './tabs';
 import { useSellerName } from './useSellerName';
@@ -18,8 +18,8 @@ function Row({ project, inTabs }) {
         <b>{project.title}</b>
         <small>{short}, {formatDate(project.createdAt, '')}</small>
       </span>
-      <span className="swam-history-state" data-needs={project.needs ? true : undefined}>
-        {project.needs?.label ?? STATE_LABELS[project.state]}
+      <span className="swam-history-state" data-needs={waitsOnYou(project) ? true : undefined}>
+        {waitsOnYou(project) ?? STATE_LABELS[project.state]}
         {!inTabs && !isDone(project) && <small>Not in your tabs</small>}
       </span>
       <span className="swam-history-cost">{project.paid.amount} {project.paid.currency}</span>

@@ -297,3 +297,21 @@ test('asked for the review (closing its tab), it opens even if you had closed it
   assert.equal(dialog(m).props['aria-label'], 'Leave a Review');
   assert.equal(globalThis.__reviewAsked, null, 'asked once');
 });
+
+test('a finished hire in a background tab is checked for its review once, without being opened', async () => {
+  rig.keepTabs('a', 'b');
+  const m = await rig.show([job('b'), delivered({ status: 'completed' })], 'b');
+  const asked = () => rig.calls.filter((c) => c.path === '/v1/reviews/job/h-a').length;
+  assert.equal(globalThis.__swam.projects.find((p) => p.id === 'a').review, 'pending');
+  assert.equal(asked(), 1);
+  await m.show('b');
+  assert.equal(asked(), 1);
+});
+
+test('a check that cannot be read is not repeated by itself', async () => {
+  rig.keepTabs('a', 'b');
+  rig.answers['/v1/reviews/job/h-a'] = () => ({ ok: false, status: 500, json: async () => ({}) });
+  const m = await rig.show([job('b'), delivered({ status: 'completed' })], 'b');
+  await m.show('b');
+  assert.equal(rig.calls.filter((c) => c.path === '/v1/reviews/job/h-a').length, 1);
+});

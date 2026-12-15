@@ -8,13 +8,14 @@ import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
 import Cost from './Cost';
-import { STATE_LABELS } from './project';
+import { STATE_LABELS, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { useSellerName } from './useSellerName';
 
 /** What a background tab wants you to know, or null. The open project says it on its own screen. */
 function badgeText(project, unread) {
-  if (project.needs) return `Needs you: ${project.needs.label}`;
+  const waits = waitsOnYou(project);
+  if (waits) return `Needs you: ${waits}`;
   if (unread > 0) return unread === 1 ? '1 new message' : `${unread} new messages`;
   return null;
 }
@@ -31,7 +32,7 @@ function ProjectTab({ project, active, unread, onClose }) {
           <span className="swam-dot" data-state={project.state} aria-hidden="true" />
           <span className="truncate">{short}</span>
           <span className="sr-only">{STATE_LABELS[project.state]}</span>
-          {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{project.needs ? '!' : unread}</span>}
+          {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{waitsOnYou(project) ? '!' : unread}</span>}
         </span>
         <span className="swam-tab-title">{project.title}</span>
       </Link>

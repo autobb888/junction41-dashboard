@@ -72,3 +72,11 @@ test('none yet: says so and offers Browse', async () => {
   assert.match(m.text(), /No projects yet/);
   assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/listings'));
 });
+
+test('a finished project whose review is missing says so', async () => {
+  const m = await history([made('a', 0), made('c', 2, { status: 'completed' })]);
+  m.act(() => globalThis.__swam.setExtra('c', { reviewed: false }));
+  assert.match(rows(m)[1].text, /Leave a review/);
+  m.act(() => globalThis.__swam.setExtra('c', { reviewed: true }));
+  assert.match(rows(m)[1].text, /Finished/);
+});

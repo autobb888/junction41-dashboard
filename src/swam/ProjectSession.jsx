@@ -13,7 +13,7 @@ import { useSwam } from './SwamContext';
  */
 export default function ProjectSession({ projectId, visible, payAsked = false, onPayOpened, reviewAsked = false, onReviewOpened, onLookInside }) {
   const { user } = useAuth();
-  const { jobsById, projects, setJob, setExtra, refresh } = useSwam();
+  const { jobsById, projects, setJob, setExtra, refresh, owesReview } = useSwam();
   const [draft, setDraft] = useState('');
   const [actions, setActions] = useState({ panelOpen: false, extensionRequests: 0 });
   const known = jobsById[projectId] ?? null;
@@ -60,6 +60,10 @@ export default function ProjectSession({ projectId, visible, payAsked = false, o
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
   const project = projects.find((p) => p.id === projectId);
+  // A finished hire behind another tab: look once for its review, so the tab can say it is missing. The open one reads
+  // its own.
+  const lookForReview = !visible && project?.review === 'unknown';
+  useEffect(() => { if (lookForReview) owesReview(projectId); }, [lookForReview, projectId, owesReview]);
   // A payment, a signature or a half-written review under way stays alive out of sight, so switching tabs loses nothing.
   const busy = actions.panelOpen || Boolean(chat.budgetPayment) || session.reviewWindow.mounted;
   if ((!visible && !busy) || !job || !project) return null;

@@ -187,3 +187,10 @@ test('hires that could not be read say so, and can be tried again', async () => 
   m.click(m.button('Try again'));
   assert.deepEqual(globalThis.__calls, [['refresh', { now: true }]]);
 });
+
+test('a finished hire you have not reviewed says so on its tab', async () => {
+  const done = (reviewed) => projectFromJob(job('b', { status: 'completed', payment: { txid: 't', platformFeeTxid: 'f', verified: true } }), { reviewed });
+  const badge = async (p) => { setSwam([projectFromJob(job('a')), p]); const m = await shell(); return m.hosts(tabs(m)[1]).filter((n) => n.props.className?.includes('swam-badge')).map((n) => n.props['aria-label']); };
+  assert.deepEqual(await badge(done(false)), ['Needs you: Leave a review']);
+  assert.deepEqual(await badge(done(true)), []);
+});
