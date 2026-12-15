@@ -65,6 +65,7 @@ export default function Contracts() {
                 <span className={`text-xs px-2 py-1 rounded-full ${stateTone(c)}`}>{stateLabel(c)}</span>
               </div>
               <div className="text-sm text-gray-400 mt-2 flex gap-4 flex-wrap">
+                {c.kind === 'data' && c.datasetId && <span>{`Dataset ${c.datasetId}`}</span>}
                 <span>{money(c.price, c.currency) || 'Metered'}</span>
                 <span>{c.termDays ? `${c.termDays} day term` : 'No fixed term'}</span>
                 <span>{c.termEnd ? `Ends ${when(c.termEnd)}` : `Requested ${when(c.createdAt)}`}</span>

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import usePageTitle from '../hooks/usePageTitle';
-import { stateLabel, stateTone, stateKey, modeLabel, endReasonLabel, money, when, duration } from '../utils/contractView';
+import { stateLabel, stateTone, stateKey, modeLabel, endReasonLabel, money, when, duration, unitName, uptime } from '../utils/contractView';
 
 function Row({ label, children }) {
   if (children == null || children === '' || children === false) return null;
@@ -67,6 +67,9 @@ function Body({ c, me }) {
   const added = ext + given;
   const endMs = c.termEnd ? new Date(c.termEnd).getTime() + added * 1000 : NaN;
   const endsAt = c.termEnd && Number.isFinite(endMs) ? new Date(endMs).toISOString() : c.termEnd;
+  // Stage 2B: a data contract is on one dataset and counts answered queries (terms.unit 'query'); a model one tokens.
+  const unitPrice = money(terms.unitPrice, c.currency);
+  const cap = terms.fairUse?.dailyUnits;
   return (
     <>
       <div className="flex items-center justify-between flex-wrap gap-3 my-4">
@@ -78,6 +81,7 @@ function Body({ c, me }) {
         <Row label="Your side">{role}</Row>
         <Row label="Buyer">{c.buyer}</Row>
         <Row label="Sovagent">{c.seller}</Row>
+        <Row label="Dataset">{c.kind === 'data' ? c.datasetId : null}</Row>
         <Row label="Price">{money(c.price, c.currency)}</Row>
         <Row label="Fee">{money(c.fee, c.currency)}</Row>
         <Row label="Requested">{when(c.createdAt)}</Row>
@@ -91,11 +95,12 @@ function Body({ c, me }) {
       <Card title="Terms">
         <Row label="Mode">{modeLabel(c.mode)}</Row>
         <Row label="Unit">{terms.unit}</Row>
-        <Row label="Unit price">{terms.unitPrice}</Row>
+        <Row label="Unit price">{unitPrice && terms.unit ? `${unitPrice} per ${unitName(terms.unit)}` : unitPrice}</Row>
         <Row label="Minimum deposit">{terms.minDeposit}</Row>
         <Row label="Requests per second">{terms.fairUse?.rps}</Row>
         <Row label="Concurrent calls">{terms.fairUse?.concurrent}</Row>
-        <Row label="Uptime target">{typeof terms.uptimeTarget === 'number' ? `${Math.round(terms.uptimeTarget * 10000) / 100}%` : '-'}</Row>
+        <Row label="Daily cap">{Number.isInteger(cap) ? `${cap} ${unitName(terms.unit, cap) || 'units'}` : null}</Row>
+        <Row label="Uptime target">{uptime(terms.uptimeTarget)}</Row>
       </Card>
 
       <Card title="Term">

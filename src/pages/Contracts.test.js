@@ -75,6 +75,34 @@ test('an unknown state renders a neutral label, not a crash', async () => {
   assert.match(m.text(), /Unknown/);
 });
 
+test('a data contract names its dataset in the list; a model contract does not', async () => {
+  const m = await mountList([
+    row(1, { kind: 'data', datasetId: 'orchard-2026', mode: 'pass' }),
+    row(2, { kind: 'model', datasetId: null }),
+  ]);
+  const [data, model] = links(m);
+  assert.match(m.textOf(data), /Dataset orchard-2026/);
+  assert.doesNotMatch(m.textOf(model), /Dataset/);
+});
+
+// Stage 2B Task 1 carry: data contracts come only from catalog records. A dataset listing's services-row
+// contractTerms are not an offer, so no page shows a listing's terms (or their hash) as standing access.
+test('no page reads a listing\'s contractTerms or termsHash', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const files = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (/\.(jsx?|tsx?)$/.test(e.name) && !/\.test\./.test(e.name) && !p.includes('test-utils')) files.push(p);
+    }
+  };
+  walk('src');
+  const readers = files.filter((f) => /contractTerms|contract_terms|termsHash/.test(fs.readFileSync(f, 'utf8')));
+  assert.deepEqual(readers, []);
+});
+
 test('a failed load shows an error; the page never says "agent" for a seller, nor sealed or encrypted', async () => {
   const m = await mountList([], 500);
   assert.match(m.text(), /boom|Could not load/);

@@ -17,7 +17,7 @@ afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 
 const base = (over = {}) => ({
   id: 'c1', buyer: 'iBuyer', seller: 'iSeller', kind: 'model', mode: 'metered_term', termDays: 30, state: 'active',
-  terms: { unit: 'token', unitPrice: '0.0001', uptimeTarget: 0.99, fairUse: { rps: 5, concurrent: 2, dailyUnits: null }, minDeposit: '1' },
+  terms: { unit: 'token', unitPrice: '0.0001', uptimeTarget: 99, fairUse: { rps: 5, concurrent: 2, dailyUnits: null }, minDeposit: '1' },
   price: '10', currency: 'VRSC', fee: '0.1', termStart: '2026-12-01T00:00:00Z', termEnd: '2026-12-31T00:00:00Z',
   extensionSeconds: 0, disputeSeconds: 0, endReason: null, refuseReason: null, suspendReason: null,
   settleBy: null, settledAt: null, refundOwed: null, createdAt: '2026-11-30T00:00:00Z', credited: [], ...over,
@@ -99,6 +99,42 @@ test('the route id is encoded in the request path (no traversal to other GET pat
     await mountDetail(base());
   } finally { delete globalThis.__id; }
   assert.equal(urls[0], '/v1/contracts/..%2Fme');
+});
+
+// Stage 2B Task 6: a data contract is on one dataset and is paid by the query.
+const dataContract = (over = {}) => base({
+  kind: 'data', datasetId: 'orchard-2026', mode: 'pass', price: '5', currency: 'VRSCTEST',
+  terms: { unit: 'query', unitPrice: '0.002', uptimeTarget: 95, fairUse: { rps: 2, concurrent: 2, dailyUnits: 500 }, minDeposit: '0' },
+  ...over,
+});
+
+test('a data contract names its dataset and counts in queries', async () => {
+  const m = await mountDetail(dataContract());
+  const t = m.text();
+  assert.match(t, /Dataset orchard-2026/);
+  assert.match(t, /Unit query/);
+  assert.match(t, /Unit price 0\.002 VRSCTEST per query/);
+  assert.match(t, /Daily cap 500 queries/);
+  assert.doesNotMatch(t, /token/i);
+});
+
+test('a metered data contract shows the price of one query and no daily cap', async () => {
+  const m = await mountDetail(dataContract({ mode: 'per_request', price: '1', terms: { unit: 'query', unitPrice: '0.0005', uptimeTarget: 95, fairUse: { rps: 2, concurrent: 2, dailyUnits: null }, minDeposit: '1' } }));
+  const t = m.text();
+  assert.match(t, /0\.0005 VRSCTEST per query/);
+  assert.doesNotMatch(t, /Daily cap/);
+});
+
+test('a model contract has no dataset row and counts in tokens', async () => {
+  const m = await mountDetail(base({ datasetId: null }));
+  const t = m.text();
+  assert.doesNotMatch(t, /Dataset/);
+  assert.match(t, /Unit price 0\.0001 VRSC per token/);
+});
+
+test('the uptime target is the whole percent the terms carry (95 is 95%)', async () => {
+  const m = await mountDetail(dataContract());
+  assert.match(m.text(), /Uptime target 95%/);
 });
 
 test('the Ends row shows the real end: termEnd plus added and given-back time, with the added time named', async () => {

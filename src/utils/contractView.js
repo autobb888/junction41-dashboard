@@ -40,6 +40,21 @@ export const modeLabel = (m) => MODES[m] || (m ? String(m) : '-');
 const END = { term: 'Term ran out', buyer: 'Ended by the buyer', seller_revoked: 'Ended by the sovagent', credit_exhausted: 'Credit exhausted' };
 export const endReasonLabel = (r) => (r ? END[r] || 'Ended' : null);
 
+/**
+ * The unit a contract is counted in (the terms' `unit`), as one and as many: a data contract counts answered queries,
+ * a model contract tokens. Unknown units are shown as they are.
+ */
+const UNITS = {
+  query: ['query', 'queries'], token: ['token', 'tokens'], cpu_second: ['CPU second', 'CPU seconds'], gpu_minute: ['GPU minute', 'GPU minutes'],
+};
+export const unitName = (unit, n = 1) => {
+  const u = UNITS[unit];
+  if (!u) return unit ? String(unit) : null;
+  return n === 1 ? u[0] : u[1];
+};
+/** The terms' uptime target: a whole percent (1 to 100, default 95), as the backend's terms parser keeps it. */
+export const uptime = (v) => (Number.isInteger(v) && v >= 1 && v <= 100 ? `${v}%` : '-');
+
 export const money = (amount, currency) => (amount == null || amount === '' ? null : `${amount} ${currency || ''}`.trim());
 export const when = (v) => (v ? formatDateTime(v) : '-');
 
