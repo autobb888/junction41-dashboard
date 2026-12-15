@@ -100,3 +100,17 @@ test('the route id is encoded in the request path (no traversal to other GET pat
   } finally { delete globalThis.__id; }
   assert.equal(urls[0], '/v1/contracts/..%2Fme');
 });
+
+test('the Ends row shows the real end: termEnd plus added and given-back time, with the added time named', async () => {
+  const plain = await mountDetail(base());
+  const endsPlain = plain.text();
+  assert.doesNotMatch(endsPlain, /added/);
+  // 2 h extension + 1 h given back: 2026-12-31T00:00Z becomes 2026-12-31T03:00Z
+  const m = await mountDetail(base({ extensionSeconds: 7200, disputeSeconds: 3600 }));
+  assert.match(m.text(), /includes 3 h added/);
+  const raw = await mountDetail(base({ termEnd: '2026-12-31T03:00:00Z' }));
+  const extended = m.text().match(/Ends(.*?)(Extensions|includes)/s);
+  const rawEnds = raw.text().match(/Ends(.*?)Extensions/s);
+  assert.ok(extended && rawEnds);
+  assert.ok(extended[1].includes(rawEnds[1].trim().slice(0, 40)), `Ends shows ${extended[1]} not ${rawEnds[1]}`);
+});

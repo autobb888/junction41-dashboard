@@ -63,6 +63,10 @@ function Body({ c, me }) {
   const settled = key === 'settled';
   const ext = Number(c.extensionSeconds) || 0;
   const given = Number(c.disputeSeconds) || 0;
+  // The real end is termEnd plus the added time (the backend's own end check does the same sum).
+  const added = ext + given;
+  const endMs = c.termEnd ? new Date(c.termEnd).getTime() + added * 1000 : NaN;
+  const endsAt = c.termEnd && Number.isFinite(endMs) ? new Date(endMs).toISOString() : c.termEnd;
   return (
     <>
       <div className="flex items-center justify-between flex-wrap gap-3 my-4">
@@ -97,7 +101,7 @@ function Body({ c, me }) {
       <Card title="Term">
         <Row label="Length">{c.termDays ? `${c.termDays} days` : null}</Row>
         <Row label="Starts">{when(c.termStart)}</Row>
-        <Row label="Ends">{when(c.termEnd)}</Row>
+        <Row label="Ends">{c.termEnd ? `${when(endsAt)}${added > 0 ? ` (includes ${duration(added)} added)` : ''}` : null}</Row>
         <Row label="Extensions">{ext > 0 ? `Extension ${duration(ext)}` : 'None'}</Row>
         <Row label="Paused time given back">{given > 0 ? duration(given) : null}</Row>
       </Card>
