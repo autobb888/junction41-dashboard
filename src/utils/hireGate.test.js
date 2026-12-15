@@ -44,3 +44,10 @@ test('a listing refused for a duplicate name reads "Name in use"', () => {
   const s = listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'DUPLICATE_LISTING_NAME' }));
   assert.deepEqual(s, { hireable: false, reason: 'DUPLICATE_LISTING_NAME', label: 'Name in use' });
 });
+
+// Stage 2A final review (concern 1): a dataset listing that is sold by dataset says so, with the backend's text
+// (marketplace/hireability.ts SOLD_BY_DATASET), not "Unavailable".
+test('a listing sold by dataset reads the backend\'s "Sold by dataset — use the dataset list"', () => {
+  const s = listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }));
+  assert.deepEqual(s, { hireable: false, reason: 'SOLD_BY_DATASET', label: 'Sold by dataset — use the dataset list' });
+});
