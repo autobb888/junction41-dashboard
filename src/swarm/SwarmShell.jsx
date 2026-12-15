@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import usePageTitle from '../hooks/usePageTitle';
+import SecondRow from './SecondRow';
+import SwarmHeader from './SwarmHeader';
+import { useSwarm } from './SwarmContext';
+
+/** The project named by the address, or null (`/swarm`, `/swarm/history`, a browse address). */
+function projectInPath(pathname) {
+  const id = /^\/swarm\/([^/]+)\/?$/.exec(pathname)?.[1];
+  return id && id !== 'history' ? decodeURIComponent(id) : null;
+}
+
+const PROBLEMS = {
+  'not-yours': { title: "This project isn't yours to open", text: "It belongs to another identity, or it doesn't exist. Check the link, or sign in with the identity that made the hire." },
+  error: { title: "Couldn't open this project", text: 'Junction41 did not answer. Your hire is not affected.', retry: true },
+};
+
+function Notice({ title, text, children }) {
+  return (
+    <div className="swarm-notice" role="status">
+      <h1>{title}</h1>
+      <p>{text}</p>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The swarm manager: your projects as tabs, and the open one's conversation. It stays mounted while the address moves
+ * between projects, History and Browse.
+ */
+export default function SwarmShell() {
+  const swarm = useSwarm();
+  const { pathname } = useLocation();
+  const { status, projects, ids, activeId, open } = swarm;
+  const routeId = projectInPath(pathname);
+  const ready = status === 'ready' || status === 'error';
+  const [problem, setProblem] = useState(null); // { id, kind }
+  const [attempt, setAttempt] = useState(0);
+  const [, setMapOpen] = useState(false);
+
+  // The address names a project: give it a tab and show it.
+  useEffect(() => {
+    if (!routeId || !ready) return undefined;
+    let stopped = false;
+    open(routeId).then((result) => {
+      if (!stopped) setProblem(PROBLEMS[result] ? { id: routeId, kind: result } : null);
+    });
+    return () => { stopped = true; };
+  }, [routeId, ready, attempt, open]);
+
+  const trouble = problem && problem.id === routeId ? PROBLEMS[problem.kind] : null;
+  const shownId = ids.includes(activeId) ? activeId : ids.at(-1) ?? null;
+  const project = trouble ? null : projects.find((p) => p.id === shownId) ?? null;
+  usePageTitle(project?.title ?? 'Swarm');
+
+  if (pathname === '/swarm' && shownId) return <Navigate to={`/swarm/${shownId}`} replace />;
+
+  return (
+    <div className="swarm">
+      <a href="#swarm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to the conversation</a>
+      <SwarmHeader project={project} onMap={() => setMapOpen(true)} />
+      {project && <SecondRow project={project} onNode={() => {}} onMap={() => setMapOpen(true)} />}
+      <main id="swarm-main" className="swarm-main">
+        {trouble && (
+          <Notice title={trouble.title} text={trouble.text}>
+            {trouble.retry && <button type="button" className="btn-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
+          </Notice>
+        )}
+        {!trouble && status === 'error' && projects.length === 0 && (
+          <Notice title="Couldn't load your projects" text="Junction41 did not answer. Your hires are not affected.">
+            <button type="button" className="btn-primary" onClick={() => swarm.refresh({ now: true })}>Try again</button>
+          </Notice>
+        )}
+      </main>
+    </div>
+  );
+}

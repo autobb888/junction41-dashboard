@@ -12,7 +12,7 @@ import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 export default function DashboardPage() {
-  usePageTitle('Dashboard');
+  usePageTitle('Selling');
   const { user } = useAuth();
   const [agents, setAgents] = useState([]);
   const [stats, setStats] = useState(null);

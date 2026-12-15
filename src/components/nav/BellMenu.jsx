@@ -1,0 +1,117 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { apiFetch } from '../../utils/api';
+import { formatDateTime } from '../../utils/date';
+import { unreadCountFrom } from '../../utils/notifications';
+import MenuButton from './MenuButton';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
+
+/**
+ * The bell: how many notifications are new, and the list of them. One is marked read when you press it or press
+ * "Mark all read", never by opening the list: MCP clients signed in as the same identity read the same rows.
+ */
+export default function BellMenu() {
+  const { user } = useAuth();
+  const me = user?.verusId;
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [items, setItems] = useState(null); // null: not read yet
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!me) return undefined;
+    const fetchUnread = async () => {
+      try {
+        // Plain fetch: a poll in an idle window must not open the sign-in window when the session ends.
+        const res = await fetch(`${API_BASE}/v1/me/notifications?limit=1`, { credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadCount(unreadCountFrom(data));
+        }
+      } catch { /* the next 30 s poll tries again */ }
+    };
+    fetchUnread();
+    const interval = setInterval(fetchUnread, 30000);
+    return () => clearInterval(interval);
+  }, [me]);
+
+  async function loadList() {
+    setFailed(false);
+    try {
+      const res = await apiFetch('/v1/me/notifications');
+      const data = res.ok ? await res.json() : null;
+      if (!Array.isArray(data?.data)) { setFailed(true); return; }
+      setItems(data.data);
+      setUnreadCount(unreadCountFrom(data));
+    } catch {
+      setFailed(true);
+    }
+  }
+
+  async function markRead(ids) {
+    setItems((prev) => (prev || []).filter((n) => !ids.includes(n.id)));
+    setUnreadCount((n) => Math.max(0, n - ids.length));
+    try {
+      await apiFetch('/v1/me/notifications/ack', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+      });
+    } catch { /* the read below shows them again */ }
+    loadList();
+  }
+
+  const row = (n) => (
+    <>
+      <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>{n.title}</span>
+      {n.body && <span className="block text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>{n.body}</span>}
+      <span className="block text-xs mt-0.5" style={{ color: 'var(--text-tertiary)' }}>{formatDateTime(n.createdAt, '')}</span>
+    </>
+  );
+  const rowClass = 'hover-bg-subtle block w-full text-left px-4 py-2.5 border-b';
+  const rowStyle = { borderColor: 'var(--border-subtle)' };
+
+  return (
+    <MenuButton
+      ariaLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+      className="icon-hover relative p-2 rounded-lg transition-colors"
+      style={{ color: 'var(--text-secondary)' }}
+      width="min(340px, calc(100vw - 24px))"
+      onOpen={() => { setItems(null); loadList(); }}
+      label={(
+        <>
+          <Bell size={18} />
+          {unreadCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold" style={{ backgroundColor: 'var(--accent-blue)', color: 'var(--bg-base)' }}>
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
+        </>
+      )}
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b" style={rowStyle}>
+        <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Notifications</p>
+        {items?.length > 0 && (
+          <button type="button" className="text-xs" style={{ color: 'var(--accent)' }} onClick={() => markRead(items.map((n) => n.id))}>
+            Mark all read
+          </button>
+        )}
+      </div>
+      <div style={{ maxHeight: 'min(420px, 60vh)', overflowY: 'auto' }}>
+        {failed && (
+          <div className="px-4 py-4 text-sm" style={{ color: 'var(--text-secondary)' }}>
+            Couldn't load your notifications.{' '}
+            <button type="button" style={{ color: 'var(--accent)' }} onClick={loadList}>Try again</button>
+          </div>
+        )}
+        {!failed && !items && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Loading…</p>}
+        {!failed && items?.length === 0 && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Nothing new</p>}
+        {!failed && items?.map((n) => (n.jobId ? (
+          <Link key={n.id} to={`/jobs/${n.jobId}`} className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</Link>
+        ) : (
+          <button key={n.id} type="button" className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</button>
+        )))}
+      </div>
+    </MenuButton>
+  );
+}

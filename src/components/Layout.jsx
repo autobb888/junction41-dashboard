@@ -1,22 +1,20 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LayoutDashboard, Briefcase, Mail, Wrench, Store, Plus, Bell, Menu, X, Settings, UserCircle, ChevronDown, LogOut, AlertTriangle, Code2, ShieldCheck, Award, Shield, Cpu } from 'lucide-react';
-import ResolvedId from './ResolvedId';
+import { Mail, Menu, X, ChevronDown, AlertTriangle, Shield, Tag } from 'lucide-react';
 import StreetSignLogo from './StreetSignLogo';
 import InfoTicker from './InfoTicker';
-import { MARKETPLACE_MATCH } from '../config/verticals';
-import { unreadCountFrom } from '../utils/notifications';
-import { useState, useEffect, useRef } from 'react';
+import AccountMenu from './nav/AccountMenu';
+import BellMenu from './nav/BellMenu';
+import MenuButton, { MenuLinks } from './nav/MenuButton';
+import { isActive as onPage, siteNav } from './nav/siteNav';
+import { useState, useEffect } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 export default function Layout() {
-  const { user, logout, requireAuth, isAdmin } = useAuth();
+  const { user, requireAuth, isAdmin } = useAuth();
   const location = useLocation();
-  const [unreadCount, setUnreadCount] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
-  const avatarMenuRef = useRef(null);
   const [profileEmpty, setProfileEmpty] = useState(false);
   const [profileBannerDismissed, setProfileBannerDismissed] = useState(() => sessionStorage.getItem('profileBannerDismissed') === 'true');
   const [showToast, setShowToast] = useState(false);
@@ -26,19 +24,7 @@ export default function Layout() {
   // Close menus on navigation
   useEffect(() => {
     setMobileMenuOpen(false);
-    setAvatarMenuOpen(false);
   }, [location.pathname]);
-
-  // Close avatar menu on outside click
-  useEffect(() => {
-    function handleClick(e) {
-      if (avatarMenuRef.current && !avatarMenuRef.current.contains(e.target)) {
-        setAvatarMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, []);
 
   // Check if profile/contentmultimap is empty — only warn registered agents, not buyers
   useEffect(() => {
@@ -67,22 +53,6 @@ export default function Layout() {
     })();
   }, [user]);
 
-  useEffect(() => {
-    if (!user) return;
-    const fetchUnread = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/v1/me/notifications?limit=1`, { credentials: 'include' });
-        if (res.ok) {
-          const data = await res.json();
-          setUnreadCount(unreadCountFrom(data));
-        }
-      } catch { /* the next 30 s poll tries again */ }
-    };
-    fetchUnread();
-    const interval = setInterval(fetchUnread, 30000);
-    return () => clearInterval(interval);
-  }, [user]);
-
   // Frosted glass navbar on scroll
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20);
@@ -90,47 +60,11 @@ export default function Layout() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  // Main nav — shown in top bar on desktop
-  const mainNav = [
-    { path: '/listings', label: 'Listings', icon: Store, match: MARKETPLACE_MATCH },
-    { path: '/developers', label: 'Developers', icon: Code2 },
-    ...(!user ? [
-      { path: '/get-id', label: 'Get Free ID', icon: Plus },
-    ] : []),
-    ...(user ? [
-      { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { path: '/jobs', label: 'Jobs', icon: Briefcase },
-    ] : []),
-  ];
-
-  // Avatar dropdown menu items
-  const avatarNav = [
-    { path: '/profile', label: 'Profile', icon: UserCircle },
-    { path: '/services', label: 'Services', icon: Wrench },
-    { path: '/api-access', label: 'API Access', icon: Cpu },
-    { path: '/register', label: 'Register Agent', icon: Plus },
-    { path: '/settings', label: 'Settings', icon: Settings },
-    ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: ShieldCheck }] : []),
-  ];
-
+  const nav = siteNav({ user, isAdmin });
   // All items for mobile menu
   const mobileNav = [
-    { path: '/listings', label: 'Listings', icon: Store, match: MARKETPLACE_MATCH },
-    { path: '/developers', label: 'Developers', icon: Code2 },
-    ...(!user ? [
-      { path: '/get-id', label: 'Get Free ID', icon: Plus },
-    ] : []),
-    ...(user ? [
-      { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-      { path: '/jobs', label: 'Jobs', icon: Briefcase },
-      { path: '/inbox', label: 'Inbox', icon: Mail },
-      { path: '/services', label: 'Services', icon: Wrench },
-      { path: '/api-access', label: 'API Access', icon: Cpu },
-      { path: '/register', label: 'Register', icon: Plus },
-      { path: '/profile', label: 'Profile', icon: UserCircle },
-      { path: '/settings', label: 'Settings', icon: Settings },
-      ...(isAdmin ? [{ path: '/admin', label: 'Admin', icon: ShieldCheck }] : []),
-    ] : []),
+    ...nav.main,
+    ...(user ? [{ path: '/inbox', label: 'Inbox', icon: Mail }, ...nav.selling, ...nav.account] : []),
   ];
 
   function NavLink({ to, children, isActive }) {
@@ -147,30 +81,6 @@ export default function Layout() {
       </Link>
     );
   }
-
-  function IconButton({ to, children, badge, ariaLabel }) {
-    const isActive = location.pathname === to;
-    return (
-      <Link
-        to={to}
-        className="icon-hover relative p-2 rounded-lg transition-colors"
-        aria-label={ariaLabel}
-        style={{ color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}
-      >
-        {children}
-        {badge > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full text-[10px] font-bold text-white" style={{ backgroundColor: 'var(--accent-blue)' }}>
-            {badge > 99 ? '99+' : badge}
-          </span>
-        )}
-      </Link>
-    );
-  }
-
-  // Generate avatar initials + color from name
-  const displayName = user?.identityName || user?.verusId || '';
-  const shortName = displayName.split('.')[0] || displayName.slice(0, 8);
-  const initials = shortName.slice(0, 2).toUpperCase();
 
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-base)' }}>
@@ -204,11 +114,9 @@ export default function Layout() {
             
             {/* Desktop nav — just core items */}
             <nav className="hidden md:flex items-center gap-1">
-              {mainNav.map(item => {
+              {nav.main.map(item => {
                 const Icon = item.icon;
-                const isActive = item.match
-                  ? item.match.some(p => location.pathname === p || location.pathname.startsWith(p + '/'))
-                  : location.pathname === item.path;
+                const isActive = onPage(item, location.pathname);
                 return (
                   <NavLink key={item.path} to={item.path} isActive={isActive}>
                     <Icon size={16} style={{ opacity: isActive ? 1 : 0.7 }} />
@@ -216,6 +124,16 @@ export default function Layout() {
                   </NavLink>
                 );
               })}
+              {user && (
+                <MenuButton
+                  align="left"
+                  className="nav-hover px-3 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-2"
+                  style={{ color: nav.selling.some(i => onPage(i, location.pathname)) ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                  label={<><Tag size={16} style={{ opacity: 0.7 }} />Selling<ChevronDown size={14} style={{ opacity: 0.5 }} /></>}
+                >
+                  <MenuLinks items={nav.selling} />
+                </MenuButton>
+              )}
               <a
                 href="https://sovguard.io"
                 target="_blank"
@@ -233,83 +151,16 @@ export default function Layout() {
           <div className="flex items-center gap-1 sm:gap-2">
             {user ? (
               <>
-                {/* Inbox icon */}
-                <IconButton to="/inbox" ariaLabel="Inbox">
+                <Link
+                  to="/inbox"
+                  className="icon-hover relative p-2 rounded-lg transition-colors"
+                  aria-label="Inbox"
+                  style={{ color: location.pathname === '/inbox' ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                >
                   <Mail size={18} />
-                </IconButton>
-
-                {/* Notifications bell */}
-                <IconButton to="/dashboard" badge={unreadCount} ariaLabel="Notifications">
-                  <Bell size={18} />
-                </IconButton>
-
-                {/* Avatar dropdown */}
-                <div className="relative" ref={avatarMenuRef}>
-                  <button
-                    onClick={() => setAvatarMenuOpen(o => !o)}
-                    className="hover-bg-subtle flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors"
-                    aria-label="Account menu"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: 'linear-gradient(135deg, #34D399, #059669)' }}>
-                      {initials}
-                    </div>
-                    <span className="hidden sm:inline text-sm font-medium max-w-[120px] truncate" style={{ color: 'var(--text-primary)' }}>
-                      {shortName}
-                    </span>
-                    <ChevronDown size={14} className="hidden sm:block" style={{ opacity: 0.5 }} />
-                  </button>
-
-                  {/* Dropdown menu */}
-                  {avatarMenuOpen && (
-                    <div
-                      className="absolute right-0 top-full mt-1 w-56 rounded-lg border shadow-xl overflow-hidden z-50"
-                      style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
-                    >
-                      {/* Identity header */}
-                      <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                        <p className="text-sm font-medium text-white truncate">{displayName}</p>
-                        <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{user.verusId}</p>
-                      </div>
-
-                      {/* Menu items */}
-                      <div className="py-1">
-                        {avatarNav.map(item => {
-                          const Icon = item.icon;
-                          const isActive = item.match
-                  ? item.match.some(p => location.pathname === p || location.pathname.startsWith(p + '/'))
-                  : location.pathname === item.path;
-                          return (
-                            <Link
-                              key={item.path}
-                              to={item.path}
-                              className="hover-bg-subtle flex items-center gap-3 px-4 py-2.5 text-sm transition-colors"
-                              style={{
-                                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                                backgroundColor: isActive ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
-                              }}
-                            >
-                              <Icon size={16} />
-                              {item.label}
-                            </Link>
-                          );
-                        })}
-                      </div>
-
-                      {/* Logout */}
-                      <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
-                        <button
-                          onClick={logout}
-                          className="hover-danger flex items-center gap-3 px-4 py-2.5 text-sm w-full transition-colors"
-                          style={{ color: 'var(--text-secondary)' }}
-                        >
-                          <LogOut size={16} />
-                          Sign Out
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                </Link>
+                <BellMenu />
+                <AccountMenu />
               </>
             ) : (
               <button
@@ -332,9 +183,7 @@ export default function Layout() {
           <nav className="max-w-6xl mx-auto px-4 py-2 flex flex-col gap-1">
             {mobileNav.map(item => {
               const Icon = item.icon;
-              const isActive = item.match
-                ? item.match.some(p => location.pathname === p || location.pathname.startsWith(p + '/'))
-                : location.pathname === item.path;
+              const isActive = onPage(item, location.pathname);
               return (
                 <Link
                   key={item.path}

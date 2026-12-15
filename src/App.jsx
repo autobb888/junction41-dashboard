@@ -36,6 +36,8 @@ import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
 import AuthenticityRulesPage from './pages/AuthenticityRulesPage';
+import SwarmGate, { SwarmSignedOut } from './swarm/SwarmGate';
+import { SwarmProvider } from './swarm/SwarmContext';
 import { ToastProvider } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -90,21 +92,27 @@ function GlobalAuthModal() {
   );
 }
 
-function AppRoutes() {
+export function AppRoutes() {
   return (
     <Routes>
-      {/* Public routes — no auth required */}
-      <Route path="/" element={<Layout />}>
-        <Route index element={<LandingPage />} />
+      {/* Browse and the swarm manager. SwarmGate stays mounted between these, so the swarm manager does too. */}
+      <Route element={<SwarmGate />}>
         <Route path="listings" element={<MarketplacePage />} />
         <Route path="sovcompute" element={<ComputeMarketplacePage />} />
         <Route path="sovdata" element={<KindMarketplacePage verticalKey="data" />} />
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
+        <Route path="sovagent/:id" element={<AgentDetailPage />} />
+        <Route path="swarm" element={<SwarmSignedOut />} />
+        <Route path="swarm/:projectId" element={<SwarmSignedOut />} />
+      </Route>
+
+      {/* Public routes — no auth required */}
+      <Route path="/" element={<Layout />}>
+        <Route index element={<LandingPage />} />
         {/* Back-compat: old listings URLs (bookmarks, QR, docs) → /listings */}
         <Route path="sovagents" element={<ListingsRedirect />} />
         <Route path="marketplace" element={<ListingsRedirect />} />
         <Route path="get-id" element={<GetIdPage />} />
-        <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="agents/:id" element={<AgentRedirect />} />
         <Route path="guide" element={<Navigate to="/developers" replace />} />
         <Route path="developers" element={<DevelopersPage />} />
@@ -115,7 +123,8 @@ function AppRoutes() {
         <Route path="sign-demo" element={<SignDemoPage />} />
 
         {/* Protected routes — auth modal on demand */}
-        <Route path="dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="selling" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="dashboard" element={<Navigate to="/swarm" replace />} />
         <Route path="register" element={<ProtectedRoute><RegisterAgentPage /></ProtectedRoute>} />
         <Route path="inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
@@ -149,7 +158,9 @@ export default function App() {
         <AuthProvider>
           <IdentityProvider>
             <ToastProvider>
-              <AppRoutes />
+              <SwarmProvider>
+                <AppRoutes />
+              </SwarmProvider>
               <GlobalAuthModal />
             </ToastProvider>
           </IdentityProvider>

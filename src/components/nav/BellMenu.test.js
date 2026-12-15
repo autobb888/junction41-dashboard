@@ -1,0 +1,109 @@
+// The bell opens a list (it used to link to the dashboard). Opening it marks nothing read: MCP clients signed in as the
+// same identity read the same rows (spec 2026-12-15 §9.4).
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount, installFakeTimers } from '../../test-utils/mountHooks.js';
+
+const STUBS = {
+  'react-router-dom': `
+    import { createElement } from 'react';
+    export function Link(p) { return createElement('a', { href: p.to, onClick: p.onClick }, p.children); }
+    export function useLocation() { return { pathname: '/x' }; }`,
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.__bellUser }; }',
+  'utils/api': 'export async function apiFetch(url, init) { return globalThis.__bellApi(url, init); }',
+};
+const U = (n) => `00000000-0000-4000-8000-00000000000${n}`;
+const row = (n, over = {}) => ({ id: U(n), type: 'job.delivered', title: `Title ${n}`, body: `Body ${n}`, jobId: `j${n}`, read: false, createdAt: '2026-12-15 10:00:00+00', ...over });
+
+let calls, rows, clock, mounted;
+beforeEach(() => {
+  calls = []; rows = [row(1), row(2, { jobId: null })]; mounted = [];
+  globalThis.__bellUser = { verusId: 'iMe' };
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  clock = installFakeTimers(Date.parse('2026-12-15T10:05:00Z'));
+  globalThis.fetch = (url, init) => globalThis.__bellApi(url, init);
+  globalThis.__bellApi = async (url, init = {}) => {
+    calls.push({ url, method: init.method || 'GET', body: init.body ? JSON.parse(init.body) : undefined });
+    if (init.method === 'POST') { const { ids } = JSON.parse(init.body); rows = rows.filter((r) => !ids.includes(r.id)); return { ok: true, status: 200, json: async () => ({}) }; }
+    return { ok: true, status: 200, json: async () => ({ data: rows, meta: { unreadCount: String(rows.length) } }) };
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); clock.restore(); });
+
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
+const posts = () => calls.filter((c) => c.method === 'POST');
+async function bell() {
+  const m = (await loadForMount('components/nav/BellMenu.jsx', { stubs: STUBS }))({});
+  mounted.push(m);
+  await flush();
+  return m;
+}
+
+test('the count is polled every 30 s and named for a screen reader', async () => {
+  const m = await bell();
+  assert.ok(m.byLabel('Notifications, 2 unread'));
+  clock.advance(30_000);
+  await flush();
+  assert.equal(calls.filter((c) => c.url.includes('limit=1')).length, 2);
+});
+
+test('opening it lists what is new and marks nothing read', async () => {
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  assert.match(m.text(), /Title 1 Body 1 .*Title 2 Body 2/);
+  assert.deepEqual(posts(), []);
+});
+
+test('pressing one marks that one read and goes to its job', async () => {
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  const link = m.find((n) => n.type === 'a');
+  assert.equal(link.props.href, '/jobs/j1');
+  m.click(link);
+  await flush();
+  assert.deepEqual(posts().map((c) => [c.url, c.body]), [['/v1/me/notifications/ack', { ids: [U(1)] }]]);
+  assert.doesNotMatch(m.text(), /Title 1/);
+  assert.ok(m.byLabel('Notifications, 1 unread'));
+});
+
+test('one with no job is still pressed to mark it read', async () => {
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  m.click(m.button('Title 2'));
+  await flush();
+  assert.deepEqual(posts().map((c) => c.body), [{ ids: [U(2)] }]);
+});
+
+test('"Mark all read" sends every one listed', async () => {
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  m.click(m.button('Mark all read'));
+  await flush();
+  assert.deepEqual(posts().map((c) => c.body), [{ ids: [U(1), U(2)] }]);
+  assert.match(m.text(), /Nothing new/);
+});
+
+test('nothing new says so; a failed read says so and can be tried again', async () => {
+  rows = [];
+  const m = await bell();
+  m.click(m.byLabel('Notifications'));
+  await flush();
+  assert.match(m.text(), /Nothing new/);
+  assert.doesNotMatch(m.text(), /Mark all read/);
+
+  const good = globalThis.__bellApi;
+  globalThis.__bellApi = async () => ({ ok: false, status: 500, json: async () => ({}) });
+  const m2 = await bell();
+  m2.click(m2.byLabel('Notifications'));
+  await flush();
+  assert.match(m2.text(), /Couldn't load your notifications/);
+  globalThis.__bellApi = good;
+  rows = [row(3)];
+  m2.click(m2.button('Try again'));
+  await flush();
+  assert.match(m2.text(), /Title 3/);
+});

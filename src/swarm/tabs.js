@@ -9,6 +9,11 @@ const PREFIX = 'j41.swarm.tabs.v1:';
 /** The project has ended. Disputed and needs-you projects have not. */
 export const isDone = (project) => project.state === 'finished' || project.state === 'cancelled';
 
+/** The browser's storage, or undefined where it is blocked (reading the property itself can throw). */
+export function browserStorage() {
+  try { return window.localStorage; } catch { return undefined; }
+}
+
 const ids = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
 export function loadTabs(verusId, storage) {

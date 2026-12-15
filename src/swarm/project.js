@@ -108,3 +108,6 @@ export function projectFromJob(job, extra = {}) {
 export function allNodes(project) {
   return [project.root, ...project.root.children];
 }
+
+export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', compute: 'SovCompute', model: 'SovModel' };
+export const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };
