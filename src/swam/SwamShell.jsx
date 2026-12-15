@@ -8,6 +8,7 @@ import MapPanel from './MapPanel';
 import { allNodes } from './project';
 import Panel from './Panel';
 import ProjectSession from './ProjectSession';
+import ReviewFirst from './ReviewFirst';
 import SecondRow from './SecondRow';
 import SwamHeader from './SwamHeader';
 import { useSwam } from './SwamContext';
@@ -59,6 +60,8 @@ export default function SwamShell() {
   const [attempt, setAttempt] = useState(0);
   const [mapOpen, setMapOpen] = useState(false);
   const [insideId, setInsideId] = useState(null);
+  const [reviewFirst, setReviewFirst] = useState(null); // the project you could not close
+  const [reviewAsked, setReviewAsked] = useState(null);
 
   // The address names a project: give it a tab and show it.
   useEffect(() => {
@@ -81,6 +84,19 @@ export default function SwamShell() {
 
   const payAsked = new URLSearchParams(search).get('action') === 'pay';
   const payOpened = useCallback(() => navigate(pathname, { replace: true }), [navigate, pathname]);
+  const reviewOpened = useCallback(() => setReviewAsked(null), []);
+  const unreviewed = reviewFirst && projects.find((p) => p.id === reviewFirst);
+
+  async function mayClose(id) {
+    if (!(await swam.owesReview(id))) return true;
+    setReviewFirst(id);
+    return false;
+  }
+  function leaveReview() {
+    setReviewAsked(reviewFirst);
+    setReviewFirst(null);
+    navigate(`/swam/${reviewFirst}`);
+  }
   const backToProject = () => navigate(shownId ? `/swam/${shownId}` : '/swam');
 
   if (pathname === '/swam' && shownId) return <Navigate to={`/swam/${shownId}`} replace />;
@@ -88,7 +104,7 @@ export default function SwamShell() {
   return (
     <div className="swam">
       <a href="#swam-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to the conversation</a>
-      <SwamHeader project={project} onMap={() => setMapOpen(true)} />
+      <SwamHeader project={project} onMap={() => setMapOpen(true)} mayClose={mayClose} />
       {project && <SecondRow project={project} onNode={scrollToNode} onMap={() => setMapOpen(true)} />}
       <main id="swam-main" className="swam-main">
         {opening && <p className="swam-notice" role="status">Opening this project…</p>}
@@ -113,16 +129,17 @@ export default function SwamShell() {
         {ids.map((id) => (
           <ProjectSession
             key={id} projectId={id} visible={id === project?.id} payAsked={payAsked && id === routeId && id === project?.id}
-            onPayOpened={payOpened} onLookInside={setInsideId}
+            onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId}
           />
         ))}
       </main>
       {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
-      {pendingOpen && !browsing && (
+      {unreviewed && <ReviewFirst project={unreviewed} onReview={leaveReview} onClose={() => setReviewFirst(null)} />}
+      {pendingOpen && !browsing && !unreviewed && (
         <ClosePicker
           opening={projects.find((p) => p.id === pendingOpen)}
           projects={projects.filter((p) => ids.includes(p.id))}
-          onPick={(id) => { swam.resolvePending(id); navigate(`/swam/${pendingOpen}`); }}
+          onPick={async (id) => { if (await mayClose(id)) { swam.resolvePending(id); navigate(`/swam/${pendingOpen}`); } }}
           onKeep={() => { swam.resolvePending(null); backToProject(); }}
         />
       )}

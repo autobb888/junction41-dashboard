@@ -11,7 +11,7 @@ import { useSwam } from './SwamContext';
  * One open project. It stays mounted while its tab is open, so its chat stays connected and a half-typed message is
  * kept; only the project being shown (`visible`) draws anything or polls.
  */
-export default function ProjectSession({ projectId, visible, payAsked = false, onPayOpened, onLookInside }) {
+export default function ProjectSession({ projectId, visible, payAsked = false, onPayOpened, reviewAsked = false, onReviewOpened, onLookInside }) {
   const { user } = useAuth();
   const { jobsById, projects, setJob, setExtra, refresh } = useSwam();
   const [draft, setDraft] = useState('');
@@ -41,6 +41,14 @@ export default function ProjectSession({ projectId, visible, payAsked = false, o
     onPayOpened?.();
   }, [payAsked, openPayment, onPayOpened]);
 
+  // You tried to close this project and chose to leave its review first.
+  const { reviewChecked, review, reviewWindow } = session;
+  useEffect(() => {
+    if (!reviewAsked || !reviewChecked) return;
+    reviewWindow.request();
+    onReviewOpened?.();
+  }, [reviewAsked, reviewChecked, reviewWindow, onReviewOpened]);
+
   const { job: readJob, disputeAction } = session;
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);
 
@@ -49,6 +57,7 @@ export default function ProjectSession({ projectId, visible, payAsked = false, o
   useEffect(() => {
     setExtra(projectId, { budgetRequests, extensionRequests, disputeAction, unread });
   }, [projectId, budgetRequests, extensionRequests, disputeAction, unread, setExtra]);
+  useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
   const project = projects.find((p) => p.id === projectId);
   // A payment, a signature or a half-written review under way stays alive out of sight, so switching tabs loses nothing.

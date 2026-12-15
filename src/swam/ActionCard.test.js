@@ -285,3 +285,15 @@ test('a review you sent is shown as a card', async () => {
   assert.equal(dialog(m), undefined);
   assert.match(m.textOf(m.log()), /You reviewed this hire/);
 });
+
+test('asked for the review (closing its tab), it opens even if you had closed it before', async () => {
+  rig.keepTabs('a');
+  const m = await rig.show([delivered({ status: 'completed' })]);
+  await escape();
+  assert.equal(dialog(m), undefined);
+  assert.equal(globalThis.__swam.projects[0].review, 'pending', 'the project knows it is owed');
+  globalThis.__reviewAsked = 'a';
+  await m.show('a');
+  assert.equal(dialog(m).props['aria-label'], 'Leave a Review');
+  assert.equal(globalThis.__reviewAsked, null, 'asked once');
+});

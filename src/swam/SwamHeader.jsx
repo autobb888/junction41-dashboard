@@ -43,14 +43,15 @@ function ProjectTab({ project, active, unread, onClose }) {
 }
 
 /** The swam manager's top bar. It is the site's top bar here: the normal one and its ticker are not shown. */
-export default function SwamHeader({ project, onMap }) {
+export default function SwamHeader({ project, onMap, mayClose }) {
   const { user, isAdmin } = useAuth();
   const { projects, ids, extras, close } = useSwam();
   const navigate = useNavigate();
   const byId = new Map(projects.map((p) => [p.id, p]));
   const nav = siteNav({ user, isAdmin });
 
-  function closeProject(id) {
+  async function closeProject(id) {
+    if (!(await mayClose(id))) return;
     const next = close(id);
     if (id === project?.id) navigate(next ? `/swam/${next}` : '/swam');
   }

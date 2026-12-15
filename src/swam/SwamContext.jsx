@@ -97,6 +97,21 @@ function swamActions(initial, setStored) {
     return latest.pendingOpen === id ? 'full' : 'open';
   }
 
+  /** Do you still owe this hire a review? Then its tab stays. One not looked for yet is looked for now; if that cannot
+   *  be read the answer is no, because a tab must not be stuck on a server that does not answer. */
+  async function owesReview(id) {
+    const project = projectsOf(latest).find((p) => p.id === id);
+    if (project?.review !== 'unknown') return project?.review === 'pending';
+    let reviewed;
+    try {
+      const res = await apiFetch(`/v1/reviews/job/${project.root.record.jobHash}`);
+      if (res.ok) reviewed = [(await res.json()).data].flat().some(Boolean);
+      else if (res.status === 404) reviewed = false;
+    } catch { /* not read */ }
+    if (reviewed !== undefined) setExtra(id, { reviewed });
+    return reviewed === false;
+  }
+
   /** Close a tab. Returns the tab to show next, or null when none is left. */
   function close(id) {
     const s = latest;
@@ -136,7 +151,7 @@ function swamActions(initial, setStored) {
     });
   }
 
-  return { sync, commit, ensureLoaded, refresh, open, close, hired, setJob, setExtra, resolvePending };
+  return { sync, commit, ensureLoaded, refresh, open, close, owesReview, hired, setJob, setExtra, resolvePending };
 }
 
 /**
@@ -185,7 +200,7 @@ export function SwamProvider({ children }) {
   const value = {
     status: state.status, projects, jobsById, ids: sync.ids, hidden: sync.hidden,
     activeId: state.activeId, pendingOpen: state.pendingOpen, extras,
-    ensureLoaded: actions.ensureLoaded, refresh, open: actions.open, close: actions.close, hired: actions.hired,
+    ensureLoaded: actions.ensureLoaded, refresh, open: actions.open, close: actions.close, owesReview: actions.owesReview, hired: actions.hired,
     setJob: actions.setJob, setExtra: actions.setExtra, resolvePending: actions.resolvePending,
   };
   return <SwamContext.Provider value={value}>{children}</SwamContext.Provider>;

@@ -26,7 +26,7 @@ const SHELL_STUBS = {
     import { useEffect } from 'react';
     export default function ProjectSession(p) {
       useEffect(() => { globalThis.__mounts.push(p.projectId); return () => globalThis.__mounts.push('-' + p.projectId); }, []);
-      return p.visible ? 'SHOWING ' + p.projectId : null;
+      return p.visible ? 'SHOWING ' + p.projectId + (p.reviewAsked ? ' REVIEW' : '') : null;
     }`,
   '/BellMenu': none, '/AccountMenu': none, '/StreetSignLogo': none, '/usePageTitle': none, '/AuthenticityCard': none,
 };
@@ -43,6 +43,7 @@ async function shell(path, jobs) {
   const m = (await loadForMount(null, { source: PROBE, stubs: SHELL_STUBS }))({});
   rig.mounted.push(m);
   m.go = async (to) => { if (to) globalThis.__nav.path = to; m.rerender({}); await flush(); await m.settle(); };
+  m.press = async (node) => { m.click(node); await flush(); };
   m.settle = async () => { while (globalThis.__nav.next) { globalThis.__nav.path = globalThis.__nav.next; globalThis.__nav.next = null; m.rerender({}); await flush(); } };
   await flush();
   await m.settle();
@@ -130,4 +131,61 @@ test('keeping all ten goes back to the project you had open; the new one stays i
   assert.equal(dialog(m), undefined);
   assert.equal(path(), '/swam/p3');
   assert.match(m.text(), /SHOWING p3/);
+});
+
+// Owner 2026-12-15: while a review is pending the project does not close, and says why.
+const finished = (id, n, over = {}) => job(id, { status: 'completed', timestamps: { created: at(n), requested: at(n) }, ...over });
+
+test('a project that waits for your review does not close: it says so, and offers the review', async () => {
+  rig.keepTabs('p1', 'p2');
+  const m = await shell('/swam/p1', [finished('p1', 1), job('p2', { timestamps: { created: at(2) } })]);
+  await m.press(m.byLabel('Close Work p1'));
+  assert.equal(dialog(m).props['aria-label'], 'Your review comes first');
+  assert.match(m.textOf(dialog(m)), /Work p1.*tab stays open until you send your review/);
+  assert.deepEqual(globalThis.__swam.ids, ['p1', 'p2']);
+  await m.press(m.button('Not now'));
+  assert.equal(dialog(m), undefined);
+  assert.deepEqual([globalThis.__swam.ids, path()], [['p1', 'p2'], '/swam/p1']);
+});
+
+test('leaving it goes to that project and opens its review, also from another tab', async () => {
+  rig.keepTabs('p1', 'p2');
+  const m = await shell('/swam/p2', [finished('p1', 1), job('p2', { timestamps: { created: at(2) } })]);
+  await m.press(m.byLabel('Close Work p1'));
+  await m.press(m.button('Leave a review'));
+  await m.settle();
+  assert.equal(path(), '/swam/p1');
+  assert.equal(dialog(m), undefined);
+  assert.match(m.text(), /SHOWING p1 REVIEW/);
+});
+
+test('once the review is sent the project closes', async () => {
+  rig.keepTabs('p1', 'p2');
+  rig.answers['/v1/reviews/job/h-p1'] = { rating: 5 };
+  const m = await shell('/swam/p1', [finished('p1', 1), job('p2', { timestamps: { created: at(2) } })]);
+  await m.press(m.byLabel('Close Work p1'));
+  await m.settle();
+  assert.equal(dialog(m), undefined);
+  assert.deepEqual([globalThis.__swam.ids, path()], [['p2'], '/swam/p2']);
+});
+
+test('an eleventh project cannot take the place of one that waits for your review', async () => {
+  const m = await shell('/swam/p1', many(10));
+  rig.jobs.p3 = finished('p3', 3);
+  m.act(() => globalThis.__swam.setJob(rig.jobs.p3));
+  m.act(() => globalThis.__swam.hired(job('new', { description: 'Fresh work' })));
+  await m.go('/swam/new');
+  const pick = (title) => m.hosts(dialog(m)).find((n) => n.type === 'button' && n.props.className === 'swam-pick' && m.textOf(n).includes(title));
+  await m.press(pick('Work p3'));
+  assert.deepEqual(m.hosts().filter((n) => n.props.role === 'dialog').map((n) => n.props['aria-label']), ['Your review comes first'], 'one window at a time');
+  await m.press(m.button('Not now'));
+  assert.equal(dialog(m).props['aria-label'], 'Close one to open this', 'back to choosing');
+  await m.press(pick('Work p3'));
+  await m.press(m.button('Leave a review'));
+  await m.settle();
+  assert.deepEqual([path(), dialog(m), globalThis.__swam.ids.includes('new')], ['/swam/p3', undefined, false]);
+  m.act(() => globalThis.__swam.setExtra('p3', { reviewed: true }));
+  await m.press(m.byLabel('Close Work p3'));
+  await m.settle();
+  assert.deepEqual([globalThis.__swam.ids.includes('p3'), globalThis.__swam.ids.includes('new')], [false, true], 'the one that waited takes the place');
 });

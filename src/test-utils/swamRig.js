@@ -11,7 +11,7 @@ const PROBE = `
     const s = useSwam(); globalThis.__swam = s;
     useEffect(() => { s.ensureLoaded(); }, []);
     return s.ids.map((id) => createElement('section', { key: id, 'data-id': id },
-      createElement(ProjectSession, { projectId: id, visible: id === shown, onLookInside: (n) => globalThis.__looked.push(n) })));
+      createElement(ProjectSession, { projectId: id, visible: id === shown, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n) })));
   }
   export default function Probe(props) { return createElement(SwamProvider, null, createElement(Inner, props)); }`;
 export const STUBS = {
@@ -43,7 +43,7 @@ export function swamRig() {
   const rig = {
     start() {
       rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = [];
-      globalThis.__looked = [];
+      globalThis.__looked = []; globalThis.__reviewAsked = null;
       globalThis.document = {
         visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },

@@ -1,5 +1,6 @@
 // The shape every part of the swam manager reads (spec 2026-12-15 §8). In step 1 one job is one project; in step 2
 // the backend returns the same shape with children, and the screen does not change.
+import { shouldAutoOpenReview } from '../utils/jobReview.js';
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
@@ -62,6 +63,16 @@ function projectState(job, needs) {
   return 'working';
 }
 
+/**
+ * The review you still owe for this hire: 'pending', 'unknown' (nobody has looked for one yet) or null. It is yours
+ * because you hired: what a sovagent hires, that sovagent reviews. A cancelled or disputed hire can be rated, but
+ * never has to be.
+ */
+function owedReview(job, reviewed) {
+  if (reviewed === true || !shouldAutoOpenReview(job)) return null;
+  return reviewed === false ? 'pending' : 'unknown';
+}
+
 function nodeState(job) {
   if (FINISHED.includes(job.status)) return 'finished';
   if (CANCELLED.includes(job.status)) return 'failed';
@@ -77,6 +88,7 @@ export function projectFromJob(job, extra = {}) {
     title: projectTitle(job.description),
     state: projectState(job, needs),
     needs,
+    review: owedReview(job, extra.reviewed),
     funds: null,
     paid: cost,
     bountyId: job.bountyId ?? null,

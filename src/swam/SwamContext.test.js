@@ -237,3 +237,21 @@ test('what only the chat knows marks the tab, and does not loop', async () => {
   await m.do((s) => s.setExtra('a', { budgetRequests: [{ id: 'b', status: 'pending', requester: 'agent' }], unread: 2 }));
   assert.equal(m.renders, renders);
 });
+
+test('whether a hire owes a review: known from its screen, else asked, and no answer never traps a tab', async () => {
+  const done = (id) => job(id, { status: 'completed', payment: { txid: 't', platformFeeTxid: 'f', verified: true } });
+  list = [done('a'), done('b'), done('c'), done('d'), job('e')];
+  one['/v1/reviews/job/h-b'] = ok({ rating: 5 });
+  one['/v1/reviews/job/h-c'] = no(500);
+  const m = await open();
+  urls.length = 0;
+  assert.equal(await m.do((s) => s.owesReview('a')), true, '404: none yet');
+  assert.equal(await m.do((s) => s.owesReview('b')), false, 'there is one');
+  assert.equal(await m.do((s) => s.owesReview('c')), false, 'could not be read');
+  assert.equal(await m.do((s) => s.owesReview('e')), false, 'still running');
+  assert.deepEqual(urls, ['a', 'b', 'c'].map((id) => `/v1/reviews/job/h-${id}`));
+  await m.do((s) => s.owesReview('a'));
+  await m.do((s) => s.setExtra('d', { reviewed: false }));
+  assert.equal(await m.do((s) => s.owesReview('d')), true);
+  assert.equal(urls.length, 3, 'an answer is kept, and what the screen knows is not asked again');
+});

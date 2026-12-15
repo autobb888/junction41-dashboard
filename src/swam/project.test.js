@@ -117,3 +117,17 @@ test('a payment made twice is not a question for you', () => {
   assert.equal(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'extra' }] }), null);
   assert.deepEqual(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'ambiguous' }] }), { label: 'Tell us which payment this was' });
 });
+
+// Owner 2026-12-15: a project whose review you still owe keeps its tab.
+test('a finished hire owes a review until you sent one; a cancelled or disputed one never does', () => {
+  const paid = { txid: 't', platformFeeTxid: 'f', verified: true };
+  const owes = (status, reviewed, over = {}) => projectFromJob(job({ status, payment: paid, ...over }), { reviewed }).review;
+  assert.equal(owes('completed', false), 'pending');
+  assert.equal(owes('delivered', false), 'pending');
+  assert.equal(owes('completed', undefined), 'unknown');
+  assert.equal(owes('completed', null), 'unknown');
+  assert.equal(owes('completed', true), null);
+  for (const status of ['requested', 'in_progress', 'paused', 'disputed', 'cancelled']) assert.equal(owes(status, false), null, status);
+  assert.equal(owes('completed', false, { payment: { txid: 't' } }), null, 'never paid in full: no review would be taken');
+  assert.equal(owes('delivered', false, { reviewWindowExpiresAt: '2020-01-01T00:00:00Z' }), null, 'the time to review has passed');
+});

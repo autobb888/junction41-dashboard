@@ -41,7 +41,7 @@ function setSwam(projects, over = {}) {
   const call = (name, result) => (...a) => { globalThis.__calls.push([name, ...a]); return result; };
   globalThis.__swam = {
     status: 'ready', projects, jobsById: {}, ids: projects.map((p) => p.id), hidden: [], activeId: projects[0]?.id ?? null, pendingOpen: null, extras: {},
-    refresh: call('refresh'), open: call('open', Promise.resolve('open')), close: call('close', 'b'), setJob: call('setJob'), setExtra: call('setExtra'), ...over,
+    refresh: call('refresh'), open: call('open', Promise.resolve('open')), close: call('close', 'b'), owesReview: async () => false, setJob: call('setJob'), setExtra: call('setExtra'), ...over,
   };
 }
 async function shell() {
@@ -83,10 +83,13 @@ test('closing a tab: the open one goes to its neighbour, another stays where you
   setSwam([projectFromJob(job('a')), projectFromJob(job('b'))]);
   const m = await shell();
   m.click(m.byLabel('Close Work a'));
+  await flush();
   assert.deepEqual(globalThis.__calls.filter(([n]) => n === 'close'), [['close', 'a']]);
   assert.deepEqual(globalThis.__nav.went, ['/swam/b']);
   globalThis.__nav.went = [];
   m.click(m.byLabel('Close Work b'));
+  await flush();
+  assert.equal(globalThis.__calls.filter(([n]) => n === 'close').length, 2);
   assert.deepEqual(globalThis.__nav.went, []);
 });
 
