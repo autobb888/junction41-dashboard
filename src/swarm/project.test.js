@@ -1,0 +1,112 @@
+// The one shape every part of the swarm manager reads (spec 2026-12-15 §8). In step 1 it is built from a job; in
+// step 2 the backend returns it, so nothing outside this file may read a job to decide what a project is.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle } from './project.js';
+
+const job = (over = {}) => ({
+  id: 'j1', jobHash: 'h1', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller',
+  serviceId: 's1', serviceType: 'agent', description: 'Logo ideas', amount: 2, currency: 'VRSC',
+  payment: { txid: 't', platformFeeTxid: 'f', verified: true }, timestamps: { created: '2026-12-01T10:00:00Z' }, ...over,
+});
+const unpaid = { txid: null, platformFeeTxid: null };
+
+test('nodeKind names the four kinds; an unknown or missing type is a sovagent', () => {
+  assert.deepEqual(['agent', 'dataset', 'gpu-rental', 'api-endpoint', null].map(nodeKind), ['agent', 'data', 'compute', 'model', 'agent']);
+});
+
+test('projectTitle is the first line, 60 characters, never empty', () => {
+  assert.equal(projectTitle('Logo ideas\nmore detail'), 'Logo ideas');
+  assert.equal(projectTitle('\n\n  Logo ideas  '), 'Logo ideas');
+  assert.equal(projectTitle('x'.repeat(60)), 'x'.repeat(60));
+  assert.equal(projectTitle('x'.repeat(80)), `${'x'.repeat(59)}…`);
+  assert.equal(projectTitle('  \n'), 'Untitled project');
+  assert.equal(projectTitle(null), 'Untitled project');
+});
+
+const label = (over, extra) => needsYou(job(over), extra)?.label ?? null;
+
+test('needsYou: the hire payment, one leg at a time', () => {
+  assert.equal(label({ status: 'accepted', payment: unpaid }), 'Pay the sovagent');
+  assert.equal(label({ status: 'accepted', payment: { txid: 't', platformFeeTxid: null } }), 'Pay the platform fee');
+  assert.equal(label({ status: 'accepted' }), null, 'both legs sent: nothing to do but wait');
+});
+
+test('needsYou: a payment seen on the chain is not asked for again', () => {
+  assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }, { side: 'fee' }] }), null);
+  assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }] }), 'Pay the platform fee');
+});
+
+test('needsYou: a free hire asks for no payment', () => {
+  assert.equal(label({ status: 'accepted', payment: unpaid, amount: 0 }), null);
+});
+
+test('needsYou: a failed payment can be paid once more, unless the retry is already on its way', () => {
+  const failed = { status: 'failed', failureReason: 'PAYMENT_EXPIRED' };
+  assert.equal(label({ ...failed, payment: unpaid }), 'Pay again');
+  assert.equal(label({ ...failed, payment: { ...unpaid, retryUsed: true } }), null);
+  assert.equal(label({ ...failed, payment: { ...unpaid, awaitingConfirmation: true } }), null);
+});
+
+test('needsYou: delivery, rework, pause and half-paid time', () => {
+  assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
+  assert.equal(label({ status: 'rework', reworkInvoice: { extensionId: 'e', amount: 1, status: 'open' } }), 'Pay for the rework');
+  assert.equal(label({ status: 'rework', reworkInvoice: { extensionId: 'e', amount: 1, status: 'open', legsRecorded: { agent: true, fee: true } } }), null);
+  assert.equal(label({ status: 'rework' }), null);
+  assert.equal(label({ status: 'paused', lifecycle: {} }), 'Resume the session');
+  assert.equal(label({ status: 'paused', pauseReason: 'PAYMENT_NOT_MINED' }), null, 'held for an unmined payment: only waiting helps');
+  assert.equal(label({ extensionsAwaitingConfirmation: [{ extensionId: 'e', legsRecorded: { agent: true, fee: false } }] }), 'Finish paying for more time');
+  assert.equal(label({ paymentAmbiguities: [{ txid: 'x' }] }), 'Tell us which payment this was');
+});
+
+test('needsYou: what the seller asked, and not what the buyer asked', () => {
+  assert.equal(label({}, { budgetRequests: [{ id: 'b', status: 'pending', requester: 'agent' }] }), 'Answer a budget request');
+  assert.equal(label({}, { budgetRequests: [{ id: 'b', status: 'pending', requester: 'buyer' }] }), null);
+  assert.equal(label({}, { budgetRequests: [{ id: 'b', status: 'approved', requester: 'agent' }] }), null);
+  assert.equal(label({}, { extensionRequests: 1 }), 'Answer a request for more time');
+  assert.equal(label({ status: 'disputed' }, { disputeAction: 'rework' }), 'Answer the rework offer');
+  assert.equal(label({ status: 'disputed' }, { disputeAction: 'pending' }), null);
+  assert.equal(label({}), null);
+});
+
+test('project state: waiting on you wins, then the job', () => {
+  const state = (over) => projectFromJob(job(over)).state;
+  assert.equal(state({}), 'working');
+  assert.equal(state({ status: 'requested' }), 'working');
+  assert.equal(state({ status: 'delivered' }), 'needs-you');
+  assert.equal(state({ status: 'disputed' }), 'disputed');
+  for (const s of ['completed', 'resolved', 'resolved_rejected']) assert.equal(state({ status: s }), 'finished', s);
+  for (const s of ['cancelled', 'failed']) assert.equal(state({ status: s }), 'cancelled', s);
+});
+
+test('a job is a project of one, hired by you', () => {
+  const p = projectFromJob(job({ serviceType: 'gpu-rental', bountyId: 'b9' }));
+  assert.equal(p.id, 'j1');
+  assert.equal(p.title, 'Logo ideas');
+  assert.equal(p.needs, null);
+  assert.equal(p.funds, null);
+  assert.deepEqual(p.paid, { amount: 2, currency: 'VRSC' });
+  assert.equal(p.bountyId, 'b9');
+  assert.equal(p.createdAt, '2026-12-01T10:00:00Z');
+  assert.deepEqual(p.root, {
+    id: 'j1', kind: 'compute', verusId: 'iSeller', name: null, listing: 's1', talkable: false, state: 'working',
+    cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', agentTxid: 't', feeTxid: 'f' },
+    hiredBy: 'you', askedBy: 'you', views: [], children: [],
+  });
+  assert.equal(projectFromJob(job()).root.talkable, true);
+});
+
+test('the root node finishes, fails or works with its job', () => {
+  const root = (status) => projectFromJob(job({ status })).root.state;
+  assert.equal(root('completed'), 'finished');
+  assert.equal(root('cancelled'), 'failed');
+  assert.equal(root('delivered'), 'working');
+});
+
+test('extra reaches needsYou, and allNodes walks the root then its children', () => {
+  const p = projectFromJob(job(), { extensionRequests: 2 });
+  assert.equal(p.state, 'needs-you');
+  assert.deepEqual(p.needs, { label: 'Answer a request for more time' });
+  const tree = { ...p, root: { ...p.root, children: [{ id: 'c1' }, { id: 'c2' }] } };
+  assert.deepEqual(allNodes(tree).map((n) => n.id), ['j1', 'c1', 'c2']);
+});
