@@ -27,6 +27,13 @@ async function history(jobs) {
   return m;
 }
 const rows = (m) => m.hosts().filter((n) => n.type === 'a' && n.props.className === 'swam-history-row').map((n) => ({ href: n.props.href, text: m.textOf(n).replace(/\s+/g, ' ').trim() }));
+const groups = (m) => m.hosts().filter((n) => n.type === 'section').map((n) => {
+  const hrefs = [];
+  const walk = (x) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.type === 'a') hrefs.push(x.props.href.replace('/swam/', '')); walk(x.props?.children); } };
+  walk(n);
+  return [n.props['aria-label'], hrefs];
+});
+const month = (iso) => new Date(iso).toLocaleDateString([], { month: 'long', year: 'numeric' });
 const listReads = () => rig.calls.filter((c) => c.path === '/v1/me/jobs').map((c) => c.url);
 
 test('newest first, with the seller, the state, the price and what it waits on', async () => {
@@ -35,7 +42,7 @@ test('newest first, with the seller, the state, the price and what it waits on',
   ]);
   const r = rows(m);
   assert.deepEqual(r.map((x) => x.href), ['/swam/a', '/swam/b', '/swam/c', '/swam/d']);
-  assert.match(r[0].text, /Work a .*sovagent-a .*Confirm or dispute the delivery .*2 VRSC/);
+  assert.match(r[0].text, /Work a .*sovagent-a, .*Confirm or dispute the delivery .*2 VRSC/);
   assert.match(r[1].text, /Working/);
   assert.match(r[2].text, /Old work .*Finished .*7 VRSC/);
   assert.match(r[3].text, /Cancelled/);
@@ -76,7 +83,45 @@ test('none yet: says so and offers Browse', async () => {
 test('a finished project whose review is missing says so', async () => {
   const m = await history([made('a', 0), made('c', 2, { status: 'completed' })]);
   m.act(() => globalThis.__swam.setExtra('c', { reviewed: false }));
-  assert.match(rows(m)[1].text, /Leave a review/);
+  assert.deepEqual([rows(m)[0].href, /Leave a review/.test(rows(m)[0].text)], ['/swam/c', true], 'and it moves up, to what waits on you');
   m.act(() => globalThis.__swam.setExtra('c', { reviewed: true }));
   assert.match(rows(m)[1].text, /Finished/);
+});
+
+test('one list in groups: what waits on you, what is running, then finished work by month', async () => {
+  const m = await history([
+    made('run', 0), made('ask', 1, { status: 'delivered' }), made('dis', 2, { status: 'disputed' }), made('nov1', 3, { status: 'completed' }),
+    made('nov2', 5, { status: 'cancelled' }), made('oct', 40, { status: 'completed' }), made('old', 41), made('odd', 0, { status: 'completed', timestamps: {} }),
+  ]);
+  for (const id of ['nov1', 'oct', 'odd']) m.act(() => globalThis.__swam.setExtra(id, { reviewed: true }));
+  assert.deepEqual(groups(m), [
+    ['Waiting on you', ['ask']], ['Running', ['run', 'dis', 'old']], [month(day(3)), ['nov1', 'nov2']], [month(day(40)), ['oct']], ['Earlier', ['odd']],
+  ]);
+  assert.equal(new Set(groups(m).flatMap(([, ids]) => ids)).size, 8, 'each project once');
+  m.act(() => globalThis.__swam.setExtra('oct', { reviewed: false }));
+  assert.deepEqual(groups(m)[0], ['Waiting on you', ['ask', 'oct']], 'a missing review waits on you');
+});
+
+test('each row says what it was; with more than one kind you can look at one of them', async () => {
+  const m = await history([made('a', 0), made('d', 1, { serviceType: 'dataset' }), made('g', 2, { serviceType: 'gpu-rental', status: 'cancelled' })]);
+  assert.match(rows(m)[1].text, /SovData from sovagent-a/);
+  const kinds = () => m.hosts().filter((n) => n.type === 'button' && 'aria-pressed' in n.props).map((n) => [m.textOf(n).trim(), n.props['aria-pressed']]);
+  assert.deepEqual(kinds(), [['All', true], ['SovAgent', false], ['SovData', false], ['SovCompute', false]]);
+  m.click(m.button('SovCompute'));
+  assert.deepEqual(rows(m).map((r) => r.href), ['/swam/g']);
+  assert.deepEqual(groups(m).length, 1);
+  assert.equal(kinds().find(([k]) => k === 'SovCompute')[1], true);
+  m.click(m.button('All'));
+  assert.equal(rows(m).length, 3);
+});
+
+test('with one kind there is nothing to choose; looking at one kind still offers older projects', async () => {
+  let m = await history([made('a', 0), made('b', 1)]);
+  assert.equal(m.hosts().some((n) => n.type === 'button'), false);
+  m = await history([...Array.from({ length: 100 }, (_, i) => made(`p${i}`, i, { serviceType: i ? 'agent' : 'dataset', status: 'cancelled' })), made('late', 120, { serviceType: 'dataset', status: 'cancelled' })]);
+  m.click(m.button('SovData'));
+  assert.deepEqual(rows(m).map((r) => r.href), ['/swam/p0']);
+  m.click(m.button('Older'));
+  await flush();
+  assert.deepEqual(rows(m).map((r) => r.href), ['/swam/p0', '/swam/late']);
 });
