@@ -15,7 +15,7 @@ const PROBE = `
   }
   export default function Probe(props) { return createElement(SwarmProvider, null, createElement(Inner, props)); }`;
 export const STUBS = {
-  'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function useLocation() { return { pathname: '/swarm' }; }",
+  'react-router-dom': "import { createElement } from 'react'; export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); } export function useLocation() { return { pathname: '/swarm' }; }",
   'socket.io-client': 'export function io(url, opts) { return globalThis.__io(url, opts); }',
   'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
   'rehype-sanitize': 'export default function r() {} export const defaultSchema = { attributes: {} };',

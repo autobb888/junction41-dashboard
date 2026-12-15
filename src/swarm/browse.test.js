@@ -93,6 +93,17 @@ test('hires but no open tabs: says so, with Browse and History', async () => {
   assert.deepEqual(m.hosts(main).filter((n) => n.type === 'a').map((n) => n.props.href), ['/listings', '/swarm/history']);
 });
 
+test('History takes the place of the conversation; the projects stay connected behind it', async () => {
+  const m = await shell('/swarm/p1', many(2));
+  await m.go('/swarm/history');
+  assert.match(m.text(), /History/);
+  assert.ok(m.find((n) => n.type === 'a' && n.props.className === 'swarm-history-row'));
+  assert.doesNotMatch(m.text(), /SHOWING/);
+  assert.deepEqual([...globalThis.__mounts].sort(), ['p1', 'p2']);
+  await m.go('/swarm/p1');
+  assert.match(m.text(), /SHOWING p1/);
+});
+
 test('an eleventh project asks which one to close, then opens', async () => {
   const m = await shell('/sovagent/iX', many(10));
   m.act(() => globalThis.__swarm.hired(job('new', { description: 'Fresh work' })));

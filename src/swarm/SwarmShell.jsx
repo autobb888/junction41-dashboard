@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
 import ClosePicker from './ClosePicker';
+import HistoryPage from './HistoryPage';
 import LookInsidePanel from './LookInsidePanel';
 import MapPanel from './MapPanel';
 import { allNodes } from './project';
@@ -52,6 +53,7 @@ export default function SwarmShell() {
   const { status, projects, ids, activeId, open, pendingOpen } = swarm;
   const routeId = projectInPath(pathname);
   const browsing = !pathname.startsWith('/swarm');
+  const onHistory = /^\/swarm\/history\/?$/.test(pathname);
   const ready = status === 'ready' || status === 'error';
   const [problem, setProblem] = useState(null); // { id, kind }
   const [attempt, setAttempt] = useState(0);
@@ -72,8 +74,8 @@ export default function SwarmShell() {
   // The project in the address, at once; the one you had open while that is being read, or on any other address.
   const shownId = ids.includes(routeId) ? routeId : ids.includes(activeId) ? activeId : ids.at(-1) ?? null;
   const opening = Boolean(routeId) && ready && !trouble && !ids.includes(routeId) && pendingOpen !== routeId;
-  const project = trouble || opening ? null : projects.find((p) => p.id === shownId) ?? null;
-  usePageTitle(browsing ? 'Browse' : project?.title ?? 'Swarm');
+  const project = trouble || opening || onHistory ? null : projects.find((p) => p.id === shownId) ?? null;
+  usePageTitle(browsing ? 'Browse' : onHistory ? 'History' : project?.title ?? 'Swarm');
 
   const inside = project && insideId ? allNodes(project).find((n) => n.id === insideId) : null;
 
@@ -98,7 +100,8 @@ export default function SwarmShell() {
             <button type="button" className="btn-primary" onClick={() => swarm.refresh({ now: true })}>Try again</button>
           </Notice>
         )}
-        {!trouble && !opening && !project && status === 'ready' && (
+        {onHistory && <HistoryPage />}
+        {!trouble && !opening && !onHistory && !project && status === 'ready' && (
           <Notice title="No open projects" text="Your earlier hires are in History. A new one starts with something from Browse.">
             <Link to="/listings" className="btn-primary">Browse</Link>
             <Link to="/swarm/history" className="btn-secondary">History</Link>

@@ -41,14 +41,14 @@ function ProjectTab({ project, active, unread, onClose }) {
 /** The swarm manager's top bar. It is the site's top bar here: the normal one and its ticker are not shown. */
 export default function SwarmHeader({ project, onMap }) {
   const { user, isAdmin } = useAuth();
-  const { projects, ids, extras, close, activeId } = useSwarm();
+  const { projects, ids, extras, close } = useSwarm();
   const navigate = useNavigate();
   const byId = new Map(projects.map((p) => [p.id, p]));
   const nav = siteNav({ user, isAdmin });
 
   function closeProject(id) {
     const next = close(id);
-    if (id === activeId) navigate(next ? `/swarm/${next}` : '/swarm');
+    if (id === project?.id) navigate(next ? `/swarm/${next}` : '/swarm');
   }
 
   return (

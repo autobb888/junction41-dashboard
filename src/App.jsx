@@ -103,6 +103,7 @@ export function AppRoutes() {
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
         <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="swarm" element={<SwarmSignedOut />} />
+        <Route path="swarm/history" element={<SwarmSignedOut />} />
         <Route path="swarm/:projectId" element={<SwarmSignedOut />} />
       </Route>
 
