@@ -68,8 +68,11 @@ function Body({ c, me }) {
   const endMs = c.termEnd ? new Date(c.termEnd).getTime() + added * 1000 : NaN;
   const endsAt = c.termEnd && Number.isFinite(endMs) ? new Date(endMs).toISOString() : c.termEnd;
   // Stage 2B: a data contract is on one dataset and counts answered queries (terms.unit 'query'); a model one tokens.
-  const unitPrice = money(terms.unitPrice, c.currency);
-  const cap = terms.fairUse?.dailyUnits;
+  // A metered contract pays the unit price per unit and has no cap; a pass is paid up front, never per unit, and
+  // counts against its daily cap (the seller's dispatcher prices a unit only when metered and caps only a pass).
+  const pass = c.mode === 'pass';
+  const unitPrice = pass ? null : money(terms.unitPrice, c.currency);
+  const cap = pass ? terms.fairUse?.dailyUnits : null;
   return (
     <>
       <div className="flex items-center justify-between flex-wrap gap-3 my-4">

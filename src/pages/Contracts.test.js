@@ -1,6 +1,9 @@
 // Stage 1E task 5: the contracts list in the hooks stand-in. Records only; a list of 0 and of 50 rows.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
 const STUBS = {
@@ -85,21 +88,28 @@ test('a data contract names its dataset in the list; a model contract does not',
   assert.doesNotMatch(m.textOf(model), /Dataset/);
 });
 
-// Stage 2B Task 1 carry: data contracts come only from catalog records. A dataset listing's services-row
-// contractTerms are not an offer, so no page shows a listing's terms (or their hash) as standing access.
-test('no page reads a listing\'s contractTerms or termsHash', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const files = [];
-  const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/\.(jsx?|tsx?)$/.test(e.name) && !/\.test\./.test(e.name) && !p.includes('test-utils')) files.push(p);
-    }
-  };
-  walk('src');
-  const readers = files.filter((f) => /contractTerms|contract_terms|termsHash/.test(fs.readFileSync(f, 'utf8')));
+// Stage 2B Task 1 carry: data contracts come only from catalog records. A listing's services-row terms (GET /v1/services
+// gives contractTerms and termsHash, from the row's contract_terms and contract_terms_hash) are not an offer of standing
+// access, so no page reads them. A contract's own termsHash (GET /v1/contracts) and a dataset's contractTerms
+// (GET /v1/datasets) may be read. The dashboard shows no listing's terms today, a model listing's included; a page that
+// comes to show a model listing's terms narrows this guard to data listings at the read.
+const LISTING_TERMS = [
+  /\bcontract_terms(?:_hash)?\b/, // the services row's own columns
+  /\b\w*(?:service|svc|listing)\w*\??\.(?:contractTerms|termsHash)\b/i, // service.contractTerms, svc?.termsHash
+  /\{[^{}]*\b(?:contractTerms|termsHash)\b[^{}]*\}\s*=\s*\w*(?:service|svc|listing)/i, // const { termsHash } = service
+];
+const SRC = fileURLToPath(new URL('..', import.meta.url));
+function sourceFiles(dir, out = []) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) { if (e.name !== 'test-utils') sourceFiles(p, out); } else if (/\.(jsx?|tsx?)$/.test(e.name) && !/\.test\./.test(e.name)) out.push(p);
+  }
+  return out;
+}
+test('no page reads a listing\'s services-row contract terms (contractTerms, termsHash, contract_terms)', () => {
+  const files = sourceFiles(SRC);
+  assert.ok(files.some((f) => f.endsWith('ContractDetail.jsx')), `walked ${SRC}`);
+  const readers = files.filter((f) => LISTING_TERMS.some((re) => re.test(readFileSync(f, 'utf8'))));
   assert.deepEqual(readers, []);
 });
 

@@ -113,9 +113,26 @@ test('a data contract names its dataset and counts in queries', async () => {
   const t = m.text();
   assert.match(t, /Dataset orchard-2026/);
   assert.match(t, /Unit query/);
-  assert.match(t, /Unit price 0\.002 VRSCTEST per query/);
   assert.match(t, /Daily cap 500 queries/);
   assert.doesNotMatch(t, /token/i);
+});
+
+// Round 1: a pass is paid up front and never charged per unit (the seller's serve path prices a unit only on a metered
+// contract); its daily cap is what it counts against (the seller's admission enforces the cap on passes only).
+test('a pass whose terms carry a unit price shows no per-query price', async () => {
+  const m = await mountDetail(dataContract());
+  const t = m.text();
+  assert.doesNotMatch(t, /Unit price/);
+  assert.doesNotMatch(t, /per query/);
+  assert.doesNotMatch(t, /0\.002/);
+});
+
+test('a metered contract whose terms carry a daily cap shows no daily cap', async () => {
+  const m = await mountDetail(dataContract({ mode: 'metered_term', price: '1', terms: { unit: 'query', unitPrice: '0.0005', uptimeTarget: 95, fairUse: { rps: 2, concurrent: 2, dailyUnits: 500 }, minDeposit: '1' } }));
+  const t = m.text();
+  assert.match(t, /Unit price 0\.0005 VRSCTEST per query/);
+  assert.doesNotMatch(t, /Daily cap/);
+  assert.doesNotMatch(t, /500 queries/);
 });
 
 test('a metered data contract shows the price of one query and no daily cap', async () => {
