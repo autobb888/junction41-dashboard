@@ -18,13 +18,15 @@ const STUBS = {
   '/SwarmContext': 'export function useSwarm() { return globalThis.__swarm; }',
   'context/IdentityContext': "export function useDisplayName(v) { return ({ iA: 'sovagent-a.agentplatform@', iB: 'gpu-node-7@' })[v] || 'iXyz...1234'; }",
   'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iMe' }, isAdmin: false }; }",
-  '/BellMenu': none, '/AccountMenu': none, '/ProjectSession': none, '/StreetSignLogo': none, '/usePageTitle': none,
+  '/ProjectSession': 'export default function ProjectSession(p) { globalThis.__sessions[p.projectId] = p.visible; return null; }',
+  '/BellMenu': none, '/AccountMenu': none, '/StreetSignLogo': none, '/usePageTitle': none,
 };
 const job = (id, over = {}) => ({ id, jobHash: `h-${id}`, status: 'in_progress', buyerVerusId: 'iMe', sellerVerusId: 'iA', serviceType: 'agent', description: `Work ${id}`, amount: 2, currency: 'VRSC', payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: {}, ...over });
 
 let mounted;
 beforeEach(() => {
   mounted = [];
+  globalThis.__sessions = {};
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   globalThis.__nav = { path: '/swarm/a', redirects: [], went: [], go(to) { this.went.push(to); } };
 });
@@ -110,6 +112,21 @@ test('a link to a project opens it; one that is not yours, or cannot be read, sa
   m = await shell();
   assert.match(m.text(), /Couldn't open this project/);
   assert.ok(m.button('Try again'));
+});
+
+test('every tab holds its project open; only the one in the address is shown', async () => {
+  globalThis.__nav.path = '/swarm/b';
+  setSwarm([projectFromJob(job('a')), projectFromJob(job('b'))], { activeId: 'a' });
+  await shell();
+  assert.deepEqual(globalThis.__sessions, { a: false, b: true });
+});
+
+test('a project still being read is not shown as another one', async () => {
+  globalThis.__nav.path = '/swarm/old';
+  setSwarm([projectFromJob(job('a'))], { open: () => new Promise(() => {}) });
+  const m = await shell();
+  assert.match(m.text(), /Opening this project/);
+  assert.deepEqual(globalThis.__sessions, { a: false });
 });
 
 test('/swarm goes to the project you had open, else the newest tab', async () => {

@@ -74,3 +74,16 @@ test('an item carries its message or its card', () => {
   assert.equal(m.kind, 'message');
   assert.equal(m.message.id, 'm');
 });
+
+test('a message still being sent goes after what has a server time, whatever this computer\'s clock says', () => {
+  const sent = { id: 'pending-1', createdAt: T(0), pending: true };
+  assert.deepEqual(keys([msg('a', T(3)), sent], [at('hired', T(1)), at('dispute', null)]), ['c:hired', 'm:a', 'm:pending-1', 'c:dispute']);
+});
+
+test('the jailbox card: a capable sovagent on a hire that is under way, not a dataset', () => {
+  const can = (over) => job({ seller: { workspaceCapable: true }, timestamps: { accepted: T(2) }, ...over });
+  for (const status of ['in_progress', 'delivered', 'paused']) assert.equal(card(can({ status }), 'jailbox').at, T(2), status);
+  assert.equal(card(can({ status: 'accepted' }), 'jailbox'), undefined);
+  assert.equal(card(can({ serviceType: 'dataset' }), 'jailbox'), undefined);
+  assert.equal(card(job({ seller: { workspaceCapable: false } }), 'jailbox'), undefined);
+});

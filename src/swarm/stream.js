@@ -4,6 +4,7 @@ import { parseDate } from '../utils/date.js';
 
 const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected'];
 const ENDED = ['cancelled', 'failed'];
+const JAILBOX_OPEN = ['in_progress', 'delivered', 'paused'];
 
 /** The record cards a job has earned, in the order they happen. `at: null` means no time is stored: it goes last. */
 export function recordCards(job, { review = null } = {}) {
@@ -15,6 +16,7 @@ export function recordCards(job, { review = null } = {}) {
   add(job.payment?.txid || job.payment?.platformFeeTxid, 'paid', t.accepted);
   add(job.session?.startedAt, 'started', job.session?.startedAt);
   add(job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status), 'machine', t.accepted);
+  add(job.serviceType !== 'dataset' && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
   add(t.delivered, 'delivered', t.delivered);
   add(job.serviceType === 'dataset', 'dataset', t.delivered);
   add(t.completed, 'completed', t.completed);
@@ -27,14 +29,15 @@ export function recordCards(job, { review = null } = {}) {
 const timeOf = (value) => parseDate(value)?.getTime() ?? null;
 
 /**
- * Messages and cards in one time order. Undated messages follow the dated items, and undated cards come last. At the
- * same time a card precedes a message, and each keeps the order it was given in (Array.prototype.sort is stable).
+ * Messages and cards in one time order. Undated messages follow the dated items, and undated cards come last. A message
+ * still being sent counts as undated: its time is this computer's, and its clock may be wrong. At the same time a card
+ * precedes a message, and each keeps the order it was given in (Array.prototype.sort is stable).
  */
 export function streamItems(messages, cards) {
   const items = [
     ...cards.map((card) => ({ rank: timeOf(card.at) === null ? 2 : 0, time: timeOf(card.at), item: { kind: 'card', key: `c:${card.id}`, card } })),
     ...messages.map((message) => {
-      const time = timeOf(message.createdAt);
+      const time = message.pending ? null : timeOf(message.createdAt);
       return { rank: time === null ? 1 : 0, time, item: { kind: 'message', key: `m:${message.id}`, message } };
     }),
   ];

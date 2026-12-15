@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
+import ProjectSession from './ProjectSession';
 import SecondRow from './SecondRow';
 import SwarmHeader from './SwarmHeader';
 import { useSwarm } from './SwarmContext';
@@ -51,8 +52,10 @@ export default function SwarmShell() {
   }, [routeId, ready, attempt, open]);
 
   const trouble = problem && problem.id === routeId ? PROBLEMS[problem.kind] : null;
-  const shownId = ids.includes(activeId) ? activeId : ids.at(-1) ?? null;
-  const project = trouble ? null : projects.find((p) => p.id === shownId) ?? null;
+  // The project in the address, at once; the one you had open while that is being read, or on any other address.
+  const shownId = ids.includes(routeId) ? routeId : ids.includes(activeId) ? activeId : ids.at(-1) ?? null;
+  const opening = Boolean(routeId) && ready && !trouble && !ids.includes(routeId) && swarm.pendingOpen !== routeId;
+  const project = trouble || opening ? null : projects.find((p) => p.id === shownId) ?? null;
   usePageTitle(project?.title ?? 'Swarm');
 
   if (pathname === '/swarm' && shownId) return <Navigate to={`/swarm/${shownId}`} replace />;
@@ -63,6 +66,7 @@ export default function SwarmShell() {
       <SwarmHeader project={project} onMap={() => setMapOpen(true)} />
       {project && <SecondRow project={project} onNode={() => {}} onMap={() => setMapOpen(true)} />}
       <main id="swarm-main" className="swarm-main">
+        {opening && <p className="swarm-notice" role="status">Opening this project…</p>}
         {trouble && (
           <Notice title={trouble.title} text={trouble.text}>
             {trouble.retry && <button type="button" className="btn-primary" onClick={() => setAttempt((n) => n + 1)}>Try again</button>}
@@ -73,6 +77,8 @@ export default function SwarmShell() {
             <button type="button" className="btn-primary" onClick={() => swarm.refresh({ now: true })}>Try again</button>
           </Notice>
         )}
+        {/* Every tab keeps its chat connected; only the one shown draws anything. */}
+        {ids.map((id) => <ProjectSession key={id} projectId={id} visible={id === project?.id} />)}
       </main>
     </div>
   );
