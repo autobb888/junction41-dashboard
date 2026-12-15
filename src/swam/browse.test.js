@@ -26,7 +26,7 @@ const SHELL_STUBS = {
     import { useEffect } from 'react';
     export default function ProjectSession(p) {
       useEffect(() => { globalThis.__mounts.push(p.projectId); return () => globalThis.__mounts.push('-' + p.projectId); }, []);
-      return p.visible ? 'SHOWING ' + p.projectId + (p.reviewAsked ? ' REVIEW' : '') : null;
+      return p.visible ? 'SHOWING ' + p.projectId + (p.covered ? ' COVERED' : '') + (p.reviewAsked ? ' REVIEW' : '') : null;
     }`,
   '/BellMenu': none, '/AccountMenu': none, '/StreetSignLogo': none, '/usePageTitle': none, '/AuthenticityCard': none,
 };
@@ -59,9 +59,10 @@ test('browse pages open over the open project, and moving between them restarts 
     await m.go(to);
     assert.equal(dialog(m).props['aria-label'], 'Browse');
     assert.match(m.textOf(dialog(m)), new RegExp(`PAGE ${to}`));
-    assert.match(m.text(), /SHOWING p1/);
+    assert.match(m.text(), /SHOWING p1 COVERED/);
   }
   await m.go('/swam/p2');
+  assert.doesNotMatch(m.text(), /COVERED/);
   assert.equal(dialog(m), undefined);
   assert.deepEqual([...globalThis.__mounts].sort(), ['p1', 'p2'], 'each project started once');
 });

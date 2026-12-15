@@ -315,3 +315,44 @@ test('a check that cannot be read is not repeated by itself', async () => {
   await m.show('b');
   assert.equal(rig.calls.filter((c) => c.path === '/v1/reviews/job/h-a').length, 1);
 });
+
+test('an open payment asks about its job within the limit of 30 a minute, and not at all out of sight', async () => {
+  payable();
+  const m = await rig.show([job('a', { status: 'accepted', payment: {} }), job('b')], 'a');
+  const perMinute = async () => { const n = rig.sent('/v1/jobs/a', 'GET').length; for (let i = 0; i < 30; i++) { rig.clock.advance(2_000); await flush(); } return rig.sent('/v1/jobs/a', 'GET').length - n; };
+  assert.match(m.text(), /Pay both/);
+  const shown = await perMinute();
+  assert.ok(shown > 0 && shown < 25, `${shown} a minute while shown`);
+  await m.show('b');
+  assert.equal(await perMinute(), 0, 'behind another tab');
+  await m.show('a', { covered: true });
+  assert.equal(await perMinute(), 0, 'behind Browse');
+  rig.jobs.a = job('a', { status: 'accepted', payment: { txid: 'aaaa1111bbbb2222' } });
+  await m.show('a');
+  rig.clock.advance(6_000);
+  await flush();
+  assert.match(m.text(), /received/, 'it picks up where it was');
+});
+
+const asks = (path) => rig.sent(path, 'GET').length;
+const aMinute = async (path) => { const n = asks(path); for (let i = 0; i < 30; i++) { rig.clock.advance(2_000); await flush(); } return asks(path) - n; };
+
+test('with one part left to pay, the open code asks nothing out of sight', async () => {
+  payable();
+  const m = await rig.show([job('a', { status: 'accepted', payment: { txid: 'aaaa1111bbbb2222' } }), job('b')], 'a');
+  await m.press(m.button('Pay Platform Fee'));
+  assert.ok(m.find((n) => n.props['data-qr']), 'the code is on screen');
+  assert.ok(await aMinute('/v1/jobs/a') > 0);
+  await m.show('b');
+  assert.equal(await aMinute('/v1/jobs/a'), 0);
+});
+
+test('an open payment for extra budget asks nothing out of sight', async () => {
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  const m = await rig.show([job('a'), job('b')], 'a');
+  m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
+  await m.press(m.button('approve'));
+  assert.ok(await aMinute('/v1/jobs/a') > 0 && await aMinute('/v1/jobs/a/extensions') > 0);
+  await m.show('b');
+  assert.deepEqual([await aMinute('/v1/jobs/a'), await aMinute('/v1/jobs/a/extensions')], [0, 0]);
+});

@@ -50,6 +50,7 @@ export default function SwamHeader({ project, onMap, mayClose }) {
   const navigate = useNavigate();
   const byId = new Map(projects.map((p) => [p.id, p]));
   const nav = siteNav({ user, isAdmin });
+  const elsewhere = projects.filter((p) => !ids.includes(p.id) && waitsOnYou(p)).length;
 
   async function closeProject(id) {
     if (!(await mayClose(id))) return;
@@ -77,9 +78,16 @@ export default function SwamHeader({ project, onMap, mayClose }) {
         {ids.map((id) => byId.has(id) && (
           <ProjectTab key={id} project={byId.get(id)} active={id === project?.id} unread={extras[id]?.unread ?? 0} onClose={closeProject} />
         ))}
-        <Link to="/listings" className="swam-tab-new" aria-label="New project">
-          <Plus size={16} />
-        </Link>
+        <div className="swam-tabs-end">
+          {elsewhere > 0 && (
+            <Link to="/swam/history" className="swam-tab-more" aria-label={`${elsewhere} ${elsewhere === 1 ? 'project without a tab needs' : 'projects without a tab need'} you. Open History`}>
+              {`${elsewhere} ${elsewhere === 1 ? 'needs' : 'need'} you`}
+            </Link>
+          )}
+          <Link to="/listings" className="swam-tab-new" aria-label="New project">
+            <Plus size={16} />
+          </Link>
+        </div>
       </nav>
 
       <div className="swam-tools">

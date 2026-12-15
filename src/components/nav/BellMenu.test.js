@@ -11,6 +11,7 @@ const STUBS = {
     export function useLocation() { return { pathname: '/x' }; }`,
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__bellUser }; }',
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.__bellApi(url, init); }',
+  '/SwamContext': 'export function useSwam() { return globalThis.__bellSwam; }',
 };
 const U = (n) => `00000000-0000-4000-8000-00000000000${n}`;
 const row = (n, over = {}) => ({ id: U(n), type: 'job.delivered', title: `Title ${n}`, body: `Body ${n}`, jobId: `j${n}`, read: false, createdAt: '2026-12-15 10:00:00+00', ...over });
@@ -19,6 +20,7 @@ let calls, rows, clock, mounted;
 beforeEach(() => {
   calls = []; rows = [row(1), row(2, { jobId: null })]; mounted = [];
   globalThis.__bellUser = { verusId: 'iMe' };
+  globalThis.__bellSwam = { jobsById: {}, refresh() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {} };
   clock = installFakeTimers(Date.parse('2026-12-15T10:05:00Z'));
   globalThis.fetch = (url, init) => globalThis.__bellApi(url, init);
@@ -106,4 +108,27 @@ test('nothing new says so; a failed read says so and can be tried again', async 
   m2.click(m2.button('Try again'));
   await flush();
   assert.match(m2.text(), /Title 3/);
+});
+
+test('about something you hired it opens that project directly; anything else opens the job page', async () => {
+  // Going round by /jobs/:id leaves the swam manager, and with it every half-typed message and open payment.
+  rows = [row(1), row(2)];
+  globalThis.__bellSwam.jobsById = { j1: {} };
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href), ['/swam/j1', '/jobs/j2']);
+});
+
+test('something new also reads your hires again, once', async () => {
+  let read = 0;
+  globalThis.__bellSwam.refresh = () => { read += 1; };
+  await bell();
+  assert.equal(read, 0, 'what was already there is no news');
+  rows = [...rows, row(3)];
+  clock.advance(30_000);
+  await flush();
+  clock.advance(30_000);
+  await flush();
+  assert.equal(read, 1);
 });

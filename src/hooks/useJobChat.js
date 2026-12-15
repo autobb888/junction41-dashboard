@@ -8,6 +8,8 @@ import { useToast } from '../components/Toast';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+const sentAt = (m) => parseDate(m.createdAt)?.getTime() ?? 0;
+
 /** A one-time chat token for the socket (each connect spends one), or null. */
 async function fetchChatToken() {
   const tokenRes = await fetch(`${API_BASE}/v1/chat/token`, { credentials: 'include' });
@@ -123,7 +125,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
     let socket;
     let cancelled = false;
     let connectedBefore = false;
-    let droppedAt = 0;
+    let firstConnectedAt = 0;
 
     async function connectChat() {
       // Get one-time chat token via REST API
@@ -153,10 +155,14 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
         // Nothing sent while the connection was down is replayed: read it.
         if (connectedBefore) {
           const known = new Set(nowRef.current.log.messages.map((m) => m.id));
-          const since = droppedAt;
-          loadNewest().then((rows) => countUnread(rows.filter((m) => !known.has(m.id) && (parseDate(m.createdAt)?.getTime() ?? 0) > since)));
+          // New is what came after the newest message here. The drop itself may have been noticed long after it happened:
+          // a laptop notices when it wakes.
+          const newest = Math.max(...nowRef.current.log.messages.map(sentAt));
+          const since = known.size > 0 ? newest : firstConnectedAt;
+          loadNewest().then((rows) => countUnread(rows.filter((m) => !known.has(m.id) && sentAt(m) >= since)));
           nowRef.current.onReconnected?.();
         }
+        if (!connectedBefore) firstConnectedAt = Date.now();
         connectedBefore = true;
         // Hydrate pending budget requests (Bug B): the budget_request WS event is not
         // replayed on reconnect/reload, so re-fetch the current pending ones — otherwise
@@ -178,7 +184,6 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
       socket.on('disconnect', (reason) => {
         setConnected(false);
         behindRef.current = true;
-        droppedAt = Date.now();
         // Final fix wave (lane C I2): socket.io never retries a server disconnect (the backend cuts
         // the chat at the session's end + grace). Remember the job as it was; the effect below
         // reconnects once the job is open again.

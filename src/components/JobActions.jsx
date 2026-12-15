@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { extensionPayable } from '../utils/extensionFlow';
 import { useAuth } from '../context/AuthContext';
+import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
@@ -38,10 +39,12 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   const [seen, setSeen] = useState(() => seenForLeg(job, legKey(job.id)));
   const feeAmount = job.payment?.feeAmount ?? (Number(job.amount) * 0.05);
   const doneRef = useRef(false);
+  const paused = usePausedRef();
 
   useEffect(() => {
     let cancelled = false;
     const id = setInterval(async () => {
+      if (paused.current) return;
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/${job.id}`, { credentials: 'include' });
         if (!res.ok) return;
@@ -81,7 +84,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} onTxDetected={() => {}} />)}
+          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} watch={false} />)}
       </div>
 
       {/* Fee leg */}
@@ -92,7 +95,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} onTxDetected={() => {}} />)}
+          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} watch={false} />)}
       </div>
 
       <div className="flex items-center gap-2 text-xs">

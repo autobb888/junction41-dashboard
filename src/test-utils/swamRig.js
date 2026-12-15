@@ -7,11 +7,11 @@ const PROBE = `
   import { createElement, useEffect } from 'react';
   import { SwamProvider, useSwam } from './swam/SwamContext';
   import ProjectSession from './swam/ProjectSession';
-  function Inner({ shown }) {
+  function Inner({ shown, covered }) {
     const s = useSwam(); globalThis.__swam = s;
     useEffect(() => { s.ensureLoaded(); }, []);
     return s.ids.map((id) => createElement('section', { key: id, 'data-id': id },
-      createElement(ProjectSession, { projectId: id, visible: id === shown, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n) })));
+      createElement(ProjectSession, { projectId: id, visible: id === shown, covered, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n) })));
   }
   export default function Probe(props) { return createElement(SwamProvider, null, createElement(Inner, props)); }`;
 export const STUBS = {
@@ -79,14 +79,14 @@ export function swamRig() {
     stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
     /** These projects had a tab when they ended, so they still have one. */
     keepTabs(...ids) { globalThis.window.localStorage.getItem = () => JSON.stringify({ opened: ids, closed: [] }); },
-    async show(list, shown = list[0].id) {
+    async show(list, shown = list[0].id, over = {}) {
       for (const j of list) rig.jobs[j.id] = j;
       mountProbe ||= await loadForMount(null, { source: PROBE, stubs: STUBS });
-      const m = mountProbe({ shown });
+      const m = mountProbe({ shown, ...over });
       rig.mounted.push(m);
       await flush();
       m.section = (id) => m.find((n) => n.props['data-id'] === id);
-      m.show = async (id) => { m.rerender({ shown: id }); await flush(); };
+      m.show = async (id, over = {}) => { m.rerender({ shown: id, ...over }); await flush(); };
       m.log = () => m.byLabel('Conversation');
       m.press = async (node) => { m.click(node); await flush(); };
       return m;

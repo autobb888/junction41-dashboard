@@ -207,3 +207,24 @@ test('loading earlier messages keeps the one you were reading in place', async (
   await flush();
   assert.equal(el.scrollTop, 2010);
 });
+
+test('behind Browse the project is still drawn, but nothing counts as read, nothing polls and nothing opens', async () => {
+  rig.answers['/v1/jobs/a/messages'] = () => reply([{ id: 'm0', senderVerusId: 'iSeller', content: 'first', createdAt: T(3) }], { total: 1 });
+  const m = await show([job('a', { status: 'delivered' })], 'a', { covered: true });
+  const s = rig.socket(m, 'a');
+  await flush();
+  const receipts = () => s.emitted.filter(([e]) => e === 'read').length;
+  const before = jobReads('a');
+  m.act(() => s.fire('message', { id: 'm1', senderVerusId: 'iSeller', content: 'hello', createdAt: T(4) }));
+  rig.clock.advance(20_000);
+  await flush();
+  assert.match(textIn(m, 'a'), /Work a/);
+  assert.deepEqual([receipts(), jobReads('a') - before, globalThis.__swam.extras.a.unread], [0, 0, 1]);
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+  await m.show('a');
+  assert.ok(receipts() > 0);
+  assert.equal(globalThis.__swam.extras.a.unread, 0);
+  assert.equal(m.find((n) => n.props.role === 'dialog').props['aria-label'], 'Leave a Review');
+  await m.show('a', { covered: true });
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined, 'and it steps aside when Browse opens over it');
+});

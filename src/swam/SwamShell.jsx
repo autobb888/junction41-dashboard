@@ -128,7 +128,7 @@ export default function SwamShell() {
         {/* Every tab keeps its chat connected; only the one shown draws anything. */}
         {ids.map((id) => (
           <ProjectSession
-            key={id} projectId={id} visible={id === project?.id} payAsked={payAsked && id === routeId && id === project?.id}
+            key={id} projectId={id} visible={id === project?.id} covered={browsing} payAsked={payAsked && id === routeId && id === project?.id}
             onPayOpened={payOpened} reviewAsked={id === reviewAsked} onReviewOpened={reviewOpened} onLookInside={setInsideId}
           />
         ))}

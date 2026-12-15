@@ -245,3 +245,28 @@ test("a status change tells the page, with the callbacks of the newest render, a
   assert.deepEqual(globalThis.__events, ['status:j1', 'accepted:j1']);
   assert.equal(globalThis.__chats.j1.jobStatus, 'accepted');
 });
+
+test('a laptop that slept: the drop is noticed at wake-up, and what came before that still counts as unread', async () => {
+  const minutes = (n, id, over) => msg(id, { createdAt: new Date(Date.now() - n * 60_000).toISOString(), ...over });
+  store = [minutes(60, 1)];
+  const m = await open();
+  const [s] = sockets;
+  await fire(m, s, 'connect');
+  await m.set({ visible: false });
+  store = [...store, minutes(5, 2), minutes(3, 3)];
+  await fire(m, s, 'disconnect', 'ping timeout');
+  await fire(m, s, 'connect');
+  assert.match(m.text(), /unread=2/);
+});
+
+test('a background tab whose messages were never read: only what came after it connected is new', async () => {
+  const when = (ms, id) => msg(id, { createdAt: new Date(Date.now() + ms).toISOString() });
+  store = [when(-60_000, 1), when(-30_000, 2)];
+  const m = await open({ visible: false });
+  const [s] = sockets;
+  await fire(m, s, 'connect');
+  store = [...store, when(1_000, 3)];
+  await fire(m, s, 'disconnect', 'transport close');
+  await fire(m, s, 'connect');
+  assert.match(m.text(), /unread=1/);
+});

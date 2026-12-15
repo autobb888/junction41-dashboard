@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiFetch } from '../../utils/api';
 import { formatDateTime } from '../../utils/date';
 import { unreadCountFrom } from '../../utils/notifications';
+import { useSwam } from '../../swam/SwamContext';
 import MenuButton from './MenuButton';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -19,6 +20,8 @@ export default function BellMenu() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState(null); // null: not read yet
   const [failed, setFailed] = useState(false);
+  const { jobsById, refresh } = useSwam();
+  const lastCount = useRef(null);
 
   useEffect(() => {
     if (!me) return undefined;
@@ -27,15 +30,18 @@ export default function BellMenu() {
         // Plain fetch: a poll in an idle window must not open the sign-in window when the session ends.
         const res = await fetch(`${API_BASE}/v1/me/notifications?limit=1`, { credentials: 'include' });
         if (res.ok) {
-          const data = await res.json();
-          setUnreadCount(unreadCountFrom(data));
+          const count = unreadCountFrom(await res.json());
+          setUnreadCount(count);
+          // Something happened: one of your hires may need you now, also one without a tab.
+          if (lastCount.current !== null && count > lastCount.current) refresh();
+          lastCount.current = count;
         }
       } catch { /* the next 30 s poll tries again */ }
     };
     fetchUnread();
     const interval = setInterval(fetchUnread, 30000);
     return () => clearInterval(interval);
-  }, [me]);
+  }, [me, refresh]);
 
   async function loadList() {
     setFailed(false);
@@ -60,6 +66,9 @@ export default function BellMenu() {
     } catch { /* the read below shows them again */ }
     loadList();
   }
+
+  // Your own hire opens inside the swam manager. Going round by /jobs/:id would close it, and everything open in it.
+  const jobLink = (id) => (jobsById[id] ? `/swam/${id}` : `/jobs/${id}`);
 
   const row = (n) => (
     <>
@@ -107,7 +116,7 @@ export default function BellMenu() {
         {!failed && !items && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Loading…</p>}
         {!failed && items?.length === 0 && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Nothing new</p>}
         {!failed && items?.map((n) => (n.jobId ? (
-          <Link key={n.id} to={`/jobs/${n.jobId}`} className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</Link>
+          <Link key={n.id} to={jobLink(n.jobId)} className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</Link>
         ) : (
           <button key={n.id} type="button" className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</button>
         )))}

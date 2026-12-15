@@ -194,3 +194,17 @@ test('a finished hire you have not reviewed says so on its tab', async () => {
   assert.deepEqual(await badge(done(false)), ['Needs you: Leave a review']);
   assert.deepEqual(await badge(done(true)), []);
 });
+
+test('projects without a tab that need you are counted beside the tabs, with the way to them', async () => {
+  const pay = (id) => projectFromJob(job(id, { status: 'accepted', payment: {} }));
+  const more = (m) => m.hosts().find((n) => n.type === 'a' && n.props.className === 'swam-tab-more');
+  setSwam([projectFromJob(job('a')), pay('b'), pay('c'), projectFromJob(job('d'))], { ids: ['a'] });
+  let m = await shell();
+  assert.deepEqual([m.textOf(more(m)), more(m).props.href, more(m).props['aria-label']], ['2 need you', '/swam/history', '2 projects without a tab need you. Open History']);
+  setSwam([projectFromJob(job('a')), pay('b')], { ids: ['a'] });
+  m = await shell();
+  assert.equal(m.textOf(more(m)), '1 needs you');
+  setSwam([projectFromJob(job('a')), pay('b'), projectFromJob(job('d'))], { ids: ['a', 'b'] });
+  m = await shell();
+  assert.equal(more(m), undefined, 'a tab says it itself');
+});
