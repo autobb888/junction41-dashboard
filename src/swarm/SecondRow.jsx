@@ -9,7 +9,7 @@ function NodeButton({ node, selected, chip, onNode }) {
       className={chip ? 'swarm-chip' : 'swarm-node-tab'}
       aria-label={`${full}, ${KIND_LABELS[node.kind]}, ${STATE_LABELS[node.state].toLowerCase()}`}
       aria-pressed={chip ? undefined : selected}
-      onClick={() => onNode(node.id)}
+      onClick={() => onNode(node)}
     >
       <span className="swarm-dot" data-state={node.state} aria-hidden="true" />
       {short}

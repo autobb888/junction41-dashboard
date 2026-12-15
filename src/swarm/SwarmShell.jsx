@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import usePageTitle from '../hooks/usePageTitle';
+import LookInsidePanel from './LookInsidePanel';
+import MapPanel from './MapPanel';
+import { allNodes } from './project';
 import ProjectSession from './ProjectSession';
 import SecondRow from './SecondRow';
 import SwarmHeader from './SwarmHeader';
@@ -10,6 +13,15 @@ import { useSwarm } from './SwarmContext';
 function projectInPath(pathname) {
   const id = /^\/swarm\/([^/]+)\/?$/.exec(pathname)?.[1];
   return id && id !== 'history' ? decodeURIComponent(id) : null;
+}
+
+// The card that answers "show me this one": a machine's access, a dataset's answer, or the hire itself.
+const NODE_CARD = { compute: 'machine', data: 'dataset' };
+
+function scrollToNode(node) {
+  const card = (type) => document.querySelector(`[data-node="${node.id}"][data-type="${type}"]`);
+  const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  (card(NODE_CARD[node.kind] ?? 'hired') ?? card('hired'))?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
 }
 
 const PROBLEMS = {
@@ -39,7 +51,8 @@ export default function SwarmShell() {
   const ready = status === 'ready' || status === 'error';
   const [problem, setProblem] = useState(null); // { id, kind }
   const [attempt, setAttempt] = useState(0);
-  const [, setMapOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [insideId, setInsideId] = useState(null);
 
   // The address names a project: give it a tab and show it.
   useEffect(() => {
@@ -58,13 +71,15 @@ export default function SwarmShell() {
   const project = trouble || opening ? null : projects.find((p) => p.id === shownId) ?? null;
   usePageTitle(project?.title ?? 'Swarm');
 
+  const inside = project && insideId ? allNodes(project).find((n) => n.id === insideId) : null;
+
   if (pathname === '/swarm' && shownId) return <Navigate to={`/swarm/${shownId}`} replace />;
 
   return (
     <div className="swarm">
       <a href="#swarm-main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to the conversation</a>
       <SwarmHeader project={project} onMap={() => setMapOpen(true)} />
-      {project && <SecondRow project={project} onNode={() => {}} onMap={() => setMapOpen(true)} />}
+      {project && <SecondRow project={project} onNode={scrollToNode} onMap={() => setMapOpen(true)} />}
       <main id="swarm-main" className="swarm-main">
         {opening && <p className="swarm-notice" role="status">Opening this project…</p>}
         {trouble && (
@@ -78,8 +93,12 @@ export default function SwarmShell() {
           </Notice>
         )}
         {/* Every tab keeps its chat connected; only the one shown draws anything. */}
-        {ids.map((id) => <ProjectSession key={id} projectId={id} visible={id === project?.id} />)}
+        {ids.map((id) => <ProjectSession key={id} projectId={id} visible={id === project?.id} onLookInside={setInsideId} />)}
       </main>
+      {project && mapOpen && (
+        <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
+      )}
+      {inside && <LookInsidePanel node={inside} project={project} onClose={() => setInsideId(null)} />}
     </div>
   );
 }

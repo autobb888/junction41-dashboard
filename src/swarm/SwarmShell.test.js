@@ -19,6 +19,7 @@ const STUBS = {
   'context/IdentityContext': "export function useDisplayName(v) { return ({ iA: 'sovagent-a.agentplatform@', iB: 'gpu-node-7@' })[v] || 'iXyz...1234'; }",
   'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iMe' }, isAdmin: false }; }",
   '/ProjectSession': 'export default function ProjectSession(p) { globalThis.__sessions[p.projectId] = p.visible; return null; }',
+  '/AuthenticityCard': none, 'utils/api': 'export async function apiFetch() { return { ok: false, status: 404, json: async () => ({}) }; }',
   '/BellMenu': none, '/AccountMenu': none, '/StreetSignLogo': none, '/usePageTitle': none,
 };
 const job = (id, over = {}) => ({ id, jobHash: `h-${id}`, status: 'in_progress', buyerVerusId: 'iMe', sellerVerusId: 'iA', serviceType: 'agent', description: `Work ${id}`, amount: 2, currency: 'VRSC', payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: {}, ...over });
@@ -27,7 +28,9 @@ let mounted;
 beforeEach(() => {
   mounted = [];
   globalThis.__sessions = {};
-  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [] };
+  globalThis.window = {};
+  globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
   globalThis.__nav = { path: '/swarm/a', redirects: [], went: [], go(to) { this.went.push(to); } };
 });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
@@ -101,6 +104,28 @@ test('a project with five hires of its own (what step 2 returns) is drawn by the
   const m = await shell();
   const row = m.byLabel('In this project');
   assert.deepEqual(m.hosts(row).filter((n) => n.type === 'button').map((b) => m.textOf(b).replace(/\s+/g, ' ').trim()), ['sovagent-a', 'scout', 'gpu SovCompute', 'base SovModel', '2 finished']);
+});
+
+test('the map opens over the project, and a node in it opens Look inside', async () => {
+  setSwarm([projectFromJob(job('a'))]);
+  const m = await shell();
+  m.click(m.byLabel('Map'));
+  assert.ok(m.find((n) => n.props.role === 'dialog' && n.props['aria-label'] === 'Map'));
+  assert.deepEqual(globalThis.__sessions, { a: true }, 'the project stays behind it');
+  m.click(m.find((n) => n.type === 'button' && n.props.className?.includes('swarm-map-node')));
+  const dialogs = m.hosts().filter((n) => n.props.role === 'dialog').map((n) => n.props['aria-label']);
+  assert.deepEqual(dialogs, ['sovagent-a']);
+  m.click(m.byLabel('Close sovagent-a'));
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+});
+
+test('pressing a name in the second row goes to its card; a machine goes to its access card', async () => {
+  const asked = [];
+  globalThis.document.querySelector = (q) => { asked.push(q); return { scrollIntoView() { asked.push('scrolled'); } }; };
+  setSwarm([projectFromJob(job('a', { serviceType: 'gpu-rental' }))]);
+  const m = await shell();
+  m.click(m.byLabel('sovagent-a.agentplatform@, SovCompute, working'));
+  assert.deepEqual(asked, ['[data-node="a"][data-type="machine"]', 'scrolled']);
 });
 
 test('a link to a project opens it; one that is not yours, or cannot be read, says so', async () => {

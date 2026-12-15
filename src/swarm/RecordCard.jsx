@@ -102,7 +102,7 @@ const CARDS = {
 export default function RecordCard({ card, job, session, user, node, onLookInside }) {
   const { title, body } = CARDS[card.type]({ job, session, user, node, onLookInside });
   return (
-    <section className="swarm-record" data-type={card.type}>
+    <section className="swarm-record" data-type={card.type} data-node={node.id}>
       <h2>
         {title}
         {card.at && <time dateTime={card.at} title={formatDateTime(card.at, '')}>{shortTime(card.at)}</time>}

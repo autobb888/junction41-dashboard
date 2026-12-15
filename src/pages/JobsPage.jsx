@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import DeletionAttestationView from '../components/DeletionAttestationView';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
@@ -115,32 +116,6 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
           </button>
         </div>
       )}
-    </div>
-  );
-}
-
-function DeletionAttestationView({ jobId }) {
-  const [attestation, setAttestation] = useState(null);
-
-  useEffect(() => {
-    fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.data) setAttestation(d.data); })
-      .catch(() => {});
-  }, [jobId]);
-
-  if (!attestation) return null;
-
-  return (
-    <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
-      <p className="text-sm text-emerald-400">Seller signed a deletion claim</p>
-      <p className="text-xs text-gray-400 mt-1">
-        Signed: {attestation.createdAt ? new Date(attestation.createdAt).toLocaleString() : 'Unknown'}
-        {attestation.signatureVerified ? ' • Signature checks out (shows who signed, not that data was erased)' : ''}
-      </p>
-      <p className="text-xs text-gray-400 mt-1 italic">
-        This is a legal commitment, not a technical guarantee.
-      </p>
     </div>
   );
 }
