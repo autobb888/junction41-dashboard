@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { flush, job, STUBS, swamRig } from '../test-utils/swamRig.js';
+import { flush, job, reply, STUBS, swamRig } from '../test-utils/swamRig.js';
 
 const PROBE = `
   import { createElement, useEffect } from 'react';
@@ -17,6 +17,7 @@ const PROBE = `
 const none = 'export default function Stub() { return null; }';
 const SHELL_STUBS = {
   ...STUBS,
+  '/Toast': 'export function useToast() { return (text) => globalThis.__toasts.push(text); }',
   'react-router-dom': `
     import { createElement } from 'react';
     const N = () => globalThis.__nav;
@@ -32,7 +33,7 @@ const tea = { id: 'l-tea', verusId: 'iTea', agentName: 'harbour', qualifiedName:
 const gpu = { id: 'l-gpu', verusId: 'iGpu', agentName: 'quarry', qualifiedName: 'quarry@', name: 'RTX 4090', price: 12, currency: 'VRSC', serviceType: 'gpu-rental', kind: 'compute', hireable: true };
 
 const rig = swamRig();
-beforeEach(() => { rig.start(); globalThis.__nav = { path: '/swam/p1', next: null }; globalThis.__listings = [tea, gpu]; globalThis.__variant = 'grid'; });
+beforeEach(() => { rig.start(); globalThis.__toasts = []; globalThis.__nav = { path: '/swam/p1', next: null }; globalThis.__listings = [tea, gpu]; globalThis.__variant = 'grid'; });
 afterEach(rig.stop);
 
 async function shell(jobs, path = `/swam/${jobs[0].id}`) {
@@ -119,14 +120,56 @@ test('no button where a message cannot be sent: the project has ended, or is pau
   }
 });
 
-test('a seller without a listing, or one that is not a listing, cannot be attached; five is the most', async () => {
-  globalThis.__listings = [{ ...tea, id: 'iTea' }];
+test('five listings are the most a message takes', async () => {
   const m = await shell([job('p1')]);
-  await m.go('/listings');
-  assert.equal(chatButtons(m).length, 0);
   globalThis.__listings = Array.from({ length: 6 }, (_, i) => ({ ...tea, id: `l-${i}`, name: `Set ${i}` }));
   for (let i = 0; i < 5; i++) { await m.go('/listings'); await m.use(`l-${i}`); }
   await m.go('/listings');
   assert.ok(chatButtons(m).every((b) => b.props.disabled));
   assert.equal(m.chips().length, 5);
+});
+
+// The SovData page lists sellers, not listings: the row's id is the seller's own.
+const seller = { id: 'iTea', verusId: 'iTea', agentName: 'harbour', qualifiedName: 'harbour.agentplatform@', name: 'harbour', kind: 'data' };
+async function pressSeller(listings) {
+  globalThis.__listings = [seller];
+  if (listings) rig.answers['/v1/services/agent/iTea'] = listings;
+  const m = await shell([job('p1')]);
+  await m.go('/sovdata');
+  await m.use('iTea');
+  return m;
+}
+
+test('a seller with one listing: pressing it puts that listing on the message', async () => {
+  const { qualifiedName: _q, ...bare } = tea; // this route does not send the seller's full name
+  const m = await pressSeller([{ ...bare, status: 'active' }, { ...bare, id: 'l-old', status: 'deprecated' }]);
+  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', ['l-tea']]);
+  rig.socket(m, 'p1');
+  m.change(m.box(), 'use this');
+  await submit(m);
+  assert.match(sent('p1')[0], /Tea prices by harbour\.agentplatform@, 3 VRSC\]\(http:\/\/localhost\/sovagent\/iTea\?listing=l-tea\)/);
+});
+
+test('a seller with several opens its page to choose from; with none, or not read, it says so', async () => {
+  let m = await pressSeller([tea, { ...tea, id: 'l-2' }]);
+  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/sovagent/iTea', []]);
+  m.unmount();
+  m = await pressSeller([]);
+  assert.deepEqual([globalThis.__nav.path, globalThis.__toasts], ['/sovdata', ['harbour has nothing listed to use yet']]);
+  m.unmount();
+  rig.answers['/v1/services/agent/iTea'] = undefined;
+  m = await pressSeller(null);
+  assert.deepEqual([globalThis.__nav.path, globalThis.__toasts.at(-1)], ['/sovdata', "Couldn't read what harbour lists. Try again."]);
+  assert.equal(chatButtons(m)[0].props.disabled, false);
+});
+
+test('you moved on while a seller was being read: you are not pulled back', async () => {
+  let answer;
+  rig.answers['/v1/services/agent/iTea'] = () => new Promise((r) => { answer = r; });
+  const m = await pressSeller(null);
+  assert.equal(chatButtons(m)[0].props.disabled, true, 'one press at a time');
+  await m.go('/swam/p1');
+  answer(reply([tea]));
+  await m.settle();
+  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', []]);
 });

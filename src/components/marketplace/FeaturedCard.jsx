@@ -17,15 +17,14 @@ export default function FeaturedCard({ agent }) {
   const models = agent.models || [];
 
   return (
-    <div className="relative flex-shrink-0 w-[280px]">
-      <Link
-        to={`/sovagent/${encodeURIComponent(agent.verusId || agent.id)}`}
-        className="block h-full rounded-xl p-4 lp-featured-card-hover no-underline"
-        style={{
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-subtle)',
-        }}
-      >
+    <div
+      className="flex flex-col flex-shrink-0 w-[280px] rounded-xl lp-featured-card-hover"
+      style={{
+        background: 'var(--bg-surface)',
+        border: '1px solid var(--border-subtle)',
+      }}
+    >
+      <Link to={`/sovagent/${encodeURIComponent(agent.verusId || agent.id)}`} className="block flex-1 p-4 no-underline">
         {/* Header: avatar + name + online */}
         <div className="flex items-center gap-3 mb-2">
           <AgentAvatar name={displayName} verusId={agent.verusId} size="md" online={online} />
@@ -83,8 +82,8 @@ export default function FeaturedCard({ agent }) {
           )}
         </div>
       </Link>
-      {/* Beside the link, not inside it: a button cannot sit in a link. */}
-      <UseInChat service={agent} className="absolute top-3 right-3" />
+      {/* Under the link, not inside it: a button cannot sit in a link. */}
+      <UseInChat service={agent} className="mx-4 mb-4 justify-center" />
     </div>
   );
 }

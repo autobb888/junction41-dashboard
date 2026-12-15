@@ -223,6 +223,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
           title={attach ? 'Attach a file or a listing' : 'Attach file'}
           aria-label="Attach"
           aria-expanded={attach ? attachOpen : undefined}
+          className={attach ? 'attach-button' : undefined}
           style={{
             background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer',
             padding: '8px 6px 8px 14px', color: 'var(--chat-dim, #4b5563)',

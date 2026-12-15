@@ -1060,6 +1060,10 @@ h3 {
 .use-in-chat { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--accent); background: var(--bg-elevated); border: 1px solid var(--border-accent); }
 .use-in-chat:hover:not(:disabled) { color: var(--bg-base); background: var(--accent); }
 .use-in-chat:disabled { opacity: 0.45; cursor: default; }
+/* The text box sets its own small, dim buttons inline; this one is a main way in. */
+.attach-button { width: 38px; padding: 6px 0 !important; font-size: 22px !important; opacity: 1 !important; color: var(--text-primary) !important; }
+.attach-button:hover:not(:disabled), .attach-button[aria-expanded='true'] { color: var(--accent) !important; }
+.attach-button:disabled { opacity: 0.3 !important; }
 .attach-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--chat-line, #1a1a2e); }
 .attach-strip:first-child { border-top: none; }
 .attach-strip > button { padding: 5px 11px; border-radius: 7px; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-elevated); }
