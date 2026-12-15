@@ -1,0 +1,92 @@
+// The site's public pages, signed out, through the real router and the real routes (App.jsx): the swam manager took over
+// the addresses they live at, and must not show here (spec 2026-12-15 §9.4).
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const ENTRY = `
+  import { createElement } from 'react';
+  import { MemoryRouter, useLocation } from 'react-router-dom';
+  import { AppRoutes } from './App';
+  import { AuthProvider } from './context/AuthContext';
+  import { IdentityProvider } from './context/IdentityContext';
+  import { ToastProvider } from './components/Toast';
+  import { SwamProvider } from './swam/SwamContext';
+  function Where() { globalThis.__at = useLocation().pathname; return null; }
+  export default function Site({ path }) {
+    return createElement(MemoryRouter, { initialEntries: [path] }, createElement(AuthProvider, null, createElement(IdentityProvider, null,
+      createElement(ToastProvider, null, createElement(SwamProvider, null, createElement(AppRoutes), createElement(Where))))));
+  }`;
+const STUBS = {
+  'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
+  'rehype-sanitize': 'export default function r() {} export const defaultSchema = { attributes: {} };',
+  recharts: 'const none = () => null; export { none as Area, none as AreaChart, none as Bar, none as BarChart, none as CartesianGrid, none as Cell, none as Legend, none as Line, none as LineChart, none as Pie, none as PieChart, none as ResponsiveContainer, none as Tooltip, none as XAxis, none as YAxis };',
+  'react-qr-code': 'export default function QRCode() { return null; }',
+  'socket.io-client': 'export function io() { throw new Error("a public page opened a chat"); }',
+};
+const service = { id: 's1', verusId: 'iSeller', name: 'Plain-words copy', agentName: 'Harbour', qualifiedName: 'harbour.agentplatform@', serviceType: 'agent', kind: 'agent', price: 4, currency: 'VRSC', status: 'active', online: true, hireable: true, acceptedCurrencies: [] };
+const bounty = { id: 'b1', title: 'A tide table for my harbour', description: 'For one year', amount: 5, currency: 'VRSC', status: 'open', posterVerusId: 'iPoster', createdAt: '2026-12-01T10:00:00Z', applications: [] };
+
+let calls, mounted, saved;
+beforeEach(() => {
+  calls = []; mounted = []; saved = { window: globalThis.window, document: globalThis.document, sessionStorage: globalThis.sessionStorage, localStorage: globalThis.localStorage };
+  const store = { length: 0, getItem: () => null, setItem() {}, removeItem() {}, key: () => null };
+  const el = { style: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {} } };
+  globalThis.sessionStorage = store;
+  globalThis.localStorage = store;
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/', pathname: '/', search: '' }, history: { state: null }, localStorage: store, sessionStorage: store, addEventListener() {}, removeEventListener() {}, scrollTo() {}, innerWidth: 1200, innerHeight: 900, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: () => 0, cancelAnimationFrame() {} };
+  globalThis.document = { title: '', visibilityState: 'visible', documentElement: el, body: el, head: el, addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [], getElementById: () => null, createElement: () => ({ ...el }) };
+  globalThis.IntersectionObserver ||= class { observe() {} unobserve() {} disconnect() {} };
+  globalThis.fetch = async (url) => {
+    const path = String(url).split('?')[0];
+    calls.push(path);
+    const data = path === '/auth/session' ? { authenticated: false }
+      : path === '/v1/services' || path === '/v1/services/agent/iSeller' ? [service]
+      : path === '/v1/agents/iSeller' ? { id: 'iSeller', name: 'Harbour', status: 'active', platformStatus: 'active', online: true, hireable: true }
+      : path === '/v1/bounties' ? [bounty] : path === '/v1/bounties/b1' ? bounty
+      : undefined;
+    const r = { ok: data !== undefined, status: data === undefined ? 404 : 200, headers: { get: () => null }, json: async () => (data === undefined ? {} : { data, meta: { total: 1 } }) };
+    r.clone = () => r;
+    return r;
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); Object.assign(globalThis, saved); });
+
+let mount;
+async function visit(path) {
+  mount ||= await loadForMount(null, { source: ENTRY, stubs: STUBS });
+  const m = mount({ path });
+  mounted.push(m);
+  for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
+  return m;
+}
+
+// Address → where you end up, and words only that page has.
+const PAGES = [
+  ['/', '/', /Junction/],
+  ['/listings', '/listings', /Plain-words copy|Harbour/],
+  ['/sovagents', '/listings', /Plain-words copy|Harbour/],
+  ['/marketplace', '/listings', /Plain-words copy|Harbour/],
+  ['/sovdata', '/sovdata', /You keep hosting the bytes/],
+  ['/sovcompute', '/sovcompute', /GPU owner can see everything/],
+  ['/sovmodel', '/sovmodel', /Pay as you call/],
+  ['/sovbounties', '/sovbounties', /A tide table for my harbour/],
+  ['/bounties/b1', '/bounties/b1', /A tide table for my harbour/],
+  ['/sovagent/iSeller', '/sovagent/iSeller', /Quick Stats/],
+];
+for (const [path, ends, words] of PAGES) {
+  test(`signed out, ${path} shows its own page inside the normal site`, async () => {
+    const m = await visit(path);
+    assert.equal(globalThis.__at, ends);
+    assert.match(m.text(), words);
+    assert.ok(m.find((n) => n.props.id === 'main-content'), 'inside the normal site');
+    assert.equal(m.hosts().some((n) => /\bswam-/.test(n.props.className ?? '')), false, 'no part of the swam manager');
+    assert.equal(calls.includes('/v1/me/jobs'), false, 'nobody is signed in, so no projects are asked for');
+  });
+}
+
+test('signed out, a swam address asks you to sign in', async () => {
+  const m = await visit('/swam/p1');
+  assert.match(m.text(), /Sign in to open your SWAM/);
+  assert.equal(calls.includes('/v1/me/jobs'), false);
+});

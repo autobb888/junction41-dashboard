@@ -1,7 +1,7 @@
 import { Briefcase, Code2, Cpu, LayoutDashboard, Network, Plus, Settings, ShieldCheck, Store, UserCircle, Wrench } from 'lucide-react';
 import { MARKETPLACE_MATCH } from '../../config/verticals.js';
 
-/** The site's menus, shared by the normal top bar and the swarm manager's. */
+/** The site's menus, shared by the normal top bar and the swam manager's. */
 export function siteNav({ user, isAdmin }) {
   const developers = { path: '/developers', label: 'Developers', icon: Code2 };
   if (!user) {
@@ -16,7 +16,7 @@ export function siteNav({ user, isAdmin }) {
     };
   }
   return {
-    main: [{ path: '/swarm', label: 'Swarm', icon: Network, match: ['/swarm', ...MARKETPLACE_MATCH] }, developers],
+    main: [{ path: '/swam', label: 'SWAM', icon: Network, match: ['/swam', ...MARKETPLACE_MATCH] }, developers],
     selling: [
       { path: '/selling', label: 'Overview', icon: LayoutDashboard },
       { path: '/services', label: 'Services', icon: Wrench },

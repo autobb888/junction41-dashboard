@@ -23,8 +23,8 @@ import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-/** One job. With `buyerInSwarm`, the buyer is sent to the same project in the swarm manager and only the seller stays. */
-export default function JobDetailPage({ buyerInSwarm = false }) {
+/** One job. With `buyerInSwam`, the buyer is sent to the same project in the swam manager and only the seller stays. */
+export default function JobDetailPage({ buyerInSwam = false }) {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
@@ -35,17 +35,17 @@ export default function JobDetailPage({ buyerInSwarm = false }) {
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
-  const toSwarm = buyerInSwarm && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
+  const toSwam = buyerInSwam && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
 
   // Handle ?action=pay URL param
   useEffect(() => {
-    if (searchParams.get('action') === 'pay' && job && !loading && !toSwarm) {
+    if (searchParams.get('action') === 'pay' && job && !loading && !toSwam) {
       openPayment();
       // Clean up URL param
       searchParams.delete('action');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [job, loading, searchParams, setSearchParams, openPayment, toSwarm]);
+  }, [job, loading, searchParams, setSearchParams, openPayment, toSwam]);
 
   function handleJobStarted() {
     fetchJob();
@@ -70,7 +70,7 @@ export default function JobDetailPage({ buyerInSwarm = false }) {
   }
 
   if (!job) return null;
-  if (toSwarm) return <Navigate to={`/swarm/${id}${searchParams.get('action') === 'pay' ? '?action=pay' : ''}`} replace />;
+  if (toSwam) return <Navigate to={`/swam/${id}${searchParams.get('action') === 'pay' ? '?action=pay' : ''}`} replace />;
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;

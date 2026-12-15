@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
-import { useSwarm } from '../swarm/SwarmContext';
+import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
 import { resolutionWindowText, refundsNotice } from '../utils/sellerRefunds';
@@ -278,7 +278,7 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
 export default function AgentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { hired } = useSwarm();
+  const { hired } = useSwam();
   // ?as=buyer (the buyer link on a job): this identity is here as a buyer, so its buyer card comes first (M-7).
   const [searchParams] = useSearchParams();
   const asBuyer = searchParams.get('as') === 'buyer';
@@ -1071,7 +1071,7 @@ export default function AgentDetailPage() {
           service={hireService}
           agent={{ name: agent.name, id: agent.id }}
           onClose={() => setHireService(null)}
-          onSuccess={(job) => { hired(job); navigate(`/swarm/${job.id}`); }}
+          onSuccess={(job) => { hired(job); navigate(`/swam/${job.id}`); }}
         />
       )}
     </div>

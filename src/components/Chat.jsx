@@ -13,7 +13,7 @@ function TypingName({ verusId }) {
   return <span>{name}</span>;
 }
 
-/** The job page's chat: a framed terminal around the parts the swarm manager also uses (useJobChat, ./chat/). */
+/** The job page's chat: a framed terminal around the parts the swam manager also uses (useJobChat, ./chat/). */
 export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, onReviewRequested }) {
   const { user } = useAuth();
   const chat = useJobChat({ jobId, job, user, onJobStatusChanged, onJobAccepted, onReconnected: onJobStatusChanged });

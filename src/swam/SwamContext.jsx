@@ -1,0 +1,196 @@
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../utils/api';
+import { projectFromJob } from './project';
+import { browserStorage, closeTab, loadTabs, nextActive, openTab, saveTabs, syncTabs } from './tabs';
+
+const SwamContext = createContext(null);
+const REFRESH_GAP_MS = 10_000;
+
+const blank = (me) => ({
+  me, status: 'idle', jobs: [], extras: {}, activeId: null, pendingOpen: null,
+  tabs: me ? loadTabs(me, browserStorage()) : { opened: [], closed: [] },
+});
+
+const projectsOf = (s) => s.jobs.map((j) => projectFromJob(j, s.extras[j.id]));
+const withJob = (jobs, job) => (jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [job, ...jobs]);
+
+/** The state with `id` opened as a tab, or waiting for you to close one when there are ten. */
+function opened(s, id) {
+  const { tabs, ids } = syncTabs(projectsOf(s), s.tabs);
+  const r = openTab(tabs, id, ids);
+  return r.full ? { ...s, tabs, pendingOpen: id } : { ...s, tabs: r.tabs, activeId: id, pendingOpen: null };
+}
+
+/** Everything that changes the state. Made once: `latest` always holds the newest state, for late answers and for two
+ *  changes in one event. */
+function swamActions(initial, setStored) {
+  let latest = initial;
+  const sync = (state) => { latest = state; };
+  // When each project was last read on its own, and when the list was last asked for.
+  const touched = new Map();
+  let loadedAt = 0;
+
+  function commit(change) {
+    const next = change(latest);
+    if (next === latest) return;
+    latest = next;
+    setStored(next);
+  }
+
+  async function load() {
+    const startedAt = Date.now();
+    const forMe = latest.me;
+    loadedAt = startedAt;
+    commit((s) => (s.status === 'ready' ? s : { ...s, status: 'loading' }));
+    let rows = null;
+    try {
+      const res = await apiFetch('/v1/me/jobs?role=buyer&limit=100');
+      if (res.ok) rows = (await res.json()).data;
+    } catch { /* handled as a failed read below */ }
+    if (latest.me !== forMe) return;
+    if (!Array.isArray(rows)) {
+      commit((s) => (s.status === 'ready' ? s : { ...s, status: 'error' }));
+      return;
+    }
+    // A project read on its own since this list was asked for is newer than its row here.
+    const newer = (id) => (touched.get(id) ?? 0) > startedAt;
+    commit((s) => ({
+      ...s,
+      status: 'ready',
+      jobs: rows.reduce((jobs, row) => (newer(row.id) && jobs.some((j) => j.id === row.id) ? jobs : withJob(jobs, row)), s.jobs),
+    }));
+  }
+
+  function ensureLoaded() {
+    if (latest.me && latest.status === 'idle') load();
+  }
+
+  /** Read the list again, at most once in ten seconds. `now` is for a person pressing "Try again". */
+  function refresh({ now = false } = {}) {
+    if (!latest.me || latest.status === 'idle') return;
+    if (now || Date.now() - loadedAt >= REFRESH_GAP_MS) load();
+  }
+
+  function setJob(job) {
+    touched.set(job.id, Date.now());
+    commit((s) => (s.jobs.some((j) => j.id === job.id) ? { ...s, jobs: withJob(s.jobs, job) } : s));
+  }
+
+  async function open(id) {
+    const forMe = latest.me;
+    if (!latest.jobs.some((j) => j.id === id)) {
+      let res;
+      let job = null;
+      try {
+        res = await apiFetch(`/v1/jobs/${encodeURIComponent(id)}`);
+        if (res.ok) job = (await res.json()).data;
+      } catch { return 'error'; }
+      if (latest.me !== forMe) return 'error';
+      if (!res.ok) return res.status === 403 || res.status === 404 ? 'not-yours' : 'error';
+      // Someone else's job comes back without its buyer.
+      if (!job || job.buyerVerusId !== forMe) return 'not-yours';
+      touched.set(id, Date.now());
+      commit((s) => ({ ...s, jobs: withJob(s.jobs, job) }));
+    }
+    commit((s) => opened(s, id));
+    return latest.pendingOpen === id ? 'full' : 'open';
+  }
+
+  /** Close a tab. Returns the tab to show next, or null when none is left. */
+  function close(id) {
+    const s = latest;
+    const projects = projectsOf(s);
+    const { tabs, ids } = syncTabs(projects, s.tabs);
+    const project = projects.find((p) => p.id === id);
+    if (!project) return s.activeId;
+    const next = s.activeId === id ? nextActive(ids, id) : s.activeId;
+    commit((prev) => ({ ...prev, tabs: closeTab(tabs, project), activeId: next }));
+    return next;
+  }
+
+  function hired(job) {
+    touched.set(job.id, Date.now());
+    commit((s) => opened({ ...s, jobs: withJob(s.jobs, job) }, job.id));
+    return latest.pendingOpen === job.id ? 'full' : 'open';
+  }
+
+  /** Answer "which one to close?": an id to close, or null to keep all ten. */
+  function resolvePending(closeId) {
+    const id = latest.pendingOpen;
+    if (!id) return;
+    if (closeId) {
+      close(closeId);
+      commit((s) => opened(s, id));
+    } else {
+      // Kept out on purpose, so it does not take the next free place by itself. It stays in History.
+      const project = projectsOf(latest).find((p) => p.id === id);
+      commit((s) => ({ ...s, pendingOpen: null, tabs: project ? closeTab(s.tabs, project) : s.tabs }));
+    }
+  }
+
+  function setExtra(id, extra) {
+    commit((s) => {
+      const next = { ...s.extras[id], ...extra };
+      return JSON.stringify(next) === JSON.stringify(s.extras[id]) ? s : { ...s, extras: { ...s.extras, [id]: next } };
+    });
+  }
+
+  return { sync, commit, ensureLoaded, refresh, open, close, hired, setJob, setExtra, resolvePending };
+}
+
+/**
+ * Your projects (every hire you made, newest 100 plus any older one you opened) and which of them are tabs. It sits
+ * above the routes, so it survives moving around the site. Nothing is fetched until the swam manager asks.
+ */
+export function SwamProvider({ children }) {
+  const { user } = useAuth();
+  const me = user?.verusId ?? null;
+  const [stored, setStored] = useState(() => blank(me));
+  const fresh = useMemo(() => blank(me), [me]);
+  // Another identity signed in: none of the previous one's projects may show, not even for a frame.
+  const state = stored.me === me ? stored : fresh;
+
+  const [actions] = useState(() => swamActions(state, setStored));
+  const { sync: syncActions, commit, refresh } = actions;
+  // In the layout phase: the effects of everything inside this provider run before its own, and they call these actions.
+  useLayoutEffect(() => { syncActions(state); });
+
+  useEffect(() => {
+    const back = () => refresh();
+    const shown = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('focus', back);
+    globalThis.document?.addEventListener('visibilitychange', shown);
+    return () => {
+      window.removeEventListener('focus', back);
+      globalThis.document?.removeEventListener('visibilitychange', shown);
+    };
+  }, [refresh]);
+
+  const { jobs, extras } = state;
+  const projects = useMemo(
+    () => jobs.map((j) => projectFromJob(j, extras[j.id])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+    [jobs, extras],
+  );
+  const jobsById = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, j])), [jobs]);
+  const sync = useMemo(() => syncTabs(projects, state.tabs), [projects, state.tabs]);
+
+  // A project that got a tab keeps it once it finishes, so what is shown is written back, then saved.
+  useEffect(() => {
+    if (!me || state.status !== 'ready' || jobs.length === 0) return;
+    if (JSON.stringify(sync.tabs) === JSON.stringify(state.tabs)) saveTabs(me, state.tabs, browserStorage());
+    else commit((s) => (s.me === me ? { ...s, tabs: sync.tabs } : s));
+  }, [me, state.status, state.tabs, sync, jobs.length, commit]);
+
+  const value = {
+    status: state.status, projects, jobsById, ids: sync.ids, hidden: sync.hidden,
+    activeId: state.activeId, pendingOpen: state.pendingOpen, extras,
+    ensureLoaded: actions.ensureLoaded, refresh, open: actions.open, close: actions.close, hired: actions.hired,
+    setJob: actions.setJob, setExtra: actions.setExtra, resolvePending: actions.resolvePending,
+  };
+  return <SwamContext.Provider value={value}>{children}</SwamContext.Provider>;
+}
+
+export function useSwam() {
+  return useContext(SwamContext);
+}

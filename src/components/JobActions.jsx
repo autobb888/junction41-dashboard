@@ -585,7 +585,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
   const [pendingExts, setPendingExts] = useState([]);
 
-  // The swarm manager keeps this mounted while a panel is open, and marks the tab while the seller waits for an answer.
+  // The swam manager keeps this mounted while a panel is open, and marks the tab while the seller waits for an answer.
   const panelOpen = Boolean(signPanel) || showDisputeModal;
   const extensionRequests = pendingExts.length;
   useEffect(() => { onStateChange?.({ panelOpen, extensionRequests }); }, [panelOpen, extensionRequests, onStateChange]);

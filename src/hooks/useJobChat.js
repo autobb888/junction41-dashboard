@@ -17,7 +17,7 @@ async function fetchChatToken() {
 }
 
 /**
- * One job's chat: its connection, its messages and what arrives over it. Shared by the job page and the swarm manager
+ * One job's chat: its connection, its messages and what arrives over it. Shared by the job page and the swam manager
  * (spec 2026-12-15 §9.2a).
  *
  * `live` false is a finished job: its messages are read, no connection is opened. `visible` false is a project in a

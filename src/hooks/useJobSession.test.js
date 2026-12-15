@@ -1,5 +1,5 @@
-// One job's data, shared by the job page and the swarm manager. The job page's own tests (JobDetailPage.fetch and
-// .review) cover what moved here unchanged; these cover `active` and `initialJob`, which only the swarm manager uses.
+// One job's data, shared by the job page and the swam manager. The job page's own tests (JobDetailPage.fetch and
+// .review) cover what moved here unchanged; these cover `active` and `initialJob`, which only the swam manager uses.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';

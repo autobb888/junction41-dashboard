@@ -122,8 +122,8 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-/** Every job, bought or sold. With `buyerInSwarm`, someone who has never sold goes to History in the swarm manager. */
-export default function JobsPage({ buyerInSwarm = false }) {
+/** Every job, bought or sold. With `buyerInSwam`, someone who has never sold goes to History in the swam manager. */
+export default function JobsPage({ buyerInSwam = false }) {
   usePageTitle('Jobs');
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
@@ -174,7 +174,7 @@ export default function JobsPage({ buyerInSwarm = false }) {
   const totalAsSeller = Object.values(counts.asSeller).reduce((a, b) => a + b, 0);
   const pendingAsSeller = (counts.asSeller.requested || 0);
 
-  if (buyerInSwarm && counted && totalAsSeller === 0) return <Navigate to="/swarm/history" replace />;
+  if (buyerInSwam && counted && totalAsSeller === 0) return <Navigate to="/swam/history" replace />;
 
   return (
     <div className="space-y-6">

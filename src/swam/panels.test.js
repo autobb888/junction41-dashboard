@@ -1,0 +1,112 @@
+// The windows over the swam manager: the frame they share, the map, and Look inside (spec 2026-12-15 §9.1).
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount, h } from '../test-utils/mountHooks.js';
+import { mapLayout } from './mapLayout.js';
+import { projectFromJob } from './project.js';
+
+const STUBS = {
+  'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }",
+  '/ResolvedId': 'export default function ResolvedId(p) { return p.address; }',
+  'context/IdentityContext': "export function useDisplayName(v) { return v === 'iSeller' ? 'sovagent-a.agentplatform@' : v; }",
+  '/AuthenticityCard': "export default function AuthenticityCard(p) { return 'Authenticity of ' + p.identity + ' as ' + p.role; }",
+  'utils/api': 'export async function apiFetch(url) { return globalThis.__api(url); }',
+};
+const job = (over = {}) => ({
+  id: 'job-1', jobHash: 'hash-of-the-job', status: 'completed', serviceType: 'agent', serviceId: 'svc-9', buyerVerusId: 'iMe', sellerVerusId: 'iSeller',
+  description: 'Logo ideas', amount: 2, currency: 'VRSC', payment: { txid: 'a'.repeat(64), platformFeeTxid: 'b'.repeat(64) }, seller: {}, timestamps: {}, ...over,
+});
+const project = (n = 0) => {
+  const p = projectFromJob(job());
+  p.root.children = Array.from({ length: n }, (_, i) => ({ ...p.root, id: `c${i}`, name: `child-${i}@`, kind: 'compute', talkable: false, state: i % 2 ? 'finished' : 'working' }));
+  return p;
+};
+
+let mounted, keys, urls, dialogs;
+beforeEach(() => {
+  mounted = []; keys = []; urls = []; dialogs = [];
+  globalThis.document = {
+    activeElement: null, querySelectorAll: () => dialogs,
+    addEventListener: (ev, fn) => { if (ev === 'keydown') keys.push(fn); }, removeEventListener: (ev, fn) => { keys = keys.filter((k) => k !== fn); },
+  };
+  globalThis.fetch = async (url) => { urls.push(url); return { ok: true, json: async () => ({ data: { createdAt: '2026-12-02T10:00:00Z', signatureVerified: true } }) }; };
+  globalThis.__api = async (url) => { urls.push(url); return { ok: false, status: 404, json: async () => ({}) }; };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
+async function mount(file, props) {
+  const m = (await loadForMount(`swam/${file}.jsx`, { stubs: STUBS }))(props);
+  mounted.push(m);
+  await flush();
+  return m;
+}
+const press = (key) => keys.forEach((fn) => fn({ key, preventDefault() {} }));
+
+test('a panel is a named dialog; Escape, the backdrop and Close each close it once', async () => {
+  let closed = 0;
+  const m = await mount('Panel', { title: 'Map', onClose: () => { closed += 1; }, children: h('p', {}, 'inside') });
+  const dialog = m.byLabel('Map');
+  assert.deepEqual([dialog.props.role, dialog.props['aria-modal']], ['dialog', 'true']);
+  press('Escape');
+  assert.equal(closed, 1);
+  m.click(m.byLabel('Close Map'));
+  assert.equal(closed, 2);
+  const backdrop = m.find((n) => n.props.className?.includes('swam-backdrop'));
+  backdrop.props.onMouseDown({ target: backdrop, currentTarget: backdrop });
+  assert.equal(closed, 3);
+  backdrop.props.onMouseDown({ target: dialog, currentTarget: backdrop });
+  press('a');
+  assert.equal(closed, 3);
+});
+
+test('Escape belongs to the window on top of the panel (sign-in, hiring)', async () => {
+  let closed = 0;
+  const m = await mount('Panel', { title: 'Browse', size: 'large', onClose: () => { closed += 1; } });
+  const el = {};
+  m.byLabel('Browse').props.ref.current = el;
+  dialogs = [el, { hire: true }];
+  press('Escape');
+  assert.equal(closed, 0);
+  dialogs = [el];
+  press('Escape');
+  assert.equal(closed, 1);
+});
+
+test('the map has room for every node', () => {
+  for (const n of [0, 1, 12]) {
+    const l = mapLayout(project(n));
+    assert.equal(l.children.length, n);
+    const ys = l.children.map((c) => c.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= 44, `${n}: ${ys}`);
+    for (const p of [l.you, l.root, ...l.children]) assert.ok(p.y >= 22 && p.y <= l.height - 22 && p.x >= 0 && p.x <= 100, `${n}: ${JSON.stringify(p)} of ${l.height}`);
+    assert.ok(l.you.x < l.root.x);
+    assert.ok(l.children.every((c) => c.x > l.root.x));
+  }
+});
+
+test('the map draws you, the sovagent and everything it hired; pressing one opens it', async () => {
+  const seen = [];
+  const m = await mount('MapPanel', { project: project(2), onNode: (id) => seen.push(id), onClose() {} });
+  assert.match(m.text(), /You .*sovagent-a.*child-0 .*child-1/);
+  m.click(m.button('sovagent-a'));
+  m.click(m.button('child-1'));
+  assert.deepEqual(seen, ['job-1', 'c1']);
+  assert.match(m.text(), /child-0 SovCompute, working .*child-1 SovCompute, finished/);
+});
+
+test('Look inside: what is on Junction41’s record, and nothing that signs it', async () => {
+  const p = project();
+  const m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
+  const text = m.text();
+  for (const part of ["On Junction41's record", 'sovagent-a.agentplatform@', 'SovAgent', '2 VRSC', 'job-1', 'hash-of-the-job', 'a'.repeat(64), 'b'.repeat(64), 'Authenticity of iSeller as seller', 'Seller signed a deletion claim']) assert.ok(text.includes(part), part);
+  assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/inbox') !== undefined, true);
+  assert.ok(urls.length > 0 && urls.every((u) => !u.includes('/witness')), urls.join());
+  assert.doesNotMatch(text, /[Ss]hown by/);
+});
+
+test('Look inside: a payment that is not made yet is said so; a deletion claim is only asked for once the hire is complete', async () => {
+  const p = projectFromJob(job({ status: 'accepted', payment: {} }));
+  const m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
+  assert.match(m.text(), /Paid to the sovagent Not yet .*Platform fee Not yet/);
+  assert.deepEqual(urls, []);
+});

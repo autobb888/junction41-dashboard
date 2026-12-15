@@ -1,4 +1,4 @@
-// One job's chat connection, shared by the job page and the swarm manager. Chat.reconnect and LegPay.mount cover what
+// One job's chat connection, shared by the job page and the swam manager. Chat.reconnect and LegPay.mount cover what
 // moved here unchanged. These cover a project in a background tab, long conversations, and messages missed while the
 // connection was down.
 import { test, beforeEach, afterEach } from 'node:test';

@@ -5,7 +5,7 @@ import { datasetQuestionText } from '../utils/datasetAnswer';
 
 /**
  * One job's data: the job itself (fetched, then polled while it waits on someone), its review, the seller's dataset
- * answer, and when the payment and the review window should open by themselves. Shared by the job page and the swarm
+ * answer, and when the payment and the review window should open by themselves. Shared by the job page and the swam
  * manager (spec 2026-12-15 §9.2a).
  *
  * `active` false is a project in a background tab: no fetch, no timer, and nothing opens by itself. `refresh` still
