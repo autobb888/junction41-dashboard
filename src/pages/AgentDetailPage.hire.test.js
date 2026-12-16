@@ -279,3 +279,10 @@ test('&action=hire on a dataset, signed out: you are asked to sign in, then it o
   await flush();
   assert.match(m.text(), /HIRE-WINDOW-OPEN/);
 });
+
+test('an offline seller with a catalog says it is offline; its entry is not free', async () => {
+  datasets([]);
+  const m = await page({}, { ...dataListing, hireBlockedReason: 'SELLER_UNREACHABLE' });
+  assert.match(m.text(), /Seller offline/);
+  assert.doesNotMatch(m.text(), /\bFree\b|0 VRSCTEST/);
+});

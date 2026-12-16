@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useListing } from '../../hooks/useListing';
 import { KIND_LABELS } from '../../swam/project';
 import { useSellerName } from '../../swam/useSellerName';
+import { isSellerOffline } from '../../utils/hireGate';
 import { canHireHere, listingKind, listingPath, listingPrice } from '../../utils/listing';
 
 function Listing({ service }) {
@@ -16,7 +17,7 @@ function Listing({ service }) {
       </div>
       <div className="listing-card-price">
         {listingPrice(service)}
-        {service.hireable === false && <small>{byDataset ? 'Sold by dataset' : 'Not for hire right now'}</small>}
+        {service.hireable === false && <small>{byDataset ? 'Sold by dataset' : isSellerOffline(service) ? 'Seller offline' : 'Not for hire right now'}</small>}
       </div>
       <div className="listing-card-do">
         <Link to={path} className="btn-secondary">{byDataset ? 'See the datasets' : 'Open'}</Link>

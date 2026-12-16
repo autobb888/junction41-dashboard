@@ -5,7 +5,7 @@ import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, listingKey } from '../utils/listing';
+import { canHireHere, datasetListing, isCatalogEntry, listingKey } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
@@ -55,7 +55,7 @@ function formatBytes(bytes) {
 }
 
 // A seller with a catalog: its listing has no price of its own, its datasets have (hireability.ts).
-const soldByDataset = (service) => ['SOLD_BY_DATASET', 'DATASET_NOT_AVAILABLE'].includes(service.hireBlockedReason);
+const soldByDataset = (service) => isCatalogEntry(service) || service.hireBlockedReason === 'DATASET_NOT_AVAILABLE';
 
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);

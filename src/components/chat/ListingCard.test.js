@@ -41,13 +41,15 @@ test('a sovagent can offer one: the card follows its sentence, and one listing i
 });
 
 test('one that cannot be hired here has no Hire button, and says why when it is closed', async () => {
-  const [closed, model] = [fresh(), fresh()];
-  rig.answers[`/v1/services/${closed}`] = listing(closed, { hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
+  const [closed, model, away] = [fresh(), fresh(), fresh()];
+  rig.answers[`/v1/services/${closed}`] = listing(closed, { hireable: false, hireBlockedReason: 'SERVICE_UNAVAILABLE' });
+  rig.answers[`/v1/services/${away}`] = listing(away, { hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
   rig.answers[`/v1/services/${model}`] = listing(model, { serviceType: 'api-endpoint', kind: 'model', modelPricing: [{ inputTokenRate: 0.2 }] });
-  says(['iSeller', `${link(closed)}\n${link(model)}`]);
+  says(['iSeller', `${link(closed)}\n${link(model)}\n${link(away)}`]);
   const m = await rig.show([job('p1')]);
-  assert.deepEqual(cards(m).map((c) => links(m, c).map(([t]) => t)), [['Open'], ['Open']]);
+  assert.deepEqual(cards(m).map((c) => links(m, c).map(([t]) => t)), [['Open'], ['Open'], ['Open']]);
   assert.match(m.textOf(cards(m)[0]), /Not for hire right now/);
+  assert.match(m.textOf(cards(m)[2]), /Seller offline/);
   assert.doesNotMatch(m.textOf(cards(m)[1]), /Not for hire/);
 });
 
@@ -119,4 +121,14 @@ test("a whole listing that is sold by dataset sends you to the seller's datasets
   assert.match(m.textOf(cards(m)[0]), /priced per dataset/, "not the price on the seller's listing");
   assert.doesNotMatch(m.textOf(cards(m)[0]), /Not for hire|VRSC/);
   assert.deepEqual(links(m, cards(m)[0]), [['See the datasets', `/sovagent/iTea?listing=${id}`]]);
+});
+
+test('a seller with a catalog that is offline: the card says so, and not that it is free', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id, { price: 0, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
+  says(['iSeller', link(id)]);
+  const m = await rig.show([job('p1')]);
+  const text = m.textOf(cards(m)[0]);
+  assert.match(text, /Seller offline/);
+  assert.doesNotMatch(text, /Free/);
 });

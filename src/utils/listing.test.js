@@ -56,11 +56,11 @@ test('on another address of the site, its own links and junction41.io links both
 
 test('the price in words, and whether the site can hire it directly', () => {
   assert.equal(listingPrice(tea), '3 VRSC');
-  assert.equal(listingPrice({ ...tea, price: 0 }), 'Free');
+  assert.equal(listingPrice({ ...tea, serviceType: 'agent', price: 0 }), 'Free');
   assert.equal(listingPrice({ ...tea, price: 0, serviceType: 'gpu-rental' }), '0 VRSC');
   const model = { ...tea, serviceType: 'api-endpoint', modelPricing: [{ model: 'a', inputTokenRate: 0.4 }, { model: 'b', inputTokenRate: 0.2 }] };
   assert.equal(listingPrice(model), 'from 0.2 VRSC per 1M tokens');
-  assert.deepEqual([tea, { ...tea, hireable: false }, { ...tea, price: 0 }, model].map(canHireHere), [true, false, false, false]);
+  assert.deepEqual([tea, { ...tea, hireable: false }, { ...tea, serviceType: 'agent', price: 0 }, model].map(canHireHere), [true, false, false, false]);
 });
 
 // ── One dataset of a seller's catalog (GET /v1/datasets). All of a seller's datasets share one listing id. ──
@@ -77,6 +77,14 @@ test("a dataset as a listing: the seller's listing id, its own name and price, a
   );
   assert.equal(set.dataset.datasetId, 'teas-2026');
   assert.equal(canHireHere(datasetListing(view('default', { pricing: { currency: 'VRSC', amount: '0' } }))), false, 'no price, no hire');
+});
+
+test("a seller's entry for its catalog has no price of its own, and is not free", () => {
+  for (const hireBlockedReason of ['SOLD_BY_DATASET', 'SELLER_UNREACHABLE', 'AGENT_OFFLINE', undefined]) {
+    const entry = { ...tea, serviceType: 'dataset', price: 0, hireBlockedReason };
+    assert.equal(listingPrice(entry), 'priced per dataset', hireBlockedReason);
+    assert.equal(canHireHere(entry), false);
+  }
 });
 
 test('a message carries the dataset, and reads it back; two of one seller are two', () => {

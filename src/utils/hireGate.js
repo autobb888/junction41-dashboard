@@ -16,6 +16,8 @@ const LABELS = {
   SOLD_BY_DATASET: 'Sold by dataset — use the dataset list', // the backend's text (marketplace/hireability.ts)
 };
 const labelFor = (code) => LABELS[code] || 'Unavailable';
+/** The reason a listing cannot be hired is that its seller is not there. */
+export const isSellerOffline = (service) => labelFor(service.hireBlockedReason) === LABELS.AGENT_OFFLINE;
 const blocked = (reason) => ({ hireable: false, reason, label: labelFor(reason) });
 
 /** The agent axes, in the backend's order: inactive first, then retired, then not checked in. */

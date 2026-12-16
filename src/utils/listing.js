@@ -35,7 +35,7 @@ export function listingKey({ id, dataset }) {
 }
 
 export function listingPrice(service) {
-  if (service.hireBlockedReason === 'SOLD_BY_DATASET') return 'priced per dataset';
+  if (isCatalogEntry(service)) return 'priced per dataset';
   if (service.serviceType === 'api-endpoint') {
     const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
@@ -44,6 +44,8 @@ export function listingPrice(service) {
 }
 
 const isFree = (service) => Number(service.price) === 0 && service.serviceType !== 'gpu-rental';
+/** A dataset listing with no price of its own: its seller has a catalog, and each dataset in it has a price. */
+export const isCatalogEntry = (service) => service.hireBlockedReason === 'SOLD_BY_DATASET' || (service.serviceType === 'dataset' && !service.dataset && Number(service.price) === 0);
 
 /** Does this listing have a Hire button right now? A model is connected to, a free listing is just used. */
 export function canHireHere(service) {
