@@ -155,6 +155,7 @@ test('what is missing is said where it is, and nothing is sent', async () => {
   m.click(m.button('Add a condition'));
   m.fill('Column for condition 1', 'weight_g');
   m.fill('Value for condition 1', 'heavy');
+  m.fill(AMOUNT, '1');
   assert.equal(m.byLabel('Value for condition 1').props['aria-invalid'], undefined, 'not while you are still typing');
   await m.go();
   assert.equal(sentCalls.length, 0);

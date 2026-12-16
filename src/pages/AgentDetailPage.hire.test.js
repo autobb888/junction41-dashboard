@@ -256,6 +256,15 @@ test('a link to one dataset marks it, and &action=hire opens it once, also from 
   assert.match(m.text(), /The dataset in this link is not for sale right now/);
 });
 
+test('looking for a linked dataset stops when the pages bring nothing new', async () => {
+  globalThis.document.getElementById = () => null;
+  datasets([set('a')], 'verified', 'again');
+  globalThis.__search = 'listing=s1&dataset=gone';
+  const m = await page({}, dataListing);
+  assert.equal(globalThis.__urls.filter((u) => u.includes('/v1/datasets')).length, 2);
+  assert.match(m.text(), /The dataset in this link is not for sale right now/);
+});
+
 test('&action=hire on a dataset, signed out: you are asked to sign in, then it opens', async () => {
   globalThis.document.getElementById = () => null;
   let asked = 0;

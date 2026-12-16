@@ -11,6 +11,7 @@ export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
  * be read leaves what there is, 'failed'.
  */
 async function withNextPage({ q, seller, limit, until }, { rows, next, catalogState }) {
+  let found;
   try {
     do {
       const params = new URLSearchParams({ limit: String(limit) });
@@ -21,10 +22,11 @@ async function withNextPage({ q, seller, limit, until }, { rows, next, catalogSt
       if (!res.ok) throw new Error(`datasets: ${res.status}`);
       const page = await res.json();
       const known = new Set(rows.map(datasetKey));
-      rows = [...rows, ...page.data.filter((d) => !known.has(datasetKey(d)))];
+      found = page.data.filter((d) => !known.has(datasetKey(d)));
+      rows = [...rows, ...found];
       next = page.nextCursor;
       catalogState = page.sellerCatalogState ?? null;
-    } while (until && next && !rows.some((d) => d.datasetId === until));
+    } while (until && next && found.length > 0 && !rows.some((d) => d.datasetId === until));
     return { rows, next, catalogState, state: 'ready' };
   } catch {
     return { rows, next, catalogState, state: 'failed' };

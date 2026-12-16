@@ -47,8 +47,8 @@ const listed = (status) => ({
   payment: { verified: true, txid: 't', platformFeeTxid: 'f' },
 });
 
-async function mountList(status) {
-  routes.push([/\/v1\/me\/jobs\?/, () => res(200, { data: [listed(status)], meta: { asBuyer: { [status]: 1 }, asSeller: {} } })]);
+async function mountList(status, over = {}) {
+  routes.push([/\/v1\/me\/jobs\?/, () => res(200, { data: [{ ...listed(status), ...over }], meta: { asBuyer: { [status]: 1 }, asSeller: {} } })]);
   const mount = await loadForMount('pages/JobsPage.jsx', { stubs: STUBS });
   const m = mount({});
   mounted.push(m);
@@ -97,4 +97,10 @@ test('other statuses and the seller do not get the phone button', async () => {
     const m = await mountList(status);
     assert.doesNotMatch(m.text(), /Confirm with Verus Mobile/, status);
   }
+});
+
+test('a dataset hire in the list says which rows of which dataset', async () => {
+  const m = await mountList('in_progress', { description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }] } });
+  assert.match(m.text(), /Rows of orchard-2026 where color is red/);
+  assert.doesNotMatch(m.text(), /Paid rows from this listing/);
 });

@@ -116,6 +116,7 @@ test("a whole listing that is sold by dataset sends you to the seller's datasets
   says(['iSeller', link(id)]);
   const m = await rig.show([job('p1')]);
   assert.match(m.textOf(cards(m)[0]), /Sold by dataset/);
-  assert.doesNotMatch(m.textOf(cards(m)[0]), /Not for hire/);
+  assert.match(m.textOf(cards(m)[0]), /priced per dataset/, "not the price on the seller's listing");
+  assert.doesNotMatch(m.textOf(cards(m)[0]), /Not for hire|VRSC/);
   assert.deepEqual(links(m, cards(m)[0]), [['See the datasets', `/sovagent/iTea?listing=${id}`]]);
 });
