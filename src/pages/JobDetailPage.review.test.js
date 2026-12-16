@@ -176,3 +176,10 @@ test('the SovData card: what is asked shows hidden characters, and an unpaid hir
   assert.match(text, /You asked: variety is ‘re\[hidden U\+200B\]d’/);
   assert.match(text, /This hire pays 0\.0100 VRSCTEST/);
 });
+
+test("the chat and the actions of the job page get the seller's count", async () => {
+  const answer = { kind: 'none', question: 'red', matchCount: 0 };
+  routes.push([/dataset-result$/, json(200, { data: answer })]);
+  await page(baseJob({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] }, status: 'delivered', delivery: { hash: 'h' } }));
+  assert.deepEqual([globalThis.__chat.datasetAnswer, globalThis.__jobActions.datasetAnswer], [answer, answer]);
+});

@@ -60,14 +60,14 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
     onReviewOpened?.();
   }, [reviewAsked, reviewChecked, reviewWindow, onReviewOpened]);
 
-  const { job: readJob, disputeAction } = session;
+  const { job: readJob, disputeAction, datasetResult: datasetAnswer } = session;
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);
 
   const { budgetRequests, unread } = chat;
   const { extensionRequests, extensionsToPay } = actions;
   useEffect(() => {
-    setExtra(projectId, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, unread });
-  }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, unread, setExtra]);
+    setExtra(projectId, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer, unread });
+  }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer, unread, setExtra]);
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
   const canReview = reviewChecked && !review && canLeaveReview(session.job);

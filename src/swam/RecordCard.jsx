@@ -8,7 +8,7 @@ import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
-import { isDatasetHire } from '../utils/datasetOpen';
+import { deliveryWords } from '../utils/datasetOpen';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
@@ -84,10 +84,10 @@ const STEPS = {
   }),
   machine: ({ job }) => ({ verb: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
   jailbox: ({ job }) => ({ verb: 'JailBox', what: 'work on files on your own computer', body: <WorkspacePanel job={job} /> }),
-  delivered: ({ job }) => ({
+  delivered: ({ job, session }) => ({
     verb: 'Delivered',
     body: clockClosed(job) ? (
-      <Result role="status">{SESSION_ENDED_MESSAGE} {isDatasetHire(job) ? 'Open the rows first, then confirm, reject or dispute this hire below.' : 'Review what you received, then confirm, reject or dispute it below.'}</Result>
+      <Result role="status">{SESSION_ENDED_MESSAGE} {deliveryWords(job, session.datasetResult)?.ended ?? 'Review what you received, then confirm, reject or dispute it below.'}</Result>
     ) : job.delivery && (
       <>
         {job.delivery.message && <p className="swam-said">{job.delivery.message}</p>}

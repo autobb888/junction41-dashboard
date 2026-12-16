@@ -107,10 +107,10 @@ test('a dataset hire in the list says which rows of which dataset', async () => 
 
 test('a delivered dataset hire in the list: open the rows before you confirm; the buttons stay', async () => {
   const m = await mountList('delivered', { serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } });
-  assert.match(m.text(), /Confirm only once you have opened the rows: confirming ends this hire and closes them\. Its page says how to open them\./);
+  assert.match(m.text(), /Open any rows before you confirm: confirming ends this hire and closes them\. Its page says if there are any, and how to open them\./);
   assert.match(m.text(), /Confirm Complete/);
   m.click(m.button('Confirm with Verus Mobile'));
-  assert.match(m.text(), /Confirm only once you have opened the rows/);
+  assert.match(m.text(), /Open any rows before you confirm/);
   routes.length = 0;
-  assert.doesNotMatch((await mountList('delivered')).text(), /opened the rows/);
+  assert.doesNotMatch((await mountList('delivered')).text(), /any rows/);
 });

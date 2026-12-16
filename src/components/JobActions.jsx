@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
-import { isDatasetHire, ROWS_BEFORE_CONFIRM } from '../utils/datasetOpen';
+import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
 import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
@@ -566,7 +566,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 }
 
 
-export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null }) {
+export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -574,6 +574,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const [signatureInput, setSignatureInput] = useState('');
 
   const isBuyer = job.buyerVerusId === user?.verusId;
+  const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
   const reworkPay = reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
   const pausedPanel = pausedSessionPanel(job);
@@ -899,7 +900,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         {/* Buyer: Complete or Reject Delivery */}
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
-        {isBuyer && isDatasetHire(job) && ['in_progress', 'delivered'].includes(job.status) && <p className="dataset-first">{ROWS_BEFORE_CONFIRM}</p>}
+        {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
         {isBuyer && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button

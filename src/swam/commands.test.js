@@ -36,5 +36,5 @@ test('typing after the slash narrows the list; anything else is a message', () =
 test('/confirm on a dataset hire says what confirming does to the rows', () => {
   const says = (over) => commandsFor({ status: 'delivered', needs: null, canReview: false, ...over }).find((c) => c.name === 'confirm').says;
   assert.equal(says(), 'accept the work');
-  assert.equal(says({ dataset: true }), 'once you have opened the rows: it closes them');
+  assert.equal(says({ dataset: true }), 'accept the delivery, after opening any rows: it closes them');
 });

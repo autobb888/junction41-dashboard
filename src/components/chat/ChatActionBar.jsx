@@ -5,13 +5,13 @@ import { apiFetch } from '../../utils/api';
 import { isJobReviewable } from '../../utils/jobReview';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { payGateJob } from '../../utils/extensionFlow';
-import { isDatasetHire } from '../../utils/datasetOpen';
+import { deliveryWords } from '../../utils/datasetOpen';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 /** Ending the session, delivering, or asking for more time: the bar between the messages and the composer. */
-export default function ChatActionBar({ chat, job, user, onJobStatusChanged, onReviewRequested }) {
+export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobStatusChanged, onReviewRequested }) {
   const addToast = useToast();
   const { jobId, jobStatus, endPanel, setEndPanel, sessionEnding, setSessionEnding, setBudgetPayment } = chat;
   const [actionLoading, setActionLoading] = useState(false);
@@ -259,7 +259,7 @@ export default function ChatActionBar({ chat, job, user, onJobStatusChanged, onR
       // Final fix wave (lane C I1): the session clock closed this hire at its listed length; the
       // seller may have delivered nothing, so it is not called "Work delivered".
       const endedByClock = clockClosed(payGateJob(job, jobStatus));
-      const rows = isDatasetHire(job);
+      const rows = deliveryWords(job, datasetAnswer);
       if (isBuyer) {
         // Payment release stays in Job Actions. The review is the window on
         // this page, not a second form and not a trip to the jobs list.
@@ -271,8 +271,8 @@ export default function ChatActionBar({ chat, job, user, onJobStatusChanged, onR
           }}>
             <span style={{ color: '#A78BFA', fontWeight: 600, fontSize: 13 }}>
               {endedByClock
-                ? `${SESSION_ENDED_MESSAGE} ${rows ? 'Open the rows first, then confirm' : 'Confirm'} completion, reject or dispute in the Job Actions panel above.`
-                : rows ? 'The rows are ready. Open them first, then confirm completion above.' : 'Work delivered. Confirm completion above.'} The review opens on this page.
+                ? `${SESSION_ENDED_MESSAGE} ${rows?.endedAbove ?? 'Confirm completion, reject or dispute in the Job Actions panel above.'}`
+                : rows?.ready ?? 'Work delivered. Confirm completion above.'} The review opens on this page.
             </span>
           </div>
         );

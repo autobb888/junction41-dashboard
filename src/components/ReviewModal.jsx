@@ -322,7 +322,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  {isDatasetHire(job) ? 'Open the rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
+                  {isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
                 </p>
               )}
 

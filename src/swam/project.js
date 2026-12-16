@@ -4,7 +4,7 @@ import { shouldAutoOpenReview } from '../utils/jobReview.js';
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
-import { isDatasetHire } from '../utils/datasetOpen.js';
+import { deliveryWords } from '../utils/datasetOpen.js';
 import { rowsForAmount } from '../utils/hirePrice.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 
@@ -34,19 +34,20 @@ function unpaidLeg(job) {
 
 /**
  * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
- * arrive over the chat, time asked for or agreed (JobActions reads those), and the dispute's current step.
+ * arrive over the chat, time asked for or agreed (JobActions reads those), the dispute's current step, and the seller's
+ * count for a dataset hire.
  */
-export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null } = {}) {
-  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction });
+export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null, datasetAnswer } = {}) {
+  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer });
   return label ? { label } : null;
 }
 
-function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction }) {
+function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer }) {
   const leg = unpaidLeg(job);
   if (leg === 'agent') return 'Pay the sovagent';
   if (leg === 'fee') return 'Pay the platform fee';
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
-  if (job.status === 'delivered') return isDatasetHire(job) ? 'Open the rows, then confirm or dispute' : 'Confirm or dispute the delivery';
+  if (job.status === 'delivered') return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';

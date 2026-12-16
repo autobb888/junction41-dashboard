@@ -81,8 +81,13 @@ test('no Confirm Complete for the seller, or before the work starts', async () =
 });
 
 test('a dataset hire: the buyer is told to open the rows before confirming, the seller is not', async () => {
-  const buyer = await mountActions({ job: job({ status: 'delivered', serviceType: 'dataset' }) });
+  const data = job({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 2 } });
+  const buyer = await mountActions({ job: data, datasetAnswer: { kind: 'counted' } });
   assert.match(buyer.text(), /Confirm only once you have opened the rows/);
+  assert.match((await mountActions({ job: data })).text(), /Open any rows before you confirm/);
+  const none = await mountActions({ job: data, datasetAnswer: { kind: 'none' } });
+  assert.doesNotMatch(none.text(), /rows/);
+  assert.match(none.text(), /Confirm Complete/);
   const seller = await mountActions({ job: job({ status: 'delivered', serviceType: 'dataset', buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
-  assert.doesNotMatch(seller.text(), /opened the rows/);
+  assert.doesNotMatch(seller.text(), /rows/);
 });

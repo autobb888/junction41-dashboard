@@ -319,7 +319,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {/* Job Actions */}
       {(isBuyer || isSeller) && (
         <div className="card">
-          <JobActions job={job} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+          <JobActions job={job} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
         </div>
       )}
 
@@ -342,7 +342,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {/* Real-time Chat */}
       {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (
         <div ref={chatRef}>
-          <Chat jobId={id} job={job} onJobStatusChanged={() => fetchJob()} onJobAccepted={openPayment} onReviewRequested={requestReview} />
+          <Chat jobId={id} job={job} datasetAnswer={datasetResult} onJobStatusChanged={() => fetchJob()} onJobAccepted={openPayment} onReviewRequested={requestReview} />
         </div>
       )}
 

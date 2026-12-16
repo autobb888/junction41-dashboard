@@ -16,7 +16,7 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
-import { isDatasetHire, ROWS_BEFORE_CONFIRM } from '../utils/datasetOpen';
+import { deliveryWords } from '../utils/datasetOpen';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -468,7 +468,8 @@ function JobCard({ job, currentUser, onUpdate }) {
             )}
 
             {/* Buyer actions */}
-            {isBuyer && isDatasetHire(job) && job.status === 'delivered' && <p className="dataset-first">{ROWS_BEFORE_CONFIRM} Its page says how to open them.</p>}
+            {/* The list does not read the seller's count. */}
+            {isBuyer && job.status === 'delivered' && deliveryWords(job)?.before && <p className="dataset-first">{deliveryWords(job).before} Its page says if there are any, and how to open them.</p>}
             {isBuyer && job.status === 'delivered' && !signPanel && (
               <button
                 onClick={() => {

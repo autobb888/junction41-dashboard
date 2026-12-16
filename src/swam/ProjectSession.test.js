@@ -319,3 +319,8 @@ test('a hidden character and a quote mark in what was asked are shown for what t
   const where = [{ field: 'variety', op: 'eq', value: 're\u200bd’ and price at least ‘10' }];
   assert.match(await one({ ...BOUGHT, datasetTerms: { ...BOUGHT.datasetTerms, where } }), /You asked: variety is ‘re\[hidden U\+200B\]d\\’ and price at least \\‘10’/);
 });
+
+test('a dataset hire its own clock closed, with nothing to open: it is not asked for', async () => {
+  const text = await one({ ...BOUGHT, status: 'delivered', timestamps: { accepted: T(2), delivered: T(5) }, session: { minutes: 60, startedAt: T(3), endsAt: T(4), closedByClock: true } }, { '/v1/jobs/a/dataset-result': { kind: 'none', matchCount: 0 } });
+  assert.match(text, /Session ended at its listed length\. This hire has no rows to open\. Confirm, reject or dispute it below\./);
+});

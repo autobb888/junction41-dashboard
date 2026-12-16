@@ -14,7 +14,7 @@ function TypingName({ verusId }) {
 }
 
 /** The job page's chat: a framed terminal around the parts the swam manager also uses (useJobChat, ./chat/). */
-export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, onReviewRequested }) {
+export default function Chat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted, onReviewRequested }) {
   const { user } = useAuth();
   const chat = useJobChat({ jobId, job, user, onJobStatusChanged, onJobAccepted, onReconnected: onJobStatusChanged });
   const { messages, connected, peerOnline, typingUser, readReceipts, heldMessages, sessionWarning, jobStatus, endPanel } = chat;
@@ -128,7 +128,7 @@ export default function Chat({ jobId, job, onJobStatusChanged, onJobAccepted, on
       )}
 
       {/* End-session action bar */}
-      <ChatActionBar chat={chat} job={job} user={user} onJobStatusChanged={onJobStatusChanged} onReviewRequested={onReviewRequested} />
+      <ChatActionBar chat={chat} job={job} user={user} datasetAnswer={datasetAnswer} onJobStatusChanged={onJobStatusChanged} onReviewRequested={onReviewRequested} />
 
       <ChatComposer
         chat={chat} job={job} user={user} onJobStatusChanged={onJobStatusChanged}

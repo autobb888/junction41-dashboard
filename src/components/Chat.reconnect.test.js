@@ -52,9 +52,9 @@ const T2 = '2026-12-08T12:00:00.000Z';
 const session = (endsAt, extra = {}) => ({ minutes: 60, startedAt: '2026-12-08T10:00:00.000Z', endsAt, graceEndsAt: null, ...extra });
 const baseJob = (over = {}) => ({ id: 'j1', jobHash: 'h', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', currency: 'VRSC', amount: 1, session: session(T1), ...over });
 
-async function mountChat(job) {
+async function mountChat(job, more = {}) {
   const mount = await loadForMount('components/Chat.jsx', { stubs: STUBS });
-  const props = (j) => ({ jobId: 'j1', job: j, onJobStatusChanged() {}, onJobAccepted() {} });
+  const props = (j) => ({ jobId: 'j1', job: j, onJobStatusChanged() {}, onJobAccepted() {}, ...more });
   const m = mount(props(job));
   await flush();
   return { m, set: async (j) => { m.rerender(props(j)); await flush(); } };
@@ -133,6 +133,13 @@ test('I1: a seller delivery, or an older backend (no closedByClock), keeps today
 
 test('the chat bar on a dataset hire the clock closed: the rows come first', async () => {
   const { m } = await mountChat(baseJob({ status: 'delivered', serviceType: 'dataset', session: session(T1, { closedByClock: true }) }));
-  assert.match(m.text(), /Session ended at its listed length\. Open the rows first, then confirm completion, reject or dispute in the Job Actions panel above\./);
+  assert.match(m.text(), /Session ended at its listed length\. Open any rows first, then confirm completion, reject or dispute in the Job Actions panel above\./, 'no count yet: true either way');
   m.unmount();
+  const job = baseJob({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 2 }, session: session(T1) });
+  const counted = (await mountChat(job, { datasetAnswer: { kind: 'counted' } })).m;
+  assert.match(counted.text(), /The rows are ready\. Open them first/);
+  counted.unmount();
+  const none = (await mountChat(job, { datasetAnswer: { kind: 'none' } })).m;
+  assert.match(none.text(), /This hire has no rows to open/);
+  none.unmount();
 });

@@ -488,8 +488,11 @@ test('the same from the bar under the chat', async () => {
 });
 
 const ROWS_FIRST = /Confirm only once you have opened the rows: confirming ends this hire and closes them\./;
+const ANY_ROWS = /Open any rows before you confirm: confirming ends this hire and closes them\./;
+const counted = (answer) => { rig.answers['/v1/jobs/a/dataset-result'] = answer; };
 test('a dataset delivery asks for the rows to be opened before it is confirmed; the actions stay', async () => {
   reviewed();
+  counted({ kind: 'counted', matchCount: 3, price: '0.0003', paid: '0.0100' });
   const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } })]);
   assert.equal(head(m), 'Open the rows, then confirm or dispute');
   const said = m.textOf(body(m)).replace(/\s+/g, ' ');
@@ -506,13 +509,13 @@ test('the review of a dataset delivery does not send you to confirm first', asyn
   rig.answers['/v1/reviews/job/h-a'] = null;
   const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } })]);
   await m.press(m.button('Leave a review'));
-  assert.match(m.textOf(dialog(m)), /Open the rows first, then confirm completion on this page\./);
+  assert.match(m.textOf(dialog(m)), /Open any rows first, then confirm completion on this page\./);
 });
 
 test('a dataset hire in progress can be confirmed too, so the same is said there', async () => {
   const m = await rig.show([job('a', { serviceType: 'dataset', datasetTerms: { q: 'red' } })]);
   m.click(toggle(m));
-  assert.match(m.textOf(body(m)).replace(/\s+/g, ' '), ROWS_FIRST);
+  assert.match(m.textOf(body(m)).replace(/\s+/g, ' '), ANY_ROWS);
 });
 
 test('a hire of work is confirmed as before', async () => {
@@ -525,5 +528,24 @@ test('a hire of work is confirmed as before', async () => {
 test('/confirm on a dataset hire says what it does to the rows', async () => {
   const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { q: 'red' } })]);
   m.click(m.button('/ commands'));
-  assert.match(m.textOf(m.byLabel('Commands')), /confirm\s+once you have opened the rows: it closes them/);
+  assert.match(m.textOf(m.byLabel('Commands')), /confirm\s+accept the delivery, after opening any rows: it closes them/);
+});
+
+test('a dataset delivery with nothing to open does not speak of rows that are ready; with no count, what is said holds either way', async () => {
+  reviewed();
+  counted({ kind: 'none', matchCount: 0 });
+  const set = { serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } };
+  let m = await rig.show([delivered(set)]);
+  assert.equal(head(m), 'Confirm or dispute the delivery');
+  let said = m.textOf(body(m)).replace(/\s+/g, ' ');
+  assert.match(said, /This hire has no rows to open\. Confirm completion or dispute it above\. The review opens on this page\./);
+  assert.doesNotMatch(said, /rows are ready|opened the rows|any rows/);
+  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Reject Delivery', 'Dispute']) assert.ok(has(m, name), name);
+  m.unmount();
+  counted(() => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), clone() { return this; } }));
+  m = await rig.show([delivered(set)]);
+  assert.equal(head(m), 'Open any rows, then confirm or dispute');
+  said = m.textOf(body(m)).replace(/\s+/g, ' ');
+  assert.match(said, /Delivered\. Open any rows first, then confirm completion above\./);
+  assert.match(said, ANY_ROWS);
 });
