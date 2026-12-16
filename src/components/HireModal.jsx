@@ -18,6 +18,7 @@ import { DATASET_PUBLIC_DESCRIPTION, datasetQuestionTerms, listedHirePrice } fro
 import { datasetRefusalText, EMPTY_FORM, readDatasetForm } from '../utils/datasetForm';
 import { datasetListing, listingPrice } from '../utils/listing';
 import DatasetHireFields from './datasets/DatasetHireFields';
+import { OpenRowsNotice } from './datasets/OpenRows';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -700,6 +701,8 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
           </div>
           </>
           )}
+
+          {isDataset && <OpenRowsNotice />}
 
           {/* Payment Breakdown */}
           <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>

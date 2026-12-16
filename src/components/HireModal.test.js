@@ -229,3 +229,28 @@ test('the one dataset of a seller without a catalog asks its question, as before
   await m.go();
   assert.deepEqual([sentCalls[0].datasetTerms, sentCalls[0].amount], [{ q: 'red delicious?' }, 2]);
 });
+
+// ── Nobody pays without knowing that this site cannot open the rows (stage 2A task 9, follow-up 1) ──────────
+const GUIDE = 'https://docs.junction41.io/dispatcher/hiring#hiring-a-dataset';
+test('every dataset hire says, between the amount and the signing, how the rows are opened and for how long', async () => {
+  const old = datasetListing(orchard({ datasetId: 'default', title: 'Apples', rows: 0, bytes: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' } }));
+  for (const [props, after] of [[{}, 'Amount to pay'], [{ service: old }, 'Which rows']]) {
+    const m = await hireForm(props);
+    const text = m.text().replace(/\s+/g, ' ');
+    assert.match(text, /This site cannot open the rows yet/);
+    assert.match(text, /open them with the Junction41 dispatcher, on your own computer/);
+    assert.match(text, /the same identity that signs this hire/);
+    assert.match(text, /for 60 minutes after the seller delivers/);
+    assert.match(text, /only in your phone wallet cannot open them/);
+    const at = ['cannot open the rows', 'Total', 'Sign Your Request'].map((t) => text.indexOf(t));
+    assert.ok(text.indexOf(after) >= 0 && text.indexOf(after) < at[0] && at[0] < at[1] && at[1] < at[2], `${text.indexOf(after)} ${at}`);
+    assert.equal(m.find((n) => n.type === 'a' && n.props.href === GUIDE).props.target, '_blank');
+    assert.equal(m.hosts().filter((n) => n.type === 'details').length, 0, 'nothing is behind a toggle');
+  }
+});
+
+test('a hire of anything else does not speak of rows', async () => {
+  const m = await hireForm({ service: listing({}) });
+  assert.match(m.text(), /Sign Your Request/);
+  assert.doesNotMatch(m.text(), /open the rows|dispatcher/);
+});
