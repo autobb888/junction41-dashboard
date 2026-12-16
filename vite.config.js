@@ -63,17 +63,17 @@ function buildHeaders(mode, env) {
 // The sale worker's file: as built, and as `vite dev` serves it.
 const SALE_WORKER = /^\/(assets\/sale-worker-[\w-]+|src\/sovdata\/sale\.worker)\.js(\?|$)/;
 
+// It runs WebAssembly, which no page may: the same exception, word for word, as in nginx.conf.
+const SALE_WORKER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.junction41.io";
+
 // Plugin to inject security headers in both dev and preview modes.
-// The sale worker runs WebAssembly, which no page may: the same exception as in nginx.conf.
 function securityHeadersPlugin(headers) {
-  const csp = headers['Content-Security-Policy'];
-  const workerCsp = csp.replace(/script-src [^;]*/, "script-src 'self' 'wasm-unsafe-eval'");
   const apply = (server) => {
     server.middlewares.use((req, res, next) => {
       for (const [key, value] of Object.entries(headers)) {
         res.setHeader(key, value);
       }
-      if (SALE_WORKER.test(req.url)) res.setHeader('Content-Security-Policy', workerCsp);
+      if (SALE_WORKER.test(req.url)) res.setHeader('Content-Security-Policy', SALE_WORKER_CSP);
       next();
     });
   };

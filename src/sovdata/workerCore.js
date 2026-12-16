@@ -33,7 +33,10 @@ export function createCore({ loadRaw }) {
   }
 
   let loading;
-  const library = () => (loading ??= fetchLibrary());
+  const library = () => (loading ??= fetchLibrary().catch((e) => {
+    loading = undefined; // so that the next call tries again
+    throw e;
+  }));
 
   const handlers = {
     async load() {
@@ -47,6 +50,7 @@ export function createCore({ loadRaw }) {
       const none = new Uint8Array(20);
       const seed = crypto.getRandomValues(new Uint8Array(32));
       const { address, ivk } = (await library()).zGetEncryptionAddress(seed, none, none, 0);
+      seed.fill(0);
       return { addressHex: toHex(address), ivkHex: toHex(ivk) };
     },
 
@@ -63,7 +67,7 @@ export function createCore({ loadRaw }) {
     /** Seals that many bytes to the address and opens them with the key. */
     async roundTrip({ addressHex, ivkHex, bytes }) {
       const lib = await library();
-      const content = new Uint8Array(bytes).map((_, i) => i % 251); // a prime, so no two blocks are the same
+      const content = new Uint8Array(bytes).map((_, i) => i % 251); // a prime, so a block never equals the next one
       let start = performance.now();
       const part = sealPart(lib, fromHex(addressHex), content);
       const sealMs = since(start);

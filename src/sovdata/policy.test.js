@@ -49,11 +49,12 @@ test('vite dev and vite preview make the same one exception', () => {
     return headers['Content-Security-Policy'];
   };
   const script = (csp) => csp.match(/script-src ([^;]*)/)[1];
+  const inNginx = policyOf(locations.find(({ body }) => body.includes(WASM)).body).slice(1, -1);
   for (const [mode, hook, worker, normal] of [
     ['development', 'configureServer', '/src/sovdata/sale.worker.js?worker_file&type=module', "'self' 'unsafe-inline'"],
     ['production', 'configurePreviewServer', workerFile, "'self'"],
   ]) {
-    assert.equal(script(policy(mode, hook, worker)), `'self' ${WASM}`);
+    assert.equal(policy(mode, hook, worker), inNginx);
     for (const url of ['/', '/key-test', '/assets/index-B-x_9zQ1.js', '/src/sovdata/workerCore.js', `/key-test?${workerFile}`]) {
       assert.equal(script(policy(mode, hook, url)), normal, url);
     }

@@ -23,6 +23,24 @@ test('a one-time key is an address and the key that opens it, another each time'
   assert.ok(a.ivkHex !== b.ivkHex, 'two keys');
 });
 
+test('the seed of a one-time key is wiped', async (t) => {
+  let seed;
+  const random = crypto.getRandomValues.bind(crypto);
+  t.mock.method(crypto, 'getRandomValues', (bytes) => { seed ??= bytes; return random(bytes); });
+  await core()({ type: 'newOneTimeKey' });
+  assert.equal(seed.length, 32);
+  assert.ok(seed.every((b) => b === 0), 'wiped');
+});
+
+test('a download that failed is tried again by the next call', async () => {
+  let calls = 0;
+  const handle = createCore({ loadRaw: async () => { calls += 1; if (calls === 1) throw new Error('Failed to fetch'); return WASM; } });
+  assert.equal((await handle({ type: 'load' })).error.code, 'SEAL_LIB');
+  assert.equal((await handle({ type: 'load' })).error, undefined);
+  await handle({ type: 'load' });
+  assert.equal(calls, 2);
+});
+
 test('every answer of the shared vectors is read, or refused with its code', async () => {
   const handle = core();
   assert.ok(answers.some((a) => a.expect.refused) && answers.some((a) => a.expect.requestId) && answers.some((a) => a.expect.requestId === null));
