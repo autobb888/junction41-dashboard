@@ -183,7 +183,7 @@ h3 {
 .dataset-form legend, .dataset-form label[for] { font-weight: 500; color: var(--text-primary); }
 .dataset-form label[for] { display: block; margin-bottom: 6px; }
 .dataset-form fieldset label[for] { margin: 6px 0 -4px; }
-.dataset-field { width: 100%; min-width: 0; padding: 9px 12px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--border-default); color: var(--text-primary); font-size: var(--text-base); }
+.dataset-field { width: 100%; min-width: 0; padding: 9px 12px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--border-default); color: var(--text-primary); font-size: var(--text-base); min-height: 42px; }
 .dataset-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dataset-field[aria-invalid='true'] { border-color: var(--status-error); }
 .dataset-field option { background: var(--bg-elevated); }
@@ -191,7 +191,7 @@ h3 {
 .dataset-condition .dataset-problem { grid-column: 1 / -1; }
 .dataset-ticks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 190px; overflow-y: auto; }
 .dataset-ticks label { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
-.dataset-remove { width: 34px; height: 40px; border-radius: 8px; font-size: 18px; line-height: 1; color: var(--text-secondary); }
+.dataset-remove { width: 34px; height: 42px; border-radius: 8px; font-size: 18px; line-height: 1; color: var(--text-secondary); }
 .dataset-remove:hover { color: var(--text-primary); background: var(--bg-elevated); }
 .dataset-hint { font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
 .dataset-problem { font-size: var(--text-sm); color: var(--status-error); }

@@ -467,13 +467,15 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
           {sellerVerusId && <AuthenticityCard identity={sellerVerusId} role="seller" compact />}
           {datasets.length > 1 && (
             <div className="dataset-form">
-              <label htmlFor="hire-dataset">Dataset</label>
-              <select
-                id="hire-dataset" className="dataset-field" value={service.dataset?.datasetId}
-                onChange={(e) => { setPickedDataset(datasets.find((d) => d.datasetId === e.target.value)); setRowsForm(EMPTY_FORM); setTriedRows(false); }}
-              >
-                {datasets.map((d) => <option key={d.datasetId} value={d.datasetId}>{d.title}</option>)}
-              </select>
+              <div>
+                <label htmlFor="hire-dataset">Dataset</label>
+                <select
+                  id="hire-dataset" className="dataset-field" value={service.dataset?.datasetId}
+                  onChange={(e) => { setPickedDataset(datasets.find((d) => d.datasetId === e.target.value)); setRowsForm(EMPTY_FORM); setTriedRows(false); }}
+                >
+                  {datasets.map((d) => <option key={d.datasetId} value={d.datasetId}>{d.title}</option>)}
+                </select>
+              </div>
             </div>
           )}
           {/* Service details */}

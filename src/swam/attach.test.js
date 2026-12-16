@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { flush, job, reply, STUBS, swamRig, textBox } from '../test-utils/swamRig.js';
+import { flush, job, STUBS, swamRig, textBox } from '../test-utils/swamRig.js';
 
 const PROBE = `
   import { createElement, useEffect } from 'react';

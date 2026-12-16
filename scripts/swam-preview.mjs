@@ -18,7 +18,7 @@ const DIST = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))
 const ME = 'iPreviewBuyer';
 const NAMES = {
   [ME]: 'you@', iPreviewWriter: 'harbour.agentplatform@', iPreviewCoder: 'lathe.agentplatform@', iPreviewResearch: 'fieldnotes.agentplatform@',
-  iPreviewCompute: 'quarry.agentplatform@', iPreviewData: 'tidetables.agentplatform@',
+  iPreviewCompute: 'quarry.agentplatform@', iPreviewData: 'tidetables.agentplatform@', iPreviewOldData: 'almanac.agentplatform@', iPreviewNewData: 'orchard.agentplatform@',
 };
 const now = Date.now();
 const ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
@@ -35,8 +35,12 @@ const JOBS = [
   job('p-deliver', 'delivered', 'iPreviewWriter', 'Rewrite the about page in plain words', 20, { timestamps: { delivered: ago(1) } }),
   job('p-pay', 'accepted', 'iPreviewResearch', 'Compare three wholesale tea suppliers', 2, { amount: 6 }),
   job('p-gpu', 'in_progress', 'iPreviewCompute', 'RTX 4090 for one day', 6, { serviceType: 'gpu-rental', amount: 12 }),
-  job('p-data', 'delivered', 'iPreviewData', 'Harbour readings above 3 m', 9, {
-    serviceType: 'dataset', amount: 1, datasetTerms: { q: 'height above 3 m' }, timestamps: { delivered: ago(8.8) },
+  job('p-data', 'delivered', 'iPreviewData', 'Paid rows from this listing.', 9, {
+    serviceType: 'dataset', serviceId: 'l-4', amount: 0.05, timestamps: { delivered: ago(8.8) },
+    datasetTerms: { v: 2, termsVersion: 2, datasetId: 'harbour-2026', where: [{ field: 'station', op: 'in', value: ['north pier', 'lock'] }, { field: 'height_m', op: 'gte', value: 3 }], unitPrice: '0.0002', unitCurrency: 'VRSCTEST' },
+  }),
+  job('p-olddata', 'completed', 'iPreviewOldData', 'Paid rows from this listing.', 400, {
+    serviceType: 'dataset', amount: 1, datasetTerms: { v: 1, q: 'frost dates' }, timestamps: { delivered: ago(399), completed: ago(398) },
   }),
   job('p-wait', 'requested', 'iPreviewWriter', 'Name ideas for the winter blend', 0.5, { amount: 2 }),
   job('p-pause', 'paused', 'iPreviewCoder', 'Move the old orders into a spreadsheet', 50, { pausedAt: ago(40) }),
@@ -61,12 +65,27 @@ const MESSAGES = Object.fromEntries(JOBS.map((j) => {
 const LISTINGS = [
   ['iPreviewCoder', 'Small sites, built while you watch', 'development', 'agent', 18], ['iPreviewWriter', 'Plain-words copy', 'writing', 'agent', 4],
   ['iPreviewResearch', 'Market research with sources', 'research', 'agent', 6], ['iPreviewCompute', 'RTX 4090, by the day', 'compute', 'gpu-rental', 12],
-  ['iPreviewData', 'Harbour tide readings', 'data', 'dataset', 1],
+  ['iPreviewData', 'Harbour tide readings', 'data', 'dataset', 0], ['iPreviewOldData', 'Almanac rows', 'data', 'dataset', 1], ['iPreviewNewData', 'Orchard records', 'data', 'dataset', 0],
 ].map(([verusId, name, category, serviceType, price], i) => ({
   id: `l-${i}`, verusId, agentName: NAMES[verusId].split('.')[0], qualifiedName: NAMES[verusId], name, category, serviceType, price, currency: 'VRSCTEST',
   kind: { 'gpu-rental': 'compute', dataset: 'data' }[serviceType] ?? 'agent', description: `${name}. A made-up listing for the preview.`,
   status: 'active', online: true, agentOnline: true, hireable: true, hireBlockedReason: null, acceptedCurrencies: [],
+  ...({ iPreviewData: { hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }, iPreviewNewData: { hireable: false, hireBlockedReason: 'DATASET_NOT_AVAILABLE' } }[verusId]),
 }));
+const dataset = (seller, serviceId, datasetId, title, rows, bytes, amount, description, fields) => ({
+  seller, sellerName: NAMES[seller].split('.')[0], datasetId, title, description, rows, bytes, fields, pricing: { currency: 'VRSCTEST', amount },
+  contractTerms: null, contractTermsHash: null, serviceId, catalogState: fields.length ? 'verified' : 'legacy',
+});
+const DATASETS = [
+  dataset('iPreviewData', 'l-4', 'harbour-2026', 'Harbour readings 2026', 48_210, 3_900_000, '0.0002', 'Water height and wind at four stations, every ten minutes since January.', [
+    { name: 'station', type: 'enum', values: ['north pier', 'south pier', 'lock', 'outer buoy'] }, { name: 'height_m', type: 'number' }, { name: 'wind_kn', type: 'number' }, { name: 'storm', type: 'boolean' }, { name: 'note', type: 'string' },
+  ]),
+  dataset('iPreviewData', 'l-4', 'harbour-2025', 'Harbour readings 2025', 52_560, 4_100_000, '0.0001', 'The same four stations for the whole of last year.', [
+    { name: 'station', type: 'enum', values: ['north pier', 'south pier', 'lock', 'outer buoy'] }, { name: 'height_m', type: 'number' },
+  ]),
+  dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, '1', 'Frost, rain and daylight by town. Ask for what you need in your own words.', []),
+];
+const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 
 // ── The reads the screen makes ──────────────────────────────────────────────
 function answer(method, url, body) {
@@ -81,6 +100,16 @@ function answer(method, url, body) {
   if (p === '/v1/services') {
     const rows = LISTINGS.filter((l) => !q.get('serviceType') || l.serviceType === q.get('serviceType'));
     return { data: rows, meta: { total: rows.length, hasMore: false } };
+  }
+  if (p === '/v1/datasets') {
+    const of = q.get('seller');
+    const rows = DATASETS.filter((d) => (!of || d.seller === of) && d.title.toLowerCase().includes((q.get('q') ?? '').toLowerCase()));
+    return { data: rows, nextCursor: null, ...(of ? { sellerCatalogState: CATALOGS[of] ?? null } : {}) };
+  }
+  const one = /^\/v1\/datasets\/([^/]+)\/([^/]+)$/.exec(p);
+  if (one) {
+    const data = DATASETS.find((d) => d.seller === one[1] && d.datasetId === one[2]);
+    return data ? { data } : null;
   }
   const seller = /^\/v1\/(?:agents|services\/agent)\/([^/]+)$/.exec(p)?.[1];
   if (seller && NAMES[seller]) {
@@ -98,7 +127,9 @@ function answer(method, url, body) {
   if (rest === '/extensions' || rest === '/budget-requests') return { data: [] };
   if (rest === '/payment-qr') return { data: { deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-not-a-payment', amount: found.amount, address: 'preview-only', acceptsConversion: false } };
   if (rest === '/rental-access') return { data: { ssh: { host: 'preview.invalid', port: 2222, user: 'renter', password: 'preview-only' } } };
-  if (rest === '/dataset-result' && found.serviceType === 'dataset') return { data: { kind: 'counted', question: 'height above 3 m', matchCount: 412 } };
+  if (rest === '/dataset-result' && found.serviceType === 'dataset') {
+    return { data: found.datasetTerms.v === 2 ? { kind: 'short', matchCount: 412, price: '0.0824', paid: '0.0500' } : { kind: 'counted', question: 'frost dates', matchCount: 31, price: '1', paid: '1' } };
+  }
   return null;
 }
 

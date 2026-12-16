@@ -1,11 +1,11 @@
 import DatasetCard from './DatasetCard';
 import { datasetKey } from '../../hooks/useDatasets';
 
-// Why none of a seller's datasets can be hired (sellerCatalogState of GET /v1/datasets?seller=).
+// Why a seller's datasets cannot be hired (sellerCatalogState of GET /v1/datasets?seller=).
 const NOT_VERIFIED = {
-  pending: 'Junction41 is still checking it, so none of these datasets can be hired yet.',
-  refused: 'Junction41 could not accept it, so none of these datasets can be hired until the seller publishes it again.',
-  unreachable: 'Junction41 could not read it from the seller’s server, so none of these datasets can be hired right now.',
+  pending: 'Junction41 is still checking it, so its datasets cannot be hired yet.',
+  refused: 'Junction41 could not accept it, so its datasets cannot be hired until the seller publishes it again.',
+  unreachable: 'Junction41 could not read it from the seller’s server, so its datasets cannot be hired right now.',
 };
 
 /**

@@ -3,15 +3,14 @@ import { rowsForAmount } from './hirePrice.js';
 const EVERY_ROW = 'every row';
 const OP_WORDS = { eq: 'is', in: 'is', gte: 'at least', lte: 'at most', contains: 'contains' };
 
-// A buyer typed these. Anything but a single word is put in quotes, so it cannot read as more of the sentence.
-function said(value) {
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  const text = String(value ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
-  return /^[\p{L}\p{N}_.-]+$/u.test(text) ? text : `‘${text}’`;
+// A buyer typed these. Unless each is a single word they are put in quotes, so none can read as more of the sentence.
+function said(values) {
+  const texts = values.map((v) => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')));
+  return texts.every((text) => /^[\p{L}\p{N}_.-]+$/u.test(text)) ? texts : texts.map((text) => `‘${text}’`);
 }
 
 function conditionText({ field, op, value }) {
-  const values = (Array.isArray(value) ? value : [value]).map(said);
+  const values = said(Array.isArray(value) ? value : [value]);
   const list = values.length > 1 ? `${values.slice(0, -1).join(', ')} or ${values.at(-1)}` : values.join('');
   return `${field} ${OP_WORDS[op] ?? op} ${list}`;
 }
@@ -21,7 +20,7 @@ export function datasetQuestionText(terms) {
   if (!terms) return '';
   if (terms.v === 2) {
     const parts = (Array.isArray(terms.where) ? terms.where : []).filter(Boolean).map(conditionText);
-    if (terms.q) parts.push(`the row contains ${said(terms.q)}`);
+    if (terms.q) parts.push(`the row contains ${said([terms.q])}`);
     return parts.join(' and ') || EVERY_ROW;
   }
   if (typeof terms.q === 'string' && terms.q.trim()) return terms.q.trim();

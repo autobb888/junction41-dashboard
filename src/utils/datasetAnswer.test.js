@@ -34,6 +34,7 @@ test('a filter is said in plain words', () => {
   assert.equal(says([{ field: 'color', op: 'eq', value: 'red' }, { field: 'price', op: 'gte', value: 10 }]), 'color is red and price at least 10');
   assert.equal(says([{ field: 'price', op: 'lte', value: 2.5 }, { field: 'organic', op: 'eq', value: false }]), 'price at most 2.5 and organic is no');
   assert.equal(says([{ field: 'color', op: 'in', value: ['red', 'green', 'yellow'] }]), 'color is red, green or yellow');
+  assert.equal(says([{ field: 'pier', op: 'in', value: ['north pier', 'lock'] }]), 'pier is ‘north pier’ or ‘lock’', 'all of a list in quotes, or none');
   assert.equal(says([{ field: 'organic', op: 'in', value: [true] }]), 'organic is yes');
   assert.equal(says([{ field: 'variety', op: 'contains', value: 'pink lady' }]), 'variety contains ‘pink lady’');
   assert.equal(says([{ field: 'color', op: 'eq', value: 'red' }], 'ripe'), 'color is red and the row contains ripe');
