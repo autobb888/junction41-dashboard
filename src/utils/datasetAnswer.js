@@ -1,12 +1,14 @@
 import { rowsForAmount } from './hirePrice.js';
+import { escaped, shown } from './visibleText.js';
 
 const EVERY_ROW = 'every row';
 const OP_WORDS = { eq: 'is', in: 'is', gte: 'at least', lte: 'at most', contains: 'contains' };
 
-// A buyer typed these. Unless each is a single word they are put in quotes, so none can read as more of the sentence.
+// A buyer typed these, perhaps in another program. Unless each is a single word they are put in quotes, so none can read as more
+// of the sentence, and what cannot be seen in them is named.
 function said(values) {
-  const texts = values.map((v) => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')));
-  return texts.every((text) => /^[\p{L}\p{N}_.-]+$/u.test(text)) ? texts : texts.map((text) => `‘${text}’`);
+  const texts = values.map((v) => (typeof v === 'boolean' ? (v ? 'yes' : 'no') : shown(v)));
+  return texts.every((text) => /^[\p{L}\p{N}_.-]+$/u.test(text)) ? texts : texts.map((text) => `‘${escaped(text)}’`);
 }
 
 function conditionText({ field, op, value }) {
@@ -23,7 +25,7 @@ export function datasetQuestionText(terms) {
     if (terms.q) parts.push(`the row contains ${said([terms.q])}`);
     return parts.join(' and ') || EVERY_ROW;
   }
-  if (typeof terms.q === 'string' && terms.q.trim()) return terms.q.trim();
+  if (typeof terms.q === 'string' && terms.q.trim()) return shown(terms.q.trim());
   return [terms.color, terms.kind, terms.taste].filter((part) => typeof part === 'string' && part.trim()).join(', ');
 }
 
@@ -36,11 +38,11 @@ export function hireWords(job, title) {
   return asked === EVERY_ROW ? `Every row of ${name}` : `Rows of ${name} where ${asked}`;
 }
 
-/** The seller's count for a hire, in words. `terms` are the job's. */
-export function datasetAnswerText(answer, currency, terms) {
+/** The seller's count for a hire, in words. `terms` are the job's; `paid`: its payment has arrived. */
+export function datasetAnswerText(answer, currency, terms, paid = true) {
   const coin = currency || '';
   const catalog = terms?.v === 2;
-  const question = catalog ? datasetQuestionText(terms) : answer?.question;
+  const question = catalog ? datasetQuestionText(terms) : answer?.question && escaped(shown(answer.question));
   const asked = question ? `“${question}”` : 'this question';
   if (!answer || answer.kind === 'unread') {
     return 'The seller’s row count is not available yet.';
@@ -53,10 +55,10 @@ export function datasetAnswerText(answer, currency, terms) {
     // A catalog dataset is sold by the row: a smaller payment opens the first rows it covers.
     const bought = rowsForAmount(answer.paid, terms.unitPrice);
     const part = bought ? `the first ${bought.toLocaleString('en-US')} of them` : 'some of them, not all';
-    return `The seller counted ${rows} for ${asked}. This hire paid ${answer.paid} ${coin}, which buys ${part}.`;
+    return `The seller counted ${rows} for ${asked}. This hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, which buys ${part}.`;
   }
   if (answer.kind === 'short') {
-    return `The seller counted ${rows} for ${asked}. Those rows cost ${answer.price} ${coin}, and this hire paid ${answer.paid} ${coin}, so the rows stayed closed.`;
+    return `The seller counted ${rows} for ${asked}. Those rows cost ${answer.price} ${coin}, and this hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, so the rows ${paid ? 'stayed' : 'stay'} closed.`;
   }
   if (answer.kind === 'counted') {
     return `The seller counted ${rows} for ${asked}. The rows stay with the seller until your identity signs the open request.`;

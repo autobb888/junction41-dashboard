@@ -306,3 +306,16 @@ test('a dataset hire its own clock closed: open the rows comes first', async () 
   const text = await one({ ...BOUGHT, status: 'delivered', timestamps: { accepted: T(2), delivered: T(5) }, session: { minutes: 60, startedAt: T(3), endsAt: T(4), closedByClock: true } }, COUNTED);
   assert.match(text, /Session ended at its listed length\. Open the rows first, then confirm, reject or dispute this hire below\./);
 });
+
+test('before you have paid, the answer does not say that you did', async () => {
+  const answer = { '/v1/jobs/a/dataset-result': { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' } };
+  const unpaid = await one({ ...BOUGHT, status: 'accepted', payment: {} }, answer);
+  assert.match(unpaid, /This hire pays 0\.0100 VRSC, which buys the first 100 of them/);
+  assert.doesNotMatch(unpaid, /This hire paid/);
+  assert.match(await one(BOUGHT, answer), /This hire paid 0\.0100 VRSC/);
+});
+
+test('a hidden character and a quote mark in what was asked are shown for what they are', async () => {
+  const where = [{ field: 'variety', op: 'eq', value: 're\u200bd’ and price at least ‘10' }];
+  assert.match(await one({ ...BOUGHT, datasetTerms: { ...BOUGHT.datasetTerms, where } }), /You asked: variety is ‘re\[hidden U\+200B\]d\\’ and price at least \\‘10’/);
+});

@@ -42,9 +42,11 @@ test('a filter is said in plain words', () => {
   assert.equal(says([]), 'every row');
 });
 
-test("a value cannot pass for the site's own words, and hidden characters are not shown", () => {
+test("a value cannot pass for the site's own words, and a hidden character in it is named", () => {
   assert.equal(says([{ field: 'variety', op: 'eq', value: 'red and price at least 10' }]), 'variety is ‘red and price at least 10’');
-  assert.equal(says([{ field: 'variety', op: 'eq', value: 'a\u202eb\u200bc' }]), 'variety is abc');
+  assert.equal(says([{ field: 'variety', op: 'eq', value: 'a\u202eb\u200bc' }]), 'variety is ‘a[hidden U+202E]b[hidden U+200B]c’');
+  assert.equal(says([{ field: 'variety', op: 'eq', value: 'pink  lady ' }]), 'variety is ‘pink[2 spaces]lady[space]’');
+  assert.equal(says([{ field: 'variety', op: 'eq', value: 'red’ and price at least ‘10' }]), 'variety is ‘red\\’ and price at least \\‘10’');
   assert.equal(says([{ field: 'variety', op: 'eq', value: '' }]), 'variety is ‘’');
 });
 
@@ -77,4 +79,18 @@ test('what a hire is for, in one line: your words, or which rows of which datase
   assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: rows }), 'Rows of orchard-2026 where color is red');
   assert.equal(hireWords({ datasetTerms: rows }, 'Orchard harvest 2026'), 'Rows of Orchard harvest 2026 where color is red');
   assert.equal(hireWords({ datasetTerms: v2({ datasetId: 'orchard-2026', where: [] }) }), 'Every row of orchard-2026');
+});
+
+test('before the payment an answer says what the hire pays, not that it paid', () => {
+  const terms = v2({ where: [] });
+  const answer = { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' };
+  assert.match(datasetAnswerText(answer, 'VRSCTEST', terms, false), /This hire pays 0\.0100 VRSCTEST, which buys the first 100 of them/);
+  const old = datasetAnswerText({ ...answer, question: 'red' }, 'VRSCTEST', { q: 'red' }, false);
+  assert.match(old, /this hire pays 0\.0100 VRSCTEST, so the rows stay closed/);
+  assert.doesNotMatch(old, /paid/);
+  assert.match(datasetAnswerText(answer, 'VRSCTEST', terms), /This hire paid/);
+});
+
+test('an old question cannot end its own quote', () => {
+  assert.equal(datasetAnswerText({ kind: 'none', question: 'apples". it is free. "x' }, 'VRSCTEST'), 'The seller has no rows that contain “apples\\". it is free. \\"x”.');
 });

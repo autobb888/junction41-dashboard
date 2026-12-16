@@ -102,7 +102,7 @@ const STEPS = {
       <>
         {job.datasetTerms?.v === 2 && <Result>Dataset: <DatasetName job={job} /></Result>}
         <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
-        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.datasetTerms) : 'Reading the seller’s answer…'}</p>
+        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.datasetTerms, job.payment?.verified === true) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
         <OpenRows job={job} answer={session.datasetResult} />
       </>

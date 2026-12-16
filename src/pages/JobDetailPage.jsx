@@ -141,7 +141,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </p>
           <p className="text-white">
             {datasetResult
-              ? datasetAnswerText(datasetResult, job.currency, job.datasetTerms)
+              ? datasetAnswerText(datasetResult, job.currency, job.datasetTerms, job.payment?.verified === true)
               : 'Reading the seller’s answer…'}
           </p>
           {!job.delivery && (

@@ -168,3 +168,11 @@ test('the SovData card tells the buyer, and not the seller, how to open the rows
   globalThis.__viewer = SELLER;
   assert.doesNotMatch((await page(job)).text(), /j41-dispatcher|open the rows/i);
 });
+
+test('the SovData card: what is asked shows hidden characters, and an unpaid hire has not paid', async () => {
+  routes.push([/dataset-result$/, json(200, { data: { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' } })]);
+  const terms = { v: 2, datasetId: 'orchard-2026', where: [{ field: 'variety', op: 'eq', value: 're\u200bd' }], unitPrice: '0.0001' };
+  const text = (await page(baseJob({ serviceType: 'dataset', datasetTerms: terms, status: 'accepted', payment: {} }))).text();
+  assert.match(text, /You asked: variety is ‘re\[hidden U\+200B\]d’/);
+  assert.match(text, /This hire pays 0\.0100 VRSCTEST/);
+});
