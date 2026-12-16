@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 import TimePicker from './TimePicker';
@@ -14,15 +14,16 @@ import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } fr
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import AuthenticityCard from './AuthenticityCard';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
-import { DATASET_PUBLIC_DESCRIPTION, datasetQuestionTerms, listedHirePrice } from '../utils/hirePrice';
+import { DATASET_PUBLIC_DESCRIPTION, listedHirePrice, NO_ROWS } from '../utils/hirePrice';
 import { carryForm, datasetChanges, datasetRefusalText, EMPTY_FORM, readDatasetForm } from '../utils/datasetForm';
 import { canPayIn, NATIVE_CURRENCY } from '../utils/currency';
 import { readDataset } from '../hooks/useDatasets';
-import { datasetListing, listingPrice } from '../utils/listing';
-import { spaced } from '../utils/visibleText';
+import { useDialog } from '../hooks/useDialog';
+import { datasetListing, listingPrice, pricedByMatches } from '../utils/listing';
+import { shown } from '../utils/visibleText';
 import DatasetHireFields from './datasets/DatasetHireFields';
-import HiddenCharacters from './datasets/HiddenCharacters';
 import { OpenRowsNotice } from './datasets/OpenRows';
+import PricedByMatches from './datasets/PricedByMatches';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -44,11 +45,21 @@ function coins(amount) {
   return Number(short) === Number(amount.toFixed(8)) ? short : amount.toFixed(8).replace(/0+$/, '');
 }
 
+const CHECKING = 'Checking the price…';
+
+const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
+
 /**
  * The hire window of one listing. `service.dataset` makes it a hire of that dataset (datasetListing); `datasets` are the
- * seller's other ones to pick from.
+ * seller's other ones to pick from. A dataset without a catalog cannot be hired here: the window says how it can.
  */
-export default function HireModal({ service: opened, datasets = [], agent, onClose, onSuccess }) {
+export default function HireModal(props) {
+  const { service, agent, onClose } = props;
+  if (service && pricedByMatches(service)) return <PricedByMatches service={service} sellerId={sellerOf(service, agent)} onClose={onClose} />;
+  return <HireForm {...props} />;
+}
+
+function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess }) {
   // Another of the seller's datasets, or the one opened as the seller has it now, once that is not what was opened.
   const [pickedDataset, setPickedDataset] = useState(null);
   const service = pickedDataset ? { ...opened, ...datasetListing(pickedDataset), acceptedCurrencies: undefined } : opened;
@@ -79,13 +90,16 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
   const hasListing = Boolean(service?.id);
   const [sovguardEnabled, setSovguardEnabled] = useState(true);
   const [dataProtectionEnabled, setDataProtectionEnabled] = useState(false);
-  const [rowQuestion, setRowQuestion] = useState('');
-  // One dataset of a catalog: a filter and an amount. The `default` one (a seller without a catalog) keeps its question.
-  const catalogDataset = service?.dataset && service.dataset.datasetId !== 'default' ? service.dataset : null;
+  // One dataset of a catalog: a filter and an amount. Its number of rows is the one read last: on its own, that does not
+  // touch what is signed (`rowsRead`: { of: the dataset, rows }).
+  const [rowsRead, setRowsRead] = useState(null);
+  const listed = service?.dataset ?? null;
+  const catalogDataset = useMemo(() => (listed && rowsRead?.of === listed ? { ...listed, rows: rowsRead.rows } : listed), [listed, rowsRead]);
+  const isDataset = catalogDataset !== null;
   const [rowsForm, setRowsForm] = useState(EMPTY_FORM);
   const [triedRows, setTriedRows] = useState(false);
   const rowsHire = useMemo(() => catalogDataset && readDatasetForm(catalogDataset, rowsForm), [catalogDataset, rowsForm]);
-  const modalRef = useRef(null);
+  const modalRef = useDialog(onClose);
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
@@ -98,6 +112,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
   const [consentError, setConsentError] = useState('');
   const [consentLoading, setConsentLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [checking, setChecking] = useState(false); // the price is being read, before either step
   const [stopped, setStopped] = useState(null); // why a dataset hire did not go on: { says: [sentence], again: the step that can be tried again }
   const pollRef = useRef(null);
   const termsVersion = useRef(0); // goes up when a signed field changes, so an answer for the older terms is dropped
@@ -131,34 +146,6 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
   function clearDraft() {
     try { sessionStorage.removeItem('hire-draft'); } catch { /* ignore */ }
   }
-
-  // Focus trap (F-22)
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') { onClose(); return; }
-    if (e.key !== 'Tab' || !modalRef.current) return;
-    const focusable = modalRef.current.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey) {
-      if (document.activeElement === first) { e.preventDefault(); last.focus(); }
-    } else {
-      if (document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }, [onClose]);
-
-  useEffect(() => {
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
 
   // Combine date and time into deadline string
   const deadline = useMemo(() => {
@@ -194,22 +181,17 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
 
   // Generate message to sign — must match backend's generateJobRequestMessage exactly
   // Use explicit verusId resolution to avoid signing payloads with To:undefined.
-  const sellerVerusId =
-    service?.verusId ||
-    service?.agentVerusId ||
-    service?.sellerVerusId ||
-    agent?.verusId ||
-    agent?.id;
+  const sellerVerusId = sellerOf(service, agent);
   // Multi-currency support: let buyer pick from accepted currencies
   const acceptedCurrencies = service?.acceptedCurrencies || [{ currency: service?.currency || 'VRSCTEST', price: Number(service?.price) || 0 }];
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(0);
   const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
-  const isDataset = service?.serviceType === 'dataset';
   // The request the wallet gets: a SovData hire has no menu and is always 1.1.
   // Re-checked on every render, so a page left open across the sunset sends genreq (fix round 1, M-2).
   const hireProtocol = isDataset ? 'genreq' : selectableWalletProtocol(walletProtocol);
   const coinNotPayable = isDataset && !canPayIn(selectedPricing?.currency || service?.currency);
-  const amount = catalogDataset ? rowsHire.pays?.amount ?? 0 : listedHirePrice(service, selectedPricing);
+  const noRows = catalogDataset?.rows === 0;
+  const amount = isDataset ? rowsHire.pays?.amount ?? 0 : listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
@@ -233,10 +215,10 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
     setSignature('');
     dropRequest();
     setConsentError('');
-  }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, rowQuestion, rowsForm, pickedDataset]);
+  }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, rowsForm, pickedDataset]);
 
-  // Stop polling on unmount
-  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+  // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
+  useEffect(() => () => { termsVersion.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);
   // Every hire is paid in full before work starts; payment terms were never enforced and the API
   // no longer sends them. The signed J41-JOB message keeps its Pay: field and commitment sentence
   // (the server rebuilds these exact bytes), fixed at prepay.
@@ -340,8 +322,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
 
   function datasetHireTerms() {
     if (!isDataset) return null;
-    if (catalogDataset) return rowsHire.first ? { ok: false, message: rowsHire.first } : { ok: true, terms: rowsHire.terms };
-    return datasetQuestionTerms(rowQuestion);
+    return rowsHire.first ? { ok: false, message: rowsHire.first } : { ok: true, terms: rowsHire.terms };
   }
 
   /**
@@ -350,30 +331,38 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
    */
   async function stillSoldAsShown(again) {
     setStopped(null);
+    setChecking(true);
     const version = termsVersion.current;
-    const now = await readDataset(sellerVerusId, service.dataset?.datasetId ?? 'default');
+    const now = await readDataset(sellerVerusId, catalogDataset.datasetId);
+    setChecking(false);
     if (termsVersion.current !== version) return false;
     const nothing = 'Nothing was hired and nothing was paid.';
     if (now.failed) {
       setStopped({ says: [`Junction41 could not check the price of this dataset. ${nothing}`], again });
       return false;
     }
-    const shownNow = service.dataset ?? { fields: now.dataset?.fields, pricing: { amount: service.price, currency: service.currency ?? currency } };
-    const changes = now.gone ? [] : datasetChanges(shownNow, now.dataset, catalogDataset ? rowsHire.pays?.rows : 0);
-    if (!now.gone && changes.length === 0) return true;
-    dropRequest();
     if (now.gone) {
+      dropRequest();
       setStopped({ says: [`This dataset is not for sale right now. ${nothing}`] });
       return false;
     }
-    const form = catalogDataset ? carryForm(rowsForm, shownNow.fields, now.dataset.fields) : rowsForm;
-    const pays = catalogDataset && readDatasetForm(now.dataset, form).pays;
+    // With fewer rows left, the amount can be more than all of them cost, also when they are as many as it was to buy.
+    const stillPays = readDatasetForm(now.dataset, rowsForm).pays;
+    const changes = datasetChanges(catalogDataset, now.dataset, stillPays ? rowsHire.pays.rows : Infinity);
+    if (changes.length === 0) {
+      setRowsRead({ of: listed, rows: now.dataset.rows });
+      return true;
+    }
+    const form = carryForm(rowsForm, catalogDataset.fields, now.dataset.fields);
+    const { pays } = readDatasetForm(now.dataset, form);
+    dropRequest();
     setPickedDataset(now.dataset);
     setRowsForm(form);
     setStopped({ says: [
       `The seller changed this dataset. ${nothing}`, ...changes,
+      ...(rowsForm.q.trim() && !form.q ? [`Your text to find, ‘${shown(rowsForm.q.trim())}’, was taken out: no column is left to look in.`] : []),
       ...(pays ? [`${pays.amount} ${now.dataset.pricing.currency} buys up to ${pays.rows.toLocaleString('en-US')} ${pays.rows === 1 ? 'row' : 'rows'} now.`] : []),
-      'Look at the form again, then continue.',
+      ...(now.dataset.rows === 0 ? [] : ['Look at the form again, then continue.']),
     ] });
     return false;
   }
@@ -540,7 +529,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
               </div>
               <div className="text-right">
                 <p className="text-xl font-bold text-verus-blue">
-                  {catalogDataset ? listingPrice(service) : `${amount} ${currency}`}
+                  {isDataset ? listingPrice(service) : `${amount} ${currency}`}
                 </p>
                 <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
                   Pay upfront
@@ -552,6 +541,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
           {coinNotPayable && (
             <p role="status" className="dataset-problem">{`This dataset is priced in ${currency}. Only ${NATIVE_CURRENCY} can be paid on Junction41, so it cannot be hired here.`}</p>
           )}
+          {noRows && <p role="status" className="dataset-problem">{NO_ROWS}</p>}
 
           {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
           {sessionLengthLabel(service) && (
@@ -590,29 +580,6 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
           )}
 
           {catalogDataset && <DatasetHireFields dataset={catalogDataset} form={rowsForm} read={rowsHire} tried={triedRows} onChange={setRowsForm} />}
-
-          {isDataset && !catalogDataset && (
-            <div className="space-y-2">
-              <label htmlFor="hire-row-question" className="block text-sm font-medium text-gray-300">
-                Which rows
-              </label>
-              <textarea
-                id="hire-row-question"
-                value={rowQuestion}
-                onChange={(e) => setRowQuestion(e.target.value)}
-                onBlur={() => setRowQuestion(spaced(rowQuestion))}
-                rows={3}
-                maxLength={200}
-                className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-3 text-white focus:border-verus-blue focus:outline-none"
-                placeholder="red delicious"
-              />
-              <HiddenCharacters text={rowQuestion} onChange={setRowQuestion} />
-              <div className="flex justify-between gap-3 text-xs text-gray-400">
-                <p>The phone shows this question before you approve. The seller returns rows that contain this text.</p>
-                <span className="shrink-0">{rowQuestion.trim().length}/200</span>
-              </div>
-            </div>
-          )}
 
           {!isDataset && (
           <>
@@ -765,7 +732,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
             <div className="space-y-2 text-sm">
               <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{isDataset ? 'To the seller' : 'To Agent'}</p>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--text-secondary)' }}>{catalogDataset ? rowsHire.pays ? `Up to ${rowsHire.pays.rows.toLocaleString('en-US')} rows` : 'Rows' : 'Service Price'}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>{isDataset ? rowsHire.pays ? `Up to ${rowsHire.pays.rows.toLocaleString('en-US')} rows` : 'Rows' : 'Service Price'}</span>
                 <span style={{ color: 'var(--text-primary)' }}>{amount} {currency}</span>
               </div>
               {savingsPercent > 0 && (
@@ -836,7 +803,7 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
                     <p className="text-verus-blue font-semibold text-lg mb-4">{consentPending.identityName || consentPending.verusId}</p>
                     <button type="button" onClick={confirmConsent} disabled={confirming}
                       className="w-full py-3 bg-verus-blue hover:bg-blue-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50">
-                      {confirming ? 'Creating job…' : `Confirm hire as ${consentPending.identityName || consentPending.verusId}`}
+                      {checking ? CHECKING : confirming ? 'Creating job…' : `Confirm hire as ${consentPending.identityName || consentPending.verusId}`}
                     </button>
                     <p className="text-xs text-gray-500 mt-3">Not you? Regenerate the request below.</p>
                   </div>
@@ -889,9 +856,9 @@ export default function HireModal({ service: opened, datasets = [], agent, onClo
                       Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !hasListing || !sellerVerusId || coinNotPayable || (isDataset ? !catalogDataset && !rowQuestion.trim() : !description.trim())}
+                      disabled={consentLoading || !hasListing || !sellerVerusId || coinNotPayable || noRows || (!isDataset && !description.trim())}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
-                      {consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
+                      {checking ? CHECKING : consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>
                   </>
                 )}

@@ -87,7 +87,7 @@ test('+ offers a file or something from Junction41; picking one puts it on the m
   m.change(m.box(), 'use this to set my prices');
   assert.equal(send().props.disabled, false);
   await submit(m);
-  assert.deepEqual(sent('p1'), ['use this to set my prices\n\n[SovData listing: Tea prices by harbour.agentplatform@, 3 VRSC](http://localhost/sovagent/iTea?listing=l-tea)']);
+  assert.deepEqual(sent('p1'), ['use this to set my prices\n\n[SovData listing: Tea prices by harbour.agentplatform@, 3 VRSC per row](http://localhost/sovagent/iTea?listing=l-tea)']);
   assert.deepEqual([m.chips(), m.box().props.value], [[], '']);
 });
 
@@ -166,4 +166,19 @@ test('one dataset goes on the message as that dataset, and two of one seller are
   m.change(m.box(), 'use this');
   await submit(m);
   assert.deepEqual(sent('p1'), ['use this\n\n[SovData listing: Teas 2025 by harbour, 0.0001 VRSC per row](http://localhost/sovagent/iTea?listing=l-tea&dataset=teas-2025)']);
+});
+
+test('Browse shows what a dataset listing costs: a price per row, or one per dataset', async () => {
+  for (const variant of ['grid', 'list']) {
+    globalThis.__variant = variant;
+    globalThis.__listings = [tea, { ...tea, id: 'l-cat', price: 0, hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }, { ...tea, id: 'l-work', serviceType: 'agent', kind: 'agent' }];
+    const m = await shell([job('p1')]);
+    await m.go('/listings');
+    const card = (id) => m.textOf(m.find((n) => n.props['data-listing'] === id)).replace(/\s+/g, ' ');
+    assert.match(card('l-tea'), /3 VRSC per row/, variant);
+    assert.doesNotMatch(card('l-tea'), /3 VRSC(?! per)/, variant);
+    assert.match(card('l-cat'), /priced per dataset/, variant);
+    assert.doesNotMatch(card('l-cat'), /0 VRSC/, variant);
+    assert.match(card('l-work'), /3 VRSC(?! per)/, variant);
+  }
 });

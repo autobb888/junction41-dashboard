@@ -45,3 +45,10 @@ test('a quote mark in a value cannot pass for the one that ends it', () => {
   for (const mark of `"'\`´‘’‚“”„‹›«»′″＂＇\\`) assert.equal(escaped(mark), `\\${mark}`, mark);
   assert.equal(escaped('north pier'), 'north pier');
 });
+
+test('the blank braille cell is a hidden character: it draws nothing and is no space', () => {
+  assert.deepEqual(hiddenIn('re\u2800d'), ['U+2800']);
+  assert.equal(withoutHidden('re\u2800d'), 'red');
+  assert.equal(shown('re\u2800d'), 're[hidden U+2800]d');
+  assert.deepEqual(hiddenIn('\u2801'), [], 'the others are writing');
+});

@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { datasetKey, useDatasets } from '../hooks/useDatasets';
 import useDebounce from '../hooks/useDebounce';
 import { useSwam } from '../swam/SwamContext';
-import { listingKey } from '../utils/listing';
+import { listingKey, pricedByMatches } from '../utils/listing';
 
 const PAGE_SIZE = 50;
 const MAX_SEARCH = 100; // the longest q the server takes
@@ -29,6 +29,7 @@ export default function DatasetMarketplacePage({ vertical }) {
   const { rows, next, state } = list;
 
   function hire(service) {
+    if (pricedByMatches(service)) { setHiring(service); return; } // only says how
     if (authLoading) return;
     if (user) setHiring(service);
     else requireAuth();

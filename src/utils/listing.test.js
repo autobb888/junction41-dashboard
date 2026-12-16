@@ -1,7 +1,7 @@
 // A listing inside a chat message (spec 2026-12-15 §14.4): written as a link, read back as ids and nothing else.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { canHireHere, datasetListing, listingKey, listingMessage, listingPath, listingPrice, listingsIn } from './listing.js';
+import { canHireHere, datasetListing, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches } from './listing.js';
 
 const ID = '3f2a7c1e-0b4d-4e5f-8a9b-1c2d3e4f5a6b';
 const ID2 = '9d1b5c77-2222-4e5f-8a9b-1c2d3e4f5a6b';
@@ -13,7 +13,7 @@ beforeEach(() => { globalThis.window = { location: { origin: 'https://junction41
 test('your words come first, then one line per listing that says what it is', () => {
   assert.equal(
     listingMessage("  use this to set my shop's prices ", [tea]),
-    `use this to set my shop's prices\n\n[SovData listing: Tea prices 2020–2026 by harbour.agentplatform@, 3 VRSC](${url()})`,
+    `use this to set my shop's prices\n\n[SovData listing: Tea prices 2020–2026 by harbour.agentplatform@, 3 VRSC per row](${url()})`,
   );
   assert.equal(listingMessage('just words', []), 'just words');
 });
@@ -55,7 +55,7 @@ test('on another address of the site, its own links and junction41.io links both
 });
 
 test('the price in words, and whether the site can hire it directly', () => {
-  assert.equal(listingPrice(tea), '3 VRSC');
+  assert.equal(listingPrice({ ...tea, serviceType: 'agent' }), '3 VRSC');
   assert.equal(listingPrice({ ...tea, serviceType: 'agent', price: 0 }), 'Free');
   assert.equal(listingPrice({ ...tea, price: 0, serviceType: 'gpu-rental' }), '0 VRSC');
   const model = { ...tea, serviceType: 'api-endpoint', modelPricing: [{ model: 'a', inputTokenRate: 0.4 }, { model: 'b', inputTokenRate: 0.2 }] };
@@ -101,5 +101,19 @@ test('a message carries the dataset, and reads it back; two of one seller are tw
 test('what is not a dataset id in a link is left out: it is then a link to the listing', () => {
   for (const bad of ['', '-', '../../me', 'A', 'x'.repeat(49), 'a%2Fb']) {
     assert.deepEqual(listingsIn(`${url()}&dataset=${bad}`).listings, [{ id: ID, seller: 'iTea' }], bad);
+  }
+});
+
+// Fix round 2: a seller without a catalog sells every match of a question at once. The site cannot ask how many there are.
+test('a seller without a catalog: priced per row, and its button does not say Hire', () => {
+  const old = datasetListing(view('default', { rows: 0, fields: [], pricing: { currency: 'VRSC', amount: '3' } }));
+  for (const service of [tea, old]) {
+    assert.equal(pricedByMatches(service), true);
+    assert.equal(listingPrice(service), '3 VRSC per row');
+    assert.equal(hireLabel(service), 'How to hire');
+  }
+  for (const service of [datasetListing(view('teas')), { ...tea, serviceType: 'agent' }, { ...tea, serviceType: 'gpu-rental' }]) {
+    assert.equal(pricedByMatches(service), false);
+    assert.equal(hireLabel(service), 'Hire');
   }
 });

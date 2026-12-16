@@ -1,7 +1,5 @@
 import { hiddenIn, spaced } from './visibleText.js';
 
-const COLOR = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const KIND = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
 
 const QUESTION_RULE = 'letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number, and ends with a letter, a number, ? or !, not a full stop.';
@@ -16,39 +14,6 @@ export function listedHirePrice(service, selected) {
   const listed = Number(service && service.price);
   if (Number.isFinite(listed) && listed > 0) return listed;
   return 0;
-}
-
-/** SovData hire filter. At least one of color, kind, taste, or a short question. */
-export function datasetTermsFromFields({ color, kind, taste, q } = {}) {
-  const terms = {};
-  const fields = [
-    ['color', color, COLOR, 'Color must be a short word, like red.'],
-    ['kind', kind, KIND, 'Kind must be a short word.'],
-    ['taste', taste, KIND, 'Taste must be a short word.'],
-    ['q', q, QUESTION, `The question can be 200 characters: ${QUESTION_RULE}`],
-  ];
-  for (const [key, raw, pattern, message] of fields) {
-    if (hiddenIn(raw).length > 0) return refused(hiddenText(`The ${key === 'q' ? 'question' : key}`));
-    const value = spaced(raw).trim().toLowerCase();
-    if (!value) continue;
-    if (!pattern.test(value)) return { ok: false, message };
-    terms[key] = value;
-  }
-  if (!terms.color && !terms.kind && !terms.taste && !terms.q) {
-    return { ok: false, message: 'Name the rows: a color, a kind, a taste, or a short question.' };
-  }
-  return { ok: true, terms };
-}
-
-/** Website SovData hire: one question, not the labour form. */
-export function datasetQuestionTerms(q) {
-  if (!String(q || '').trim()) return { ok: false, message: 'Ask which rows you want.' };
-  const terms = datasetTermsFromFields({ q });
-  if (!terms.ok) return terms;
-  if (terms.terms.q === DATASET_PUBLIC_DESCRIPTION.toLowerCase()) {
-    return { ok: false, message: 'Ask for the rows in your own words.' };
-  }
-  return terms;
 }
 
 // ── A hire of one dataset from a seller's catalog ───────────────────────────
@@ -93,7 +58,7 @@ function twoReadings(text) {
 function valueProblem(value, field) {
   if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? null : `${field.name} takes a number, like 150 or 2,5.`;
   if (field.type === 'boolean') return typeof value === 'boolean' ? null : `Choose yes or no for ${field.name}.`;
-  if (field.type === 'enum') return Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${field.name} from the list.`;
+  if (field.type === 'enum') return value !== '' && Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${field.name} from the list.`;
   if (typeof value !== 'string') return `${field.name} takes text.`;
   if (UNSAFE_TEXT.test(value) || hiddenIn(value).length > 0) return hiddenText(`The text for ${field.name}`);
   return [...value].length <= MAX_VALUE_CHARS ? null : `The text for ${field.name} can be at most ${MAX_VALUE_CHARS} characters.`;
@@ -172,16 +137,20 @@ export function amountForRows(rows, unitPrice) {
   return unit ? Number((unit * BigInt(rows) + 9999n) / 10000n) / 1e4 : null;
 }
 
+export const NO_ROWS = 'This dataset has no rows right now, so there is nothing to buy.';
+
 /** How to buy more than one hire holds. Every hire starts at the first row that matches. */
 export const OTHER_ROWS = 'For other rows, hire again with a different condition: the same one gives the same rows again.';
 
 /**
- * What the buyer typed as the amount to pay, and how many rows it buys: never more than the dataset has (`rows`, 0 when the
- * seller does not say). `enough` is there when the amount is more than every row costs; that goes only with `payMore`.
+ * What the buyer typed as the amount to pay, and how many rows it buys: never more than the dataset has (`rows`; 0 is none,
+ * and only a missing count is unknown). `enough` is there when the amount is more than every row costs; that goes only with `payMore`.
  */
-export function datasetAmount(text, unitPrice, currency = '', { rows: has = 0, payMore = false } = {}) {
+export function datasetAmount(text, unitPrice, currency = '', { rows: has, payMore = false } = {}) {
   const unit = steps(unitPrice);
   if (!unit) return refused('This dataset has no price, so it cannot be hired.');
+  if (has === 0) return refused(NO_ROWS);
+  const counted = typeof has === 'number';
   const coin = currency ? ` ${currency}` : '';
   const unclear = twoReadings(text);
   if (unclear) return refused(unclear);
@@ -190,12 +159,12 @@ export function datasetAmount(text, unitPrice, currency = '', { rows: has = 0, p
   if (/[.,]\d{4}\d*[1-9]/.test(String(text))) return refused('The amount can have at most 4 decimals.');
   const bought = rowsForAmount(amount, unitPrice);
   if (bought < 1) return refused(`The amount must be at least ${Number(unitPrice)}${coin}, the price of one row.`);
-  const all = has > 0 ? amountForRows(has, unitPrice) : Infinity;
-  const tooMuch = `This dataset has ${has.toLocaleString('en-US')} ${has === 1 ? 'row' : 'rows'}, and ${all}${coin} is enough for all of them.`;
+  const all = counted ? amountForRows(has, unitPrice) : Infinity;
+  const tooMuch = counted && `This dataset has ${has.toLocaleString('en-US')} ${has === 1 ? 'row' : 'rows'}, and ${all}${coin} is enough for all of them.`;
   if (bought > MAX_ROWS_PER_HIRE) {
-    if (has > 0 && has <= MAX_ROWS_PER_HIRE) return refused(`${tooMuch} Pay that or less.`);
+    if (counted && has <= MAX_ROWS_PER_HIRE) return refused(`${tooMuch} Pay that or less.`);
     return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${priceOfRows(MAX_ROWS_PER_HIRE, unitPrice)}${coin} or less. ${OTHER_ROWS}`);
   }
   if (amount > all && !payMore) return { ...refused(`${tooMuch} Pay that or less, or say that you want to pay more.`), enough: all };
-  return { ok: true, amount, rows: has > 0 ? Math.min(bought, has) : bought, ...(amount > all ? { enough: all } : {}) };
+  return { ok: true, amount, rows: counted ? Math.min(bought, has) : bought, ...(amount > all ? { enough: all } : {}) };
 }

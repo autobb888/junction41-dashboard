@@ -14,6 +14,7 @@ import {
   walletProtocolOptions, selectableWalletProtocol,
 } from '../utils/walletProtocol.js';
 import { DATASET_PUBLIC_DESCRIPTION } from '../utils/hirePrice.js';
+import { datasetListing } from '../utils/listing.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 // text() joins elements with a space, so the period after <strong> may follow one.
@@ -233,39 +234,36 @@ const HIRE_STUBS = {
   './AuthenticityCard': none,
   './AuthenticityRulesLine': none,
 };
-const dataset = (over = {}) => ({
-  id: 's-data', name: 'Apples', price: 2, currency: 'VRSCTEST', serviceType: 'dataset', verusId: 'iSeller',
-  acceptedCurrencies: [{ currency: 'VRSCTEST', price: 0 }], ...over,
-});
-const stillSold = () => routes.push([/\/v1\/datasets\/iSeller\/default$/, ok({ seller: 'iSeller', datasetId: 'default', title: 'Apples', rows: 0, bytes: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' }, serviceId: 's-data' })]);
+const apples = { seller: 'iSeller', datasetId: 'apples', title: 'Apples', rows: 900, bytes: 9000, fields: [{ name: 'variety', type: 'string' }], pricing: { currency: 'VRSCTEST', amount: '0.5' }, serviceId: 's-data' };
+const dataset = () => datasetListing(apples);
+const stillSold = () => routes.push([/\/v1\/datasets\/iSeller\/apples$/, ok(apples)]);
 const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller', turnaround: '1 hour', ...over });
 
-test('SovData hire: one question, no labour form, no wallet menu, no CLI tab (static render)', async () => {
+test('SovData hire: a filter and an amount, no labour form, no wallet menu, no CLI tab (static render)', async () => {
   const render = await loadForRender('components/HireModal.jsx', { stubs: { ...HIRE_STUBS, 'react-qr-code': none } });
   const html = render({ service: dataset(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  assert.match(html, /<label for="hire-row-question"[^>]*>Which rows<\/label>/);
-  assert.match(html, /The phone shows this question before you approve/);
+  assert.match(html, /Which rows/);
+  assert.match(html, /Your phone shows the same filter before you approve/);
   assert.doesNotMatch(html, /Job Description|aria-label="Wallet app"|Advanced \(CLI\)/);
-  // A currency entry of 0 does not hide the listed price (2, plus the 5% fee).
-  assert.match(html, /Service Price<\/span><span[^>]*>2 VRSCTEST/);
   assert.match(html, /5% fee|Platform Fee \(5%\)/);
 });
 
-test('SovData hire: the question goes out as datasetTerms on a genreq request at the listed price, and the code is drawn', async () => {
+test('SovData hire: the filter goes out as datasetTerms on a genreq request for the amount typed, and the code is drawn', async () => {
   stillSold();
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h1', deeplink: DEEPLINK, qrDataUrl: null, expiresAt: '2099-01-01T00:00:00Z' })]);
   routes.push([/\/v1\/jobs\/consent\/status\/h1$/, ok({ status: 'pending' })]);
   const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
   const m = mount({ service: dataset(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
   await flush();
-  m.change(m.byLabel('Which rows'), '  Red Delicious?  ');
+  m.change(m.byLabel('Text to find in the rows (optional)'), '  Red Delicious?  ');
+  m.change(m.byLabel('Amount to pay the seller, in VRSCTEST'), '2');
   m.click(m.button('Continue with Verus Wallet'));
   await flush();
   const req = calls.filter((c) => c.url.endsWith('/v1/jobs/consent/challenge'));
   assert.equal(req.length, 1, JSON.stringify(calls.map((c) => c.url)));
   const b = req[0].body;
   assert.equal(b.protocol, 'genreq');
-  assert.deepEqual(b.datasetTerms, { q: 'red delicious?' });
+  assert.deepEqual(b.datasetTerms, { v: 2, dataset: 'apples', where: [], q: 'red delicious?' });
   assert.equal(b.description, DATASET_PUBLIC_DESCRIPTION);
   assert.equal(b.message, undefined);
   assert.equal(b.deadline, undefined);
@@ -293,23 +291,11 @@ test('SovData hire: always genreq, even if the older protocol was picked before 
   m.change(m.byLabel('Wallet app'), 'legacy');
   m.rerender(props(dataset()));
   await flush();
-  m.change(m.byLabel('Which rows'), 'red');
+  m.change(m.byLabel('Amount to pay the seller, in VRSCTEST'), '2');
   m.click(m.button('Continue with Verus Wallet'));
   await flush();
   assert.equal(calls.find((c) => c.url.endsWith('/v1/jobs/consent/challenge')).body.protocol, 'genreq');
   assert.match(m.text(), NOTE);
-});
-
-test('SovData hire: an empty or invalid question is refused before any request', async () => {
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const m = mount({ service: dataset(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  await flush();
-  m.change(m.byLabel('Which rows'), 'drop table; <script>');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  assert.equal(calls.filter((c) => c.url.includes('/v1/jobs/consent/')).length, 0);
-  assert.match(m.text(), /The question can be 200 characters/);
-  m.unmount();
 });
 
 test('hire: a labour listing asks for genreq by default, offers the older protocol by name, and shows the switch note', async () => {

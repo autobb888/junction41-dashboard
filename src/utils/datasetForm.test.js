@@ -92,6 +92,10 @@ test('what the seller changed is said, one thing each; what does not touch the h
   assert.deepEqual(says({ fields: [col('color', 'enum', ['red', 'green']), col('weight', 'number')] }), ['The columns changed: color is different, size is gone, weight is new.']);
   assert.deepEqual(says({ rows: 40 }, 50), ['It has 40 rows now.'], 'fewer than the amount was to buy');
   assert.deepEqual(says({ rows: 60 }, 50), []);
+  assert.deepEqual(says({ rows: 0 }, 50), ['This dataset has no rows right now, so there is nothing to buy.'], 'none is fewer too');
+  assert.deepEqual(says({ pricing: { currency: 'VRSC', amount: '0.0002' } }, Infinity).length, 1, 'the same number of rows is no change');
+  assert.deepEqual(says({ rows: undefined }, 50), [], 'not said');
+  assert.deepEqual(says({ rows: null }, 50), []);
 });
 
 test('a condition on a column that changed has to be filled in again; on a column that is gone it has to go', () => {
@@ -120,4 +124,10 @@ test('"in parts" is not advice: the same filter buys the same rows', () => {
   const text = datasetRefusalText({ code: 'DATASET_HIRE_TOO_LARGE' });
   assert.match(text, /hire again with a different condition/);
   assert.doesNotMatch(text, /in parts/);
+});
+
+test('a dataset with 0 rows cannot be hired: the form says why', () => {
+  const read = readDatasetForm({ ...set, rows: 0 }, form([], { amount: '0.01' }));
+  assert.equal(read.pays, null);
+  assert.equal(read.first, 'This dataset has no rows right now, so there is nothing to buy.');
 });

@@ -224,11 +224,11 @@ test('a verified catalog with nothing for sale says that, and a failed read can 
   assert.ok(hireSet(m, 'a'));
 });
 
-test('a seller without a catalog keeps its one listing and its Hire; other sellers are not asked for datasets', async () => {
+test('a seller without a catalog keeps its one listing; other sellers are not asked for datasets', async () => {
   datasets([set('default')], 'legacy');
   let m = await page({}, { serviceType: 'dataset', price: 2 });
   assert.doesNotMatch(m.text(), /Catalog not yet verified|Set default/);
-  m.click(hireButton(m));
+  m.click(m.button('How to hire'));
   assert.equal(globalThis.__modal.service.dataset, undefined);
   routes = [];
   globalThis.__urls = [];
@@ -285,4 +285,33 @@ test('an offline seller with a catalog says it is offline; its entry is not free
   const m = await page({}, { ...dataListing, hireBlockedReason: 'SELLER_UNREACHABLE' });
   assert.match(m.text(), /Seller offline/);
   assert.doesNotMatch(m.text(), /\bFree\b|0 VRSCTEST/);
+});
+
+test('a seller without a catalog: its listing is priced per row and says "How to hire", here and from a link', async () => {
+  globalThis.document.getElementById = () => null;
+  const old = { serviceType: 'dataset', price: 2, hireable: true, hireBlockedReason: null };
+  const legacy = () => datasets([set('default', { rows: 0, pricing: { currency: 'VRSCTEST', amount: '2' }, catalogState: 'legacy' })], 'legacy');
+  let asked = 0;
+  globalThis.__auth = { user: null, loading: false, requireAuth: () => { asked += 1; } };
+  legacy();
+  let m = await page({}, old);
+  assert.equal(hireButton(m), undefined);
+  assert.match(m.text().replace(/\s+/g, ' '), /2 VRSCTEST per row/);
+  m.click(m.button('How to hire'));
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+  for (const search of ['listing=s1&action=hire', 'listing=s1&dataset=default&action=hire']) {
+    routes = [];
+    legacy();
+    globalThis.__search = search;
+    m = await page({}, old);
+    assert.match(m.text(), /HIRE-WINDOW-OPEN/, search);
+    assert.doesNotMatch(globalThis.__search, /action/);
+  }
+  assert.equal(asked, 0);
+  routes = [];
+  legacy();
+  globalThis.__search = '';
+  m = await page({ online: false, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' }, { ...old, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
+  assert.match(m.text(), /Seller offline/);
+  assert.throws(() => m.button('How to hire'));
 });

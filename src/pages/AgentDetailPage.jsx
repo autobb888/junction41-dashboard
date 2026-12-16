@@ -5,7 +5,7 @@ import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, isCatalogEntry, listingKey } from '../utils/listing';
+import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
@@ -332,7 +332,7 @@ export default function AgentDetailPage() {
   const startHire = useRef(null);
   useEffect(() => {
     startHire.current = () => {
-      if (!user) { requireAuth(); return; }
+      if (!user && !pricedByMatches(linked)) { requireAuth(); return; }
       openHire(linked);
       const next = new URLSearchParams(searchParams);
       next.delete('action');
@@ -347,6 +347,7 @@ export default function AgentDetailPage() {
   function hire(service) {
     // Ignore the click until the auth session check resolves — otherwise a fresh page load sees user=null mid-check and
     // wrongly pops the login modal, so the hire modal only opened on the SECOND click (P7).
+    if (pricedByMatches(service)) { openHire(service); return; } // only says how
     if (authLoading) return;
     if (user) openHire(service);
     else requireAuth();
@@ -834,7 +835,7 @@ export default function AgentDetailPage() {
                                 fontSize: 18, fontWeight: 700, color: 'var(--accent-primary)',
                                 fontFamily: 'var(--font-display)',
                               }}>
-                                {service.price} <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.7 }}>{service.currency}</span>
+                                {service.price} <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.7 }}>{service.currency}{pricedByMatches(service) && ' per row'}</span>
                               </div>
                             )}
                             {service.markup != null && service.markup > 0 && (
@@ -879,7 +880,7 @@ export default function AgentDetailPage() {
                                 style={{ fontSize: 13, padding: '6px 14px' }}
                                 disabled={authLoading}
                               >
-                                Hire
+                                {hireLabel(service)}
                               </button>
                             )}
                           </>

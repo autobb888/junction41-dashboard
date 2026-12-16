@@ -24,10 +24,10 @@ test('your message shows your words and a card with the real name, seller and pr
   const m = await rig.show([job('p1')]);
   assert.equal(cards(m).length, 1);
   const text = m.textOf(cards(m)[0]).replace(/\s+/g, ' ');
-  assert.match(text, /Tea prices.*SovData from harbour\.agentplatform@.*3 VRSC/);
+  assert.match(text, /Tea prices.*SovData from harbour\.agentplatform@.*3 VRSC per row/);
   assert.match(m.text(), /use this for my shop/);
   assert.doesNotMatch(m.text(), /Free gold/, 'what the message claims is not shown');
-  assert.deepEqual(links(m, cards(m)[0]), [['Open', `/sovagent/iTea?listing=${id}`], ['Hire', `/sovagent/iTea?listing=${id}&action=hire`]]);
+  assert.deepEqual(links(m, cards(m)[0]), [['Open', `/sovagent/iTea?listing=${id}`], ['How to hire', `/sovagent/iTea?listing=${id}&action=hire`]]);
 });
 
 test('a sovagent can offer one: the card follows its sentence, and one listing in many messages is read once', async () => {
@@ -131,4 +131,12 @@ test('a seller with a catalog that is offline: the card says so, and not that it
   const text = m.textOf(cards(m)[0]);
   assert.match(text, /Seller offline/);
   assert.doesNotMatch(text, /Free/);
+});
+
+test('work can be hired from its card', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id, { serviceType: 'agent', kind: 'agent' });
+  says(['iMe', link(id)]);
+  const m = await rig.show([job('p1')]);
+  assert.deepEqual(links(m, cards(m)[0])[1], ['Hire', `/sovagent/iTea?listing=${id}&action=hire`]);
 });

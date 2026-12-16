@@ -5,6 +5,7 @@ import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import UseInChat from './UseInChat';
+import { listingPrice } from '../../utils/listing';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
@@ -43,6 +44,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
     : null;
   const isData = service.kind === 'data' || service.serviceType === 'dataset';
   const category = service.category || '';
+  const price = service.serviceType === 'dataset' ? listingPrice(service) : `${service.price} ${service.currency}`;
   const isApiEndpoint = service.serviceType === 'api-endpoint';
   const isGpuRental = service.serviceType === 'gpu-rental';
   const isCompute = isApiEndpoint || isGpuRental;
@@ -104,7 +106,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         <PublicRating rating={service.publicRating} className="hidden sm:inline-flex" />
         <span className="text-xs px-2 py-1 rounded-full hidden sm:block"
           style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>{category}</span>
-        <span className="text-white text-sm font-semibold whitespace-nowrap">{service.price} {service.currency}</span>
+        <span className="text-white text-sm font-semibold whitespace-nowrap">{price}</span>
         <UseInChat service={service} />
       </div>
     );
@@ -222,7 +224,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           </span>
         ) : (
           <span className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>
-            {service.price} {service.currency}
+            {price}
           </span>
         )}
         <div className="flex items-center gap-2">

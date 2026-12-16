@@ -6,6 +6,7 @@ import PublicRating from './PublicRating';
 import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
 import { NATIVE_CURRENCY } from '../../utils/currency';
+import { listingPrice } from '../../utils/listing';
 
 export default function FeaturedCard({ agent }) {
   const displayName = agent.agentName || agent.name || agent.verusId;
@@ -78,7 +79,7 @@ export default function FeaturedCard({ agent }) {
             <PublicRating rating={agent.publicRating} />
           </span>
           {price !== undefined && (
-            <span className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{price} {currency}</span>
+            <span className="text-sm font-semibold" style={{ color: 'var(--accent)' }}>{agent.serviceType === 'dataset' ? listingPrice(agent) : `${price} ${currency}`}</span>
           )}
         </div>
       </Link>

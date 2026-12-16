@@ -162,3 +162,23 @@ test('a dataset can be put on your next message, with its seller by full name', 
   m.click(m.button('Use in chat'));
   assert.deepEqual([used[0].dataset.datasetId, used[0].qualifiedName], ['a', 'harbour.agentplatform@']);
 });
+
+test('a dataset with 0 rows says 0 rows; only a seller without a catalog does not say how many', async () => {
+  answer = () => ({ data: [view('empty', { rows: 0, bytes: 12 }), view('default', { title: 'Old one', rows: 0, bytes: 0, fields: [] })], nextCursor: null });
+  const m = await page();
+  const [empty, old] = m.hosts().filter((n) => n.props['data-dataset']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
+  assert.match(empty, /\b0 rows/);
+  assert.doesNotMatch(old, /\brows,|0 rows/);
+});
+
+test('a dataset of a seller without a catalog: "How to hire", also signed out, and no Hire', async () => {
+  globalThis.__user = null;
+  answer = () => ({ data: [view('default', { title: 'Old one', rows: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' } }), view('a')], nextCursor: null });
+  const m = await page();
+  assert.throws(() => m.byLabel('Hire Old one'));
+  assert.equal(m.textOf(m.byLabel('How to hire Old one')).trim(), 'How to hire');
+  m.click(m.byLabel('How to hire Old one'));
+  assert.equal(globalThis.__asked, 0, 'reading why needs no account');
+  assert.match(m.text(), /HIRE Old one/);
+  assert.ok(m.byLabel('Hire Set a'));
+});

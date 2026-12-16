@@ -2,8 +2,8 @@
 // character nobody can see is refused where it is typed, and named where it is shown.
 
 // Draws nothing, or changes how the text around it is drawn. Not U+200C and U+200D, which some scripts need, nor the
-// variation selectors of emoji: LOOSE finds those where they do nothing that can be seen.
-const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]|(?!\u200C|\u200D|\uFE0E|\uFE0F)[\p{Cf}\p{DI}]/gu;
+// variation selectors of emoji: LOOSE finds those where they do nothing that can be seen. U+2800 is the blank braille cell.
+const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\u2800]|(?!\u200C|\u200D|\uFE0E|\uFE0F)[\p{Cf}\p{DI}]/gu;
 const LOOSE = /(?<![\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}]|(?!\p{Script=Latin})\p{L})(?:\u200C|\u200D|\uFE0E|\uFE0F)/gu;
 
 const code = (char) => `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;

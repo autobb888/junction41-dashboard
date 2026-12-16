@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import UseInChat from '../marketplace/UseInChat';
 import { useDisplayName } from '../../context/IdentityContext';
 import { fileSize } from '../../utils/chatMessage';
-import { canHireHere, datasetListing, listingPrice } from '../../utils/listing';
+import { canHireHere, datasetListing, hireLabel, listingPrice, pricedByMatches } from '../../utils/listing';
 
 const COLUMNS_SHOWN = 8;
 
@@ -24,7 +24,7 @@ export default function DatasetCard({ dataset, id, linked = false, showSeller = 
       {showSeller && <p className="dataset-from">from <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
       {dataset.description && <p className="dataset-about">{dataset.description}</p>}
       {/* A listing without a catalog does not say how many rows it has. */}
-      {dataset.rows > 0 && <p className="dataset-size">{`${dataset.rows.toLocaleString('en-US')} ${dataset.rows === 1 ? 'row' : 'rows'}, ${fileSize(dataset.bytes)}`}</p>}
+      {!pricedByMatches(service) && typeof dataset.rows === 'number' && <p className="dataset-size">{`${dataset.rows.toLocaleString('en-US')} ${dataset.rows === 1 ? 'row' : 'rows'}, ${fileSize(dataset.bytes)}`}</p>}
       {columns.length > 0 && (
         <ul className="dataset-columns" aria-label="Columns">
           {columns.slice(0, COLUMNS_SHOWN).map((c) => <li key={c}>{c}</li>)}
@@ -35,7 +35,7 @@ export default function DatasetCard({ dataset, id, linked = false, showSeller = 
       <div className="dataset-buy">
         <b>{listingPrice(service)}</b>
         <UseInChat service={service} />
-        {canHireHere(service) && <button type="button" className="btn-primary" aria-label={`Hire ${dataset.title}`} onClick={() => onHire(service)}>Hire</button>}
+        {canHireHere(service) && <button type="button" className="btn-primary" aria-label={`${hireLabel(service)} ${dataset.title}`} onClick={() => onHire(service)}>{hireLabel(service)}</button>}
       </div>
     </article>
   );

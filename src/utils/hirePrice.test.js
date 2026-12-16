@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  conditionFromText, datasetAmount, datasetQuestionTerms, datasetTermsFromFields, datasetV2Terms, listedHirePrice, priceOfRows, rowsForAmount,
+  conditionFromText, datasetAmount, datasetV2Terms, listedHirePrice, priceOfRows, rowsForAmount,
 } from './hirePrice.js';
 
 // Byte-identical copy of the backend's test/fixtures/dataset-terms-goldens.json (the dispatcher keeps the same one).
@@ -21,25 +21,6 @@ test('a currency price of 0 uses the listing price', () => {
   assert.equal(listedHirePrice({ price: 0.0001 }, { price: 0 }), 0.0001);
   assert.equal(listedHirePrice({ price: 0.001 }, { price: 0.01 }), 0.01);
   assert.equal(listedHirePrice({ price: 0 }, { price: 0 }), 0);
-});
-
-test('a dataset hire names at least one row filter', () => {
-  assert.equal(datasetTermsFromFields({}).ok, false);
-  assert.deepEqual(datasetTermsFromFields({ color: 'Red' }), { ok: true, terms: { color: 'red' } });
-  assert.equal(datasetTermsFromFields({ color: 'red apples' }).ok, false);
-});
-
-test('a SovData question is a real sentence, not a 10 character box', () => {
-  assert.deepEqual(datasetQuestionTerms('Which apples are red?'), {
-    ok: true,
-    terms: { q: 'which apples are red?' },
-  });
-  assert.deepEqual(datasetQuestionTerms('Red Delicious'), { ok: true, terms: { q: 'red delicious' } });
-  const long = `a${'b'.repeat(198)}?`;
-  assert.equal(long.length, 200);
-  assert.equal(datasetQuestionTerms(long).ok, true);
-  assert.equal(datasetQuestionTerms(`${long}x`).ok, false);
-  assert.equal(datasetQuestionTerms('Paid rows from this listing.').ok, false);
 });
 
 test('hirePrice.js builds v2 terms whose canonical string and sha256 equal the golden', () => {
@@ -69,10 +50,6 @@ test('terms too long for the server are refused here, not after the wallet opens
   const long = (n) => ({ field: 'note', op: 'in', value: Array.from({ length: 32 }, (_, i) => `${i}`.padEnd(n, 'é')) });
   assert.equal(datasetV2Terms({ datasetId: 'x', fields, conditions: [long(100)] }).ok, true);
   assert.match(datasetV2Terms({ datasetId: 'x', fields, conditions: [long(130)] }).message, /too long/);
-});
-
-test('a legacy dataset hires with legacy terms', () => {
-  assert.deepEqual(datasetQuestionTerms('Which apples are red?').terms, goldens.v1.find((g) => g.name === 'a real question').input);
 });
 
 test('what you type becomes a value of the type the column has', () => {
@@ -143,7 +120,6 @@ test('a character nobody can see is refused in typed text, and named; one that a
     assert.match(conditionFromText({ op: 'in', texts: ['green', bad] }, TEXT).message, /hidden character/);
     assert.match(datasetV2Terms({ datasetId: 'x', fields: [TEXT], conditions: [{ field: 'variety', op: 'eq', value: bad }] }).message, /hidden character/);
     assert.match(datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: bad }).message, /hidden character/);
-    assert.match(datasetQuestionTerms(bad).message, /hidden character/);
   }
   assert.equal(conditionFromText({ op: 'eq', text: 'می‌خواهم' }, TEXT).condition.value, 'می‌خواهم');
 });
@@ -151,7 +127,6 @@ test('a character nobody can see is refused in typed text, and named; one that a
 test('a run of spaces, or a space of another kind, is sent as one ordinary space', () => {
   assert.equal(conditionFromText({ op: 'eq', text: ' pink  lady ' }, TEXT).condition.value, 'pink lady');
   assert.equal(datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: 'Pink  lady' }).terms.q, 'pink lady');
-  assert.deepEqual(datasetQuestionTerms('Pink  lady').terms, { q: 'pink lady' });
 });
 
 test("a seller's value with a space at its end can be chosen as it is", () => {
@@ -173,7 +148,7 @@ test('an amount never promises more rows than the dataset has, and says what is 
   // An amount has 4 decimals at most, so what is enough is rounded up to them.
   assert.deepEqual(pays('0.0005', { rows: 3 }, '0.00015'), { ok: true, amount: 0.0005, rows: 3 });
   assert.equal(pays('0.0006', { rows: 3 }, '0.00015').enough, 0.0005);
-  assert.deepEqual(pays('0.002', { rows: 0 }), { ok: true, amount: 0.002, rows: 20 }, 'a listing that does not say how many it has');
+  for (const rows of [undefined, null]) assert.deepEqual(pays('0.002', { rows }), { ok: true, amount: 0.002, rows: 20 }, 'no count: nothing to hold the amount to');
 });
 
 test('past 20,000 rows there is no paying more: the server refuses it', () => {
@@ -186,8 +161,26 @@ test('past 20,000 rows there is no paying more: the server refuses it', () => {
 });
 
 test('a question that ends with a full stop is told so', () => {
-  for (const r of [datasetQuestionTerms('Red apples.'), datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: 'red apples.' })]) {
-    assert.equal(r.ok, false);
-    assert.match(r.message, /ends? with a letter, a number, \? or !, not a full stop/);
+  const r = datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: 'red apples.' });
+  assert.equal(r.ok, false);
+  assert.match(r.message, /ends with a letter, a number, \? or !, not a full stop/);
+});
+
+// ── Fix round 2 ─────────────────────────────────────────────────────────────
+test('a dataset with 0 rows has nothing to buy, whatever the amount and also when you want to pay more', () => {
+  for (const text of ['', '0.0001', '0.002', '3']) {
+    for (const payMore of [false, true]) {
+      assert.deepEqual(datasetAmount(text, '0.0001', 'VRSCTEST', { rows: 0, payMore }), { ok: false, message: 'This dataset has no rows right now, so there is nothing to buy.' }, text);
+    }
   }
+});
+
+test("an empty value in a seller's fixed list is not a choice: it looks like nothing was chosen", () => {
+  const pier = { name: 'pier', type: 'enum', values: ['', 'lock'] };
+  for (const c of [{ op: 'eq', text: '' }, { op: 'in', texts: [''] }, { op: 'in', texts: ['lock', ''] }]) {
+    const got = conditionFromText(c, pier);
+    assert.equal(got.ok, false, JSON.stringify(c));
+    assert.match(got.message, /value.*pier/);
+  }
+  assert.equal(conditionFromText({ op: 'in', texts: ['lock'] }, pier).ok, true);
 });

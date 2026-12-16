@@ -9,14 +9,17 @@ const number = (n) => n.toLocaleString('en-US');
 const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 const rowsText = (n) => `${number(n)} ${n === 1 ? 'row' : 'rows'}`;
 
+/** A seller's list can hold an empty value: it cannot be asked for, and would look like nothing chosen. */
+const choicesOf = (field) => field.values.filter((v) => v !== '');
+
 /** What the value of a condition is typed or chosen with, for the column's type. */
 function Value({ name, field, condition: { op, text, picked }, onChange, wrong }) {
   const control = { 'aria-label': `Value for ${name}`, className: 'dataset-field', ...wrong };
   if (op === 'in' && field.type === 'enum') {
-    const toggle = (v, on) => onChange({ picked: field.values.filter((x) => (x === v ? on : picked.includes(x))) });
+    const toggle = (v, on) => onChange({ picked: choicesOf(field).filter((x) => (x === v ? on : picked.includes(x))) });
     return (
       <div role="group" {...control} className="dataset-field dataset-ticks">
-        {field.values.map((v) => (
+        {choicesOf(field).map((v) => (
           <label key={v}>
             <input type="checkbox" aria-label={`${shown(v)} for ${name}`} checked={picked.includes(v)} onChange={(e) => toggle(v, e.target.checked)} /> {shown(v)}
           </label>
@@ -25,7 +28,7 @@ function Value({ name, field, condition: { op, text, picked }, onChange, wrong }
     );
   }
   if ((field.type === 'enum' || field.type === 'boolean') && op !== 'in') {
-    const choices = field.type === 'enum' ? field.values.map((v) => [v, shown(v)]) : [['true', 'yes'], ['false', 'no']];
+    const choices = field.type === 'enum' ? choicesOf(field).map((v) => [v, shown(v)]) : [['true', 'yes'], ['false', 'no']];
     return (
       <select {...control} value={text} onChange={(e) => onChange({ text: e.target.value })}>
         <option value="">Choose…</option>

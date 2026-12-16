@@ -3,7 +3,7 @@ import { useListing } from '../../hooks/useListing';
 import { KIND_LABELS } from '../../swam/project';
 import { useSellerName } from '../../swam/useSellerName';
 import { isSellerOffline } from '../../utils/hireGate';
-import { canHireHere, listingKind, listingPath, listingPrice } from '../../utils/listing';
+import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '../../utils/listing';
 
 function Listing({ service }) {
   const { full } = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
@@ -21,7 +21,7 @@ function Listing({ service }) {
       </div>
       <div className="listing-card-do">
         <Link to={path} className="btn-secondary">{byDataset ? 'See the datasets' : 'Open'}</Link>
-        {canHireHere(service) && <Link to={`${path}&action=hire`} className="btn-primary">Hire</Link>}
+        {canHireHere(service) && <Link to={`${path}&action=hire`} className="btn-primary">{hireLabel(service)}</Link>}
       </div>
     </>
   );

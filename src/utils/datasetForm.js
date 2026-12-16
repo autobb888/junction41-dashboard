@@ -1,6 +1,6 @@
 // The part of a hire that is about one dataset: which rows, and how much to pay. DatasetHireFields.jsx draws the form,
 // HireModal.jsx sends what `readDatasetForm` makes of it. Everything typed stays text until then.
-import { conditionFromText, datasetAmount, datasetV2Terms, MAX_ROWS_PER_HIRE, OPS_BY_TYPE, OTHER_ROWS } from './hirePrice.js';
+import { conditionFromText, datasetAmount, datasetV2Terms, MAX_ROWS_PER_HIRE, NO_ROWS, OPS_BY_TYPE, OTHER_ROWS } from './hirePrice.js';
 
 export const OP_LABELS = { eq: 'is', in: 'is one of', gte: 'is at least', lte: 'is at most', contains: 'contains' };
 
@@ -45,7 +45,7 @@ export function datasetChanges(before, after, rowsBought = 0) {
   const changes = [];
   const price = ({ pricing }) => `${Number(pricing.amount)} ${pricing.currency}`;
   if (price(before) !== price(after)) {
-    changes.push(`${after.datasetId === 'default' ? 'It costs' : 'One row costs'} ${after.pricing.amount} ${after.pricing.currency} now, not ${before.pricing.amount} ${before.pricing.currency}.`);
+    changes.push(`One row costs ${after.pricing.amount} ${after.pricing.currency} now, not ${before.pricing.amount} ${before.pricing.currency}.`);
   }
   const is = (fields, name) => JSON.stringify(fields.find((f) => f.name === name));
   const columns = [...new Set([...before.fields, ...after.fields].map((f) => f.name))].map((name) => {
@@ -53,7 +53,8 @@ export function datasetChanges(before, after, rowsBought = 0) {
     return was === now ? null : `${name} is ${now === undefined ? 'gone' : was === undefined ? 'new' : 'different'}`;
   }).filter(Boolean);
   if (columns.length > 0) changes.push(`The columns changed: ${columns.join(', ')}.`);
-  if (after.rows > 0 && after.rows < rowsBought) changes.push(`It has ${after.rows.toLocaleString('en-US')} ${after.rows === 1 ? 'row' : 'rows'} now.`);
+  if (after.rows === 0 && rowsBought > 0) changes.push(NO_ROWS);
+  else if (typeof after.rows === 'number' && after.rows !== before.rows && after.rows < rowsBought) changes.push(`It has ${after.rows.toLocaleString('en-US')} ${after.rows === 1 ? 'row' : 'rows'} now.`);
   return changes;
 }
 

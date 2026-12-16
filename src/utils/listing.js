@@ -40,14 +40,22 @@ export function listingPrice(service) {
     const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
   }
-  return isFree(service) ? 'Free' : `${service.price} ${service.currency}${service.dataset ? ' per row' : ''}`;
+  return isFree(service) ? 'Free' : `${service.price} ${service.currency}${service.serviceType === 'dataset' ? ' per row' : ''}`;
 }
 
 const isFree = (service) => Number(service.price) === 0 && service.serviceType !== 'gpu-rental';
 /** A dataset listing with no price of its own: its seller has a catalog, and each dataset in it has a price. */
 export const isCatalogEntry = (service) => service.hireBlockedReason === 'SOLD_BY_DATASET' || (service.serviceType === 'dataset' && !service.dataset && Number(service.price) === 0);
 
-/** Does this listing have a Hire button right now? A model is connected to, a free listing is just used. */
+/**
+ * A seller without a catalog has one dataset (`default`): it sells every row that matches a question, at one price each, and
+ * a payment for fewer opens none. The site cannot ask how many match, so it does not take that hire (PricedByMatches.jsx).
+ */
+export const pricedByMatches = (service) => service.serviceType === 'dataset' && (!service.dataset || service.dataset.datasetId === 'default');
+/** What the button says that opens the hire window. */
+export const hireLabel = (service) => (pricedByMatches(service) ? 'How to hire' : 'Hire');
+
+/** Does this listing have a button to its hire window right now? A model is connected to, a free listing is just used. */
 export function canHireHere(service) {
   return service.hireable !== false && service.serviceType !== 'api-endpoint' && !isFree(service);
 }
