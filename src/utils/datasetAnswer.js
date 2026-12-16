@@ -1,19 +1,51 @@
+import { rowsForAmount } from './hirePrice.js';
+
+const OP_WORDS = { eq: 'is', in: 'is', gte: 'at least', lte: 'at most', contains: 'contains' };
+
+// A buyer typed these. Anything but a single word is put in quotes, so it cannot read as more of the sentence.
+function said(value) {
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  const text = String(value ?? '').replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '');
+  return /^[\p{L}\p{N}_.-]+$/u.test(text) ? text : `‘${text}’`;
+}
+
+function conditionText({ field, op, value }) {
+  const values = (Array.isArray(value) ? value : [value]).map(said);
+  const list = values.length > 1 ? `${values.slice(0, -1).join(', ')} or ${values.at(-1)}` : values.join('');
+  return `${field} ${OP_WORDS[op] ?? op} ${list}`;
+}
+
+/** What a dataset hire asked for, in plain words. Reads the old free-form terms and the filter of a catalog dataset. */
 export function datasetQuestionText(terms) {
   if (!terms) return '';
+  if (terms.v === 2) {
+    const parts = (Array.isArray(terms.where) ? terms.where : []).filter(Boolean).map(conditionText);
+    if (terms.q) parts.push(`the row contains ${said(terms.q)}`);
+    return parts.join(' and ') || 'every row';
+  }
   if (typeof terms.q === 'string' && terms.q.trim()) return terms.q.trim();
   return [terms.color, terms.kind, terms.taste].filter((part) => typeof part === 'string' && part.trim()).join(', ');
 }
 
-export function datasetAnswerText(answer, currency) {
+/** The seller's count for a hire, in words. `terms` are the job's. */
+export function datasetAnswerText(answer, currency, terms) {
   const coin = currency || '';
-  const asked = answer && answer.question ? `“${answer.question}”` : 'this question';
+  const catalog = terms?.v === 2;
+  const question = catalog ? datasetQuestionText(terms) : answer?.question;
+  const asked = question ? `“${question}”` : 'this question';
   if (!answer || answer.kind === 'unread') {
     return 'The seller’s row count is not available yet.';
   }
   if (answer.kind === 'none') {
-    return `The seller has no rows that contain ${asked}.`;
+    return catalog ? `No row of this dataset matches ${asked}.` : `The seller has no rows that contain ${asked}.`;
   }
   const rows = `${answer.matchCount} ${answer.matchCount === 1 ? 'row' : 'rows'}`;
+  if (answer.kind === 'short' && catalog) {
+    // A catalog dataset is sold by the row: a smaller payment opens the first rows it covers.
+    const bought = rowsForAmount(answer.paid, terms.unitPrice);
+    const part = bought ? `the first ${bought.toLocaleString('en-US')} of them` : 'some of them, not all';
+    return `The seller counted ${rows} for ${asked}. This hire paid ${answer.paid} ${coin}, which buys ${part}.`;
+  }
   if (answer.kind === 'short') {
     return `The seller counted ${rows} for ${asked}. Those rows cost ${answer.price} ${coin}, and this hire paid ${answer.paid} ${coin}, so the rows stayed closed.`;
   }

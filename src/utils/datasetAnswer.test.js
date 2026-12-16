@@ -26,3 +26,45 @@ test('a short payment names the seller price and the amount paid', () => {
   assert.match(text, /0\.0002 VRSCTEST/);
   assert.match(text, /paid 0\.0001 VRSCTEST/);
 });
+
+const v2 = (over) => ({ v: 2, termsVersion: 2, datasetId: 'orchard-2026', where: [], unitPrice: '0.0001', unitCurrency: 'VRSCTEST', ...over });
+const says = (where, q) => datasetQuestionText(v2({ where, ...(q ? { q } : {}) }));
+
+test('a filter is said in plain words', () => {
+  assert.equal(says([{ field: 'color', op: 'eq', value: 'red' }, { field: 'price', op: 'gte', value: 10 }]), 'color is red and price at least 10');
+  assert.equal(says([{ field: 'price', op: 'lte', value: 2.5 }, { field: 'organic', op: 'eq', value: false }]), 'price at most 2.5 and organic is no');
+  assert.equal(says([{ field: 'color', op: 'in', value: ['red', 'green', 'yellow'] }]), 'color is red, green or yellow');
+  assert.equal(says([{ field: 'organic', op: 'in', value: [true] }]), 'organic is yes');
+  assert.equal(says([{ field: 'variety', op: 'contains', value: 'pink lady' }]), 'variety contains ‘pink lady’');
+  assert.equal(says([{ field: 'color', op: 'eq', value: 'red' }], 'ripe'), 'color is red and the row contains ripe');
+  assert.equal(says([], 'which apples are red?'), 'the row contains ‘which apples are red?’');
+  assert.equal(says([]), 'every row');
+});
+
+test("a value cannot pass for the site's own words, and hidden characters are not shown", () => {
+  assert.equal(says([{ field: 'variety', op: 'eq', value: 'red and price at least 10' }]), 'variety is ‘red and price at least 10’');
+  assert.equal(says([{ field: 'variety', op: 'eq', value: 'a\u202eb\u200bc' }]), 'variety is abc');
+  assert.equal(says([{ field: 'variety', op: 'eq', value: '' }]), 'variety is ‘’');
+});
+
+test('terms this page does not know are not guessed at', () => {
+  assert.equal(says([{ field: 'a', op: 'near', value: 1 }, { field: 'b', op: 'eq', value: 2 }]), 'a near 1 and b is 2');
+  assert.equal(datasetQuestionText({ v: 2, datasetId: 'x' }), 'every row');
+  assert.equal(says([null, { field: 'b', op: 'eq', value: 2 }]), 'b is 2');
+});
+
+test('the answer to a filter names the filter in words, not the way the server writes it', () => {
+  const terms = v2({ where: [{ field: 'color', op: 'eq', value: 'red' }] });
+  const answer = { question: 'color eq red', matchCount: 412, price: '0.0412', paid: '0.0500' };
+  assert.equal(datasetAnswerText({ ...answer, kind: 'counted' }, 'VRSCTEST', terms), 'The seller counted 412 rows for “color is red”. The rows stay with the seller until your identity signs the open request.');
+  assert.equal(datasetAnswerText({ ...answer, kind: 'none', matchCount: 0 }, 'VRSCTEST', terms), 'No row of this dataset matches “color is red”.');
+});
+
+test('a hire that pays for some of the matching rows gets those: they did not stay closed', () => {
+  const terms = v2({ where: [{ field: 'color', op: 'eq', value: 'red' }] });
+  const text = datasetAnswerText({ kind: 'short', question: 'color eq red', matchCount: 412, price: '0.0412', paid: '0.0100' }, 'VRSCTEST', terms);
+  assert.equal(text, 'The seller counted 412 rows for “color is red”. This hire paid 0.0100 VRSCTEST, which buys the first 100 of them.');
+  assert.doesNotMatch(text, /closed/);
+  const unknown = datasetAnswerText({ kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' }, 'VRSCTEST', { ...terms, unitPrice: undefined });
+  assert.match(unknown, /which buys some of them, not all/);
+});
