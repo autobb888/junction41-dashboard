@@ -1,0 +1,42 @@
+import { Link } from 'react-router-dom';
+import UseInChat from '../marketplace/UseInChat';
+import { useDisplayName } from '../../context/IdentityContext';
+import { fileSize } from '../../utils/chatMessage';
+import { canHireHere, datasetListing, listingPrice } from '../../utils/listing';
+
+const COLUMNS_SHOWN = 8;
+
+/** The seller's whole name once it is read, else the name the seller goes by. */
+function useSeller(dataset) {
+  const looked = useDisplayName(dataset.seller);
+  const known = looked && !looked.includes('...');
+  return { name: known ? looked : dataset.sellerName || looked, qualifiedName: known ? looked : undefined };
+}
+
+/** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. */
+export default function DatasetCard({ dataset, linked = false, showSeller = true, onHire }) {
+  const { name, qualifiedName } = useSeller(dataset);
+  const service = { ...datasetListing(dataset), qualifiedName };
+  const columns = dataset.fields.map((f) => f.name);
+  return (
+    <article className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
+      <h3>{dataset.title}</h3>
+      {showSeller && <p className="dataset-from">from <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
+      {dataset.description && <p className="dataset-about">{dataset.description}</p>}
+      {/* A listing without a catalog does not say how many rows it has. */}
+      {dataset.rows > 0 && <p className="dataset-size">{`${dataset.rows.toLocaleString('en-US')} ${dataset.rows === 1 ? 'row' : 'rows'}, ${fileSize(dataset.bytes)}`}</p>}
+      {columns.length > 0 && (
+        <ul className="dataset-columns" aria-label="Columns">
+          {columns.slice(0, COLUMNS_SHOWN).map((c) => <li key={c}>{c}</li>)}
+          {columns.length > COLUMNS_SHOWN && <li data-more>{`and ${columns.length - COLUMNS_SHOWN} more`}</li>}
+        </ul>
+      )}
+      {dataset.contractTerms && <p className="dataset-size">Also sold by data contract.</p>}
+      <div className="dataset-buy">
+        <b>{listingPrice(service)}</b>
+        <UseInChat service={service} />
+        {canHireHere(service) && <button type="button" className="btn-primary" aria-label={`Hire ${dataset.title}`} onClick={() => onHire(service)}>Hire</button>}
+      </div>
+    </article>
+  );
+}

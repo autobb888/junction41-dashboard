@@ -1,6 +1,6 @@
 import Markdown from 'react-markdown';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import { listingsIn } from '../../utils/listing';
+import { listingKey, listingsIn } from '../../utils/listing';
 import ListingCard from './ListingCard';
 
 // Stable plugin reference + tightened schema. The default rehype-sanitize
@@ -25,7 +25,7 @@ export default function MessageText({ content, asTyped = false }) {
   return (
     <>
       {text && (asTyped ? <p>{text}</p> : <Markdown rehypePlugins={REHYPE_PLUGINS}>{text}</Markdown>)}
-      {listings.map((l) => <ListingCard key={l.id} id={l.id} seller={l.seller} />)}
+      {listings.map((l) => <ListingCard key={listingKey(l)} link={l} />)}
     </>
   );
 }

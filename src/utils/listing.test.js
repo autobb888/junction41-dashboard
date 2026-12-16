@@ -1,7 +1,7 @@
 // A listing inside a chat message (spec 2026-12-15 §14.4): written as a link, read back as ids and nothing else.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { canHireHere, listingMessage, listingPath, listingPrice, listingsIn } from './listing.js';
+import { canHireHere, datasetListing, listingKey, listingMessage, listingPath, listingPrice, listingsIn } from './listing.js';
 
 const ID = '3f2a7c1e-0b4d-4e5f-8a9b-1c2d3e4f5a6b';
 const ID2 = '9d1b5c77-2222-4e5f-8a9b-1c2d3e4f5a6b';
@@ -61,4 +61,37 @@ test('the price in words, and whether the site can hire it directly', () => {
   const model = { ...tea, serviceType: 'api-endpoint', modelPricing: [{ model: 'a', inputTokenRate: 0.4 }, { model: 'b', inputTokenRate: 0.2 }] };
   assert.equal(listingPrice(model), 'from 0.2 VRSC per 1M tokens');
   assert.deepEqual([tea, { ...tea, hireable: false }, { ...tea, price: 0 }, model].map(canHireHere), [true, false, false, false]);
+});
+
+// ── One dataset of a seller's catalog (GET /v1/datasets). All of a seller's datasets share one listing id. ──
+const view = (datasetId, over = {}) => ({
+  seller: 'iTea', sellerName: 'harbour', datasetId, title: `Set ${datasetId}`, description: 'Daily prices.', rows: 12400, bytes: 3_200_000,
+  fields: [{ name: 'color', type: 'string' }], pricing: { currency: 'VRSC', amount: '0.0001' }, contractTerms: null, contractTermsHash: null, serviceId: ID, catalogState: 'verified', ...over,
+});
+
+test("a dataset as a listing: the seller's listing id, its own name and price, and the dataset itself", () => {
+  const set = datasetListing(view('teas-2026'));
+  assert.deepEqual(
+    [set.id, set.verusId, set.agentName, set.name, set.serviceType, listingPrice(set), canHireHere(set)],
+    [ID, 'iTea', 'harbour', 'Set teas-2026', 'dataset', '0.0001 VRSC per row', true],
+  );
+  assert.equal(set.dataset.datasetId, 'teas-2026');
+  assert.equal(canHireHere(datasetListing(view('default', { pricing: { currency: 'VRSC', amount: '0' } }))), false, 'no price, no hire');
+});
+
+test('a message carries the dataset, and reads it back; two of one seller are two', () => {
+  const [a, b] = [datasetListing(view('teas-2026')), datasetListing(view('teas-2025'))];
+  assert.notEqual(listingKey(a), listingKey(b));
+  assert.equal(listingPath(a), `/sovagent/iTea?listing=${ID}&dataset=teas-2026`);
+  const message = listingMessage('compare these', [a, b]);
+  assert.match(message, /\[SovData listing: Set teas-2026 by harbour, 0\.0001 VRSC per row\]\(https:\/\/junction41\.io\/sovagent\/iTea\?listing=[\w-]+&dataset=teas-2026\)/);
+  const back = listingsIn(message);
+  assert.deepEqual(back, { text: 'compare these', listings: [{ id: ID, seller: 'iTea', dataset: 'teas-2026' }, { id: ID, seller: 'iTea', dataset: 'teas-2025' }] });
+  assert.deepEqual(back.listings.map(listingKey), [a, b].map(listingKey));
+});
+
+test('what is not a dataset id in a link is left out: it is then a link to the listing', () => {
+  for (const bad of ['', '-', '../../me', 'A', 'x'.repeat(49), 'a%2Fb']) {
+    assert.deepEqual(listingsIn(`${url()}&dataset=${bad}`).listings, [{ id: ID, seller: 'iTea' }], bad);
+  }
 });

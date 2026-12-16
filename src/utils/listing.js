@@ -7,6 +7,7 @@ export const MAX_LISTINGS = 5;
 
 const SITE = 'https://junction41.io';
 const ID = /^[\w-]{1,64}$/;
+const DATASET_ID = /^(?!-$)[a-z0-9-]{1,48}$/;
 const URLS = /https?:\/\/[^\s<>()[\]"'`]+/g;
 // A line that is only a link: bare, <in brackets>, or [named](like this), perhaps in a list.
 const ONLY_A_LINK = /^\s*(?:[-*]\s+)?(?:\[[^\]]*\]\(\s*(https?:\/\/[^\s<>()]+)\s*\)|<?(https?:\/\/[^\s<>()]+?)>?)\s*$/;
@@ -17,12 +18,28 @@ export function listingKind(service) {
   return kind === 'agent' && KIND_LABELS[service.kind] ? service.kind : kind;
 }
 
+/**
+ * One dataset of a seller's catalog (a row of GET /v1/datasets) as a listing. Every dataset of a seller has the seller's one
+ * listing id, so the dataset goes with it: `listingKey` tells two of them apart.
+ */
+export function datasetListing(dataset) {
+  return {
+    id: dataset.serviceId, verusId: dataset.seller, agentName: dataset.sellerName, name: dataset.title, description: dataset.description,
+    serviceType: 'dataset', kind: 'data', price: dataset.pricing.amount, currency: dataset.pricing.currency, hireable: true, dataset,
+  };
+}
+
+/** Names a listing, or one dataset of it. Takes a listing, or what `listingsIn` read from a link. */
+export function listingKey({ id, dataset }) {
+  return dataset ? `${id}/${dataset.datasetId ?? dataset}` : id;
+}
+
 export function listingPrice(service) {
   if (service.serviceType === 'api-endpoint') {
     const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
   }
-  return isFree(service) ? 'Free' : `${service.price} ${service.currency}`;
+  return isFree(service) ? 'Free' : `${service.price} ${service.currency}${service.dataset ? ' per row' : ''}`;
 }
 
 const isFree = (service) => Number(service.price) === 0 && service.serviceType !== 'gpu-rental';
@@ -34,7 +51,8 @@ export function canHireHere(service) {
 
 /** This listing on its seller's page. */
 export function listingPath(service) {
-  return `/sovagent/${encodeURIComponent(service.verusId)}?listing=${encodeURIComponent(service.id)}`;
+  const dataset = service.dataset ? `&dataset=${encodeURIComponent(service.dataset.datasetId)}` : '';
+  return `/sovagent/${encodeURIComponent(service.verusId)}?listing=${encodeURIComponent(service.id)}${dataset}`;
 }
 
 // A seller chose these words. In a message they are one short piece of text: no line breaks, brackets or hidden characters.
@@ -59,7 +77,9 @@ function listingAt(link) {
     if (url.origin !== SITE && url.origin !== window.location.origin) return null;
     const seller = /^\/sovagent\/([^/]+)\/?$/.exec(url.pathname)?.[1];
     const id = url.searchParams.get('listing');
-    return seller && ID.test(id ?? '') ? { id, seller: decodeURIComponent(seller) } : null;
+    const dataset = url.searchParams.get('dataset');
+    if (!seller || !ID.test(id ?? '')) return null;
+    return { id, seller: decodeURIComponent(seller), ...(DATASET_ID.test(dataset ?? '') ? { dataset } : {}) };
   } catch {
     return null;
   }
@@ -71,12 +91,13 @@ export function listingsIn(content) {
   const found = new Map();
   for (const [link] of text.matchAll(URLS)) {
     const listing = found.size < MAX_LISTINGS && listingAt(link);
-    if (listing && !found.has(listing.id)) found.set(listing.id, listing);
+    if (listing && !found.has(listingKey(listing))) found.set(listingKey(listing), listing);
   }
   if (found.size === 0) return { text, listings: [] };
   const shown = (line) => {
     const only = ONLY_A_LINK.exec(line);
-    return !(only && found.has(listingAt(only[1] ?? only[2])?.id));
+    const listing = only && listingAt(only[1] ?? only[2]);
+    return !(listing && found.has(listingKey(listing)));
   };
   return { text: text.split('\n').filter(shown).join('\n').trim(), listings: [...found.values()] };
 }

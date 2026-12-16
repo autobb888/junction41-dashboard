@@ -5,7 +5,7 @@ import { createContext, useContext } from 'react';
  *   to         the project that takes them, { id, title, full }, or null when none can be written to
  *   listings   (projectId) → what is on its next message
  *   use        (service) put it on the open project's message and go back to the conversation
- *   remove     (projectId, serviceId)
+ *   remove     (projectId, listingKey of the one to take off)
  *   clear      (projectId) the message was sent
  *   browse     () open Browse to pick one
  */

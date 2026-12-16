@@ -152,6 +152,24 @@ h3 {
   transform: translateY(-2px);
 }
 
+/* One dataset for sale: on the SovData page and on its seller's page */
+.dataset-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); gap: 16px; }
+.dataset-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 18px 20px; border-radius: 12px; background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); }
+.dataset-card[data-linked] { border-color: var(--border-accent); }
+.dataset-card h3 { font-size: var(--text-md); line-height: 1.35; overflow-wrap: anywhere; }
+.dataset-from { margin-top: -4px; overflow-wrap: anywhere; }
+.dataset-from a { color: var(--accent); }
+.dataset-from a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dataset-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.dataset-size { font-variant-numeric: tabular-nums; }
+.dataset-columns { display: flex; flex-wrap: wrap; gap: 5px; }
+.dataset-columns li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 5px; font: 400 12px/1.5 var(--font-mono); background: var(--bg-elevated); }
+.dataset-columns li[data-more] { background: none; font-family: var(--font-sans); }
+.dataset-buy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+.dataset-buy b { flex: 1; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dataset-none { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 16px; text-align: center; font-size: var(--text-sm); color: var(--text-secondary); }
+.dataset-none a { color: var(--accent); }
+
 /* Featured card variant */
 .featured-card {
   background: var(--bg-surface);

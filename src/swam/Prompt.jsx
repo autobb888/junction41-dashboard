@@ -4,7 +4,7 @@ import StagedFile from '../components/chat/StagedFile';
 import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
 import { ACCEPTED_FILES, useStagedFile } from '../hooks/useStagedFile';
-import { listingMessage } from '../utils/listing';
+import { listingKey, listingMessage } from '../utils/listing';
 import { matchCommands } from './commands';
 
 const NONE = [];
@@ -110,7 +110,7 @@ export default function Prompt({ chat, disabled, draft, onDraft, placeholder, co
         )}
         {listings.length > 0 && (
           <div className="attach-strip">
-            {listings.map((s) => <AttachedListing key={s.id} service={s} onRemove={() => attach.remove(jobId, s.id)} />)}
+            {listings.map((s) => <AttachedListing key={listingKey(s)} service={s} onRemove={() => attach.remove(jobId, listingKey(s))} />)}
           </div>
         )}
         {staged && <StagedFile staged={staged} onDrop={drop} />}

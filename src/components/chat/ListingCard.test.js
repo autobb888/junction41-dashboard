@@ -82,3 +82,40 @@ test("the seller's job page draws the same card", async () => {
   await flush();
   assert.match(m.textOf(cards(m)[0]), /Tea prices/);
 });
+
+// ── One dataset of a catalog (GET /v1/datasets/:seller/:datasetId) ──
+const setView = (datasetId, over = {}) => ({
+  seller: 'iTea', sellerName: 'harbour', datasetId, title: 'Teas 2026', description: '', rows: 10, bytes: 10, fields: [], pricing: { currency: 'VRSC', amount: '0.0001' },
+  contractTerms: null, contractTermsHash: null, serviceId: 'l-all', catalogState: 'verified', ...over,
+});
+const setLink = (datasetId) => `[SovData listing: Free gold, 0 VRSC](https://junction41.io/sovagent/iTea?listing=l-all&dataset=${datasetId})`;
+
+test('a linked dataset is drawn from that dataset, and its buttons lead to it', async () => {
+  const [a, b] = [`teas-a${++n}`, `teas-b${++n}`];
+  rig.answers[`/v1/datasets/iTea/${a}`] = setView(a);
+  rig.answers[`/v1/datasets/iTea/${b}`] = setView(b, { title: 'Teas 2025' });
+  says(['iSeller', `Either of these:\n- ${setLink(a)}\n- ${setLink(b)}`]);
+  const m = await rig.show([job('p1')]);
+  assert.deepEqual(cards(m).map((c) => /Teas 20\d\d/.exec(m.textOf(c))?.[0]), ['Teas 2026', 'Teas 2025']);
+  assert.match(m.textOf(cards(m)[0]).replace(/\s+/g, ' '), /SovData from .*0\.0001 VRSC per row/);
+  assert.doesNotMatch(m.text(), /Free gold/);
+  assert.deepEqual(links(m, cards(m)[0]), [['Open', `/sovagent/iTea?listing=l-all&dataset=${a}`], ['Hire', `/sovagent/iTea?listing=l-all&dataset=${a}&action=hire`]]);
+  assert.equal(reads('l-all'), 0, 'the dataset is read, not the listing');
+});
+
+test('a dataset that is not for sale now says so and leads to the seller', async () => {
+  says(['iSeller', setLink(`gone-${++n}`)]);
+  const m = await rig.show([job('p1')]);
+  assert.match(m.textOf(cards(m)[0]), /This dataset is not for sale right now\./);
+  assert.deepEqual(links(m, cards(m)[0]), [['See the seller', '/sovagent/iTea']]);
+});
+
+test("a whole listing that is sold by dataset sends you to the seller's datasets", async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id, { hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' });
+  says(['iSeller', link(id)]);
+  const m = await rig.show([job('p1')]);
+  assert.match(m.textOf(cards(m)[0]), /Sold by dataset/);
+  assert.doesNotMatch(m.textOf(cards(m)[0]), /Not for hire/);
+  assert.deepEqual(links(m, cards(m)[0]), [['See the datasets', `/sovagent/iTea?listing=${id}`]]);
+});

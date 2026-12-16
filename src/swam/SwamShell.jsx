@@ -3,7 +3,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-d
 import { AttachContext } from '../context/AttachContext';
 import usePageTitle from '../hooks/usePageTitle';
 import { canWrite } from '../utils/chatReconnect';
-import { MAX_LISTINGS } from '../utils/listing';
+import { MAX_LISTINGS, listingKey } from '../utils/listing';
 import ClosePicker from './ClosePicker';
 import FilesPanel from './FilesPanel';
 import HistoryPage from './HistoryPage';
@@ -45,11 +45,11 @@ function useAttachments(project, status, navigate) {
     use(service) {
       setAttached((all) => {
         const mine = all[id] ?? NONE;
-        return mine.length >= MAX_LISTINGS || mine.some((s) => s.id === service.id) ? all : { ...all, [id]: [...mine, service] };
+        return mine.length >= MAX_LISTINGS || mine.some((s) => listingKey(s) === listingKey(service)) ? all : { ...all, [id]: [...mine, service] };
       });
       navigate(`/swam/${id}`);
     },
-    remove: (projectId, serviceId) => setAttached((all) => ({ ...all, [projectId]: (all[projectId] ?? NONE).filter((s) => s.id !== serviceId) })),
+    remove: (projectId, key) => setAttached((all) => ({ ...all, [projectId]: (all[projectId] ?? NONE).filter((s) => listingKey(s) !== key) })),
     clear: (projectId) => setAttached((all) => ({ ...all, [projectId]: NONE })),
     browse: () => navigate('/listings'),
   }), [attached, id, title, navigate]);

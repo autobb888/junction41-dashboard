@@ -142,47 +142,28 @@ test('five listings are the most a message takes', async () => {
   assert.equal(m.chips().length, 5);
 });
 
-// The SovData page lists sellers, not listings: the row's id is the seller's own.
-const seller = { id: 'iTea', verusId: 'iTea', agentName: 'harbour', qualifiedName: 'harbour.agentplatform@', name: 'harbour', kind: 'data' };
-async function pressSeller(listings) {
-  globalThis.__listings = [seller];
-  if (listings) rig.answers['/v1/services/agent/iTea'] = listings;
-  const m = await shell([job('p1')]);
-  await m.go('/sovdata');
-  await m.use('iTea');
-  return m;
-}
+// The SovData page lists datasets: every dataset of a seller has the seller's one listing id, and its own dataset id.
+const { datasetListing } = await import('../utils/listing.js');
+const dataset = (datasetId, title) => datasetListing({
+  seller: 'iTea', sellerName: 'harbour', datasetId, title, description: '', rows: 10, bytes: 10, fields: [], pricing: { currency: 'VRSC', amount: '0.0001' },
+  contractTerms: null, contractTermsHash: null, serviceId: 'l-tea', catalogState: 'verified',
+});
 
-test('a seller with one listing: pressing it puts that listing on the message', async () => {
-  const { qualifiedName: _q, ...bare } = tea; // this route does not send the seller's full name
-  const m = await pressSeller([{ ...bare, status: 'active' }, { ...bare, id: 'l-old', status: 'deprecated' }]);
-  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', ['l-tea']]);
+test('one dataset goes on the message as that dataset, and two of one seller are two', async () => {
+  globalThis.__listings = [dataset('teas-2026', 'Teas 2026'), dataset('teas-2025', 'Teas 2025')];
+  const m = await shell([job('p1')]);
   rig.socket(m, 'p1');
+  await m.go('/sovdata');
+  await m.use('l-tea/teas-2026');
+  await m.go('/sovdata');
+  await m.use('l-tea/teas-2025');
+  await m.go('/sovdata');
+  await m.use('l-tea/teas-2025');
+  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', ['l-tea/teas-2026', 'l-tea/teas-2025']], 'each once');
+  assert.match(m.text(), /Teas 2026 SovData from iTea, 0\.0001 VRSC per row/);
+  await m.press(m.byLabel('Remove Teas 2026'));
+  assert.deepEqual(m.chips(), ['l-tea/teas-2025'], 'only the one you took off is gone');
   m.change(m.box(), 'use this');
   await submit(m);
-  assert.match(sent('p1')[0], /Tea prices by harbour\.agentplatform@, 3 VRSC\]\(http:\/\/localhost\/sovagent\/iTea\?listing=l-tea\)/);
-});
-
-test('a seller with several opens its page to choose from; with none, or not read, it says so', async () => {
-  let m = await pressSeller([tea, { ...tea, id: 'l-2' }]);
-  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/sovagent/iTea', []]);
-  m.unmount();
-  m = await pressSeller([]);
-  assert.deepEqual([globalThis.__nav.path, globalThis.__toasts], ['/sovdata', ['harbour has nothing listed to use yet']]);
-  m.unmount();
-  rig.answers['/v1/services/agent/iTea'] = undefined;
-  m = await pressSeller(null);
-  assert.deepEqual([globalThis.__nav.path, globalThis.__toasts.at(-1)], ['/sovdata', "Couldn't read what harbour lists. Try again."]);
-  assert.equal(chatButtons(m)[0].props.disabled, false);
-});
-
-test('you moved on while a seller was being read: you are not pulled back', async () => {
-  let answer;
-  rig.answers['/v1/services/agent/iTea'] = () => new Promise((r) => { answer = r; });
-  const m = await pressSeller(null);
-  assert.equal(chatButtons(m)[0].props.disabled, true, 'one press at a time');
-  await m.go('/swam/p1');
-  answer(reply([tea]));
-  await m.settle();
-  assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', []]);
+  assert.deepEqual(sent('p1'), ['use this\n\n[SovData listing: Teas 2025 by harbour, 0.0001 VRSC per row](http://localhost/sovagent/iTea?listing=l-tea&dataset=teas-2025)']);
 });
