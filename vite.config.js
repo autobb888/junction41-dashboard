@@ -60,13 +60,20 @@ function buildHeaders(mode, env) {
   };
 }
 
-// Plugin to inject security headers in both dev and preview modes
+// The sale worker's file: as built, and as `vite dev` serves it.
+const SALE_WORKER = /^\/(assets\/sale-worker-[\w-]+|src\/sovdata\/sale\.worker)\.js(\?|$)/;
+
+// Plugin to inject security headers in both dev and preview modes.
+// The sale worker runs WebAssembly, which no page may: the same exception as in nginx.conf.
 function securityHeadersPlugin(headers) {
+  const csp = headers['Content-Security-Policy'];
+  const workerCsp = csp.replace(/script-src [^;]*/, "script-src 'self' 'wasm-unsafe-eval'");
   const apply = (server) => {
-    server.middlewares.use((_req, res, next) => {
+    server.middlewares.use((req, res, next) => {
       for (const [key, value] of Object.entries(headers)) {
         res.setHeader(key, value);
       }
+      if (SALE_WORKER.test(req.url)) res.setHeader('Content-Security-Policy', workerCsp);
       next();
     });
   };
@@ -85,6 +92,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), securityHeadersPlugin(headers)],
     build: {
       sourcemap: false,
+    },
+    // nginx.conf knows the sale worker, the only worker here, by this name.
+    worker: {
+      rollupOptions: { output: { entryFileNames: 'assets/sale-worker-[hash].js' } },
     },
     server: {
       port: 5173,

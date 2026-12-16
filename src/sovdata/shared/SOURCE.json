@@ -1,0 +1,12 @@
+{
+  "from": "j41-sovagent-sdk",
+  "files": {
+    "bytes.ts": "36690c70880fa6129a3431bf68ff33309161b11620c55535844add3fca7a6009",
+    "epk.ts": "e4e2049c6c51420e9ac614807e58901bfccca4061b8d2d21e5a74a38d752f674",
+    "errors.ts": "4090db579a5eb088414ca84354f4b42779b6fb707d8c31436b5d04e977143e33",
+    "index.ts": "eebe2bf478268b5b020a7de2b919219beb1fc2ba6f73867586e1dd64f1f4a319",
+    "part.ts": "ab34d90e5dd7dcb0166627100422bd270cbbbde017e7c0208cb8fb51a51ec83b",
+    "verus-raw.ts": "f5b022f0051138238f237612a075e6d32aa4237b10b45a4e88bf17c4432524c7",
+    "wallet-answer.ts": "1d008e86b7a80cfca0ce2612d0792a25b8e0244d016ae636904f511fded5c36b"
+  }
+}
