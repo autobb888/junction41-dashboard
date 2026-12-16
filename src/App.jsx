@@ -38,6 +38,7 @@ import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
 import AuthenticityRulesPage from './pages/AuthenticityRulesPage';
+import KeyTestPage from './pages/KeyTestPage';
 import SwamGate, { SwamSignedOut } from './swam/SwamGate';
 import { SwamProvider } from './swam/SwamContext';
 import { ToastProvider } from './components/Toast';
@@ -139,6 +140,7 @@ export function AppRoutes() {
         <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+        <Route path="key-test" element={<ProtectedRoute><KeyTestPage /></ProtectedRoute>} />
 
         {/* 404 catch-all */}
         <Route path="*" element={
