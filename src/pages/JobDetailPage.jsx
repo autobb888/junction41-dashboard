@@ -14,6 +14,7 @@ import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import DatasetName, { HireWords } from '../components/datasets/DatasetName';
+import OpenRows from '../components/datasets/OpenRows';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
@@ -148,6 +149,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
               {isSeller ? 'Mark this hire delivered once your answer is ready.' : 'Waiting for the seller to mark this hire delivered.'}
             </p>
           )}
+          {isBuyer && <OpenRows job={job} answer={datasetResult} />}
         </div>
       )}
 

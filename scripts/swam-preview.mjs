@@ -36,7 +36,7 @@ const JOBS = [
   job('p-pay', 'accepted', 'iPreviewResearch', 'Compare three wholesale tea suppliers', 2, { amount: 6 }),
   job('p-gpu', 'in_progress', 'iPreviewCompute', 'RTX 4090 for one day', 6, { serviceType: 'gpu-rental', amount: 12 }),
   job('p-data', 'delivered', 'iPreviewData', 'Paid rows from this listing.', 9, {
-    serviceType: 'dataset', serviceId: 'l-4', amount: 0.05, timestamps: { delivered: ago(8.8) },
+    serviceType: 'dataset', serviceId: 'l-4', amount: 0.05, timestamps: { delivered: ago(0.2) }, reviewWindowExpiresAt: ago(-0.8),
     datasetTerms: { v: 2, termsVersion: 2, datasetId: 'harbour-2026', where: [{ field: 'station', op: 'in', value: ['north pier', 'lock'] }, { field: 'height_m', op: 'gte', value: 3 }], unitPrice: '0.0002', unitCurrency: 'VRSCTEST' },
   }),
   job('p-olddata', 'completed', 'iPreviewOldData', 'Paid rows from this listing.', 400, {

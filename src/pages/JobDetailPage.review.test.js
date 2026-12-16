@@ -7,6 +7,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { shortTime } from '../utils/date.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -155,4 +156,15 @@ test('JobDetailPage shows the dataset id, its name, the question in words and th
     assert.match(text, /Rows of Orchard harvest where color is red/);
     assert.doesNotMatch(text, /Paid rows from this listing|color eq red/);
   }
+});
+
+test('the SovData card tells the buyer, and not the seller, how to open the rows and until when', async () => {
+  routes.push([/dataset-result$/, json(200, { data: { kind: 'counted', question: 'red', matchCount: 3, price: '3', paid: '5' } })]);
+  const until = new Date(Date.now() + 40 * 60000);
+  const job = baseJob({ serviceType: 'dataset', datasetTerms: { q: 'red' }, status: 'delivered', delivery: { hash: 'h' }, reviewWindowExpiresAt: until.toISOString() });
+  const b = (await page(job)).text();
+  assert.match(b, /j41-dispatcher artifacts BUYER j1 --out rows-j1/);
+  assert.ok(b.includes(`before ${shortTime(until)}`), b);
+  globalThis.__viewer = SELLER;
+  assert.doesNotMatch((await page(job)).text(), /j41-dispatcher|open the rows/i);
 });

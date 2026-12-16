@@ -4,6 +4,7 @@ import { shouldAutoOpenReview } from '../utils/jobReview.js';
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
+import { isDatasetHire } from '../utils/datasetOpen.js';
 import { rowsForAmount } from '../utils/hirePrice.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 
@@ -45,7 +46,7 @@ function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, d
   if (leg === 'agent') return 'Pay the sovagent';
   if (leg === 'fee') return 'Pay the platform fee';
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
-  if (job.status === 'delivered') return 'Confirm or dispute the delivery';
+  if (job.status === 'delivered') return isDatasetHire(job) ? 'Open the rows, then confirm or dispute' : 'Confirm or dispute the delivery';
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';

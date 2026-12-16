@@ -130,3 +130,9 @@ test('I1: a seller delivery, or an older backend (no closedByClock), keeps today
     m.unmount();
   }
 });
+
+test('the chat bar on a dataset hire the clock closed: the rows come first', async () => {
+  const { m } = await mountChat(baseJob({ status: 'delivered', serviceType: 'dataset', session: session(T1, { closedByClock: true }) }));
+  assert.match(m.text(), /Session ended at its listed length\. Open the rows first, then confirm completion, reject or dispute in the Job Actions panel above\./);
+  m.unmount();
+});

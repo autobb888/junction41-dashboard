@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
+import { isDatasetHire, ROWS_BEFORE_CONFIRM } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
 import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
@@ -898,6 +899,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         {/* Buyer: Complete or Reject Delivery */}
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
+        {isBuyer && isDatasetHire(job) && ['in_progress', 'delivered'].includes(job.status) && <p className="dataset-first">{ROWS_BEFORE_CONFIRM}</p>}
         {isBuyer && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button

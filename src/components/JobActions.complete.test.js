@@ -79,3 +79,10 @@ test('no Confirm Complete for the seller, or before the work starts', async () =
     assert.doesNotMatch(m.text(), /Confirm Complete/, status);
   }
 });
+
+test('a dataset hire: the buyer is told to open the rows before confirming, the seller is not', async () => {
+  const buyer = await mountActions({ job: job({ status: 'delivered', serviceType: 'dataset' }) });
+  assert.match(buyer.text(), /Confirm only once you have opened the rows/);
+  const seller = await mountActions({ job: job({ status: 'delivered', serviceType: 'dataset', buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
+  assert.doesNotMatch(seller.text(), /opened the rows/);
+});

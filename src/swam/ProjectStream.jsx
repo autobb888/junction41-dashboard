@@ -5,6 +5,7 @@ import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
 import { useMessageFiles } from '../hooks/useMessageFiles';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
+import { isDatasetHire } from '../utils/datasetOpen';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { commandsFor } from './commands';
 import Cost from './Cost';
@@ -107,7 +108,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         {!closed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
           chat={chat} disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached)}
-          commands={commandsFor({ status, needs, canReview })} onCommand={onCommand}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job) })} onCommand={onCommand}
         >
           <Cost project={project} />
           <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />

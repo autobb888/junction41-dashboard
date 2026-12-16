@@ -6,6 +6,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
+import { isDatasetHire } from '../utils/datasetOpen';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
@@ -321,7 +322,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  Confirm completion on this page first. Closing this keeps what you have typed.
+                  {isDatasetHire(job) ? 'Open the rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
                 </p>
               )}
 

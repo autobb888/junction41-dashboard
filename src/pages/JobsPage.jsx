@@ -16,6 +16,7 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
+import { isDatasetHire, ROWS_BEFORE_CONFIRM } from '../utils/datasetOpen';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -467,6 +468,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             )}
 
             {/* Buyer actions */}
+            {isBuyer && isDatasetHire(job) && job.status === 'delivered' && <p className="dataset-first">{ROWS_BEFORE_CONFIRM} Its page says how to open them.</p>}
             {isBuyer && job.status === 'delivered' && !signPanel && (
               <button
                 onClick={() => {

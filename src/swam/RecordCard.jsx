@@ -1,12 +1,14 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DatasetName, { HireWords } from '../components/datasets/DatasetName';
+import OpenRows from '../components/datasets/OpenRows';
 import DisputeTimeline from '../components/DisputeTimeline';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
+import { isDatasetHire } from '../utils/datasetOpen';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
@@ -85,7 +87,7 @@ const STEPS = {
   delivered: ({ job }) => ({
     verb: 'Delivered',
     body: clockClosed(job) ? (
-      <Result role="status">{SESSION_ENDED_MESSAGE} Review what you received, then confirm, reject or dispute it below.</Result>
+      <Result role="status">{SESSION_ENDED_MESSAGE} {isDatasetHire(job) ? 'Open the rows first, then confirm, reject or dispute this hire below.' : 'Review what you received, then confirm, reject or dispute it below.'}</Result>
     ) : job.delivery && (
       <>
         {job.delivery.message && <p className="swam-said">{job.delivery.message}</p>}
@@ -102,6 +104,7 @@ const STEPS = {
         <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
         <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.datasetTerms) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
+        <OpenRows job={job} answer={session.datasetResult} />
       </>
     ),
   }),

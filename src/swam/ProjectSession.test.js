@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { flush, job, reply, swamRig, T, textBox as input } from '../test-utils/swamRig.js';
+import { shortTime } from '../utils/date.js';
 
 const rig = swamRig();
 beforeEach(rig.start);
@@ -277,4 +278,31 @@ test('a dataset that is no longer for sale is still named, by its id', async () 
   const text = await one({ serviceType: 'dataset', description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'old-set', where: [] } });
   assert.match(text, /Every row of old-set/);
   assert.match(text, /Dataset: old-set/);
+});
+
+const BOUGHT = { serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [], unitPrice: '0.0001', unitCurrency: 'VRSC' } };
+const COUNTED = { '/v1/jobs/a/dataset-result': { kind: 'counted', question: '', matchCount: 412, price: '0.0412', paid: '0.0500' } };
+const OPEN_ROWS = /j41-dispatcher artifacts BUYER a --out rows-a/;
+test('the answer on a delivered dataset hire says how to open the rows, and until when', async () => {
+  const until = new Date(Date.now() + 40 * 60000);
+  const text = await one({ ...BOUGHT, status: 'delivered', delivery: { hash: 'h' }, timestamps: { accepted: T(2), delivered: T(5) }, reviewWindowExpiresAt: until.toISOString() }, COUNTED);
+  assert.match(text, /The seller counted 412 rows .*Open the rows with the Junction41 dispatcher before/);
+  assert.ok(text.includes(`before ${shortTime(until)}`), text);
+  assert.match(text, OPEN_ROWS);
+  assert.match(text, /j41-dispatcher buyers/);
+});
+
+test('before the delivery the answer already says how, and after the hire it says the rows are closed', async () => {
+  const soon = await one(BOUGHT, COUNTED);
+  assert.match(soon, /Once the seller marks this hire delivered, open the rows with the Junction41 dispatcher\./);
+  assert.match(soon, OPEN_ROWS);
+  rig.keepTabs('a');
+  const done = await one({ ...BOUGHT, status: 'completed', timestamps: { accepted: T(2), delivered: T(5), completed: T(6) } }, COUNTED);
+  assert.match(done, /The rows of this hire are closed/);
+  assert.doesNotMatch(done, OPEN_ROWS);
+});
+
+test('a dataset hire its own clock closed: open the rows comes first', async () => {
+  const text = await one({ ...BOUGHT, status: 'delivered', timestamps: { accepted: T(2), delivered: T(5) }, session: { minutes: 60, startedAt: T(3), endsAt: T(4), closedByClock: true } }, COUNTED);
+  assert.match(text, /Session ended at its listed length\. Open the rows first, then confirm, reject or dispute this hire below\./);
 });

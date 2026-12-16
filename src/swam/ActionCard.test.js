@@ -486,3 +486,44 @@ test('the same from the bar under the chat', async () => {
   await m.press(lastButton(m, 'Request Extension'));
   assert.equal(await answered(m), 'Pay for more time');
 });
+
+const ROWS_FIRST = /Confirm only once you have opened the rows: confirming ends this hire and closes them\./;
+test('a dataset delivery asks for the rows to be opened before it is confirmed; the actions stay', async () => {
+  reviewed();
+  const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } })]);
+  assert.equal(head(m), 'Open the rows, then confirm or dispute');
+  const said = m.textOf(body(m)).replace(/\s+/g, ' ');
+  assert.match(said, ROWS_FIRST);
+  assert.ok(said.search(ROWS_FIRST) < said.indexOf('Confirm Complete'), 'above the button');
+  assert.match(said, /The rows are ready\. Open them first, then confirm completion above\. The review opens on this page\./);
+  assert.doesNotMatch(said, /Work delivered/);
+  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Reject Delivery', 'Dispute']) assert.ok(has(m, name), name);
+  m.click(m.button('Confirm with Verus Mobile'));
+  assert.match(m.textOf(body(m)).replace(/\s+/g, ' '), ROWS_FIRST, 'and it stays while you confirm');
+});
+
+test('the review of a dataset delivery does not send you to confirm first', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } })]);
+  await m.press(m.button('Leave a review'));
+  assert.match(m.textOf(dialog(m)), /Open the rows first, then confirm completion on this page\./);
+});
+
+test('a dataset hire in progress can be confirmed too, so the same is said there', async () => {
+  const m = await rig.show([job('a', { serviceType: 'dataset', datasetTerms: { q: 'red' } })]);
+  m.click(toggle(m));
+  assert.match(m.textOf(body(m)).replace(/\s+/g, ' '), ROWS_FIRST);
+});
+
+test('a hire of work is confirmed as before', async () => {
+  reviewed();
+  const m = await rig.show([delivered()]);
+  assert.match(m.textOf(body(m)), /Work delivered\. Confirm completion above\./);
+  assert.doesNotMatch(m.text(), /open(ed)? the rows/i);
+});
+
+test('/confirm on a dataset hire says what it does to the rows', async () => {
+  const m = await rig.show([delivered({ serviceType: 'dataset', datasetTerms: { q: 'red' } })]);
+  m.click(m.button('/ commands'));
+  assert.match(m.textOf(m.byLabel('Commands')), /confirm\s+once you have opened the rows: it closes them/);
+});

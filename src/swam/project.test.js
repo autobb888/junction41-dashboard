@@ -50,6 +50,7 @@ test('needsYou: a failed payment can be paid once more, unless the retry is alre
 
 test('needsYou: delivery, rework, pause and half-paid time', () => {
   assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
+  assert.equal(label({ status: 'delivered', serviceType: 'dataset' }), 'Open the rows, then confirm or dispute');
   assert.equal(label({ status: 'rework', reworkInvoice: { extensionId: 'e', amount: 1, status: 'open' } }), 'Pay for the rework');
   assert.equal(label({ status: 'rework', reworkInvoice: { extensionId: 'e', amount: 1, status: 'open', legsRecorded: { agent: true, fee: true } } }), null);
   assert.equal(label({ status: 'rework' }), null);

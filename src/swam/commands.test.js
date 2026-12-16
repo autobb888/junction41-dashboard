@@ -32,3 +32,9 @@ test('typing after the slash narrows the list; anything else is a message', () =
   assert.deepEqual(found('/DIS'), ['dispute']);
   for (const text of ['', 'map', '/home/me/shop', '/map of the harbour', '/nothing', ' /map', '/map\n']) assert.deepEqual(found(text), [], JSON.stringify(text));
 });
+
+test('/confirm on a dataset hire says what confirming does to the rows', () => {
+  const says = (over) => commandsFor({ status: 'delivered', needs: null, canReview: false, ...over }).find((c) => c.name === 'confirm').says;
+  assert.equal(says(), 'accept the work');
+  assert.equal(says({ dataset: true }), 'once you have opened the rows: it closes them');
+});

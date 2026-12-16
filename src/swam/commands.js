@@ -2,10 +2,10 @@
 import { canWrite, chatIsLive } from '../utils/chatReconnect.js';
 
 /** The commands that can be used now, in the order they are shown. */
-export function commandsFor({ status, needs, canReview }) {
+export function commandsFor({ status, needs, canReview, dataset }) {
   const all = [
     ['pay', 'what is waiting to be paid', /^(Pay|Finish paying)/.test(needs?.label ?? '')],
-    ['confirm', 'accept the work', ['in_progress', 'delivered'].includes(status)],
+    ['confirm', dataset ? 'once you have opened the rows: it closes them' : 'accept the work', ['in_progress', 'delivered'].includes(status)],
     ['review', 'say how this hire went', canReview],
     ['time', 'ask for more time', status === 'in_progress'],
     ['dispute', status === 'disputed' ? 'see the dispute' : 'something is wrong with the work', ['in_progress', 'delivered', 'paused', 'disputed'].includes(status)],
