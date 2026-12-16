@@ -4,6 +4,7 @@ import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
 import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, canRetireChainListing, chainSourcedNote } from '../utils/serviceForm';
+import { perMillion } from '../utils/listing';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import { profileFormFromDecoded } from '../utils/profileUpdate';
@@ -276,7 +277,7 @@ export default function MyServicesPage() {
                               <div key={i} className="flex justify-between gap-3">
                                 <span className="font-mono text-gray-300">{m.model}</span>
                                 <span className="text-gray-400 whitespace-nowrap">
-                                  {m.inputTokenRate} in / {m.outputTokenRate} out
+                                  {perMillion(m.inputTokenRate) ?? '?'} in / {perMillion(m.outputTokenRate) ?? '?'} out
                                   <span className="text-gray-600"> per 1M tok</span>
                                 </span>
                               </div>

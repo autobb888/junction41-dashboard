@@ -5,7 +5,7 @@ import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import UseInChat from './UseInChat';
-import { listingPrice } from '../../utils/listing';
+import { listingPrice, perMillion } from '../../utils/listing';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
@@ -57,8 +57,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const agentUrl = `/sovagent/${encodeURIComponent(service.verusId || service.id)}`;
   const cheapestRate = isApiEndpoint && proxyModels.length > 0
     ? proxyModels.reduce((min, m) => {
-        const r = Number(m.inputTokenRate);
-        return Number.isFinite(r) && (min == null || r < min) ? r : min;
+        const r = perMillion(m.inputTokenRate);
+        return r !== null && (min == null || r < min) ? r : min;
       }, null)
     : null;
   const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;

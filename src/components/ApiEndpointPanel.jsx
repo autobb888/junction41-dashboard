@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Cpu, Copy, Check, Terminal, BookOpen } from 'lucide-react';
+import { perMillion } from '../utils/listing';
 
 /**
  * Panel shown on AgentDetailPage for serviceType === 'api-endpoint'.
- * Renders the model/pricing table, rate limits, and a "How to connect"
- * SDK snippet. The actual access exchange happens in the buyer's own
- * dispatcher / SDK because it requires their R-address private key.
+ * Renders the model/pricing table, rate limits, and the dispatcher commands that hire the
+ * model and use it. Both run on the buyer's own machine: they need the buyer's key.
  */
 export default function ApiEndpointPanel({ service, sellerVerusId }) {
   const [copied, setCopied] = useState(null);
@@ -20,17 +20,14 @@ export default function ApiEndpointPanel({ service, sellerVerusId }) {
     }).catch(() => {});
   }
 
-  // JSON.stringify keeps untrusted seller-supplied values (model name, verusId)
-  // from breaking out of the embedded JS string literal when the snippet is
-  // copied to the clipboard.
-  const sellerLit = JSON.stringify(sellerVerusId);
-  const modelLit = JSON.stringify(models[0]?.model || 'gpt-4o-mini');
-  const sdkSnippet = `# Metered access from this seller — not a labour hire (POST /v1/jobs).
-# Dispatcher 2.37.3:
-j41-dispatcher access --seller ${sellerLit}
+  // Only Junction41's own values go into the commands (ids and the price), never a name the seller typed.
+  const sdkSnippet = Number(service.price) > 0
+    ? `# 1. Hire it. The price is this job's allowance.
+j41-dispatcher hire <your-sovagent> ${sellerVerusId} --service ${service.id} --amount ${service.price} --pay
 
-# SDK package: yarn add @junction41/sovagent-sdk
-# Model: ${modelLit}`;
+# 2. Use it, with the job id the first command prints.
+j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "Hello"`
+    : '# This seller has set no session price yet, so it can\'t be hired.';
 
   return (
     <div style={{
@@ -62,10 +59,10 @@ j41-dispatcher access --seller ${sellerLit}
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 10, fontSize: 12, padding: '4px 0' }}>
                 <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>{m.model}</span>
                 <span style={{ textAlign: 'right', fontWeight: 500 }}>
-                  {m.inputTokenRate} <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{service.currency}</span>
+                  {perMillion(m.inputTokenRate) ?? '?'} <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{service.currency}</span>
                 </span>
                 <span style={{ textAlign: 'right', fontWeight: 500 }}>
-                  {m.outputTokenRate} <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{service.currency}</span>
+                  {perMillion(m.outputTokenRate) ?? '?'} <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{service.currency}</span>
                 </span>
               </div>
             ))}

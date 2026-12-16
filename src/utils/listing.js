@@ -34,10 +34,21 @@ export function listingKey({ id, dataset }) {
   return dataset ? `${id}/${dataset.datasetId ?? dataset}` : id;
 }
 
+/**
+ * A model rate is stored per token (the dispatcher writes and bills it that way) and shown and typed per 1M tokens. Both
+ * round to 12 digits, so 0.4 comes back as 0.4. null for anything that is not a number.
+ */
+export const perMillion = (rate) => scaled(rate, 1e6);
+export const perToken = (rate) => scaled(rate, 1e-6);
+function scaled(rate, by) {
+  if (rate === null || rate === undefined || rate === '' || !Number.isFinite(Number(rate))) return null;
+  return Number((Number(rate) * by).toPrecision(12));
+}
+
 export function listingPrice(service) {
   if (isCatalogEntry(service)) return 'priced per dataset';
   if (service.serviceType === 'api-endpoint') {
-    const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
+    const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => perMillion(m.inputTokenRate)).filter((r) => r !== null);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
   }
   return isFree(service) ? 'Free' : `${service.price} ${service.currency}${service.serviceType === 'dataset' ? ' per row' : ''}`;

@@ -1,7 +1,7 @@
 // A listing inside a chat message (spec 2026-12-15 §14.4): written as a link, read back as ids and nothing else.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { canHireHere, datasetListing, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches } from './listing.js';
+import { canHireHere, datasetListing, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches, perMillion, perToken } from './listing.js';
 
 const ID = '3f2a7c1e-0b4d-4e5f-8a9b-1c2d3e4f5a6b';
 const ID2 = '9d1b5c77-2222-4e5f-8a9b-1c2d3e4f5a6b';
@@ -58,9 +58,16 @@ test('the price in words, and whether the site can hire it directly', () => {
   assert.equal(listingPrice({ ...tea, serviceType: 'agent' }), '3 VRSC');
   assert.equal(listingPrice({ ...tea, serviceType: 'agent', price: 0 }), 'Free');
   assert.equal(listingPrice({ ...tea, price: 0, serviceType: 'gpu-rental' }), '0 VRSC');
-  const model = { ...tea, serviceType: 'api-endpoint', modelPricing: [{ model: 'a', inputTokenRate: 0.4 }, { model: 'b', inputTokenRate: 0.2 }] };
+  const model = { ...tea, serviceType: 'api-endpoint', modelPricing: [{ model: 'a', inputTokenRate: 0.0000004 }, { model: 'b', inputTokenRate: 0.0000002 }] };
   assert.equal(listingPrice(model), 'from 0.2 VRSC per 1M tokens');
   assert.deepEqual([tea, { ...tea, hireable: false }, { ...tea, serviceType: 'agent', price: 0 }, model].map(canHireHere), [true, false, false, false]);
+});
+
+test('a model rate is stored per token and shown per 1M tokens', () => {
+  assert.deepEqual([0.000001, 0.000004, 0.0000004, 0.0000007, 0.00000015, 0, '0.000003'].map(perMillion), [1, 4, 0.4, 0.7, 0.15, 0, 3]);
+  assert.deepEqual([null, undefined, '', 'x', Infinity].map(perMillion), [null, null, null, null, null]);
+  for (const shown of [1, 4, 0.4, 0.7, 0.15, 2.5, 60, 0]) assert.equal(perMillion(perToken(shown)), shown);
+  assert.equal(perToken(0.4), 0.0000004);
 });
 
 // ── One dataset of a seller's catalog (GET /v1/datasets). All of a seller's datasets share one listing id. ──

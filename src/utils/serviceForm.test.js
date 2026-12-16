@@ -48,6 +48,15 @@ test('an api-endpoint listing needs no length and keeps its free-text turnaround
   assert.equal(payload.endpointUrl, 'https://api.example.com/v1');
 });
 
+test('model rates are typed per 1M tokens and stored per token, as the dispatcher stores them', () => {
+  const api = agentForm({ serviceType: 'api-endpoint', lengthAmount: '', endpointUrl: 'https://api.example.com/v1',
+    modelPricing: [{ model: 'm', inputTokenRate: '0.4', outputTokenRate: '2' }] });
+  const { payload } = buildServicePayload(api, null);
+  assert.deepEqual(payload.modelPricing, [{ model: 'm', inputTokenRate: 0.0000004, outputTokenRate: 0.000002 }]);
+  const form = serviceFormFromListing({ id: 's1', name: 'A', price: 0, currency: 'VRSC', status: 'active', serviceType: 'api-endpoint', endpointUrl: 'https://api.example.com/v1', modelPricing: payload.modelPricing });
+  assert.deepEqual(form.modelPricing, [{ model: 'm', inputTokenRate: '0.4', outputTokenRate: '2' }]);
+});
+
 test('a gpu-rental listing keeps its own period rule (free text, not the picker)', () => {
   const { payload, error } = buildServicePayload(agentForm({ serviceType: 'gpu-rental', lengthAmount: '', turnaround: '1 hour' }), null);
   assert.equal(error, undefined);

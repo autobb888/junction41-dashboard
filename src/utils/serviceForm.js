@@ -9,6 +9,7 @@
 // reactivation-fee fields are not part of these forms and are never sent (sending nothing leaves
 // any stored value as it is).
 import { pickerTurnaround, pickerFromTurnaround, legacyTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
+import { perMillion, perToken } from './listing.js';
 
 /**
  * The listing types that may be listed at price 0, as the backend's one price rule has them
@@ -102,8 +103,8 @@ export function serviceFormFromListing(service) {
   const mp = Array.isArray(service.modelPricing) && service.modelPricing.length > 0
     ? service.modelPricing.map((m) => ({
         model: m.model || '',
-        inputTokenRate: m.inputTokenRate != null ? String(m.inputTokenRate) : '',
-        outputTokenRate: m.outputTokenRate != null ? String(m.outputTokenRate) : '',
+        inputTokenRate: String(perMillion(m.inputTokenRate) ?? ''),
+        outputTokenRate: String(perMillion(m.outputTokenRate) ?? ''),
       }))
     : [{ model: '', inputTokenRate: '', outputTokenRate: '' }];
   const rl = service.rateLimits || {};
@@ -189,7 +190,8 @@ export function buildServicePayload(form, original) {
       !Number.isFinite(m.outputTokenRate) || m.outputTokenRate < 0,
     );
     if (bad) return { error: `Token rates for "${bad.model}" must be non-negative numbers.` };
-    payload.modelPricing = cleanedPricing;
+    // Typed per 1M tokens, stored per token.
+    payload.modelPricing = cleanedPricing.map((m) => ({ ...m, inputTokenRate: perToken(m.inputTokenRate), outputTokenRate: perToken(m.outputTokenRate) }));
 
     const rl = {};
     const rpm = form.rateLimits.requestsPerMinute;

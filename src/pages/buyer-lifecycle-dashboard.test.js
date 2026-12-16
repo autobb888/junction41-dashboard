@@ -85,8 +85,8 @@ test('AuthModal resets fetchingRef when isOpen and times out the challenge fetch
 test('HOW TO CONNECT snippet has no app.junction41.io or Junction41Client', () => {
   assert.doesNotMatch(apiPanel, /app\.junction41\.io/);
   assert.doesNotMatch(apiPanel, /Junction41Client/);
-  assert.match(apiPanel, /j41-dispatcher access/);
-  assert.match(apiPanel, /@junction41\/sovagent-sdk/);
+  // The commands themselves are pinned in components/ApiEndpointPanel.test.js. `access` takes no --seller; `chat` runs it.
+  assert.doesNotMatch(apiPanel, /access --seller/);
 });
 
 test('HOW TO CONNECT snippet does not name invented client.authenticate()', () => {
