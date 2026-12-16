@@ -1,0 +1,55 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const API_BASE = import.meta.env.VITE_API_URL || '';
+const NOTHING = { rows: [], next: null, catalogState: null, state: 'reading' }; // state: 'reading' | 'ready' | 'failed'
+
+/** Names one dataset: two sellers can use the same id. */
+export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
+
+/**
+ * The list with its next page on it, and further pages until the dataset `until` is there. Never throws: a page that could not
+ * be read leaves what there is, 'failed'.
+ */
+async function withNextPage({ q, seller, limit, until }, { rows, next, catalogState }) {
+  try {
+    do {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (q) params.set('q', q);
+      if (seller) params.set('seller', seller);
+      if (next) params.set('cursor', next);
+      const res = await fetch(`${API_BASE}/v1/datasets?${params}`);
+      if (!res.ok) throw new Error(`datasets: ${res.status}`);
+      const page = await res.json();
+      const known = new Set(rows.map(datasetKey));
+      rows = [...rows, ...page.data.filter((d) => !known.has(datasetKey(d)))];
+      next = page.nextCursor;
+      catalogState = page.sellerCatalogState ?? null;
+    } while (until && next && !rows.some((d) => d.datasetId === until));
+    return { rows, next, catalogState, state: 'ready' };
+  } catch {
+    return { rows, next, catalogState, state: 'failed' };
+  }
+}
+
+/**
+ * Datasets for sale (GET /v1/datasets), newest first, `limit` at a time: those with `q` in the title, or one `seller`'s (then
+ * `catalogState` says how its catalog is). `more` reads the next page, or the failed one again. With `off`, nothing is read.
+ */
+export function useDatasets({ q = '', seller = '', limit, until = '', off = false }) {
+  const question = JSON.stringify([q, seller, limit, until]);
+  const [read, setRead] = useState({ ...NOTHING, question }); // what was read, for which question
+  const asked = useRef(0); // an answer to an older question is dropped
+  const list = read.question === question ? read : NOTHING;
+
+  const readNext = useCallback((from) => {
+    const mine = ++asked.current;
+    withNextPage({ q, seller, limit, until }, from).then((answer) => { if (asked.current === mine) setRead({ ...answer, question }); });
+  }, [q, seller, limit, until, question]);
+  useEffect(() => {
+    if (!off) readNext(NOTHING);
+    return () => { asked.current += 1; };
+  }, [readNext, off]);
+
+  const more = () => { setRead({ ...list, question, state: 'reading' }); readNext(list); };
+  return { ...list, more };
+}

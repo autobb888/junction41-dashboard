@@ -12,6 +12,7 @@ const LABELS = {
   AGENT_RETIRED: 'Retired',
   SERVICE_UNAVAILABLE: 'Service inactive',
   DUPLICATE_LISTING_NAME: 'Name in use', // the seller has a newer listing of this name (J41 hire gate)
+  DATASET_NOT_AVAILABLE: 'No dataset for sale', // its catalog is not verified, or lists none
   SOLD_BY_DATASET: 'Sold by dataset — use the dataset list', // the backend's text (marketplace/hireability.ts)
 };
 const labelFor = (code) => LABELS[code] || 'Unavailable';

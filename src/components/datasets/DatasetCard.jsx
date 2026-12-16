@@ -14,12 +14,12 @@ function useSeller(dataset) {
 }
 
 /** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. */
-export default function DatasetCard({ dataset, linked = false, showSeller = true, onHire }) {
+export default function DatasetCard({ dataset, id, linked = false, showSeller = true, onHire }) {
   const { name, qualifiedName } = useSeller(dataset);
   const service = { ...datasetListing(dataset), qualifiedName };
   const columns = dataset.fields.map((f) => f.name);
   return (
-    <article className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
+    <article id={id} className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
       <h3>{dataset.title}</h3>
       {showSeller && <p className="dataset-from">from <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
       {dataset.description && <p className="dataset-about">{dataset.description}</p>}

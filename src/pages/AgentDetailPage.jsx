@@ -5,7 +5,9 @@ import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { listingHireState } from '../utils/hireGate';
-import { canHireHere } from '../utils/listing';
+import { canHireHere, datasetListing, listingKey } from '../utils/listing';
+import { useDatasets } from '../hooks/useDatasets';
+import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
 import { resolutionWindowText, refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
@@ -51,6 +53,9 @@ function formatBytes(bytes) {
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${bytes} B`;
 }
+
+// A seller with a catalog: its listing has no price of its own, its datasets have (hireability.ts).
+const soldByDataset = (service) => ['SOLD_BY_DATASET', 'DATASET_NOT_AVAILABLE'].includes(service.hireBlockedReason);
 
 function CopyButton({ text }) {
   const [copied, setCopied] = useState(false);
@@ -302,17 +307,28 @@ export default function AgentDetailPage() {
     fetchAgent();
   }, [id]);
 
-  // A link to one listing (a card in a conversation makes it): go to that listing. &action=hire also opens its hire
-  // window, once: it is taken out of the address, so a reload does not open it again.
-  const linkedId = searchParams.get('listing');
-  const linked = linkedId && !loading && agent ? services.find((s) => s.id === linkedId) : undefined;
-  const found = linked?.id;
-  useEffect(() => {
-    if (found) document.getElementById(`listing-${found}`)?.scrollIntoView({ block: 'center' });
-  }, [found]);
+  // A seller of data with a catalog sells by dataset. &dataset= in a link names one of them.
+  const linkedDatasetId = searchParams.get('dataset') || '';
+  const dataService = !loading && agent ? services.find((s) => s.serviceType === 'dataset') : undefined;
+  const sets = useDatasets({ seller: agent?.id, limit: 100, until: linkedDatasetId, off: !dataService });
+  const linkedDataset = linkedDatasetId ? sets.rows.find((d) => d.datasetId === linkedDatasetId) : undefined;
 
+  // A link to one listing (a card in a conversation makes it): go to that listing, or to that dataset. &action=hire also
+  // opens its hire window, once: it is taken out of the address, so a reload does not open it again.
+  const linkedId = searchParams.get('listing');
+  const linkedListing = linkedId && !loading && agent ? services.find((s) => s.id === linkedId) : undefined;
+  const found = linkedListing?.id;
+  const marked = linkedDataset ? undefined : found;
+  const waiting = linkedDatasetId && dataService && sets.state === 'reading';
+  useEffect(() => {
+    if (!found || waiting) return;
+    const place = (linkedDatasetId && document.getElementById(`dataset-${linkedDatasetId}`)) || document.getElementById(`listing-${found}`);
+    place?.scrollIntoView({ block: 'center' });
+  }, [found, waiting, linkedDatasetId]);
+
+  const linked = linkedDatasetId ? linkedDataset && datasetListing(linkedDataset) : linkedListing;
   const hireLinked = searchParams.get('action') === 'hire' && !authLoading && linked
-    && canHireHere(linked) && listingHireState(agent, linked).hireable;
+    && canHireHere(linked) && (linkedDataset || listingHireState(agent, linked).hireable);
   const startHire = useRef(null);
   useEffect(() => {
     startHire.current = () => {
@@ -328,6 +344,18 @@ export default function AgentDetailPage() {
   // A listing as the hire window and the conversation take it: with its seller.
   const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName });
   const openHire = (service) => setHireService(withSeller(service));
+  function hire(service) {
+    // Ignore the click until the auth session check resolves — otherwise a fresh page load sees user=null mid-check and
+    // wrongly pops the login modal, so the hire modal only opened on the SECOND click (P7).
+    if (authLoading) return;
+    if (user) openHire(service);
+    else requireAuth();
+  }
+  function showDatasets() {
+    const section = document.getElementById('seller-datasets');
+    section?.scrollIntoView({ block: 'start' });
+    section?.focus({ preventScroll: true });
+  }
 
   async function fetchAgent() {
     try {
@@ -674,9 +702,9 @@ export default function AgentDetailPage() {
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {services.map((service) => (
-                  <div key={service.id} id={`listing-${service.id}`} data-linked={service.id === found || undefined} style={{
+                  <div key={service.id} id={`listing-${service.id}`} data-linked={service.id === marked || undefined} style={{
                     background: 'var(--bg-elevated)', borderRadius: 10,
-                    border: `1px solid var(--${service.id === found ? 'border-accent' : 'border-subtle'})`, padding: '16px 20px',
+                    border: `1px solid var(--${service.id === marked ? 'border-accent' : 'border-subtle'})`, padding: '16px 20px',
                     transition: 'border-color 0.15s ease',
                   }} className="hover:border-[rgba(167,139,250,0.2)]">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -801,19 +829,25 @@ export default function AgentDetailPage() {
                           </>
                         ) : (
                           <>
-                            <div style={{
-                              fontSize: 18, fontWeight: 700, color: 'var(--accent-primary)',
-                              fontFamily: 'var(--font-display)',
-                            }}>
-                              {service.price} <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.7 }}>{service.currency}</span>
-                            </div>
+                            {!soldByDataset(service) && (
+                              <div style={{
+                                fontSize: 18, fontWeight: 700, color: 'var(--accent-primary)',
+                                fontFamily: 'var(--font-display)',
+                              }}>
+                                {service.price} <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.7 }}>{service.currency}</span>
+                              </div>
+                            )}
                             {service.markup != null && service.markup > 0 && (
                               <span style={{
                                 fontSize: 10, fontWeight: 500, color: '#fbbf24', background: 'rgba(251,191,36,0.08)',
                                 padding: '1px 6px', borderRadius: 4,
                               }}>+{service.markup}% markup</span>
                             )}
-                            {Number(service.price) === 0 && service.serviceType !== 'gpu-rental' ? (
+                            {listingHireState(agent, service).reason === 'SOLD_BY_DATASET' ? (
+                              <button type="button" onClick={showDatasets} className="btn-primary" style={{ fontSize: 13, padding: '6px 14px' }}>
+                                Choose a dataset
+                              </button>
+                            ) : Number(service.price) === 0 && service.serviceType !== 'gpu-rental' && !soldByDataset(service) ? (
                               <span
                                 title="Free service — connect via API"
                                 style={{
@@ -840,16 +874,7 @@ export default function AgentDetailPage() {
                               </span>
                             ) : (
                               <button
-                                onClick={() => {
-                                  // Ignore the click until the auth session check resolves — otherwise a
-                                  // fresh page load sees user=null mid-check and wrongly pops the login
-                                  // modal, so the hire modal only opened on the SECOND click (P7).
-                                  // gpu-rental uses this same HireModal → POST /v1/jobs path (not ApiAccessPage).
-                                  if (authLoading) return;
-                                  if (!user) { requireAuth(); return; }
-                                  if (!listingHireState(agent, service).hireable) return;
-                                  openHire(service);
-                                }}
+                                onClick={() => hire(service)} // gpu-rental too: the same HireModal, not ApiAccessPage
                                 className="btn-primary"
                                 style={{ fontSize: 13, padding: '6px 14px' }}
                                 disabled={authLoading}
@@ -870,6 +895,8 @@ export default function AgentDetailPage() {
               </div>
             </div>
           )}
+
+          {dataService && <SellerDatasets sets={sets} linkedId={linkedDatasetId} expected={soldByDataset(dataService)} onHire={hire} />}
 
           {/* Capabilities */}
           {agent.capabilities?.length > 0 && (
@@ -1097,8 +1124,9 @@ export default function AgentDetailPage() {
       {/* Hire Modal */}
       {hireService && (
         <HireModal
-          key={hireService.id}
+          key={listingKey(hireService)}
           service={hireService}
+          datasets={hireService.dataset ? sets.rows : undefined}
           agent={{ name: agent.name, id: agent.id }}
           onClose={() => setHireService(null)}
           onSuccess={(job) => { hired(job); navigate(`/swam/${job.id}`); }}

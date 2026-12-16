@@ -35,6 +35,7 @@ export function listingKey({ id, dataset }) {
 }
 
 export function listingPrice(service) {
+  if (service.hireBlockedReason === 'SOLD_BY_DATASET') return 'priced per dataset';
   if (service.serviceType === 'api-endpoint') {
     const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => Number(m.inputTokenRate)).filter(Number.isFinite);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;

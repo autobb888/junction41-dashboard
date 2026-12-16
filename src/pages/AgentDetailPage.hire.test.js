@@ -13,8 +13,9 @@ const STUBS = {
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (next, opts) => { globalThis.__search = next.toString(); globalThis.__searchOpts = opts; }]; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
   'context/AuthContext': "export function useAuth() { return globalThis.__auth ?? { user: { verusId: 'iBuyer', identityName: 'buyer' }, requireAuth() {}, loading: false }; }",
-  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
+  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
   '/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
+  'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AttachContext': 'export function useAttach() { return globalThis.__attach; }',
   '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, '/DataPolicyBadge': none,
   '/DisputeMetrics': none, '/AgentAvatar': none, '/ApiEndpointPanel': none,
@@ -32,7 +33,10 @@ beforeEach(() => {
   globalThis.__attach = null;
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, title: '' };
+  globalThis.__modal = null;
+  globalThis.__urls = [];
   globalThis.fetch = async (url) => {
+    globalThis.__urls.push(String(url));
     for (const [re, reply] of routes) if (re.test(String(url))) return reply();
     return { ok: false, status: 404, json: async () => ({}) };
   };
@@ -163,4 +167,106 @@ test('each listing can be put on your next message, whatever its kind', async ()
   globalThis.__attach = null;
   const m = await page({}, {});
   assert.throws(() => m.button('Use in chat'));
+});
+
+// ── SovData (stage 2A task 9): a seller with a catalog sells by dataset ─────────────────────────────
+const dataListing = { serviceType: 'dataset', price: 0, hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' };
+const set = (datasetId, over = {}) => ({
+  seller: 'iSeller', sellerName: 'Seller', datasetId, title: `Set ${datasetId}`, description: '', rows: 10, bytes: 10, fields: [], pricing: { currency: 'VRSCTEST', amount: '0.0001' },
+  contractTerms: null, contractTermsHash: null, serviceId: 's1', catalogState: 'verified', ...over,
+});
+const datasets = (rows, sellerCatalogState = 'verified', nextCursor = null) => routes.push([/\/v1\/datasets\?/, json({ data: rows, nextCursor, sellerCatalogState })]);
+const hireSet = (m, id) => m.hosts().find((n) => n.type === 'button' && n.props['aria-label'] === `Hire Set ${id}`);
+
+test('a seller that sells by dataset shows its datasets, and the listing leads to them, not to a dead button', async () => {
+  const focused = [];
+  globalThis.document.getElementById = (id) => ({ scrollIntoView() {}, focus: () => focused.push(id) });
+  datasets([set('a'), set('b')]);
+  const m = await page({}, dataListing);
+  assert.deepEqual(globalThis.__urls.filter((u) => u.includes('/v1/datasets')), ['/v1/datasets?limit=100&seller=iSeller']);
+  assert.match(m.text(), /Set a.*Set b/);
+  const plain = m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Hire' && !n.props['aria-label']);
+  assert.deepEqual(plain, [], 'the listing itself cannot be hired');
+  assert.doesNotMatch(m.text(), /\bFree\b|0 VRSCTEST |Unavailable/);
+  m.click(m.button('Choose a dataset'));
+  assert.deepEqual(focused, ['seller-datasets']);
+  m.click(hireSet(m, 'b'));
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+  assert.equal(globalThis.__modal.service.dataset.datasetId, 'b');
+  assert.deepEqual(globalThis.__modal.datasets.map((d) => d.datasetId), ['a', 'b'], 'the others can be picked there');
+});
+
+test('AgentDetailPage.jsx names "catalog not yet verified" and why, and offers no hire', async () => {
+  for (const [state, why] of [['pending', /is still checking it/], ['refused', /could not accept it/], ['unreachable', /could not read it from the seller/]]) {
+    routes = [];
+    datasets([], state);
+    const m = await page({}, { ...dataListing, hireBlockedReason: 'DATASET_NOT_AVAILABLE' });
+    assert.match(m.text(), /Catalog not yet verified/, state);
+    assert.match(m.text(), why, state);
+    assert.match(m.text(), /No dataset for sale/);
+    assert.equal(hireButton(m), undefined);
+    assert.throws(() => m.button('Choose a dataset'));
+    assert.doesNotMatch(m.text(), /\bFree\b/);
+  }
+});
+
+test('a verified catalog with nothing for sale says that, and a failed read can be tried again', async () => {
+  datasets([]);
+  let m = await page({}, { ...dataListing, hireBlockedReason: 'DATASET_NOT_AVAILABLE' });
+  assert.match(m.text(), /no dataset for sale right now/);
+  assert.doesNotMatch(m.text(), /not yet verified/);
+  routes = [];
+  m = await page({}, dataListing);
+  assert.match(m.text(), /Couldn't load the datasets/);
+  datasets([set('a')]);
+  m.click(m.button('Try again'));
+  await flush();
+  assert.ok(hireSet(m, 'a'));
+});
+
+test('a seller without a catalog keeps its one listing and its Hire; other sellers are not asked for datasets', async () => {
+  datasets([set('default')], 'legacy');
+  let m = await page({}, { serviceType: 'dataset', price: 2 });
+  assert.doesNotMatch(m.text(), /Catalog not yet verified|Set default/);
+  m.click(hireButton(m));
+  assert.equal(globalThis.__modal.service.dataset, undefined);
+  routes = [];
+  globalThis.__urls = [];
+  m = await page({}, {});
+  assert.deepEqual(globalThis.__urls.filter((u) => u.includes('/v1/datasets')), []);
+});
+
+test('a link to one dataset marks it, and &action=hire opens it once, also from a later page', async () => {
+  const scrolled = [];
+  globalThis.document.getElementById = (id) => ({ scrollIntoView: () => scrolled.push(id), focus() {} });
+  routes.push([/\/v1\/datasets\?.*cursor=n1/, json({ data: [set('far')], nextCursor: null, sellerCatalogState: 'verified' })]);
+  datasets([set('a')], 'verified', 'n1');
+  globalThis.__search = 'listing=s1&dataset=far&action=hire';
+  let m = await page({}, dataListing);
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+  assert.equal(globalThis.__modal.service.dataset.datasetId, 'far');
+  assert.equal(globalThis.__search, 'listing=s1&dataset=far');
+  assert.ok(scrolled.includes('dataset-far'), JSON.stringify(scrolled));
+  assert.deepEqual(marked(m), ['dataset-far'], 'the dataset is marked, not its listing');
+  m.unmount();
+
+  globalThis.__search = 'listing=s1&dataset=gone&action=hire';
+  m = await page({}, dataListing);
+  assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
+  assert.match(m.text(), /The dataset in this link is not for sale right now/);
+});
+
+test('&action=hire on a dataset, signed out: you are asked to sign in, then it opens', async () => {
+  globalThis.document.getElementById = () => null;
+  let asked = 0;
+  globalThis.__auth = { user: null, loading: false, requireAuth: () => { asked += 1; } };
+  datasets([set('a')]);
+  globalThis.__search = 'listing=s1&dataset=a&action=hire';
+  const m = await page({}, dataListing);
+  assert.equal(asked, 1);
+  assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
+  globalThis.__auth = undefined;
+  m.rerender({});
+  await flush();
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
 });
