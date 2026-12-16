@@ -82,6 +82,16 @@ test('a dataset says its name, its seller, its size, its columns and the price o
   assert.ok(m.hosts().some((n) => n.type === 'a' && n.props.href === '/sovagent/iTea'));
 });
 
+// Owner ruling 2026-12-16: only passes are sold before launch. Published terms may still name a metered mode.
+test('a dataset says it is sold as a pass only when its terms name a pass, and never offers a metered contract', async () => {
+  const terms = (modes) => ({ contractTerms: { modes, unit: 'query', unitPrice: '0.001' } });
+  answer = () => ({ data: [view('pass', terms(['pass'])), view('both', terms(['metered_term', 'pass'])), view('off', terms(['per_request', 'metered_term'])), view('none')], nextCursor: null });
+  const m = await page();
+  const said = m.hosts().filter((n) => n.props['data-dataset']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
+  assert.deepEqual(said.map((t) => /Also sold as a pass: one set price for a number of days\./.test(t)), [true, true, false, false]);
+  for (const t of said) assert.doesNotMatch(t, /metered|contract|per answered query/i);
+});
+
 test('the SovData page has an empty state for 0 datasets', async () => {
   answer = () => ({ data: [], nextCursor: null });
   const m = await page();

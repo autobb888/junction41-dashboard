@@ -31,7 +31,8 @@ export default function DatasetCard({ dataset, id, linked = false, showSeller = 
           {columns.length > COLUMNS_SHOWN && <li data-more>{`and ${columns.length - COLUMNS_SHOWN} more`}</li>}
         </ul>
       )}
-      {dataset.contractTerms && <p className="dataset-size">Also sold by data contract.</p>}
+      {/* Only passes are sold for now; published terms may still name a metered mode (the docs' listings page). */}
+      {dataset.contractTerms?.modes?.includes('pass') && <p className="dataset-size">Also sold as a pass: one set price for a number of days.</p>}
       <div className="dataset-buy">
         <b>{listingPrice(service)}</b>
         <UseInChat service={service} />

@@ -31,16 +31,16 @@ test('Listings switcher: compute, data, and model are live', () => {
 });
 
 // Stage 2B Task 6 (rule 9: this file and the docs' listings status table say what is live, together): SovData
-// offers standing query access, a data contract on one dataset, beside the per-row hire. Round 1: a metered contract
-// pays per answered query; a pass is paid up front and its queries count against a daily cap (never per query).
-test('SovData says a dataset is hired per matching row, or held by a contract: metered per answered query, or a pass with a daily cap', () => {
+// offers standing query access, a data contract on one dataset, beside the per-row hire. Owner ruling 2026-12-16: only
+// passes are sold before launch (one set price for a number of days, with a daily cap); the metered contract is switched
+// off, so nothing here offers it.
+test('SovData says a dataset is hired per matching row, or held by a contract sold as a pass, and offers no metered contract', () => {
   const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
   const contract = data.match(/contract: '([^']*)'/);
   assert.ok(contract, 'SovData has contract copy');
   assert.match(contract[1], /per matching row/);
-  assert.match(contract[1], /contract on one dataset/);
-  assert.match(contract[1], /metered(?:(?!pass)[^.])*per answered query/i);
-  assert.match(contract[1], /pass(?:(?!per answered)[^.])*up front[^.]*daily cap/i);
+  assert.match(contract[1], /pass on one dataset: one set price for a number of days[^.]*daily cap/i);
+  assert.doesNotMatch(contract[1], /metered|prepaid|deposit|per answered query/i);
   assert.doesNotMatch(contract[1], /not offered|sealed|encrypted|private|end-to-end/i);
   assert.match(data, /status: 'live'/);
 });
