@@ -92,9 +92,11 @@ export function formatSessionMinutes(minutes) {
 
 /**
  * The listing line HireModal and AgentDetailPage show: `Session length: 4 hours`, or the 60-minute
- * fallback for an unreadable length. Null for a listing whose hire has no session (rental, API).
+ * fallback for an unreadable length. Null for a listing whose hire has no session (rental, API), and for
+ * one dataset (datasetListing): GET /v1/datasets does not say its listing's length, so none is claimed.
  */
 export function sessionLengthLabel(service) {
+  if (service?.dataset) return null;
   const minutes = hireSessionMinutes(service);
   return minutes === null ? null : `Session length: ${formatSessionMinutes(minutes)}`;
 }

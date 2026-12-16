@@ -167,8 +167,42 @@ h3 {
 .dataset-columns li[data-more] { background: none; font-family: var(--font-sans); }
 .dataset-buy { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
 .dataset-buy b { flex: 1; font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dataset-heading { margin-bottom: 14px; font-size: var(--text-md); }
+.dataset-note { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.dataset-note + * { margin-top: 12px; }
+.dataset-note b { color: var(--status-warning); font-weight: 600; }
+.dataset-again { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .dataset-none { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 56px 16px; text-align: center; font-size: var(--text-sm); color: var(--text-secondary); }
 .dataset-none a { color: var(--accent); }
+
+/* Hiring a dataset: which rows, and how much to pay */
+.dataset-form { display: flex; flex-direction: column; gap: 22px; font-size: var(--text-sm); color: var(--text-secondary); }
+.dataset-form fieldset { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.dataset-form legend { margin-bottom: 8px; }
+.dataset-form legend, .dataset-form label[for] { font-weight: 500; color: var(--text-primary); }
+.dataset-form label[for] { display: block; margin-bottom: 6px; }
+.dataset-form fieldset label[for] { margin: 6px 0 -4px; }
+.dataset-field { width: 100%; min-width: 0; padding: 9px 12px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--border-default); color: var(--text-primary); font-size: var(--text-base); }
+.dataset-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dataset-field[aria-invalid='true'] { border-color: var(--status-error); }
+.dataset-field option { background: var(--bg-elevated); }
+.dataset-condition { display: grid; grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1.3fr) 34px; align-items: start; gap: 6px; width: 100%; }
+.dataset-condition .dataset-problem { grid-column: 1 / -1; }
+.dataset-ticks { display: flex; flex-wrap: wrap; gap: 6px 14px; max-height: 190px; overflow-y: auto; }
+.dataset-ticks label { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.dataset-remove { width: 34px; height: 40px; border-radius: 8px; font-size: 18px; line-height: 1; color: var(--text-secondary); }
+.dataset-remove:hover { color: var(--text-primary); background: var(--bg-elevated); }
+.dataset-hint { font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
+.dataset-problem { font-size: var(--text-sm); color: var(--status-error); }
+.dataset-asks { width: 100%; padding: 9px 12px; border-radius: 8px; background: var(--accent-dim); overflow-wrap: anywhere; }
+.dataset-asks b, .dataset-buys { color: var(--accent-light); font-weight: 600; }
+.dataset-form #hire-dataset-rows { margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .dataset-condition { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+  .dataset-condition .dataset-field:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .dataset-remove { width: 40px; }
+  .dataset-field { font-size: 16px; } /* smaller, and an iPhone zooms the page in when you type */
+}
 
 /* Featured card variant */
 .featured-card {

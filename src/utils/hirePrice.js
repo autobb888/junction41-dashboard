@@ -145,6 +145,12 @@ export function rowsForAmount(amount, unitPrice) {
   return paid === null || !unit ? null : Number(paid / unit);
 }
 
+/** What a number of rows costs. null when there is no price. */
+export function priceOfRows(rows, unitPrice) {
+  const unit = steps(unitPrice);
+  return unit ? Number(unit * BigInt(rows)) / 1e8 : null;
+}
+
 /** What the buyer typed as the amount to pay, and how many rows it buys. The signed line has 4 decimals. */
 export function datasetAmount(text, unitPrice, currency = '') {
   const unit = steps(unitPrice);
@@ -156,8 +162,7 @@ export function datasetAmount(text, unitPrice, currency = '') {
   const rows = rowsForAmount(amount, unitPrice);
   if (rows < 1) return refused(`The amount must be at least ${Number(unitPrice)}${coin}, the price of one row.`);
   if (rows > MAX_ROWS_PER_HIRE) {
-    const most = Number(unit * BigInt(MAX_ROWS_PER_HIRE)) / 1e8;
-    return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${most}${coin} or less, or hire it in parts.`);
+    return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${priceOfRows(MAX_ROWS_PER_HIRE, unitPrice)}${coin} or less, or hire it in parts.`);
   }
   return { ok: true, amount, rows };
 }

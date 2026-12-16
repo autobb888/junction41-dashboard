@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  conditionFromText, datasetAmount, datasetQuestionTerms, datasetTermsFromFields, datasetV2Terms, listedHirePrice, rowsForAmount,
+  conditionFromText, datasetAmount, datasetQuestionTerms, datasetTermsFromFields, datasetV2Terms, listedHirePrice, priceOfRows, rowsForAmount,
 } from './hirePrice.js';
 
 // Byte-identical copy of the backend's test/fixtures/dataset-terms-goldens.json (the dispatcher keeps the same one).
@@ -115,4 +115,10 @@ test('an amount the server would refuse is refused before anything is signed, in
   assert.equal(datasetAmount('200', '0.01').rows, 20000);
   assert.match(says('200.01'), /at most 20,000 rows.*200 VRSCTEST/);
   assert.match(says('1', 'not a price'), /no price/);
+});
+
+test('rows are priced exactly', () => {
+  assert.equal(priceOfRows(12400, '0.0001'), 1.24);
+  assert.equal(priceOfRows(3, '0.1'), 0.3);
+  assert.equal(priceOfRows(3, 'none'), null);
 });
