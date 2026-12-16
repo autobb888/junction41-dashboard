@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { datasetAnswerText, datasetQuestionText } from './datasetAnswer.js';
+import { datasetAnswerText, datasetQuestionText, hireWords } from './datasetAnswer.js';
 
 test('the paid question is the line the buyer asked', () => {
   assert.equal(datasetQuestionText({ q: 'green apples' }), 'green apples');
@@ -67,4 +67,13 @@ test('a hire that pays for some of the matching rows gets those: they did not st
   assert.doesNotMatch(text, /closed/);
   const unknown = datasetAnswerText({ kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' }, 'VRSCTEST', { ...terms, unitPrice: undefined });
   assert.match(unknown, /which buys some of them, not all/);
+});
+
+test('what a hire is for, in one line: your words, or which rows of which dataset', () => {
+  const rows = v2({ datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }] });
+  assert.equal(hireWords({ description: 'Logo ideas' }), 'Logo ideas');
+  assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: { v: 1, q: 'red' } }), 'Paid rows from this listing.');
+  assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: rows }), 'Rows of orchard-2026 where color is red');
+  assert.equal(hireWords({ datasetTerms: rows }, 'Orchard harvest 2026'), 'Rows of Orchard harvest 2026 where color is red');
+  assert.equal(hireWords({ datasetTerms: v2({ datasetId: 'orchard-2026', where: [] }) }), 'Every row of orchard-2026');
 });

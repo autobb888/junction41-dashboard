@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
+import DatasetName, { HireWords } from '../components/datasets/DatasetName';
 import DisputeTimeline from '../components/DisputeTimeline';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import StrongLanguage from '../components/StrongLanguage';
@@ -97,8 +98,9 @@ const STEPS = {
     what: 'from the seller',
     body: (
       <>
+        {job.datasetTerms?.v === 2 && <Result>Dataset: <DatasetName job={job} /></Result>}
         <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
-        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency) : 'Reading the seller’s answer…'}</p>
+        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.datasetTerms) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
       </>
     ),
@@ -127,5 +129,5 @@ export default function RecordCard({ card, more = [], job, session, node, onLook
       {more.length > 0 && <Fold cards={more} job={job} />}
     </Step>
   );
-  return asked ? <div className="swam-opening" {...where}><Typed><p>{job.description}</p></Typed>{step}</div> : step;
+  return asked ? <div className="swam-opening" {...where}><Typed><p><HireWords job={job} /></p></Typed>{step}</div> : step;
 }

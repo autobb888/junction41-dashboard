@@ -255,3 +255,26 @@ test('more time that was agreed, and whether it is paid', async () => {
   m = await show([job('a')]);
   assert.match(textIn(m, 'a'), /More time Another hour 2 VRSC Not paid yet/);
 });
+
+test('a hire of one dataset: which rows of which dataset, the question in words, and the answer', async () => {
+  const over = {
+    serviceType: 'dataset', description: 'Paid rows from this listing.', amount: 0.01,
+    datasetTerms: { v: 2, termsVersion: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }, { field: 'price', op: 'gte', value: 10 }], unitPrice: '0.0001', unitCurrency: 'VRSC' },
+  };
+  const answer = { kind: 'short', question: 'color eq red; price gte 10', matchCount: 412, price: '0.0412', paid: '0.0100' };
+  const text = await one(over, {
+    '/v1/jobs/a/dataset-result': answer,
+    '/v1/datasets/iSeller/orchard-2026': { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSC', amount: '0.0001' }, serviceId: 's' },
+  });
+  assert.match(text, /Rows of Orchard harvest where color is red and price at least 10/);
+  assert.match(text, /Dataset: Orchard harvest orchard-2026/);
+  assert.match(text, /You asked: color is red and price at least 10/);
+  assert.match(text, /counted 412 rows .*which buys the first 100 of them/);
+  assert.doesNotMatch(text, /Paid rows from this listing|color eq red|stayed closed/);
+});
+
+test('a dataset that is no longer for sale is still named, by its id', async () => {
+  const text = await one({ serviceType: 'dataset', description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'old-set', where: [] } });
+  assert.match(text, /Every row of old-set/);
+  assert.match(text, /Dataset: old-set/);
+});

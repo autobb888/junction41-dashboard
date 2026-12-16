@@ -141,3 +141,18 @@ test('a paid SovData job does not open the window by itself (the answer comes fi
   assert.ok(!windowOpen(m));
   assert.match(m.text(), /Leave a Review/);
 });
+
+test('JobDetailPage shows the dataset id, its name, the question in words and the answer, to the buyer and the seller', async () => {
+  routes.push([/dataset-result$/, json(200, { data: { kind: 'counted', question: 'color eq red', matchCount: 3, price: '0.0003', paid: '0.0100' } })]);
+  routes.push([/\/v1\/datasets\/iSeller\/orchard-2026$/, json(200, { data: { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's' } })]);
+  const job = baseJob({ serviceType: 'dataset', serviceId: 's', description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }] }, status: 'in_progress' });
+  for (const [viewer, who] of [[BUYER, 'You'], [SELLER, 'The buyer']]) {
+    globalThis.__viewer = viewer;
+    const text = (await page(job)).text();
+    assert.match(text, /Dataset: Orchard harvest orchard-2026/);
+    assert.match(text, new RegExp(`${who} asked: color is red`));
+    assert.match(text, /The seller counted 3 rows for “color is red”/);
+    assert.match(text, /Rows of Orchard harvest where color is red/);
+    assert.doesNotMatch(text, /Paid rows from this listing|color eq red/);
+  }
+});

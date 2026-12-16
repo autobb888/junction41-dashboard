@@ -15,6 +15,7 @@ import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
+import { hireWords } from '../utils/datasetAnswer';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -323,7 +324,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               />
             </span>
           </div>
-          <p className="text-white mt-2 line-clamp-2">{job.description}</p>
+          <p className="text-white mt-2 line-clamp-2">{hireWords(job)}</p>
           <div className="mt-2">
             <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
           </div>

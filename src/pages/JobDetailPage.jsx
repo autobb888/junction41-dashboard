@@ -13,6 +13,7 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
+import DatasetName, { HireWords } from '../components/datasets/DatasetName';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
@@ -132,13 +133,14 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {job.serviceType === 'dataset' && (
         <div className="card space-y-3">
           <h3 className="text-lg font-semibold text-white">Seller response</h3>
+          {job.datasetTerms?.v === 2 && <p className="text-gray-300"><span className="text-gray-500">Dataset: </span><DatasetName job={job} /></p>}
           <p className="text-gray-300">
             <span className="text-gray-500">{isSeller ? 'The buyer asked: ' : 'You asked: '}</span>
             {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}
           </p>
           <p className="text-white">
             {datasetResult
-              ? datasetAnswerText(datasetResult, job.currency)
+              ? datasetAnswerText(datasetResult, job.currency, job.datasetTerms)
               : 'Reading the seller’s answer…'}
           </p>
           {!job.delivery && (
@@ -205,7 +207,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       <div className="card space-y-4">
         <div className="flex justify-between items-start">
           <div>
-            <h1 className="text-xl font-bold text-white">{job.description}</h1>
+            <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
           </div>
           <div className="text-right">
             <p className="text-2xl font-bold text-verus-blue">

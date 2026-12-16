@@ -1,5 +1,6 @@
 import { rowsForAmount } from './hirePrice.js';
 
+const EVERY_ROW = 'every row';
 const OP_WORDS = { eq: 'is', in: 'is', gte: 'at least', lte: 'at most', contains: 'contains' };
 
 // A buyer typed these. Anything but a single word is put in quotes, so it cannot read as more of the sentence.
@@ -21,10 +22,19 @@ export function datasetQuestionText(terms) {
   if (terms.v === 2) {
     const parts = (Array.isArray(terms.where) ? terms.where : []).filter(Boolean).map(conditionText);
     if (terms.q) parts.push(`the row contains ${said(terms.q)}`);
-    return parts.join(' and ') || 'every row';
+    return parts.join(' and ') || EVERY_ROW;
   }
   if (typeof terms.q === 'string' && terms.q.trim()) return terms.q.trim();
   return [terms.color, terms.kind, terms.taste].filter((part) => typeof part === 'string' && part.trim()).join(', ');
+}
+
+/** What a hire is for, in one line: the buyer's words, or which rows of a catalog dataset (by its id, or `title` if known). */
+export function hireWords(job, title) {
+  const terms = job.datasetTerms;
+  if (terms?.v !== 2) return job.description;
+  const name = title || terms.datasetId;
+  const asked = datasetQuestionText(terms);
+  return asked === EVERY_ROW ? `Every row of ${name}` : `Rows of ${name} where ${asked}`;
 }
 
 /** The seller's count for a hire, in words. `terms` are the job's. */

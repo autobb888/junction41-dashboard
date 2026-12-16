@@ -89,7 +89,7 @@ test('a job is a project of one, hired by you', () => {
   assert.equal(p.bountyId, 'b9');
   assert.equal(p.createdAt, '2026-12-01T10:00:00Z');
   assert.deepEqual(p.root, {
-    id: 'j1', kind: 'compute', verusId: 'iSeller', name: null, listing: 's1', talkable: false, state: 'working',
+    id: 'j1', kind: 'compute', verusId: 'iSeller', name: null, listing: 's1', dataset: null, talkable: false, state: 'working',
     cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', agentTxid: 't', feeTxid: 'f' },
     hiredBy: 'you', askedBy: 'you', views: [], children: [],
   });
@@ -130,4 +130,15 @@ test('a finished hire owes a review until you sent one; a cancelled or disputed 
   for (const status of ['requested', 'in_progress', 'paused', 'disputed', 'cancelled']) assert.equal(owes(status, false), null, status);
   assert.equal(owes('completed', false, { payment: { txid: 't' } }), null, 'never paid in full: no review would be taken');
   assert.equal(owes('delivered', false, { reviewWindowExpiresAt: '2020-01-01T00:00:00Z' }), null, 'the time to review has passed');
+});
+
+const rowsHire = { serviceType: 'dataset', description: 'Paid rows from this listing.', amount: 0.05, currency: 'VRSC', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }], unitPrice: '0.0001', unitCurrency: 'VRSC' } };
+
+test('a dataset hire is named by its rows, and its node carries the dataset', () => {
+  const p = projectFromJob(job(rowsHire));
+  assert.equal(p.title, 'Rows of orchard-2026 where color is red');
+  assert.deepEqual(p.root.dataset, { id: 'orchard-2026', asked: 'color is red', rows: 500 });
+  assert.equal(projectFromJob(job({ ...rowsHire, datasetTerms: { v: 1, q: 'red shoes' } })).root.dataset.asked, 'red shoes');
+  assert.equal(projectFromJob(job({ ...rowsHire, datasetTerms: { ...rowsHire.datasetTerms, unitPrice: undefined } })).root.dataset.rows, null);
+  assert.equal(projectFromJob(job()).root.dataset, null);
 });
