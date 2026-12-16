@@ -83,6 +83,10 @@ const DATASETS = [
   dataset('iPreviewData', 'l-4', 'harbour-2025', 'Harbour readings 2025', 52_560, 4_100_000, '0.0001', 'The same four stations for the whole of last year.', [
     { name: 'station', type: 'enum', values: ['north pier', 'south pier', 'lock', 'outer buoy'] }, { name: 'height_m', type: 'number' },
   ]),
+  // A small one with the title of the first: the id tells them apart, and a large amount is more than all its rows cost.
+  dataset('iPreviewData', 'l-4', 'harbour-2026-storms', 'Harbour readings 2026', 120, 9_800, '0.0002', 'Only the readings taken during a storm.', [
+    { name: 'height_m', type: 'number' }, { name: 'wind_kn', type: 'number' },
+  ]),
   dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, '1', 'Frost, rain and daylight by town. Ask for what you need in your own words.', []),
 ];
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };

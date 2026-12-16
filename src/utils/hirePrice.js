@@ -1,6 +1,10 @@
+import { hiddenIn, spaced } from './visibleText.js';
+
 const COLOR = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const KIND = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
+
+const QUESTION_RULE = 'letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number, and ends with a letter, a number, ? or !, not a full stop.';
 
 /** Public job line for a SovData hire. The question stays out of this text. */
 export const DATASET_PUBLIC_DESCRIPTION = 'Paid rows from this listing.';
@@ -21,10 +25,11 @@ export function datasetTermsFromFields({ color, kind, taste, q } = {}) {
     ['color', color, COLOR, 'Color must be a short word, like red.'],
     ['kind', kind, KIND, 'Kind must be a short word.'],
     ['taste', taste, KIND, 'Taste must be a short word.'],
-    ['q', q, QUESTION, 'The question can be 200 characters: letters, numbers, spaces, and normal punctuation.'],
+    ['q', q, QUESTION, `The question can be 200 characters: ${QUESTION_RULE}`],
   ];
   for (const [key, raw, pattern, message] of fields) {
-    const value = String(raw || '').trim().toLowerCase();
+    if (hiddenIn(raw).length > 0) return refused(hiddenText(`The ${key === 'q' ? 'question' : key}`));
+    const value = spaced(raw).trim().toLowerCase();
     if (!value) continue;
     if (!pattern.test(value)) return { ok: false, message };
     terms[key] = value;
@@ -67,6 +72,7 @@ export const OPS_BY_TYPE = {
 };
 
 const UNSAFE_TEXT = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]/u;
+const hiddenText = (what) => `${what} has a hidden character. Remove it, or type the text again.`;
 const DECIMAL = /^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
 /** A number as people write it, with a comma or a point for the decimals. null when it is not one, or loses digits. */
@@ -78,12 +84,18 @@ function decimal(text) {
 
 const refused = (message) => ({ ok: false, message });
 
+/** "1,234" is 1.234 to some and 1234 to others; "0,234" and "1,23" can be read in one way only. */
+function twoReadings(text) {
+  const [, whole, rest] = /^(-?[1-9]\d{0,2}),(\d{3})$/.exec(String(text ?? '').trim()) ?? [];
+  return whole ? `Did you mean ${whole}.${rest} or ${whole}${rest}? Write it without the comma.` : null;
+}
+
 function valueProblem(value, field) {
   if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? null : `${field.name} takes a number, like 150 or 2,5.`;
   if (field.type === 'boolean') return typeof value === 'boolean' ? null : `Choose yes or no for ${field.name}.`;
   if (field.type === 'enum') return Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${field.name} from the list.`;
   if (typeof value !== 'string') return `${field.name} takes text.`;
-  if (UNSAFE_TEXT.test(value)) return `The text for ${field.name} holds a character that cannot be sent. Type it again.`;
+  if (UNSAFE_TEXT.test(value) || hiddenIn(value).length > 0) return hiddenText(`The text for ${field.name}`);
   return [...value].length <= MAX_VALUE_CHARS ? null : `The text for ${field.name} can be at most ${MAX_VALUE_CHARS} characters.`;
 }
 
@@ -93,12 +105,16 @@ function valueProblem(value, field) {
  */
 export function conditionFromText({ op, text, texts }, field) {
   const typed = (raw) => {
-    const t = String(raw ?? '').trim();
+    if (field.type === 'enum') return String(raw ?? ''); // one of the seller's own values, as it is
+    const t = spaced(raw).replace(/^ | $/g, ''); // trim() would also take a hidden character off an end, unseen
     if (field.type === 'number') return decimal(t);
     if (field.type === 'boolean') return { true: true, false: false }[t] ?? null;
     return field.type === 'string' && t === '' ? null : t;
   };
-  const value = op === 'in' ? (texts ?? []).filter((t) => String(t ?? '').trim() !== '').map(typed) : typed(text);
+  const given = op === 'in' ? (texts ?? []).filter((t) => field.type === 'enum' || String(t ?? '').trim() !== '') : [text];
+  const unclear = field.type === 'number' && given.map(twoReadings).find(Boolean);
+  if (unclear) return refused(`${field.name}: ${unclear}`);
+  const value = op === 'in' ? given.map(typed) : typed(text);
   if (value === null && field.type === 'string') return refused(`Type what ${field.name} should be.`);
   const problem = op === 'in' ? (value.length === 0 ? `Give at least one value for ${field.name}.` : value.map((v) => valueProblem(v, field)).find(Boolean))
     : valueProblem(value, field);
@@ -121,10 +137,9 @@ export function datasetV2Terms({ datasetId, fields, conditions = [], q = '' }) {
     where.push({ field: name, op, value });
   }
   const terms = { v: 2, dataset: datasetId, where };
-  const text = String(q).trim().toLowerCase();
-  if (UNSAFE_TEXT.test(String(q)) || (text && !QUESTION.test(text))) {
-    return refused('The text to find can be 200 characters: letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number.');
-  }
+  const text = spaced(q).trim().toLowerCase();
+  if (hiddenIn(q).length > 0) return refused(hiddenText('The text to find'));
+  if (UNSAFE_TEXT.test(String(q)) || (text && !QUESTION.test(text))) return refused(`The text to find can be 200 characters: ${QUESTION_RULE}`);
   if (text) terms.q = text;
   if (datasetId === 'default' && where.length === 0 && !text) return refused('Ask which rows you want.');
   if (new TextEncoder().encode(JSON.stringify(terms)).length > MAX_TERMS_BYTES) return refused('This filter is too long. Use fewer or shorter values.');
@@ -151,18 +166,36 @@ export function priceOfRows(rows, unitPrice) {
   return unit ? Number(unit * BigInt(rows)) / 1e8 : null;
 }
 
-/** What the buyer typed as the amount to pay, and how many rows it buys. The signed line has 4 decimals. */
-export function datasetAmount(text, unitPrice, currency = '') {
+/** The amount that pays for a number of rows. The signed line has 4 decimals, so it is rounded up to them. null when there is no price. */
+export function amountForRows(rows, unitPrice) {
+  const unit = steps(unitPrice);
+  return unit ? Number((unit * BigInt(rows) + 9999n) / 10000n) / 1e4 : null;
+}
+
+/** How to buy more than one hire holds. Every hire starts at the first row that matches. */
+export const OTHER_ROWS = 'For other rows, hire again with a different condition: the same one gives the same rows again.';
+
+/**
+ * What the buyer typed as the amount to pay, and how many rows it buys: never more than the dataset has (`rows`, 0 when the
+ * seller does not say). `enough` is there when the amount is more than every row costs; that goes only with `payMore`.
+ */
+export function datasetAmount(text, unitPrice, currency = '', { rows: has = 0, payMore = false } = {}) {
   const unit = steps(unitPrice);
   if (!unit) return refused('This dataset has no price, so it cannot be hired.');
   const coin = currency ? ` ${currency}` : '';
+  const unclear = twoReadings(text);
+  if (unclear) return refused(unclear);
   const amount = decimal(text);
   if (amount === null || amount < 0) return refused('Write the amount as a number, like 0.25 or 0,25.');
   if (/[.,]\d{4}\d*[1-9]/.test(String(text))) return refused('The amount can have at most 4 decimals.');
-  const rows = rowsForAmount(amount, unitPrice);
-  if (rows < 1) return refused(`The amount must be at least ${Number(unitPrice)}${coin}, the price of one row.`);
-  if (rows > MAX_ROWS_PER_HIRE) {
-    return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${priceOfRows(MAX_ROWS_PER_HIRE, unitPrice)}${coin} or less, or hire it in parts.`);
+  const bought = rowsForAmount(amount, unitPrice);
+  if (bought < 1) return refused(`The amount must be at least ${Number(unitPrice)}${coin}, the price of one row.`);
+  const all = has > 0 ? amountForRows(has, unitPrice) : Infinity;
+  const tooMuch = `This dataset has ${has.toLocaleString('en-US')} ${has === 1 ? 'row' : 'rows'}, and ${all}${coin} is enough for all of them.`;
+  if (bought > MAX_ROWS_PER_HIRE) {
+    if (has > 0 && has <= MAX_ROWS_PER_HIRE) return refused(`${tooMuch} Pay that or less.`);
+    return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${priceOfRows(MAX_ROWS_PER_HIRE, unitPrice)}${coin} or less. ${OTHER_ROWS}`);
   }
-  return { ok: true, amount, rows };
+  if (amount > all && !payMore) return { ...refused(`${tooMuch} Pay that or less, or say that you want to pay more.`), enough: all };
+  return { ok: true, amount, rows: has > 0 ? Math.min(bought, has) : bought, ...(amount > all ? { enough: all } : {}) };
 }

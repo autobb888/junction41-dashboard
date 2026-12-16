@@ -237,6 +237,7 @@ const dataset = (over = {}) => ({
   id: 's-data', name: 'Apples', price: 2, currency: 'VRSCTEST', serviceType: 'dataset', verusId: 'iSeller',
   acceptedCurrencies: [{ currency: 'VRSCTEST', price: 0 }], ...over,
 });
+const stillSold = () => routes.push([/\/v1\/datasets\/iSeller\/default$/, ok({ seller: 'iSeller', datasetId: 'default', title: 'Apples', rows: 0, bytes: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' }, serviceId: 's-data' })]);
 const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller', turnaround: '1 hour', ...over });
 
 test('SovData hire: one question, no labour form, no wallet menu, no CLI tab (static render)', async () => {
@@ -251,6 +252,7 @@ test('SovData hire: one question, no labour form, no wallet menu, no CLI tab (st
 });
 
 test('SovData hire: the question goes out as datasetTerms on a genreq request at the listed price, and the code is drawn', async () => {
+  stillSold();
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h1', deeplink: DEEPLINK, qrDataUrl: null, expiresAt: '2099-01-01T00:00:00Z' })]);
   routes.push([/\/v1\/jobs\/consent\/status\/h1$/, ok({ status: 'pending' })]);
   const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
@@ -281,6 +283,7 @@ test('SovData hire: the question goes out as datasetTerms on a genreq request at
 });
 
 test('SovData hire: always genreq, even if the older protocol was picked before the listing became a dataset', async () => {
+  stillSold();
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h4', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
   routes.push([/\/v1\/jobs\/consent\/status\/h4$/, ok({ status: 'pending' })]);
   const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });

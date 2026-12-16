@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { addCondition, changeCondition, datasetRefusalText, EMPTY_FORM, opsFor, readDatasetForm } from './datasetForm.js';
+import { addCondition, carryForm, changeCondition, datasetChanges, datasetRefusalText, EMPTY_FORM, opsFor, readDatasetForm, searchedColumns } from './datasetForm.js';
 import { OPS_BY_TYPE } from './hirePrice.js';
 
 const { records } = JSON.parse(readFileSync(new URL('../test-fixtures/dataset-terms-goldens.json', import.meta.url), 'utf8'));
@@ -69,4 +69,55 @@ test('what the server refuses is said in plain words, and what it cannot name is
   assert.match(datasetRefusalText({ code: 'DATASET_HIRE_TOO_LARGE' }), /20,000 rows/);
   assert.equal(datasetRefusalText({ code: 'SOMETHING_NEW', message: 'The server says so.' }), 'The server says so.');
   assert.match(datasetRefusalText(undefined), /Try again/);
+});
+
+// ── Fix round 1 ─────────────────────────────────────────────────────────────
+const col = (name, type = 'string', values) => ({ name, type, ...(values ? { values } : {}) });
+
+test('the text box looks in text columns and in columns with a fixed list, and in no other', () => {
+  assert.deepEqual(searchedColumns([col('color', 'enum', ['red']), col('weight_g', 'number'), col('variety'), col('organic', 'boolean')]), ['color', 'variety']);
+  const numbers = { ...set, fields: [col('weight_g', 'number')] };
+  assert.equal(readDatasetForm(numbers, form([], { q: 'ripe' })).terms.q, undefined, 'no box, so nothing is sent from it');
+});
+
+test('what the seller changed is said, one thing each; what does not touch the hire is not', () => {
+  const was = { ...set, rows: 100, fields: [col('color', 'enum', ['red']), col('size')] };
+  const says = (over, rowsBought) => datasetChanges(was, { ...was, ...over }, rowsBought);
+  assert.deepEqual(says({}), []);
+  assert.deepEqual(says({ pricing: { currency: 'VRSCTEST', amount: '0.00010' } }), [], 'the same price');
+  assert.deepEqual(says({ title: 'New name', rows: 200 }), []);
+  assert.deepEqual(says({ pricing: { currency: 'VRSCTEST', amount: '0.0002' } }), ['One row costs 0.0002 VRSCTEST now, not 0.0001 VRSCTEST.']);
+  assert.deepEqual(says({ pricing: { currency: 'VRSC', amount: '0.0001' } }), ['One row costs 0.0001 VRSC now, not 0.0001 VRSCTEST.']);
+  assert.deepEqual(says({ fields: [col('size'), col('color', 'enum', ['red'])] }), [], 'the order of the columns');
+  assert.deepEqual(says({ fields: [col('color', 'enum', ['red', 'green']), col('weight', 'number')] }), ['The columns changed: color is different, size is gone, weight is new.']);
+  assert.deepEqual(says({ rows: 40 }, 50), ['It has 40 rows now.'], 'fewer than the amount was to buy');
+  assert.deepEqual(says({ rows: 60 }, 50), []);
+});
+
+test('a condition on a column that changed has to be filled in again; on a column that is gone it has to go', () => {
+  const before = [col('color', 'enum', ['red']), col('size'), col('weight', 'number')];
+  const after = [col('color', 'enum', ['green']), col('weight', 'number')];
+  const f = form([{ field: 'color', op: 'eq', text: 'red' }, { field: 'size', op: 'eq', text: 'xl' }, { field: 'weight', op: 'gte', text: '5' }], { payMore: true, q: 'ripe' });
+  const next = carryForm(f, before, after);
+  assert.deepEqual(next.conditions.map((c) => [c.id, c.field, c.text]), [[1, 'color', ''], [2, 'size', ''], [3, 'weight', '5']]);
+  assert.equal(next.payMore, false);
+  assert.equal(next.q, 'ripe');
+  const read = readDatasetForm({ ...set, fields: after }, next);
+  assert.deepEqual(Object.keys(read.problems), ['1', '2']);
+  assert.match(read.problems[2], /no column size any more/);
+  assert.equal(read.terms, null, 'a condition is never dropped without a word: fewer conditions are other rows');
+  assert.equal(carryForm(f, before, [col('weight', 'number')]).q, '', 'no column left to look in');
+});
+
+test('the form never promises more rows than the dataset has', () => {
+  const ten = { ...set, rows: 10 };
+  assert.equal(readDatasetForm(ten, form([], { amount: '0.002' })).pays, null);
+  assert.equal(readDatasetForm(ten, form([], { amount: '0.002' })).enough, 0.001);
+  assert.deepEqual([readDatasetForm(ten, form([], { amount: '0.002', payMore: true })).pays.rows, readDatasetForm(ten, form([], { amount: '0.002', payMore: true })).first], [10, null]);
+});
+
+test('"in parts" is not advice: the same filter buys the same rows', () => {
+  const text = datasetRefusalText({ code: 'DATASET_HIRE_TOO_LARGE' });
+  assert.match(text, /hire again with a different condition/);
+  assert.doesNotMatch(text, /in parts/);
 });

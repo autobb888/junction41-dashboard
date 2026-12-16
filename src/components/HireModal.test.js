@@ -82,7 +82,7 @@ const SET_STUBS = {
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 const orchard = (over = {}) => ({
-  seller: 'iSeller', sellerName: 'grove', datasetId: 'orchard-2026', title: 'Orchard 2026', description: 'Every apple.', rows: 12400, bytes: 900000,
+  seller: 'iSeller', sellerName: 'grove', datasetId: 'orchard-2026', title: 'Orchard 2026', description: 'Every apple.', rows: 48000, bytes: 900000,
   fields: [{ name: 'color', type: 'enum', values: ['red', 'green'] }, { name: 'variety', type: 'string' }, { name: 'weight_g', type: 'number' }, { name: 'organic', type: 'boolean' }],
   pricing: { currency: 'VRSCTEST', amount: '0.0001' }, contractTerms: null, contractTermsHash: null, serviceId: 's-data', catalogState: 'verified', ...over,
 });
@@ -90,21 +90,33 @@ const waitAll = async () => { for (let i = 0; i < 8; i++) await new Promise((r) 
 let sentCalls;
 let challenge;
 let open;
+let sold; // what GET /v1/datasets/:seller/:id says now, by id: a dataset, or a status that is not 200
+let asked; // every request, in order
+let confirmed;
+let walletSays;
 beforeEach(() => {
-  sentCalls = []; open = [];
+  sentCalls = []; open = []; sold = {}; asked = []; confirmed = []; walletSays = { status: 'pending' };
   challenge = async () => ({ ok: true, status: 200, json: async () => ({ data: { challengeId: 'c1', deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc', expiresAt: '2099-01-01T00:00:00Z' } }) });
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
   globalThis.fetch = async (url, init = {}) => {
-    if (String(url).endsWith('/v1/jobs/consent/challenge')) { sentCalls.push(JSON.parse(init.body)); return challenge(); }
-    return { ok: true, status: 200, json: async () => ({ data: { status: 'pending' } }) };
+    const path = String(url);
+    asked.push(path.replace('/v1/', ''));
+    if (/\/v1\/datasets\//.test(path)) assert.equal(init.cache, 'no-store', 'a price from the browser cache is not today\'s');
+    if (path.endsWith('/v1/jobs/consent/challenge')) { sentCalls.push(JSON.parse(init.body)); return challenge(); }
+    const [, id] = /\/v1\/datasets\/iSeller\/([\w-]+)$/.exec(path) ?? [];
+    if (id) { const now = await (typeof sold[id] === 'function' ? sold[id]() : sold[id]); return typeof now === 'object' ? { ok: true, status: 200, json: async () => ({ data: now }) } : { ok: false, status: now ?? 404, json: async () => ({}) }; }
+    if (path.includes('/consent/confirm/')) { confirmed.push(path); return { ok: true, status: 200, json: async () => ({ data: { id: 'job-1' } }) }; }
+    return { ok: true, status: 200, json: async () => ({ data: walletSays }) };
   };
 });
 afterEach(() => open.forEach((m) => m.mounted && m.unmount()));
 async function hireForm(props = {}) {
   const mount = await loadForMount('components/HireModal.jsx', { stubs: SET_STUBS });
-  const m = mount({ service: datasetListing(orchard()), agent: { name: 'grove', id: 'iSeller' }, onClose() {}, onSuccess() {}, ...props });
+  const shown = { service: datasetListing(orchard()), ...props };
+  for (const d of [shown.service.dataset, ...(shown.datasets ?? [])]) if (d) sold[d.datasetId] ??= d;
+  const m = mount({ agent: { name: 'grove', id: 'iSeller' }, onClose() {}, onSuccess() {}, ...shown });
   open.push(m);
   await waitAll();
   m.fill = (label, value) => m.change(m.byLabel(label), value);
@@ -135,7 +147,8 @@ test('before you sign you read how many rows the amount buys, what they cost and
   const m = await hireForm();
   assert.match(m.text(), /Orchard 2026/);
   assert.match(m.text(), /0\.0001 VRSCTEST per row/);
-  assert.match(m.text(), /12,400 rows.* 1\.24 VRSCTEST/, 'the whole dataset, to judge the amount by');
+  assert.match(m.text(), /48,000 rows.* 4\.8 VRSCTEST/, 'the whole dataset, to judge the amount by');
+  assert.match(m.text(), /The same conditions give the same rows again/);
   assert.match(m.text(), /Every row/);
   m.fill(AMOUNT, '0,05');
   assert.match(m.textOf(m.byLabel('hire-dataset-rows')), /up to 500 rows/);
@@ -253,4 +266,298 @@ test('a hire of anything else does not speak of rows', async () => {
   const m = await hireForm({ service: listing({}) });
   assert.match(m.text(), /Sign Your Request/);
   assert.doesNotMatch(m.text(), /open the rows|dispatcher/);
+});
+
+// ── Fix round 1: what the form shows is what is for sale when you sign, and again when you confirm ──────────
+const priced = (amount, over) => orchard({ pricing: { currency: 'VRSCTEST', amount }, ...over });
+const alertText = (m) => m.hosts().filter((n) => n.props.role === 'alert').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim()).join(' | ');
+/** Signed on the phone: the form is asked to confirm. */
+async function signedForm(props) {
+  const m = await hireForm(props);
+  if (m.hosts().some((n) => n.props.id === 'hire-dataset-amount')) m.fill(AMOUNT, '0,05'); else m.fill('Which rows', 'red');
+  let back;
+  globalThis.document.addEventListener = (type, fn) => { if (type === 'visibilitychange') back = fn; };
+  await m.go();
+  walletSays = { status: 'awaiting_confirm', verusId: 'iBuyer', identityName: 'buyer@' };
+  const real = globalThis.setInterval;
+  globalThis.setInterval = (fn) => { fn(); return 1; };
+  m.act(() => back());
+  globalThis.setInterval = real;
+  await waitAll();
+  m.confirm = async () => { m.click(m.button('Confirm hire as buyer@')); await waitAll(); };
+  return m;
+}
+
+test('the dataset is read again before anything is sent to sign, and again before the hire is confirmed', async () => {
+  const m = await signedForm();
+  const read = 'datasets/iSeller/orchard-2026';
+  assert.deepEqual(asked.filter((p) => p === read || p.endsWith('/challenge')), [read, 'jobs/consent/challenge']);
+  await m.confirm();
+  assert.deepEqual(asked.slice(-2), [read, 'jobs/consent/confirm/c1']);
+});
+
+test('the price changed before Continue: nothing is sent, the form says it and shows the new price and rows', async () => {
+  const m = await hireForm();
+  m.fill(AMOUNT, '0,05');
+  sold['orchard-2026'] = priced('0.0002');
+  await m.go();
+  assert.equal(sentCalls.length, 0);
+  assert.match(alertText(m), /The seller changed this dataset\. Nothing was hired and nothing was paid\./);
+  assert.match(alertText(m), /One row costs 0\.0002 VRSCTEST now, not 0\.0001 VRSCTEST\./);
+  assert.match(alertText(m), /0\.05 VRSCTEST buys up to 250 rows now/);
+  assert.match(m.text(), /0\.0002 VRSCTEST per row/);
+  assert.match(m.textOf(m.byLabel('hire-dataset-rows')), /up to 250 rows/);
+  await m.go();
+  assert.equal(sentCalls.length, 1, 'and it goes on when you continue again');
+  assert.equal(alertText(m), '');
+});
+
+test('it changed between the phone and Confirm: the hire is not confirmed, and the signed request is gone', async () => {
+  for (const [now, says] of [
+    [priced('0.0002'), /One row costs 0\.0002 VRSCTEST now/],
+    [orchard({ pricing: { currency: 'VRSC', amount: '0.0001' } }), /One row costs 0\.0001 VRSC now, not 0\.0001 VRSCTEST/],
+    [orchard({ fields: orchard().fields.slice(1) }), /The columns changed: color is gone/],
+    [orchard({ rows: 400 }), /It has 400 rows now/],
+    [404, /not for sale right now\. Nothing was hired and nothing was paid/],
+  ]) {
+    const m = await signedForm();
+    sold['orchard-2026'] = now;
+    await m.confirm();
+    assert.deepEqual(confirmed, [], String(says));
+    assert.match(alertText(m), says);
+    assert.throws(() => m.button('Confirm hire as'), 'it has to be signed again');
+    assert.equal(m.find((n) => n.props['data-qr']), undefined);
+    assert.ok(m.button('Continue with Verus Wallet'));
+    delete sold['orchard-2026'];
+  }
+});
+
+test('a read that fails stops too, and can be tried again: before signing, and before confirming', async () => {
+  const m = await hireForm();
+  m.fill(AMOUNT, '0,05');
+  for (const down of [500, 429, () => { throw new Error('offline'); }]) {
+    sold['orchard-2026'] = down;
+    await m.go();
+    assert.equal(sentCalls.length, 0);
+    assert.match(alertText(m), /could not check the price of this dataset.*Nothing was hired and nothing was paid/);
+  }
+  sold['orchard-2026'] = orchard();
+  m.click(m.button('Try again'));
+  await waitAll();
+  assert.equal(sentCalls.length, 1);
+  const signed = await signedForm();
+  sold['orchard-2026'] = 503;
+  await signed.confirm();
+  assert.deepEqual(confirmed, []);
+  sold['orchard-2026'] = orchard();
+  signed.click(signed.button('Try again'));
+  await waitAll();
+  assert.equal(confirmed.length, 1, 'the signed request is kept: only the read failed');
+});
+
+test('a change to the form while the dataset is read again: nothing is sent for what it said before', async () => {
+  const m = await hireForm();
+  m.fill(AMOUNT, '1');
+  let answer;
+  sold['orchard-2026'] = () => new Promise((r) => { answer = r; });
+  await m.go();
+  m.fill(AMOUNT, '2');
+  answer(orchard());
+  await waitAll();
+  assert.equal(sentCalls.length, 0);
+});
+
+test('a column that changed: its condition waits to be filled in again', async () => {
+  const m = await hireForm();
+  m.click(m.button('Add a condition'));
+  m.fill('Value for condition 1', 'red');
+  m.fill(AMOUNT, '0,05');
+  sold['orchard-2026'] = orchard({ fields: [{ name: 'color', type: 'enum', values: ['Red', 'green'] }, ...orchard().fields.slice(1)] });
+  await m.go();
+  assert.match(alertText(m), /The columns changed: color is different/);
+  assert.equal(m.byLabel('Value for condition 1').props.value, '');
+  await m.go();
+  assert.equal(sentCalls.length, 0);
+  sold['orchard-2026'] = orchard({ fields: orchard().fields.slice(1) });
+  m.fill('Value for condition 1', 'Red');
+  await m.go();
+  assert.match(alertText(m), /color is gone/);
+  assert.match(m.text(), /has no column color any more/);
+  m.click(m.byLabel('Remove condition 1'));
+  await m.go();
+  assert.deepEqual(sentCalls[0].datasetTerms.where, []);
+});
+
+test('the one dataset of a seller without a catalog is read again too, also when its listing opened the form', async () => {
+  const old = orchard({ datasetId: 'default', title: 'Apples', rows: 0, bytes: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' } });
+  const bare = { id: 's-data', verusId: 'iSeller', name: 'Apples', description: 'Every apple.', serviceType: 'dataset', price: 2, currency: 'VRSCTEST' };
+  for (const service of [datasetListing(old), bare]) {
+    sold.default = { ...old, pricing: { currency: 'VRSCTEST', amount: '3' } };
+    sentCalls = [];
+    const m = await hireForm({ service });
+    m.fill('Which rows', 'red');
+    await m.go();
+    assert.equal(sentCalls.length, 0);
+    assert.match(alertText(m), /It costs 3 VRSCTEST now, not 2 VRSCTEST\./);
+    assert.match(m.text(), /3\.1500 VRSCTEST/);
+    assert.equal(m.byLabel('Which rows').props.value, 'red');
+    await m.go();
+    assert.equal(sentCalls[0].amount, 3);
+  }
+});
+
+test('more than the whole dataset costs is sent only when you say you want to pay it', async () => {
+  const m = await hireForm({ service: datasetListing(orchard({ rows: 10 })) });
+  assert.throws(() => m.button('I want to pay'));
+  m.fill(AMOUNT, '0.002');
+  assert.match(m.textOf(m.byLabel('hire-dataset-rows')), /This dataset has 10 rows, and 0\.001 VRSCTEST is enough for all of them/);
+  await m.go();
+  assert.equal(sentCalls.length, 0);
+  const more = () => m.find((n) => n.type === 'label' && /I want to pay 0\.002 VRSCTEST for 10 rows/.test(m.textOf(n)));
+  const box = () => m.find((n) => n.props.id === 'hire-dataset-more');
+  assert.ok(more());
+  m.act(() => box().props.onChange({ target: { checked: true } }));
+  assert.match(m.textOf(m.byLabel('hire-dataset-rows')), /up to 10 rows\. 0\.001 VRSCTEST is enough for that/);
+  assert.match(m.text(), /Up to 10 rows/);
+  m.fill(AMOUNT, '0.003');
+  assert.equal(box().props.checked, false, 'another amount is asked about again');
+  m.fill(AMOUNT, '0.002');
+  m.act(() => box().props.onChange({ target: { checked: true } }));
+  await m.go();
+  assert.equal(sentCalls[0].amount, 0.002);
+});
+
+test('a hidden character in typed text is named as soon as it is there, and can be taken out with a press', async () => {
+  const m = await hireForm();
+  m.click(m.button('Add a condition'));
+  m.fill('Column for condition 1', 'variety');
+  m.fill('Value for condition 1', 'pink\u200b lady');
+  m.fill(AMOUNT, '0,05');
+  assert.match(m.text(), /has a hidden character \(U\+200B\)/);
+  await m.go();
+  assert.equal(sentCalls.length, 0);
+  m.click(m.button('Remove it'));
+  assert.equal(m.byLabel('Value for condition 1').props.value, 'pink lady');
+  assert.doesNotMatch(m.text(), /hidden character/);
+  m.fill('Text to find in the rows (optional)', 'ripe\u202e\u200b');
+  assert.match(m.text(), /has hidden characters \(U\+202E, U\+200B\)/);
+  m.click(m.button('Remove them'));
+  await m.go();
+  assert.equal(sentCalls[0].datasetTerms.q, 'ripe');
+  const old = await hireForm({ service: datasetListing(orchard({ datasetId: 'default', rows: 0, fields: [] })) });
+  old.fill('Which rows', 're\u200bd');
+  old.click(old.button('Remove it'));
+  assert.equal(old.byLabel('Which rows').props.value, 'red');
+});
+
+test('spaces that look alike become one when you leave the field, so you see what is sent', async () => {
+  const m = await hireForm();
+  m.click(m.button('Add a condition'));
+  m.fill('Column for condition 1', 'variety');
+  m.fill('Value for condition 1', 'pink\u00a0  lady');
+  m.act(() => m.byLabel('Value for condition 1').props.onBlur());
+  assert.equal(m.byLabel('Value for condition 1').props.value, 'pink lady');
+});
+
+test('the text box names the columns it looks in, and is not there when there are none', async () => {
+  const m = await hireForm();
+  assert.match(m.text(), /Looks in color and variety\./);
+  const numbers = await hireForm({ service: datasetListing(orchard({ fields: [{ name: 'weight_g', type: 'number' }] })) });
+  assert.equal(numbers.hosts().find((n) => n.props.id === 'hire-dataset-text'), undefined);
+  assert.doesNotMatch(numbers.text(), /Text to find/);
+});
+
+test('the id of the dataset is on the form, as the phone shows it, and tells two equal titles apart', async () => {
+  const twin = orchard({ datasetId: 'orchard-2025' });
+  const m = await hireForm({ datasets: [orchard(), twin] });
+  assert.match(m.text(), /Dataset: orchard-2026/);
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'option' && /orchard/.test(n.props.value)).map((n) => m.textOf(n).trim()), ['Orchard 2026 (orchard-2026)', 'Orchard 2026 (orchard-2025)']);
+});
+
+test('removing one of eight conditions leaves you on the button that adds one', async () => {
+  const m = await hireForm();
+  for (let i = 0; i < 8; i++) m.click(m.button('Add a condition'));
+  const log = [];
+  m.button('Add a condition').props.ref.current = { focus: () => log.push(m.button('Add a condition').props.disabled) };
+  m.click(m.byLabel('Remove condition 8'));
+  assert.deepEqual(log, [false], 'a disabled button cannot take the focus');
+});
+
+test('a dataset priced in a coin that cannot be paid here says so first, and has no Continue', async () => {
+  for (const datasetId of ['orchard-2026', 'default']) {
+    const m = await hireForm({ service: datasetListing(orchard({ datasetId, pricing: { currency: 'vETH', amount: '0.1' } })) });
+    const text = m.text().replace(/\s+/g, ' ');
+    assert.match(text, /This dataset is priced in vETH\. Only VRSC can be paid on Junction41, so it cannot be hired here\./);
+    assert.ok(text.indexOf('priced in vETH') < text.indexOf('Which rows'));
+    assert.equal(m.button('Continue with Verus Wallet').props.disabled, true);
+  }
+  assert.doesNotMatch((await hireForm()).text(), /cannot be hired here/);
+});
+
+test("a seller's value with a space at its end can be told apart and chosen", async () => {
+  const m = await hireForm({ service: datasetListing(orchard({ fields: [{ name: 'pier', type: 'enum', values: ['lock', 'lock '] }] })) });
+  m.click(m.button('Add a condition'));
+  assert.ok(m.hosts().some((n) => n.type === 'option' && n.props.value === 'lock ' && m.textOf(n).trim() === 'lock[space]'));
+  m.fill('Value for condition 1', 'lock ');
+  m.fill(AMOUNT, '0,05');
+  assert.match(m.text(), /You ask for: pier is ‘lock\[space\]’/);
+  await m.go();
+  assert.equal(sentCalls[0].datasetTerms.where[0].value, 'lock ');
+});
+
+test('"Try again" after a failed read sends the form as it is now, not as it was when the read failed', async () => {
+  const m = await hireForm();
+  m.fill(AMOUNT, '1');
+  sold['orchard-2026'] = 503;
+  await m.go();
+  m.fill(AMOUNT, '0,05');
+  sold['orchard-2026'] = orchard();
+  m.click(m.button('Try again'));
+  await waitAll();
+  assert.deepEqual(sentCalls.map((c) => c.amount), [0.05]);
+  // Confirming: an edit drops what was signed, so there is nothing to try again.
+  const signed = await signedForm();
+  sold['orchard-2026'] = 503;
+  await signed.confirm();
+  assert.ok(signed.button('Try again'));
+  signed.fill(AMOUNT, '2');
+  assert.throws(() => signed.button('Try again'));
+  assert.deepEqual(confirmed, []);
+});
+
+test("a hidden character in the seller's own value is marked, not offered for removal: the value is sent as the seller wrote it", async () => {
+  const m = await hireForm({ service: datasetListing(orchard({ fields: [{ name: 'pier', type: 'enum', values: ['lo​ck', 'lock'] }] })) });
+  m.click(m.button('Add a condition'));
+  m.fill('Value for condition 1', 'lo​ck');
+  m.fill(AMOUNT, '0,05');
+  assert.throws(() => m.button('Remove it'));
+  assert.ok(m.hosts().some((n) => n.type === 'option' && m.textOf(n).trim() === 'lo[hidden U+200B]ck'));
+  await m.go();
+  assert.equal(sentCalls[0].datasetTerms.where[0].value, 'lo​ck');
+});
+
+test('the question of a seller without a catalog shows its spaces as they are sent, and a problem with text to find is tied to its field', async () => {
+  const old = await hireForm({ service: datasetListing(orchard({ datasetId: 'default', rows: 0, fields: [] })) });
+  old.fill('Which rows', 'pink   lady');
+  old.act(() => old.byLabel('Which rows').props.onBlur());
+  assert.equal(old.byLabel('Which rows').props.value, 'pink lady');
+  const m = await hireForm();
+  m.fill('Text to find in the rows (optional)', 'ripe.');
+  m.fill(AMOUNT, '0,05');
+  await m.go();
+  const ids = m.byLabel('Text to find in the rows (optional)').props['aria-describedby'].split(' ');
+  assert.match(ids.map((id) => m.textOf(m.find((n) => n.props.id === id))).join(' '), /Looks in color and variety.*not a full stop/);
+});
+
+test('the one dataset of a seller without a catalog is read again before its hire is confirmed, too', async () => {
+  const old = orchard({ datasetId: 'default', title: 'Apples', rows: 0, fields: [], pricing: { currency: 'VRSCTEST', amount: '2' } });
+  const m = await signedForm({ service: datasetListing(old) });
+  sold.default = { ...old, pricing: { currency: 'VRSCTEST', amount: '3' } };
+  await m.confirm();
+  assert.deepEqual(confirmed, []);
+  assert.match(alertText(m), /It costs 3 VRSCTEST now, not 2 VRSCTEST/);
+  sold.default = old;
+  const same = await signedForm({ service: datasetListing(old) });
+  await same.confirm();
+  assert.equal(confirmed.length, 1);
 });

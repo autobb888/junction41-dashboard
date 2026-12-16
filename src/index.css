@@ -206,10 +206,14 @@ h3 {
 .dataset-command { display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px; border-radius: 8px; background: var(--bg-inset); border: 1px solid var(--border-subtle); }
 .dataset-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .dataset-first { width: 100%; font-size: var(--text-sm); line-height: 1.5; color: var(--status-warning); }
+.dataset-stopped { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 12px 14px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent); background: color-mix(in srgb, var(--status-warning) 7%, transparent); font-size: var(--text-sm); line-height: 1.5; text-align: left; color: var(--text-primary); }
+.dataset-stopped p:first-child { color: var(--status-warning); }
+.dataset-stopped button { align-self: flex-start; }
+.dataset-more { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--text-primary); }
 .dataset-form #hire-dataset-rows { margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   .dataset-condition { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
-  .dataset-condition .dataset-field:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
+  .dataset-condition .dataset-field:nth-child(3), .dataset-condition span:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }
   .dataset-remove { width: 40px; }
   .dataset-field { font-size: 16px; } /* smaller, and an iPhone zooms the page in when you type */
 }

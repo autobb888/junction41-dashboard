@@ -122,3 +122,72 @@ test('rows are priced exactly', () => {
   assert.equal(priceOfRows(3, '0.1'), 0.3);
   assert.equal(priceOfRows(3, 'none'), null);
 });
+
+// ── Fix round 1 ─────────────────────────────────────────────────────────────
+const TEXT = { name: 'variety', type: 'string' };
+const WEIGHT = { name: 'weight_g', type: 'number' };
+
+test('a comma before exactly three digits is asked about: it can be a decimal or a thousands mark', () => {
+  assert.match(conditionFromText({ op: 'gte', text: '1,234' }, WEIGHT).message, /weight_g.*1\.234 or 1234/);
+  assert.match(conditionFromText({ op: 'in', texts: ['5', '-12,500'] }, WEIGHT).message, /-12\.500 or -12500/);
+  assert.match(datasetAmount('1,000', '0.1', 'VRSCTEST').message, /1\.000 or 1000/);
+  // These can be read in one way only.
+  for (const [text, value] of [['0,125', 0.125], ['1,25', 1.25], ['1,2345', 1.2345], ['1234,567', 1234.567], ['1.234', 1.234]]) {
+    assert.equal(conditionFromText({ op: 'gte', text }, WEIGHT).condition?.value, value, text);
+  }
+});
+
+test('a character nobody can see is refused in typed text, and named; one that a script needs is not', () => {
+  for (const bad of ['re​d', 'red‮', '﻿red', 're­d']) {
+    assert.match(conditionFromText({ op: 'eq', text: bad }, TEXT).message, /variety has a hidden character/, escape(bad));
+    assert.match(conditionFromText({ op: 'in', texts: ['green', bad] }, TEXT).message, /hidden character/);
+    assert.match(datasetV2Terms({ datasetId: 'x', fields: [TEXT], conditions: [{ field: 'variety', op: 'eq', value: bad }] }).message, /hidden character/);
+    assert.match(datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: bad }).message, /hidden character/);
+    assert.match(datasetQuestionTerms(bad).message, /hidden character/);
+  }
+  assert.equal(conditionFromText({ op: 'eq', text: 'می‌خواهم' }, TEXT).condition.value, 'می‌خواهم');
+});
+
+test('a run of spaces, or a space of another kind, is sent as one ordinary space', () => {
+  assert.equal(conditionFromText({ op: 'eq', text: ' pink  lady ' }, TEXT).condition.value, 'pink lady');
+  assert.equal(datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: 'Pink  lady' }).terms.q, 'pink lady');
+  assert.deepEqual(datasetQuestionTerms('Pink  lady').terms, { q: 'pink lady' });
+});
+
+test("a seller's value with a space at its end can be chosen as it is", () => {
+  const pier = { name: 'pier', type: 'enum', values: ['lock', 'lock ', 'north  pier'] };
+  assert.equal(conditionFromText({ op: 'eq', text: 'lock ' }, pier).condition.value, 'lock ');
+  assert.deepEqual(conditionFromText({ op: 'in', texts: ['lock ', 'north  pier'] }, pier).condition.value, ['lock ', 'north  pier']);
+  assert.equal(conditionFromText({ op: 'eq', text: '' }, pier).ok, false);
+});
+
+test('an amount never promises more rows than the dataset has, and says what is enough for all of them', () => {
+  const pays = (text, over, unit = '0.0001') => datasetAmount(text, unit, 'VRSCTEST', { rows: 10, ...over });
+  assert.deepEqual(pays('0.0005'), { ok: true, amount: 0.0005, rows: 5 });
+  assert.deepEqual(pays('0.001'), { ok: true, amount: 0.001, rows: 10 });
+  const more = pays('0.002');
+  assert.equal(more.ok, false);
+  assert.match(more.message, /This dataset has 10 rows, and 0\.001 VRSCTEST is enough for all of them/);
+  assert.equal(more.enough, 0.001);
+  assert.deepEqual(pays('0.002', { payMore: true }), { ok: true, amount: 0.002, rows: 10, enough: 0.001 });
+  // An amount has 4 decimals at most, so what is enough is rounded up to them.
+  assert.deepEqual(pays('0.0005', { rows: 3 }, '0.00015'), { ok: true, amount: 0.0005, rows: 3 });
+  assert.equal(pays('0.0006', { rows: 3 }, '0.00015').enough, 0.0005);
+  assert.deepEqual(pays('0.002', { rows: 0 }), { ok: true, amount: 0.002, rows: 20 }, 'a listing that does not say how many it has');
+});
+
+test('past 20,000 rows there is no paying more: the server refuses it', () => {
+  const small = datasetAmount('3', '0.0001', 'VRSCTEST', { rows: 10, payMore: true });
+  assert.match(small.message, /This dataset has 10 rows, and 0\.001 VRSCTEST is enough for all of them/);
+  assert.equal(small.enough, undefined);
+  const big = datasetAmount('3', '0.0001', 'VRSCTEST', { rows: 50000 });
+  assert.match(big.message, /at most 20,000 rows\. Pay 2 VRSCTEST or less\. For other rows, hire again with a different condition/);
+  assert.doesNotMatch(big.message, /part/);
+});
+
+test('a question that ends with a full stop is told so', () => {
+  for (const r of [datasetQuestionTerms('Red apples.'), datasetV2Terms({ datasetId: 'x', fields: [TEXT], q: 'red apples.' })]) {
+    assert.equal(r.ok, false);
+    assert.match(r.message, /ends? with a letter, a number, \? or !, not a full stop/);
+  }
+});

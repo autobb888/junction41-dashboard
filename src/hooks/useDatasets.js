@@ -7,6 +7,21 @@ const NOTHING = { rows: [], next: null, catalogState: null, state: 'reading' }; 
 export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
 
 /**
+ * One dataset as it is for sale now, never from a cache: { dataset }, { gone: true } when it is not for sale, { failed: true }
+ * when that could not be read.
+ */
+export async function readDataset(seller, datasetId) {
+  try {
+    const res = await fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    if (res.status === 404) return { gone: true };
+    const dataset = res.ok ? (await res.json()).data : null;
+    return dataset?.pricing ? { dataset } : { failed: true };
+  } catch {
+    return { failed: true };
+  }
+}
+
+/**
  * The list with its next page on it, and further pages until the dataset `until` is there. Never throws: a page that could not
  * be read leaves what there is, 'failed'.
  */
