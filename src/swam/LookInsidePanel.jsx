@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import AuthenticityCard from '../components/AuthenticityCard';
 import CopyButton from '../components/CopyButton';
-import { DatasetTitle } from '../components/datasets/DatasetName';
+import { DatasetRows, DatasetTitle } from '../components/datasets/DatasetName';
 import DeletionAttestationView from '../components/DeletionAttestationView';
 import Panel from './Panel';
 import { KIND_LABELS, STATE_LABELS } from './project';
@@ -39,7 +39,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         {dataset?.id && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
         <Row label="Dataset ID" value={dataset?.id} mono />
         <Row label="You asked for" value={dataset?.asked} />
-        <Row label="Rows this pays for" value={dataset?.rows && `Up to ${dataset.rows.toLocaleString('en-US')}`} />
+        <Row label="Rows this pays for" value={dataset?.rows && <DatasetRows seller={node.verusId} listing={node.listing} dataset={dataset.id} bought={dataset.rows} />} />
         <Row label="Price" value={`${node.cost.amount} ${node.cost.currency}`} />
         <Row label="Listing" value={node.listing} mono />
         <Row label="Job" value={record.jobId} mono />

@@ -129,3 +129,14 @@ test('Look inside a dataset hire: the dataset by name and id, what you asked for
   m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
   assert.doesNotMatch(m.text(), /Dataset|You asked for/);
 });
+
+test('Look inside never says more rows than the dataset has, when that is known', async () => {
+  const says = async (rows, datasetId) => {
+    globalThis.__api = async () => ({ ok: true, status: 200, json: async () => ({ data: { seller: 'iSeller', datasetId, title: 'Orchard harvest', rows, pricing: { currency: 'VRSC', amount: '0.0001' }, serviceId: 'svc-9' } }) });
+    const p = projectFromJob(job({ serviceType: 'dataset', amount: 0.05, datasetTerms: { v: 2, datasetId, where: [], unitPrice: '0.0001' } }));
+    return (await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} })).text();
+  };
+  assert.match(await says(120, 'small'), /Rows this pays for Up to 120 /);
+  assert.match(await says(9000, 'large'), /Rows this pays for Up to 500 /);
+  assert.match(await says(0, 'emptied'), /Rows this pays for None: the dataset has no rows right now/);
+});
