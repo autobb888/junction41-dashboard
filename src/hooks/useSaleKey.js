@@ -1,6 +1,7 @@
 // The key a buyer's wallet makes for one sale: ask Junction41 for a sale number, show the wallet a request, wait, and
-// open what comes back. The wallet makes the key from the buyer's identity, the seller and the sale number, so asking
-// again for the same sale should give the same key.
+// open what comes back. The wallet makes the key from its Z seed, the buyer's identity, the identity Junction41 signs its
+// requests with, the seller and the sale number. So asking again for the same sale should give the same key; with another
+// Z seed, or another identity of Junction41's, the same sale number gives another key.
 //
 // The answer is closed to a one-time address this page makes for the request. That the answer is the buyer's is
 // Junction41's word: its server checked the wallet's signature, and this page can't.
@@ -14,6 +15,7 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 
 const NO_ANSWER_AFTER_MS = 60_000;
 const POLL_LIMIT_MS = 15_000;
+const REQUEST_LASTS_MS = 30 * 60_000;
 
 /** What the server may say of a request that no answer can reach any more, or not for this page. */
 const ENDS = { REQUEST_EXPIRED: 'REQUEST_EXPIRED', NOT_FOUND: 'REQUEST_EXPIRED', FORBIDDEN: 'OTHER_IDENTITY' };
@@ -24,7 +26,8 @@ const failure = (code) => Object.assign(new Error(code), { code });
 async function bodyOf(asked) {
   const res = await asked.catch(() => { throw failure('UNREACHABLE'); });
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body) throw failure(body?.error?.code ?? `HTTP_${res.status}`);
+  if (res.ok && !body) throw failure('UNREACHABLE'); // it started an answer and stalled, or this is somebody else's page
+  if (!res.ok) throw failure(body?.error?.code ?? `HTTP_${res.status}`);
   return body;
 }
 
@@ -121,6 +124,7 @@ export default function useSaleKey({ seller }) {
       const key = await inWorker((w) => w.openAnswer({ ivkHex, epk: sealed.epk, objectdata: sealed.objectdata }));
       if (!key.requestIdHex) throw failure('NO_REQUEST_ID');
       if (key.requestIdHex !== idHex(request.challengeId)) throw failure('OTHER_REQUEST');
+      if (mine !== turn.current) return;
       const answer = { seller: request.seller, sale: request.sale, addressHex: key.addressHex, wrapped: key.wrapped, before: request.before };
       rememberKey(saleName, key.ivkHex, answer);
       forgetKey(requestName);
@@ -138,29 +142,41 @@ export default function useSaleKey({ seller }) {
     const { seller: at, sale, challengeId, askedAt } = waitingFor;
     let failedInARow = 0;
 
+    function end(code) {
+      nextTurn();
+      forgetKey(requestName);
+      fail(failure(code));
+    }
+
     async function poll() {
-      let now;
+      if (Date.now() - askedAt > REQUEST_LASTS_MS) { // so that nobody waits for it while Junction41 can't say so
+        end('REQUEST_EXPIRED');
+        return;
+      }
+      const limit = new AbortController(); // not AbortSignal.timeout: an older browser has none
+      const timer = setTimeout(() => limit.abort(), POLL_LIMIT_MS);
+      let status, lastError, answer;
       try {
         // Each poll is a request of its own, also for the browser's cache: a GET waits there for the same one under way.
-        now = (await bodyOf(apiFetch(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, {
-          retry429: false, cache: 'no-store', signal: AbortSignal.timeout(POLL_LIMIT_MS),
-        }))).data;
+        ({ status, lastError, answer } = (await bodyOf(apiFetch(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, {
+          retry429: false, cache: 'no-store', signal: limit.signal,
+        }))).data);
       } catch (e) {
         if (mine !== turn.current) return;
         if (ENDS[e.code]) {
-          nextTurn();
-          forgetKey(requestName);
-          fail(failure(ENDS[e.code]));
+          end(ENDS[e.code]);
           return;
         }
         failedInARow += 1;
-        if (failedInARow > 1) setState((s) => ({ ...s, outage: e.code }));
+        if (failedInARow > 1) setState((s) => ({ ...s, outage: e.code ?? e.name }));
         return; // the next poll asks again
+      } finally {
+        clearTimeout(timer);
       }
       if (mine !== turn.current) return;
       failedInARow = 0;
-      if (now.status === 'answered') open(waitingFor, now.answer);
-      else setState((s) => ({ ...s, outage: null, problem: now.lastError ?? (Date.now() - askedAt > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null) }));
+      if (status === 'answered') open(waitingFor, answer);
+      else setState((s) => ({ ...s, outage: null, problem: lastError ?? (Date.now() - askedAt > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null) }));
     }
 
     poll();

@@ -67,7 +67,6 @@ const REASONS = {
   OTHER_IDENTITY: 'You are signed in with another identity now, perhaps from another tab. Ask again.',
   BAD_LINK: 'Junction41 sent a link that is not one for a Verus wallet, so it is not shown.',
   // Waiting for the wallet
-  NO_ANSWER: `No usable answer yet. In Verus Mobile, turn on ${EXPERIMENTAL_DEEPLINKS_PATH}. If it is on, see whether the wallet asks for a Z seed: it needs one to make keys.`,
   INVALID_SIGNATURE: 'An answer came back, but its signature was wrong. Scan again.',
   ALREADY_ANSWERED: 'Two different answers came back for this request. Scan again.',
   PLAINTEXT_KEY_RESPONSE: READABLE_KEY,
@@ -101,7 +100,15 @@ export const isPageFault = (code) => Object.hasOwn(PAGE_FAULTS, code);
  */
 export function refusalText(code, identity, next) {
   if (isPageFault(code)) return `${PAGE_FAULTS[code].what} ${next ?? PAGE_FAULTS[code].next}`;
-  if (code === 'SIGNER_MISMATCH') return `An answer came back from another identity. Scan again, and choose ${identity} in the wallet.`;
+  if (code === 'SIGNER_MISMATCH') return `An answer came back from another identity. Scan again, and answer with the wallet profile that holds ${identity}.`;
+  if (code === 'NO_ANSWER') {
+    return [
+      'No usable answer yet. Three things to look at in Verus Mobile:',
+      `1. ${identity} is in the wallet profile that is open, on testnet.`,
+      `2. ${EXPERIMENTAL_DEEPLINKS_PATH} is on.`,
+      '3. That profile has a Z seed. The wallet needs one to make keys.',
+    ].join('\n');
+  }
   return REASONS[code] ?? `That did not work (${code}). Try again.`;
 }
 

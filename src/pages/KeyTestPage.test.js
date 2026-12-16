@@ -1,6 +1,6 @@
 // The key test page with its hook (useSaleKey), as a person uses it: the browser check, a first scan, a second one, and
 // what can go wrong in between. The server and the worker are stand-ins; the worker's real code has its own tests.
-import { test, beforeEach, afterEach, after } from 'node:test';
+import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,13 +23,22 @@ const address = (start) => start.padEnd(86, '0');
 const FIRST = address('301dd963aa');
 const OTHER = address('af2312e2bb');
 
-let sent, server, workers, worker, secrets, clock, mounted, tab, limits, askedWho;
+const real = { timeout: AbortSignal.timeout, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+
+let sent, server, workers, worker, secrets, clock, mounted, tab, timers, askedWho;
 beforeEach(() => {
   globalThis.__user = { verusId: 'iMia', identityName: 'mia' };
   globalThis.__lacks = null;
   globalThis.__askWho = () => { askedWho += 1; };
-  sent = []; workers = []; secrets = []; mounted = []; tab = new Map(); limits = []; askedWho = 0;
-  AbortSignal.timeout = (ms) => { const c = new AbortController(); limits.push({ at: Date.now() + ms, c }); return c.signal; };
+  sent = []; workers = []; secrets = []; mounted = []; tab = new Map(); timers = new Set(); askedWho = 0;
+  AbortSignal.timeout = undefined; // as in an older browser
+  globalThis.setTimeout = (fn, ms, ...rest) => { // a long one runs on the fake clock, see poll()
+    if (ms < 1000) return real.setTimeout(fn, ms, ...rest);
+    const timer = { at: Date.now() + ms, fn };
+    timers.add(timer);
+    return timer;
+  };
+  globalThis.clearTimeout = (timer) => { if (!timers.delete(timer)) real.clearTimeout(timer); };
   server = { minted: 0, sales: 1000, status: { status: 'pending', lastError: null, answer: null }, refuse: {} };
   // What the stand-in worker answers; a test replaces a method to change it.
   worker = {
@@ -67,6 +76,7 @@ beforeEach(() => {
       signal?.addEventListener('abort', () => reject(signal.reason));
     });
     const [status, answer] = reply(method, url);
+    if (server.stalls && method === 'GET') return new Response(new ReadableStream({ start(body) { signal.addEventListener('abort', () => body.error(signal.reason)); } }), { status });
     return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer), { status });
   };
   clock = installFakeTimers(Date.parse('2026-12-16T10:00:00Z'));
@@ -74,6 +84,8 @@ beforeEach(() => {
 afterEach(() => {
   for (const m of mounted) if (m.mounted) m.unmount();
   clock.restore();
+  AbortSignal.timeout = real.timeout;
+  Object.assign(globalThis, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout });
   for (const name of ['document', 'sessionStorage', 'fetch', 'navigator']) delete globalThis[name];
 });
 
@@ -92,8 +104,6 @@ function reply(method, url) {
 const refused = (status, code) => [status, { error: { code, message: 'server words' } }];
 
 const flush = async () => { for (let i = 0; i < 25; i++) await new Promise((r) => setTimeout(r, 0)); };
-const { timeout } = AbortSignal;
-after(() => { AbortSignal.timeout = timeout; });
 let load;
 async function open() {
   load ||= await loadForMount('pages/KeyTestPage.jsx', { stubs: STUBS });
@@ -107,7 +117,7 @@ async function reload(m) { m.unmount(); return open(); }
 async function press(m, name) { m.click(m.button(name)); await flush(); }
 async function poll(ms = 2500) {
   clock.advance(ms);
-  for (const { at, c } of limits) if (at <= clock.now) c.abort(new DOMException('too long', 'TimeoutError'));
+  for (const timer of [...timers]) if (timer.at <= clock.now) { timers.delete(timer); timer.fn(); }
   await flush();
 }
 async function reportOf(m) {
@@ -285,6 +295,7 @@ test('first scan: a sale number for the platform, a one-time address, the QR cod
   const before = polls();
   await poll(10_000);
   assert.equal(polls(), before, 'an answered request is not asked after');
+  assert.equal(timers.size, 0, 'no limit of a poll is left running');
 });
 
 test('coming back to the tab asks at once', async () => {
@@ -306,17 +317,18 @@ test('coming back to the tab asks at once', async () => {
   assert.equal(polls(), before + 1, 'there is an answer');
 });
 
-test('a minute with no answer names the switch in the wallet, and the page goes on waiting', async () => {
+test('a minute with no answer names what to look at in the wallet, and the page goes on waiting', async () => {
   let m = await open();
   await press(m, SHOW);
-  const switches = () => m.text().split('Enable experimental deeplinks').length - 1;
+  const said = (words) => m.text().split(words).length - 1;
+  assert.match(m.text(), /First open the wallet profile that holds mia@, on testnet\. Otherwise the wallet's approve button stays off\./);
   await poll(57_500);
   assert.doesNotMatch(m.text(), /No usable answer/);
-  assert.equal(switches(), 1);
+  assert.equal(said('Enable experimental deeplinks'), 1);
   m = await reload(m); // the minute goes on over a reload
   await poll(5000);
-  assert.match(m.text(), /No usable answer yet\. In Verus Mobile, turn on Wallet Settings → General Settings → Enable experimental deeplinks\./);
-  assert.equal(switches(), 1, 'said once, not twice');
+  assert.match(m.text(), /No usable answer yet\. .*1\. mia@ is in the wallet profile that is open, on testnet\.\s+2\. Wallet Settings → General Settings → Enable experimental deeplinks is on\.\s+3\. .*Z seed/s);
+  for (const words of ['Enable experimental deeplinks', 'wallet profile that']) assert.equal(said(words), 1, 'said once, not twice');
   assert.equal(qr(m), linkOf(0));
   await answerComes();
   assert.match(m.text(), /301dd963…/);
@@ -328,7 +340,7 @@ test('an answer from another identity: says who should answer, keeps waiting, an
   await press(m, SHOW);
   server.status = { status: 'pending', lastError: 'SIGNER_MISMATCH', answer: null };
   await poll();
-  assert.match(m.text(), /An answer came back from another identity\. Scan again, and choose mia@ in the wallet\./);
+  assert.match(m.text(), /An answer came back from another identity\. Scan again, and answer with the wallet profile that holds mia@\./);
   assert.match(await reportOf(m), /another identity.*\(SIGNER_MISMATCH\)/);
   assert.equal(qr(m), linkOf(0));
   await answerComes({ lastError: 'SIGNER_MISMATCH' }); // the note stays beside the answer
@@ -392,6 +404,52 @@ test('one request that hangs holds up no other; when all of them do, each ends a
   server.hangs = null;
   await answerComes();
   assert.match(m.text(), /same key twice/);
+});
+
+test('an answer that starts and then stalls is no answer', async () => {
+  const m = await open();
+  server.stalls = true;
+  await press(m, SHOW);
+  await poll(17_500);
+  assert.match(m.text(), /Junction41 can't be reached\./);
+  assert.doesNotMatch(m.text(), /HTTP_200/);
+});
+
+test('an answer that makes no sense, a failure without a code, is said too', async () => {
+  const m = await open();
+  await press(m, SHOW);
+  server.refuse = { [IDS[0][0]]: [200, {}] };
+  await poll();
+  await poll();
+  assert.match(m.text(), /Junction41 answers with an error \(TypeError\)\. Your request still stands/);
+  server.refuse = {};
+  await answerComes();
+  assert.match(m.text(), /301dd963…/);
+});
+
+test('after its 30 minutes a request has ended, also when Junction41 cannot say so', async () => {
+  const ended = /This request has ended: it lasts 30 minutes\. Ask again\./;
+  let m = await open();
+  await press(m, SHOW);
+  server.refuse = { [IDS[0][0]]: refused(503, 'RPC_UNAVAILABLE') };
+  await poll(30 * 60_000 - 2500);
+  assert.match(m.text(), /Your request still stands/);
+  assert.equal(qr(m), linkOf(0));
+  await poll(5000);
+  assert.match(m.text(), ended);
+  assert.doesNotMatch(m.text(), /still stands/);
+  assert.equal(qr(m), undefined);
+  assert.deepEqual(saleKeys(), []);
+
+  await press(m, 'Ask again');
+  assert.equal(qr(m), linkOf(1));
+  m.unmount();
+  clock.advance(31 * 60_000);
+  server.hangs = (method) => method === 'GET';
+  const before = polls();
+  m = await open();
+  assert.match(m.text(), ended, 'the phone was away for longer');
+  assert.equal(polls(), before, 'nothing is asked after it');
 });
 
 test('a poll that comes back after its request ended changes nothing', async () => {
@@ -602,7 +660,7 @@ test('a refused or unanswered request says why, and can be tried again', async (
     ['/v1/datasets/sales', refused(429, 'RATE_LIMITED'), /too many requests/],
     ['/keyreq', refused(503, 'CHAIN_SYNCING'), /Try again in a minute/],
     ['/keyreq', [502, '<html>'], /That did not work \(HTTP_502\)/],
-    ['/keyreq', [200, '<html>'], /That did not work \(HTTP_200\)/],
+    ['/keyreq', [200, '<html>'], /Junction41 could not be reached/],
   ]) {
     tab.clear();
     server.minted = 0;
@@ -677,6 +735,31 @@ test('a fault of the page while the request is made: the button there asks again
   worker.load = loads;
   await press(m, 'Ask again');
   assert.equal(qr(m), linkOf(0));
+});
+
+test('an answer that opens in the very moment of starting over, or of leaving, is not kept', async () => {
+  let opened;
+  worker.openAnswer = () => new Promise((resolve) => { opened = resolve; });
+  const opening = async () => {
+    const m = await open();
+    await press(m, SHOW);
+    await answerComes();
+    opened(walletKey(FIRST, IDS[0][1]));
+    return m;
+  };
+  const m = await opening();
+  m.click(m.button('Start over'));
+  await flush();
+  assert.deepEqual(saleKeys(), []);
+  assert.ok(buttons(m).includes(SHOW));
+  m.unmount();
+
+  server.minted = 0;
+  const { length } = saleKeys();
+  (await opening()).unmount();
+  await flush();
+  assert.equal(length, 0);
+  assert.deepEqual(saleKeys(), ['j41-sale-key:iMia/wallet-check/request'], 'the request is still there, and opens after a reload');
 });
 
 test('starting over forgets every key, and an answer still being opened is dropped', async () => {

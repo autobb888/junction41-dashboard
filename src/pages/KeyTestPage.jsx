@@ -111,11 +111,11 @@ function Step({ title, lines, children }) {
   );
 }
 
-/** What the wallet needs to see, while the page waits for it. `saysSwitch`: the note already names the wallet's switch. */
-function WalletRequest({ deeplink, note, saysSwitch }) {
+/** What the wallet needs to see, while the page waits for it. `advice`: what to set in the wallet, unless the note says it. */
+function WalletRequest({ deeplink, note, name, advice }) {
   return (
     <div className="flex flex-col items-start gap-3">
-      {note && <p role="alert" className="text-sm text-amber-300">{note}</p>}
+      {note && <p role="alert" className="text-sm text-amber-300 whitespace-pre-line break-words">{note}</p>}
       <div className="bg-white p-4 rounded-lg max-w-full">
         <QRCode value={deeplink} size={300} level="L" title="QR code for Verus Mobile" style={{ height: 'auto', maxWidth: '100%' }} />
       </div>
@@ -124,7 +124,14 @@ function WalletRequest({ deeplink, note, saysSwitch }) {
       <p className="text-sm text-gray-400">
         Scan the code, or press the button if the wallet is on this device, and come back here afterwards. This page waits.
       </p>
-      {!saysSwitch && <ExperimentalDeeplinksNote why="Without it the wallet does nothing with this request." className="!mx-0" />}
+      {advice && (
+        <>
+          <p className="text-sm text-gray-400 break-words">
+            {`First open the wallet profile that holds ${name}, on testnet. Otherwise the wallet's approve button stays off.`}
+          </p>
+          <ExperimentalDeeplinksNote why="Without it the wallet does nothing with this request." className="!mx-0" />
+        </>
+      )}
     </div>
   );
 }
@@ -156,7 +163,7 @@ export default function KeyTestPage() {
 
   const scan = (
     <>
-      {phase === 'waiting' && <WalletRequest deeplink={request.deeplink} note={note} saysSwitch={noteCode === 'NO_ANSWER'} />}
+      {phase === 'waiting' && <WalletRequest deeplink={request.deeplink} note={note} name={name} advice={noteCode !== 'NO_ANSWER'} />}
       {phase === 'failed' && (key.openAgain ? askButton(OPEN_AGAIN, key.openAgain) : askButton('Ask again', key.again))}
     </>
   );

@@ -107,7 +107,13 @@ test('signing out removes every key, also with no network; a session that ends r
   assert.equal(m.text(), 'out');
   assert.deepEqual(owners(), MINE, 'the check says the session ended');
 
+  await globalThis.__auth.refreshUser(); // signed in again
   globalThis.fetch = async () => { throw new TypeError('network'); };
+  m.batching += 1; // React draws a moment later, and until then the page works on
   await globalThis.__auth.logout();
+  sessionStorage.setItem('j41-sale-key:iMe/iShop/sale', 'opened in that moment');
+  m.batching -= 1;
+  m.render();
+  assert.equal(m.text(), 'out');
   assert.deepEqual(owners(), []);
 });

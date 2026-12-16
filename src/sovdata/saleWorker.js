@@ -1,8 +1,17 @@
 // The page's side of the sale worker, which opens and seals with the Verus library away from the page.
 
+/** An older browser starts a module as an ordinary script, which fails. It also never reads `type`. */
+function knowsModuleWorkers() {
+  let read = false;
+  try {
+    new Worker('https://[', { get type() { read = true; return 'module'; } });
+  } catch { /* always: that is no address, so nothing starts */ }
+  return read;
+}
+
 /** What this browser lacks to run the worker, or null. */
 export function browserProblem() {
-  if (typeof Worker === 'undefined') return 'no-worker';
+  if (typeof Worker === 'undefined' || !knowsModuleWorkers()) return 'no-worker';
   if (typeof WebAssembly === 'undefined') return 'no-wasm';
   if (!globalThis.crypto?.subtle) return 'no-subtle';
   return null;

@@ -6,7 +6,12 @@ import { loadModule } from '../test-utils/loadModule.js';
 // Node has no Worker of the browser's kind: this one records what it is sent.
 let workers;
 class FakeWorker {
-  constructor(url, options) { Object.assign(this, { url, options, sent: [], terminated: false }); workers.push(this); }
+  constructor(url, options) {
+    void options.type; // a browser reads it first, and only then looks at the address
+    new URL(url);
+    Object.assign(this, { url, options, sent: [], terminated: false });
+    workers.push(this);
+  }
   postMessage(message) { this.sent.push(structuredClone(message)); }
   terminate() { this.terminated = true; }
 }
@@ -79,14 +84,16 @@ test('a library the site does not have (an old tab after an update) is told as t
   await assert.rejects(startSaleWorker().load(), (e) => e.code === 'LIB_DOWNLOAD' && /HTTP 404/.test(e.message));
 });
 
-test('browserProblem names what this browser lacks', () => {
+test('browserProblem names what this browser lacks, and starts no worker for that', () => {
   assert.equal(browserProblem(), null);
+  assert.deepEqual(workers, []);
   const without = (name, value) => {
     const was = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     try { return browserProblem(); } finally { Object.defineProperty(globalThis, name, was); }
   };
   assert.equal(without('Worker', undefined), 'no-worker');
+  assert.equal(without('Worker', class { constructor(url) { new URL(url); } }), 'no-worker', 'one that knows no modules never reads `type`');
   assert.equal(without('WebAssembly', undefined), 'no-wasm');
   assert.equal(without('crypto', {}), 'no-subtle'); // an http:// address that isn't localhost
 });

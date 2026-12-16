@@ -49,6 +49,12 @@ export function AuthProvider({ children }) {
     if (user) forgetKeys(user.verusId);
   }, [user]);
 
+  // Signing out forgets every key, but after the next draw: until then the page still works, and could store one.
+  const [signOuts, setSignOuts] = useState(0);
+  useEffect(() => {
+    if (signOuts) forgetKeys();
+  }, [signOuts]);
+
   // Check admin access once per session (not on every navigation)
   useEffect(() => {
     if (!user) {
@@ -165,7 +171,7 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setIsAdmin(false);
-    forgetKeys();
+    setSignOuts((n) => n + 1);
     sessionStorage.removeItem('j41_isAdmin');
     sessionStorage.removeItem('j41_isAdmin_checked');
   }

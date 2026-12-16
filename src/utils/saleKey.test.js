@@ -62,12 +62,12 @@ test('every reason has its own sentence; one nobody thought of is named by its c
   assert.match(refusalText('SOMETHING_NEW', 'mia@'), /SOMETHING_NEW/);
   for (const code of [...OURS, ...REFUSALS, ...NOTES, 'NO_ANSWER']) {
     const text = refusalText(code, 'mia@');
-    assert.match(text, /^[A-Z].*\.$/, code);
+    assert.match(text, /^[A-Z].*\.$/s, code);
     assert.ok(!text.includes(code), `${code} has no sentence of its own`);
     assert.doesNotMatch(text, /encrypt|\bseal|\bsafe/i, `${code}: no promise before the outside review`);
   }
-  assert.match(refusalText('SIGNER_MISMATCH', 'mia@'), /choose mia@/);
-  assert.match(refusalText('NO_ANSWER'), /^No usable answer yet\. In Verus Mobile, turn on Wallet Settings → General Settings → Enable experimental deeplinks\./);
+  assert.match(refusalText('SIGNER_MISMATCH', 'mia@'), /answer with the wallet profile that holds mia@\.$/);
+  assert.match(refusalText('NO_ANSWER', 'mia@'), /^No usable answer yet\..*\n1\. mia@ .*testnet\.\n2\. Wallet Settings → General Settings → Enable experimental deeplinks is on\.\n3\. .*Z seed/);
 });
 
 test('an answer in a form nobody expected, as from a new wallet, asks for the report', () => {
@@ -87,6 +87,8 @@ test('the list of notes is the whole of what the server may store', { skip: !SER
     ...codesIn(path.join(SERVER, 'api/routes/encryption.ts'), /(?:recordKeyreqError\(db, echoedId, |e\.reason : )'([A-Z_]+)'/g),
   ];
   assert.deepEqual([...new Set(stored)].sort(), [...NOTES].sort());
+  assert.match(refusalText('REQUEST_EXPIRED'), /30 minutes/);
+  assert.deepEqual(codesIn(path.join(SERVER, 'api/routes/encryption.ts'), /KEYREQ_LIFETIME_MS = (.*);/g), ['30 * 60 * 1000']);
 });
 
 test('a fault of the page, not of the answer: the next step is what the caller offers, or a reload', () => {
