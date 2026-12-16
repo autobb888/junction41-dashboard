@@ -1,6 +1,7 @@
 // Who is signed in. Everything open in the swam manager hangs on this, so only an answer from the server signs you out.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 
 const PROBE = `
@@ -49,4 +50,64 @@ test('a 401 signs you out; with nobody signed in, a failed check leaves it that 
   m.unmount();
   session = async () => { throw new TypeError('network'); };
   assert.equal((await open()).text(), 'out');
+});
+
+// ── The keys of a sale (utils/saleKey.js) belong to one identity ─────────────────────────────────
+
+const SALE_PROBE = `
+  import { createElement } from 'react';
+  import { AuthProvider, useAuth } from './context/AuthContext';
+  function Who() { globalThis.__auth = useAuth(); return globalThis.__auth.user?.verusId ?? 'out'; }
+  export default function Probe() { return createElement(AuthProvider, null, createElement(Who)); }`;
+const SALE_STUBS = { 'utils/api': 'export function setSessionExpiredHandler(handler) { globalThis.__expire = handler; }' };
+const owners = () => Object.keys(sessionStorage).filter((name) => name.startsWith('j41-sale-key:')).map((name) => name.slice(13)).sort();
+async function openWithKeys() {
+  globalThis.sessionStorage = fakeStorage();
+  for (const name of ['iMe/iShop/sale', 'iMe/iShop/request', 'iZoe/iShop/sale']) sessionStorage.setItem(`j41-sale-key:${name}`, '{}');
+  mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
+  return mounted;
+}
+const MINE = ['iMe/iShop/request', 'iMe/iShop/sale'];
+
+test("once the site knows who is signed in, everybody else's keys go, and that one's stay", async () => {
+  const m = await openWithKeys();
+  assert.equal(owners().length, 3, 'not known yet');
+  await flush();
+  assert.equal(m.text(), 'iMe');
+  assert.deepEqual(owners(), MINE);
+  await keepalive(answer(200, { authenticated: true, verusId: 'iZoe', identityName: 'zoe' })); // signed in in another tab
+  assert.equal(m.text(), 'iZoe');
+  assert.deepEqual(owners(), []);
+});
+
+test('a sign-in removes the keys of the others', async () => {
+  session = answer(401);
+  const m = await openWithKeys();
+  await flush();
+  assert.equal(m.text(), 'out');
+  assert.equal(owners().length, 3, 'nobody is signed in: nothing is known');
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: { identityAddress: 'iMe', identityName: 'me' } }), json: async () => ({}) });
+  await globalThis.__auth.login('challenge', 'me@', 'signature');
+  await flush();
+  assert.equal(m.text(), 'iMe');
+  assert.deepEqual(owners(), MINE);
+});
+
+test('signing out removes every key, also with no network; a session that ends removes none', async () => {
+  const m = await openWithKeys();
+  await flush();
+  globalThis.__expire();
+  await flush();
+  assert.equal(m.text(), 'out');
+  assert.deepEqual(owners(), MINE, 'a 401 on the way');
+  await globalThis.__auth.refreshUser();
+  await flush();
+  assert.equal(m.text(), 'iMe');
+  await keepalive(answer(200, { authenticated: false }));
+  assert.equal(m.text(), 'out');
+  assert.deepEqual(owners(), MINE, 'the check says the session ended');
+
+  globalThis.fetch = async () => { throw new TypeError('network'); };
+  await globalThis.__auth.logout();
+  assert.deepEqual(owners(), []);
 });

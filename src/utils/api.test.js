@@ -35,3 +35,28 @@ test('a 429 is retried by default, and not at all with retry429: false', async (
     globalThis.fetch = realFetch;
   }
 });
+
+test('a read with a signal of its own waits for nobody and is waited for by nobody; the others still share one', async () => {
+  const { apiFetch } = await loadApi();
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = (url, { signal } = {}) => new Promise((answer, reject) => {
+    calls.push({ signal, answer: (body) => answer(new Response(body)) });
+    signal?.addEventListener('abort', () => reject(signal.reason));
+  });
+  try {
+    const URL_ = '/v1/datasets/sales/iA/1/keyreq/iB';
+    const limit = new AbortController();
+    const [shared, alsoShared, stuck, later] = [apiFetch(URL_), apiFetch(URL_), apiFetch(URL_, { signal: limit.signal }), apiFetch(URL_, { signal: new AbortController().signal })];
+    assert.equal(calls.length, 3, 'the two without a signal are one request');
+    assert.equal(calls[1].signal, limit.signal);
+    calls[2].answer('fresh');
+    assert.equal(await (await later).text(), 'fresh', 'not held up by the stuck ones');
+    limit.abort(new Error('too long'));
+    await assert.rejects(stuck, /too long/);
+    calls[0].answer('shared');
+    assert.deepEqual([await (await shared).text(), await (await alsoShared).text()], ['shared', 'shared'], "not ended by somebody else's signal");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

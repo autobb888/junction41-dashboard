@@ -9,55 +9,64 @@ import { useAuth } from '../context/AuthContext';
 import usePageTitle from '../hooks/usePageTitle';
 import useSaleKey from '../hooks/useSaleKey';
 import { browserProblem, startSaleWorker } from '../sovdata/saleWorker.js';
-import { refusalText } from '../utils/saleKey';
+import { outageText, refusalText } from '../utils/saleKey';
 
 const PART_BYTES = 16 * 1024 * 1024; // the most one part of a sale holds
+const KEPT = 'j41-key-test-browser';
 
-/** {loadMs}, then also {trip}; or {problem}, beside what worked before it. */
-function useBrowserCheck() {
-  const [check, setCheck] = useState(() => ({ problem: browserProblem() }));
+/**
+ * {loadMs}, then also {trip}; or {problem}, beside what worked before it. What worked is kept for this tab. `running`:
+ * it is being tried; never beside a scan, because a phone may not have the memory for both.
+ */
+function useBrowserCheck(scanning) {
+  const [check, setCheck] = useState(() => {
+    const problem = browserProblem();
+    return problem ? { problem } : JSON.parse(sessionStorage.getItem(KEPT)) ?? {};
+  });
+  const running = !scanning && !check.trip && !check.problem;
   useEffect(() => {
-    if (browserProblem()) return undefined;
+    if (!running) return undefined;
     const worker = startSaleWorker();
     async function run() {
       try {
         const { loadMs } = await worker.load();
         setCheck({ loadMs });
         const trip = await worker.roundTrip({ ...(await worker.newOneTimeKey()), bytes: PART_BYTES });
+        if (trip.ok) sessionStorage.setItem(KEPT, JSON.stringify({ loadMs, trip }));
         setCheck(trip.ok ? { loadMs, trip } : { loadMs, problem: 'SEAL_OPEN_FAILED' });
       } catch (e) {
         if (e.code !== 'STOPPED') setCheck((c) => ({ ...c, problem: e.code })); // STOPPED: the page was left
-      } finally {
-        worker.stop();
       }
     }
     run();
-    return () => worker.stop();
-  }, []);
-  return check;
+    return () => worker.stop(); // also when it is done
+  }, [running]);
+  return { ...check, running };
 }
 
 const done = (text) => ({ mark: 'done', text });
 const busy = (text) => ({ mark: 'busy', text });
-const failed = (code, name) => ({ mark: 'failed', text: refusalText(code, name), code });
+const failed = (code, name, next) => ({ mark: 'failed', text: refusalText(code, name, next), code });
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
 const short = (addressHex) => `${addressHex.slice(0, 8)}…`;
 
-function browserLines({ loadMs, trip, problem }) {
+function browserLines({ loadMs, trip, problem, running }) {
   const lines = [];
   if (loadMs !== undefined) lines.push(done(`The Verus library started in ${loadMs} ms.`));
   if (trip) lines.push(done(`16 MB closed with a test key in ${seconds(trip.sealMs)}, and opened again in ${seconds(trip.openMs)}.`));
   else if (problem) lines.push(failed(problem));
+  else if (!running) lines.push(busy('The 16 MB test waits until the scan is done.'));
   else lines.push(busy(loadMs === undefined ? 'Starting the Verus library… If this takes long, reload the page.' : 'Trying it with 16 MB. This can take some seconds…'));
   return lines;
 }
 
+const OPEN_AGAIN = 'Open the answer again';
 const BUSY = { making: 'Making the request…', waiting: 'Waiting for the wallet…', opening: 'Opening the answer…' };
 
 /** One scan, step by step. `of` is the request or the answer it is about. */
-function scanLines({ phase, problem }, of, name) {
-  const answered = phase === 'ready' || phase === 'opening' || (phase === 'failed' && problem !== 'REQUEST_EXPIRED');
+function scanLines({ phase, problem, sealed, openAgain }, of, name) {
+  const answered = phase === 'ready' || sealed;
   const lines = [];
   if (of) lines.push(done(`Junction41 made a request, for sale number ${of.sale}.`));
   if (of && answered) lines.push(done(`An answer came back. Junction41's server checked that ${name} signed it.`));
@@ -67,7 +76,7 @@ function scanLines({ phase, problem }, of, name) {
       done(`The key in it fits its address, which starts with ${short(of.addressHex)}`),
     );
   }
-  if (phase === 'failed') lines.push(failed(problem, name));
+  if (phase === 'failed') lines.push(failed(problem, name, openAgain ? `${OPEN_AGAIN}.` : 'Ask again.'));
   if (BUSY[phase]) lines.push(busy(BUSY[phase]));
   return lines;
 }
@@ -102,11 +111,11 @@ function Step({ title, lines, children }) {
   );
 }
 
-/** What the wallet needs to see, while the page waits for it. */
-function WalletRequest({ deeplink, problem, name }) {
+/** What the wallet needs to see, while the page waits for it. `saysSwitch`: the note already names the wallet's switch. */
+function WalletRequest({ deeplink, note, saysSwitch }) {
   return (
     <div className="flex flex-col items-start gap-3">
-      {problem && <p role="alert" className="text-sm text-amber-300">{refusalText(problem, name)}</p>}
+      {note && <p role="alert" className="text-sm text-amber-300">{note}</p>}
       <div className="bg-white p-4 rounded-lg max-w-full">
         <QRCode value={deeplink} size={300} level="L" title="QR code for Verus Mobile" style={{ height: 'auto', maxWidth: '100%' }} />
       </div>
@@ -115,7 +124,7 @@ function WalletRequest({ deeplink, problem, name }) {
       <p className="text-sm text-gray-400">
         Scan the code, or press the button if the wallet is on this device, and come back here afterwards. This page waits.
       </p>
-      <ExperimentalDeeplinksNote why="Without it the wallet does nothing with this request." className="!mx-0" />
+      {!saysSwitch && <ExperimentalDeeplinksNote why="Without it the wallet does nothing with this request." className="!mx-0" />}
     </div>
   );
 }
@@ -125,15 +134,14 @@ const asText = (title, lines) => [title, ...lines.map(({ mark, text, code }) => 
 export default function KeyTestPage() {
   usePageTitle('Key test');
   const { user } = useAuth();
-  const check = useBrowserCheck();
   const key = useSaleKey({ seller: 'wallet-check' });
-  const { phase, request, answer, problem } = key;
+  const { phase, request, answer, problem, outage } = key;
+  const check = useBrowserCheck(phase === 'making' || Boolean(request));
 
   const name = user?.identityName ? `${user.identityName}@` : user?.verusId;
   const usable = !check.problem || check.loadMs !== undefined; // only the library is needed for the scans
-  const checking = !check.trip && !check.problem;
   const askButton = (label, onClick) => (usable
-    ? <button type="button" className="btn-primary" disabled={checking} onClick={onClick}>{label}</button>
+    ? <button type="button" className="btn-primary" disabled={check.running} onClick={onClick}>{label}</button>
     : <p className="text-sm text-gray-400">Step 1 has to work first.</p>);
 
   // The first answer stays in the first step while the second scan runs, and after it.
@@ -143,10 +151,13 @@ export default function KeyTestPage() {
   if (answer?.before) second.push(verdict(answer));
   const browser = browserLines(check);
 
+  const noteCode = phase === 'waiting' ? outage ?? problem : null;
+  const note = noteCode && (outage ? outageText(outage) : refusalText(problem, name));
+
   const scan = (
     <>
-      {phase === 'waiting' && <WalletRequest deeplink={request.deeplink} problem={problem} name={name} />}
-      {phase === 'failed' && askButton('Ask again', key.again)}
+      {phase === 'waiting' && <WalletRequest deeplink={request.deeplink} note={note} saysSwitch={noteCode === 'NO_ANSWER'} />}
+      {phase === 'failed' && (key.openAgain ? askButton(OPEN_AGAIN, key.openAgain) : askButton('Ask again', key.again))}
     </>
   );
 
@@ -154,7 +165,7 @@ export default function KeyTestPage() {
     'Junction41 key test', `Browser: ${navigator.userAgent}`, `Signed in as: ${name}`,
     answer ? `Seller: ${answer.seller}. Form of the answer: ${answer.wrapped ? 'wrapped' : 'bare'}.` : '', '',
     asText('This browser', browser), asText('First scan', first), asText('Second scan', second),
-    phase === 'waiting' && problem ? `Note: ${refusalText(problem, name)} (${problem})` : '',
+    note ? `Note: ${note} (${noteCode})` : '',
   ].join('\n');
 
   return (

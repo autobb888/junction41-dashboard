@@ -76,7 +76,7 @@ test('a library the site does not have (an old tab after an update) is told as t
   t.after(() => { delete globalThis.self; });
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 404 }));
   globalThis.Worker = WorkerInNode;
-  await assert.rejects(startSaleWorker().load(), (e) => e.code === 'SEAL_LIB' && /HTTP 404/.test(e.message));
+  await assert.rejects(startSaleWorker().load(), (e) => e.code === 'LIB_DOWNLOAD' && /HTTP 404/.test(e.message));
 });
 
 test('browserProblem names what this browser lacks', () => {

@@ -24,7 +24,8 @@ function startLibrary(wasm) {
 export function createCore({ loadRaw }) {
   async function fetchLibrary() {
     const wasm = await loadRaw().catch((e) => {
-      throw new SealError('SEAL_LIB', `The Verus library could not be downloaded (${e.message}).`);
+      // Not a code of the SDK's: there the library is never downloaded.
+      throw new SealError('LIB_DOWNLOAD', `The Verus library could not be downloaded (${e.message}).`);
     });
     if (toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', wasm))) !== WASM_SHA256) {
       throw new SealError('SEAL_LIB_HASH', 'The Verus library is not the expected file.');

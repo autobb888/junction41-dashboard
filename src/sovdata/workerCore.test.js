@@ -35,7 +35,7 @@ test('the seed of a one-time key is wiped', async (t) => {
 test('a download that failed is tried again by the next call', async () => {
   let calls = 0;
   const handle = createCore({ loadRaw: async () => { calls += 1; if (calls === 1) throw new Error('Failed to fetch'); return WASM; } });
-  assert.equal((await handle({ type: 'load' })).error.code, 'SEAL_LIB');
+  assert.equal((await handle({ type: 'load' })).error.code, 'LIB_DOWNLOAD');
   assert.equal((await handle({ type: 'load' })).error, undefined);
   await handle({ type: 'load' });
   assert.equal(calls, 2);
@@ -114,10 +114,10 @@ test('a library file with one changed byte is refused, and never started', async
   assert.equal(started, 0);
 });
 
-test('a library that cannot be fetched or started is SEAL_LIB, with the reason', async () => {
+test('a library that cannot be fetched is LIB_DOWNLOAD, one that cannot be started SEAL_LIB, with the reason', async () => {
   const offline = createCore({ loadRaw: async () => { throw new TypeError('Failed to fetch'); } });
   const { error } = await offline({ type: 'load' });
-  assert.equal(error.code, 'SEAL_LIB');
+  assert.equal(error.code, 'LIB_DOWNLOAD');
   assert.match(error.message, /Failed to fetch/);
 
   const { Module } = WebAssembly;

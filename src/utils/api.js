@@ -57,6 +57,8 @@ async function handle(res) {
  * 2. Always includes credentials
  * 3. Calls onSessionExpired on 401
  * 4. De-dupes concurrent GETs, caches agent/authenticity reads briefly, retries 429s (unless retry429: false)
+ *
+ * A read with a `signal` is always a request of its own: it must not hang on somebody else's, nor end theirs.
  */
 export async function apiFetch(url, opts = {}) {
   // retry429: false answers a 429 at once (the caller shows its own "try again" state) instead of sleeping on it.
@@ -70,8 +72,8 @@ export async function apiFetch(url, opts = {}) {
   const fullUrl = `${API_BASE}${url}`;
   const get = isGet(options);
 
-  // Non-GET (or requests with a body) bypass all caching/dedupe.
-  if (!get) {
+  // Non-GET (or requests with a body, or a signal) bypass all caching/dedupe.
+  if (!get || options.signal) {
     return handle(await fetchWithRetry(fullUrl, options, 0, maxRetries));
   }
 

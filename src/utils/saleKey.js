@@ -4,8 +4,10 @@ import { EXPERIMENTAL_DEEPLINKS_PATH } from './walletProtocol.js';
 const PREFIX = 'j41-sale-key:';
 
 /**
- * Keys are kept in this tab only, until they are forgotten or the tab is closed: a phone's browser may drop the tab
- * while the wallet is in front, and the page then goes on. `about` is what the page may show.
+ * Keys are kept in this tab's sessionStorage: a phone's browser may drop the tab while the wallet is in front, and the
+ * page then goes on. They stay until they are forgotten (signing out does that) or the tab is closed, but a browser may
+ * copy them into a duplicated tab and bring them back with a reopened one. A name starts with the identity the key
+ * belongs to and a slash. `about` is what the page may show.
  */
 export function rememberKey(name, ivkHex, about) {
   sessionStorage.setItem(PREFIX + name, JSON.stringify({ ivkHex, about }));
@@ -20,6 +22,13 @@ export function forgetKey(name) {
   sessionStorage.removeItem(PREFIX + name);
 }
 
+/** Forgets the keys of everybody but this identity; without one, every key. */
+export function forgetKeys(identity) {
+  for (const name of Object.keys(sessionStorage)) {
+    if (name.startsWith(PREFIX) && !(identity && name.startsWith(`${PREFIX}${identity}/`))) sessionStorage.removeItem(name);
+  }
+}
+
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
 /** The 20 bytes inside an i-address, as hex. A version byte comes before them and a 4-byte checksum after. */
@@ -29,14 +38,23 @@ export function idHex(iAddress) {
   return n.toString(16).slice(2, 42);
 }
 
+// The part of the page that works with keys failed. Nothing is wrong with the answer, and trying again may work.
+const PAGE_FAULTS = {
+  WORKER_FAILED: { what: 'The part of this page that works with keys stopped.', next: 'Reload the page.' },
+  LIB_DOWNLOAD: { what: 'The Verus library could not be downloaded. Check your connection.', next: 'Reload the page.' },
+  SEAL_LIB: { what: 'The Verus library did not work in this browser.', next: 'Reload the page. If it says this again, use a newer browser.' },
+  SEAL_LIB_HASH: { what: 'The Verus library that arrived is not the expected file.', next: 'Reload the page.' },
+};
+
+const SEND_REPORT = 'Copy the report and send it to us.';
+const UNKNOWN_FORM = `The wallet's answer has a form Junction41 doesn't take. ${SEND_REPORT}`;
+const READABLE_KEY = `The wallet sent the key in a form others could read. Junction41 refused it. ${SEND_REPORT}`;
+
 const REASONS = {
   // This browser
   'no-worker': 'This browser can\'t run work in the background, and opening data needs that. Use a newer browser.',
   'no-wasm': 'This browser has WebAssembly switched off or doesn\'t have it, and the Verus library needs it. Use another browser.',
   'no-subtle': 'This page works only over https.',
-  SEAL_LIB: 'The Verus library did not start in this browser. Reload the page. If it says this again, use a newer browser.',
-  SEAL_LIB_HASH: 'The Verus library that arrived is not the expected file. Reload the page.',
-  WORKER_FAILED: 'The part of this page that works with keys stopped. Reload the page.',
   // Making the request
   UNREACHABLE: 'Junction41 could not be reached. Check your connection and try again.',
   UNAUTHORIZED: 'You were signed out. Sign in and try again.',
@@ -46,12 +64,23 @@ const REASONS = {
   SALE_NOT_FOUND: 'Junction41 no longer keeps this sale number. Start over.',
   CHAIN_SYNCING: 'Junction41\'s Verus node is catching up. Try again in a minute.',
   RPC_UNAVAILABLE: 'Junction41\'s Verus node doesn\'t answer. Try again in a minute.',
+  OTHER_IDENTITY: 'You are signed in with another identity now, perhaps from another tab. Ask again.',
   BAD_LINK: 'Junction41 sent a link that is not one for a Verus wallet, so it is not shown.',
   // Waiting for the wallet
-  NO_ANSWER: `Nothing came back. In Verus Mobile, turn on ${EXPERIMENTAL_DEEPLINKS_PATH}. If it is on, see whether the wallet asks for a Z seed: it needs one to make keys.`,
+  NO_ANSWER: `No usable answer yet. In Verus Mobile, turn on ${EXPERIMENTAL_DEEPLINKS_PATH}. If it is on, see whether the wallet asks for a Z seed: it needs one to make keys.`,
   INVALID_SIGNATURE: 'An answer came back, but its signature was wrong. Scan again.',
-  PLAINTEXT_KEY_RESPONSE: 'The wallet sent the key in a form others could read. Junction41 refused it.',
-  INLINE_KEY_LEAK: 'The wallet sent the key in a form others could read. Junction41 refused it.',
+  ALREADY_ANSWERED: 'Two different answers came back for this request. Scan again.',
+  PLAINTEXT_KEY_RESPONSE: READABLE_KEY,
+  INLINE_KEY_LEAK: READABLE_KEY,
+  NO_DETAILS: UNKNOWN_FORM,
+  DISALLOWED_DETAIL_TYPE: UNKNOWN_FORM,
+  NO_ENCRYPTED_DETAIL: UNKNOWN_FORM,
+  MULTIPLE_ENCRYPTED_DETAILS: UNKNOWN_FORM,
+  NOT_DATA_DESCRIPTOR: UNKNOWN_FORM,
+  NOT_ENCRYPTED: UNKNOWN_FORM,
+  NO_OBJECTDATA: UNKNOWN_FORM,
+  NO_EPK: UNKNOWN_FORM,
+  NOT_OPAQUE: UNKNOWN_FORM,
   REQUEST_EXPIRED: 'This request has ended: it lasts 30 minutes. Ask again.',
   // Opening the answer
   NO_REQUEST_ID: 'The answer doesn\'t say which request it is for, so this page does not use it.',
@@ -59,11 +88,25 @@ const REASONS = {
   SEAL_SPENDING_KEY: 'The wallet sent a key that could also spend money. This page refused it and did not keep it.',
   SEAL_OPEN_FAILED: 'It did not open with the key this page made for it.',
   SEAL_KEY: 'The key in the answer doesn\'t fit its address.',
-  SEAL_WIRE: 'The answer has a form this page doesn\'t know.',
+  SEAL_WIRE: UNKNOWN_FORM,
+  SEAL_EPK: UNKNOWN_FORM,
+  SEAL_TOO_LARGE: UNKNOWN_FORM,
 };
 
-/** What to tell the person. `identity`: the name they are signed in with. */
-export function refusalText(code, identity) {
+export const isPageFault = (code) => Object.hasOwn(PAGE_FAULTS, code);
+
+/**
+ * What to tell the person. `identity`: the name they are signed in with. `next`: what they can do here about a fault of
+ * the page, when that is not a reload.
+ */
+export function refusalText(code, identity, next) {
+  if (isPageFault(code)) return `${PAGE_FAULTS[code].what} ${next ?? PAGE_FAULTS[code].next}`;
   if (code === 'SIGNER_MISMATCH') return `An answer came back from another identity. Scan again, and choose ${identity} in the wallet.`;
   return REASONS[code] ?? `That did not work (${code}). Try again.`;
+}
+
+/** While a request waits: why Junction41 doesn't say how it stands. */
+export function outageText(code) {
+  const what = code === 'UNREACHABLE' ? "Junction41 can't be reached." : `Junction41 answers with an error (${code}).`;
+  return `${what} Your request still stands, and this page goes on asking.`;
 }

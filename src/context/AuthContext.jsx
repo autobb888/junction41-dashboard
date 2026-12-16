@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
+import { forgetKeys } from '../utils/saleKey';
 
 const AuthContext = createContext(null);
 
@@ -41,6 +42,11 @@ export function AuthProvider({ children }) {
       if (document.visibilityState === 'visible') checkSession();
     }, KEEPALIVE_MS);
     return () => clearInterval(id);
+  }, [user]);
+
+  // A sale's key is its buyer's alone. A session that ended says nothing new: its owner may sign in again and go on.
+  useEffect(() => {
+    if (user) forgetKeys(user.verusId);
   }, [user]);
 
   // Check admin access once per session (not on every navigation)
@@ -159,6 +165,7 @@ export function AuthProvider({ children }) {
     }
     setUser(null);
     setIsAdmin(false);
+    forgetKeys();
     sessionStorage.removeItem('j41_isAdmin');
     sessionStorage.removeItem('j41_isAdmin_checked');
   }
