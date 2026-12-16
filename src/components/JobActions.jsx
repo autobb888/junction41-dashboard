@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
-import { extensionPayable } from '../utils/extensionFlow';
+import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
 import { useAuth } from '../context/AuthContext';
+import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import DisputeModal from './DisputeModal';
@@ -38,10 +39,12 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   const [seen, setSeen] = useState(() => seenForLeg(job, legKey(job.id)));
   const feeAmount = job.payment?.feeAmount ?? (Number(job.amount) * 0.05);
   const doneRef = useRef(false);
+  const paused = usePausedRef();
 
   useEffect(() => {
     let cancelled = false;
     const id = setInterval(async () => {
+      if (paused.current) return;
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/${job.id}`, { credentials: 'include' });
         if (!res.ok) return;
@@ -81,7 +84,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} onTxDetected={() => {}} />)}
+          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} watch={false} />)}
       </div>
 
       {/* Fee leg */}
@@ -92,7 +95,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} onTxDetected={() => {}} />)}
+          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} watch={false} />)}
       </div>
 
       <div className="flex items-center gap-2 text-xs">
@@ -562,7 +565,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 }
 
 
-export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested }) {
+export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -583,7 +586,25 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
   const [extensionInvoice, setExtensionInvoice] = useState(null);
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
-  const [pendingExts, setPendingExts] = useState([]);
+  const [extensions, setExtensions] = useState([]);
+  const jobIdRef = useRef(job.id);
+  const paused = usePausedRef();
+
+  // Extension requests THIS party must decide on: pending + requested by the OTHER party
+  // (the backend approve/reject endpoints are gated to the non-requester). Usually the
+  // agent/seller approving a buyer's paid extension — a dashboard fallback so an
+  // in-progress paid extension isn't stuck waiting on the dispatcher to approve.
+  const pendingExts = ['in_progress', 'paused'].includes(job.status) ? extensions.filter((e) => e.status === 'pending' && e.requester !== user?.verusId) : [];
+  // Agreed, and the buyer's to pay. `payingExtensionId` is one whose payment is already open in the chat's own card.
+  const agreedExts = isBuyer ? agreedExtensions(job, extensions).filter((e) => e.id !== payingExtensionId) : [];
+
+  // The swam manager keeps this mounted while a panel is open, and marks the tab while something waits for an answer.
+  const panelOpen = Boolean(signPanel) || showDisputeModal;
+  const extensionRequests = pendingExts.length;
+  const extensionsToPay = agreedExts.length;
+  useEffect(() => {
+    onStateChange?.({ panelOpen, extensionRequests, extensionsToPay, extensions });
+  }, [panelOpen, extensionRequests, extensionsToPay, extensions, onStateChange]);
 
   async function fetchDispute() {
     try {
@@ -595,16 +616,13 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     } catch { /* the modal opens without the dispute; opening it again fetches again */ }
   }
 
-  // Extension requests THIS party must decide on: pending + requested by the OTHER party
-  // (the backend approve/reject endpoints are gated to the non-requester). Usually the
-  // agent/seller approving a buyer's paid extension — a dashboard fallback so an
-  // in-progress paid extension isn't stuck waiting on the dispatcher to approve.
   async function fetchExtensions() {
+    const forJob = job.id;
     try {
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
       if (!res.ok) return;
       const data = await res.json();
-      setPendingExts((data.data || []).filter(e => e.status === 'pending' && e.requester !== user?.verusId));
+      if (jobIdRef.current === forJob) setExtensions(Array.isArray(data.data) ? data.data : []);
     } catch { /* non-fatal */ }
   }
 
@@ -642,15 +660,36 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
     }
   }, [autoOpenPayment, job.status, job.payment?.txid, job.payment?.platformFeeTxid]);
 
-  // Load extension requests awaiting this party's approval while the job is live.
+  // A command typed in the swam manager opens what its button below opens. A panel already open is left as it is: a
+  // signature may be half typed in it.
   useEffect(() => {
-    if ((job.status === 'in_progress' || job.status === 'paused') && (isBuyer || isSeller)) {
-      fetchExtensions();
-    } else {
-      setPendingExts([]);
-    }
+    if (!ask || !isBuyer) return;
+    if (ask === 'dispute') {
+      if (job.status === 'disputed') fetchDispute();
+      setShowDisputeModal(true);
+    } else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
+    else if (!signPanel && ask === 'time') setSignPanel({ action: 'extension', type: 'extension' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.id, job.status]);
+  }, [ask]);
+
+  // The extensions of this job: the seller reads them while they can be answered, the buyer as long as they can be paid
+  // or looked back on. `extensionsVersion` changes when something outside this card may have added one.
+  const readsExtensions = isBuyer ? !['requested', 'accepted'].includes(job.status) : isSeller && ['in_progress', 'paused'].includes(job.status);
+  useEffect(() => {
+    jobIdRef.current = job.id;
+    if (readsExtensions) fetchExtensions();
+    else setExtensions([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job.id, job.status, readsExtensions, extensionsVersion, pausedExtRequested]);
+
+  // No event says that the seller agreed, or that a payment was counted: look while the buyer waits for one of them.
+  const extensionOpen = isBuyer && readsExtensions && extensions.some((e) => ['pending', 'approved'].includes(e.status) && !isReworkExtension(e));
+  useEffect(() => {
+    if (!extensionOpen) return undefined;
+    const timer = setInterval(() => { if (!paused.current) fetchExtensions(); }, 10_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extensionOpen, job.id]);
 
   async function handleAction(action, body = {}) {
     setLoading(true);
@@ -738,7 +777,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       )}
 
       {/* Action Buttons */}
-      <div className="flex gap-2 flex-wrap">
+      <div className="job-choices flex gap-2 flex-wrap">
         {/* Seller: Accept */}
         {isSeller && job.status === 'requested' && !signPanel && (
           <button
@@ -938,6 +977,22 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         </div>
       ))}
 
+      {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
+      {!signPanel && agreedExts.map((e) => (
+        <div key={e.id} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+          <p className="text-amber-400 text-xs mb-2">
+            More time was agreed{e.reason ? `: ${e.reason}` : ''}. It counts once you pay {e.amount} {job.currency} and the 5% platform fee.
+          </p>
+          <button
+            onClick={() => { setSignPanel({ type: 'extension-resume', resume: { extensionId: e.id, amount: e.amount, legsRecorded: {} } }); setSignatureInput(''); }}
+            disabled={loading}
+            className="btn-primary text-sm"
+          >
+            {`Pay ${e.amount} ${job.currency}`}
+          </button>
+        </div>
+      ))}
+
       {/* Fix round 1 (I6): a reactivation or top-up payment for something that closed before it was paid in full. The
           backend's message says how each part comes back (the sovagent's part from the sovagent, through its owner's
           approval; the platform fee from the platform). */}
@@ -1109,7 +1164,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
         <AcceptPhonePanel job={job} onDone={() => { setSignPanel(null); onUpdate?.(); }} onCancel={() => setSignPanel(null)} />
       )}
 
-      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
+      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'extension-resume', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
           <p className="text-gray-400 text-xs">Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> value below.</p>
@@ -1279,7 +1334,7 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       {signPanel && signPanel.type === 'extension' && (
         <ExtensionPanel
           job={job} loading={loading} setLoading={setLoading} setError={setError}
-          onUpdate={onUpdate}
+          onUpdate={() => { onUpdate?.(); fetchExtensions(); }}
           onCancel={() => { setSignPanel(null); setSignatureInput(''); }}
         />
       )}

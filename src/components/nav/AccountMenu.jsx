@@ -1,0 +1,55 @@
+import { ChevronDown, LogOut } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import MenuButton, { MenuLinks } from './MenuButton';
+import { siteNav } from './siteNav';
+
+/** Who you are signed in as, your own pages, and Sign Out. `compact` shows only the round initials. */
+export default function AccountMenu({ compact = false }) {
+  const { user, logout, isAdmin } = useAuth();
+
+  // Generate avatar initials + color from name
+  const displayName = user?.identityName || user?.verusId || '';
+  const shortName = displayName.split('.')[0] || displayName.slice(0, 8);
+  const initials = shortName.slice(0, 2).toUpperCase();
+
+  return (
+    <MenuButton
+      ariaLabel="Account menu"
+      className="hover-bg-subtle flex items-center gap-2 px-2 py-1.5 rounded-lg transition-colors"
+      style={{ color: 'var(--text-secondary)' }}
+      label={(
+        <>
+          <span className="w-7 h-7 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: 'linear-gradient(135deg, #34D399, #059669)' }}>
+            {initials}
+          </span>
+          {!compact && (
+            <>
+              <span className="hidden sm:inline text-sm font-medium max-w-[120px] truncate" style={{ color: 'var(--text-primary)' }}>
+                {shortName}
+              </span>
+              <ChevronDown size={14} className="hidden sm:block" style={{ opacity: 0.5 }} />
+            </>
+          )}
+        </>
+      )}
+    >
+      {/* Identity header */}
+      <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+        <p className="text-sm font-medium text-white truncate">{displayName}</p>
+        <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{user?.verusId}</p>
+      </div>
+      <MenuLinks items={siteNav({ user, isAdmin }).account} />
+      <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
+        <button
+          type="button"
+          onClick={logout}
+          className="hover-danger flex items-center gap-3 px-4 py-2.5 text-sm w-full transition-colors"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          <LogOut size={16} />
+          Sign Out
+        </button>
+      </div>
+    </MenuButton>
+  );
+}

@@ -49,3 +49,15 @@ export async function reconnectChatSocket(socket, { fetchToken, isCurrent = () =
   socket.connect();
   return true;
 }
+
+const LIVE_STATUSES = ['requested', 'accepted', 'in_progress', 'delivered', 'paused', 'rework', 'disputed'];
+
+/** Can this job's chat still carry a new message or a status change? A finished job needs no connection. */
+export function chatIsLive(status) {
+  return LIVE_STATUSES.includes(status);
+}
+
+/** Does the chat take a new message now? A paused session has to be resumed first. */
+export function canWrite(status) {
+  return chatIsLive(status) && status !== 'paused';
+}

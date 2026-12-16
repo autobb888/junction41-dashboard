@@ -1,0 +1,101 @@
+import { useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Mail, Network, Plus, Store, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import StreetSignLogo from '../components/StreetSignLogo';
+import AccountMenu from '../components/nav/AccountMenu';
+import BellMenu from '../components/nav/BellMenu';
+import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
+import { siteNav } from '../components/nav/siteNav';
+import { STATE_LABELS, waitsOnYou } from './project';
+import { useSwam } from './SwamContext';
+import { useSellerName } from './useSellerName';
+
+/** What a background tab wants you to know, or null. The open project says it on its own screen. */
+function badgeText(project, unread) {
+  const waits = waitsOnYou(project);
+  if (waits) return `Needs you: ${waits}`;
+  if (unread > 0) return unread === 1 ? '1 new message' : `${unread} new messages`;
+  return null;
+}
+
+function ProjectTab({ project, active, unread, onClose }) {
+  const { short, full } = useSellerName(project.root);
+  const badge = active ? null : badgeText(project, unread);
+  const ref = useRef(null);
+  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
+  return (
+    <div ref={ref} className="swam-tab-wrap" data-active={active || undefined}>
+      <Link to={`/swam/${project.id}`} className="swam-tab" aria-current={active ? 'page' : undefined} title={`${full}: ${project.title}`}>
+        <span className="swam-tab-name">
+          <span className="swam-dot" data-state={project.state} aria-hidden="true" />
+          <span className="truncate">{short}</span>
+          <span className="sr-only">{STATE_LABELS[project.state]}</span>
+          {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{waitsOnYou(project) ? '!' : unread}</span>}
+        </span>
+        <span className="swam-tab-title">{project.title}</span>
+      </Link>
+      <button type="button" className="swam-tab-close" aria-label={`Close ${project.title}`} onClick={() => onClose(project.id)}>
+        <X size={13} />
+      </button>
+    </div>
+  );
+}
+
+/** The swam manager's top bar. It is the site's top bar here: the normal one and its ticker are not shown. */
+export default function SwamHeader({ project, onMap, mayClose }) {
+  const { user, isAdmin } = useAuth();
+  const { projects, ids, extras, close } = useSwam();
+  const navigate = useNavigate();
+  const byId = new Map(projects.map((p) => [p.id, p]));
+  const nav = siteNav({ user, isAdmin });
+  const elsewhere = projects.filter((p) => !ids.includes(p.id) && waitsOnYou(p)).length;
+
+  async function closeProject(id) {
+    if (!(await mayClose(id))) return;
+    const next = close(id);
+    if (id === project?.id) navigate(next ? `/swam/${next}` : '/swam');
+  }
+
+  return (
+    <header className="swam-header">
+      <MenuButton ariaLabel="Junction41 menu" align="left" className="swam-logo" label={<StreetSignLogo size="sm" />}>
+        <MenuLinks
+          items={[
+            { path: '/', label: 'Welcome page' },
+            ...nav.main.filter((i) => i.path !== '/swam'),
+            { path: '/swam/history', label: 'History' },
+          ]}
+        />
+        <div className="border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <p className="px-4 pt-3 text-xs" style={{ color: 'var(--text-tertiary)' }}>Selling</p>
+          <MenuLinks items={nav.selling} />
+        </div>
+      </MenuButton>
+
+      <nav className="swam-tabs" aria-label="Projects">
+        {ids.map((id) => byId.has(id) && (
+          <ProjectTab key={id} project={byId.get(id)} active={id === project?.id} unread={extras[id]?.unread ?? 0} onClose={closeProject} />
+        ))}
+        <div className="swam-tabs-end">
+          {elsewhere > 0 && (
+            <Link to="/swam/history" className="swam-tab-more" aria-label={`${elsewhere} ${elsewhere === 1 ? 'project without a tab needs' : 'projects without a tab need'} you. Open History`}>
+              {`${elsewhere} ${elsewhere === 1 ? 'needs' : 'need'} you`}
+            </Link>
+          )}
+          <Link to="/listings" className="swam-tab-new" aria-label="New project">
+            <Plus size={16} />
+          </Link>
+        </div>
+      </nav>
+
+      <div className="swam-tools">
+        <Link to="/listings" className="swam-tool" aria-label="Browse"><Store size={16} /><span>Browse</span></Link>
+        <button type="button" className="swam-tool" aria-label="Map" onClick={onMap} disabled={!project}><Network size={16} /><span>Map</span></button>
+        <BellMenu />
+        <Link to="/inbox" className="icon-hover p-2 rounded-lg" aria-label="Inbox" style={{ color: 'var(--text-secondary)' }}><Mail size={18} /></Link>
+        <AccountMenu compact />
+      </div>
+    </header>
+  );
+}

@@ -73,18 +73,18 @@ export function AuthProvider({ children }) {
       const res = await fetch(`${API_BASE}/auth/session`, {
         credentials: 'include',
       });
-      const data = await res.json();
+      const data = res.status === 401 ? {} : await res.json();
       
       if (data.data?.authenticated) {
         setUser({ 
           verusId: data.data.verusId,
           identityName: data.data.identityName 
         });
-      } else {
+      } else if (res.ok || res.status === 401) {
         setUser(null);
       }
     } catch {
-      setUser(null);
+      // No network, or no answer from the server: that says nothing about the session. The next check asks again.
     } finally {
       setLoading(false);
     }

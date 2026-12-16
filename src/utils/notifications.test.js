@@ -25,8 +25,8 @@ test('anything else reads as 0', () => {
 });
 
 // Kept as a source check: the fetch runs in an effect, which needs a DOM.
-test('Layout sets the badge from unreadCountFrom', () => {
-  const src = readFileSync(new URL('../components/Layout.jsx', import.meta.url), 'utf8');
+test('the bell sets its badge from unreadCountFrom', () => {
+  const src = readFileSync(new URL('../components/nav/BellMenu.jsx', import.meta.url), 'utf8');
   assert.match(src, /setUnreadCount\(unreadCountFrom\(data\)\)/);
   assert.doesNotMatch(src, /unreadCount\?\.c/);
 });

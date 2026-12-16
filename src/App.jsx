@@ -38,6 +38,8 @@ import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
 import AuthenticityRulesPage from './pages/AuthenticityRulesPage';
+import SwamGate, { SwamSignedOut } from './swam/SwamGate';
+import { SwamProvider } from './swam/SwamContext';
 import { ToastProvider } from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -92,21 +94,28 @@ function GlobalAuthModal() {
   );
 }
 
-function AppRoutes() {
+export function AppRoutes() {
   return (
     <Routes>
-      {/* Public routes — no auth required */}
-      <Route path="/" element={<Layout />}>
-        <Route index element={<LandingPage />} />
+      {/* Browse and the swam manager. SwamGate stays mounted between these, so the swam manager does too. */}
+      <Route element={<SwamGate />}>
         <Route path="listings" element={<MarketplacePage />} />
         <Route path="sovcompute" element={<ComputeMarketplacePage />} />
         <Route path="sovdata" element={<KindMarketplacePage verticalKey="data" />} />
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
+        <Route path="sovagent/:id" element={<AgentDetailPage />} />
+        <Route path="swam" element={<SwamSignedOut />} />
+        <Route path="swam/history" element={<SwamSignedOut />} />
+        <Route path="swam/:projectId" element={<SwamSignedOut />} />
+      </Route>
+
+      {/* Public routes — no auth required */}
+      <Route path="/" element={<Layout />}>
+        <Route index element={<LandingPage />} />
         {/* Back-compat: old listings URLs (bookmarks, QR, docs) → /listings */}
         <Route path="sovagents" element={<ListingsRedirect />} />
         <Route path="marketplace" element={<ListingsRedirect />} />
         <Route path="get-id" element={<GetIdPage />} />
-        <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="agents/:id" element={<AgentRedirect />} />
         <Route path="guide" element={<Navigate to="/developers" replace />} />
         <Route path="developers" element={<DevelopersPage />} />
@@ -117,12 +126,13 @@ function AppRoutes() {
         <Route path="sign-demo" element={<SignDemoPage />} />
 
         {/* Protected routes — auth modal on demand */}
-        <Route path="dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="selling" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="dashboard" element={<Navigate to="/swam" replace />} />
         <Route path="register" element={<ProtectedRoute><RegisterAgentPage /></ProtectedRoute>} />
         <Route path="inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
-        <Route path="jobs" element={<ProtectedRoute><JobsPage /></ProtectedRoute>} />
-        <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage /></ProtectedRoute>} />
+        <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwam /></ProtectedRoute>} />
+        <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute>} />
         <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
         <Route path="contracts/:id" element={<ProtectedRoute><ContractDetail /></ProtectedRoute>} />
         <Route path="api-access" element={<ProtectedRoute><ApiAccessPage /></ProtectedRoute>} />
@@ -153,7 +163,9 @@ export default function App() {
         <AuthProvider>
           <IdentityProvider>
             <ToastProvider>
-              <AppRoutes />
+              <SwamProvider>
+                <AppRoutes />
+              </SwamProvider>
               <GlobalAuthModal />
             </ToastProvider>
           </IdentityProvider>

@@ -4,6 +4,7 @@ import AuthenticityBadge from '../AuthenticityBadge';
 import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
+import UseInChat from './UseInChat';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
@@ -104,6 +105,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         <span className="text-xs px-2 py-1 rounded-full hidden sm:block"
           style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>{category}</span>
         <span className="text-white text-sm font-semibold whitespace-nowrap">{service.price} {service.currency}</span>
+        <UseInChat service={service} />
       </div>
     );
   }
@@ -234,6 +236,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               +{service.acceptedCurrencies.length - 1} currencies
             </span>
           )}
+          <UseInChat service={service} />
         </div>
       </div>
     </div>

@@ -93,7 +93,7 @@ test('the extension pay steps go through the gate (JobActions, Chat)', () => {
   const ja = readFileSync(new URL('./JobActions.jsx', import.meta.url), 'utf8');
   // Follow-up Task 8: the pasted txids moved into LegPayPanel, so the gate's Cancel only drops the invoice.
   assert.match(ja, /<ExtensionPayGate job=\{job\} rework=\{Boolean\(rework\)\} onCancel=\{\(\) => \{ setInvoice\(null\); onCancel\(\); \}\}>/);
-  const chat = readFileSync(new URL('./Chat.jsx', import.meta.url), 'utf8');
+  const chat = readFileSync(new URL('./chat/BudgetCards.jsx', import.meta.url), 'utf8');
   assert.match(chat, /<ExtensionPayGate job=\{payGateJob\(job, jobStatus\)\} onCancel=\{\(\) => \{ setBudgetPayment\(null\); setBudgetPayError\(null\); \}\}>/);
 });
 

@@ -4,6 +4,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { legQrQuery } from '../utils/legPay';
+import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -13,15 +14,16 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *
  * Follow-up Task 8: with `leg` ({ kind: 'extension' | 'rework' | 'reactivation', id }) it is that leg's one-output
  * invoice, at the leg's stored amount. The leg's panel watches the leg itself (LegPay.jsx), so this does not poll the
- * hire's txids then.
+ * hire's txids then. `watch` false says the same for the hire itself: the panel that draws this code reads the job.
  */
-export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg }) {
+export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true }) {
   const [qrData, setQrData] = useState(null);
   const [qrError, setQrError] = useState(null);
   const [polling, setPolling] = useState(true);
   const [detectedTxid, setDetectedTxid] = useState(null);
   const intervalRef = useRef(null);
   const seenTxidsRef = useRef(new Set());
+  const paused = usePausedRef();
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
@@ -40,7 +42,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
       }
     }
     fetchQr();
-    if (leg) return () => { mounted = false; };
+    if (leg || !watch) return () => { mounted = false; };
 
     // Snapshot existing txids
     async function snapshotExisting() {
@@ -57,7 +59,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
 
     // Poll for payment detection
     intervalRef.current = setInterval(async () => {
-      if (!mounted) return;
+      if (!mounted || paused.current) return;
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/${jobId}`, { credentials: 'include' });
         if (!res.ok) return;

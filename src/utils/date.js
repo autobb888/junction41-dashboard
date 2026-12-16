@@ -11,6 +11,9 @@ function hasTimezone(s) {
   return /(?:Z|[+-]\d{2}:?\d{2})$/.test(s);
 }
 
+/** Postgres writes a whole-hour offset as two digits ("10:00:00+00"), which Date cannot read. Only after a time. */
+const SHORT_OFFSET = /(:\d{2}(?:\.\d+)?[+-]\d{2})$/;
+
 /**
  * Parse a value into a valid Date, or return null.
  * For naive timestamp strings (no timezone) we assume UTC by appending 'Z',
@@ -20,8 +23,9 @@ function hasTimezone(s) {
 export function parseDate(value) {
   if (value == null || value === '') return null;
   let d;
-  if (typeof value === 'string' && hasTimezone(value) === false) {
-    d = new Date(`${value}Z`);
+  if (typeof value === 'string') {
+    const full = value.replace(SHORT_OFFSET, '$1:00');
+    d = new Date(hasTimezone(full) ? full : `${full}Z`);
   } else {
     d = new Date(value);
   }
@@ -65,4 +69,9 @@ export function parseLocalDate(value) {
     return isNaN(out.getTime()) ? null : out;
   }
   return parseDate(value);
+}
+
+/** Short enough to sit at the end of a line on a phone: "Dec 1, 14:05". Empty when it cannot be read. */
+export function shortTime(value) {
+  return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
 }

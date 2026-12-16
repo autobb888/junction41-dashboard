@@ -12,6 +12,7 @@ const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'react-router-dom': `
     import { createElement } from 'react';
+    export function Navigate() { return null; }
     export function useParams() { return { id: 'j1' }; }
     export function useSearchParams() { return [new URLSearchParams(''), () => {}]; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,

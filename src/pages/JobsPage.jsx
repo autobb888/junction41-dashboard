@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import DeletionAttestationView from '../components/DeletionAttestationView';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
@@ -119,35 +120,10 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   );
 }
 
-function DeletionAttestationView({ jobId }) {
-  const [attestation, setAttestation] = useState(null);
-
-  useEffect(() => {
-    fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.data) setAttestation(d.data); })
-      .catch(() => {});
-  }, [jobId]);
-
-  if (!attestation) return null;
-
-  return (
-    <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
-      <p className="text-sm text-emerald-400">Seller signed a deletion claim</p>
-      <p className="text-xs text-gray-400 mt-1">
-        Signed: {attestation.createdAt ? new Date(attestation.createdAt).toLocaleString() : 'Unknown'}
-        {attestation.signatureVerified ? ' • Signature checks out (shows who signed, not that data was erased)' : ''}
-      </p>
-      <p className="text-xs text-gray-400 mt-1 italic">
-        This is a legal commitment, not a technical guarantee.
-      </p>
-    </div>
-  );
-}
-
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-export default function JobsPage() {
+/** Every job, bought or sold. With `buyerInSwam`, someone who has never sold goes to History in the swam manager. */
+export default function JobsPage({ buyerInSwam = false }) {
   usePageTitle('Jobs');
   const { user } = useAuth();
   const [jobs, setJobs] = useState([]);
@@ -156,6 +132,7 @@ export default function JobsPage() {
   const [filter, setFilter] = useState('all'); // all, buyer, seller
   const [statusFilter, setStatusFilter] = useState('');
   const [counts, setCounts] = useState({ asBuyer: {}, asSeller: {} });
+  const [counted, setCounted] = useState(false);
 
   useEffect(() => {
     fetchJobs();
@@ -175,6 +152,7 @@ export default function JobsPage() {
 
       setJobs(data.data || []);
       setCounts(data.meta || { asBuyer: {}, asSeller: {} });
+      setCounted(Boolean(data.meta));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -195,6 +173,8 @@ export default function JobsPage() {
   const totalAsBuyer = Object.values(counts.asBuyer).reduce((a, b) => a + b, 0);
   const totalAsSeller = Object.values(counts.asSeller).reduce((a, b) => a + b, 0);
   const pendingAsSeller = (counts.asSeller.requested || 0);
+
+  if (buyerInSwam && counted && totalAsSeller === 0) return <Navigate to="/swam/history" replace />;
 
   return (
     <div className="space-y-6">

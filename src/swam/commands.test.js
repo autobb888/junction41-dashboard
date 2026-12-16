@@ -1,0 +1,34 @@
+// What "/" offers in the text box (spec 2026-12-15 §14.6): only what can be done now.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { commandsFor, matchCommands } from './commands.js';
+
+const names = (over) => commandsFor({ status: 'in_progress', needs: null, canReview: false, ...over }).map((c) => c.name);
+const ALWAYS = ['files', 'map', 'record', 'browse', 'history'];
+
+test('each state offers what can be done in it', () => {
+  assert.deepEqual(names(), ['confirm', 'time', 'dispute', 'actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'requested' }), ['actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'delivered', canReview: true }), ['confirm', 'review', 'dispute', 'actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'paused' }), ['dispute', 'actions', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'disputed' }), ['dispute', 'actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'completed', canReview: true }), ['review', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'cancelled' }), ALWAYS);
+});
+
+test('pay is there while a payment waits, whichever payment it is', () => {
+  for (const label of ['Pay the sovagent', 'Pay the platform fee', 'Pay again', 'Pay for more time', 'Pay for the rework', 'Finish paying for more time']) {
+    assert.equal(names({ status: 'accepted', needs: { label } })[0], 'pay', label);
+  }
+  assert.ok(!names({ status: 'delivered', needs: { label: 'Confirm or dispute the delivery' } }).includes('pay'));
+  assert.ok(names({ status: 'failed', needs: { label: 'Pay again' } }).includes('actions'), 'what waits on you can always be opened');
+});
+
+test('typing after the slash narrows the list; anything else is a message', () => {
+  const all = commandsFor({ status: 'in_progress', needs: null, canReview: false });
+  const found = (text) => matchCommands(text, all).map((c) => c.name);
+  assert.equal(found('/').length, all.length);
+  assert.deepEqual(found('/a'), ['actions', 'attach']);
+  assert.deepEqual(found('/DIS'), ['dispute']);
+  for (const text of ['', 'map', '/home/me/shop', '/map of the harbour', '/nothing', ' /map', '/map\n']) assert.deepEqual(found(text), [], JSON.stringify(text));
+});

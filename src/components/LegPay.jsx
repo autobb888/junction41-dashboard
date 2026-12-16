@@ -3,6 +3,7 @@ import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
 import { legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -36,6 +37,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
   // Final fix wave (lane A I-4): a payment the watcher has seen for this leg that is still waiting for confirmations
   // (the job view's paymentsSeen). While a part is seen its QR is taken down, so it is not scanned and paid twice.
   const [seen, setSeen] = useState({ agent: null, fee: null });
+  const paused = usePausedRef();
 
   useEffect(() => {
     if (!leg) return undefined;
@@ -49,7 +51,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
       } catch { /* keep polling */ }
     };
     read();
-    const id = setInterval(read, 6000);
+    const id = setInterval(() => { if (!paused.current) read(); }, 6000);
     return () => { cancelled = true; clearInterval(id); };
   }, [jobId, leg?.kind, leg?.id]);
 
@@ -57,6 +59,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
     if (!readState) return undefined;
     let cancelled = false;
     const id = setInterval(async () => {
+      if (paused.current) return;
       try {
         const st = await readState();
         if (cancelled || !st) return;

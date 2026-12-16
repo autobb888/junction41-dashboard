@@ -54,7 +54,7 @@ test('the ambiguity notice lists the txids the watcher would not guess', () => {
 });
 
 test('no dashboard surface sends one txid as both legs any more', () => {
-  for (const f of ['../components/JobActions.jsx', '../components/Chat.jsx', '../components/LegPay.jsx']) {
+  for (const f of ['../components/JobActions.jsx', '../components/Chat.jsx', '../components/chat/BudgetCards.jsx', '../components/LegPay.jsx']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');
     assert.doesNotMatch(src, /agentTxid: (\w+)\.trim\(\), feeTxid: \1\.trim\(\)/, f);
     assert.doesNotMatch(src, /\{ agentTxid: txidInput\.trim\(\), feeTxid: txidInput\.trim\(\) \}/, f);

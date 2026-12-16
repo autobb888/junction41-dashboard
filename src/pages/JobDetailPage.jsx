@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
-import { useParams, Link, useSearchParams } from 'react-router-dom';
+import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { apiFetch } from '../utils/api';
+import { useJobSession } from '../hooks/useJobSession';
 import { formatDateTime, secondsAgo } from '../utils/date';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
@@ -11,7 +11,7 @@ import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
-import { canLeaveReview, isNegativeJobOutcome, shouldAutoOpenReview } from '../utils/jobReview';
+import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
@@ -23,200 +23,33 @@ import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
-export default function JobDetailPage() {
+/** One job. With `buyerInSwam`, the buyer is sent to the same project in the swam manager and only the seller stays. */
+export default function JobDetailPage({ buyerInSwam = false }) {
   const { id } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
-  const [job, setJob] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [showReview, setShowReview] = useState(false);
-  const [reviewMounted, setReviewMounted] = useState(false);
-  const [existingReview, setExistingReview] = useState(null);
-  const [reviewChecked, setReviewChecked] = useState(false);
-  const [autoOpenPayment, setAutoOpenPayment] = useState(false);
-  // Final fix wave (lane C M5): the dispute row's action (from DisputeTimeline), so the stepper
-  // can say "Dispute withdrawn" instead of "Rejected".
-  const [disputeAction, setDisputeAction] = useState(null);
-  const handleDisputeLoaded = useCallback((d) => setDisputeAction(d?.action ?? null), []);
-  const [datasetResult, setDatasetResult] = useState(null);
+  const {
+    job, loading, error, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
+    review: existingReview, reviewChecked, datasetResult, disputeAction, onDisputeLoaded: handleDisputeLoaded,
+    autoOpenPayment, openPayment, paymentOpened,
+    reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
+  } = useJobSession(id, { user });
   const chatRef = useRef(null);
-  const prevStatusRef = useRef(null);
-  // Final fix wave (lane C M2): the 5 s poll, the session line's 30 s poll and the chat callback
-  // overlap. Each fetch takes a number; an answer older than the one shown is dropped, and so is
-  // an answer for a job id the page has moved away from (idRef, checked when it lands).
-  const fetchSeqRef = useRef(0);
-  const shownSeqRef = useRef(0);
-  const idRef = useRef(id);
-  // Final fix wave (lane C M1): the job status the review was last fetched for (null: not yet).
-  // The review is fetched on the first load (of each job) and when the status changes, not on
-  // every poll tick.
-  const reviewStatusRef = useRef(null);
-
-  // Closing the review on a job that can already be reviewed stays closed for
-  // this visit. A status poll must not reopen it and wipe what they typed.
-  const reviewDismissedRef = useRef(false);
-
-  useEffect(() => {
-    idRef.current = id;
-    reviewStatusRef.current = null;
-    setShowReview(false);
-    setReviewMounted(false);
-    setExistingReview(null);
-    setReviewChecked(false);
-    setDatasetResult(null);
-    reviewDismissedRef.current = false;
-    fetchJob();
-  }, [id]);
-
-  // Poll for status changes when waiting on the other party (e.g. buyer waiting for agent to accept)
-  // Task 4b item 11: also while an extension payment is awaiting confirmations, so its notice
-  // clears (or turns late) without a reload.
-  const extensionsAwaiting = (job?.extensionsAwaitingConfirmation?.length || 0) > 0;
-  useEffect(() => {
-    if (!job || loading) return;
-    const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];
-    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting) return;
-    const interval = setInterval(fetchJob, 5000);
-    return () => clearInterval(interval);
-  }, [job?.status, job?.id, loading, extensionsAwaiting]);
-
-  // Auto-open payment when job is accepted and buyer hasn't paid yet
-  useEffect(() => {
-    if (!job || loading) return;
-    const isBuyer = job.buyerVerusId === user?.verusId;
-    if (!isBuyer) return;
-
-    const needsPayment = job.status === 'accepted' && !job.payment?.txid;
-
-    // Trigger on transition (requested → accepted) OR on first load if already accepted
-    if (needsPayment && (prevStatusRef.current === 'requested' || prevStatusRef.current === null)) {
-      setAutoOpenPayment(true);
-    }
-    prevStatusRef.current = job.status;
-  }, [job?.status, loading]);
-
-  // One review window, on this page, once the job can take it. Jobs stays a
-  // fallback if this visit missed the window. The effect reads plain values, so a
-  // poll that returns the same job does not re-run it.
-  const reviewJobId = job?.id;
-  const reviewJobBuyer = job?.buyerVerusId;
-  const jobServiceType = job?.serviceType;
-  const jobStatus = job?.status;
-  // Fix round 1 (I-5): by itself only on a paid job that did not end cancelled or disputed.
-  const jobAutoReview = shouldAutoOpenReview(job);
-  const viewerVerusId = user?.verusId;
-  useEffect(() => {
-    if (!reviewJobId || reviewJobId !== id || !viewerVerusId || !reviewChecked) return;
-    if (reviewJobBuyer !== viewerVerusId) return;
-    if (existingReview || reviewDismissedRef.current) return;
-    if (!jobAutoReview) return;
-    // A SovData hire shows the seller's answer first. The review stays a button.
-    if (jobServiceType === 'dataset') return;
-    setReviewMounted(true);
-    setShowReview(true);
-  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobAutoReview, viewerVerusId, reviewChecked, existingReview]);
-
-  function requestReview() {
-    if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview || !canLeaveReview(job)) return;
-    reviewDismissedRef.current = false;
-    setReviewMounted(true);
-    setShowReview(true);
-  }
-
-  function closeReview() {
-    setShowReview(false);
-    if (canLeaveReview(job)) reviewDismissedRef.current = true;
-  }
+  const toSwam = buyerInSwam && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
 
   // Handle ?action=pay URL param
   useEffect(() => {
-    if (searchParams.get('action') === 'pay' && job && !loading) {
-      setAutoOpenPayment(true);
+    if (searchParams.get('action') === 'pay' && job && !loading && !toSwam) {
+      openPayment();
       // Clean up URL param
       searchParams.delete('action');
       setSearchParams(searchParams, { replace: true });
     }
-  }, [job, loading, searchParams, setSearchParams]);
-
-  // SovData: the seller's public count for the question. Read again when the job's status changes (a delivery).
-  const datasetQuestion = datasetQuestionText(job?.datasetTerms);
-  useEffect(() => {
-    if (!reviewJobId || reviewJobId !== id || jobServiceType !== 'dataset') return undefined;
-    let stopped = false;
-    (async () => {
-      try {
-        const res = await apiFetch(`/v1/jobs/${id}/dataset-result`);
-        const data = await res.json().catch(() => ({}));
-        if (stopped) return;
-        if (!res.ok || !data.data) {
-          setDatasetResult({ kind: 'unread', question: datasetQuestion });
-          return;
-        }
-        setDatasetResult(data.data);
-      } catch {
-        if (!stopped) setDatasetResult({ kind: 'unread', question: datasetQuestion });
-      }
-    })();
-    return () => { stopped = true; };
-  }, [id, reviewJobId, jobServiceType, jobStatus, datasetQuestion]);
+  }, [job, loading, searchParams, setSearchParams, openPayment, toSwam]);
 
   function handleJobStarted() {
     fetchJob();
     setTimeout(() => chatRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
-  }
-
-  async function fetchJob() {
-    const seq = ++fetchSeqRef.current;
-    const forId = id;
-    const current = () => idRef.current === forId && seq > shownSeqRef.current;
-    try {
-      const res = await apiFetch(`/v1/jobs/${forId}`);
-      if (res.status === 401) return; // apiFetch triggers auth modal
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error?.message || 'Failed to fetch job');
-      }
-      const data = await res.json();
-      if (!current()) return; // a newer answer is already shown, or the page moved on
-      shownSeqRef.current = seq;
-      setJob(data.data);
-
-      // Check for existing review on this job: on the first load and when the status changes
-      const status = data.data?.status ?? null;
-      if (data.data?.jobHash && reviewStatusRef.current !== status) {
-        reviewStatusRef.current = status;
-        // Fix round 1 (M-3): only an answer counts as checked: a review, or 404 (none yet). A failed lookup leaves
-        // it unchecked, so the window does not open over a review that exists, and the next status change retries.
-        try {
-          const reviewRes = await apiFetch(`/v1/reviews/job/${data.data.jobHash}`);
-          if (reviewRes.ok) {
-            const reviewData = await reviewRes.json();
-            if (reviewData.data) {
-              const review = Array.isArray(reviewData.data) ? reviewData.data[0] : reviewData.data;
-              if (review) setExistingReview(review);
-            }
-            setReviewChecked(true);
-          } else if (reviewRes.status === 404) {
-            setReviewChecked(true);
-          } else {
-            reviewStatusRef.current = null;
-          }
-        } catch {
-          reviewStatusRef.current = null;
-        }
-      }
-    } catch (err) {
-      if (current()) setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  /** Refetch the job and its review (a review was just submitted; the status may not change). */
-  function fetchJobAndReview() {
-    reviewStatusRef.current = null;
-    fetchJob();
   }
 
   if (loading) {
@@ -237,6 +70,7 @@ export default function JobDetailPage() {
   }
 
   if (!job) return null;
+  if (toSwam) return <Navigate to={`/swam/${id}${searchParams.get('action') === 'pay' ? '?action=pay' : ''}`} replace />;
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;
@@ -481,7 +315,7 @@ export default function JobDetailPage() {
       {/* Job Actions */}
       {(isBuyer || isSeller) && (
         <div className="card">
-          <JobActions job={job} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={() => setAutoOpenPayment(false)} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+          <JobActions job={job} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
         </div>
       )}
 
@@ -504,7 +338,7 @@ export default function JobDetailPage() {
       {/* Real-time Chat */}
       {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (
         <div ref={chatRef}>
-          <Chat jobId={id} job={job} onJobStatusChanged={() => fetchJob()} onJobAccepted={() => setAutoOpenPayment(true)} onReviewRequested={requestReview} />
+          <Chat jobId={id} job={job} onJobStatusChanged={() => fetchJob()} onJobAccepted={openPayment} onReviewRequested={requestReview} />
         </div>
       )}
 

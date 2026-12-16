@@ -321,7 +321,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  Confirm completion on this page to release payment. Closing this keeps what you have typed.
+                  Confirm completion on this page first. Closing this keeps what you have typed.
                 </p>
               )}
 

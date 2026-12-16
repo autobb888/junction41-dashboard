@@ -1,0 +1,131 @@
+// The shape every part of the swam manager reads (spec 2026-12-15 §8). In step 1 one job is one project; in step 2
+// the backend returns the same shape with children, and the screen does not change.
+import { shouldAutoOpenReview } from '../utils/jobReview.js';
+import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
+import { reworkPayment } from '../utils/reworkInvoice.js';
+import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
+
+const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
+const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
+const CANCELLED = ['cancelled', 'failed'];
+const TITLE_MAX = 60;
+
+export function nodeKind(serviceType) {
+  return KINDS[serviceType] || 'agent';
+}
+
+export function projectTitle(description) {
+  const line = String(description ?? '').split('\n').map((l) => l.trim()).find(Boolean);
+  if (!line) return 'Untitled project';
+  return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
+}
+
+/** The hire payment the buyer still has to send: 'agent', 'fee' or null. A payment seen on the chain counts as sent. */
+function unpaidLeg(job) {
+  if (job.status !== 'accepted' || !(Number(job.amount) > 0)) return null;
+  const seen = (side) => (job.paymentsSeen || []).some((p) => p.side === side);
+  if (!job.payment?.txid && !seen('labour')) return 'agent';
+  if (!job.payment?.platformFeeTxid && !seen('fee')) return 'fee';
+  return null;
+}
+
+/**
+ * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
+ * arrive over the chat, time asked for or agreed (JobActions reads those), and the dispute's current step.
+ */
+export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null } = {}) {
+  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction });
+  return label ? { label } : null;
+}
+
+function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction }) {
+  const leg = unpaidLeg(job);
+  if (leg === 'agent') return 'Pay the sovagent';
+  if (leg === 'fee') return 'Pay the platform fee';
+  if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
+  if (job.status === 'delivered') return 'Confirm or dispute the delivery';
+  const rework = reworkPayment(job, true);
+  if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
+  if (pausedSessionPanel(job)) return 'Resume the session';
+  if (halfPaidExtensions(job).length > 0) return 'Finish paying for more time';
+  if (extensionsToPay > 0) return 'Pay for more time';
+  if (ambiguityNotice(job)) return 'Tell us which payment this was';
+  if (budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
+  if (extensionRequests > 0) return 'Answer a request for more time';
+  if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';
+  return null;
+}
+
+function projectState(job, needs) {
+  if (needs) return 'needs-you';
+  if (job.status === 'disputed') return 'disputed';
+  if (FINISHED.includes(job.status)) return 'finished';
+  if (CANCELLED.includes(job.status)) return 'cancelled';
+  return 'working';
+}
+
+/**
+ * The review you still owe for this hire: 'pending', 'unknown' (nobody has looked for one yet) or null. It is yours
+ * because you hired: what a sovagent hires, that sovagent reviews. A cancelled or disputed hire can be rated, but
+ * never has to be.
+ */
+function owedReview(job, reviewed) {
+  if (reviewed === true || !shouldAutoOpenReview(job)) return null;
+  return reviewed === false ? 'pending' : 'unknown';
+}
+
+function nodeState(job) {
+  if (FINISHED.includes(job.status)) return 'finished';
+  if (CANCELLED.includes(job.status)) return 'failed';
+  return 'working';
+}
+
+export function projectFromJob(job, extra = {}) {
+  const needs = needsYou(job, extra);
+  const cost = { amount: job.amount, currency: job.currency };
+  const kind = nodeKind(job.serviceType);
+  return {
+    id: job.id,
+    title: projectTitle(job.description),
+    state: projectState(job, needs),
+    needs,
+    review: owedReview(job, extra.reviewed),
+    funds: null,
+    paid: cost,
+    bountyId: job.bountyId ?? null,
+    createdAt: job.timestamps?.created ?? null,
+    root: {
+      id: job.id,
+      kind,
+      verusId: job.sellerVerusId,
+      name: null,
+      listing: job.serviceId ?? null,
+      talkable: kind === 'agent',
+      state: nodeState(job),
+      cost,
+      record: {
+        jobId: job.id,
+        jobHash: job.jobHash ?? null,
+        agentTxid: job.payment?.txid ?? null,
+        feeTxid: job.payment?.platformFeeTxid ?? null,
+      },
+      hiredBy: 'you',
+      askedBy: 'you',
+      views: [],
+      children: [],
+    },
+  };
+}
+
+/** What this project wants from you, in words, or null. A finished hire can still want its review. */
+export function waitsOnYou(project) {
+  return project.needs?.label ?? (project.review === 'pending' ? 'Leave a review' : null);
+}
+
+/** Every node of a project, the root first. */
+export function allNodes(project) {
+  return [project.root, ...project.root.children];
+}
+
+export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', compute: 'SovCompute', model: 'SovModel' };
+export const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };

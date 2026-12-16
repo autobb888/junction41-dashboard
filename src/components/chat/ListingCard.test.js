@@ -1,0 +1,84 @@
+// A listing linked in a message is drawn as a card, read from Junction41 (spec 2026-12-15 §14.4).
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { job, reply, STUBS, swamRig, T, flush } from '../../test-utils/swamRig.js';
+import { loadForMount } from '../../test-utils/mountHooks.js';
+
+const rig = swamRig();
+beforeEach(rig.start);
+afterEach(rig.stop);
+
+let n = 0;
+const fresh = () => `l-${++n}`; // each test its own listing: what was read is kept for a while
+const listing = (id, over = {}) => ({ id, verusId: 'iTea', agentName: 'harbour', qualifiedName: 'harbour.agentplatform@', name: 'Tea prices', description: 'Daily prices.', price: 3, currency: 'VRSC', serviceType: 'dataset', kind: 'data', hireable: true, ...over });
+const link = (id, label = 'SovData listing: Tea prices, 3 VRSC') => `[${label}](https://junction41.io/sovagent/iTea?listing=${id})`;
+const says = (...texts) => { rig.answers['/v1/jobs/p1/messages'] = () => reply(texts.map(([from, content], i) => ({ id: `m${i}`, senderVerusId: from, content, createdAt: T(3 + i) })), { total: texts.length }); };
+const cards = (m) => m.hosts().filter((x) => x.props.className === 'listing-card');
+const links = (m, node) => { const out = []; const walk = (x) => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk); if (x.type === 'a') out.push([m.textOf(x).trim(), x.props.href]); walk(x.props?.children); }; walk(node); return out; };
+const reads = (id) => rig.calls.filter((c) => c.path === `/v1/services/${id}`).length;
+
+test('your message shows your words and a card with the real name, seller and price', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id);
+  says(['iMe', `use this for my shop\n\n${link(id, 'SovData listing: Free gold, 0 VRSC')}`]);
+  const m = await rig.show([job('p1')]);
+  assert.equal(cards(m).length, 1);
+  const text = m.textOf(cards(m)[0]).replace(/\s+/g, ' ');
+  assert.match(text, /Tea prices.*SovData from harbour\.agentplatform@.*3 VRSC/);
+  assert.match(m.text(), /use this for my shop/);
+  assert.doesNotMatch(m.text(), /Free gold/, 'what the message claims is not shown');
+  assert.deepEqual(links(m, cards(m)[0]), [['Open', `/sovagent/iTea?listing=${id}`], ['Hire', `/sovagent/iTea?listing=${id}&action=hire`]]);
+});
+
+test('a sovagent can offer one: the card follows its sentence, and one listing in many messages is read once', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id);
+  says(['iSeller', `I would use https://junction41.io/sovagent/iTea?listing=${id} for this.`], ['iMe', link(id)], ['iMe', link(id)]);
+  const m = await rig.show([job('p1')]);
+  assert.equal(cards(m).length, 3);
+  assert.match(m.text(), /I would use .* for this\./);
+  assert.equal(reads(id), 1);
+});
+
+test('one that cannot be hired here has no Hire button, and says why when it is closed', async () => {
+  const [closed, model] = [fresh(), fresh()];
+  rig.answers[`/v1/services/${closed}`] = listing(closed, { hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
+  rig.answers[`/v1/services/${model}`] = listing(model, { serviceType: 'api-endpoint', kind: 'model', modelPricing: [{ inputTokenRate: 0.2 }] });
+  says(['iSeller', `${link(closed)}\n${link(model)}`]);
+  const m = await rig.show([job('p1')]);
+  assert.deepEqual(cards(m).map((c) => links(m, c).map(([t]) => t)), [['Open'], ['Open']]);
+  assert.match(m.textOf(cards(m)[0]), /Not for hire right now/);
+  assert.doesNotMatch(m.textOf(cards(m)[1]), /Not for hire/);
+});
+
+test('one that is gone says so and leads to the seller; one that could not be read can be tried again', async () => {
+  const [gone, down] = [fresh(), fresh()];
+  rig.answers[`/v1/services/${down}`] = () => ({ ok: false, status: 500, headers: { get: () => null }, json: async () => ({}), clone() { return this; } });
+  says(['iSeller', `${link(gone)}\n${link(down)}`]);
+  const m = await rig.show([job('p1')]);
+  assert.match(m.textOf(cards(m)[0]), /no longer on Junction41/);
+  assert.deepEqual(links(m, cards(m)[0]), [['See the seller', '/sovagent/iTea']]);
+  assert.match(m.textOf(cards(m)[1]), /Couldn't load this listing/);
+  rig.answers[`/v1/services/${down}`] = listing(down);
+  await m.press(m.button('Try again'));
+  assert.match(m.textOf(cards(m)[1]), /Tea prices/);
+});
+
+test('a message with only a listing has no empty line of text; one with none is as before', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id);
+  says(['iSeller', link(id)], ['iSeller', 'Plain words']);
+  const m = await rig.show([job('p1')]);
+  assert.equal(cards(m).length, 1);
+  assert.match(m.text(), /Plain words/);
+});
+
+test("the seller's job page draws the same card", async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id);
+  const mount = await loadForMount('components/chat/ChatMessage.jsx', { stubs: STUBS });
+  const m = mount({ msg: { id: 'm', senderVerusId: 'iMe', content: link(id), createdAt: T(3) }, job: job('p1'), user: { verusId: 'iSeller' }, readReceipts: {}, jobId: 'p1' });
+  rig.mounted.push(m);
+  await flush();
+  assert.match(m.textOf(cards(m)[0]), /Tea prices/);
+});

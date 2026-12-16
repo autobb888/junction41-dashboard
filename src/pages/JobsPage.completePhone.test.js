@@ -10,7 +10,7 @@ const QR_STUB = "import { createElement } from 'react'; export default function 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' } }; }",
-  'react-router-dom': "export function Link(p) { return null; }",
+  'react-router-dom': "export function Link(p) { return null; } export function Navigate() { return null; }",
   'react-qr-code': QR_STUB,
   '../components/ResolvedId': none, '../components/JobStepper': none, '../components/CopyButton': none,
   '../components/SignCopyButtons': none, '../components/DisputeModal': none, '../components/DeliveryPanel': none,

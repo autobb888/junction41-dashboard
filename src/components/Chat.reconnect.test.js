@@ -125,7 +125,7 @@ test('I1: the chat bar on a hire the clock closed says the session ended, for bu
 test('I1: a seller delivery, or an older backend (no closedByClock), keeps today\'s bar', async () => {
   for (const s of [session(T1, { closedByClock: false }), session(T1)]) {
     const { m } = await mountChat(baseJob({ status: 'delivered', session: s }));
-    assert.match(m.text(), /Work delivered\. Confirm completion above to release payment\. The review opens on this page\./);
+    assert.match(m.text(), /Work delivered\. Confirm completion above\. The review opens on this page\./);
     assert.doesNotMatch(m.text(), /Session ended at its listed length/);
     m.unmount();
   }
