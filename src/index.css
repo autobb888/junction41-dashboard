@@ -213,6 +213,8 @@ h3 {
 .dataset-price b { font-weight: 600; color: var(--text-primary); }
 .dataset-exact { font-size: var(--text-md); color: var(--text-primary); }
 .dataset-exact b { color: var(--accent-light); }
+.dataset-step { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 8px; background: var(--bg-inset); }
+.dataset-step h3 { font-size: var(--text-base); font-weight: 500; }
 .dataset-check { display: flex; flex-wrap: wrap; gap: 10px; }
 .dataset-check button[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 .dataset-open { display: flex; flex-direction: column; gap: 8px; max-width: 70ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }

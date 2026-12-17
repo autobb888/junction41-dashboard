@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 
 const SOURCE = `
   import { createElement } from 'react';
@@ -36,7 +37,8 @@ let mounted;
 beforeEach(() => {
   calls = []; mounted = [];
   Object.assign(globalThis, { __went: [], __asked: 0, __hired: [], __modal: null, __user: { verusId: 'iMe' }, __authLoading: false, __attach: null });
-  globalThis.window = { location: { origin: 'http://localhost' } };
+  globalThis.window = { location: { origin: 'http://localhost', pathname: '/sovdata' }, history: { state: { key: 'k1' } } };
+  globalThis.sessionStorage = fakeStorage();
   globalThis.fetch = async (url) => {
     const [path, query] = String(url).split('?');
     const params = new URLSearchParams(query);
@@ -153,6 +155,39 @@ test('Hire opens the form for that dataset, and the hire opens in SWAM', async (
   assert.deepEqual([globalThis.__modal.service.dataset.datasetId, globalThis.__modal.service.id, globalThis.__modal.service.verusId], ['b', 'l-tea', 'iTea']);
   m.act(() => globalThis.__modal.onSuccess({ id: 'job-1' }));
   assert.deepEqual([globalThis.__hired, globalThis.__went], [[{ id: 'job-1' }], ['/swam/job-1']]);
+});
+
+test('loaded again while a hire window was open: it opens again, with the dataset as it is now, also one that is not in the list', async () => {
+  const wasOpen = (over) => { sessionStorage.setItem('j41-sale-key:iMe/hire', JSON.stringify({ about: { at: '/sovdata k1', seller: 'iTea', datasetId: 'far', ...over } })); };
+  let far = { data: view('far') };
+  answer = () => (calls.at(-1).path === '/v1/datasets' ? { data: [view('a')], nextCursor: null } : far);
+  const opened = async () => { globalThis.__modal = null; const m = await page(); const { service } = globalThis.__modal ?? {}; m.unmount(); return service?.dataset.datasetId ?? null; };
+  assert.equal(await opened(), null);
+  wasOpen();
+  assert.equal(await opened(), 'far');
+  assert.ok(calls.some((c) => c.path === '/v1/datasets/iTea/far'));
+  for (const [over, why] of [[{ at: null }, 'it was closed'], [{ at: '/sovdata k0' }, 'another visit'], [{ at: '/sovagent/iTea k1' }, 'another page']]) {
+    wasOpen(over);
+    assert.equal(await opened(), null, why);
+  }
+  wasOpen();
+  globalThis.__user = { verusId: 'iOther' };
+  assert.equal(await opened(), null, 'somebody else');
+  globalThis.__user = { verusId: 'iMe' };
+  far = { ok: false, status: 404, json: async () => ({}) };
+  assert.equal(await opened(), null, 'not for sale any more');
+  globalThis.__user = null;
+  let read;
+  far = new Promise((r) => { read = () => r({ data: view('far') }); });
+  const m = await page();
+  const becomes = async (user) => { globalThis.__user = user; m.rerender({}); await settle(); };
+  await becomes({ verusId: 'iMe' });
+  await becomes({ verusId: 'iOther' });
+  read();
+  await settle();
+  assert.doesNotMatch(m.text(), /HIRE/, 'somebody else has signed in since it was asked for');
+  await becomes({ verusId: 'iMe' });
+  assert.match(m.text(), /HIRE Set far/, 'as soon as it is known who you are');
 });
 
 test('signed out, Hire asks you to sign in; a dataset with no price has no Hire', async () => {

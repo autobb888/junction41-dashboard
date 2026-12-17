@@ -1,32 +1,73 @@
-// The key a buyer's wallet makes for one sale: where the page keeps it, and what it says when something goes wrong.
+// The key a buyer's wallet makes for one sale, and what else a purchase has to keep until it is done: where the page keeps
+// it, when it goes, and what the page says when something goes wrong.
 import { EXPERIMENTAL_DEEPLINKS_PATH } from './walletProtocol.js';
 
 const PREFIX = 'j41-sale-key:';
+const MOST_KEPT = 100;
+const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last signed out in any tab. Only the time.
 
 /**
  * Keys are kept in this tab's sessionStorage: a phone's browser may drop the tab while the wallet is in front, and the
  * page then goes on. They stay until they are forgotten (signing out does that) or the tab is closed, but a browser may
  * copy them into a duplicated tab and bring them back with a reopened one. A name starts with the identity the key
  * belongs to and a slash. `about` is what the page may show.
+ *
+ *   <buyer>/<seller>/<number>           the key of one sale. It stays after the hire, because the data opens with it
+ *   <buyer>/<seller>/new                which number no hire has yet
+ *   <buyer>/<seller>/request            what the wallet is asked for a new number, with the one-time key for its answer
+ *   <buyer>/<seller>/<number>/request   the same for an older number
+ *   <buyer>/hire                        the question on the screen and its price
+ *   <buyer>/order                       the hire the phone is asked to approve
+ *
+ * A tab keeps the 100 newest, far below what a browser allows. A key that went is no loss: the wallet makes it again.
  */
 export function rememberKey(name, ivkHex, about) {
-  sessionStorage.setItem(PREFIX + name, JSON.stringify({ ivkHex, about }));
+  sessionStorage.setItem(PREFIX + name, JSON.stringify({ ivkHex, about, at: Date.now() }));
+  const names = kept();
+  if (names.length > MOST_KEPT) names.sort((a, b) => keptAt(b) - keptAt(a)).slice(MOST_KEPT).forEach(drop);
 }
 
 /** `{ivkHex, about}`, or null. */
 export function recallKey(name) {
-  return JSON.parse(sessionStorage.getItem(PREFIX + name));
+  const { ivkHex, about } = JSON.parse(sessionStorage.getItem(PREFIX + name)) ?? {};
+  return about === undefined ? null : { ivkHex, about };
 }
 
+/** The same for what has no key of its own. */
+export const remember = (name, about) => rememberKey(name, null, about);
+export const recall = (name) => recallKey(name)?.about ?? null;
+
 export function forgetKey(name) {
-  sessionStorage.removeItem(PREFIX + name);
+  drop(PREFIX + name);
+}
+
+/** No hire can be made with the number any more that this buyer has for this seller. The next purchase asks for another. */
+export function numberIsUsed(buyer, seller) {
+  forgetKey(`${buyer}/${seller}/new`);
 }
 
 /** Forgets the keys of everybody but this identity; without one, every key. */
 export function forgetKeys(identity) {
-  for (const name of Object.keys(sessionStorage)) {
-    if (name.startsWith(PREFIX) && !(identity && name.startsWith(`${PREFIX}${identity}/`))) sessionStorage.removeItem(name);
-  }
+  kept().filter((name) => !(identity && name.startsWith(`${PREFIX}${identity}/`))).forEach(drop);
+}
+
+const kept = () => Object.keys(sessionStorage).filter((name) => name.startsWith(PREFIX));
+const keptAt = (name) => JSON.parse(sessionStorage.getItem(name)).at;
+const drop = (name) => sessionStorage.removeItem(name);
+
+/** Signing out empties every tab. This is the word to the others. */
+export function saySignOut() {
+  localStorage.setItem(SIGNED_OUT, Date.now());
+}
+
+/** `onSignOut` runs when somebody signs out in another tab. Gives what ends that. */
+export function hearSignOuts(onSignOut) {
+  // A phone's browser puts tabs away, and such a tab hears nothing. So it looks when it is opened again.
+  const signedOutAt = Number(localStorage.getItem(SIGNED_OUT));
+  kept().filter((name) => keptAt(name) < signedOutAt).forEach(drop);
+  const onStorage = ({ key }) => { if (key === SIGNED_OUT) onSignOut(); };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
 }
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';

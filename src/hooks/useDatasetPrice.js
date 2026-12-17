@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { questionHash } from '../sovdata/shared/index.ts';
 import { apiFetch } from '../utils/api.js';
+import { canPayIn } from '../utils/currency.js';
 
 // In how many seconds to ask the same question again. The server sends them as Retry-After, which a page of another origin
 // cannot read.
@@ -25,6 +26,7 @@ async function askPrice({ seller, datasetId, edition, question }, hash, signal) 
       const again = ASK_AGAIN_AFTER[error.code];
       return again ? { again, says: error.message } : { error };
     }
+    if (!canPayIn(data.currency)) return { error: { code: 'CURRENCY_NOT_ACCEPTED' } };
     return data.questionHash === hash ? { price: data } : { error: { message: 'Junction41 answered another question than this one, so there is no price. Check the price again.' } };
   } catch {
     return { again: LOST_AGAIN_AFTER, error: { message: 'Junction41 did not answer. Check your connection, then check the price again.' } };
@@ -35,15 +37,16 @@ async function askPrice({ seller, datasetId, edition, question }, hash, signal) 
  * The exact price of one question on one edition of a dataset, from the server (POST /v1/datasets/:seller/:id/price). `ask`
  * asks for it. While the seller counts, the same question is asked again, up to 4 minutes. `waiting` is { says, seconds } from
  * the first moment on, `says` null until the server said why. `clear` stops that. Another question, or no question, takes the
- * price down.
+ * price down, and so does `refuse` when an order for it was refused. `kept` is a price from before the page was loaded again.
  */
-export function useDatasetPrice({ seller, datasetId, edition, question }) {
+export function useDatasetPrice({ seller, datasetId, edition, question, kept }) {
   const hash = useMemo(() => (question && edition ? questionHash(datasetId, edition, question, { sha256 }) : null), [datasetId, edition, question]);
   const key = hash && `${seller}/${hash}`;
-  const [answer, setAnswer] = useState(NOTHING);
+  const [answer, setAnswer] = useState(() => (hash && kept?.questionHash === hash ? { ...NOTHING, key, price: kept } : NOTHING));
   const stop = useRef(() => {});
   const clear = useCallback(() => { stop.current(); setAnswer(NOTHING); }, []);
   useEffect(() => clear, [key, clear]); // also when the window closes
+  const refuse = (error) => { stop.current(); setAnswer({ ...NOTHING, key, error }); };
 
   function ask() {
     if (!key) return;
@@ -76,5 +79,5 @@ export function useDatasetPrice({ seller, datasetId, edition, question }) {
   }
 
   const { price, busy, waiting, error } = answer.key === key ? answer : NOTHING; // the price of the question before this one is gone at once
-  return { price, busy, waiting, error, ask, clear };
+  return { price, busy, waiting, error, ask, clear, refuse };
 }

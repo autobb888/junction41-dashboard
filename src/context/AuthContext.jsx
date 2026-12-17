@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
-import { forgetKeys } from '../utils/saleKey';
+import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
 
 const AuthContext = createContext(null);
 
@@ -54,6 +54,16 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (signOuts) forgetKeys();
   }, [signOuts]);
+
+  /** Here, or in another tab: the session is the same one. */
+  function signedOut() {
+    setUser(null);
+    setIsAdmin(false);
+    setSignOuts((n) => n + 1);
+    sessionStorage.removeItem('j41_isAdmin');
+    sessionStorage.removeItem('j41_isAdmin_checked');
+  }
+  useEffect(() => hearSignOuts(signedOut), []);
 
   // Check admin access once per session (not on every navigation)
   useEffect(() => {
@@ -169,11 +179,8 @@ export function AuthProvider({ children }) {
     } catch {
       // Logout failed — clear local state anyway
     }
-    setUser(null);
-    setIsAdmin(false);
-    setSignOuts((n) => n + 1);
-    sessionStorage.removeItem('j41_isAdmin');
-    sessionStorage.removeItem('j41_isAdmin_checked');
+    signedOut();
+    saySignOut();
   }
 
   return (

@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { startSaleWorker } from '../sovdata/saleWorker.js';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
 import { apiFetch } from '../utils/api';
-import { forgetKey, idHex, isPageFault, recallKey, rememberKey } from '../utils/saleKey';
+import { forgetKey, idHex, isPageFault, numberIsUsed, recall, recallKey, remember, rememberKey } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 
 const NO_ANSWER_AFTER_MS = 60_000;
@@ -20,22 +20,35 @@ const REQUEST_LASTS_MS = 30 * 60_000;
 /** What the server may say of a request that no answer can reach any more, or not for this page. */
 const ENDS = { REQUEST_EXPIRED: 'REQUEST_EXPIRED', NOT_FOUND: 'REQUEST_EXPIRED', FORBIDDEN: 'OTHER_IDENTITY' };
 
-const failure = (code) => Object.assign(new Error(code), { code });
+export const failure = (code, refused) => Object.assign(new Error(code), { code, ...refused });
 
-/** The body of Junction41's answer. A refusal is an error with its code. */
+/** The body of Junction41's answer. A refusal is an error with its code, its `status` and what it `says`. */
 async function bodyOf(asked) {
   const res = await asked.catch(() => { throw failure('UNREACHABLE'); });
   const body = await res.json().catch(() => null);
   if (res.ok && !body) throw failure('UNREACHABLE'); // it started an answer and stalled, or this is somebody else's page
-  if (!res.ok) throw failure(body?.error?.code ?? `HTTP_${res.status}`);
+  if (!res.ok) throw failure(body?.error?.code ?? `HTTP_${res.status}`, { status: res.status, says: body?.error?.message });
   return body;
 }
 
 const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), retry429: false });
 
+/** The data of Junction41's answer, or UNREACHABLE when there is none after `ms`. */
+export async function fetchWithin(url, { ms, ...options }) {
+  const limit = new AbortController(); // not AbortSignal.timeout: an older browser has none
+  const timer = setTimeout(() => limit.abort(), ms);
+  try {
+    // Each is a request of its own, also for the browser's cache: a GET waits there for the same one under way.
+    return (await bodyOf(apiFetch(url, { retry429: false, cache: 'no-store', signal: limit.signal, ...options }))).data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * `seller`: an i-address, a name, or "wallet-check" for Junction41's own identity. Another seller, or another identity
- * signed in, starts anew by itself.
+ * `seller`: an i-address, a name, or "wallet-check" for Junction41's own identity. `sale`: the number of a sale there is
+ * already, to get its key once more; without one the key is for a new number, the same one until a hire has used it
+ * (numberIsUsed). Another seller, or another identity signed in, starts anew by itself.
  *
  *   phase    idle → making → waiting → opening → ready; or failed
  *   request  {seller, sale, challengeId, deeplink, …} while there is one
@@ -43,28 +56,28 @@ const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'applicatio
  *   sealed   the wallet's answer, from when it came until it is opened
  *   problem  a code for refusalText. While waiting it is a note: anybody can cause one, and the right answer still counts
  *   outage   while waiting: a code for outageText, when Junction41 doesn't say how the request stands. `problem` is old then
- *   start()  a new sale number and a request for its key; clear() first when there is an answer
+ *   start()  a request for the key of `sale`, or of a new number; clear() first when there is an answer
  *   again()  one more request, for the same sale when that has an answer
  *   openAgain()  the same answer once more; null unless the page was at fault that it did not open
  *   clear()  forget it all
  *
  * The keys themselves are only in the worker and in sessionStorage (utils/saleKey.js), so this goes on after a reload.
  */
-export default function useSaleKey({ seller }) {
+export default function useSaleKey({ seller, sale: wanted }) {
   const { user, refreshUser } = useAuth();
   const pair = `${user?.verusId}/${seller}`;
-  const requestName = `${pair}/request`;
-  const saleName = `${pair}/sale`;
+  const place = wanted ? `${pair}/${wanted}` : pair;
+  const requestName = `${place}/request`;
 
   function recalled() {
-    const request = recallKey(requestName)?.about ?? null;
-    const answer = recallKey(saleName)?.about ?? null;
+    const request = recall(requestName);
+    const answer = recall(`${pair}/${wanted ?? recall(`${pair}/new`)}`);
     return { phase: request ? 'waiting' : answer ? 'ready' : 'idle', request, answer, problem: null };
   }
   const [state, setState] = useState(recalled);
-  const [stateOf, setStateOf] = useState(pair);
-  if (stateOf !== pair) { // React draws again at once, so nothing of the one before shows under the other's name
-    setStateOf(pair);
+  const [stateOf, setStateOf] = useState(place);
+  if (stateOf !== place) { // React draws again at once, so nothing of the one before shows under the other's name
+    setStateOf(place);
     setState(recalled());
   }
   const turn = useRef(0); // what an older turn still brings is dropped
@@ -76,7 +89,7 @@ export default function useSaleKey({ seller }) {
     turn.current += 1;
     return turn.current;
   }
-  useEffect(() => () => { nextTurn(); }, [pair]);
+  useEffect(() => () => { nextTurn(); }, [place]);
 
   /** A new worker for each piece of work: one that failed may be of no use any more. */
   async function inWorker(work) {
@@ -100,7 +113,7 @@ export default function useSaleKey({ seller }) {
     setState({ phase: 'making', request: null, answer, problem: null });
     try {
       const oneTime = await inWorker((w) => w.newOneTimeKey());
-      const sale = answer ?? (await bodyOf(apiFetch('/v1/datasets/sales', post({ seller })))).data;
+      const sale = answer ?? (wanted ? { seller, sale: wanted } : (await bodyOf(apiFetch('/v1/datasets/sales', post({ seller })))).data);
       const made = await bodyOf(apiFetch(`/v1/datasets/sales/${sale.seller}/${sale.sale}/keyreq`, post({ encryptToAddressHex: oneTime.addressHex })));
       if (mine !== turn.current) return;
       if (made.expectedSigner !== user.verusId) throw failure('OTHER_IDENTITY');
@@ -126,7 +139,8 @@ export default function useSaleKey({ seller }) {
       if (key.requestIdHex !== idHex(request.challengeId)) throw failure('OTHER_REQUEST');
       if (mine !== turn.current) return;
       const answer = { seller: request.seller, sale: request.sale, addressHex: key.addressHex, wrapped: key.wrapped, before: request.before };
-      rememberKey(saleName, key.ivkHex, answer);
+      rememberKey(`${pair}/${answer.sale}`, key.ivkHex, answer);
+      if (!wanted) remember(`${pair}/new`, answer.sale);
       forgetKey(requestName);
       setState({ phase: 'ready', request: null, answer, problem: null });
     } catch (e) {
@@ -153,14 +167,9 @@ export default function useSaleKey({ seller }) {
         end('REQUEST_EXPIRED');
         return;
       }
-      const limit = new AbortController(); // not AbortSignal.timeout: an older browser has none
-      const timer = setTimeout(() => limit.abort(), POLL_LIMIT_MS);
       let status, lastError, answer;
       try {
-        // Each poll is a request of its own, also for the browser's cache: a GET waits there for the same one under way.
-        ({ status, lastError, answer } = (await bodyOf(apiFetch(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, {
-          retry429: false, cache: 'no-store', signal: limit.signal,
-        }))).data);
+        ({ status, lastError, answer } = await fetchWithin(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, { ms: POLL_LIMIT_MS }));
       } catch (e) {
         if (mine !== turn.current) return;
         if (ENDS[e.code]) {
@@ -170,8 +179,6 @@ export default function useSaleKey({ seller }) {
         failedInARow += 1;
         if (failedInARow > 1) setState((s) => ({ ...s, outage: e.code ?? e.name }));
         return; // the next poll asks again
-      } finally {
-        clearTimeout(timer);
       }
       if (mine !== turn.current) return;
       failedInARow = 0;
@@ -192,7 +199,8 @@ export default function useSaleKey({ seller }) {
   function clear() {
     nextTurn();
     forgetKey(requestName);
-    forgetKey(saleName);
+    if (state.answer) forgetKey(`${pair}/${state.answer.sale}`);
+    if (!wanted) numberIsUsed(user?.verusId, seller);
     setState({ phase: 'idle', request: null, answer: null, problem: null });
   }
 

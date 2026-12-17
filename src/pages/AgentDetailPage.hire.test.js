@@ -4,6 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -34,6 +35,7 @@ beforeEach(() => {
   globalThis.__attach = null;
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, title: '' };
+  globalThis.sessionStorage = fakeStorage();
   globalThis.__modal = null;
   globalThis.__urls = [];
   globalThis.fetch = async (url) => {
@@ -255,6 +257,17 @@ test('a link to one dataset marks it, and &action=hire opens it once, also from 
   m = await page({}, dataListing);
   assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
   assert.match(m.text(), /The dataset in this link is not for sale right now/);
+});
+
+test('loaded again while a hire window was open: it opens again once the seller is read, with its full name', async () => {
+  Object.assign(globalThis.window.location, { pathname: '/sovagent/iSeller' });
+  globalThis.window.history = { state: null };
+  sessionStorage.setItem('j41-sale-key:iBuyer/hire', JSON.stringify({ about: { at: '/sovagent/iSeller undefined', seller: 'iSeller', datasetId: 'far' } }));
+  routes.push([/\/v1\/datasets\/iSeller\/far$/, json({ data: set('far') })]);
+  datasets([set('a')]);
+  const m = await page({ qualifiedName: 'grove.agentplatform@' }, dataListing);
+  assert.match(m.text(), /HIRE-WINDOW-OPEN/);
+  assert.deepEqual([globalThis.__modal.service.dataset.datasetId, globalThis.__modal.service.qualifiedName], ['far', 'grove.agentplatform@']);
 });
 
 test('looking for a linked dataset stops when the pages bring nothing new', async () => {

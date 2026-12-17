@@ -1,10 +1,11 @@
 // The hire window of a dataset, up to its price: what to buy, the question, and the seller's exact price for it. Driven as a
-// person does it; the server is made up, and answers what it is asked.
+// person does it; the server is made up, and answers what it is asked. What comes after the price: SaleHire.test.js.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FOUR_KINDS, kindOfDataset } from '../../test-utils/datasetKinds.js';
+import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { loadModule } from '../../test-utils/loadModule.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { datasetListing } from '../../utils/listing.js';
@@ -16,7 +17,7 @@ const load = () => loadForMount('components/HireModal.jsx', { stubs: {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, requireAuth: () => { globalThis.__signIns += 1; } }; }',
   './Toast': 'export function useToast() { return () => {}; }',
   './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing,
-  // Only components/HireModal.jsx signs, and not for a dataset.
+  'sovdata/saleWorker.js': "export const browserProblem = () => null; export const startSaleWorker = () => { throw new Error('no key is made here'); };",
   'react-qr-code': "export default function QRCode() { throw new Error('nothing is signed here'); }",
 } });
 
@@ -40,7 +41,7 @@ beforeEach(() => {
   globalThis.__user = { verusId: 'iBuyer', identityName: 'buyer' };
   globalThis.__signIns = 0;
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
-  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/', pathname: '/' }, history: { state: null } };
   globalThis.fetch = async (url, init = {}) => {
     const [, dataset, isPrice] = /^\/v1\/datasets\/iSeller\/([\w-]+)(\/price)?$/.exec(String(url)) ?? assert.fail(`not asked for: ${url}`);
     if (!isPrice) {
@@ -59,6 +60,7 @@ afterEach(() => { open.forEach((m) => m.mounted && m.unmount()); timers.restore(
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 async function hireWindow(dataset = orchard(), props = {}, options) {
+  globalThis.sessionStorage = fakeStorage(); // nothing is left of the window before
   const mount = await load();
   const m = mount({ service: datasetListing(dataset), agent: { name: 'grove', id: 'iSeller' }, onClose: () => m.unmount(), onSuccess() {}, ...props }, options);
   open.push(m);
@@ -546,13 +548,6 @@ test('what cannot be bought here says why first, and has no form and no price to
     m.fill('Dataset', 'pears');
     assert.ok(m.offers(CHECK), 'another one of the seller can be picked');
   }
-});
-
-test('the window ends with the price: there is nothing to sign, and nothing is said of rows it cannot open', async () => {
-  const m = await hireWindow();
-  await m.press(CHECK);
-  assert.doesNotMatch(m.says(), /Verus Wallet|Sign Your Request|signmessage|dispatcher|Payment Breakdown|Session length|Job Description|up to|encrypt|private|sealed/i);
-  assert.deepEqual(m.hosts().filter((n) => n.type === 'svg' || n.type === 'img').length, 0);
 });
 
 /** The mouse goes down on one element and is let go on another: the browser then clicks what holds both. */

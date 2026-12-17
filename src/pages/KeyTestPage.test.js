@@ -855,7 +855,7 @@ test('the page is linked from nowhere, and asks for a sign-in', () => {
 
 const PROBE = `
   import useSaleKey from './hooks/useSaleKey';
-  export default function Probe({ seller }) { const key = globalThis.__key = useSaleKey({ seller }); return key.phase + ' ' + (key.request ?? key.answer)?.sale; }`;
+  export default function Probe(props) { const key = globalThis.__key = useSaleKey(props); return key.phase + ' ' + (key.request ?? key.answer)?.sale; }`;
 
 test('two sellers have nothing of each other, in the request and in what stays in the tab', async () => {
   const mount = await loadForMount(null, { source: PROBE, stubs: STUBS });
@@ -872,4 +872,27 @@ test('two sellers have nothing of each other, in the request and in what stays i
   assert.equal(m.text(), 'ready 1001');
   assert.equal(await showing('iOther'), 'idle undefined');
   assert.equal(await showing('iShop'), 'ready 1001');
+});
+
+test('the key of a sale there is already: asked for under its own number, and the number that waits for a hire stays', async () => {
+  const mount = await loadForMount(null, { source: PROBE, stubs: STUBS });
+  const m = mount({ seller: 'iShop' });
+  mounted.push(m);
+  globalThis.__key.start();
+  await flush();
+  await answerComes();
+  const showing = async (props) => { m.rerender(props); await flush(); return m.text(); };
+  assert.equal(await showing({ seller: 'iShop', sale: 77 }), 'idle undefined', 'it is gone from this tab');
+  sent.length = 0;
+  globalThis.__key.start();
+  await flush();
+  assert.deepEqual(posts().map((c) => c.url), ['/v1/datasets/sales/iShop/77/keyreq'], 'no new number');
+  assert.equal(m.text(), 'waiting 77');
+  assert.equal(await showing({ seller: 'iShop' }), 'ready 1001');
+  assert.equal(await showing({ seller: 'iShop', sale: 77 }), 'waiting 77', 'also after a reload');
+  await answerComes();
+  assert.equal(m.text(), 'ready 77');
+  assert.deepEqual(saleKeys().sort(), ['iMia/iShop/1001', 'iMia/iShop/77', 'iMia/iShop/new'].map((name) => `j41-sale-key:${name}`));
+  assert.equal(await showing({ seller: 'iShop' }), 'ready 1001', 'the next purchase keeps its own');
+  assert.equal(await showing({ seller: 'iShop', sale: 1001 }), 'ready 1001', 'by its number too');
 });

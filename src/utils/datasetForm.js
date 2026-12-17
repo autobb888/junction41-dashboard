@@ -1,6 +1,7 @@
 // The part of a hire that is about one dataset: everything, or which of its rows. DatasetHireFields.jsx draws the form, and
 // `readDatasetForm` makes the question of it that is priced. Everything typed stays text until then.
 import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
+import { NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
 import { shown } from './visibleText.js';
@@ -147,7 +148,7 @@ const REFUSALS = {
   VALIDATION_ERROR: 'This dataset does not take your question any more: the seller has probably published a new edition. Load it; what still fits of your question stays.',
   DATASET_NOT_FOUND: 'This dataset is not for sale right now.',
   DATASET_NOT_AVAILABLE: 'This dataset is not for sale at this moment. If the seller has just changed something, Junction41 is still checking it: try again in a few minutes.',
-  CURRENCY_NOT_ACCEPTED: 'This dataset is priced in another currency now. Load the new price; your question stays.',
+  CURRENCY_NOT_ACCEPTED: `This dataset is priced in another currency now, and only ${NATIVE_CURRENCY} can be paid on Junction41. Load the new price; your question stays.`,
   SALE_NUMBER_UNKNOWN: 'Your key is too old for this hire. Get a new one, then hire again; nothing was ordered.',
   SALE_NUMBER_USED: 'Your key belongs to another hire you made. Get a new one, then hire again; nothing new was ordered.',
   TERMS_IN_DESCRIPTION: 'Ask for other rows: this value is the same as the public text of the hire.',
@@ -155,9 +156,22 @@ const REFUSALS = {
   CHAIN_SYNCING: 'Junction41 is catching up with the chain. Try again in a minute.',
   RPC_UNAVAILABLE: 'Junction41 could not read the chain. Try again in a minute.',
   RATE_LIMITED: 'That was many tries in a short time. Wait a minute and try again.',
+  INTERNAL_ERROR: 'Something went wrong at Junction41. Try again in a minute.',
 };
 
 /** Why the server gave no price, or refused a hire, in plain words. */
 export function datasetRefusalText(error) {
   return REFUSALS[error?.code] ?? error?.message ?? 'That did not work. Try again.';
 }
+
+// After a refusal that says the order is not for this price, or not with this key. Any other can be tried again where it came.
+const BACK_TO = {
+  price: [
+    'VALIDATION_ERROR', 'TERMS_IN_DESCRIPTION', 'DATASET_NOT_FOUND', 'DATASET_NOT_AVAILABLE', 'DATASET_NOT_PRICED', 'CURRENCY_NOT_ACCEPTED', 'DATASET_HIRE_TOO_LARGE',
+    'DATASET_PRICE_CHANGED', 'DATASET_EDITION_CHANGED', 'DATASET_PRICE_UNKNOWN', 'DATASET_COUNT_MISMATCH', 'DATASET_AMOUNT_MISMATCH',
+  ],
+  key: ['SALE_NUMBER_USED', 'SALE_NUMBER_UNKNOWN'],
+};
+
+/** Which step a refused hire goes back to: 'price', 'key', or undefined when it stays where it is. */
+export const hireGoesBackTo = (code) => Object.keys(BACK_TO).find((step) => BACK_TO[step].includes(code));

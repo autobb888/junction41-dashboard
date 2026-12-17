@@ -1,20 +1,32 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { useAuth } from '../../context/AuthContext';
 import { useDatasetPrice } from '../../hooks/useDatasetPrice';
-import { readDataset } from '../../hooks/useDatasets';
+import { datasetKey, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
+import { here } from '../../hooks/useReopenedHire';
+import useSaleHire from '../../hooks/useSaleHire';
+import { browserProblem } from '../../sovdata/saleWorker.js';
+import { saleTerms } from '../../sovdata/shared/index.ts';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
 import { carryForm, datasetChanges, datasetRefusalText, emptyForm, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
+import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
 import AuthenticityRulesLine from '../AuthenticityRulesLine';
+import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
+import SaleHireStep from './SaleHireStep';
+import SaleKeyStep from './SaleKeyStep';
+
+// The phone shows it as the task, and others can read it: it is true for every sale, and says nothing of the question.
+const DESCRIPTION = 'Deliver the data named in this order.';
 
 // What was refused because the page has an older dataset than the server: the button that reads it again.
 const READ_AGAIN = {
   DATASET_EDITION_CHANGED: 'Load the new edition', VALIDATION_ERROR: 'Load the new edition',
-  DATASET_NOT_PRICED: 'Load the new price', CURRENCY_NOT_ACCEPTED: 'Load the new price',
+  DATASET_NOT_PRICED: 'Load the new price', CURRENCY_NOT_ACCEPTED: 'Load the new price', DATASET_PRICE_CHANGED: 'Load the new price',
 };
 
 /** Why this dataset cannot be bought here at all, or null. */
@@ -57,31 +69,86 @@ function Price({ price, dataset, came }) {
   );
 }
 
+/** This buyer's order for what is on the screen, as POST /v1/jobs/consent/challenge takes it. Without a price or a key there is none. */
+function orderOf(dataset, question, price, key) {
+  if (!price) return null;
+  const { edition, editionSha256, rows, price: each, amount, currency } = price;
+  const asked = { v: 2, dataset: dataset.datasetId, edition, editionSha256, ...question, ...(question.buy === 'rows' && { rows }), price: each, ...key };
+  const { terms } = saleTerms(asked, dataset, { sha256 });
+  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: DESCRIPTION, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
+}
+
 /**
- * The hire window of one dataset of a catalog: what to buy of it, and the exact price for that. `datasets` are the seller's
- * other ones to pick from.
+ * The hire window of one dataset of a catalog: what to buy of it, the exact price for that, a key from the buyer's phone, and
+ * the hire that the phone approves. `datasets` are the seller's other ones to pick from. What was asked is kept in this tab
+ * (utils/saleKey.js), so a window that is opened again goes on where it was.
  */
-export default function DatasetHire({ service: opened, datasets = [], onClose }) {
-  const ref = useDialog(onClose);
+export default function DatasetHire({ service: opened, datasets = [], onClose, onSuccess }) {
+  const { user, requireAuth } = useAuth();
+  const addToast = useToast();
+  const hireName = `${user?.verusId}/hire`;
+
+  /** Closed on purpose: the question stays for the next time, but the page doesn't open the window by itself. */
+  function close() {
+    if (user) remember(hireName, { ...recall(hireName), at: null });
+    onClose();
+  }
+
+  const ref = useDialog(close);
   const came = useRef(null);
   useFocusInside(ref, came);
   const pressedOn = useRef(null); // where the mouse went down
-  const { user, requireAuth } = useAuth();
   const [picked, setPicked] = useState(opened.dataset);
   const [newer, setNewer] = useState({}); // datasets that were read again here, by id
   const dataset = newer[picked.datasetId] ?? picked;
   const service = datasetListing(dataset);
-  const [form, setForm] = useState(() => emptyForm(dataset));
+  const [before] = useState(() => {
+    const hire = user && recall(hireName);
+    return hire && datasetKey(hire) === datasetKey(dataset) ? hire : null;
+  });
+  const isNewer = before !== null && before.edition !== dataset.edition?.number;
+  const [form, setForm] = useState(() => (before && !isNewer ? before.form : emptyForm(dataset)));
   const [tried, setTried] = useState(false);
   const read = useMemo(() => readDatasetForm(form, dataset), [form, dataset]);
-  const { price, busy, waiting, error, ask, clear } = useDatasetPrice({
-    seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, question: read.question,
+  const { price, busy, waiting, error, ask, clear, refuse } = useDatasetPrice({
+    seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, question: read.question, kept: before?.price,
   });
+  useEffect(() => {
+    if (user) remember(hireName, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, form, price });
+  }, [user, hireName, dataset, form, price]);
+
+  const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
+  const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good
+  const order = useMemo(() => orderOf(dataset, read.question, price, key), [dataset, read.question, price, key]);
+  const hire = useSaleHire({
+    order,
+    onBack: ({ error, now }) => {
+      if (error) { refuse(error); return; }
+      clear();
+      const changes = datasetChanges(dataset, now);
+      take(now, changes.length > 0 ? changes : ['The seller has changed this dataset. Check the price again.']);
+    },
+    onNewKey: (says) => {
+      numberIsUsed(user.verusId, dataset.seller);
+      setNewKey({ times: newKey.times + 1, says });
+    },
+    onJob: (job, existing) => {
+      // One that was open before may have a number of its own. Then this key still waits for its hire.
+      if (!existing || job.sale?.sale === key.sale) numberIsUsed(user.verusId, dataset.seller);
+      forgetKey(hireName);
+      addToast?.(existing ? 'You already have this one open.' : 'The seller has your order. You pay once your data is ready.');
+      onSuccess?.(job);
+      onClose();
+    },
+  });
+
   // Once it is read again: { readAgain: the button, loading } while it is on its way, { says: [sentence] } after it, with the
   // button if it can be pressed once more.
-  const [loaded, setLoaded] = useState({});
+  const [loaded, setLoaded] = useState(isNewer ? { says: ['The seller has published a new edition since you were here. Ask your question again.'] } : {});
   const { loading = false, says, readAgain = READ_AGAIN[error?.code] } = loaded;
-  const cannot = cannotHire(dataset);
+  const locked = loading || ['confirming', 'checking'].includes(hire.phase); // a hire on its way is told about, so it stays here
+  const [lacks] = useState(browserProblem);
+  const cannot = lacks ? refusalText(lacks) : cannotHire(dataset);
   const stopped = says || error;
 
   // What comes above the buttons would push them out of a small window. Whoever went on to another field is not taken along.
@@ -122,21 +189,26 @@ export default function DatasetHire({ service: opened, datasets = [], onClose })
       setLoaded({ says: [`Junction41 still has edition ${dataset.edition.number}, as it is here. Try again in a few minutes.`], readAgain });
       return;
     }
-    setNewer({ ...newer, [dataset.datasetId]: now.dataset });
-    setForm(carryForm(form, dataset, now.dataset));
-    setLoaded({ says: [...changes, ...takenOut(form, dataset, now.dataset)] });
+    take(now.dataset, changes);
+  }
+
+  /** Shows the dataset as it is `now`, with what still fits of the question. */
+  function take(now, changes) {
+    setNewer({ ...newer, [dataset.datasetId]: now });
+    setForm(carryForm(form, dataset, now));
+    setLoaded({ says: [...changes, ...takenOut(form, dataset, now)] });
   }
 
   return (
     <div
       className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4"
       // Text that is selected with the mouse and let go beside the window is no press beside it.
-      onMouseDown={(e) => { pressedOn.current = e.target; }} onClick={(e) => { if (pressedOn.current === e.currentTarget) onClose(); }}
+      onMouseDown={(e) => { pressedOn.current = e.target; }} onClick={(e) => { if (pressedOn.current === e.currentTarget) close(); }}
     >
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Hire a dataset" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-gray-700 flex justify-between items-start">
           <h2 className="text-xl font-bold text-white">Hire a dataset</h2>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
+          <button type="button" onClick={close} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
           <AuthenticityRulesLine />
@@ -146,7 +218,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose })
             <div className="dataset-form">
               <div>
                 <label htmlFor="hire-dataset">Dataset</label>
-                <select id="hire-dataset" className="dataset-field" value={dataset.datasetId} disabled={loading} onChange={(e) => pick(e.target.value)}>
+                <select id="hire-dataset" className="dataset-field" value={dataset.datasetId} disabled={locked} onChange={(e) => pick(e.target.value)}>
                   {datasets.map((d) => newer[d.datasetId] ?? d).map((d) => <option key={d.datasetId} value={d.datasetId}>{`${d.title} (${d.datasetId})`}</option>)}
                 </select>
               </div>
@@ -163,7 +235,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose })
           </div>
 
           {cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{cannot}</p> : (<>
-            <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={loading} onChange={setForm} />
+            <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={setForm} />
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
@@ -190,6 +262,11 @@ export default function DatasetHire({ service: opened, datasets = [], onClose })
                     {busy && <button type="button" className="btn-secondary" onClick={clear}>Stop</button>}
                   </div>
                 )}
+              {user && price && (<>
+                <p>You pay once the seller has your data ready: first the fee, then the seller. You open the data with the same phone wallet you buy it with.</p>
+                <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.says} onKey={setKey} />
+                {order && <SaleHireStep order={order} hire={hire} />}
+              </>)}
             </div>
           </>)}
         </div>

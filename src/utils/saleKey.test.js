@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
-import { forgetKey, forgetKeys, idHex, isPageFault, outageText, recallKey, refusalText, rememberKey } from './saleKey.js';
+import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
 
-beforeEach(() => { globalThis.sessionStorage = fakeStorage(); });
-afterEach(() => { delete globalThis.sessionStorage; });
+const now = Date.now;
+beforeEach(() => { globalThis.sessionStorage = fakeStorage(); globalThis.localStorage = fakeStorage(); });
+afterEach(() => { for (const name of ['sessionStorage', 'localStorage', 'window']) delete globalThis[name]; Date.now = now; });
 
 test('a key is kept by name in this tab, replaced by the next one, and forgotten alone', () => {
   assert.equal(recallKey('a'), null);
@@ -29,6 +30,51 @@ test('forgetKeys forgets every key, or those of everybody but one identity, and 
   rememberKey('undefined/iShop/sale', 'key', {}); // a name made with nobody signed in
   forgetKeys();
   assert.deepEqual(Object.keys(sessionStorage), ['iMia/other']);
+});
+
+test('what has no key of its own is kept the same way, and goes with the keys', () => {
+  assert.equal(recall('iMia/hire'), null);
+  remember('iMia/hire', { form: { q: 'ripe' } });
+  assert.deepEqual(recall('iMia/hire'), { form: { q: 'ripe' } });
+  forgetKeys('iZoe');
+  assert.equal(recall('iMia/hire'), null);
+});
+
+test('a tab keeps the 100 newest: the oldest go first, and nothing else in the tab is counted', () => {
+  sessionStorage.setItem('other', 'x');
+  let clock = 1000;
+  Date.now = () => clock;
+  for (let sale = 1; sale <= 100; sale += 1) { clock += 1; rememberKey(`iMia/iShop/${sale}`, 'key', { sale }); }
+  assert.ok(recallKey('iMia/iShop/1'), '100 are kept');
+  clock += 1;
+  rememberKey('iMia/iShop/1', 'key', { sale: 1 }); // written again, so it is new
+  clock += 1;
+  rememberKey('iMia/iShop/101', 'key', { sale: 101 });
+  assert.deepEqual([1, 2, 3, 101].map((sale) => Boolean(recallKey(`iMia/iShop/${sale}`))), [true, false, true, true]);
+  assert.equal(Object.keys(sessionStorage).length, 101);
+});
+
+test('signing out is heard in the other tabs, and one that was put away meanwhile finds it out when it is opened again', () => {
+  const listeners = new Set();
+  globalThis.window = { addEventListener(type, fn) { if (type === 'storage') listeners.add(fn); }, removeEventListener(type, fn) { listeners.delete(fn); } };
+  let clock = 1000;
+  Date.now = () => clock;
+  let heard = 0;
+  rememberKey('iMia/iShop/1', 'key', {});
+  const stop = hearSignOuts(() => { heard += 1; });
+  assert.ok(recallKey('iMia/iShop/1'), 'nobody has ever signed out');
+  clock = 2000;
+  saySignOut(); // in another tab
+  for (const fn of listeners) { fn({ key: 'theme' }); fn({ key: Object.keys(localStorage)[0] }); }
+  assert.equal(heard, 1);
+  assert.deepEqual(Object.values(localStorage), ['2000'], 'only the time is told');
+  stop();
+  assert.equal(listeners.size, 0);
+
+  clock = 3000;
+  rememberKey('iMia/iShop/2', 'key', {});
+  hearSignOuts(() => {});
+  assert.deepEqual([recallKey('iMia/iShop/1'), Boolean(recallKey('iMia/iShop/2'))], [null, true], 'what came after the sign-out stays');
 });
 
 test("idHex gives the 20 bytes inside an i-address (vectors from Verus's own library)", () => {

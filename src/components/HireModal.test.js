@@ -80,6 +80,7 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 const nothing = 'export default function Stub() { return null; }';
 const SET_STUBS = {
   ...HIRE_STUBS, './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing,
+  'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => {};',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 const waitAll = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -92,7 +93,7 @@ beforeEach(() => {
   challenge = async () => signRequest('c1');
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url) => {
     asked.push(String(url).replace('/v1/', ''));
     if (String(url).endsWith('/consent/challenge')) return challenge();

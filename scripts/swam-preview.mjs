@@ -1,22 +1,26 @@
 // Look at the swam manager without a backend: serves dist/ and answers the few reads the screen makes from made-up
 // projects below. Nothing is sent anywhere, nothing is saved, and no payment code in it can be paid.
 //   VITE_API_URL= VITE_WS_URL= npm run build
-//   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199]
-// Then open /swam. ?signedout=1 shows the site signed out, ?signedout=0 signs back in.
-import { createHash } from 'node:crypto';
+//   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8]
+// Then open /swam. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
+// a made-up wallet approves each by itself, --wallet seconds after it was asked.
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadModule } from '../src/test-utils/loadModule.js';
 
-const { checkQuestion, priceText, questionHash, units } = await loadModule('sovdata/shared/index.ts');
+const { checkQuestion, fromHex, priceText, questionHash, toHex, units, wrapRawLib } = await loadModule('sovdata/shared/index.ts');
+const { runGlue } = await loadModule('sovdata/verusGlue.js');
 const sha256 = (bytes) => new Uint8Array(createHash('sha256').update(bytes).digest());
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const HOST = arg('host', '127.0.0.1');
 const PORT = Number(arg('port', 4199));
-const DIST = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'dist');
+const WALLET_TAKES_MS = Number(arg('wallet', 8)) * 1000;
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const DIST = path.join(ROOT, 'dist');
 
 // ── Made-up projects ────────────────────────────────────────────────────────
 const ME = 'iPreviewBuyer';
@@ -128,6 +132,58 @@ function priceFor(dataset, { edition, ...asked }) {
   const bytes = whole ? dataset.bytes : Math.round((dataset.bytes / dataset.rows) * rows);
   return { data: { edition, editionSha256: dataset.edition.sha256, buy: question.buy, rows, bytes, price: unit, amount: priceText(amount), fee, currency, questionHash: hash } };
 }
+
+// ── The made-up wallet, and the hires it approves ───────────────────────────
+const verus = wrapRawLib(() => {
+  const lib = {};
+  runGlue(lib, () => ({ readFileSync: () => fs.readFileSync(path.join(ROOT, 'src/sovdata/veruszsupport_bg.wasm')) }), {}, '');
+  return lib;
+});
+const link = (length) => 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-no-wallet-can-read-this'.padEnd(length, '-0123456789abcdef');
+/** An i-address for these 20 bytes. Its checksum is not a real one. */
+function iAddress(id) {
+  let text = '';
+  for (let n = BigInt(`0x66${toHex(id)}00000000`); n > 0n; n /= 58n) text = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[n % 58n] + text;
+  return text;
+}
+/** What a wallet sends back for a key request: the key of that sale, the same one each time, for the page's one-time address. */
+function walletAnswer(sale, requestId, toAddress) {
+  const none = new Uint8Array(20);
+  const { address, ivk } = verus.zGetEncryptionAddress(sha256(sale), none, none, 0);
+  const { epk, objectdata } = verus.encryptData(fromHex(toAddress), Buffer.concat([Buffer.from([1, 1, 2]), requestId, ivk, Buffer.alloc(169), address]));
+  return { epk: toHex(epk), objectdata: toHex(objectdata) };
+}
+const ASKED = new Map(); // by challenge: when, and what for
+let lastSale = 100;
+const isApproved = ({ at }) => Date.now() - at > WALLET_TAKES_MS;
+/** The purchase of a dataset: a sale number, its key, and the hire. */
+function purchase(method, p, body) {
+  if (p === '/v1/datasets/sales') return { data: { seller: body.seller, sale: lastSale += 1 } };
+  const [, sale, , id] = /^\/v1\/datasets\/sales\/([^/]+\/\d+)\/keyreq(\/(.+))?$/.exec(p) ?? [];
+  if (sale && method === 'POST') {
+    const requestId = randomBytes(20);
+    const challengeId = iAddress(requestId);
+    ASKED.set(challengeId, { at: Date.now(), answer: walletAnswer(sale, requestId, body.encryptToAddressHex) });
+    return { challengeId, deeplink: link(900), expectedSigner: ME };
+  }
+  if (sale && ASKED.has(id)) return { data: { lastError: null, ...(isApproved(ASKED.get(id)) ? { status: 'answered', answer: ASKED.get(id).answer } : { status: 'pending', answer: null }) } };
+  if (p === '/v1/jobs/consent/challenge') {
+    const challengeId = randomBytes(8).toString('hex');
+    ASKED.set(challengeId, { at: Date.now(), order: body });
+    return { data: { challengeId, deeplink: link(1400), expiresAt: new Date(Date.now() + 600_000).toISOString() } };
+  }
+  const [, step, of] = /^\/v1\/jobs\/consent\/(status|confirm)\/(.+)$/.exec(p) ?? [];
+  const hire = ASKED.get(of);
+  if (!hire?.order) return null;
+  if (step === 'status') return { data: { status: hire.job ? 'completed' : isApproved(hire) ? 'awaiting_confirm' : 'pending', jobId: hire.job?.id, verusId: ME, identityName: 'you' } };
+  const { sellerVerusId, serviceId, description, amount, currency, datasetTerms } = hire.order;
+  hire.job = job(`p-sale-${datasetTerms.sale}`, 'requested', sellerVerusId, description, 0, {
+    serviceType: 'dataset', serviceId, amount, currency, datasetTerms, sale: { sale: datasetTerms.sale, stage: 'hired', buy: datasetTerms.buy, rows: datasetTerms.rows },
+  });
+  JOBS.unshift(hire.job);
+  MESSAGES[hire.job.id] = [];
+  return { status: 201, data: hire.job };
+}
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 
 // ── The reads the screen makes ──────────────────────────────────────────────
@@ -137,6 +193,8 @@ function answer(method, url, body) {
   if (p === '/v1/resolve-names') return { data: Object.fromEntries((body?.addresses ?? []).filter((a) => NAMES[a]).map((a) => [a, NAMES[a]])) };
   const asked = /^\/v1\/datasets\/([^/]+)\/([^/]+)\/price$/.exec(p);
   if (asked && method === 'POST') return priceFor(forSale(asked[1], asked[2]), body);
+  const bought = purchase(method, p, body);
+  if (bought) return bought;
   if (method !== 'GET') return null;
   if (p === '/v1/me/jobs') return { data: JOBS.slice(Number(q.get('offset') || 0)), meta: { asBuyer: { in_progress: 2 }, asSeller: {} } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };

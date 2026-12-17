@@ -82,8 +82,9 @@ class Focus {
     const order = () => [...this.elements.keys()];
     const el = {
       at,
+      get tagName() { return el.host.type.toUpperCase(); },
       takesFocus: () => this.elements.get(at) === el && !this.isDisabled(at),
-      focus: () => { if (el.takesFocus()) globalThis.document.activeElement = el; },
+      focus: () => { if (el.takesFocus()) this.move(el); },
       scrollIntoView: () => { this.scrolled.push(at); },
       contains: (other) => other === el || Boolean(other?.at?.startsWith(`${at}.`)),
       compareDocumentPosition: (other) => (order().indexOf(other.at) > order().indexOf(at) ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING),
@@ -95,6 +96,15 @@ class Focus {
       })),
     };
     return el;
+  }
+
+  /** With onBlur and onFocus, which go up the tree in React. An element that is taken away tells nothing. */
+  move(to) {
+    const { document } = globalThis;
+    const tell = (from, event) => [...this.elements.values()].forEach((el) => { if (el === from || el.contains(from)) el.host.props[event]?.({}); });
+    if (document.activeElement?.at) tell(document.activeElement, 'onBlur');
+    document.activeElement = to;
+    if (to.at) tell(to, 'onFocus');
   }
 
   isDisabled(at) {
@@ -131,7 +141,7 @@ class Focus {
     const order = [...this.elements.values()];
     const here = order.indexOf(document.activeElement);
     const next = shift ? this.stops().filter((s) => order.indexOf(s) < here).at(-1) : this.stops().find((s) => order.indexOf(s) > here);
-    document.activeElement = next ?? document.body;
+    this.move(next ?? document.body);
   }
 }
 
@@ -217,12 +227,12 @@ class Mounted {
         this.rendering = false;
       }
       this.renders++;
-      for (const [key, inst] of this.instances) {
-        if (!this.visited.has(key)) { this.cleanupInstance(inst); this.instances.delete(key); }
-      }
-      this.focus?.drawn();
-      this.batching++;
+      this.batching++; // a state that is set while something goes is drawn after the effects of this drawing
       try {
+        for (const [key, inst] of this.instances) {
+          if (!this.visited.has(key)) { this.cleanupInstance(inst); this.instances.delete(key); }
+        }
+        this.focus?.drawn();
         for (const layout of [true, false]) {
           const due = this.pending.filter((e) => e.layout === layout);
           for (const { slot } of due) { if (typeof slot.cleanup === 'function') slot.cleanup(); slot.cleanup = null; }

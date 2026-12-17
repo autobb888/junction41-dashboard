@@ -7,6 +7,7 @@ import { SkeletonList } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { datasetKey, useDatasets } from '../hooks/useDatasets';
 import useDebounce from '../hooks/useDebounce';
+import { useReopenedHire } from '../hooks/useReopenedHire';
 import { useSwam } from '../swam/SwamContext';
 import { listingKey, pricedByMatches } from '../utils/listing';
 
@@ -27,6 +28,7 @@ export default function DatasetMarketplacePage({ vertical }) {
   const q = useDebounce(search.trim(), 300);
   const list = useDatasets({ q, limit: PAGE_SIZE });
   const { rows, next, state } = list;
+  useReopenedHire(setHiring);
 
   function hire(service) {
     if (pricedByMatches(service)) { setHiring(service); return; } // only says how
