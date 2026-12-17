@@ -17,7 +17,7 @@ const MOST_QUIET = 30; // looks without news from the worker. Counted, not read 
 const MUCH_FOR_A_PHONE = 50_000_000;
 const RELOAD = 'Nothing was saved. Reload the page, then open it again. If it says this again, use a computer.';
 const OTHER_DEVICE = 'Nothing was saved. Open it again. If it says this again, use a computer: this device may not have the memory for it.';
-const OF_THE_LINE = ['DOWNLOAD_BROKE', 'PART_DAMAGED', 'RATE_LIMITED', 'UNREACHABLE']; // the parts that are here are as good as before
+const NO_WORKER = ['WORKER_FAILED', 'STOPPED', 'SEAL_LIB']; // it is gone or can't do it, and the parts that were here with it
 
 /** What a failed check means. `at` is the row it was found at, as "Row 5". */
 const WRONG = {
@@ -108,7 +108,8 @@ function Next({ job, result, files, onDispute, ...saving }) {
 
 /**
  * Opens the data of a released order in this tab: download, open, check, and only then save. A worker does it, and is ended
- * after each time, with the key and all the memory it took; only when the line broke it waits for the next press.
+ * after each time, with the key and all the memory it took; only with parts of a download that didn't end it waits for the next
+ * press.
  *
  * `canOpen` false: Junction41 has deleted its copy. Then nothing is offered, but what is open here or on its way stays: nobody
  * can have it again. `onUpdate` reads the order again, also when something went wrong: it may have moved on, or the session has
@@ -142,7 +143,8 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
     setSavedHere(job.id, false);
   }, [place, job.id]);
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
-  const unsaved = phase === 'working' || partsHere > 0 || (phase === 'done' && !saved);
+  useEffect(() => { if (!canOpen && phase === 'failed') endWorker(); }, [canOpen, phase]); // the other parts don't come any more
+  const unsaved = phase === 'working' || (partsHere > 0 && canOpen) || (phase === 'done' && !saved);
   useEffect(() => {
     if (!unsaved || !onUnsaved) return undefined;
     onUnsaved(true);
@@ -182,7 +184,8 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       endWorker();
     } catch (e) {
       if (worker.current !== mine) return; // nobody is here any more
-      const keeps = heard.part > 0 && OF_THE_LINE.includes(e.code);
+      // Once all parts are here they are opened, and the worker lets them go.
+      const keeps = heard.part > 0 && heard.part !== heard.of && !NO_WORKER.includes(e.code);
       if (!keeps) endWorker();
       // The limit stopped it. Before all of it is here that says nothing about the data.
       const late = e.code === 'STOPPED' && (heard.part === heard.of ? failure('TOO_LONG') : failure('DOWNLOAD_BROKE'));
