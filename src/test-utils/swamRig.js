@@ -1,6 +1,7 @@
 // Test-only: the swam manager's projects with their real parts (SwamProvider, both hooks, the cards, JobActions), and a
 // stand-in network. Names, Markdown and QR drawing are stubbed. Use with node:test:
 //   const rig = swamRig(); beforeEach(rig.start); afterEach(rig.stop);
+import { fakeStorage } from './fakeStorage.js';
 import { installFakeTimers, loadForMount } from './mountHooks.js';
 
 const PROBE = `
@@ -24,6 +25,7 @@ export const STUBS = {
   'context/IdentityContext': "export function useDisplayName(v) { return v === 'iSeller' ? 'sovagent-a.agentplatform@' : v; }",
   'context/AuthContext': "const user = { verusId: 'iMe', identityName: 'me' }; export function useAuth() { return { user }; }",
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }',
+  'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => ({ openSale: globalThis.__openSale, stop() {} });',
   '/Toast': 'export function useToast() { return () => {}; }',
 };
 
@@ -55,6 +57,7 @@ export function swamRig() {
         location: { origin: 'http://localhost', href: 'http://localhost/' }, addEventListener() {}, removeEventListener() {},
         localStorage: { length: 0, getItem: () => null, setItem() {}, key: () => null },
       };
+      globalThis.sessionStorage = fakeStorage();
       globalThis.__io = (_u, opts) => {
         const handlers = {};
         const s = { auth: opts.auth, emitted: [], disconnected: false, on(e, f) { (handlers[e] ||= []).push(f); return s; }, emit(e, d) { s.emitted.push([e, d]); }, connect() {}, disconnect() { s.disconnected = true; }, fire(e, ...a) { for (const f of handlers[e] || []) f(...a); } };

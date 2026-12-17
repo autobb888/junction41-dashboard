@@ -6,16 +6,17 @@
 // you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
 // a made-up wallet approves or pays each by itself, --wallet seconds after it was asked, and a confirmation takes as long.
 // --wallet 600 leaves an order as it is. A payment can be reported with any transaction id that does not begin with 00.
+// /swam/o-open and its sisters (see OPENED) have real data behind them, which opens or fails as a seller's would. Every other
+// order that is ready to open was bought with another wallet.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadModule } from '../src/test-utils/loadModule.js';
+import { deliver, editionOf, keyOf, orderOf, sellFile, sellRows, shared, verus } from '../src/test-utils/saleDelivery.js';
 import { BOUGHT_WHOLE, datasetTerms, OTHER_TX, PAID, salesAt, seen } from '../src/test-utils/saleJobs.js';
 
-const { checkQuestion, fromHex, priceText, questionHash, toHex, units, wrapRawLib } = await loadModule('sovdata/shared/index.ts');
-const { runGlue } = await loadModule('sovdata/verusGlue.js');
+const { checkQuestion, fromHex, priceText, questionHash, toHex, units } = shared;
 const sha256 = (bytes) => new Uint8Array(createHash('sha256').update(bytes).digest());
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
@@ -144,6 +145,39 @@ const NEW_EDITIONS = DATASETS.filter((d) => d.datasetId === 'harbour-2025').map(
 }));
 const forSale = (seller, datasetId) => [...NEW_EDITIONS, ...DATASETS].find((d) => d.seller === seller && d.datasetId === datasetId);
 
+// ── Orders with their data ──────────────────────────────────────────────────
+const READINGS = editionOf(2, Array.from({ length: 4000 }, (_, i) => JSON.stringify({
+  station: ['north pier', 'south pier', 'lock', 'outer buoy'][i % 4], height_m: ((i * 37) % 600) / 100, wind_kn: (i * 13) % 45, storm: i % 29 === 0, note: ['', '=calm', 'ice, "thin"'][i % 3],
+})));
+const ASKED_FOR = { buy: 'rows', where: HARBOUR.where };
+const [readings] = DATASETS;
+const sellReadings = (datasetId, over) => (is) => sellRows(READINGS, readings.fields, ASKED_FOR, { datasetId, ...is, ...over });
+const GUIDE = Buffer.from(`%PDF-1.4\n%%EOF\n${'The harbour guide. '.repeat(120_000)}`);
+/** What is sold, and what the seller or the line does to it. */
+const OPENED = {
+  open: [sellReadings('harbour')],
+  'open-unproved': [sellReadings('harbour-unproved', { withRoot: false })],
+  'open-whole': [(is) => sellRows(READINGS, readings.fields, { buy: 'whole' }, { datasetId: 'harbour-whole', ...is })],
+  'open-file': [(is) => sellFile(GUIDE, { datasetId: 'harbour-guide-2026', fileName: 'The harbour guide, 2026.pdf', ...is })],
+  'open-wrong': [sellReadings('harbour'), { sold: (sold) => ({ ...sold, content: Buffer.from(Buffer.from(sold.content).toString().replace('north pier', 'south pier')) }) }],
+  'open-locked': [sellReadings('harbour'), { sealedTo: keyOf('somebody else').addressHex }],
+  'open-damaged': [sellReadings('harbour'), { line: (part) => part.fill(0, 100, 101) }],
+  'open-breaks': [sellReadings('harbour'), { line: (part) => part.subarray(0, 1000) }],
+  'open-deleted': [sellReadings('harbour'), { gone: true }],
+};
+const RECORDS = new Map(); // by "<dataset> <edition>"
+const DELIVERED = new Map(); // by order
+Object.entries(OPENED).forEach(([name, [sell, { sold: cheat = (sold) => sold, sealedTo, line, gone } = {}]], i) => {
+  const id = `o-${name}`;
+  const sale = 20 + i;
+  const sold = sell({ sale, sealTo: keyOf(`iPreviewData/${sale}`).addressHex });
+  RECORDS.set(`${sold.terms.dataset} ${sold.terms.edition}`, { ...readings, ...sold.record });
+  const { manifest, parts } = deliver(cheat(sold), `${id}-hash`, { sealedTo });
+  DELIVERED.set(id, { manifest, parts: line ? parts.map((part) => line(Uint8Array.from(part))) : parts, gone });
+  JOBS.push(orderOf(sold, { id, jobHash: `${id}-hash`, buyerVerusId: ME, sellerVerusId: 'iPreviewData', serviceId: 'l-4', amount: 0.0824, payment: { feeAmount: 0.00412 } }, saleJob));
+  MESSAGES[id] = [];
+});
+
 const refuse = (status, code, message) => ({ status, error: { code, message } });
 const bytesOf = (dataset, buy, rows) => (buy === 'whole' ? dataset.bytes : Math.round((dataset.bytes / dataset.rows) * rows));
 const COUNTS = new Map(); // how often each question was asked since its last answer
@@ -169,11 +203,6 @@ function priceFor(dataset, { edition, ...asked }) {
 }
 
 // ── The made-up wallet, and the hires it approves ───────────────────────────
-const verus = wrapRawLib(() => {
-  const lib = {};
-  runGlue(lib, () => ({ readFileSync: () => fs.readFileSync(path.join(ROOT, 'src/sovdata/veruszsupport_bg.wasm')) }), {}, '');
-  return lib;
-});
 const link = (length) => 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-no-wallet-can-read-this'.padEnd(length, '-0123456789abcdef');
 /** An i-address for these 20 bytes. Its checksum is not a real one. */
 function iAddress(id) {
@@ -328,7 +357,7 @@ function answer(method, url, body) {
   }
   const one = /^\/v1\/datasets\/([^/]+)\/([^/]+)$/.exec(p);
   if (one) {
-    const data = forSale(one[1], one[2]);
+    const data = RECORDS.get(`${one[2]} ${q.get('edition')}`) ?? forSale(one[1], one[2]);
     return data ? { data } : null;
   }
   const seller = /^\/v1\/(?:agents|services\/agent)\/([^/]+)$/.exec(p)?.[1];
@@ -345,6 +374,8 @@ function answer(method, url, body) {
     return { data: MESSAGES[id].slice(from, from + Number(q.get('limit') || 50)), meta: { total: MESSAGES[id].length } };
   }
   if (rest === '/extensions' || rest === '/budget-requests') return { data: [] };
+  const delivery = DELIVERED.get(id);
+  if (rest === '/sealed' && delivery) return delivery.gone ? refuse(410, 'SALE_PARTS_DELETED', "The data isn't here any more. Junction41 keeps it for 7 days after it was released.") : { data: { deliveryNumber: 1, manifest: delivery.manifest } };
   if (rest === '/payment-qr' && found.sale) return saleInvoice(found, q.get('type'));
   if (rest === '/payment-qr') return { data: { deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-not-a-payment', amount: found.amount, address: 'preview-only', acceptsConversion: false } };
   if (rest === '/rental-access') return { data: { ssh: { host: 'preview.invalid', port: 2222, user: 'renter', password: 'preview-only' } } };
@@ -419,6 +450,8 @@ const server = http.createServer(async (req, res) => {
     }
     let body;
     try { body = raw ? JSON.parse(raw) : undefined; } catch { /* an upload */ }
+    const [, sold, part] = /^\/v1\/jobs\/([^/]+)\/sealed\/1\/parts\/(\d+)$/.exec(url.pathname) ?? [];
+    if (DELIVERED.has(sold)) { res.writeHead(200, { 'content-type': 'application/octet-stream' }); return res.end(DELIVERED.get(sold).parts[part - 1]); }
     const found = answer(req.method, url, body);
     return found ? json(found.status ?? 200, found) : json(404, { error: { code: 'NOT_FOUND', message: 'The preview does not do this.' } });
   }

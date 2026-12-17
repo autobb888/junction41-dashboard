@@ -169,7 +169,7 @@ const NOT_HERE = ['SEAL_SCOPE', 'STOPPED']; // a wrong argument of ours; a worke
 const OURS = [
   ...SEALING.flatMap((f) => codesIn(f, /(?:new SealError|end)\('([A-Z_]+)'/g)),
   ...codesIn(path.join(SRC, 'sovdata/saleWorker.js'), /return '(no-[a-z]+)'/g),
-  ...codesIn(path.join(SRC, 'hooks/useSaleKey.js'), /failure\('([A-Z_]+)'\)/g),
+  ...['hooks/useSaleKey.js', 'components/datasets/OpenSale.jsx'].flatMap((f) => codesIn(path.join(SRC, f), /failure\('([A-Z_]+)'\)/g)),
 ].filter((code) => !NOT_HERE.includes(code));
 const REFUSALS = ['UNAUTHORIZED', 'RATE_LIMITED', 'SELLER_IS_BUYER', 'SELLER_NOT_FOUND', 'SALE_NOT_FOUND', 'CHAIN_SYNCING', 'RPC_UNAVAILABLE'];
 // What the server may note about an answer it refused. Two tests down, this list is held against the server's source.

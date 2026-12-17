@@ -20,6 +20,7 @@ export async function loadModule(modulePath) {
       format: 'esm',
       platform: 'neutral',
       loader: { '.wasm': 'dataurl' }, // .ts needs no entry
+      define: { 'import.meta.env': '{"VITE_API_URL":""}' },
       logLevel: 'silent',
     });
     return await import(pathToFileURL(outfile).href);
