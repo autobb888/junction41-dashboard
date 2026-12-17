@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { job, reply, STUBS, swamRig, T, flush } from '../../test-utils/swamRig.js';
 import { loadForMount } from '../../test-utils/mountHooks.js';
+import { FOUR_KINDS } from '../../test-utils/datasetKinds.js';
 
 const rig = swamRig();
 beforeEach(rig.start);
@@ -139,4 +140,27 @@ test('work can be hired from its card', async () => {
   says(['iMe', link(id)]);
   const m = await rig.show([job('p1')]);
   assert.deepEqual(links(m, cards(m)[0])[1], ['Hire', `/sovagent/iTea?listing=${id}&action=hire`]);
+});
+
+test('a linked dataset sold by the row, whole, both ways, or as a file: its price in words, and Hire', async () => {
+  const ids = FOUR_KINDS.map(({ dataset }) => `kind-${dataset.datasetId}-${++n}`);
+  ids.forEach((id, i) => { rig.answers[`/v1/datasets/iTea/${id}`] = { ...FOUR_KINDS[i].dataset, datasetId: id }; });
+  says(['iSeller', ids.map(setLink).join('\n')]);
+  const m = await rig.show([job('p1')]);
+  assert.equal(cards(m).length, 4);
+  cards(m).forEach((card, i) => {
+    assert.ok(m.textOf(card).replace(/\s+/g, ' ').includes(` ${FOUR_KINDS[i].says} `), FOUR_KINDS[i].says);
+    assert.deepEqual(links(m, card).map(([t]) => t), ['Open', 'Hire']);
+  });
+});
+
+test('a listing that cannot be drawn says so on its card, and the conversation stays', async () => {
+  const [bad, good] = [fresh(), fresh()];
+  rig.answers[`/v1/services/${bad}`] = listing(bad, { name: 'Broken', serviceType: 'api-endpoint', modelPricing: [null] });
+  rig.answers[`/v1/services/${good}`] = listing(good);
+  says(['iSeller', `Have a look:\n${link(bad)}\n${link(good)}`]);
+  const m = await rig.show([job('p1')]);
+  assert.match(m.textOf(cards(m)[0]), /This listing can't be shown right now\./);
+  assert.match(m.textOf(cards(m)[1]), /Tea prices/);
+  assert.match(m.text(), /Have a look/);
 });

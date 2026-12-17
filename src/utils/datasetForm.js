@@ -43,8 +43,9 @@ export function carryForm(form, before, after) {
 /** What the seller changed that touches a hire, a sentence each. `rowsBought` is how many rows the amount was to buy. */
 export function datasetChanges(before, after, rowsBought = 0) {
   const changes = [];
-  const price = ({ pricing }) => `${Number(pricing.amount)} ${pricing.currency}`;
-  if (price(before) !== price(after)) {
+  const price = ({ pricing }) => pricing && `${Number(pricing.amount)} ${pricing.currency}`;
+  if (!after.pricing) changes.push('It is not sold by the row any more, only whole.');
+  else if (price(before) !== price(after)) {
     changes.push(`One row costs ${after.pricing.amount} ${after.pricing.currency} now, not ${before.pricing.amount} ${before.pricing.currency}.`);
   }
   const is = (fields, name) => JSON.stringify(fields.find((f) => f.name === name));
@@ -79,7 +80,7 @@ export function readDatasetForm({ datasetId, fields, pricing, rows }, form) {
   const terms = datasetV2Terms({ datasetId, fields, conditions, q });
   if (!terms.ok && search.ok) problems.filter = terms.message;
   const complete = Object.keys(problems).length === 0;
-  const pays = datasetAmount(form.amount, pricing.amount, pricing.currency, { rows, payMore: form.payMore });
+  const pays = datasetAmount(form.amount, pricing?.amount, pricing?.currency, { rows, payMore: form.payMore });
   if (!pays.ok) problems.amount = pays.message;
   return { terms: complete ? terms.terms : null, pays: pays.ok ? pays : null, enough: pays.enough, problems, first: Object.values(problems)[0] ?? null };
 }

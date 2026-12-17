@@ -1,7 +1,8 @@
 // A listing inside a chat message (spec 2026-12-15 §14.4): written as a link, read back as ids and nothing else.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { canHireHere, datasetListing, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches, perMillion, perToken } from './listing.js';
+import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
+import { canHireHere, datasetListing, editionText, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches, perMillion, perToken } from './listing.js';
 
 const ID = '3f2a7c1e-0b4d-4e5f-8a9b-1c2d3e4f5a6b';
 const ID2 = '9d1b5c77-2222-4e5f-8a9b-1c2d3e4f5a6b';
@@ -123,4 +124,22 @@ test('a seller without a catalog: priced per row, and its button does not say Hi
     assert.equal(pricedByMatches(service), false);
     assert.equal(hireLabel(service), 'Hire');
   }
+});
+
+test('what a dataset costs: for one row, for everything, or both; one without a price is not for hire', () => {
+  for (const { dataset, says } of FOUR_KINDS) {
+    const set = datasetListing(dataset);
+    assert.equal(listingPrice(set), says);
+    assert.equal(canHireHere(set), true, says);
+  }
+  const long = datasetListing({ ...FOUR_KINDS[2].dataset, pricing: { currency: 'VRSCTEST', amount: '0.00012345' }, wholePrice: { currency: 'VRSCTEST', amount: '123456.0001' } });
+  assert.match(listingMessage('', [long]), /0\.00012345 VRSCTEST per row, or 123456\.0001 VRSCTEST for everything\]\(/, 'the whole price fits in a message');
+  const none = datasetListing({ ...FOUR_KINDS[0].dataset, pricing: null, wholePrice: null });
+  assert.deepEqual([listingPrice(none), canHireHere(none)], ['no price', false]);
+});
+
+test('an edition: its number and its date, on the day it names in every time zone', () => {
+  const day = new Date(2026, 11, 1).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+  assert.equal(editionText({ number: 3, date: '2026-12-01' }), `Edition 3 (${day})`);
+  assert.equal(editionText({ number: 4, date: 'soon' }), 'Edition 4');
 });

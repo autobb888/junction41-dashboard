@@ -75,6 +75,7 @@ test('AgentDetailPage: no raw turnaround chip beside the Session length; the on-
 import { beforeEach, afterEach } from 'node:test';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { datasetListing } from '../utils/listing.js';
+import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
 
 const nothing = 'export default function Stub() { return null; }';
 const SET_STUBS = {
@@ -707,4 +708,34 @@ test('both buttons say what they do while the price is read', async () => {
   answer(orchard());
   await waitAll();
   assert.throws(() => first.button('Checking the price…'));
+});
+
+test('the window of a dataset sold by the row, whole, both ways and of a file opens, with its price in words', async () => {
+  for (const { dataset, says } of FOUR_KINDS) {
+    const m = await hireForm({ service: datasetListing(dataset), datasets: FOUR_KINDS.map((k) => k.dataset) });
+    assert.ok(m.text().includes(says), says);
+    if (dataset.pricing) { assert.ok(m.byLabel(AMOUNT)); continue; }
+    assert.match(m.text(), /This dataset is only sold whole, and that can't be bought on this site yet\./);
+    assert.doesNotMatch(m.text(), NO_ROWS, 'a file has no rows, and is not empty');
+    assert.equal(m.button('Continue with Verus Wallet').props.disabled, true);
+    m.fill('hire-dataset', 'rows');
+    assert.ok(m.byLabel(AMOUNT), 'another one of the seller can be picked');
+  }
+});
+
+test('a window that cannot be drawn can be closed, and the page behind it stays', async () => {
+  let closed = 0;
+  const m = await hireForm({ service: datasetListing(orchard({ fields: null })), onClose: () => { closed += 1; } });
+  assert.match(m.text(), /This dataset can't be shown right now\./);
+  m.click(m.button('Close'));
+  assert.equal(closed, 1);
+});
+
+test('meanwhile the seller sells it only whole: the hire stops and says so', async () => {
+  const m = await hireForm();
+  m.fill(AMOUNT, '0.05');
+  sold['orchard-2026'] = orchard({ pricing: null, wholePrice: { currency: 'VRSCTEST', amount: '0.5' } });
+  await m.go();
+  assert.equal(sentCalls.length, 0);
+  assert.match(alertText(m), /The seller changed this dataset.*It is not sold by the row any more/);
 });

@@ -72,22 +72,27 @@ const LISTINGS = [
   status: 'active', online: true, agentOnline: true, hireable: true, hireBlockedReason: null, acceptedCurrencies: [],
   ...({ iPreviewData: { hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }, iPreviewNewData: { hireable: false, hireBlockedReason: 'DATASET_NOT_AVAILABLE' } }[verusId]),
 }));
-const dataset = (seller, serviceId, datasetId, title, rows, bytes, amount, description, fields) => ({
-  seller, sellerName: NAMES[seller].split('.')[0], datasetId, title, description, rows, bytes, fields, pricing: { currency: 'VRSCTEST', amount },
-  contractTerms: null, contractTermsHash: null, serviceId, catalogState: fields.length ? 'verified' : 'legacy',
+const price = (amount) => (amount ? { currency: 'VRSCTEST', amount } : null);
+const dataset = (seller, serviceId, datasetId, title, rows, bytes, { row, whole }, description, fields, over = {}) => ({
+  seller, sellerName: NAMES[seller].split('.')[0], datasetId, title, description, kind: 'rows', rows, bytes, fields, pricing: price(row), wholePrice: price(whole),
+  edition: { number: 2, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: 'cd'.repeat(32) }, fileName: null, mediaType: null,
+  contractTerms: null, contractTermsHash: null, serviceId, catalogState: 'verified', ...over,
 });
+// Sold by the row and whole, by the row, whole (and too large for a proof), and as a file; then a seller without a catalog.
 const DATASETS = [
-  dataset('iPreviewData', 'l-4', 'harbour-2026', 'Harbour readings 2026', 48_210, 3_900_000, '0.0002', 'Water height and wind at four stations, every ten minutes since January.', [
+  dataset('iPreviewData', 'l-4', 'harbour-2026', 'Harbour readings 2026', 48_210, 3_900_000, { row: '0.0002', whole: '4.5' }, 'Water height and wind at four stations, every ten minutes since January.', [
     { name: 'station', type: 'enum', values: ['north pier', 'south pier', 'lock', 'outer buoy'] }, { name: 'height_m', type: 'number' }, { name: 'wind_kn', type: 'number' }, { name: 'storm', type: 'boolean' }, { name: 'note', type: 'string' },
   ]),
-  dataset('iPreviewData', 'l-4', 'harbour-2025', 'Harbour readings 2025', 52_560, 4_100_000, '0.0001', 'The same four stations for the whole of last year.', [
+  dataset('iPreviewData', 'l-4', 'harbour-2025', 'Harbour readings 2025', 52_560, 4_100_000, { row: '0.0001' }, 'The same four stations for the whole of last year.', [
     { name: 'station', type: 'enum', values: ['north pier', 'south pier', 'lock', 'outer buoy'] }, { name: 'height_m', type: 'number' },
+    { name: 'mean_significant_wave_height_over_the_last_six_hours_m', type: 'number' }, { name: 'observer_remarks_as_written_in_the_harbour_log', type: 'string' },
   ]),
-  // A small one with the title of the first: the id tells them apart, and a large amount is more than all its rows cost.
-  dataset('iPreviewData', 'l-4', 'harbour-2026-storms', 'Harbour readings 2026', 120, 9_800, '0.0002', 'Only the readings taken during a storm.', [
+  // With the title of the first: the id tells them apart.
+  dataset('iPreviewData', 'l-4', 'harbour-2026-all-sensors', 'Harbour readings 2026', 2_400_000, 98_000_000, { whole: '12' }, 'Every sensor, every second.', [
     { name: 'height_m', type: 'number' }, { name: 'wind_kn', type: 'number' },
-  ]),
-  dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, '1', 'Frost, rain and daylight by town. Ask for what you need in your own words.', []),
+  ], { edition: { number: 1, date: '2026-11-20', sha256: 'ef'.repeat(32), rowsRoot: null } }),
+  dataset('iPreviewData', 'l-4', 'harbour-guide', 'The harbour guide', 0, 2_300_000, { whole: '0.8' }, 'Tides, moorings and charts for visiting boats, in 60 pages.', [], { kind: 'file', fileName: 'harbour-guide-2026.pdf', mediaType: 'application/pdf' }),
+  dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, { row: '1' }, 'Frost, rain and daylight by town. Ask for what you need in your own words.', [], { edition: null, catalogState: 'legacy' }),
 ];
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 

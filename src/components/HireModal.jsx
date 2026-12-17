@@ -21,6 +21,7 @@ import { readDataset } from '../hooks/useDatasets';
 import { useDialog } from '../hooks/useDialog';
 import { datasetListing, listingPrice, pricedByMatches } from '../utils/listing';
 import { shown } from '../utils/visibleText';
+import ListingBoundary from './ListingBoundary';
 import DatasetHireFields from './datasets/DatasetHireFields';
 import { OpenRowsNotice } from './datasets/OpenRows';
 import PricedByMatches from './datasets/PricedByMatches';
@@ -56,7 +57,20 @@ const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId |
 export default function HireModal(props) {
   const { service, agent, onClose } = props;
   if (service && pricedByMatches(service)) return <PricedByMatches service={service} sellerId={sellerOf(service, agent)} onClose={onClose} />;
-  return <HireForm {...props} />;
+  if (!service?.dataset) return <HireForm {...props} />;
+  return <ListingBoundary instead={<BrokenWindow onClose={onClose} />}><HireForm {...props} /></ListingBoundary>;
+}
+
+function BrokenWindow({ onClose }) {
+  const ref = useDialog(onClose);
+  return (
+    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label="Hire a dataset" className="bg-gray-800 rounded-xl p-6 space-y-4 text-gray-300" onClick={(e) => e.stopPropagation()}>
+        <p>This dataset can&apos;t be shown right now.</p>
+        <button type="button" className="btn-secondary" onClick={onClose}>Close</button>
+      </div>
+    </div>
+  );
 }
 
 function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess }) {
@@ -190,7 +204,8 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
   // Re-checked on every render, so a page left open across the sunset sends genreq (fix round 1, M-2).
   const hireProtocol = isDataset ? 'genreq' : selectableWalletProtocol(walletProtocol);
   const coinNotPayable = isDataset && !canPayIn(selectedPricing?.currency || service?.currency);
-  const noRows = catalogDataset?.rows === 0;
+  const onlyWhole = isDataset && !catalogDataset.pricing;
+  const noRows = !onlyWhole && catalogDataset?.rows === 0;
   const amount = isDataset ? rowsHire.pays?.amount ?? 0 : listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -542,6 +557,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
             <p role="status" className="dataset-problem">{`This dataset is priced in ${currency}. Only ${NATIVE_CURRENCY} can be paid on Junction41, so it cannot be hired here.`}</p>
           )}
           {noRows && <p role="status" className="dataset-problem">{NO_ROWS}</p>}
+          {onlyWhole && <p role="status" className="dataset-problem">This dataset is only sold whole, and that can&apos;t be bought on this site yet.</p>}
 
           {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
           {sessionLengthLabel(service) && (
@@ -579,7 +595,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
             </div>
           )}
 
-          {catalogDataset && <DatasetHireFields dataset={catalogDataset} form={rowsForm} read={rowsHire} tried={triedRows} onChange={setRowsForm} />}
+          {catalogDataset?.pricing && <DatasetHireFields dataset={catalogDataset} form={rowsForm} read={rowsHire} tried={triedRows} onChange={setRowsForm} />}
 
           {!isDataset && (
           <>
@@ -856,7 +872,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                       Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !hasListing || !sellerVerusId || coinNotPayable || noRows || (!isDataset && !description.trim())}
+                      disabled={consentLoading || !hasListing || !sellerVerusId || coinNotPayable || noRows || onlyWhole || (!isDataset && !description.trim())}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
                       {checking ? CHECKING : consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>

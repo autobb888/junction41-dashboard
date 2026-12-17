@@ -3,6 +3,7 @@ import { useListing } from '../../hooks/useListing';
 import { KIND_LABELS } from '../../swam/project';
 import { useSellerName } from '../../swam/useSellerName';
 import { isSellerOffline } from '../../utils/hireGate';
+import ListingBoundary from '../ListingBoundary';
 import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '../../utils/listing';
 
 function Listing({ service }) {
@@ -32,7 +33,11 @@ export default function ListingCard({ link }) {
   const { state, service, retry } = useListing(link);
   return (
     <div className="listing-card">
-      {state === 'ready' && <Listing service={service} />}
+      {state === 'ready' && (
+        <ListingBoundary instead={<p>This listing can&apos;t be shown right now.</p>}>
+          <Listing service={service} />
+        </ListingBoundary>
+      )}
       {state === 'reading' && <p role="status">Reading the listing…</p>}
       {state === 'gone' && <p>{link.dataset ? 'This dataset is not for sale right now.' : 'This listing is no longer on Junction41.'} <Link to={`/sovagent/${encodeURIComponent(link.seller)}`}>See the seller</Link></p>}
       {state === 'failed' && <p>Couldn&apos;t load this listing. <button type="button" onClick={retry}>Try again</button></p>}

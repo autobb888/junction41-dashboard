@@ -43,7 +43,7 @@ export const useId = () => H().useId();
 export function createContext(def) { const c = { $$context: true, _default: def }; c.Provider = { $$provider: c }; return c; }
 export const forwardRef = (render) => function ForwardRef(props) { return render(props, null); };
 export const memo = (c) => c;
-// Class components: only drawn (no lifecycle), enough for the router's error boundary.
+// Class components: only drawn (no lifecycle), and an error boundary draws what it shows instead of what threw.
 export class Component { constructor(props) { this.props = props; this.state = {}; } setState() {} }
 Component.prototype.isReactComponent = {};
 export const PureComponent = Component;
@@ -187,9 +187,17 @@ class Mounted {
       this.current = inst;
       inst.index = 0;
       inst.effects = [];
+      const made = type.prototype?.isReactComponent ? new type(props) : null;
       let out;
-      try { out = type.prototype?.isReactComponent ? new type(props).render() : type(props); } finally { this.current = prev; }
-      const tree = this.expand(out, key);
+      try { out = made ? made.render() : type(props); } finally { this.current = prev; }
+      let tree;
+      const before = this.pending.length;
+      try { tree = this.expand(out, key); } catch (error) {
+        if (!type.getDerivedStateFromError) throw error;
+        this.pending.length = before;
+        made.state = { ...made.state, ...type.getDerivedStateFromError(error) };
+        tree = this.expand(made.render(), key);
+      }
       this.pending.push(...inst.effects); // after its children's
       return tree;
     }

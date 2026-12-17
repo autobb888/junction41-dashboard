@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 
 const SOURCE = `
   import { createElement } from 'react';
@@ -191,4 +192,36 @@ test('a dataset of a seller without a catalog: "How to hire", also signed out, a
   assert.equal(globalThis.__asked, 0, 'reading why needs no account');
   assert.match(m.text(), /HIRE Old one/);
   assert.ok(m.byLabel('Hire Set a'));
+});
+
+const cardTexts = (m) => m.hosts().filter((n) => n.props['data-dataset']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
+test('sold by the row, whole, both ways, or as a file: each card says its price, what it holds and its edition', async () => {
+  answer = () => ({ data: FOUR_KINDS.map((k) => k.dataset), nextCursor: null });
+  const m = await page();
+  const cards = cardTexts(m);
+  assert.equal(cards.length, 4);
+  FOUR_KINDS.forEach(({ says, holds }, i) => {
+    assert.ok(cards[i].includes(` ${says} `), `${says}: ${cards[i]}`);
+    assert.match(cards[i], holds);
+    assert.match(cards[i], /Edition 3 \(/);
+  });
+  assert.doesNotMatch(cards[3], /rows/);
+  m.click(m.byLabel('Hire Set file'));
+  assert.equal(globalThis.__modal.service.dataset.datasetId, 'file');
+});
+
+test("a file's name and type are the seller's words: a hidden character in them is named, a type nobody knows is shown as it is", async () => {
+  answer = () => ({ data: [kindOfDataset('odd', { kind: 'file', fields: [], fileName: 'guide\u202efdp.txt', mediaType: 'font/woff', wholePrice: { currency: 'VRSCTEST', amount: '2' }, edition: null })], nextCursor: null });
+  const [card] = cardTexts(await page());
+  assert.match(card, /guide\[hidden U\+202E\]fdp\.txt, font\/woff, 3\.0 MB/);
+  assert.doesNotMatch(card, /Edition/);
+});
+
+test('one dataset that cannot be drawn leaves the others standing', async () => {
+  answer = () => ({ data: [view('a'), view('broken', { fields: null }), view('b')], nextCursor: null });
+  const m = await page();
+  assert.deepEqual(titles(m), ['iTea/a', 'iTea/b']);
+  assert.match(m.text(), /Set a .*This dataset can't be shown right now\. .*Set b/);
+  m.click(m.byLabel('Hire Set b'));
+  assert.match(m.text(), /HIRE Set b/);
 });

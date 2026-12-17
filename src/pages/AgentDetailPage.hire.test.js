@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -314,4 +315,21 @@ test('a seller without a catalog: its listing is priced per row and says "How to
   m = await page({ online: false, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' }, { ...old, hireable: false, hireBlockedReason: 'SELLER_UNREACHABLE' });
   assert.match(m.text(), /Seller offline/);
   assert.throws(() => m.button('How to hire'));
+});
+
+test("the seller's page shows a dataset sold by the row, whole, both ways and a file; one that cannot be drawn leaves the rest", async () => {
+  globalThis.document.getElementById = () => null;
+  datasets([...FOUR_KINDS.map((k) => k.dataset), set('broken', { fields: null })]);
+  const m = await page({}, dataListing);
+  const text = m.text();
+  for (const { says, holds } of FOUR_KINDS) { assert.ok(text.includes(says), says); assert.match(text, holds); }
+  assert.match(text, /This dataset can't be shown right now\./);
+});
+
+test('a link to a dataset that is only sold whole opens its hire window', async () => {
+  globalThis.document.getElementById = () => null;
+  datasets([FOUR_KINDS[1].dataset]);
+  globalThis.__search = 'listing=s1&dataset=whole&action=hire';
+  await page({}, dataListing);
+  assert.equal(globalThis.__modal.service.dataset.datasetId, 'whole');
 });

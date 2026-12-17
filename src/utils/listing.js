@@ -2,6 +2,7 @@
 // sovagent reads the link, any client can show it, and this site draws it as a card. Only the ids in a link are ever
 // used; the name and the price on the card come from Junction41.
 import { KIND_LABELS, nodeKind } from '../swam/project.js';
+import { parseLocalDate } from './date.js';
 
 export const MAX_LISTINGS = 5;
 
@@ -23,10 +24,22 @@ export function listingKind(service) {
  * listing id, so the dataset goes with it: `listingKey` tells two of them apart.
  */
 export function datasetListing(dataset) {
+  const price = dataset.pricing ?? dataset.wholePrice; // a seller offers one row, everything, or both
   return {
     id: dataset.serviceId, verusId: dataset.seller, agentName: dataset.sellerName, name: dataset.title, description: dataset.description,
-    serviceType: 'dataset', kind: 'data', price: dataset.pricing.amount, currency: dataset.pricing.currency, hireable: true, dataset,
+    serviceType: 'dataset', kind: 'data', price: price?.amount, currency: price?.currency, hireable: Boolean(price), dataset,
   };
+}
+
+function datasetPrice({ pricing, wholePrice }) {
+  const prices = [pricing && `${pricing.amount} ${pricing.currency} per row`, wholePrice && `${wholePrice.amount} ${wholePrice.currency} for everything`];
+  return prices.filter(Boolean).join(', or ') || 'no price';
+}
+
+/** "Edition 3 (Dec 1, 2026)". */
+export function editionText({ number, date }) {
+  const day = parseLocalDate(date)?.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+  return `Edition ${number}${day ? ` (${day})` : ''}`;
 }
 
 /** Names a listing, or one dataset of it. Takes a listing, or what `listingsIn` read from a link. */
@@ -51,7 +64,9 @@ export function listingPrice(service) {
     const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => perMillion(m.inputTokenRate)).filter((r) => r !== null);
     if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
   }
-  return isFree(service) ? 'Free' : `${service.price} ${service.currency}${service.serviceType === 'dataset' ? ' per row' : ''}`;
+  if (isFree(service)) return 'Free';
+  if (service.dataset) return datasetPrice(service.dataset);
+  return `${service.price} ${service.currency}${service.serviceType === 'dataset' ? ' per row' : ''}`;
 }
 
 const isFree = (service) => Number(service.price) === 0 && service.serviceType !== 'gpu-rental';
@@ -87,7 +102,7 @@ function plain(text, max) {
 export function listingMessage(text, listings) {
   const lines = listings.map((s) => {
     const seller = plain(s.qualifiedName || s.agentName || s.verusId, 80);
-    return `[${KIND_LABELS[listingKind(s)]} listing: ${plain(s.name, 80)} by ${seller}, ${plain(listingPrice(s), 60)}](${window.location.origin}${listingPath(s)})`;
+    return `[${KIND_LABELS[listingKind(s)]} listing: ${plain(s.name, 80)} by ${seller}, ${plain(listingPrice(s), 120)}](${window.location.origin}${listingPath(s)})`;
   });
   return [text.trim(), lines.join('\n')].filter(Boolean).join('\n\n');
 }
