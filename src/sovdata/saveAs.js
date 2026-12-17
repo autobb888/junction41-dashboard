@@ -138,7 +138,7 @@ export function filesOf(content, record) {
     try {
       files[id] = how();
     } catch (e) {
-      missing[id] = e.code ?? 'NO_ROOM';
+      missing[id] = typeof e?.code === 'string' ? e.code : 'NO_ROOM'; // A browser's own error can have a number there.
     }
   };
   make(csv, () => {

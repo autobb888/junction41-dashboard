@@ -158,6 +158,17 @@ test('no room for one form takes only that one away', (t) => {
   }
 });
 
+test('an error with a code of its own is told of as one of ours', (t) => {
+  const Real = Blob;
+  t.after(() => { globalThis.Blob = Real; });
+  for (const code of [22, 0]) { // A DOMException has a number there.
+    globalThis.Blob = class extends Real {
+      constructor(parts, options) { if (options?.type === 'text/csv') throw Object.assign(new Error('full'), { code }); super(parts, options); }
+    };
+    assert.deepEqual(outcome(utf8(LINES)), [['json', 'jsonl'], { csv: 'NO_ROOM' }], `code ${code}`);
+  }
+});
+
 test('lines that take too long cost the other formats, never the data', (t) => {
   let now = 0;
   t.mock.method(performance, 'now', () => now);

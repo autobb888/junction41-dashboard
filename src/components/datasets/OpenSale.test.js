@@ -183,7 +183,7 @@ test('rows that can only be saved as they came: said, and no link that leads now
 });
 
 test('a format that can\'t be made: which, and why, and the others are there', async () => {
-  const codes = [...fs.readFileSync(new URL('../../sovdata/saveAs.js', import.meta.url), 'utf8').matchAll(/'([A-Z]+(?:_[A-Z]+)?)'\)|\?\? '([A-Z_]+)'/g)].map(([, thrown, other]) => thrown ?? other);
+  const codes = [...fs.readFileSync(new URL('../../sovdata/saveAs.js', import.meta.url), 'utf8').matchAll(/'([A-Z]+(?:_[A-Z]+)?)'\)|e\.code : '([A-Z_]+)'/g)].map(([, thrown, other]) => thrown ?? other);
   assert.deepEqual([...codes].sort(), ['NO_COLUMNS', 'NO_ROOM', 'TIME', 'TOO_DEEP', 'UNREADABLE']);
   const said = new Set();
   for (const code of codes) {
