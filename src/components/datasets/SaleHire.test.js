@@ -976,6 +976,15 @@ test('confirmed, and no answer, with another question on the screen: an approval
   assert.deepEqual([m.done.at(-1), challenges().length], ['closed', 0]);
 });
 
+test('confirmed, and no answer, and loaded again with the same question: it is offered to confirm again, with the same key', async () => {
+  const m = await unknown({ status: 'awaiting_confirm' });
+  await m.pass(12);
+  assert.match(m.says(), /Total: 0\.2247.*Your key is ready\./);
+  assert.deepEqual([m.offers(CONFIRM), m.offers(GO), m.offers(KEY), m.offers(CHECK)], [true, false, false, false]);
+  await m.press(CONFIRM);
+  assert.deepEqual([m.done.at(-1), challenges().length], ['closed', 0]);
+});
+
 test('confirmed, and no answer, and now the dataset cannot be bought here: what became of that hire is said all the same', async () => {
   const none = orchard({ rows: 0, edition: fourth().edition });
   let m = await unknown(lost, { sold: none });
