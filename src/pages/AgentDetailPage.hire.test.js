@@ -270,6 +270,21 @@ test('loaded again while a hire window was open: it opens again once the seller 
   assert.deepEqual([globalThis.__modal.service.dataset.datasetId, globalThis.__modal.service.qualifiedName], ['far', 'grove.agentplatform@']);
 });
 
+test('loaded again, and another Hire is pressed while the dataset is read: the window that is open stays', async () => {
+  Object.assign(globalThis.window.location, { pathname: '/sovagent/iSeller' });
+  globalThis.window.history = { state: null };
+  sessionStorage.setItem('j41-sale-key:iBuyer/hire', JSON.stringify({ about: { at: '/sovagent/iSeller undefined', seller: 'iSeller', datasetId: 'far' } }));
+  let read;
+  const far = new Promise((r) => { read = () => r(json({ data: set('far') })()); });
+  routes.push([/\/v1\/datasets\/iSeller\/far$/, () => far]);
+  datasets([set('a')]);
+  const m = await page({}, dataListing);
+  m.click(m.byLabel('Hire Set a'));
+  read();
+  await flush();
+  assert.equal(globalThis.__modal.service.dataset.datasetId, 'a');
+});
+
 test('looking for a linked dataset stops when the pages bring nothing new', async () => {
   globalThis.document.getElementById = () => null;
   datasets([set('a')], 'verified', 'again');

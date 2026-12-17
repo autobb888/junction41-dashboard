@@ -20,10 +20,15 @@ const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last sign
  *   <buyer>/hire/<seller>/<dataset>     the question that was asked of it last, and its price
  *   <buyer>/order/<seller>/<dataset>    the hire of it that the phone is asked to approve
  *
- * A tab keeps the 100 newest, far below what a browser allows. A key that went is no loss: the wallet makes it again.
+ * A tab keeps the 100 newest, far below what a browser allows. A key that went is no loss: the wallet makes it again. An error
+ * with the code NO_ROOM when the tab can't keep it: other things of the page can fill it.
  */
 export function rememberKey(name, ivkHex, about) {
-  sessionStorage.setItem(PREFIX + name, JSON.stringify({ ivkHex, about, at: Date.now() }));
+  try {
+    sessionStorage.setItem(PREFIX + name, JSON.stringify({ ivkHex, about, at: Date.now() }));
+  } catch {
+    throw Object.assign(new Error('NO_ROOM'), { code: 'NO_ROOM' });
+  }
   const names = kept();
   if (names.length > MOST_KEPT) names.sort((a, b) => keptAt(b) - keptAt(a)).slice(MOST_KEPT).forEach(drop);
 }
@@ -34,8 +39,10 @@ export function recallKey(name) {
   return about === undefined ? null : { ivkHex, about };
 }
 
-/** The same for what has no key of its own. */
-export const remember = (name, about) => rememberKey(name, null, about);
+/** The same for what has no key of its own. It is only needed after a reload, so a tab with no room goes on without it. */
+export function remember(name, about) {
+  try { rememberKey(name, null, about); } catch { /* what was kept under this name before stays */ }
+}
 export const recall = (name) => recallKey(name)?.about ?? null;
 /** All that is kept under a place, like `<buyer>/order/<seller>`. */
 export const recallUnder = (place) => kept().map((name) => name.slice(PREFIX.length)).filter((name) => name.startsWith(`${place}/`)).map(recall);
@@ -60,17 +67,28 @@ const drop = (name) => sessionStorage.removeItem(name);
 
 /** Signing out empties every tab. This is the word to the others. */
 export function saySignOut() {
-  localStorage.setItem(SIGNED_OUT, Date.now());
+  try { localStorage.setItem(SIGNED_OUT, Date.now()); } catch { /* no room: the others find out when they ask Junction41 */ }
 }
 
 /** `onSignOut` runs when somebody signs out in another tab. Gives what ends that. */
 export function hearSignOuts(onSignOut) {
   // A phone's browser puts tabs away, and such a tab hears nothing. So it looks when it is opened again.
-  const signedOutAt = Number(localStorage.getItem(SIGNED_OUT));
-  kept().filter((name) => keptAt(name) < signedOutAt).forEach(drop);
-  const onStorage = ({ key }) => { if (key === SIGNED_OUT) onSignOut(); };
+  const last = () => Number(localStorage.getItem(SIGNED_OUT));
+  let known = last();
+  kept().filter((name) => keptAt(name) < known).forEach(drop);
+  function hear() {
+    known = last();
+    onSignOut();
+  }
+  const onStorage = ({ key }) => { if (key === SIGNED_OUT) hear(); };
+  // The same for a page that the browser kept as it was, and shows again when somebody goes back to it.
+  const onShow = () => { if (last() > known) hear(); };
   window.addEventListener('storage', onStorage);
-  return () => window.removeEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onShow);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener('pageshow', onShow);
+  };
 }
 
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -99,6 +117,7 @@ const REASONS = {
   'no-worker': 'This browser can\'t run work in the background, and opening data needs that. Use a newer browser.',
   'no-wasm': 'This browser has WebAssembly switched off or doesn\'t have it, and the Verus library needs it. Use another browser.',
   'no-subtle': 'This page works only over https.',
+  NO_ROOM: 'This tab has no room left to keep your key. Open Junction41 in a new tab and go on there.',
   // Making the request
   UNREACHABLE: 'Junction41 could not be reached. Check your connection and try again.',
   UNAUTHORIZED: 'You were signed out. Sign in and try again.',

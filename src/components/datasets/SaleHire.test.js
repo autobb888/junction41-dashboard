@@ -111,8 +111,10 @@ async function respond(url, method, body) {
       fee: whole ? '0.2' : '0.0107', currency: 'VRSCTEST', questionHash: questionHash(at[1], edition, question, { sha256 }),
     });
   }
+  if (is('POST /v1/datasets/sales') && server.numbered) return server.numbered();
   if (is('POST /v1/datasets/sales')) { server.sale += 1; return reply(200, { data: { seller: 'iSeller', sale: server.sale } }); }
   if ((at = is('POST /v1/datasets/sales/iSeller/(\\d+)/keyreq'))) {
+    if (server.keyed) return server.keyed();
     server.asked = { sale: Number(at[1]), id: IDS[(server.keys = (server.keys ?? -1) + 1) % 3] };
     server.keyAnswered = false;
     return reply(200, { challengeId: server.asked.id, deeplink: link(`key-${at[1]}`), expectedSigner: globalThis.__user.verusId });
@@ -1256,6 +1258,42 @@ test('the key step says what went wrong and offers the way on', async () => {
   assert.equal(m.problems(), '');
 });
 
+test('a key request that gets no answer ends after 30 seconds, and can be asked again', async () => {
+  for (const stalls of ['numbered', 'keyed']) {
+    newTab();
+    const m = await until('priced', await hireWindow(orchard()));
+    server[stalls] = hangs;
+    await m.press(KEY);
+    await m.pass(29);
+    assert.equal(m.problems(), '', stalls);
+    await m.pass(2);
+    assert.match(m.problems(), /could not be reached/, stalls);
+    server[stalls] = null;
+    await m.press('Ask again');
+    assert.ok(m.qr(), stalls);
+    m.unmount();
+  }
+});
+
+test('a tab with no room left: the window works on, and only a new key cannot be made, for the right reason', async () => {
+  let full = true;
+  globalThis.sessionStorage = fakeStorage(() => full);
+  let m = await hireWindow();
+  m.fill(FIND, 'ripe');
+  await steps.priced(m);
+  await steps.asked(m);
+  assert.match(m.problems(), /^This tab has no room left to keep your key\. Open Junction41 in a new tab and go on there\.$/);
+  assert.equal(m.qr(), null);
+  m.click(m.byLabel('Close'));
+  full = false;
+  m = await until('keyed', await hireWindow());
+  full = true;
+  await steps.drawn(m);
+  await steps.approved(m);
+  await m.press(CONFIRM);
+  assert.equal(m.done.at(-1), 'closed', 'with a key the hire goes through');
+});
+
 test('while the key is asked for: one press is one number; what to look at in the wallet is said once, and an outage goes first', async () => {
   const m = await until('priced');
   let made;
@@ -1336,6 +1374,22 @@ test('a step that changes comes into view, also when the page is loaded again; n
   assert.equal(m.focus.scrolled.map((at) => m.textOf(m.focus.elements.get(at).host).trim().slice(0, 2)).at(-1), '2.', 'loaded again');
   assert.ok((await m.scrolls(() => m.enter(GO))).includes('2.'));
   assert.ok((await m.scrolls(() => steps.approved(m))).includes('2.'));
+});
+
+test('loaded again with a condition in the question: the step is in view, and the focus is in the window and not on the condition', async () => {
+  let m = await focused();
+  await m.press('Add a condition');
+  m.fill('Value for condition 1', 'red');
+  await m.press(CHECK);
+  await m.press(KEY);
+  m.unmount();
+  const opener = { focus() { globalThis.document.activeElement = opener; } };
+  globalThis.document.activeElement = opener;
+  m = await focused();
+  assert.equal(m.focused().props['aria-label'], 'Hire a dataset');
+  assert.equal(m.focus.scrolled.map((at) => m.textOf(m.focus.elements.get(at).host).trim().slice(0, 2)).at(-1), '1.');
+  m.unmount();
+  assert.equal(globalThis.document.activeElement, opener, 'and it goes back where it was');
 });
 
 test('what happens is announced in a place that is there before it, and each step has its heading as a name', async () => {

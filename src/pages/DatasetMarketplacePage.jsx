@@ -28,7 +28,7 @@ export default function DatasetMarketplacePage({ vertical }) {
   const q = useDebounce(search.trim(), 300);
   const list = useDatasets({ q, limit: PAGE_SIZE });
   const { rows, next, state } = list;
-  useReopenedHire(setHiring);
+  useReopenedHire((service) => setHiring((open) => open ?? service));
 
   function hire(service) {
     if (pricedByMatches(service)) { setHiring(service); return; } // only says how

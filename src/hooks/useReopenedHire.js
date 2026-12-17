@@ -10,7 +10,8 @@ export const here = () => `${window.location.pathname} ${window.history.state?.k
 
 /**
  * `open` gets the dataset, as a listing, whose hire window was open here before the page was loaded again (DatasetHire keeps
- * that), once the page is `ready` for it. The window itself goes on where it was.
+ * that), once the page is `ready` for it. The window itself goes on where it was. Reading it takes a moment: a window that was
+ * opened meanwhile has to stay.
  */
 export function useReopenedHire(open, ready = true) {
   const buyer = useAuth().user?.verusId;

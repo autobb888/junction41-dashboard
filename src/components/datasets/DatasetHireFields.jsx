@@ -41,7 +41,7 @@ function Value({ name, field, condition: { op, text, picked }, onChange, wrong, 
   return <input {...typed} type="text" autoComplete="off" />;
 }
 
-function Condition({ at, condition, fields, onChange, onRemove, problem }) {
+function Condition({ at, condition, fields, onChange, onRemove, problem, columnRef }) {
   const name = `condition ${at}`;
   const valueRef = useRef(null);
   const field = fields.find((f) => f.name === condition.field);
@@ -49,8 +49,7 @@ function Condition({ at, condition, fields, onChange, onRemove, problem }) {
   const wrong = problem ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};
   return (
     <div role="group" aria-label={`Condition ${at}`} className="dataset-condition">
-      {/* A new condition takes the focus: it appears because you asked for it. */}
-      <select autoFocus aria-label={`Column for ${name}`} className="dataset-field" value={condition.field} onChange={(e) => onChange({ field: e.target.value })}>
+      <select ref={columnRef} aria-label={`Column for ${name}`} className="dataset-field" value={condition.field} onChange={(e) => onChange({ field: e.target.value })}>
         {!field && <option value={condition.field}>{`${shown(condition.field)} (gone)`}</option>}
         {fields.map((f) => <option key={f.name} value={f.name}>{shown(f.name)}</option>)}
       </select>
@@ -108,10 +107,13 @@ function Order({ fields, sort, problem, onChange }) {
 export default function DatasetHireFields({ dataset, form, read, tried, disabled, onChange }) {
   const addRef = useRef(null);
   const findRef = useRef(null);
-  // The button cannot take the focus while there are eight conditions, so it gets it once one is gone.
+  const newestRef = useRef(null);
+  // A new condition takes the focus: it appears because you asked for it. One that comes back, as after a reload, does not. The
+  // button cannot take the focus while there are eight conditions, so it gets it once one is gone.
   const count = form.conditions.length;
   const had = useRef(count);
   useLayoutEffect(() => {
+    if (count > had.current) newestRef.current?.focus();
     if (count < had.current) addRef.current?.focus();
     had.current = count;
   }, [count]);
@@ -142,7 +144,7 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
         {form.conditions.length === 0 && <p className="dataset-hint">{fields.length > 0 ? 'Every row. Add a condition to ask for some of them.' : 'Every row.'}</p>}
         {form.conditions.map((c, i) => (
           <Condition
-            key={c.id} at={i + 1} condition={c} fields={fields} problem={said(c.id)}
+            key={c.id} at={i + 1} condition={c} fields={fields} problem={said(c.id)} columnRef={i === count - 1 ? newestRef : undefined}
             onChange={(change) => onChange(changeCondition(form, c.id, change, fields))}
             onRemove={() => { onChange({ ...form, conditions: form.conditions.filter((x) => x !== c) }); }}
           />

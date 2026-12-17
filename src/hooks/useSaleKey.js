@@ -15,6 +15,7 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 
 const NO_ANSWER_AFTER_MS = 60_000;
 const POLL_LIMIT_MS = 15_000;
+export const PRESS_LIMIT_MS = 30_000;
 const REQUEST_LASTS_MS = 30 * 60_000;
 
 /** What the server may say of a request that no answer can reach any more, or not for this page. */
@@ -31,19 +32,20 @@ async function bodyOf(asked) {
   return body;
 }
 
-const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), retry429: false });
-
-/** The data of Junction41's answer, or UNREACHABLE when there is none after `ms`. */
-export async function fetchWithin(url, { ms, ...options }) {
+/** The whole of Junction41's answer, or UNREACHABLE when there is none after `ms`. */
+async function bodyWithin(url, { ms, ...options }) {
   const limit = new AbortController(); // not AbortSignal.timeout: an older browser has none
   const timer = setTimeout(() => limit.abort(), ms);
   try {
     // Each is a request of its own, also for the browser's cache: a GET waits there for the same one under way.
-    return (await bodyOf(apiFetch(url, { retry429: false, cache: 'no-store', signal: limit.signal, ...options }))).data;
+    return await bodyOf(apiFetch(url, { retry429: false, cache: 'no-store', signal: limit.signal, ...options }));
   } finally {
     clearTimeout(timer);
   }
 }
+export const fetchWithin = async (url, options) => (await bodyWithin(url, options)).data;
+
+const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ms: PRESS_LIMIT_MS });
 
 /**
  * `seller`: an i-address, a name, or "wallet-check" for Junction41's own identity. `sale`: the number of a sale there is
@@ -113,8 +115,8 @@ export default function useSaleKey({ seller, sale: wanted }) {
     setState({ phase: 'making', request: null, answer, problem: null });
     try {
       const oneTime = await inWorker((w) => w.newOneTimeKey());
-      const sale = answer ?? (wanted ? { seller, sale: wanted } : (await bodyOf(apiFetch('/v1/datasets/sales', post({ seller })))).data);
-      const made = await bodyOf(apiFetch(`/v1/datasets/sales/${sale.seller}/${sale.sale}/keyreq`, post({ encryptToAddressHex: oneTime.addressHex })));
+      const sale = answer ?? (wanted ? { seller, sale: wanted } : await fetchWithin('/v1/datasets/sales', post({ seller })));
+      const made = await bodyWithin(`/v1/datasets/sales/${sale.seller}/${sale.sale}/keyreq`, post({ encryptToAddressHex: oneTime.addressHex }));
       if (mine !== turn.current) return;
       if (made.expectedSigner !== user.verusId) throw failure('OTHER_IDENTITY');
       if (!safeWalletDeeplink(made.deeplink)) throw failure('BAD_LINK');

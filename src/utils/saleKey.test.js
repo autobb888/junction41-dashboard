@@ -40,6 +40,19 @@ test('what has no key of its own is kept the same way, and goes with the keys', 
   assert.equal(recall('iMia/hire'), null);
 });
 
+test('a tab with no room: a key says so, what is only handy is not kept, and what was there stays', () => {
+  let full = false;
+  globalThis.sessionStorage = fakeStorage(() => full);
+  remember('iMia/hire', 'before');
+  full = true;
+  assert.throws(() => rememberKey('iMia/iShop/1', 'key', { sale: 1 }), { code: 'NO_ROOM' });
+  remember('iMia/hire', 'after');
+  assert.deepEqual([recall('iMia/hire'), recallKey('iMia/iShop/1')], ['before', null]);
+  assert.equal(refusalText('NO_ROOM'), 'This tab has no room left to keep your key. Open Junction41 in a new tab and go on there.');
+  forgetKey('iMia/hire');
+  assert.equal(recall('iMia/hire'), null);
+});
+
 test('all that is kept under a place, and nothing beside it', () => {
   for (const name of ['iMia/order/iShop/a', 'iMia/order/iShop/b', 'iMia/order/iShopToo/a', 'iMia/order', 'iZoe/order/iShop/a']) remember(name, name);
   assert.deepEqual(recallUnder('iMia/order/iShop').sort(), ['iMia/order/iShop/a', 'iMia/order/iShop/b']);
@@ -62,7 +75,9 @@ test('a tab keeps the 100 newest: the oldest go first, and nothing else in the t
 
 test('signing out is heard in the other tabs, and one that was put away meanwhile finds it out when it is opened again', () => {
   const listeners = new Set();
-  globalThis.window = { addEventListener(type, fn) { if (type === 'storage') listeners.add(fn); }, removeEventListener(type, fn) { listeners.delete(fn); } };
+  const shown = new Set();
+  const of = (type) => ({ storage: listeners, pageshow: shown })[type];
+  globalThis.window = { addEventListener(type, fn) { of(type).add(fn); }, removeEventListener(type, fn) { of(type).delete(fn); } };
   let clock = 1000;
   Date.now = () => clock;
   let heard = 0;
@@ -74,8 +89,22 @@ test('signing out is heard in the other tabs, and one that was put away meanwhil
   for (const fn of listeners) { fn({ key: 'theme' }); fn({ key: Object.keys(localStorage)[0] }); }
   assert.equal(heard, 1);
   assert.deepEqual(Object.values(localStorage), ['2000'], 'only the time is told');
+  shown.forEach((fn) => fn());
+  assert.equal(heard, 1, 'it was heard already');
+  clock = 2500;
+  saySignOut(); // while the browser kept this page aside: nothing was heard
+  shown.forEach((fn) => fn());
+  assert.equal(heard, 2, 'it looks when it is shown again');
+  shown.forEach((fn) => fn());
+  assert.equal(heard, 2);
   stop();
-  assert.equal(listeners.size, 0);
+  assert.deepEqual([listeners.size, shown.size], [0, 0]);
+
+  globalThis.localStorage = fakeStorage(() => true);
+  saySignOut(); // no room for the word: this tab signs out all the same
+  globalThis.localStorage = fakeStorage();
+  clock = 2000;
+  saySignOut();
 
   clock = 3000;
   rememberKey('iMia/iShop/2', 'key', {});

@@ -70,7 +70,7 @@ beforeEach(() => {
   };
   Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Testbrowser 1' }, configurable: true });
   globalThis.fetch = async (url, { method = 'GET', body, signal, cache } = {}) => {
-    sent.push({ method, url, body: body && JSON.parse(body), ...(cache && { cache }) });
+    sent.push({ method, url, body: body && JSON.parse(body), ...(cache && method === 'GET' && { cache }) });
     if (server.hangs?.(method)) await new Promise((resolve, reject) => {
       server.release = resolve;
       signal?.addEventListener('abort', () => reject(signal.reason));

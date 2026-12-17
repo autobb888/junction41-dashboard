@@ -345,7 +345,7 @@ export default function AgentDetailPage() {
   // A listing as the hire window and the conversation take it: with its seller.
   const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName });
   const openHire = (service) => setHireService(withSeller(service));
-  useReopenedHire(openHire, Boolean(agent));
+  useReopenedHire((service) => setHireService((open) => open ?? withSeller(service)), Boolean(agent));
   function hire(service) {
     // Ignore the click until the auth session check resolves — otherwise a fresh page load sees user=null mid-check and
     // wrongly pops the login modal, so the hire modal only opened on the SECOND click (P7).

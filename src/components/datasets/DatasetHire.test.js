@@ -781,6 +781,10 @@ test('in the form: a new condition has the focus, after one is removed the butto
   const m = await keyboard();
   await m.enter('Add a condition');
   assert.equal(m.at(), 'Column for condition 1');
+  m.focusOn(m.byLabel('Some rows'));
+  m.pick('Everything');
+  m.pick('Some rows');
+  assert.equal(m.focused().props.value, 'rows', 'a condition that comes back was not just added');
   m.fill('Column for condition 1', 'variety');
   m.fill('Value for condition 1', 'pink\u200b lady');
   await m.enter('Remove it');

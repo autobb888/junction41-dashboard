@@ -8,11 +8,10 @@ import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetFo
 import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { readDataset } from './useDatasets';
-import { failure, fetchWithin } from './useSaleKey';
+import { failure, fetchWithin, PRESS_LIMIT_MS } from './useSaleKey';
 
 const REQUEST_LASTS_MS = 10 * 60_000;
 const POLL_LIMIT_MS = 15_000;
-const PRESS_LIMIT_MS = 30_000;
 const SETTLED_AFTER_MS = 10_000; // a hire is written in far less, once its approval is used
 
 const AGAIN = 'Continue with your wallet again.';

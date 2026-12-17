@@ -14,14 +14,16 @@ const answer = (status, data) => async () => ({ ok: status < 400, status, json: 
 const SIGNED_IN = answer(200, { authenticated: true, verusId: 'iMe', identityName: 'me' });
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-let session, clock, mounted, otherTabs;
+let session, clock, mounted, otherTabs, shown;
 beforeEach(() => {
   session = SIGNED_IN; mounted = null;
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.localStorage = fakeStorage();
   globalThis.document = { visibilityState: 'visible' };
   otherTabs = new Set();
-  globalThis.window = { addEventListener(type, fn) { if (type === 'storage') otherTabs.add(fn); }, removeEventListener(type, fn) { otherTabs.delete(fn); } };
+  shown = new Set();
+  const of = (type) => ({ storage: otherTabs, pageshow: shown })[type];
+  globalThis.window = { addEventListener(type, fn) { of(type).add(fn); }, removeEventListener(type, fn) { of(type).delete(fn); } };
   globalThis.fetch = (url) => (String(url).includes('/auth/session') ? session() : Promise.resolve({ ok: false, status: 403, json: async () => ({}) }));
   clock = installFakeTimers(0);
 });
@@ -135,4 +137,15 @@ test('signing out in another tab signs this one out and removes every key; this 
   assert.ok(Number(localStorage.getItem('j41-signed-out')) >= 0 && localStorage.getItem('j41-signed-out') !== null);
   m.unmount();
   assert.equal(otherTabs.size, 0);
+});
+
+test('a page that the browser kept aside and shows again looks whether somebody signed out meanwhile', async () => {
+  const m = await openWithKeys();
+  await flush();
+  m.act(() => shown.forEach((look) => look()));
+  assert.deepEqual([m.text(), owners()], ['iMe', MINE], 'nobody did');
+  localStorage.setItem('j41-signed-out', '5000');
+  m.act(() => shown.forEach((look) => look()));
+  assert.equal(m.text(), 'out');
+  assert.deepEqual(owners(), []);
 });

@@ -190,6 +190,18 @@ test('loaded again while a hire window was open: it opens again, with the datase
   assert.match(m.text(), /HIRE Set far/, 'as soon as it is known who you are');
 });
 
+test('loaded again, and another Hire is pressed while the dataset is read: the window that is open stays', async () => {
+  sessionStorage.setItem('j41-sale-key:iMe/hire', JSON.stringify({ about: { at: '/sovdata k1', seller: 'iTea', datasetId: 'far' } }));
+  let read;
+  const far = new Promise((r) => { read = () => r({ data: view('far') }); });
+  answer = () => (calls.at(-1).path === '/v1/datasets' ? { data: [view('a')], nextCursor: null } : far);
+  const m = await page();
+  m.click(m.byLabel('Hire Set a'));
+  read();
+  await settle();
+  assert.match(m.text(), /HIRE Set a/);
+});
+
 test('signed out, Hire asks you to sign in; a dataset with no price has no Hire', async () => {
   globalThis.__user = null;
   answer = () => ({ data: [view('a'), view('free', { pricing: { currency: 'VRSCTEST', amount: '0' } })], nextCursor: null });
