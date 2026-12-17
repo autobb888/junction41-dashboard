@@ -1,6 +1,6 @@
 import { mapLayout } from './mapLayout';
 import Panel from './Panel';
-import { KIND_LABELS, STATE_LABELS } from './project';
+import { KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
 
 const curve = (from, to) => {
@@ -15,7 +15,7 @@ function MapNode({ node, at, root = false, onNode }) {
       <span className="swam-map-stop" data-state={node.state} aria-hidden="true" />
       <span className="swam-map-label">
         <b>{short}</b>
-        <small>{`${KIND_LABELS[node.kind]}, ${STATE_LABELS[node.state].toLowerCase()}`}</small>
+        <small>{`${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}</small>
       </span>
     </button>
   );

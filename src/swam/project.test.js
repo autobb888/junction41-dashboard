@@ -50,7 +50,7 @@ test('needsYou: a failed payment can be paid once more, unless the retry is alre
 
 test('needsYou: delivery, rework, pause and half-paid time', () => {
   assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
-  const rows = (datasetAnswer) => label({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 2 } }, { datasetAnswer });
+  const rows = (datasetAnswer) => label({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' } }, { datasetAnswer });
   assert.equal(rows({ kind: 'counted' }), 'Open the rows, then confirm or dispute');
   assert.equal(rows({ kind: 'none' }), 'Confirm or dispute the delivery');
   assert.equal(rows(undefined), 'Open any rows, then confirm or dispute');

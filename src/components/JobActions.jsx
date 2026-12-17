@@ -5,7 +5,9 @@ import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
 import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
+import SaleActions from './datasets/SaleActions';
 import SignCopyButtons from './SignCopyButtons';
+import SignPanel from './SignPanel';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import CompletePhoneSign from './CompletePhoneSign';
@@ -15,6 +17,7 @@ import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { isSale } from '../utils/saleStage';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -566,7 +569,12 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
 }
 
 
-export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
+/** What can be done with a job now. An order for a dataset has its own few actions. */
+export default function JobActions(props) {
+  return isSale(props.job) ? <SaleActions {...props} /> : <WorkActions {...props} />;
+}
+
+function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -1168,48 +1176,11 @@ export default function JobActions({ job, onUpdate, autoOpenPayment, onAutoOpenC
       )}
 
       {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'extension-resume', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
-        <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
-          <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
-          <p className="text-gray-400 text-xs">Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> value below.</p>
-          <div className="bg-gray-950 rounded p-3">
-            <div className="flex justify-between items-center mb-1">
-              <span className="text-xs text-gray-400">Sign command:</span>
-              <SignCopyButtons command={signPanel.command} message={signPanel.message} />
-            </div>
-            <div className="font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">
-              {signPanel.command}
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs text-gray-400 mb-1">Paste Signature (base64 string starting with A...)</label>
-            <input
-              type="text" value={signatureInput}
-              onChange={(e) => {
-                let val = e.target.value;
-                // Auto-extract signature from JSON if user pastes full signmessage output
-                if (val.trim().startsWith('{')) {
-                  try {
-                    const parsed = JSON.parse(val.trim());
-                    if (parsed.signature) val = parsed.signature;
-                  } catch { /* not JSON, use as-is */ }
-                }
-                setSignatureInput(val);
-              }}
-              className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-              placeholder="AW1B..."
-            />
-          </div>
-          <div className="flex gap-2">
-            <button
-              onClick={() => { handleAction(signPanel.action, { signature: signatureInput.trim(), timestamp: signPanel.timestamp }); }}
-              disabled={!signatureInput.trim() || loading}
-              className="btn-primary text-sm"
-            >
-              {loading ? 'Submitting...' : 'Submit'}
-            </button>
-            <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Cancel</button>
-          </div>
-        </div>
+        <SignPanel
+          key={signPanel.timestamp} action={signPanel.action} command={signPanel.command} message={signPanel.message} busy={loading}
+          onSubmit={(signature) => handleAction(signPanel.action, { signature, timestamp: signPanel.timestamp })}
+          onCancel={() => setSignPanel(null)}
+        />
       )}
 
       {/* Agent Payment Panel */}

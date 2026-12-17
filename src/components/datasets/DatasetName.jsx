@@ -7,14 +7,7 @@ function useSold({ seller, listing, dataset }) {
   return { title: state === 'ready' ? service.name : null, gone: state === 'gone' };
 }
 
-/** The dataset of a hire: its name, when it is known, and its id. */
-export default function DatasetName({ job }) {
-  const id = job.datasetTerms.datasetId;
-  const { title } = useSold({ seller: job.sellerVerusId, listing: job.serviceId, dataset: id });
-  return <>{title && <>{title} </>}<span className="dataset-id">{id}</span></>;
-}
-
-/** The name alone, for a list of facts that gives the id its own line. */
+/** The name of a dataset, for a list of facts that gives the id its own line. */
 export function DatasetTitle({ seller, listing, dataset }) {
   const { title, gone } = useSold({ seller, listing, dataset });
   return title ?? (gone ? 'No longer for sale' : 'Name not read yet');

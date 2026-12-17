@@ -143,21 +143,6 @@ test('a paid SovData job does not open the window by itself (the answer comes fi
   assert.match(m.text(), /Leave a Review/);
 });
 
-test('JobDetailPage shows the dataset id, its name, the question in words and the answer, to the buyer and the seller', async () => {
-  routes.push([/dataset-result$/, json(200, { data: { kind: 'counted', question: 'color eq red', matchCount: 3, price: '0.0003', paid: '0.0100' } })]);
-  routes.push([/\/v1\/datasets\/iSeller\/orchard-2026$/, json(200, { data: { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's' } })]);
-  const job = baseJob({ serviceType: 'dataset', serviceId: 's', description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }] }, status: 'in_progress' });
-  for (const [viewer, who] of [[BUYER, 'You'], [SELLER, 'The buyer']]) {
-    globalThis.__viewer = viewer;
-    const text = (await page(job)).text();
-    assert.match(text, /Dataset: Orchard harvest orchard-2026/);
-    assert.match(text, new RegExp(`${who} asked: color is red`));
-    assert.match(text, /The seller counted 3 rows for “color is red”/);
-    assert.match(text, /Rows of Orchard harvest where color is red/);
-    assert.doesNotMatch(text, /Paid rows from this listing|color eq red/);
-  }
-});
-
 test('the SovData card tells the buyer, and not the seller, how to open the rows and until when', async () => {
   routes.push([/dataset-result$/, json(200, { data: { kind: 'counted', question: 'red', matchCount: 3, price: '3', paid: '5' } })]);
   const until = new Date(Date.now() + 40 * 60000);
@@ -171,15 +156,14 @@ test('the SovData card tells the buyer, and not the seller, how to open the rows
 
 test('the SovData card: what is asked shows hidden characters, and an unpaid hire has not paid', async () => {
   routes.push([/dataset-result$/, json(200, { data: { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' } })]);
-  const terms = { v: 2, datasetId: 'orchard-2026', where: [{ field: 'variety', op: 'eq', value: 're\u200bd' }], unitPrice: '0.0001' };
-  const text = (await page(baseJob({ serviceType: 'dataset', datasetTerms: terms, status: 'accepted', payment: {} }))).text();
-  assert.match(text, /You asked: variety is ‘re\[hidden U\+200B\]d’/);
-  assert.match(text, /This hire pays 0\.0100 VRSCTEST/);
+  const text = (await page(baseJob({ serviceType: 'dataset', datasetTerms: { v: 1, q: 're\u200bd' }, status: 'accepted', payment: {} }))).text();
+  assert.match(text, /You asked: re\[hidden U\+200B\]d/);
+  assert.match(text, /this hire pays 0\.0100 VRSCTEST/);
 });
 
 test("the chat and the actions of the job page get the seller's count", async () => {
   const answer = { kind: 'none', question: 'red', matchCount: 0 };
   routes.push([/dataset-result$/, json(200, { data: answer })]);
-  await page(baseJob({ serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] }, status: 'delivered', delivery: { hash: 'h' } }));
+  await page(baseJob({ serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' }, status: 'delivered', delivery: { hash: 'h' } }));
   assert.deepEqual([globalThis.__chat.datasetAnswer, globalThis.__jobActions.datasetAnswer], [answer, answer]);
 });

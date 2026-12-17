@@ -70,6 +70,13 @@ export default function BellMenu() {
   // Your own hire opens inside the swam manager. Going round by /jobs/:id would close it, and everything open in it.
   const jobLink = (id) => (jobsById[id] ? `/swam/${id}` : `/jobs/${id}`);
 
+  /** Where a notice goes: to its job, or to the dataset that it is about (a new edition). null: nowhere. */
+  function noticeLink({ jobId, data }) {
+    if (jobId) return jobLink(jobId);
+    if (!data?.sellerVerusId || !data.datasetId) return null;
+    return `/sovagent/${encodeURIComponent(data.sellerVerusId)}?dataset=${encodeURIComponent(data.datasetId)}`;
+  }
+
   const row = (n) => (
     <>
       <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>{n.title}</span>
@@ -115,8 +122,8 @@ export default function BellMenu() {
         )}
         {!failed && !items && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Loading…</p>}
         {!failed && items?.length === 0 && <p className="px-4 py-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>Nothing new</p>}
-        {!failed && items?.map((n) => (n.jobId ? (
-          <Link key={n.id} to={jobLink(n.jobId)} className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</Link>
+        {!failed && items?.map((n) => (noticeLink(n) ? (
+          <Link key={n.id} to={noticeLink(n)} className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</Link>
         ) : (
           <button key={n.id} type="button" className={rowClass} style={rowStyle} onClick={() => markRead([n.id])}>{row(n)}</button>
         )))}

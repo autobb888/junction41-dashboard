@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiFetch } from '../utils/api';
 import { formatDate } from '../utils/date';
 import { historyGroups, kindsIn } from './history';
-import { KIND_LABELS, projectFromJob, STATE_LABELS, waitsOnYou } from './project';
+import { KIND_LABELS, projectFromJob, stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { isDone } from './tabs';
 import { useSellerName } from './useSellerName';
@@ -20,7 +20,7 @@ function Row({ project, inTabs }) {
         <small>{[`${KIND_LABELS[project.root.kind]} from ${short}`, formatDate(project.createdAt, '')].filter(Boolean).join(', ')}</small>
       </span>
       <span className="swam-history-state" data-needs={waitsOnYou(project) ? true : undefined}>
-        {waitsOnYou(project) ?? STATE_LABELS[project.state]}
+        {waitsOnYou(project) ?? stateLabel(project)}
         {!inTabs && !isDone(project) && <small>Not in your tabs</small>}
       </span>
       <span className="swam-history-cost">{project.paid.amount} {project.paid.currency}</span>

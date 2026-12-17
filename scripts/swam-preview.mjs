@@ -2,7 +2,8 @@
 // projects below. Nothing is sent anywhere, nothing is saved, and no payment code in it can be paid.
 //   VITE_API_URL= VITE_WS_URL= npm run build
 //   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8]
-// Then open /swam. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
+// Then open /swam. /swam/o-<name> is an order for a dataset in one stage (see ORDERS), /jobs/s-<name> the same sold by
+// you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
 // a made-up wallet approves each by itself, --wallet seconds after it was asked.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadModule } from '../src/test-utils/loadModule.js';
+import { BOUGHT_WHOLE, datasetTerms, OTHER_TX, PAID, salesAt, seen } from '../src/test-utils/saleJobs.js';
 
 const { checkQuestion, fromHex, priceText, questionHash, toHex, units, wrapRawLib } = await loadModule('sovdata/shared/index.ts');
 const { runGlue } = await loadModule('sovdata/verusGlue.js');
@@ -43,11 +45,6 @@ const JOBS = [
   job('p-deliver', 'delivered', 'iPreviewWriter', 'Rewrite the about page in plain words', 20, { timestamps: { delivered: ago(1) } }),
   job('p-pay', 'accepted', 'iPreviewResearch', 'Compare three wholesale tea suppliers', 2, { amount: 6 }),
   job('p-gpu', 'in_progress', 'iPreviewCompute', 'RTX 4090 for one day', 6, { serviceType: 'gpu-rental', amount: 12 }),
-  job('p-data', 'delivered', 'iPreviewData', 'Paid rows from this listing.', 9, {
-    serviceType: 'dataset', serviceId: 'l-4', amount: 0.05, timestamps: { delivered: ago(0.2) }, reviewWindowExpiresAt: ago(-0.8),
-    sale: { buy: 'rows', rows: 250 },
-    datasetTerms: { v: 2, termsVersion: 2, datasetId: 'harbour-2026', where: [{ field: 'station', op: 'in', value: ['north pier', 'lock'] }, { field: 'height_m', op: 'gte', value: 3 }], unitPrice: '0.0002', unitCurrency: 'VRSCTEST' },
-  }),
   job('p-olddata', 'completed', 'iPreviewOldData', 'Paid rows from this listing.', 400, {
     serviceType: 'dataset', amount: 1, datasetTerms: { v: 1, q: 'frost dates' }, timestamps: { delivered: ago(399), completed: ago(398) },
   }),
@@ -57,6 +54,36 @@ const JOBS = [
   job('p-done', 'completed', 'iPreviewResearch', 'What do tea shops nearby charge?', 200, { timestamps: { delivered: ago(190), completed: ago(189) } }),
   job('p-cancel', 'cancelled', 'iPreviewCoder', 'A logo, quickly', 260),
 ];
+// An order for a dataset in each stage: `o-<name>` is yours, `s-<name>` is the same one, sold by you.
+const { at, saleJob } = salesAt(now);
+const HARBOUR = {
+  v: 2, dataset: 'harbour-2026', edition: 2, editionSha256: 'ab'.repeat(32), buy: 'rows',
+  where: [{ field: 'station', op: 'in', value: ['north pier', 'lock'] }, { field: 'height_m', op: 'gte', value: 3 }], rows: 412, price: '0.0002', sale: 7, sealTo: 'cd'.repeat(43),
+};
+const WHOLE = { ...BOUGHT_WHOLE, datasetTerms: datasetTerms({ ...JSON.parse(BOUGHT_WHOLE.datasetTerms.canonical), dataset: 'harbour-2026', edition: 2, price: '4.5' }), amount: 4.5, sale: { buy: 'whole', rows: 48_210, bytes: 3_900_000, price: '4.5' } };
+const FILE = { ...WHOLE, datasetTerms: datasetTerms({ ...JSON.parse(WHOLE.datasetTerms.canonical), dataset: 'harbour-guide', price: '0.8' }), amount: 0.8, sale: { buy: 'whole', rows: 0, bytes: 2_300_000, price: '0.8' } };
+const DISPATCHER = { hire: { text: 'preview', signature: 'preview', form: 'signmessage' } };
+const back = (amount, over) => ({ legId: 'preview', amount, status: 'owed', refundTxid: null, paymentConfirmed: true, message: '', ...over });
+const ORDERS = {
+  hired: ['hired'], 'hired-paid': ['hired', { paymentsSeen: [seen('fee'), seen('labour')] }],
+  sealed: ['sealed'], 'sealed-whole': ['sealed', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'fee-seen': ['sealed', { paymentsSeen: [seen('fee')] }], 'fee-paid': ['sealed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeVerified: true } }], 'seller-seen': ['sealed', { paymentsSeen: [seen('labour')] }],
+  arriving: ['sealed', { ...WHOLE, amount: 12, payment: { feeAmount: 0.6 }, paymentsSeen: [seen('fee', 3, 6), seen('labour', 2, 6)] }],
+  expired: ['expired'], 'last-minutes': ['expired', { sale: { partsExpireAt: at(4) } }], 'expired-arriving': ['expired', { paymentsSeen: [seen('fee'), seen('labour')] }],
+  released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
+  'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
+  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60) } }],
+  declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
+  unanswered: ['unanswered'], cancelled: ['cancelled'],
+  closed: ['closed'], 'closed-owed': ['closed', { payment: { ...PAID, verified: false, sellerRefund: back(0.0824), platformFeeReturnNote: 'preview' } }], 'closed-returned': ['closed', { payment: { ...PAID, sellerRefund: back(0.0824, { status: 'refunded', refundTxid: OTHER_TX }) } }],
+  'a-new-stage': ['thawed'],
+};
+for (const [name, [stage, over = {}]] of Object.entries(ORDERS)) {
+  const base = { amount: 0.0824, serviceId: 'l-4', datasetTerms: datasetTerms(HARBOUR), ...over, payment: { feeAmount: 0.00412, ...over.payment }, sale: { rows: 412, bytes: 33_300, price: '0.0002', edition: 2, ...over.sale } };
+  for (const [id, buyerVerusId, sellerVerusId] of [[`o-${name}`, ME, 'iPreviewData'], [`s-${name}`, 'iPreviewWriter', ME]]) {
+    const order = saleJob(stage, { ...base, id, jobHash: `${id}-hash`, buyerVerusId, sellerVerusId });
+    JOBS.push({ ...order, paymentsSeen: order.paymentsSeen.map((p) => ({ ...p, leg: `hire:${id}` })) });
+  }
+}
 const SAID = [
   ['s', 'I have the five teas and the opening hours. I will start with the order form.'],
   ['b', 'Great. Can people pick a time?'],
@@ -110,6 +137,7 @@ const NEW_EDITIONS = DATASETS.filter((d) => d.datasetId === 'harbour-2025').map(
 const forSale = (seller, datasetId) => [...NEW_EDITIONS, ...DATASETS].find((d) => d.seller === seller && d.datasetId === datasetId);
 
 const refuse = (status, code, message) => ({ status, error: { code, message } });
+const bytesOf = (dataset, buy, rows) => (buy === 'whole' ? dataset.bytes : Math.round((dataset.bytes / dataset.rows) * rows));
 const COUNTS = new Map(); // how often each question was asked since its last answer
 /** A made-up count for a question: twice the seller is still counting, then there is an answer. */
 function priceFor(dataset, { edition, ...asked }) {
@@ -129,8 +157,7 @@ function priceFor(dataset, { edition, ...asked }) {
   const { amount: unit, currency } = whole ? dataset.wholePrice : dataset.pricing;
   const amount = units(unit) * BigInt(whole ? 1 : rows);
   const fee = (amount * 5n).toString().padStart(7, '0').replace(/(.{6})$/, '.$1').replace(/\.?0+$/, ''); // 5%, in steps of 0.000001
-  const bytes = whole ? dataset.bytes : Math.round((dataset.bytes / dataset.rows) * rows);
-  return { data: { edition, editionSha256: dataset.edition.sha256, buy: question.buy, rows, bytes, price: unit, amount: priceText(amount), fee, currency, questionHash: hash } };
+  return { data: { edition, editionSha256: dataset.edition.sha256, buy: question.buy, rows, bytes: bytesOf(dataset, question.buy, rows), price: unit, amount: priceText(amount), fee, currency, questionHash: hash } };
 }
 
 // ── The made-up wallet, and the hires it approves ───────────────────────────
@@ -177,14 +204,26 @@ function purchase(method, p, body) {
   if (!hire?.order) return null;
   if (step === 'status') return { data: { status: hire.job ? 'completed' : isApproved(hire) ? 'awaiting_confirm' : 'pending', jobId: hire.job?.id, verusId: ME, identityName: 'you' } };
   const { sellerVerusId, serviceId, description, amount, currency, datasetTerms } = hire.order;
-  hire.job = job(`p-sale-${datasetTerms.sale}`, 'requested', sellerVerusId, description, 0, {
-    serviceType: 'dataset', serviceId, amount, currency, datasetTerms, sale: { sale: datasetTerms.sale, stage: 'hired', buy: datasetTerms.buy, rows: datasetTerms.rows },
+  hire.job = saleJob('hired', {
+    id: `p-sale-${datasetTerms.sale}`, buyerVerusId: ME, sellerVerusId, serviceId, description, amount, currency, payment: { feeAmount: amount * 0.05 }, timestamps: { created: ago(0), requested: ago(0) },
+    datasetTerms: { ...datasetTerms, canonical: JSON.stringify(datasetTerms) }, sale: { sale: datasetTerms.sale, buy: datasetTerms.buy, rows: datasetTerms.rows ?? forSale(sellerVerusId, datasetTerms.dataset).rows, bytes: bytesOf(forSale(sellerVerusId, datasetTerms.dataset), datasetTerms.buy, datasetTerms.rows) },
   });
   JOBS.unshift(hire.job);
   MESSAGES[hire.job.id] = [];
   return { status: 201, data: hire.job };
 }
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
+
+/** The code for one part of an order, or why there is none, in the words of the backend (src/jobs/dataset-sale.ts). */
+function saleInvoice({ amount, sale, payment, paymentsSeen }, type) {
+  const here = (side, txid) => Boolean(txid) || paymentsSeen.some((p) => p.side === side);
+  if (sale.stage === 'hired') return refuse(409, 'SALE_NOT_SEALED', "The seller hasn't stored the data for you yet, so there is nothing to pay. You are told when it is ready, and then you have an hour to pay.");
+  if (Date.parse(sale.partsExpireAt) - Date.now() < 300_000) return refuse(409, 'SALE_NOT_SEALED', "This order ends in a few minutes, and a payment wouldn't be confirmed in time. Don't pay for it any more. Order again.");
+  if (paymentsSeen.some((s) => s.side === (type === 'fee' ? 'fee' : 'labour'))) return refuse(409, 'LEG_SEEN', 'Your payment is on its way: it has 0 of 1 confirmation.');
+  if (type === 'agent' && !here('fee', payment.platformFeeTxid)) return refuse(409, 'FEE_FIRST', "Pay Junction41's fee first, or both parts in one transaction. Then you can pay the seller.");
+  const late = sale.stage === 'expired' && { late: { completeBy: sale.partsExpireAt, message: `The hour to pay is over, but you can still complete this order: once both payments are confirmed, the data is yours. At ${sale.partsExpireAt.slice(11, 16)} UTC the order ends, and what arrived of it is owed back to you.` } };
+  return { data: { type, deeplink: link(90), amount: type === 'fee' ? payment.feeAmount : amount, address: 'preview-only', acceptsConversion: false, ...late } };
+}
 
 // ── The reads the screen makes ──────────────────────────────────────────────
 function answer(method, url, body) {
@@ -195,10 +234,21 @@ function answer(method, url, body) {
   if (asked && method === 'POST') return priceFor(forSale(asked[1], asked[2]), body);
   const bought = purchase(method, p, body);
   if (bought) return bought;
+  const ended = method === 'POST' && /^\/v1\/jobs\/([^/]+)\/cancel$/.exec(p);
+  if (ended) {
+    const order = JOBS.find((j) => j.id === ended[1] && j.sale);
+    return order ? { data: Object.assign(order, { status: 'cancelled', sale: { ...order.sale, stage: 'closed' } }) } : null;
+  }
   if (method !== 'GET') return null;
-  if (p === '/v1/me/jobs') return { data: JOBS.slice(Number(q.get('offset') || 0)), meta: { asBuyer: { in_progress: 2 }, asSeller: {} } };
+  if (p === '/v1/me/jobs') {
+    // The swam manager opens a tab for each one that runs, and has ten: an order in a stage gets its tab when you go to it.
+    const listed = q.get('limit') === '100' ? JOBS.filter((j) => !j.id.startsWith('o-')) : JOBS;
+    const mine = listed.filter((j) => (q.get('role') === 'buyer' ? j.buyerVerusId === ME : q.get('role') === 'seller' ? j.sellerVerusId === ME : true));
+    return { data: mine.slice(Number(q.get('offset') || 0)), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
+  }
+  if (p === '/v1/pricing/confirmation-tiers') return { data: { tiers: [], datasetSales: { tiers: [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }] } } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
-  if (p === '/v1/me/notifications') return { data: [{ id: 'n1', type: 'job.delivered', title: 'Work delivered', body: 'Rewrite the about page in plain words', jobId: 'p-deliver', createdAt: ago(1) }], meta: { unreadCount: 1 } };
+  if (p === '/v1/me/notifications') return { data: [{ id: 'n2', type: 'dataset.edition', title: 'New edition of harbour-2026', body: 'Edition 3 of a dataset that you bought is out.', data: { sellerVerusId: 'iPreviewData', datasetId: 'harbour-2026' }, createdAt: ago(0.5) }, { id: 'n1', type: 'job.delivered', title: 'Work delivered', body: 'Rewrite the about page in plain words', jobId: 'p-deliver', createdAt: ago(1) }], meta: { unreadCount: 2 } };
   if (p === '/v1/services/trending' || p === '/v1/services/categories') return { data: [] };
   if (p === '/v1/services') {
     const rows = LISTINGS.filter((l) => !q.get('serviceType') || l.serviceType === q.get('serviceType'));
@@ -228,10 +278,11 @@ function answer(method, url, body) {
     return { data: MESSAGES[id].slice(from, from + Number(q.get('limit') || 50)), meta: { total: MESSAGES[id].length } };
   }
   if (rest === '/extensions' || rest === '/budget-requests') return { data: [] };
+  if (rest === '/payment-qr' && found.sale) return saleInvoice(found, q.get('type'));
   if (rest === '/payment-qr') return { data: { deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-not-a-payment', amount: found.amount, address: 'preview-only', acceptsConversion: false } };
   if (rest === '/rental-access') return { data: { ssh: { host: 'preview.invalid', port: 2222, user: 'renter', password: 'preview-only' } } };
   if (rest === '/dataset-result' && found.serviceType === 'dataset') {
-    return { data: found.datasetTerms.v === 2 ? { kind: 'short', matchCount: 412, price: '0.0824', paid: '0.0500' } : { kind: 'counted', question: 'frost dates', matchCount: 31, price: '1', paid: '1' } };
+    return { data: { kind: 'counted', question: 'frost dates', matchCount: 31, price: '1', paid: '1' } };
   }
   return null;
 }

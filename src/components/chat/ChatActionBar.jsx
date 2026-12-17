@@ -6,6 +6,7 @@ import { isJobReviewable } from '../../utils/jobReview';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { payGateJob } from '../../utils/extensionFlow';
 import { deliveryWords } from '../../utils/datasetOpen';
+import { isSale } from '../../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -94,6 +95,9 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
 
   // Render the action bar content based on current state
   function renderActionBar() {
+    // An order for a dataset has no session to end or extend and nothing to deliver by hand: its card says the rest.
+    if (isSale(job)) return null;
+
     // Done state
     if (endPanel === 'done') {
       return (

@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { saleJob } from '../test-utils/saleJobs.js';
 import { projectFromJob } from './project.js';
 
 export const ROUTER = `
@@ -59,6 +60,13 @@ test("a tab per project: the seller's name, the project's title and its state", 
   assert.deepEqual(tabs(m).map((t) => [t.props.href, t.props['aria-current'] ?? null]), [['/swam/a', 'page'], ['/swam/b', null]]);
   assert.match(m.textOf(tabs(m)[0]), /sovagent-a .*Work a/);
   assert.match(m.textOf(tabs(m)[1]), /gpu-node-7 .*Finished.* Work b/);
+});
+
+test('an order for a dataset has the name of its stage, in its tab and in the row under it', async () => {
+  setSwam([projectFromJob(saleJob('hired', { id: 'a', sellerVerusId: 'iA' }))]);
+  const m = await shell();
+  assert.match(m.textOf(tabs(m)[0]), /Being prepared/);
+  assert.ok(m.hosts().some((n) => /SovData, being prepared$/.test(n.props['aria-label'] ?? '')));
 });
 
 test('a background tab that waits on you or has new messages says so; the open one does not', async () => {

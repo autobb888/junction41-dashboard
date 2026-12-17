@@ -106,7 +106,7 @@ test('a dataset hire in the list says which rows of which dataset', async () => 
 });
 
 test('a delivered dataset hire in the list: open the rows before you confirm; the buttons stay', async () => {
-  const m = await mountList('delivered', { serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [] } });
+  const m = await mountList('delivered', { serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' } });
   assert.match(m.text(), /Open any rows before you confirm: confirming ends this hire and closes them\. Its page says if there are any, and how to open them\./);
   assert.match(m.text(), /Confirm Complete/);
   m.click(m.button('Confirm with Verus Mobile'));

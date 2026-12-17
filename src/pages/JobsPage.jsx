@@ -17,6 +17,9 @@ import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
 import { deliveryWords } from '../utils/datasetOpen';
+import { isSale, saleTimes, saleView } from '../utils/saleStage';
+import SaleBadge from '../components/datasets/SaleBadge';
+import SaleCard from '../components/datasets/SaleCard';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -118,6 +121,23 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** An order for a dataset, opened in the list: where it stands, and the way to its page, where it is paid, opened and confirmed. */
+function OrderDetails({ job, isSeller }) {
+  const { canPay } = saleView(job, undefined, { seller: isSeller });
+  return (
+    <div className="mt-4 pt-4 border-t border-gray-700 space-y-4">
+      <SaleCard job={job} />
+      <div className="text-sm text-gray-400 space-y-1">
+        {saleTimes(job).map(([name, time]) => <p key={name}>{`${name}: ${new Date(time).toLocaleString()}`}</p>)}
+      </div>
+      <div className="flex gap-2 flex-wrap items-center">
+        <Link to={`/jobs/${job.id}${canPay ? '?action=pay' : ''}`} className={`${canPay ? 'btn-primary' : 'btn-secondary'} text-sm`}>{canPay ? 'Pay' : 'View Details'}</Link>
+        {canLeaveReview(job) && !isSeller && <Link to={`/jobs/${job.id}`} className="text-teal-400 hover:text-teal-300 text-sm font-medium">⭐ Leave a Review</Link>}
+      </div>
     </div>
   );
 }
@@ -275,6 +295,7 @@ function JobCard({ job, currentUser, onUpdate }) {
 
   const isBuyer = job.buyerVerusId === currentUser;
   const isSeller = job.sellerVerusId === currentUser;
+  const sale = isSale(job);
   const role = isBuyer ? 'buyer' : 'seller';
 
   async function handleAction(action, body = {}) {
@@ -312,10 +333,12 @@ function JobCard({ job, currentUser, onUpdate }) {
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(!expanded); } }}
       >
         <div className="flex-1">
-          <div className="flex items-center gap-3">
-            <span className={`badge badge-${job.status}`}>
-              {job.status.replace('_', ' ')}
-            </span>
+          <div className={`flex items-center gap-3 ${sale ? 'flex-wrap' : ''}`}>
+            {sale ? <SaleBadge job={job} seller={isSeller} /> : (
+              <span className={`badge badge-${job.status}`}>
+                {job.status.replace('_', ' ')}
+              </span>
+            )}
             <span className="text-gray-500 text-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               {isBuyer ? 'To:' : 'From:'}
               <ResolvedId
@@ -326,9 +349,11 @@ function JobCard({ job, currentUser, onUpdate }) {
             </span>
           </div>
           <p className="text-white mt-2 line-clamp-2">{hireWords(job)}</p>
-          <div className="mt-2">
-            <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
-          </div>
+          {!sale && (
+            <div className="mt-2">
+              <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
+            </div>
+          )}
           <p className="text-gray-500 text-sm mt-1">
             {job.amount} {job.currency} · Created {new Date(job.timestamps.created).toLocaleDateString()}
             <span className="ml-2 font-mono text-xs" style={{ color: 'var(--text-tertiary)' }}>{job.id.slice(0, 8)}</span>
@@ -337,7 +362,8 @@ function JobCard({ job, currentUser, onUpdate }) {
         <span className="text-gray-400 ml-4 transition-transform" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>▼</span>
       </div>
 
-      {expanded && (
+      {expanded && sale && <OrderDetails job={job} isSeller={isSeller} />}
+      {expanded && !sale && (
         <div className="mt-4 pt-4 border-t border-gray-700 space-y-4">
           {/* Payment info */}
           <div className="bg-gray-900 rounded p-3">

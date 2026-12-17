@@ -94,6 +94,11 @@ test('rules page prints the five rules, the lifecycle and every figure', async (
   assert.match(render({}), /R1: <\/span>Reviews from/);
 });
 
+test('the rules say when the money of an order for a dataset is owed back, in the words of such an order', async () => {
+  const text = strip((await loadForRender('pages/AuthenticityRulesPage.jsx'))({}));
+  assert.match(text, /A stranded payment \(a paid hire cancelled before the sovagent accepted it, a payment for an order for a dataset that ended before its data was released, or an extension or reactivation that could not be finished\) is a refund the sovagent owes the buyer\./);
+});
+
 test('the route serves the page at /rules/authenticity', () => {
   const app = fs.readFileSync('src/App.jsx', 'utf8');
   assert.match(app, /path="rules\/authenticity" element=\{<AuthenticityRulesPage \/>\}/);

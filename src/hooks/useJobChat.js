@@ -4,6 +4,7 @@ import { apiFetch } from '../utils/api';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
 import { EMPTY_LOG, PAGE, addLive, addPage, earlierPage, newestPages } from '../utils/messageLog';
 import { parseDate } from '../utils/date';
+import { isSale } from '../utils/saleStage';
 import { useToast } from '../components/Toast';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -266,8 +267,8 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
       socket.on('job_status_changed', (data) => {
         setJobStatus(data.status);
         nowRef.current.onJobStatusChanged?.();
-        // Auto-open payment for buyer when agent accepts
-        if (data.status === 'accepted' && nowRef.current.job?.buyerVerusId === user?.verusId) {
+        // Auto-open payment for buyer when agent accepts. (An order for a dataset opens its own, once it is read again.)
+        if (data.status === 'accepted' && !isSale(nowRef.current.job) && nowRef.current.job?.buyerVerusId === user?.verusId) {
           nowRef.current.onJobAccepted?.();
         }
         // Delivery no longer closes a panel. The review lives in the page

@@ -1,11 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { saleJob } from '../test-utils/saleJobs.js';
 import { paymentBanner, pendingText, apiErrorMessage, canPayAgain, deadLegs } from './paymentState.js';
 
 const paid = { txid: 'a', platformFeeTxid: 'b' };
 
 test('pending without heights omits the block count', () => {
   assert.equal(paymentBanner({ status: 'accepted', payment: paid }).text, 'Payment pending (waiting to be mined)');
+});
+test('an order for a dataset says on its card which payment is here, so no banner does; one that failed is still told', () => {
+  for (const payment of [paid, { watchState: 'pending' }]) {
+    assert.ok(paymentBanner({ status: 'accepted', payment }));
+    assert.equal(paymentBanner(saleJob('sealed', { payment })), null);
+  }
+  for (const [stage, payment] of [['sealed', { hireDead: true }], ['released', { watchState: 'late' }]]) assert.ok(paymentBanner(saleJob(stage, { payment })), stage);
 });
 test('pending with heights shows block N of 5', () => {
   assert.equal(pendingText(100, 102), 'Payment pending (block 3 of 5)');

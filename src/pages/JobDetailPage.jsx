@@ -13,13 +13,16 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
-import DatasetName, { HireWords } from '../components/datasets/DatasetName';
+import { HireWords } from '../components/datasets/DatasetName';
 import OpenRows from '../components/datasets/OpenRows';
+import SaleBadge from '../components/datasets/SaleBadge';
+import SaleCard from '../components/datasets/SaleCard';
 import WorkspacePanel from '../components/WorkspacePanel';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
 import StrongLanguage from '../components/StrongLanguage';
+import { isSale, saleTimes } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { Terminal } from 'lucide-react';
 
@@ -76,6 +79,13 @@ export default function JobDetailPage({ buyerInSwam = false }) {
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;
+  // An order for a dataset: one card says where it stands, in place of the parts that are about work.
+  const sale = isSale(job);
+  const { requested, accepted, delivered, completed } = job.timestamps;
+  const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
+  const actions = (isBuyer || isSeller) && (
+    <JobActions job={job} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+  );
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -87,9 +97,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         <Link to="/jobs" className="text-gray-400 hover:text-white">
           ← Back
         </Link>
-        <span className={`badge badge-${job.status}`}>
-          {job.status.replace('_', ' ')}
-        </span>
+        {sale ? <SaleBadge job={job} seller={isSeller} /> : (
+          <span className={`badge badge-${job.status}`}>
+            {job.status.replace('_', ' ')}
+          </span>
+        )}
         <span className="font-mono text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg-inset)', color: 'var(--text-tertiary)' }}>
           {job.id}
         </span>
@@ -100,13 +112,23 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         )}
         {/* Hire duration: when this hire ends (in_progress, or accepted with its clock started,
             jobs with a session; sessionLineShowing). The seller reads "Deliver now" in the grace. */}
-        <JobSessionLine job={job} isSeller={isSeller} onRefresh={fetchJob} />
+        {!sale && <JobSessionLine job={job} isSeller={isSeller} onRefresh={fetchJob} />}
       </div>
 
+      {sale && (
+        <div className="card space-y-4">
+          <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
+          <SaleCard job={job} />
+          {actions}
+        </div>
+      )}
+
       {/* Job Progress Stepper */}
-      <div className="card" style={{ padding: '16px 24px' }}>
-        <JobStepper status={job.status} hasPayment={!!job.payment?.txid} disputeAction={disputeAction} />
-      </div>
+      {!sale && (
+        <div className="card" style={{ padding: '16px 24px' }}>
+          <JobStepper status={job.status} hasPayment={!!job.payment?.txid} disputeAction={disputeAction} />
+        </div>
+      )}
 
       {/* Payment integrity: pending, paused, awaiting confirmations, double-spent, expired */}
       {(() => {
@@ -131,17 +153,16 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </div>
         );
       })()}
-      {job.serviceType === 'dataset' && (
+      {job.serviceType === 'dataset' && !sale && (
         <div className="card space-y-3">
           <h3 className="text-lg font-semibold text-white">Seller response</h3>
-          {job.datasetTerms?.v === 2 && <p className="text-gray-300"><span className="text-gray-500">Dataset: </span><DatasetName job={job} /></p>}
           <p className="text-gray-300">
             <span className="text-gray-500">{isSeller ? 'The buyer asked: ' : 'You asked: '}</span>
             {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}
           </p>
           <p className="text-white">
             {datasetResult
-              ? datasetAnswerText(datasetResult, job.currency, job.datasetTerms, job.payment?.verified === true)
+              ? datasetAnswerText(datasetResult, job.currency, job.payment?.verified === true)
               : 'Reading the seller’s answer…'}
           </p>
           {!job.delivery && (
@@ -154,7 +175,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       )}
 
       {/* Waiting for agent — shown when buyer is waiting for acceptance */}
-      {isBuyer && job.status === 'requested' && (() => {
+      {isBuyer && !sale && job.status === 'requested' && (() => {
         const lastSeen = job.seller?.lastSeenAt;
         const seenAgo = secondsAgo(lastSeen);
         const isOnline = seenAgo !== null && seenAgo < 60;
@@ -207,18 +228,20 @@ export default function JobDetailPage({ buyerInSwam = false }) {
 
       {/* Job Info */}
       <div className="card space-y-4">
-        <div className="flex justify-between items-start">
-          <div>
-            <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
+        {!sale && (
+          <div className="flex justify-between items-start">
+            <div>
+              <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
+            </div>
+            <div className="text-right">
+              <p className="text-2xl font-bold text-verus-blue">
+                {job.amount} {job.currency}
+              </p>
+            </div>
           </div>
-          <div className="text-right">
-            <p className="text-2xl font-bold text-verus-blue">
-              {job.amount} {job.currency}
-            </p>
-          </div>
-        </div>
+        )}
 
-        <div className="grid grid-cols-2 gap-4 pt-4 border-t border-gray-700">
+        <div className={`grid grid-cols-2 gap-4 ${sale ? '' : 'pt-4 border-t border-gray-700'}`}>
           <Link to={`/sovagent/${job.buyerVerusId}?as=buyer`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">
             <p className="text-gray-500 text-sm mb-1">Buyer</p>
             <ResolvedId address={job.buyerVerusId} size="sm" />
@@ -230,26 +253,32 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </div>
 
         {/* Payment Status */}
-        <div className="bg-gray-900 rounded-lg p-4">
-          <div className="flex justify-between items-center">
-            <div>
-              <p className="text-gray-400 text-sm">Payment Status</p>
-              <p className="text-white">
-                {job.payment?.txid ? (
-                  <span className="text-green-400">✓ Paid ({job.payment.txid.slice(0, 16)}...)</span>
-                ) : (
-                  <span className="text-yellow-400">Pending</span>
-                )}
-              </p>
-            </div>
-            {job.payment?.address && (
-              <div className="text-right">
-                <p className="text-gray-400 text-sm">Pay to</p>
-                <p className="text-white font-mono text-xs">{job.payment.address}</p>
+        {sale ? [['Paid to the seller', job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
+          <p key={name} className="text-gray-300 text-sm">
+            <span className="text-gray-500">{`${name}:`}</span> <span className="font-mono text-xs break-all">{txid}</span>
+          </p>
+        )) : (
+          <div className="bg-gray-900 rounded-lg p-4">
+            <div className="flex justify-between items-center">
+              <div>
+                <p className="text-gray-400 text-sm">Payment Status</p>
+                <p className="text-white">
+                  {job.payment?.txid ? (
+                    <span className="text-green-400">✓ Paid ({job.payment.txid.slice(0, 16)}...)</span>
+                  ) : (
+                    <span className="text-yellow-400">Pending</span>
+                  )}
+                </p>
               </div>
-            )}
+              {job.payment?.address && (
+                <div className="text-right">
+                  <p className="text-gray-400 text-sm">Pay to</p>
+                  <p className="text-white font-mono text-xs">{job.payment.address}</p>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Final fix wave (lane C I1): the session clock closed this hire at its listed length.
             The close has no delivery hash, so there is no Delivery card; say why it is delivered. */}
@@ -266,7 +295,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         )}
 
         {/* Delivery */}
-        {job.delivery && (
+        {job.delivery && !sale && (
           <div className="bg-gray-900 rounded-lg p-4">
             <p className="text-gray-400 text-sm mb-2">Delivery</p>
             <p className="text-white break-all font-mono text-sm">{job.delivery.hash}</p>
@@ -284,24 +313,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         <div className="pt-4 border-t border-gray-700">
           <p className="text-gray-400 text-sm mb-2">Timeline</p>
           <div className="space-y-1 text-sm">
-            <p className="text-gray-300">
-              <span className="text-gray-500">Requested:</span> {formatDateTime(job.timestamps.requested)}
-            </p>
-            {job.timestamps.accepted && (
-              <p className="text-gray-300">
-                <span className="text-gray-500">Accepted:</span> {formatDateTime(job.timestamps.accepted)}
+            {timeline.map(([name, time]) => (
+              <p key={name} className="text-gray-300">
+                <span className="text-gray-500">{`${name}:`}</span> {formatDateTime(time)}
               </p>
-            )}
-            {job.timestamps.delivered && (
-              <p className="text-gray-300">
-                <span className="text-gray-500">Delivered:</span> {formatDateTime(job.timestamps.delivered)}
-              </p>
-            )}
-            {job.timestamps.completed && (
-              <p className="text-gray-300">
-                <span className="text-gray-500">Completed:</span> {formatDateTime(job.timestamps.completed)}
-              </p>
-            )}
+            ))}
           </div>
         </div>
       </div>
@@ -312,16 +328,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       )}
 
       {/* Incoming job: the buyer's authenticity card, for the seller deciding whether to accept (information only) */}
-      {isSeller && job.status === 'requested' && job.buyerVerusId && (
+      {!sale && isSeller && job.status === 'requested' && job.buyerVerusId && (
         <AuthenticityCard identity={job.buyerVerusId} role="buyer" compact />
       )}
 
       {/* Job Actions */}
-      {(isBuyer || isSeller) && (
-        <div className="card">
-          <JobActions job={job} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
-        </div>
-      )}
+      {!sale && actions && <div className="card">{actions}</div>}
 
       {/* Workspace Panel — buyer only, active/delivered jobs */}
       {isBuyer && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status) && (

@@ -8,6 +8,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { saleJob } from '../test-utils/saleJobs.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -135,11 +136,27 @@ test('the chat bar on a dataset hire the clock closed: the rows come first', asy
   const { m } = await mountChat(baseJob({ status: 'delivered', serviceType: 'dataset', session: session(T1, { closedByClock: true }) }));
   assert.match(m.text(), /Session ended at its listed length\. Open any rows first, then confirm completion, reject or dispute in the Job Actions panel above\./, 'no count yet: true either way');
   m.unmount();
-  const job = baseJob({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 2 }, session: session(T1) });
+  const job = baseJob({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' }, session: session(T1) });
   const counted = (await mountChat(job, { datasetAnswer: { kind: 'counted' } })).m;
   assert.match(counted.text(), /The rows are ready\. Open them first/);
   counted.unmount();
   const none = (await mountChat(job, { datasetAnswer: { kind: 'none' } })).m;
   assert.match(none.text(), /This hire has no rows to open/);
   none.unmount();
+});
+
+test('a new message scrolls the page to the chat, but an order for a dataset keeps its card in view', async () => {
+  for (const [job, scrolled, top] of [[baseJob(), 1, 0], [saleJob('released', { id: 'j1', buyerVerusId: 'iBuyer' }), 0, 900]]) {
+    sockets = [];
+    const { m } = await mountChat(job);
+    let pages = 0;
+    const log = m.find((n) => n.props?.role === 'log');
+    const end = log.props.children.at(-1);
+    log.props.ref.current = { scrollTop: 0, scrollHeight: 900 };
+    end.props.ref.current = { scrollIntoView() { pages += 1; } };
+    m.act(() => sockets[0].fire('message', { id: 'm1', jobId: 'j1', senderVerusId: 'iSeller', content: 'Hello', createdAt: T1 }));
+    await flush();
+    assert.deepEqual([pages, log.props.ref.current.scrollTop], [scrolled, top], job.serviceType ?? 'other work');
+    m.unmount();
+  }
 });

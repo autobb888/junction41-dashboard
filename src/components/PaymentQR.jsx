@@ -3,7 +3,9 @@ import QRCode from 'react-qr-code';
 import SignCopyButtons from './SignCopyButtons';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { payConversionText } from '../utils/paymentQrCopy';
+import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
+import { apiErrorMessage } from '../utils/paymentState';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -15,8 +17,9 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * Follow-up Task 8: with `leg` ({ kind: 'extension' | 'rework' | 'reactivation', id }) it is that leg's one-output
  * invoice, at the leg's stored amount. The leg's panel watches the leg itself (LegPay.jsx), so this does not poll the
  * hire's txids then. `watch` false says the same for the hire itself: the panel that draws this code reads the job.
+ * `sale`: an order for a dataset, whose panel says which part this is and takes no transaction id.
  */
-export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true }) {
+export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true, sale = false }) {
   const [qrData, setQrData] = useState(null);
   const [qrError, setQrError] = useState(null);
   const [polling, setPolling] = useState(true);
@@ -31,12 +34,10 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
     async function fetchQr() {
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${legQrQuery(type, leg)}`, { credentials: 'include' });
-        if (res.ok && mounted) {
-          const data = await res.json();
-          setQrData(data.data);
-        } else if (mounted) {
-          setQrError('Failed to generate payment QR');
-        }
+        const data = await res.json().catch(() => null);
+        if (!mounted) return;
+        if (res.ok && data) setQrData(data.data);
+        else setQrError(apiErrorMessage(data, 'Failed to generate payment QR'));
       } catch {
         if (mounted) setQrError('Failed to generate payment QR');
       }
@@ -89,7 +90,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
   }, [jobId, type, leg?.kind, leg?.id]);
 
   if (qrError) {
-    return <p className="text-xs text-red-400">{qrError}</p>;
+    return <p role="alert" className="text-sm text-red-400">{qrError}</p>;
   }
 
   if (!qrData) {
@@ -147,9 +148,13 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
   // signed VerusPay V4 request, shown beside the pay scan when the API could sign it.
   const payDeeplink = safeWalletDeeplink(qrData.deeplink);
   const v4Deeplink = safeWalletDeeplink(qrData.genericRequestDeeplink);
-  const amountLabel = `${qrData.amount?.toFixed?.(4) || amount} ${currency}`;
+  // Four decimals, unless that would round it: the fee of a small order has more.
+  const asked = qrData.amount ?? amount;
+  const rounded = asked?.toFixed?.(4);
+  const amountLabel = `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
+      {qrData.late && <p className="text-sm text-amber-200">{qrData.late.message}</p>}
       <div className={`flex flex-col items-center gap-4 ${v4Deeplink ? 'sm:flex-row sm:items-start sm:justify-center' : ''}`}>
         <div className="flex flex-col items-center gap-2">
           <div className="bg-white p-3 rounded-lg">
@@ -157,7 +162,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
               <QRCode value={payDeeplink} size={200} level="M" />
             ) : (
               <div className="w-[200px] h-[200px] flex items-center justify-center text-red-600 text-xs text-center px-2">
-                Payment link unavailable — paste the txid manually below
+                {sale ? "This code can't be shown. Reload the page." : 'Payment link unavailable — paste the txid manually below'}
               </div>
             )}
           </div>
@@ -176,7 +181,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
-        {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
+        {' '}{payConversionText(qrData, currency)}{!sale && ' Labour and the 5% fee are two scans.'}{' '}
         The pay scan works with the experimental deeplink switch left off.
         {/* Fix round 1 (M-7): the V4 request is a GenericRequest; whether Verus Mobile 1.1 needs the switch for it is
             an owner phone check in the deploy notes, so the page claims nothing about it. */}

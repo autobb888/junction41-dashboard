@@ -7,7 +7,7 @@ import AccountMenu from '../components/nav/AccountMenu';
 import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
-import { STATE_LABELS, waitsOnYou } from './project';
+import { stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { useSellerName } from './useSellerName';
 
@@ -30,7 +30,7 @@ function ProjectTab({ project, active, unread, onClose }) {
         <span className="swam-tab-name">
           <span className="swam-dot" data-state={project.state} aria-hidden="true" />
           <span className="truncate">{short}</span>
-          <span className="sr-only">{STATE_LABELS[project.state]}</span>
+          <span className="sr-only">{stateLabel(project)}</span>
           {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{waitsOnYou(project) ? '!' : unread}</span>}
         </span>
         <span className="swam-tab-title">{project.title}</span>

@@ -1,12 +1,12 @@
-// When the rows of a dataset hire can be opened, and with which command. The rows are served by the seller, from the
+// When the rows of a hire of the old dataset listing can be opened, and with which command. The rows are served by the seller, from the
 // delivery until the hire's review window ends; confirming the hire ends the window (backend: setCompleted).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deliveryWords, openRowsCommand, rowsNow } from './datasetOpen.js';
 
 const NOW = Date.parse('2026-12-16T12:00:00Z');
-const job = (status, reviewWindowExpiresAt, datasetTerms = { v: 2, datasetId: 'orchard-2026' }) => ({ id: 'j1', status, serviceType: 'dataset', reviewWindowExpiresAt, datasetTerms });
-const now = (status, until, answer = { kind: 'counted' }, terms) => rowsNow(job(status, until, terms), answer, NOW);
+const job = (status, reviewWindowExpiresAt, datasetTerms = { v: 1, q: 'red' }) => ({ id: 'j1', status, serviceType: 'dataset', reviewWindowExpiresAt, datasetTerms });
+const now = (status, until, answer = { kind: 'counted' }) => rowsNow(job(status, until), answer, NOW);
 
 test('the rows open with the delivery and close when the window ends', () => {
   for (const status of ['requested', 'accepted', 'in_progress', 'rework']) assert.deepEqual(now(status, null), { state: 'soon' }, status);
@@ -24,8 +24,7 @@ test('confirming closes the rows, whatever time the job still carries', () => {
 test('a hire that never delivered, and an answer with no rows to open, say nothing', () => {
   for (const status of ['cancelled', 'failed', 'paused', 'disputed']) assert.equal(now(status, null), null, status);
   assert.equal(now('delivered', '2026-12-16T12:40:00Z', { kind: 'none' }), null);
-  assert.equal(now('delivered', '2026-12-16T12:40:00Z', { kind: 'short' }, { q: 'red' }), null, 'one listed price that did not cover them: they stayed closed');
-  assert.equal(now('delivered', '2026-12-16T12:40:00Z', { kind: 'short' }).state, 'open', 'sold by the row: the first ones open');
+  assert.equal(now('delivered', '2026-12-16T12:40:00Z', { kind: 'short' }), null, 'one listed price that did not cover them: they stayed closed');
   for (const answer of [null, { kind: 'unread' }]) assert.equal(now('delivered', '2026-12-16T12:40:00Z', answer).state, 'open', 'a count that cannot be read hides nothing');
 });
 
@@ -34,15 +33,13 @@ test('the command names this hire, and writes each hire to its own folder', () =
 });
 
 test('what a delivered hire asks of the buyer holds for its count: rows, none, or a count nobody has read', () => {
-  const says = (answer, terms, over) => deliveryWords({ ...job('delivered', '2026-12-16T12:40:00Z', terms), ...over }, answer, NOW);
-  for (const [answer, terms] of [[{ kind: 'counted' }], [{ kind: 'short' }]]) {
-    const { label, ready, before } = says(answer, terms);
-    assert.equal(label, 'Open the rows, then confirm or dispute');
-    assert.match(ready, /^The rows are ready/);
-    assert.match(before, /Confirm only once you have opened the rows/);
-  }
-  for (const [answer, terms, over] of [[{ kind: 'none' }], [{ kind: 'short' }, { q: 'red' }], [{ kind: 'counted' }, undefined, { reviewWindowExpiresAt: '2026-12-16T11:59:59Z' }]]) {
-    const { label, ready, before, ended } = says(answer, terms, over);
+  const says = (answer, over) => deliveryWords({ ...job('delivered', '2026-12-16T12:40:00Z'), ...over }, answer, NOW);
+  const some = says({ kind: 'counted' });
+  assert.equal(some.label, 'Open the rows, then confirm or dispute');
+  assert.match(some.ready, /^The rows are ready/);
+  assert.match(some.before, /Confirm only once you have opened the rows/);
+  for (const [answer, over] of [[{ kind: 'none' }], [{ kind: 'short' }], [{ kind: 'counted' }, { reviewWindowExpiresAt: '2026-12-16T11:59:59Z' }]]) {
+    const { label, ready, before, ended } = says(answer, over);
     assert.equal(label, 'Confirm or dispute the delivery');
     assert.match(ready, /no rows to open/);
     assert.match(ended, /no rows to open/);

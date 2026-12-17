@@ -1,6 +1,7 @@
-// Opening the rows of a dataset hire. This site cannot do it yet: the seller serves them to a request signed with the
-// buyer's key, and the Junction41 dispatcher makes that request. They are served from the delivery until the hire's
-// review window ends; confirming the hire ends the window, so it closes them for good.
+// Opening the rows of a hire of the old dataset listing, the one without a catalog. (An order for a dataset of a catalog
+// is in saleStage.js.) This site cannot do it: the seller serves them to a request signed with the buyer's key, and the
+// Junction41 dispatcher makes that request. They are served from the delivery until the hire's review window ends;
+// confirming the hire ends the window, so it closes them for good.
 import { parseDate } from './date.js';
 
 export const OPEN_ROWS_GUIDE = 'https://docs.junction41.io/dispatcher/hiring#hiring-a-dataset';
@@ -10,10 +11,9 @@ export const isDatasetHire = (job) => job?.serviceType === 'dataset';
 export const openRowsCommand = (jobId) => `j41-dispatcher artifacts BUYER ${jobId} --out rows-${jobId.slice(0, 8)}`;
 
 /** Are there rows to open? null while the seller's count (`answer`, see datasetAnswer.js) is not known. */
-function hasRows(job, answer) {
-  // One listed price that did not cover the rows opens none; a dataset sold by the row opens the first ones.
-  if (answer?.kind === 'none' || (answer?.kind === 'short' && job.datasetTerms?.v !== 2)) return false;
-  return ['counted', 'short'].includes(answer?.kind) ? true : null;
+function hasRows(answer) {
+  if (['none', 'short'].includes(answer?.kind)) return false; // 'short': the one listed price did not cover them
+  return answer?.kind === 'counted' ? true : null;
 }
 
 /**
@@ -21,7 +21,7 @@ function hasRows(job, answer) {
  * the seller's count (see datasetAnswer.js); one that cannot be read hides nothing.
  */
 export function rowsNow(job, answer, now = Date.now()) {
-  if (hasRows(job, answer) === false) return null;
+  if (hasRows(answer) === false) return null;
   if (['requested', 'accepted', 'in_progress', 'rework'].includes(job.status)) return { state: 'soon' };
   if (job.status === 'completed') return { state: 'closed' };
   const until = parseDate(job.reviewWindowExpiresAt);
@@ -55,7 +55,7 @@ const ANY_ROWS = {
 /** What a dataset hire asks of its buyer around the confirmation, by the seller's count. null for other work. */
 export function deliveryWords(job, answer, now = Date.now()) {
   if (!isDatasetHire(job)) return null;
-  const has = hasRows(job, answer);
+  const has = hasRows(answer);
   if (has === false || rowsNow(job, answer, now)?.state === 'closed') return NO_ROWS;
   return has ? ROWS : ANY_ROWS;
 }

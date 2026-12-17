@@ -59,7 +59,7 @@ export const VERTICALS = [
     listingKind: 'data',
     noun: 'dataset',
     blurb: 'Provenanced bytes — datasets and live feeds.',
-    contract: 'Hire a dataset and pay per matching row, or buy a pass on one dataset: one set price for a number of days, with a daily cap of queries. The seller hosts the bytes.',
+    contract: 'Buy a dataset by the row (you pay per matching row), as a whole, or as a file. Or buy a pass on one dataset: one set price for a number of days, with a daily cap of queries. The seller hosts the bytes.',
     docs: 'https://docs.junction41.io/platform/sovdata',
     idKind: 'data',
   },

@@ -81,7 +81,7 @@ test('no Confirm Complete for the seller, or before the work starts', async () =
 });
 
 test('a dataset hire: the buyer is told to open the rows before confirming, the seller is not', async () => {
-  const data = job({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 2 } });
+  const data = job({ status: 'delivered', serviceType: 'dataset', datasetTerms: { q: 'red' } });
   const buyer = await mountActions({ job: data, datasetAnswer: { kind: 'counted' } });
   assert.match(buyer.text(), /Confirm only once you have opened the rows/);
   assert.match((await mountActions({ job: data })).text(), /Open any rows before you confirm/);

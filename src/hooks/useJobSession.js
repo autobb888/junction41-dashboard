@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetQuestionText } from '../utils/datasetAnswer';
+import { isSale, saleView } from '../utils/saleStage';
 
 /**
  * One job's data: the job itself (fetched, then polled while it waits on someone), its review, the seller's dataset
@@ -70,12 +71,24 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   // clears (or turns late) without a reload.
   const extensionsAwaiting = (job?.extensionsAwaitingConfirmation?.length || 0) > 0;
   useEffect(() => {
-    if (!active || !job || loading) return;
+    if (!active || !job || loading || isSale(job)) return;
     const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];
     if (!waitingStatuses.includes(job.status) && !extensionsAwaiting) return;
     const interval = setInterval(fetchJob, 5000);
     return () => clearInterval(interval);
   }, [job?.status, job?.id, loading, extensionsAwaiting, active]);
+
+  // An order for a dataset says how often it can change. Nobody reads a page that is hidden: what it missed is read when
+  // it is looked at again.
+  const sale = isSale(job);
+  const every = sale ? saleView(job).every : 0;
+  useEffect(() => {
+    if (!active || !every || loading) return undefined;
+    const look = () => { if (document.visibilityState !== 'hidden') fetchJob(); };
+    const interval = setInterval(look, every);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', look); };
+  }, [job?.id, loading, every, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-open payment when job is accepted and buyer hasn't paid yet
   useEffect(() => {
@@ -83,7 +96,9 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     const isBuyer = job.buyerVerusId === user?.verusId;
     if (!isBuyer) return;
 
-    const needsPayment = job.status === 'accepted' && !job.payment?.txid;
+    // An order that a dispatcher made may be paid by that dispatcher at this moment.
+    const view = isSale(job) ? saleView(job) : null;
+    const needsPayment = view ? view.state === 'sealed' && view.canPay && view.openedWith === 'phone' : job.status === 'accepted' && !job.payment?.txid;
 
     // Trigger on transition (requested → accepted) OR on first load if already accepted
     if (needsPayment && (prevStatusRef.current === 'requested' || prevStatusRef.current === null)) {
@@ -125,10 +140,10 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     if (canLeaveReview(job)) reviewDismissedRef.current = true;
   }
 
-  // SovData: the seller's public count for the question. Read again when the job's status changes (a delivery).
+  // The old dataset listing: the seller's public count for the question. Read again when the job's status changes (a delivery).
   const datasetQuestion = datasetQuestionText(job?.datasetTerms);
   useEffect(() => {
-    if (!active || !reviewJobId || reviewJobId !== id || jobServiceType !== 'dataset') return undefined;
+    if (!active || !reviewJobId || reviewJobId !== id || jobServiceType !== 'dataset' || sale) return undefined;
     let stopped = false;
     (async () => {
       try {
@@ -145,7 +160,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
       }
     })();
     return () => { stopped = true; };
-  }, [id, reviewJobId, jobServiceType, jobStatus, datasetQuestion, active]);
+  }, [id, reviewJobId, jobServiceType, sale, jobStatus, datasetQuestion, active]);
 
   async function fetchJob() {
     const seq = ++fetchSeqRef.current;

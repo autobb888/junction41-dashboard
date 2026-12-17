@@ -56,20 +56,6 @@ test('terms this page does not know are not guessed at', () => {
   assert.equal(says([null, { field: 'b', op: 'eq', value: 2 }]), 'b is 2');
 });
 
-test('the answer to a filter names the filter in words, not the way the server writes it', () => {
-  const terms = v2({ where: [{ field: 'color', op: 'eq', value: 'red' }] });
-  const answer = { question: 'color eq red', matchCount: 412, price: '0.0412', paid: '0.0500' };
-  assert.equal(datasetAnswerText({ ...answer, kind: 'counted' }, 'VRSCTEST', terms), 'The seller counted 412 rows for “color is red”. The rows stay with the seller until your identity signs the open request.');
-  assert.equal(datasetAnswerText({ ...answer, kind: 'none', matchCount: 0 }, 'VRSCTEST', terms), 'No row of this dataset matches “color is red”.');
-});
-
-test('a hire that pays for some of the matching rows gets those: they did not stay closed', () => {
-  const terms = v2({ where: [{ field: 'color', op: 'eq', value: 'red' }] });
-  const text = datasetAnswerText({ kind: 'short', question: 'color eq red', matchCount: 412, price: '0.0412', paid: '0.0100' }, 'VRSCTEST', terms);
-  assert.equal(text, 'The seller counted 412 rows for “color is red”. This hire paid 0.0100 VRSCTEST, which buys some of them, not all.');
-  assert.doesNotMatch(text, /closed/);
-});
-
 test('what a hire is for, in one line: your words, or which rows of which dataset', () => {
   const rows = v2({ datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }] });
   assert.equal(hireWords({ description: 'Logo ideas' }), 'Logo ideas');
@@ -80,13 +66,11 @@ test('what a hire is for, in one line: your words, or which rows of which datase
 });
 
 test('before the payment an answer says what the hire pays, not that it paid', () => {
-  const terms = v2({ where: [] });
-  const answer = { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' };
-  assert.match(datasetAnswerText(answer, 'VRSCTEST', terms, false), /This hire pays 0\.0100 VRSCTEST, which buys some of them, not all/);
-  const old = datasetAnswerText({ ...answer, question: 'red' }, 'VRSCTEST', { q: 'red' }, false);
-  assert.match(old, /this hire pays 0\.0100 VRSCTEST, so the rows stay closed/);
-  assert.doesNotMatch(old, /paid/);
-  assert.match(datasetAnswerText(answer, 'VRSCTEST', terms), /This hire paid/);
+  const answer = { kind: 'short', question: 'red', matchCount: 412, price: '0.0412', paid: '0.0100' };
+  const before = datasetAnswerText(answer, 'VRSCTEST', false);
+  assert.match(before, /this hire pays 0\.0100 VRSCTEST, so the rows stay closed/);
+  assert.doesNotMatch(before, /paid/);
+  assert.match(datasetAnswerText(answer, 'VRSCTEST'), /this hire paid 0\.0100 VRSCTEST, so the rows stayed closed/);
 });
 
 test('an old question cannot end its own quote', () => {

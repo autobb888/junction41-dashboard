@@ -1,4 +1,4 @@
-import { allNodes, KIND_LABELS, STATE_LABELS } from './project';
+import { allNodes, KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
 
 function NodeButton({ node, selected, chip, onNode }) {
@@ -7,7 +7,7 @@ function NodeButton({ node, selected, chip, onNode }) {
     <button
       type="button"
       className={chip ? 'swam-chip' : 'swam-node-tab'}
-      aria-label={`${full}, ${KIND_LABELS[node.kind]}, ${STATE_LABELS[node.state].toLowerCase()}`}
+      aria-label={`${full}, ${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}
       aria-pressed={chip ? undefined : selected}
       onClick={() => onNode(node)}
     >

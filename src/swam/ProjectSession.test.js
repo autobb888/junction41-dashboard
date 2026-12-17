@@ -257,30 +257,7 @@ test('more time that was agreed, and whether it is paid', async () => {
   assert.match(textIn(m, 'a'), /More time Another hour 2 VRSC Not paid yet/);
 });
 
-test('a hire of one dataset: which rows of which dataset, the question in words, and the answer', async () => {
-  const over = {
-    serviceType: 'dataset', description: 'Paid rows from this listing.', amount: 0.01,
-    datasetTerms: { v: 2, termsVersion: 2, datasetId: 'orchard-2026', where: [{ field: 'color', op: 'eq', value: 'red' }, { field: 'price', op: 'gte', value: 10 }], unitPrice: '0.0001', unitCurrency: 'VRSC' },
-  };
-  const answer = { kind: 'short', question: 'color eq red; price gte 10', matchCount: 412, price: '0.0412', paid: '0.0100' };
-  const text = await one(over, {
-    '/v1/jobs/a/dataset-result': answer,
-    '/v1/datasets/iSeller/orchard-2026': { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSC', amount: '0.0001' }, serviceId: 's' },
-  });
-  assert.match(text, /Rows of Orchard harvest where color is red and price at least 10/);
-  assert.match(text, /Dataset: Orchard harvest orchard-2026/);
-  assert.match(text, /You asked: color is red and price at least 10/);
-  assert.match(text, /counted 412 rows .*which buys some of them, not all/);
-  assert.doesNotMatch(text, /Paid rows from this listing|color eq red|stayed closed/);
-});
-
-test('a dataset that is no longer for sale is still named, by its id', async () => {
-  const text = await one({ serviceType: 'dataset', description: 'Paid rows from this listing.', datasetTerms: { v: 2, datasetId: 'old-set', where: [] } });
-  assert.match(text, /Every row of old-set/);
-  assert.match(text, /Dataset: old-set/);
-});
-
-const BOUGHT = { serviceType: 'dataset', datasetTerms: { v: 2, datasetId: 'orchard-2026', where: [], unitPrice: '0.0001', unitCurrency: 'VRSC' } };
+const BOUGHT = { serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' } }; // the old listing, without a catalog
 const COUNTED = { '/v1/jobs/a/dataset-result': { kind: 'counted', question: '', matchCount: 412, price: '0.0412', paid: '0.0500' } };
 const OPEN_ROWS = /j41-dispatcher artifacts BUYER a --out rows-a/;
 test('the answer on a delivered dataset hire says how to open the rows, and until when', async () => {
@@ -310,14 +287,13 @@ test('a dataset hire its own clock closed: open the rows comes first', async () 
 test('before you have paid, the answer does not say that you did', async () => {
   const answer = { '/v1/jobs/a/dataset-result': { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' } };
   const unpaid = await one({ ...BOUGHT, status: 'accepted', payment: {} }, answer);
-  assert.match(unpaid, /This hire pays 0\.0100 VRSC, which buys some of them, not all/);
-  assert.doesNotMatch(unpaid, /This hire paid/);
-  assert.match(await one(BOUGHT, answer), /This hire paid 0\.0100 VRSC/);
+  assert.match(unpaid, /this hire pays 0\.0100 VRSC, so the rows stay closed/);
+  assert.doesNotMatch(unpaid, /this hire paid/);
+  assert.match(await one(BOUGHT, answer), /this hire paid 0\.0100 VRSC/);
 });
 
-test('a hidden character and a quote mark in what was asked are shown for what they are', async () => {
-  const where = [{ field: 'variety', op: 'eq', value: 're\u200bd’ and price at least ‘10' }];
-  assert.match(await one({ ...BOUGHT, datasetTerms: { ...BOUGHT.datasetTerms, where } }), /You asked: variety is ‘re\[hidden U\+200B\]d\\’ and price at least \\‘10’/);
+test('a hidden character in what was asked is shown for what it is', async () => {
+  assert.match(await one({ ...BOUGHT, datasetTerms: { v: 1, q: 're\u200bd' } }), /You asked: re\[hidden U\+200B\]d/);
 });
 
 test('a dataset hire its own clock closed, with nothing to open: it is not asked for', async () => {

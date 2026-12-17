@@ -7,6 +7,7 @@ import { useMessageFiles } from '../hooks/useMessageFiles';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
+import { isSale, saleView } from '../utils/saleStage';
 import { commandsFor } from './commands';
 import Cost from './Cost';
 import { shouldFollow } from './follow';
@@ -19,10 +20,11 @@ import { useSellerName } from './useSellerName';
 import { waitingOn } from './waiting';
 import Working from './Working';
 
-function composerHint(status, name, attached) {
+function composerHint(status, name, attached, sale) {
   if (attached > 0 && canWrite(status)) return `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?`;
   if (status === 'paused') return 'Paused. Resume it to write again.';
-  return chatIsLive(status) ? `Tell ${name} what to do` : 'This hire has ended.';
+  if (chatIsLive(status)) return sale ? `Write to ${name}` : `Tell ${name} what to do`;
+  return sale && !sale.over ? 'This order takes no messages now.' : 'This hire has ended.';
 }
 
 function toEnd(el, place) {
@@ -46,6 +48,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const banners = [paymentBanner(job, true), extensionAwaitingBanner(job, true)].filter(Boolean);
   const status = chat.jobStatus ?? job.status;
   const closed = !canWrite(status) || chat.endPanel === 'done';
+  const sale = isSale(job) ? saleView(job) : null;
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
   const fileOf = useMessageFiles(job.id, messages);
@@ -107,11 +110,11 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         {children}
         {!closed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
-          chat={chat} disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job) })} onCommand={onCommand}
+          chat={chat} disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices })} onCommand={onCommand}
         >
           <Cost project={project} />
-          <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />
+          {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}
         </Prompt>
       </div>
     </>

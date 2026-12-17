@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { saleJob } from '../test-utils/saleJobs.js';
 import { flush, job, reply, STUBS, swamRig } from '../test-utils/swamRig.js';
 
 const PROBE = `
@@ -46,6 +47,13 @@ test('newest first, with the seller, the state, the price and what it waits on',
   assert.match(r[1].text, /Working/);
   assert.match(r[2].text, /Old work .*Finished .*7 VRSC/);
   assert.match(r[3].text, /Cancelled/);
+});
+
+test('an order for a dataset has the name of its stage, and what it waits on', async () => {
+  const order = (id, stage, n) => saleJob(stage, { id, timestamps: { created: day(n), requested: day(n) } });
+  const r = rows(await history([order('a', 'hired', 0), order('b', 'unanswered', 1), order('c', 'declined', 2)])).map((x) => x.text);
+  for (const [i, name] of ['Being prepared', 'Not answered', 'Declined'].entries()) assert.match(r[i], new RegExp(name));
+  assert.doesNotMatch(r.join(), /Working|Cancelled/);
 });
 
 test('a project still running with no tab is marked; a finished one is not', async () => {

@@ -33,26 +33,23 @@ export function hireWords(job, title) {
   const terms = job.datasetTerms;
   if (terms?.v !== 2) return job.description;
   const name = title || terms.datasetId;
+  if (job.sale?.buy === 'whole') return `All of ${name}`;
   const asked = datasetQuestionText(terms);
   return asked === EVERY_ROW ? `Every row of ${name}` : `Rows of ${name} where ${asked}`;
 }
 
-/** The seller's count for a hire, in words. `terms` are the job's; `paid`: its payment has arrived. */
-export function datasetAnswerText(answer, currency, terms, paid = true) {
+/** The seller's count for a hire of the old listing without a catalog, in words. `paid`: its payment has arrived. */
+export function datasetAnswerText(answer, currency, paid = true) {
   const coin = currency || '';
-  const catalog = terms?.v === 2;
-  const question = catalog ? datasetQuestionText(terms) : answer?.question && escaped(shown(answer.question));
+  const question = answer?.question && escaped(shown(answer.question));
   const asked = question ? `“${question}”` : 'this question';
   if (!answer || answer.kind === 'unread') {
     return 'The seller’s row count is not available yet.';
   }
   if (answer.kind === 'none') {
-    return catalog ? `No row of this dataset matches ${asked}.` : `The seller has no rows that contain ${asked}.`;
+    return `The seller has no rows that contain ${asked}.`;
   }
   const rows = `${answer.matchCount} ${answer.matchCount === 1 ? 'row' : 'rows'}`;
-  if (answer.kind === 'short' && catalog) {
-    return `The seller counted ${rows} for ${asked}. This hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, which buys some of them, not all.`;
-  }
   if (answer.kind === 'short') {
     return `The seller counted ${rows} for ${asked}. Those rows cost ${answer.price} ${coin}, and this hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, so the rows ${paid ? 'stayed' : 'stay'} closed.`;
   }

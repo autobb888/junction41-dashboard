@@ -44,7 +44,7 @@ export const textBox = (m) => m.find((n) => n.type === 'textarea' && n.props.max
 let mountProbe;
 export function swamRig() {
   const rig = {
-    start() {
+    start(nowMs) {
       rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = [];
       globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
@@ -77,7 +77,7 @@ export function swamRig() {
         if (path.endsWith('/messages')) return reply([], { total: 0 });
         return response(404, {});
       };
-      rig.clock = installFakeTimers(Date.parse('2026-12-01T12:00:00Z'));
+      rig.clock = installFakeTimers(typeof nowMs === 'number' ? nowMs : Date.parse('2026-12-01T12:00:00Z'));
     },
     stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
     /** These projects had a tab when they ended, so they still have one. */

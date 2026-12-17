@@ -6,6 +6,7 @@ import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
+import { isSale, saleView } from '../utils/saleStage.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -42,6 +43,7 @@ export function needsYou(job, { budgetRequests = [], extensionRequests = 0, exte
 }
 
 function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer }) {
+  if (isSale(job)) return saleView(job).needs ?? (job.status === 'disputed' && disputeAction === 'rework' ? 'Answer the rework offer' : null);
   const leg = unpaidLeg(job);
   if (leg === 'agent') return 'Pay the sovagent';
   if (leg === 'fee') return 'Pay the platform fee';
@@ -59,11 +61,14 @@ function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, d
   return null;
 }
 
+/** Is it over without a result? An order for a dataset that wasn't paid in time reads `cancelled`, and can still be completed. */
+const isCancelled = (job) => (isSale(job) ? saleView(job).over : CANCELLED.includes(job.status));
+
 function projectState(job, needs) {
   if (needs) return 'needs-you';
   if (job.status === 'disputed') return 'disputed';
   if (FINISHED.includes(job.status)) return 'finished';
-  if (CANCELLED.includes(job.status)) return 'cancelled';
+  if (isCancelled(job)) return 'cancelled';
   return 'working';
 }
 
@@ -79,22 +84,24 @@ function owedReview(job, reviewed) {
 
 function nodeState(job) {
   if (FINISHED.includes(job.status)) return 'finished';
-  if (CANCELLED.includes(job.status)) return 'failed';
+  if (isCancelled(job)) return 'failed';
   return 'working';
 }
 
 /** What a data hire is for: the dataset's id (a hire by free text has none), the question, and how many rows the seller counted. */
 function nodeDataset(job) {
-  const terms = job.datasetTerms;
+  const { datasetTerms: terms, sale } = job;
   if (!terms) return null;
-  return { id: terms.datasetId ?? null, asked: datasetQuestionText(terms), rows: job.sale?.rows ?? null };
+  return { id: terms.datasetId ?? null, asked: sale?.buy === 'whole' ? 'the whole dataset' : datasetQuestionText(terms), rows: sale?.rows || null };
 }
 
 export function projectFromJob(job, extra = {}) {
   const needs = needsYou(job, extra);
   const cost = { amount: job.amount, currency: job.currency };
   const kind = nodeKind(job.serviceType);
+  const named = isSale(job) && { stateName: saleView(job).title };
   return {
+    ...named,
     id: job.id,
     title: projectTitle(hireWords(job)),
     state: projectState(job, needs),
@@ -105,6 +112,7 @@ export function projectFromJob(job, extra = {}) {
     bountyId: job.bountyId ?? null,
     createdAt: job.timestamps?.created ?? null,
     root: {
+      ...named,
       id: job.id,
       kind,
       verusId: job.sellerVerusId,
@@ -139,4 +147,6 @@ export function allNodes(project) {
 }
 
 export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', compute: 'SovCompute', model: 'SovModel' };
-export const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };
+const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };
+/** The state of a project or a node, in a word or two. An order for a dataset has the name of its stage. */
+export const stateLabel = ({ state, stateName }) => stateName ?? STATE_LABELS[state];

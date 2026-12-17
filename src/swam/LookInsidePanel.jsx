@@ -4,7 +4,7 @@ import CopyButton from '../components/CopyButton';
 import { DatasetTitle } from '../components/datasets/DatasetName';
 import DeletionAttestationView from '../components/DeletionAttestationView';
 import Panel from './Panel';
-import { KIND_LABELS, STATE_LABELS } from './project';
+import { KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
 
 function Row({ label, value, mono = false, empty = null }) {
@@ -34,7 +34,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="Seller" value={full} />
         <Row label="Identity" value={node.verusId} mono />
         <Row label="Kind" value={KIND_LABELS[node.kind]} />
-        <Row label="State" value={STATE_LABELS[node.state]} />
+        <Row label="State" value={stateLabel(node)} />
         <Row label="Project" value={project.title} />
         {dataset?.id && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
         <Row label="Dataset ID" value={dataset?.id} mono />

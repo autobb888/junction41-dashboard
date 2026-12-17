@@ -67,3 +67,8 @@ test('LandingPage SovCompute copy is Cat-1, not per-token', () => {
 test('public/llms.txt SovCompute copy is Cat-1, not per-token', () => {
   assertCat1Copy('public/llms.txt', fs.readFileSync('public/llms.txt', 'utf8'));
 });
+
+test('SovData says the three ways to buy a dataset: by the row, as a whole, as a file', () => {
+  const contract = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'")).match(/contract: '([^']*)'/)[1];
+  assert.match(contract, /^Buy a dataset by the row \(you pay per matching row\), as a whole, or as a file\./);
+});

@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, h } from '../test-utils/mountHooks.js';
+import { saleJob } from '../test-utils/saleJobs.js';
 import { mapLayout } from './mapLayout.js';
 import { projectFromJob } from './project.js';
 
@@ -128,4 +129,10 @@ test('Look inside a dataset hire: the dataset by name and id, what you asked for
   p = project();
   m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
   assert.doesNotMatch(m.text(), /Dataset|You asked for/);
+});
+
+test('an order for a dataset has the name of its stage on the map and in Look inside', async () => {
+  const p = projectFromJob(saleJob('hired'));
+  assert.match((await mount('MapPanel', { project: p, onNode() {}, onClose() {} })).text(), /SovData, being prepared/);
+  assert.match((await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} })).text(), /State Being prepared/);
 });

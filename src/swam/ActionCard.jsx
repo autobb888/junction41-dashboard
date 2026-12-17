@@ -7,6 +7,7 @@ import ChatActionBar from '../components/chat/ChatActionBar';
 import { chatIsLive } from '../utils/chatReconnect';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { extraPaymentNotice, strandedNotices } from '../utils/legPay';
+import { isSale, saleView } from '../utils/saleStage';
 
 /**
  * Everything you can do in this hire, in one card above where you type. It opens by itself when something waits on you,
@@ -16,14 +17,15 @@ import { extraPaymentNotice, strandedNotices } from '../utils/legPay';
 export default function ActionCard({ session, chat, job, user, needs, visible = true, panelOpen, onStateChange, onChanged, extensionsVersion, canReview, asked, onAsked }) {
   const { refresh, reviewWindow, openPayment } = session;
   const ref = useRef(null);
-  const misplaced = strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null;
+  const choices = isSale(job) ? saleView(job).choices : null; // its card says the rest, also about a payment that went astray
+  const misplaced = !choices && (strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null);
   const label = needs?.label ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : 'Actions');
   const waiting = label !== 'Actions';
   // What you chose holds until what it is waiting on changes.
   const [choice, setChoice] = useState(null);
-  const open = choice?.label === label ? choice.open : waiting || panelOpen;
+  const open = choice?.label === label ? choice.open : waiting || panelOpen || choices?.length > 0;
 
-  const canAct = chatIsLive(job.status) || waiting || panelOpen;
+  const canAct = (choices ? choices.length > 0 : chatIsLive(job.status)) || waiting || panelOpen;
   const askedNow = useRef(null);
   useEffect(() => { askedNow.current = { label, pay: openPayment, review: reviewWindow.request }; });
   useEffect(() => {

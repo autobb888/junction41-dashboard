@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import DatasetName, { HireWords } from '../components/datasets/DatasetName';
+import { HireWords } from '../components/datasets/DatasetName';
 import OpenRows from '../components/datasets/OpenRows';
+import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import StrongLanguage from '../components/StrongLanguage';
@@ -9,6 +10,7 @@ import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
+import { isSale, saleView } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
@@ -68,7 +70,7 @@ const STEPS = {
     body: (
       <>
         {job.bountyId && <Result><Link to={`/bounties/${job.bountyId}`}>From bounty</Link></Result>}
-        {job.status === 'requested' && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
+        {job.status === 'requested' && !isSale(job) && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
       </>
     ),
   }),
@@ -100,14 +102,17 @@ const STEPS = {
     what: 'from the seller',
     body: (
       <>
-        {job.datasetTerms?.v === 2 && <Result>Dataset: <DatasetName job={job} /></Result>}
         <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
-        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.datasetTerms, job.payment?.verified === true) : 'Reading the seller’s answer…'}</p>
+        <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.payment?.verified === true) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
         <OpenRows job={job} answer={session.datasetResult} />
       </>
     ),
   }),
+  sale: ({ job }) => {
+    const { title, needs, over } = saleView(job);
+    return { verb: title, tone: over ? 'off' : needs ? 'wait' : undefined, body: <SaleCard job={job} /> };
+  },
   completed: () => ({ verb: 'Completed' }),
   reviewed: ({ session: { review } }) => ({
     verb: 'Reviewed',

@@ -1,0 +1,214 @@
+// An order for a dataset in the swam manager: its name in the lists, its one card, what it asks of you and what it offers.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
+import { flush, swamRig } from '../test-utils/swamRig.js';
+import { saleView } from '../utils/saleStage.js';
+import { commandsFor } from './commands.js';
+import { projectFromJob, stateLabel, waitsOnYou } from './project.js';
+import { foldSteps, recordCards, streamItems } from './stream.js';
+import { isDone } from './tabs.js';
+
+const rig = swamRig();
+beforeEach(() => rig.start(NOW));
+afterEach(rig.stop);
+const order = (stage, over = {}) => saleJob(stage, { id: 'a', jobHash: 'h-a', ...over });
+const seenA = (side, ...rest) => ({ ...seen(side, ...rest), leg: 'hire:a' });
+const show = async (job) => { rig.keepTabs('a'); return rig.show([job]); };
+const says = (m) => m.text().replace(/\s+/g, ' ');
+const buttons = (m) => { const found = []; m.find((n) => { if (n.type === 'button') found.push(m.textOf(n).trim()); return false; }); return found; };
+
+test('in the lists an order has the name of its stage, and an end is never called "Cancelled" unless the buyer did it', () => {
+  const named = (stage, over) => { const p = projectFromJob(order(stage, over)); return [p.state, stateLabel(p), stateLabel(p.root), waitsOnYou(p)]; };
+  const table = [
+    ['hired', {}, ['working', 'Being prepared', 'Being prepared', null]],
+    ['sealed', {}, ['needs-you', 'Ready to pay', 'Ready to pay', 'Pay for your data']],
+    ['sealed', { paymentsSeen: [seenA('fee')] }, ['needs-you', 'Ready to pay', 'Ready to pay', 'Pay the seller']],
+    ['sealed', { paymentsSeen: [seenA('fee'), seenA('labour')] }, ['working', 'Payment arriving', 'Payment arriving', null]],
+    ['expired', {}, ['needs-you', 'Not paid in time', 'Not paid in time', 'Pay for your data']],
+    ['expired', { payment: PAID }, ['working', 'Payment arriving', 'Payment arriving', null]],
+    ['released', {}, ['needs-you', 'Ready to open', 'Ready to open', 'Open your data, then confirm or dispute']],
+    ['released', { status: 'completed' }, ['finished', 'Completed', 'Completed', null]],
+    ['released', { status: 'disputed' }, ['disputed', 'In dispute', 'In dispute', null]],
+    ['declined', {}, ['cancelled', 'Declined', 'Declined', null]],
+    ['unanswered', {}, ['cancelled', 'Not answered', 'Not answered', null]],
+    ['cancelled', {}, ['cancelled', 'Cancelled', 'Cancelled', null]],
+    ['closed', {}, ['cancelled', 'Ended unpaid', 'Ended unpaid', null]],
+    ['thawed', {}, ['working', 'Ask support', 'Ask support', null]],
+  ];
+  for (const [stage, over, expected] of table) assert.deepEqual(named(stage, over), expected, `${stage} ${JSON.stringify(over)}`);
+  assert.equal(projectFromJob(order('declined')).root.state, 'failed');
+  assert.equal(projectFromJob(order('expired')).root.state, 'working', 'it can still be completed');
+  assert.ok(!isDone(projectFromJob(order('expired'))), 'so it keeps its tab');
+  assert.equal(waitsOnYou(projectFromJob(order('released', { status: 'disputed' }), { disputeAction: 'rework' })), 'Answer the rework offer');
+});
+
+test('other work keeps its names', () => {
+  const work = (status) => { const p = projectFromJob({ id: 'b', status, serviceType: 'agent', description: 'x', amount: 1, currency: 'VRSC', payment: PAID }); return [stateLabel(p), stateLabel(p.root)]; };
+  assert.deepEqual(work('in_progress'), ['Working', 'Working']);
+  assert.deepEqual(work('cancelled'), ['Cancelled', 'Ended']);
+  assert.deepEqual(work('completed'), ['Finished', 'Finished']);
+});
+
+test('a dataset that is bought whole, or a file, is named as one', () => {
+  const p = projectFromJob(order('released', BOUGHT_WHOLE));
+  assert.equal(p.title, 'All of orchard-2026');
+  assert.deepEqual(p.root.dataset, { id: 'orchard-2026', asked: 'the whole dataset', rows: 12400 });
+  const file = projectFromJob(order('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0 } }));
+  assert.equal(file.root.dataset.rows, null, 'a file has no rows to count');
+});
+
+test('its conversation has one card for the order, in every stage, and no step of other work', () => {
+  for (const stage of [...EVERY_STAGE, 'thawed']) {
+    const cards = recordCards(order(stage, { seller: { workspaceCapable: true }, timestamps: { created: at(-60), requested: at(-60), accepted: at(-20), delivered: at(-5) } }));
+    assert.deepEqual(cards.map((c) => c.type), ['hired', 'sale'], stage);
+    assert.equal(cards[1].at, null, 'it is what holds now: at the end');
+  }
+  const cards = recordCards(order('released', { status: 'disputed', timestamps: { requested: at(-60), completed: at(-1) } }), { review: { createdAt: at(-1) } });
+  assert.deepEqual(foldSteps(streamItems([], cards)).map((i) => i.card.type), ['hired', 'reviewed', 'sale', 'dispute']);
+});
+
+test('the commands are those of its stage', () => {
+  const commands = (stage, over) => {
+    const job = order(stage, over);
+    return commandsFor({ status: job.status, needs: projectFromJob(job).needs, canReview: false, choices: saleView(job).choices }).filter((c) => !['files', 'map', 'record', 'browse', 'history', 'attach'].includes(c.name));
+  };
+  const names = (...args) => commands(...args).map((c) => c.name);
+  assert.deepEqual(names('hired'), ['actions']);
+  assert.deepEqual(names('sealed'), ['pay', 'actions']);
+  assert.deepEqual(names('sealed', { payment: { ...PAID, verified: false } }), []);
+  assert.deepEqual(names('expired'), ['pay', 'actions']);
+  assert.deepEqual(names('released'), ['confirm', 'dispute', 'actions']);
+  assert.deepEqual(names('released', { status: 'disputed' }), ['dispute', 'actions']);
+  assert.deepEqual(names('released', { sale: { partsExpireAt: at(-1) } }), [], 'its data is deleted: there is nothing left to accept or to dispute');
+  for (const stage of ['declined', 'unanswered', 'cancelled', 'closed', 'thawed']) assert.deepEqual(names(stage), [], stage);
+  const said = Object.fromEntries(commands('released').map((c) => [c.name, c.says]));
+  assert.equal(said.confirm, "accept the data, once you have opened it: after that it can't be disputed");
+  assert.equal(said.dispute, 'something is wrong with the data');
+});
+
+test('an order that waits for its seller: one card, Cancel at hand, and nothing about accepting', async () => {
+  const m = await show(order('hired'));
+  assert.match(says(m), /Being prepared Waiting for the seller to get your data ready\. You haven't paid\./);
+  assert.ok(buttons(m).includes('Cancel'));
+  assert.equal(m.button('Actions').props['aria-expanded'], true, 'what can be done is shown, not hidden behind its heading');
+  assert.doesNotMatch(says(m), /accept|session|Reading the seller|worked out/i);
+  assert.ok(rig.calls.every((c) => !c.path.endsWith('/dataset-result') && !c.path.endsWith('/extensions')));
+  assert.match(m.box().props.placeholder, /^Write to /);
+});
+
+test('what you asked for stands at the top, with the name of the dataset while it is for sale', async () => {
+  const of = (dataset) => order('hired', { datasetTerms: datasetTerms({ ...JSON.parse(order('hired').datasetTerms.canonical), dataset }) });
+  rig.answers['/v1/datasets/iSeller/meadow'] = { seller: 'iSeller', datasetId: 'meadow', title: 'Meadow harvest', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
+  assert.match(says(await show(of('meadow'))), /^You: Rows of Meadow harvest where color is red/);
+  assert.match(says(await show(of('gone'))), /^You: Rows of gone where color is red/);
+});
+
+test('ready to pay: the payment opens by itself and the words say until when', async () => {
+  const m = await show(order('sealed'));
+  assert.match(says(m), /Ready to pay Your data is ready and stored\. Pay before .* 1 of 2: the platform fee/);
+  assert.equal(says(m).match(/Your data is ready and stored/g).length, 1, 'said once');
+  assert.doesNotMatch(says(m), /Confirm Payment|txid|All in One|Accepted/i);
+});
+
+test('a purchase made with a dispatcher does not open its payment: the dispatcher may be paying', async () => {
+  const m = await show(order('sealed', { sale: { hire: { form: 'signmessage' } } }));
+  assert.doesNotMatch(says(m), /1 of 2/);
+  assert.ok(buttons(m).includes('Pay'));
+  assert.match(says(m), /If it pays by itself, don't pay here as well/);
+});
+
+test('released: open it first, then confirm or dispute; the bar of other work is not there', async () => {
+  const m = await show(order('released'));
+  assert.match(says(m), /Ready to open Your data is released\. Open it before/);
+  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']) assert.ok(buttons(m).includes(name), name);
+  assert.doesNotMatch(says(m), /Reject Delivery|Nudge|The rows are ready|Work delivered|closes them|Session/);
+});
+
+test('the commands under "/" speak of the data', async () => {
+  const m = await show(order('released'));
+  m.change(m.box(), '/');
+  await flush();
+  assert.match(says(m), /\/confirm accept the data, once you have opened it/);
+});
+
+test('the step of an order has the mark of its state: waits on you, over, or neither', async () => {
+  for (const [stage, over, tone] of [['sealed', {}, 'wait'], ['released', {}, 'wait'], ['hired', {}, undefined], ['released', { status: 'completed' }, undefined], ['declined', {}, 'off'], ['closed', {}, 'off']]) {
+    const m = await show(order(stage, over));
+    const step = m.hosts().filter((n) => n.props.className === 'swam-step').find((n) => m.hosts(n).some((x) => x.props.className === 'sale-card'));
+    assert.equal(step.props['data-tone'], tone, `${stage} ${JSON.stringify(over)}`);
+    m.unmount();
+  }
+});
+
+test('a session that an older server still sends is not shown, and a payment that went astray opens no empty box', async () => {
+  let m = await show(order('sealed', { session: { minutes: 60, startedAt: at(-10), endsAt: at(50), graceEndsAt: null } }));
+  assert.doesNotMatch(says(m), /session|ends (at|in)/i);
+  m.unmount();
+  m = await show(order('closed', { paymentAmbiguities: [{ txid: 'c1'.repeat(32), legs: ['hire:a'], reason: 'extra' }], strandedExtensionPayments: [{ id: 'x', message: 'm' }] }));
+  assert.match(says(m), /A payment arrived for something that was paid already\. Ask support/);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+});
+
+test('released, the review does not speak of rows', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await show(order('released'));
+  await m.press(m.button('Leave a review'));
+  assert.match(says(m), /Open your data first, then confirm completion on this page\./);
+  assert.doesNotMatch(says(m), /any rows/);
+});
+
+test('an order that ended says how, with no empty box of actions', async () => {
+  for (const [stage, words] of [['declined', /Declined The seller declined this order/], ['unanswered', /Not answered The seller didn't answer in time/], ['cancelled', /Cancelled You cancelled this order/], ['closed', /Ended unpaid This order wasn't paid in full in time/]]) {
+    const m = await show(order(stage));
+    assert.match(says(m), words);
+    if (stage !== 'cancelled') assert.doesNotMatch(says(m), /cancelled/i, stage);
+    assert.equal(m.byLabel('Actions').props.hidden, true, stage);
+    m.unmount();
+  }
+});
+
+test('while the payment is confirmed there is nothing to press', async () => {
+  const m = await show(order('sealed', { paymentsSeen: [seenA('fee', 0, 1), seenA('labour', 0, 1)] }));
+  assert.match(says(m), /Payment arriving Both payments are here\. The data is yours once they have 1 confirmation: 0 so far\. Don't pay again\./);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.doesNotMatch(says(m), /pending|blocks/i, 'no second sentence about the same payment');
+});
+
+test('an order that can still be completed is not called ended where you write', async () => {
+  const m = await show(order('expired'));
+  assert.match(says(m), /The time to pay is over, but you can still complete this order until/);
+  assert.equal(m.box().props.disabled, true);
+  assert.equal(m.box().props.placeholder, 'This order takes no messages now.');
+  m.unmount();
+  assert.equal((await show(order('declined'))).box().props.placeholder, 'This hire has ended.');
+});
+
+test('a stage that this page does not know: support, and no way to pay', async () => {
+  const m = await show(order('thawed'));
+  assert.match(says(m), /Ask support This page doesn't know this stage of an order\. .*ask support: order a\./);
+  assert.ok(!buttons(m).some((b) => /pay|confirm|dispute|cancel/i.test(b)), buttons(m).join());
+});
+
+test('the stage changes under your eyes', async () => {
+  const m = await show(order('hired'));
+  rig.jobs.a = order('declined', { sale: { declineNote: 'Back on Monday' } });
+  rig.clock.advance(15_000);
+  await flush();
+  assert.match(says(m), /The seller declined this order.*The seller wrote: “Back on Monday”/);
+});
+
+test("the chat's news that the data is ready opens the payment only for an order that is paid here", async () => {
+  for (const [form, opens] of [['signdata', true], ['signmessage', false]]) {
+    const m = await show(order('hired', { sale: { hire: { form } } }));
+    const socket = rig.socket(m, 'a');
+    await flush();
+    rig.jobs.a = order('sealed', { sale: { hire: { form } } });
+    m.act(() => socket.fire('job_status_changed', { status: 'accepted' }));
+    await flush();
+    assert.match(says(m), /Your data is ready and stored/);
+    assert.equal(/1 of 2/.test(says(m)), opens, form);
+    m.unmount();
+    rig.sockets.length = 0;
+  }
+});

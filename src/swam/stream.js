@@ -2,6 +2,7 @@
 // The order comes from stored times, never from the order the page happened to load.
 import { parseDate } from '../utils/date.js';
 import { isReworkExtension } from '../utils/reworkInvoice.js';
+import { isSale } from '../utils/saleStage.js';
 
 const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected'];
 const ENDED = ['cancelled', 'failed'];
@@ -13,6 +14,14 @@ export function recordCards(job, { review = null, extensions = [] } = {}) {
   const cards = [];
   const add = (when, type, at) => { if (when) cards.push({ id: type, type, at: at ?? null }); };
   add(true, 'hired', t.requested ?? t.created);
+  const reviewedAt = review?.createdAt ?? review?.created_at;
+  if (isSale(job)) {
+    // One card says where the order stands now, whatever happened to it before.
+    add(review, 'reviewed', reviewedAt);
+    add(true, 'sale', null);
+    add(DISPUTED.includes(job.status), 'dispute', null);
+    return cards;
+  }
   add(t.accepted, 'accepted', t.accepted);
   add(job.payment?.txid || job.payment?.platformFeeTxid, 'paid', t.accepted);
   add(job.session?.startedAt, 'started', job.session?.startedAt);
@@ -25,7 +34,7 @@ export function recordCards(job, { review = null, extensions = [] } = {}) {
   add(t.delivered, 'delivered', t.delivered);
   add(job.serviceType === 'dataset', 'dataset', t.delivered);
   add(t.completed, 'completed', t.completed);
-  add(review, 'reviewed', review?.createdAt ?? review?.created_at);
+  add(review, 'reviewed', reviewedAt);
   add(DISPUTED.includes(job.status), 'dispute', null);
   add(ENDED.includes(job.status), 'ended', null);
   return cards;

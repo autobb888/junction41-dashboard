@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';
+import { NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
 
 const PROBE = `
   import { useJobSession } from './hooks/useJobSession';
@@ -123,4 +124,90 @@ test('refresh in the background asks for the job once', async () => {
   assert.equal(jobCalls(), 1);
   assert.match(m.text(), /status=delivered/);
   assert.deepEqual(clock.active(), []);
+});
+
+// An order for a dataset: the server's stage says how often it can change, and nobody reads a page that is hidden.
+const order = (stage, over) => saleJob(stage, { id: 'j1', jobHash: 'h1', buyerVerusId: 'iBuyer', ...over });
+let pageListeners;
+function page() {
+  pageListeners = [];
+  globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener: (ev, fn) => { if (ev === 'visibilitychange') pageListeners.push(fn); },
+    removeEventListener: (ev, fn) => { pageListeners = pageListeners.filter((f) => f !== fn); },
+  };
+}
+
+test('an order is read again every 5 s while a payment is awaited, more slowly otherwise, and not once nothing can change', async () => {
+  page();
+  clock.restore();
+  clock = installFakeTimers(NOW);
+  const seenAll = { paymentsSeen: ['fee', 'labour'].map((side) => ({ ...seen(side), leg: 'hire:j1' })) };
+  for (const [stage, over, ms] of [['hired', {}, 15_000], ['sealed', {}, 5_000], ['sealed', seenAll, 5_000], ['expired', {}, 5_000], ['released', {}, 15_000], ['released', { status: 'completed' }, 0], ['declined', {}, 0], ['closed', {}, 0]]) {
+    server = order(stage, over);
+    const m = await open({ active: true, initialJob: server });
+    assert.deepEqual(clock.active(), ms ? [{ ms }] : [], `${stage} ${ms}`);
+    const before = jobCalls();
+    clock.advance(ms);
+    await flush();
+    assert.equal(jobCalls() - before, ms ? 1 : 0, stage);
+    m.unmount();
+  }
+  assert.deepEqual(pageListeners, []);
+});
+
+test('an order on a page that is hidden is not read; it is as soon as the page is looked at again', async () => {
+  page();
+  clock.restore();
+  clock = installFakeTimers(NOW);
+  server = order('sealed');
+  await open({ active: true, initialJob: server });
+  globalThis.document.visibilityState = 'hidden';
+  for (const fn of pageListeners) fn();
+  clock.advance(20_000);
+  await flush();
+  assert.equal(jobCalls(), 1);
+  globalThis.document.visibilityState = 'visible';
+  for (const fn of pageListeners) fn();
+  await flush();
+  assert.equal(jobCalls(), 2);
+});
+
+test('an order in a tab of the swam manager that is not in front is not read', async () => {
+  page();
+  server = order('sealed');
+  await open({ active: false, initialJob: server });
+  assert.deepEqual([clock.active(), pageListeners, jobCalls()], [[], [], 0]);
+});
+
+test("the seller's count of rows is not asked for an order: it is for the old listing", async () => {
+  page();
+  server = order('released');
+  await open({ active: true, initialJob: server });
+  assert.ok(!urls.some((u) => u.endsWith('/dataset-result')), urls.join());
+  server = job({ status: 'delivered', serviceType: 'dataset', datasetTerms: { q: 'red' } });
+  await open({ active: true, initialJob: server });
+  assert.ok(urls.some((u) => u.endsWith('/dataset-result')), urls.join());
+});
+
+test('the payment of an order opens by itself when its data is ready, unless a dispatcher made the order', async () => {
+  page();
+  clock.restore();
+  clock = installFakeTimers(NOW);
+  for (const [stage, over, opens] of [
+    ['sealed', {}, true], ['sealed', { sale: { hire: { form: 'signmessage' } } }, false], ['sealed', { payment: PAID }, false],
+    ['hired', {}, false], ['expired', {}, false], ['released', {}, false],
+  ]) {
+    server = order(stage, over);
+    const m = await open({ active: true, initialJob: server });
+    assert.match(m.text(), new RegExp(`pay=${opens}`), `${stage} ${JSON.stringify(over)}`);
+    m.unmount();
+  }
+  server = order('hired');
+  const m = await open({ active: true, initialJob: server });
+  assert.match(m.text(), /pay=false/);
+  server = order('sealed');
+  clock.advance(15_000);
+  await flush();
+  assert.match(m.text(), /pay=true/, 'while you look at it');
 });

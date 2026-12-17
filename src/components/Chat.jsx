@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useDisplayName } from '../context/IdentityContext';
 import { useAuth } from '../context/AuthContext';
 import { useJobChat } from '../hooks/useJobChat';
+import { isSale } from '../utils/saleStage';
 import HeldMessageIndicator from './HeldMessageIndicator';
 import ChatMessage from './chat/ChatMessage';
 import BudgetCards from './chat/BudgetCards';
@@ -21,11 +22,15 @@ export default function Chat({ jobId, job, datasetAnswer, onJobStatusChanged, on
   const [input, setInput] = useState('');
   const [expanded, setExpanded] = useState(false);
   const messagesEndRef = useRef(null);
+  const logRef = useRef(null);
+  const sale = isSale(job);
 
   // Auto-scroll on a new last message (not when earlier ones are loaded above)
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, []);
+    // This moves the whole page to the chat. What an order for a dataset says stands above it, and that comes first.
+    if (!sale) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    else if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [sale]);
 
   const lastMessageId = messages.at(-1)?.id;
   useEffect(() => {
@@ -72,7 +77,7 @@ export default function Chat({ jobId, job, datasetAnswer, onJobStatusChanged, on
       </div>
 
       {/* Messages — terminal log */}
-      <div role="log" aria-live="polite" aria-label="Chat messages" style={{
+      <div ref={logRef} role="log" aria-live="polite" aria-label="Chat messages" style={{
         flex: 1, overflowY: 'auto', padding: '10px 14px',
         display: 'flex', flexDirection: 'column', gap: 2,
       }}>
