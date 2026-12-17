@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
-import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { shortTime } from '../../utils/date.js';
 
 const STUBS = {
@@ -167,12 +167,93 @@ async function report(m, txid, part) {
 const FEE = 'The platform fee, 0.00107 VRSCTEST';
 const SELLER = 'The seller, 0.0214 VRSCTEST';
 
-test('a payment can be reported wherever Junction41 asks for that, by the buyer, on a page that can read the order again', async () => {
-  for (const stage of ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']) assert.match((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
-  for (const stage of ['hired', 'released', 'thawed']) assert.doesNotMatch((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
-  assert.doesNotMatch((await card(saleJob('sealed'))).text(), new RegExp(SAID), 'the list of jobs has a way to the order');
+test('a payment can be reported at every stage, folded, by the buyer, on a page that can read the order again', async () => {
+  const page = await load();
+  const form = (m) => m.find((n) => n.type === 'details' && m.textOf(n).includes(SAID));
+  for (const job of [...[...EVERY_STAGE, 'thawed'].map((stage) => saleJob(stage)), saleJob('sealed', { payment: PAID }), saleJob('released', { status: 'completed' }), saleJob('released', { sale: { partsDeletedAt: at(-1) } })]) {
+    const m = await card(job, { onUpdate() {} }, page);
+    assert.ok(form(m), job.sale.stage);
+    assert.equal(form(m).props.open, undefined, 'folded');
+  }
+  assert.equal(form(await card(saleJob('sealed'), {}, page)), undefined, 'the list of jobs has a way to the order');
   globalThis.__viewer = { verusId: 'iSeller' };
-  for (const stage of ['sealed', 'closed']) assert.doesNotMatch((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
+  for (const stage of EVERY_STAGE) assert.equal(form(await card(saleJob(stage), { onUpdate() {} }, page)), undefined, stage);
+});
+
+test('a part that was paid twice is told of after the release, and the answer to it stays', async () => {
+  const m = await reporting(saleJob('released'));
+  taken = () => [200, { data: {}, meta: { refundOwed: true, verificationNote: '', message: 'You paid the seller twice.' } }];
+  await report(m, TX, SELLER);
+  assert.deepEqual(posts, [['/v1/jobs/j-sale/payment', { txid: TX }]]);
+  m.rerender({ job: saleJob('released', { payment: { paidTwice: [{ txid: TX, part: 'seller', amount: 1, status: 'owed' }] } }), onUpdate() {} });
+  assert.equal(said(m, 'status'), 'You paid the seller twice.');
+});
+
+test('an answer is about the order as it was: it goes when the order goes on', async () => {
+  const page = await load();
+  const says = (m) => m.textOf(m.find((n) => n.type === 'form'));
+  const on = (m, job) => m.rerender({ job, onUpdate() {} });
+  // A payment that still needs a confirmation, up to the release.
+  let m = await card(saleJob('sealed', { paymentsSeen: [seen('fee')] }), { onUpdate() {} }, page);
+  await report(m, TX);
+  on(m, saleJob('sealed', { payment: { ...PAID, verified: false } }));
+  assert.match(says(m), /needs 1 confirmation \(has 0\)/, 'its own payment is on record now: that is what it says');
+  on(m, saleJob('released'));
+  assert.doesNotMatch(says(m), /needs 1 confirmation/);
+
+  // And up to the release of an order whose payment died, where only the status changes.
+  m = await card(saleJob('released', { status: 'failed', sale: { payUntil: at(60) }, payment: { txid: null } }), { onUpdate() {} }, page);
+  await report(m, TX);
+  on(m, saleJob('released'));
+  assert.doesNotMatch(says(m), /needs 1 confirmation/);
+
+  // And up to the end of its extra day, where only the stage changes.
+  m = await card(saleJob('expired'), { onUpdate() {} }, page);
+  await report(m, TX);
+  on(m, saleJob('closed'));
+  assert.doesNotMatch(says(m), /needs 1 confirmation/);
+
+  // A payment that wasn't found, and then was.
+  taken = () => [400, { error: { code: 'TX_NOT_FOUND', message: 'Transaction not found on chain' } }];
+  for (const side of ['fee', 'labour']) {
+    m = await card(saleJob('sealed'), { onUpdate() {} }, page);
+    await report(m, TX);
+    on(m, saleJob('sealed'));
+    assert.match(says(m), /not found/, 'each read is no news');
+    on(m, saleJob('sealed', { paymentsSeen: [seen(side)] }));
+    assert.doesNotMatch(says(m), /not found/, side);
+    assert.equal(m.byLabel('Transaction').props.value, TX, 'what was written stays');
+  }
+});
+
+test('the part stays as it is from the first key on', async () => {
+  const m = await reporting(saleJob('sealed'));
+  assert.equal(m.byLabel(FEE).props.checked, true);
+  m.change(m.byLabel('Transaction'), 'f');
+  m.rerender({ job: saleJob('sealed', { paymentsSeen: [seen('fee')] }), onUpdate() {} });
+  assert.equal(m.byLabel(FEE).props.checked, true, 'the fee is seen while its id is typed');
+  await report(m, FEE_TX);
+  assert.deepEqual(posts, [['/v1/jobs/j-sale/platform-fee', { txid: FEE_TX }]]);
+  assert.equal(m.byLabel(SELLER).props.checked, true, 'and then it goes on to the next');
+});
+
+test('a payment of another order: what that means for this one', async () => {
+  const page = await load();
+  taken = () => [409, { error: { code: 'TXID_ALREADY_USED', message: 'This transaction ID is already used by another job' } }];
+  const COUNTED = 'This payment has counted for another order, and a payment counts only once.';
+  const unclear = { paymentAmbiguities: [{ txid: OTHER_TX, legs: ['hire:j-sale'], reason: 'ambiguous' }] };
+  for (const [job, part, words] of [
+    [saleJob('sealed'), FEE, `${COUNTED} This order still needs one of its own.`],
+    [saleJob('sealed', { paymentsSeen: [seen('fee')] }), FEE, COUNTED], // this part is here
+    [saleJob('sealed', unclear), FEE, COUNTED], // support has to answer first
+    [saleJob('sealed', { sale: { payUntil: null } }), FEE, COUNTED],
+    [saleJob('released'), SELLER, COUNTED],
+    [saleJob('closed'), FEE, COUNTED],
+  ]) {
+    const m = await card(job, { onUpdate() {} }, page);
+    await report(m, TX, part);
+    assert.equal(said(m, 'alert'), words, `${job.sale.stage} ${part}`);
+  }
 });
 
 test('reporting: which part, the transaction, and what Junction41 says to it', async () => {
@@ -236,7 +317,7 @@ test('what is no transaction is not sent', async () => {
   assert.deepEqual(posts, []);
 });
 
-test('one press sends it once, and the answer stays when the order goes on', async () => {
+test('one press sends it once, and an answer that comes after the order went on is shown', async () => {
   let answer;
   taken = () => new Promise((yes) => { answer = () => yes([200, { data: {}, meta: { verificationNote: 'Verified' } }]); });
   const page = await load();
@@ -250,7 +331,15 @@ test('one press sends it once, and the answer stays when the order goes on', asy
   await flush();
   assert.match(m.text(), /Both payments are here/);
   assert.match(m.text(), /Verified/);
-  assert.ok(!m.find((n) => n.type === 'form'), 'nothing is left to report');
+
+  await report(m, TX);
+  m.rerender({ job: saleJob('released'), onUpdate() {} });
+  assert.match(m.text(), /Asking Junction41…/, 'it is still under way');
+  await report(m, TX);
+  assert.equal(posts.length, 2);
+  answer();
+  await flush();
+  assert.match(m.text(), /Verified/);
 });
 
 test('no answer from Junction41: the card says so, to its buyer with what that means for a payment, and nobody is sent to pay', async () => {
@@ -259,7 +348,7 @@ test('no answer from Junction41: the card says so, to its buyer with what that m
   const OLD = "Can't reach Junction41. What you see here may be out of date.";
   const says = (m) => m.textOf(m.find((n) => n.props.className === 'sale-notes')).replace(/\s+/g, ' ').trim();
   for (const [viewer, job, words] of [
-    ['iMe', saleJob('sealed'), PAID_IT], ['iMe', saleJob('expired'), PAID_IT], ['iMe', saleJob('closed'), PAID_IT], ['iMe', saleJob('hired'), OLD], ['iMe', saleJob('released'), OLD],
+    ['iMe', saleJob('sealed'), PAID_IT], ['iMe', saleJob('expired'), PAID_IT], ['iMe', saleJob('sealed', { payment: PAID }), PAID_IT], ['iMe', saleJob('closed'), OLD], ['iMe', saleJob('hired'), OLD], ['iMe', saleJob('released'), OLD],
     ['iSeller', saleJob('sealed'), OLD], ['iSeller', saleJob('hired'), OLD],
   ]) {
     globalThis.__viewer = { verusId: viewer };

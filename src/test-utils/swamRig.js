@@ -82,10 +82,10 @@ export function swamRig() {
     stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
     /** These projects had a tab when they ended, so they still have one. */
     keepTabs(...ids) { globalThis.window.localStorage.getItem = () => JSON.stringify({ opened: ids, closed: [] }); },
-    async show(list, shown = list[0].id, over = {}) {
+    async show(list, shown = list[0].id, over = {}, options) {
       for (const j of list) rig.jobs[j.id] = j;
       mountProbe ||= await loadForMount(null, { source: PROBE, stubs: STUBS });
-      const m = mountProbe({ shown, ...over });
+      const m = mountProbe({ shown, ...over }, options);
       rig.mounted.push(m);
       await flush();
       m.section = (id) => m.find((n) => n.props['data-id'] === id);

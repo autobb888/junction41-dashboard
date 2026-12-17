@@ -1,10 +1,10 @@
 // An order for a dataset, as the person who looks at it should read it now. The server says the stage (`job.sale.stage`);
 // this says it in words, to the buyer and to the seller, with what became of the money and what can be done. Every screen
-// draws this one answer, so none of them works out a stage of its own. No time is compared with this computer's clock, which
-// may be wrong: until when an order can be paid (`payUntil`), and when its data was deleted (`partsDeletedAt`), is said by
-// the server, and a sentence with a time in it stays true when that time has passed.
+// draws this one answer, so none of them works out a stage of its own. Nothing is offered or left out by this computer's clock,
+// which may be wrong: until when an order can be paid (`payUntil`), and when its data was deleted (`partsDeletedAt`), is said
+// by the server, and a sentence with a time in it stays true when that time has passed (see payBefore).
 import { addAmounts, amountText } from './currency.js';
-import { shortTime } from './date.js';
+import { hasPassed, shortTime } from './date.js';
 import { isTxid, legKey, seenForLeg } from './legPay.js';
 
 /** An order for a dataset of a seller's catalog. The old listing without a catalog (`default`) isn't one. */
@@ -58,6 +58,12 @@ const NOW_AND_THEN = 15_000;
 /** The command that opens, on its own computer, what a dispatcher bought. BUYER is the dispatcher's name for the identity. */
 const openCommand = (jobId) => `j41-dispatcher data-open BUYER ${jobId}`;
 
+/**
+ * Until when to pay: the hour, and once that is over by this computer's clock, the last moment. Both are true as long as the
+ * order can be paid, so a wrong clock does no harm.
+ */
+export const payBefore = ({ payBy, payUntil }) => shortTime(hasPassed(payBy) ? payUntil : payBy);
+
 const confirmationsText = (n) => `${n} confirmation${n === 1 ? '' : 's'}`;
 /** ", with 2 of 6 confirmations", for a part that was seen. Nothing for one on record: whoever recorded it counted them. */
 const progress = (part) => (part.required ? `, with ${Math.min(part.confirmations, part.required)} of ${confirmationsText(part.required)}` : '');
@@ -69,19 +75,26 @@ function partsOf(job) {
   return { agent: txid ? { txid } : seen.agent, fee: platformFeeTxid ? { txid: platformFeeTxid } : seen.fee };
 }
 
+/** An order that is disputed or confirmed keeps on record what was paid, also if that died. Support puts it right. */
+const keepsTheDead = ({ status, sale }) => sale?.stage === 'released' && status !== 'failed';
+
 /**
- * A payment that died: spent on something else, or never taken into a block. The server takes a part that died off the order,
- * which is `failed` then, and the part may be paid once more. In an order that is disputed, confirmed or over it stays on
- * record (`hireDead`), and nobody says which of the two it was.
+ * The parts whose payment died, 'fee' and 'agent': it was spent on something else, or never taken into a block. The server takes
+ * such a part off the order and asks for it again, so one that is here again is no news. It names the part, or none for both.
  */
-const isDead = (job, parts) => (job.status === 'failed' ? !(parts.agent && parts.fee) : job.payment?.hireDead === true);
+function diedOf(job, parts) {
+  const { hireDead, part } = job.payment ?? {};
+  if (!hireDead && job.status !== 'failed') return [];
+  const died = { fee: ['fee'], seller: ['agent'] }[part] ?? ['fee', 'agent'];
+  return keepsTheDead(job) ? died : died.filter((name) => !parts[name]);
+}
 
 /** The payments that the server couldn't match with one thing: those of the buyer, or the refunds that the seller has sent. */
 const straysOf = (job, seller) => (job.paymentAmbiguities ?? []).filter((a) => isTxid(a?.txid) && (a.legs ?? []).some((leg) => /^s?refund:/.test(leg)) === seller);
 
 function stateOf(job, parts) {
   const { stage, sealedAt, partsDeletedAt } = job.sale ?? {};
-  if (PAID_FOR.includes(stage) && isDead(job, parts)) return 'failed';
+  if (PAID_FOR.includes(stage) && diedOf(job, parts).length > 0) return 'failed';
   // Data that is released is paid for, unless a part died and was paid again.
   if (PAID_FOR.includes(stage) && parts.agent && parts.fee && (stage !== 'released' || job.status === 'failed')) return 'paying';
   if (stage === 'released' && partsDeletedAt) return 'deleted';
@@ -113,18 +126,16 @@ const NO_MORE = 'Junction41 takes no payment for this order any more.';
 const askWhatNow = (job) => `Ask support what becomes of it: order ${job.id}.`;
 const deletedText = ({ partsDeletedAt }) => `Junction41 deleted its copy of the data on ${shortTime(partsDeletedAt)}.`;
 
-/** Which payment died, if that is known. `whose`: what the parts are called, { fee, agent, both }. */
-function failureText(job, parts, whose) {
-  if (job.status === 'failed' && !parts.agent && !parts.fee) return `${whose.both} failed: they were spent on something else, or the network never took them.`;
-  const which = job.status !== 'failed' ? 'A payment for this order' : parts.fee ? whose.agent : whose.fee;
-  return `${which} failed: it was spent on something else, or the network never took it.`;
+/** `whose`: what the payments are called, { fee, agent }. */
+function failureText(died, whose) {
+  return `${died.length === 1 ? whose[died[0]] : 'A payment for this order'} failed: it was spent on something else, or the network never took it.`;
 }
 
-/** "Pay it once more before 12:40 PM.", or that it can't be. */
-function againText({ job, parts, payable, hold }, pay) {
-  if (job.status !== 'failed') return askWhatNow(job);
-  if (!payable) return `This order can't be paid another time. ${askWhatNow(job)}`;
-  return hold ? '' : `${pay} ${parts.agent || parts.fee ? 'it' : 'them'} once more before ${shortTime(job.sale.payUntil)}.`;
+/** "Pay it once more before 12:40 PM.", or that it can't be. `tooLate`: what becomes of an order that still ends by itself. */
+function againText({ job, parts, payable, hold }, pay, tooLate) {
+  if (keepsTheDead(job)) return askWhatNow(job);
+  if (!payable) return job.status === 'failed' ? `This order can't be paid another time. ${askWhatNow(job)}` : tooLate;
+  return hold ? '' : `${pay} ${parts.agent || parts.fee ? 'it once more' : 'both parts'} before ${shortTime(job.sale.payUntil)}.`;
 }
 
 /** Where the data is, for an order whose payment died. */
@@ -140,25 +151,29 @@ function earlyText({ agent, fee }) {
   return (agent || fee) && `${fee ? 'The platform fee' : 'The payment to the seller'} is here already. It counts once the data is ready, and is owed back to you if the order ends before that. The rest is paid when your data is ready.`;
 }
 
+// Junction41 looks for a payment every half minute. Until then the order asks for it.
+const JUST_PAID = ' Just paid? Wait a minute: it shows up here.';
 const DISPATCHER_OPENS = "This order was made with a dispatcher, and only that dispatcher has the key to the data: it can't be opened on this website.";
 const sentences = (...texts) => texts.filter(Boolean).join(' ');
 
 function wordsForBuyer(state, facts) {
-  const { job, parts, payable, hold, confirmations, unpaid, dead, dispatcher } = facts;
-  const { stage, answerBy, payBy, payUntil, partsExpireAt, partsDeletedAt } = job.sale ?? {};
+  const { job, parts, payable, hold, confirmations, unpaid, died, dispatcher } = facts;
+  const { stage, answerBy, payUntil, partsExpireAt, partsDeletedAt } = job.sale ?? {};
   const asked = payable && !hold;
+  const wait = asked ? JUST_PAID : '';
   const half = halfText(parts, 'The payment to the seller', asked && state !== 'failed');
   const tooLate = `${NO_MORE} ${unpaid ? 'It ends by itself.' : 'What has arrived is owed back to you once it ends.'}`;
-  const failure = dead && failureText(job, parts, { fee: 'Your payment of the platform fee', agent: 'Your payment to the seller', both: 'Your payments' });
+  const failure = died.length > 0 && failureText(died, { fee: 'Your payment of the platform fee', agent: 'Your payment to the seller' });
   const notPaid = unpaid ? ' No payment has been seen.' : '';
   switch (state) {
     case 'hired': return [
-      `Waiting for the seller to get your data ready${unpaid ? ': you pay after that. No payment has been seen yet' : ''}.`,
-      dead ? `${failure} Don't pay again. ${askWhatNow(job)}` : earlyText(parts),
+      `Waiting for the seller to get your data ready${unpaid && !failure ? ': you pay after that. No payment has been seen yet' : ''}.`,
+      failure,
+      earlyText(parts) || (failure && 'You pay when your data is ready.'),
       `If the seller doesn't answer${answerBy ? ` by ${shortTime(answerBy)}` : ''}, the order ends by itself.`,
     ];
     case 'sealed': return [
-      `Your data is ready and stored.${asked ? ` Pay before ${shortTime(payBy)}.` : ''}${half}${payable ? '' : ` ${tooLate}`}`,
+      `Your data is ready and stored.${asked ? ` Pay before ${payBefore(job.sale)}.` : ''}${half}${payable ? wait : ` ${tooLate}`}`,
       unpaid && asked && confirmations && `The data is yours once your payment has ${confirmationsText(confirmations)}.`,
       asked && dispatcher && "This order was made with a dispatcher. If it pays by itself, don't pay here as well.",
     ];
@@ -168,10 +183,10 @@ function wordsForBuyer(state, facts) {
       stage === 'expired' && `Both payments must be confirmed by ${shortTime(partsExpireAt)}. If they aren't, the order ends and they are owed back to you.`,
     ];
     case 'expired': return [payable
-      ? `The hour to pay is over, but you can still get your data${hold ? '' : `. Pay before ${shortTime(payUntil)}`}: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half}`
+      ? `The hour to pay is over, but you can still get your data${hold ? '' : `. Pay before ${shortTime(payUntil)}`}: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half}${wait}`
       : `The time to pay is over.${half} ${tooLate}`];
     case 'failed': return [
-      sentences(dataText(job, ['Your data is ready and stored.', 'Your data is released.']), failure, job.status !== 'failed' && "Don't pay again.", againText(facts, 'Pay')) + (job.status === 'failed' ? half : ''),
+      sentences(dataText(job, ['Your data is ready and stored.', 'Your data is released.']), failure, keepsTheDead(job) && "Don't pay again.", againText(facts, 'Pay', tooLate)) + (keepsTheDead(job) ? '' : half + wait),
       stage === 'released' && !partsDeletedAt && dispatcher && DISPATCHER_OPENS,
     ];
     case 'released': return [
@@ -192,20 +207,20 @@ function wordsForBuyer(state, facts) {
 }
 
 function wordsForSeller(state, facts) {
-  const { job, parts, payable, confirmations, dead } = facts;
-  const { stage, answerBy, partsExpireAt, partsDeletedAt, payBy } = job.sale ?? {};
+  const { job, parts, payable, confirmations, died } = facts;
+  const { stage, answerBy, partsExpireAt, partsDeletedAt } = job.sale ?? {};
   const half = halfText(parts, 'The payment to you', payable && state !== 'failed');
-  const failure = dead && failureText(job, parts, { fee: "The buyer's payment of the platform fee", agent: "The buyer's payment to you", both: "The buyer's payments" });
+  const failure = died.length > 0 && failureText(died, { fee: "The buyer's payment of the platform fee", agent: "The buyer's payment to you" });
   switch (state) {
     case 'hired': return [
       "Your dispatcher checks this order and gets the data ready by itself. There's nothing to press.",
       failure || ((parts.agent || parts.fee) && 'The buyer has paid something already. It counts once the data is ready.'),
       `Without an answer${answerBy ? ` by ${shortTime(answerBy)}` : ''} the order ends by itself.`,
     ];
-    case 'sealed': return [payable ? `The data is ready and stored. The buyer can pay until ${shortTime(payBy)}, and gets the data by itself then.${half} There's nothing to press.`
+    case 'sealed': return [payable ? `The data is ready and stored. The buyer can pay until ${payBefore(job.sale)}, and gets the data by itself then.${half} There's nothing to press.`
       : `The data is ready and stored.${half} ${NO_MORE} It ends by itself.`];
     case 'paying': return [`${stage === 'released' ? 'The data is released to the buyer. Both payments are here. They count' : 'Both payments are here. The buyer gets the data by itself'} ${untilConfirmed(parts, confirmations)}. There's nothing to press.`];
-    case 'failed': return [sentences(dataText(job, ['The data is ready and stored.', 'The data is released to the buyer.']), failure, againText({ ...facts, hold: false }, 'They can pay')) + (job.status === 'failed' ? half : '') + (payable ? " There's nothing to press." : '')];
+    case 'failed': return [sentences(dataText(job, ['The data is ready and stored.', 'The data is released to the buyer.']), failure, againText({ ...facts, hold: false }, 'They can pay', `${NO_MORE} It ends by itself.`)) + (keepsTheDead(job) ? '' : half) + (payable ? " There's nothing to press." : '')];
     case 'expired': return [payable ? `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half} There's nothing to press.`
       : `The buyer didn't pay in time.${half} ${NO_MORE} It ends by itself.`];
     case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 until it is settled.'
@@ -219,17 +234,17 @@ function wordsForSeller(state, facts) {
   }
 }
 
-const A_PAYMENT_FAILED = failureText({}, {});
+const A_PAYMENT_FAILED = failureText([], {});
 
 /** What comes back to the buyer: from the seller, who approves it, or from Junction41, through support. */
-function moneyForBuyer(job, parts, { over, dead }) {
+function moneyForBuyer(job, parts, { over, died }) {
   const { sellerRefund, platformFeeReturnNote, platformFeeTxid, feeAmount, paidTwice, overpaid } = job.payment ?? {};
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const fromSeller = ({ amount, status, paymentConfirmed }, [upper, lower] = [coins(amount), coins(amount)]) => (status === 'refunded' ? `The seller has sent ${lower} back to you.`
     : `${upper} comes back to you from the seller, once ${paymentConfirmed ? '' : 'your payment is confirmed and '}they have approved it. ${NOTHING_TO_DO}`);
   const notes = [];
   const note = (text, ...txids) => notes.push({ text, txids: txids.filter(Boolean) });
-  if (over && dead) note(`${A_PAYMENT_FAILED} Only what has arrived comes back to you.`);
+  if (over && died.length > 0) note(`${A_PAYMENT_FAILED} Only what has arrived comes back to you.`);
   if (sellerRefund) note(fromSeller(sellerRefund), sellerRefund.refundTxid);
   const again = (paidTwice ?? []).filter((p) => p.part === 'fee' && p.status !== 'refunded');
   if (platformFeeReturnNote && again.length > 0) {
@@ -254,12 +269,12 @@ function moneyForBuyer(job, parts, { over, dead }) {
 }
 
 /** What the seller owes, which goes through their dispatcher. The platform fee is not theirs to return. */
-function moneyForSeller(job, parts, { over, dead }) {
+function moneyForSeller(job, parts, { over, died }) {
   const { sellerRefund, paidTwice, overpaid } = job.payment ?? {};
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const notes = [];
   const note = (text, ...txids) => notes.push({ text, txids: txids.filter(Boolean) });
-  if (over && dead) note(`${A_PAYMENT_FAILED} You owe the buyer only what has arrived.`);
+  if (over && died.length > 0) note(`${A_PAYMENT_FAILED} You owe the buyer only what has arrived.`);
   if (sellerRefund) {
     const { amount, status, paymentConfirmed, refundTxid } = sellerRefund;
     if (status === 'refunded') note(`You have sent ${coins(amount)} back to the buyer.`, refundTxid);
@@ -297,10 +312,10 @@ function choicesOf(state, job, part, seller) {
  *   state, title      what it is, and its name in a word or two
  *   words, note       sentences; the seller's own note with a refusal
  *   parts             what is known of each part of the payment, { fee, agent }: null, or { txid, confirmations, required }
+ *   died              the parts whose payment failed, and that aren't paid again: ['fee'], ['agent'], both or none
  *   part, canPay      the part that comes next ('fee' before 'agent'), and whether the buyer is asked to pay it: not beside a
  *                     payment that the server couldn't match. Support may still tell them to, so it stays a choice
  *   step              for the buyer: 1 the fee, 2 the seller, 3 both are here and wait for their confirmations. Else null
- *   canReport         a payment that isn't shown here can be reported by the buyer
  *   choices           what can be done with it now (see choicesOf)
  *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought
  *   money             what comes back, from whom, and what to do for it: { text, txids }
@@ -315,17 +330,17 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const parts = partsOf(job);
   const state = stateOf(job, parts);
   const over = OVER.includes(state);
-  const dead = isDead(job, parts);
+  const died = diedOf(job, parts);
   const strays = straysOf(job, false);
   const hold = strays.some(({ reason }) => reason !== 'extra');
   const openedWith = { signdata: 'phone', signmessage: 'dispatcher' }[sale.hire?.form] ?? null;
   const unpaid = !parts.agent && !parts.fee && strays.length === 0;
-  const payable = Boolean(sale.payUntil) && (state === 'sealed' || state === 'expired' || (state === 'failed' && job.status === 'failed' && !job.payment?.retryUsed));
-  const facts = { job, parts, payable, hold, confirmations, unpaid, dead, dispatcher: openedWith === 'dispatcher' };
+  const payable = Boolean(sale.payUntil) && (state === 'sealed' || state === 'expired' || (state === 'failed' && !keepsTheDead(job)));
+  const facts = { job, parts, payable, hold, confirmations, unpaid, died, dispatcher: openedWith === 'dispatcher' };
   const next = !payable ? null : parts.fee ? 'agent' : 'fee';
   const step = next ? { fee: 1, agent: 2 }[next] : state === 'paying' ? 3 : null;
   const opens = !seller && sale.stage === 'released' && !sale.partsDeletedAt;
-  const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, { over, dead });
+  const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, { over, died });
   const moneyMoves = [job.payment?.sellerRefund, ...(job.payment?.paidTwice ?? [])].some((m) => m?.status === 'owed') || (over && Boolean(job.paymentsSeen?.length));
   const running = ['hired', 'failed', 'unknown'].includes(state) || (state === 'released' && ['delivered', ...IN_DISPUTE].includes(job.status));
   return {
@@ -333,10 +348,9 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
     title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state][seller ? 1 : 0],
     words: (seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean),
     note: (state === 'declined' && sale.declineNote) || null,
-    parts,
+    parts, died,
     part: seller ? null : next,
     step: seller ? null : step,
-    canReport: !seller && (over || state === 'sealed' || state === 'expired' || (state === 'failed' && job.status === 'failed')),
     canPay: !seller && next !== null && !hold,
     choices: choicesOf(state, job, seller ? null : next, seller),
     canOpen: opens && openedWith === 'phone',

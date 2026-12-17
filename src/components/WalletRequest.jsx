@@ -4,8 +4,9 @@ import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 /**
  * What the wallet needs to see, while the page waits for it. `name`: the identity that has to answer. `advice`: what to set
  * in the wallet, unless the note says it. `size`: how wide the code is where there is room; a long request needs more.
+ * `onOpen`: the button to the wallet was pressed.
  */
-export default function WalletRequest({ deeplink, note, name, advice = true, size = 300 }) {
+export default function WalletRequest({ deeplink, note, name, advice = true, size = 300, onOpen }) {
   return (
     <div className="flex flex-col items-start gap-3">
       {note && <p role="alert" className="text-sm text-amber-300 whitespace-pre-line break-words">{note}</p>}
@@ -13,7 +14,7 @@ export default function WalletRequest({ deeplink, note, name, advice = true, siz
         <QRCode value={deeplink} size={size} level="L" title="QR code for Verus Mobile" style={{ height: 'auto', maxWidth: '100%' }} />
       </div>
       {/* Above the code on a phone, where the wallet is on the same device. */}
-      <a href={deeplink} className="btn-primary max-sm:-order-1">Open in Verus Mobile</a>
+      <a href={deeplink} onClick={onOpen} className="btn-primary max-sm:-order-1">Open in Verus Mobile</a>
       <p className="text-sm text-gray-400">
         Scan the code, or press the button if the wallet is on this device, and come back here afterwards. This page waits.
       </p>

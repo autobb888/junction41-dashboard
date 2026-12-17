@@ -5,6 +5,7 @@ import { saleLines } from '../../sovdata/shared/index.ts';
 import { fileSize } from '../../utils/chatMessage';
 import { amountText } from '../../utils/currency';
 import { rowsText } from '../../utils/listing';
+import { orderCardId } from '../../utils/orderCard';
 import { AWAY } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
 import { escaped, shown } from '../../utils/visibleText';
@@ -49,12 +50,12 @@ export default function SaleCard({ job, away, onOpen, onUpdate }) {
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
   const lines = orderLines(job);
   return (
-    <div className="sale-card">
+    <div id={orderCardId(job.id)} tabIndex={-1} className="sale-card">
       <div role="status" className="sale-words">{view.words.map((text) => <p key={text}>{text}</p>)}</div>
       {view.note && <p>{`${seller ? 'Your dispatcher' : 'The seller'} wrote: “${escaped(shown(view.note))}”`}</p>}
       {/* Read out note by note: in one piece, every change would bring all the transactions again. */}
       <div role="status" aria-atomic="false" className="sale-notes">
-        {away && <p className="sale-warning">{view.canReport ? AWAY.paying : AWAY.else}</p>}
+        {away && <p className="sale-warning">{view.step ? AWAY.paying : AWAY.else}</p>}
         {view.money.map(({ text, txids }) => (
           <div key={text + txids} className="sale-money">
             <p>{text}</p>
@@ -70,7 +71,7 @@ export default function SaleCard({ job, away, onOpen, onUpdate }) {
         <summary>{orderText(job)}</summary>
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}
       </details>
-      {onUpdate && <ReportPayment job={job} parts={view.parts} shown={view.canReport} onUpdate={onUpdate} />}
+      {onUpdate && !seller && <ReportPayment job={job} view={view} onUpdate={onUpdate} />}
       {view.canOpen && onOpen && <button type="button" className="btn-primary" onClick={onOpen}>Open your data</button>}
       {view.askAgain && <Link to={againPath(job)} className="btn-secondary">Ask again</Link>}
     </div>

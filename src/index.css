@@ -225,6 +225,7 @@ h3 {
 .dataset-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sale-card { display: flex; flex-direction: column; gap: 10px; max-width: 70ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sale-card p { overflow-wrap: anywhere; }
+.sale-card:focus-visible { outline-offset: 3px; }
 .sale-words { display: flex; flex-direction: column; gap: 4px; }
 .sale-words p:first-child { color: var(--text-primary); }
 .sale-notes { display: flex; flex-direction: column; gap: 10px; }
@@ -245,6 +246,7 @@ h3 {
 .sale-report [role='alert'] { color: var(--status-warning); }
 .sale-pay { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sale-pay h3 { color: var(--text-primary); }
+.sale-pay svg { width: clamp(200px, calc(100dvh - 160px), 240px); } /* the whole code, also on a phone that is held sideways */
 .sale-pay code { font-family: var(--font-mono); font-size: 0.92em; color: var(--text-primary); overflow-wrap: anywhere; }
 .dataset-first { width: 100%; font-size: var(--text-sm); line-height: 1.5; color: var(--status-warning); }
 .dataset-stopped { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent); background: color-mix(in srgb, var(--status-warning) 7%, transparent); font-size: var(--text-sm); line-height: 1.5; text-align: left; color: var(--text-primary); }
