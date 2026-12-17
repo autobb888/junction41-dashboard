@@ -1,7 +1,7 @@
 // The hire of a dataset, once there is an order: Junction41 makes a request of it, the phone approves that, and this
 // browser confirms it. Only then is there a job. An approval counts once and for ten minutes, and an answer can be lost on
 // the way. So nothing is sent twice without asking Junction41 first what became of it.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
 import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetForm';
@@ -72,7 +72,7 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
     turn.current += 1;
     return turn.current;
   }
-  useEffect(() => () => { nextTurn(); }, [place]);
+  useLayoutEffect(() => () => { nextTurn(); }, [place]); // with the drawing itself, or it ends what a quick press has started
 
   /** The next phase, also for a page that is loaded again. One that was confirming then has to ask what came of it. */
   function go(next, of = onScreen) {

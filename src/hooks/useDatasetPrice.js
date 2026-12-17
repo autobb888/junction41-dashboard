@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { questionHash } from '../sovdata/shared/index.ts';
 import { apiFetch } from '../utils/api.js';
@@ -45,7 +45,8 @@ export function useDatasetPrice({ seller, datasetId, edition, question, kept }) 
   const [answer, setAnswer] = useState(() => (hash && kept?.questionHash === hash ? { ...NOTHING, key, price: kept } : NOTHING));
   const stop = useRef(() => {});
   const clear = useCallback(() => { stop.current(); setAnswer(NOTHING); }, []);
-  useEffect(() => clear, [key, clear]); // also when the window closes
+  // Also when the window closes. With the drawing itself, or it ends what a quick press has started.
+  useLayoutEffect(() => clear, [key, clear]);
   const refuse = (error) => { stop.current(); setAnswer({ ...NOTHING, key, error }); };
 
   function ask() {

@@ -1172,6 +1172,32 @@ test('an order that this page cannot make: that is said, and a button leads back
   assert.equal(m.offers(GO), true);
 });
 
+test('a button that is pressed the moment it is drawn does its work', async () => {
+  const m = await hireWindow();
+  const pressAtOnce = (...todo) => {
+    m.onDrawn = () => {
+      const button = m.find((n) => n.type === 'button' && m.textOf(n).trim() === todo[0] && !n.props['aria-disabled']);
+      if (!button) return;
+      todo.shift();
+      m.click(button);
+    };
+    return todo;
+  };
+  await steps.priced(m);
+  // What ends the work for the one before must not end this: another identity for the key, another question for the price.
+  const forZoe = pressAtOnce(KEY);
+  globalThis.__user = { verusId: 'iZoe', identityName: 'zoe' };
+  m.rerender(m.props);
+  await settle();
+  assert.deepEqual([forZoe, m.qr() !== null], [[], true], m.says().slice(-300));
+  const todo = pressAtOnce(CHECK, GO, CONFIRM);
+  m.fill(FIND, 'ripe');
+  await settle();
+  await steps.keyed(m);
+  await steps.approved(m);
+  assert.deepEqual([todo, m.done.at(-1)], [[], 'closed'], m.says().slice(-300));
+});
+
 test('closing with × keeps the question for the next time, and the pages do not open the window by themselves', async () => {
   const kept = () => JSON.parse(sessionStorage.getItem('j41-sale-key:iBuyer/hire')).about;
   const m = await hireWindow();

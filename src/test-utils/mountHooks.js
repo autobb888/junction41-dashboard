@@ -243,6 +243,7 @@ class Mounted {
             const c = fn();
             slot.cleanup = typeof c === 'function' ? c : null;
           }
+          if (layout) this.onDrawn?.(); // what a test does here comes before the useEffects, as a quick press can in a browser
         }
       } finally {
         this.batching--;
@@ -299,7 +300,7 @@ class Mounted {
     this.batching++;
     let r;
     try { r = fn(); } finally { this.batching--; }
-    if (this.dirty) this.render();
+    if (this.dirty && this.batching === 0) this.render();
     return r;
   }
   rerender(props) { this.props = props; this.render(); }

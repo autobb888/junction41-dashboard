@@ -5,7 +5,7 @@
 //
 // The answer is closed to a one-time address this page makes for the request. That the answer is the buyer's is
 // Junction41's word: its server checked the wallet's signature, and this page can't.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { startSaleWorker } from '../sovdata/saleWorker.js';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
@@ -91,7 +91,7 @@ export default function useSaleKey({ seller, sale: wanted }) {
     turn.current += 1;
     return turn.current;
   }
-  useEffect(() => () => { nextTurn(); }, [place]);
+  useLayoutEffect(() => () => { nextTurn(); }, [place]); // with the drawing itself, or it ends what a quick press has started
 
   /** A new worker for each piece of work: one that failed may be of no use any more. */
   async function inWorker(work) {
