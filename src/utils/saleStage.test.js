@@ -1,12 +1,17 @@
 // What an order for a dataset says in each stage, to the buyer and to the seller. The server says the stage; the words, the
 // money and what can be done are said here, once, for every screen.
-import { test } from 'node:test';
+import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import process from 'node:process';
-import { at, EVERY_STAGE, FEE_TX, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
+import { installFakeTimers } from '../test-utils/mountHooks.js';
+import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
 import { confirmationsFor, isSale, saleTimes, saleView } from './saleStage.js';
+
+let clock;
+beforeEach(() => { clock = installFakeTimers(NOW); });
+afterEach(() => clock.restore());
 
 const buyer = (stage, over, opts) => saleView(saleJob(stage, over), opts);
 const seller = (stage, over, opts) => saleView(saleJob(stage, over), { seller: true, ...opts });
@@ -15,6 +20,7 @@ const money = ({ money: entries }) => entries.map((m) => m.text).join(' ');
 const t = (minutes) => shortTime(at(minutes));
 const HOUR = 60;
 const DAY = 24 * HOUR;
+const JUST = 'Just paid? Wait a minute: it shows up here.';
 
 test('a sale is an order for a dataset of a catalog, also one whose stage did not come; the old listing is none', () => {
   assert.equal(isSale(saleJob('hired')), true);
@@ -79,8 +85,8 @@ test('hired with a payment seen or on record: it counts later, and comes back if
 });
 
 test('sealed: ready, until when to pay, and how many confirmations it needs, if that is known', () => {
-  assert.equal(said(buyer('sealed')), `Your data is ready and stored. Pay before ${t(40)}.`);
-  assert.equal(said(buyer('sealed', {}, { confirmations: 1 })), `Your data is ready and stored. Pay before ${t(40)}. The data is yours once your payment has 1 confirmation.`);
+  assert.equal(said(buyer('sealed')), `Your data is ready and stored. Pay before ${t(40)}. ${JUST}`);
+  assert.equal(said(buyer('sealed', {}, { confirmations: 1 })), `Your data is ready and stored. Pay before ${t(40)}. ${JUST} The data is yours once your payment has 1 confirmation.`);
   assert.match(said(buyer('sealed', {}, { confirmations: 6 })), /has 6 confirmations\.$/);
   const tooLate = buyer('sealed', { sale: { payUntil: null } }, { confirmations: 6 });
   for (const view of [tooLate, buyer('sealed', { paymentsSeen: [seen('fee', 0, 6)] }, { confirmations: 6 })]) assert.doesNotMatch(said(view), /once your payment has/);
@@ -109,7 +115,7 @@ test('the fee is the part to pay first, then the seller, then nothing', () => {
 
 test('sealed with one part here: which is here, which is missing, and the confirmations it has', () => {
   const half = said(buyer('sealed', { paymentsSeen: [seen('fee', 2, 6)] }));
-  assert.equal(half, `Your data is ready and stored. Pay before ${t(40)}. The platform fee is here, with 2 of 6 confirmations. The payment to the seller is still missing.`);
+  assert.equal(half, `Your data is ready and stored. Pay before ${t(40)}. The platform fee is here, with 2 of 6 confirmations. The payment to the seller is still missing. ${JUST}`);
   assert.match(said(buyer('sealed', { payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } })), /The platform fee is here\. The payment to the seller is still missing\./);
   assert.match(said(buyer('sealed', { payment: { txid: SELLER_TX } })), /The payment to the seller is here\. The platform fee is still missing\./);
   assert.match(said(buyer('sealed', { paymentsSeen: [seen('labour', 0, 1)] })), /The payment to the seller is here, with 0 of 1 confirmation\. The platform fee is still missing\./);
@@ -140,13 +146,12 @@ test('a payment seen for something else is none of this order', () => {
 });
 
 // Junction41 says until when it gives an invoice (`payUntil`) and when the data was deleted (`partsDeletedAt`).
-test('no clock: the visitor\'s computer may be years off, and every order reads the same', () => {
+test("the visitor's computer may be years off: every order offers the same, and names a time to pay by that Junction41 gave", () => {
   const OVERS = [{}, { sale: { payUntil: null } }, { paymentsSeen: [seen('fee'), seen('labour')] }, { status: 'disputed' }];
   const all = () => [...EVERY_STAGE, 'thawed'].flatMap((stage) => OVERS.flatMap((over) => [buyer(stage, over), seller(stage, over)]));
-  const was = Date.now;
-  const answers = [0, Date.parse('2026-12-16T12:00:00Z'), Date.parse('2036-01-01')].map((now) => { Date.now = () => now; try { return all(); } finally { Date.now = was; } });
-  assert.deepEqual(answers[1], answers[0]);
-  assert.deepEqual(answers[2], answers[0]);
+  const [early, right, late] = [0, NOW, Date.parse('2036-01-01')].map((now) => { Date.now = () => now; return all(); });
+  assert.deepEqual(early, right);
+  assert.deepEqual(late, JSON.parse(JSON.stringify(right).replaceAll(t(40), t(40 + DAY - 5))), 'its last moment in place of its hour, and nothing else');
 });
 
 test('a time is said on the reader\'s own clock', () => {
@@ -163,7 +168,7 @@ test('a time is said on the reader\'s own clock', () => {
 
 test('expired: until when to pay, and by when both payments must be confirmed', () => {
   const view = buyer('expired');
-  assert.equal(said(view), `The hour to pay is over, but you can still get your data. Pay before ${t(23 * HOUR - 5)}: both payments must be confirmed by ${t(23 * HOUR)}.`);
+  assert.equal(said(view), `The hour to pay is over, but you can still get your data. Pay before ${t(23 * HOUR - 5)}: both payments must be confirmed by ${t(23 * HOUR)}. ${JUST}`);
   assert.match(said(buyer('expired', { paymentsSeen: [seen('fee', 1, 6)] })), /must be confirmed by .*\. The platform fee is here, with 1 of 6 confirmations\. The payment to the seller is still missing\./);
   assert.equal(said(seller('expired')), `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${t(23 * HOUR)}. There's nothing to press.`);
 });
@@ -311,11 +316,17 @@ test('the fee paid twice on an order that is over: one line, with the sums and t
   assert.deepEqual(owed([again(OTHER_TX, { status: 'refunded', refundTxid: SELLER_TX })]).map(({ text }) => text), ['Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', 'You paid the platform fee twice. Junction41 has sent 0.00107 VRSCTEST back to you.'], 'what came back already is none of the sum');
 });
 
-test('paid too much: in the words of Junction41 to the buyer, and to the seller that somebody may ask for it', () => {
-  const overpaid = [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more.' }, { txid: FEE_TX, part: 'fee', amount: 0.002, message: 'You paid Junction41 0.002 VRSCTEST more.' }];
-  for (const stage of ['sealed', 'released', 'declined', 'closed']) {
-    assert.deepEqual(buyer(stage, { payment: { overpaid } }).money, [{ text: 'You paid the seller 0.01 VRSCTEST more.', txids: [OTHER_TX] }, { text: 'You paid Junction41 0.002 VRSCTEST more.', txids: [FEE_TX] }], stage);
-    assert.deepEqual(seller(stage, { payment: { overpaid } }).money, [{ text: 'The buyer paid you 0.01 VRSCTEST more than the price, and may ask you to return it.', txids: [OTHER_TX] }], stage);
+test('paid too much, or too little to count: each side reads its own sentence of Junction41, and the seller none about the fee', () => {
+  const beside = (what, part, txid) => ({ txid, part, amount: 0.01, message: `Buyer: ${what}, ${part}.`, sellerMessage: part === 'fee' ? null : `Seller: ${what}.` });
+  const overpaid = [beside('too much', 'seller', OTHER_TX), beside('too much', 'fee', FEE_TX)];
+  const underpaid = [beside('too little', 'seller', SELLER_TX), beside('too little', 'fee', SELLER_TX)];
+  for (const stage of ['hired', 'sealed', 'released', 'declined', 'closed']) {
+    const payment = { overpaid, underpaid };
+    assert.deepEqual(buyer(stage, { payment }).money, [
+      { text: 'Buyer: too much, seller.', txids: [OTHER_TX] }, { text: 'Buyer: too much, fee.', txids: [FEE_TX] },
+      { text: 'Buyer: too little, seller.', txids: [SELLER_TX] }, { text: 'Buyer: too little, fee.', txids: [SELLER_TX] },
+    ], stage);
+    assert.deepEqual(seller(stage, { payment }).money, [{ text: 'Seller: too much.', txids: [OTHER_TX] }, { text: 'Seller: too little.', txids: [SELLER_TX] }], stage);
   }
 });
 
@@ -432,15 +443,26 @@ test('what is known of each part', () => {
   assert.deepEqual(buyer('sealed', { payment: { platformFeeTxid: OTHER_TX }, ...FEE }).parts.fee, { txid: OTHER_TX }, 'what is on record counts');
 });
 
-test('a payment can be reported while one is asked for and after the end, by the buyer alone', () => {
-  const can = [...EVERY_STAGE, 'thawed'].filter((stage) => buyer(stage).canReport);
-  assert.deepEqual(can, ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']);
-  assert.equal(buyer('expired', { sale: { payUntil: null } }).canReport, true);
-  assert.equal(buyer('sealed', BOTH).canReport, false, 'both are here');
-  assert.equal(buyer('released', { status: 'failed', payment: { txid: null } }).canReport, true, 'the part that is paid again may not be found');
-  assert.equal(buyer('expired', { payment: { ...PAID, hireDead: true } }).canReport, false);
-  assert.equal(buyer('declined', BOTH).canReport, true, 'one more may have been sent');
-  for (const stage of EVERY_STAGE) assert.equal(seller(stage).canReport, false, stage);
+test('an hour that has passed is not named as the time to pay by, while the order can still be paid', () => {
+  const over = { sale: { payBy: at(-1) } };
+  const last = t(40 + DAY - 5);
+  assert.match(said(buyer('sealed')), new RegExp(`Pay before ${t(40)}\\.`));
+  assert.match(said(buyer('sealed', over)), new RegExp(`Pay before ${last}\\.`));
+  assert.match(said(seller('sealed', over)), new RegExp(`The buyer can pay until ${last}, and gets`));
+  for (const view of [buyer('sealed', over), seller('sealed', over)]) assert.ok(!said(view).includes(t(-1)), said(view));
+});
+
+test('beside every word to pay: what somebody who just did should do', () => {
+  const JUST = /Just paid\? Wait a minute: it shows up here\.$/;
+  const died = { status: 'failed', failureReason: 'PAYMENT_EXPIRED', payment: { platformFeeTxid: FEE_TX } };
+  for (const [stage, over] of [['sealed', {}], ['sealed', FEE], ['expired', {}], ['expired', FEE], ['sealed', died]]) assert.match(buyer(stage, over).words[0], JUST, `${stage} ${JSON.stringify(over)}`);
+  const unclear = { paymentAmbiguities: [{ txid: OTHER_TX, legs: ['hire:j-sale'], reason: 'ambiguous' }] };
+  for (const [stage, over] of [['hired', {}], ['sealed', BOTH], ['sealed', unclear], ['sealed', { sale: { payUntil: null } }], ['sealed', { ...died, sale: { payUntil: null } }], ['released', {}], ['closed', {}]]) assert.doesNotMatch(said(buyer(stage, over)), /Just paid/, `${stage} ${JSON.stringify(over)}`);
+  for (const stage of EVERY_STAGE) assert.doesNotMatch(said(seller(stage)), /Just paid/);
+});
+
+test('the part that has the fewest confirmations counts', () => {
+  for (const [fee, labour] of [[5, 2], [2, 5]]) assert.match(said(buyer('sealed', { paymentsSeen: [seen('fee', fee, 6), seen('labour', labour, 6)] })), /once they have 6 confirmations: 2 so far/);
 });
 
 test('the times of an order are those of what has happened', () => {

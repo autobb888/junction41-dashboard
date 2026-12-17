@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { leftText, parseDate } from './date.js';
+import { hasPassed, parseDate } from './date.js';
 
 const iso = (v) => parseDate(v)?.toISOString() ?? null;
 
@@ -23,17 +23,11 @@ test('parseDate: nothing readable is null', () => {
   for (const v of [null, undefined, '', 'soon']) assert.equal(parseDate(v), null);
 });
 
-test('leftText: the time that is left, in whole minutes, and in hours when there are many', () => {
+test('hasPassed: a time that has come, by this clock or another; one that cannot be read has not', () => {
   const now = Date.parse('2026-12-01T10:00:00Z');
-  const left = (minutes) => leftText(new Date(now + minutes * 60_000).toISOString(), now);
-  assert.equal(left(40), '40 minutes');
-  assert.equal(left(39.9), '39 minutes');
-  assert.equal(left(1.5), '1 minute');
-  assert.equal(left(0.5), 'less than a minute');
-  assert.equal(left(119), '119 minutes');
-  assert.equal(left(120), '2 hours');
-  assert.equal(left(23.9 * 60), '23 hours');
-  for (const over of [0, -1]) assert.equal(left(over), null);
-  assert.equal(leftText(null, now), null);
-  assert.equal(leftText('soon', now), null);
+  assert.equal(hasPassed('2026-12-01 10:00:00', now), true);
+  assert.equal(hasPassed('2026-12-01T10:00:01Z', now), false);
+  for (const v of [null, undefined, 'soon']) assert.equal(hasPassed(v, now), false);
+  assert.equal(hasPassed('2000-01-01'), true);
+  assert.equal(hasPassed('2999-01-01'), false);
 });

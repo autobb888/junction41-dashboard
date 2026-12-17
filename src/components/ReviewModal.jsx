@@ -1,12 +1,14 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import QRCode from 'react-qr-code';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../hooks/useDialog';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
+import { focusOrderCard } from '../utils/orderCard';
 import { isSale } from '../utils/saleStage';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -99,7 +101,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
     return () => { if (sigClearedTimer.current) clearTimeout(sigClearedTimer.current); };
   }, []);
 
-  const modalRef = useRef(null);
+  const modalRef = useDialog(onClose, !hidden);
 
   const agentVerusId = job.seller?.verusId || job.sellerVerusId;
   const idName = user?.identityName ? `${user.identityName}@` : (user?.verusId || 'yourID@');
@@ -115,27 +117,13 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const signCommand = signMessage ? signMessageCommand(idName, signMessage) : null;
   const safePhoneLink = phoneChallenge ? safeWalletDeeplink(phoneChallenge.deeplink) : null;
 
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') { onClose(); return; }
-    if (e.key !== 'Tab' || !modalRef.current) return;
-    const focusable = modalRef.current.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey) {
-      if (document.activeElement === first) { e.preventDefault(); last.focus(); }
-    } else {
-      if (document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }, [onClose]);
-
-  useEffect(() => {
-    if (hidden) return;
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown, hidden]);
+  // What had the focus before may be gone when the window closes, as the buttons of an order for a dataset are once it is
+  // confirmed. Then its card takes it. This stands after useDialog, which gives the focus back first.
+  const sale = isSale(job);
+  useLayoutEffect(() => {
+    if (hidden || !sale) return undefined;
+    return () => { if (document.activeElement === document.body) focusOrderCard(job.id); };
+  }, [hidden, sale, job.id]);
 
   useEffect(() => {
     const challengeId = phoneChallenge?.challengeId;
@@ -304,7 +292,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-label={modalTitle} className="bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modalTitle} className="outline-none bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <h2 className="text-lg font-semibold text-white">{modalTitle}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-xl" aria-label="Close">✕</button>
@@ -323,7 +311,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  {isSale(job) ? 'Open your data first, then confirm completion on this page.' : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
+                  {sale ? 'Open your data first, then confirm completion on this page.' : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
                 </p>
               )}
 

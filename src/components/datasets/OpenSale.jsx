@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { setSavedHere, useSavedHere } from '../../hooks/useSavedHere';
 import { useStep } from '../../hooks/useStep';
 import { browserProblem, startSaleWorker } from '../../sovdata/saleWorker.js';
 import { formatsFor } from '../../sovdata/saveAs.js';
@@ -59,12 +60,12 @@ function DisputeWay({ job, onDispute }) {
 }
 
 /** The links, and whether it is saved. The browser doesn't say that, so a press of a link counts. `now`: what to save it for. */
-function Files({ files, saved, isLast, onSave, now }) {
+function Files({ job, files, saved, isLast, now }) {
   return (
     <>
       <p>{saved ? 'Check that it is in your downloads before you leave this page.' : <><b>{isLast ? 'Nothing is saved yet, and Junction41 has no copy any more.' : 'Nothing is saved yet.'}</b> {now}</>}</p>
-      <div className="dataset-check">
-        {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} onClick={onSave} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
+      <div className="dataset-check sale-files">
+        {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} onClick={() => setSavedHere(job.id, true)} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
       </div>
     </>
   );
@@ -89,7 +90,7 @@ function Next({ job, result, files, onDispute, ...saving }) {
     return (
       <>
         <DisputeWay job={job} onDispute={onDispute} />
-        <Files files={files} {...saving} now="Save what came, to show what you got:" />
+        <Files job={job} files={files} {...saving} now="Save what came, to show what you got:" />
       </>
     );
   }
@@ -98,7 +99,7 @@ function Next({ job, result, files, onDispute, ...saving }) {
     <>
       {!result.proof && <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
-      <Files files={files} {...saving} now="Save it before you leave this page:" />
+      <Files job={job} files={files} {...saving} now="Save it before you leave this page:" />
       {has('csv') && <p className="dataset-hint">JSON Lines is the data exactly as it came. CSV has only the columns that the seller lists. Its numbers keep about 16 digits, and one that is too large reads Infinity. Text that a spreadsheet would read as a formula gets a &apos; in front.</p>}
       {has('jsonl') && !has('json') && <p className="dataset-hint">JSON and CSV can&apos;t be made of it here: some of it can&apos;t be read as rows, or it is too much for this page. JSON Lines is the data exactly as it came.</p>}
     </>
@@ -119,14 +120,15 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   const place = `${user?.verusId}/${sellerVerusId}/${sale.sale}`;
   const keptKey = () => { const key = recallKey(place); return key?.about.addressHex === sale.sealTo ? key.ivkHex : null; };
   const start = () => ({ phase: keptKey() ? 'idle' : 'scan' });
-  // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, saved, problem, partsHere }
+  // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, problem, partsHere }
   const [state, setState] = useState(start);
   const [stateOf, setStateOf] = useState(place);
   if (stateOf !== place) { // somebody else is signed in, or nobody: nothing of the one before may show
     setStateOf(place);
     setState(start());
   }
-  const { phase, at, result, files, saved, problem, partsHere } = state;
+  const { phase, at, result, files, problem, partsHere } = state;
+  const saved = useSavedHere(job.id);
   const worker = useRef(null);
   const step = useStep(['idle', 'scan'].includes(phase) ? null : phase);
 
@@ -135,7 +137,10 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
     worker.current = null;
   }
   // Whoever leaves this order, or signs out, takes the worker and the data along.
-  useEffect(() => endWorker, [place]);
+  useEffect(() => () => {
+    endWorker();
+    setSavedHere(job.id, false);
+  }, [place, job.id]);
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
   const unsaved = phase === 'working' || partsHere > 0 || (phase === 'done' && !saved);
   useEffect(() => {
@@ -201,7 +206,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
         {phase === 'done' && <Found sale={sale} result={result} />}
       </div>
       {at && at.part < at.of && <progress value={at.done} aria-label="Downloaded" />}
-      {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} saved={saved} isLast={!canOpen} onSave={() => setState((s) => ({ ...s, saved: true }))} />}
+      {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} saved={saved} isLast={!canOpen} />}
       {says && <p role="alert" className="dataset-problem">{says}</p>}
       {partsHere > 0 && <p>What has come so far stays here until you leave this page: opening it again goes on from there.</p>}
       {problem?.code === 'CANNOT_OPEN' && <DisputeWay job={job} onDispute={onDispute} />}

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { shortTime } from '../../utils/date.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -31,9 +32,12 @@ const TIERS = [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive
 const ADDRESS = { fee: 'RPlatform', agent: 'iSeller' };
 const code = (type) => `verus://x-callback-url/pay-${type}`;
 const PLATFORM = /1 of 2: the platform fee, 0\.00107 VRSCTEST/;
+const FAILED = /Your payment of it failed, so it is paid once more\./;
 const SELLER = /2 of 2: the seller, 0\.0214 VRSCTEST/;
 
 let shop, mounted, clock, limits, hears;
+/** Each tab keeps its own things, and keeps them when its page is loaded again. */
+const newTab = () => { globalThis.sessionStorage = fakeStorage(); };
 const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
 beforeEach(() => {
   mounted = []; limits = new Map(); hears = [];
@@ -44,7 +48,7 @@ beforeEach(() => {
     addEventListener: (name, fn) => { if (name === 'visibilitychange') hears.push(fn); },
     removeEventListener: (name, fn) => { hears = hears.filter((f) => f !== fn); },
   };
-  globalThis.sessionStorage = fakeStorage();
+  newTab();
   clock = installFakeTimers(NOW);
   // A limit on a request runs on the fake clock too.
   globalThis.setTimeout = (fn, ms, ...rest) => {
@@ -239,12 +243,14 @@ test('two tabs: what is paid in one goes from the other, and neither asks for a 
 });
 
 // ── Time ────────────────────────────────────────────────────────────────────
-test('the time that is left goes down on the panel, also while Junction41 is silent', async () => {
+const t = (minutes) => shortTime(at(minutes));
+test('until when to pay is a time, and not the minutes of a clock that may be wrong', async () => {
   const m = await page();
-  assert.match(says(m), /You have 40 minutes left to pay both parts\./);
+  assert.ok(says(m).includes(`Pay both parts before ${t(40)}.`), says(m));
   shop.silent = () => true;
   await later(90);
-  assert.match(says(m), /You have 38 minutes left/);
+  assert.ok(says(m).includes(`Pay both parts before ${t(40)}.`));
+  assert.doesNotMatch(says(m), / left\b/);
 });
 
 test('the hour ends between the two parts: the words of Junction41 come, and paying goes on', async () => {
@@ -252,21 +258,60 @@ test('the hour ends between the two parts: the words of Junction41 come, and pay
   const m = await page();
   shows(m, 'agent');
   await later(115);
-  assert.match(says(m), /You have less than a minute left to pay both parts\./);
+  assert.ok(says(m).includes(`Pay both parts before ${t(2)}.`), says(m));
   await later(10);
-  assert.doesNotMatch(says(m), / left/);
-  shows(m, 'agent', 'the stage follows a moment later');
+  assert.ok(says(m).includes(`Pay both parts before ${t(24 * 60 + 2 - 5)}.`), 'the stage follows a moment later, and until then no time that has passed is named');
+  assert.doesNotMatch(m.text(), new RegExp(`before ${t(2)}`), 'on the card neither');
+  shows(m, 'agent');
   assert.deepEqual(shop.types, ['agent']);
   shop.set('expired', { paymentsSeen: [seen('fee')], sale: { partsExpireAt: at(24 * 60 + 2) } });
   await later(5);
-  assert.match(says(m), /The hour to pay is over, but you can still complete this order\. 23 hours left\./);
-  assert.doesNotMatch(says(m), /to pay both parts/);
+  assert.ok(says(m).includes(`The hour to pay is over, but you can still complete this order. Pay before ${t(24 * 60 + 2 - 5)}.`), says(m));
+  assert.doesNotMatch(says(m), /Pay both parts/);
   shows(m, 'agent');
   await later(300);
   assert.deepEqual(shop.types, ['agent', 'agent'], 'once more for those words, and no more');
   shop.set('expired', { paymentsSeen: [seen('fee'), seen('labour')] });
   await later(5);
   assert.match(says(m), /Both payments are here/);
+});
+
+test('Junction41 is silent until the time to pay has passed: no code stays on the screen, and it comes back with an answer', async () => {
+  shop.set('expired', { paymentsSeen: [seen('fee')], sale: { partsExpireAt: at(8) } }); // the last invoice is given at 3 minutes
+  const m = await page();
+  shows(m, 'agent');
+  const { payUntil } = shop.read().sale;
+  shop.instead = () => [502, {}];
+  await later(170);
+  shows(m, 'agent', 'a silence alone takes nothing away');
+  await later(15);
+  shows(m, null);
+  assert.match(says(m), /The time to pay is probably over, so the code is gone\. It comes back if Junction41 still takes a payment\./);
+  assert.match(says(m), /Can't reach Junction41\./);
+  assert.doesNotMatch(says(m), /Pay before|can still complete|can't be shown|The code asks for/);
+  // This computer's clock was wrong.
+  shop.instead = (path) => (path === '/v1/jobs/j-sale' ? [200, { data: { ...shop.order, sale: { ...shop.order.sale, payUntil } } }] : null);
+  await later(5);
+  shows(m, 'agent', 'with an answer it is Junction41 that says what can be paid');
+  assert.doesNotMatch(says(m), /probably over/);
+});
+
+test('silent before there was a code: nothing that has passed is named, and no code is said to be gone', async () => {
+  shop.set('sealed', { sale: { payBy: at(8 - 24 * 60) } }); // and here too at 3 minutes
+  shop.silent = (path) => path.includes('payment-qr');
+  const m = await page();
+  assert.match(says(m), /Pay both parts before/);
+  shop.silent = () => true;
+  await later(200);
+  assert.match(says(m), /Can't reach Junction41\./);
+  assert.doesNotMatch(says(m), /Pay both parts|probably over/);
+});
+
+test('the hour is over, and the order doesn\'t say so yet: one sentence on it, that of Junction41', async () => {
+  shop.set('sealed', { sale: { payBy: at(-1) } });
+  const m = await page();
+  assert.match(says(m), /The hour to pay is over, but you can still complete this order/);
+  assert.doesNotMatch(says(m), /Pay both parts/);
 });
 
 test('the last minutes: no code is given any more, so the panel goes, and the card says what becomes of the rest', async () => {
@@ -285,6 +330,12 @@ test('the last minutes: no code is given any more, so the panel goes, and the ca
 // ── What Junction41 refuses ─────────────────────────────────────────────────
 const PASSES = ['LEG_SEEN', 'LEG_ALREADY_RECORDED', 'FEE_FIRST'];
 const STAYS = ['SALE_NOT_SEALED', 'SELLER_REVOKED', 'JOB_FAILED', 'PAYMENT_RETRY_USED', 'INVALID_ADDRESS', 'A_NEW_ONE'];
+// Where the words of Junction41 aren't enough.
+const OWN = {
+  FEE_FIRST: "Junction41 doesn't see your platform fee at the moment, so there is no code for this part yet. This page looks again by itself.",
+  SELLER_REVOKED: "The seller's VerusID has been revoked, so this order can't be paid. If you have paid the platform fee already, it is owed back to you when the order ends.",
+};
+const wordsOf = (refused) => OWN[refused] ?? `Words of ${refused}.`;
 test('a refusal when the panel opens: the words of Junction41 in place of a code', async () => {
   const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
   for (const refused of [...PASSES, ...STAYS]) {
@@ -292,9 +343,10 @@ test('a refusal when the panel opens: the words of Junction41 in place of a code
     shop.instead = (path) => (path.includes('payment-qr') ? [409, { error: { code: refused, message: `Words of ${refused}.` } }] : null);
     const m = await page({}, load);
     shows(m, null, refused);
-    assert.match(says(m), new RegExp(`Words of ${refused}\\.`));
+    assert.ok(says(m).includes(wordsOf(refused)), says(m));
     // A payment that is on its way is news, and no error.
-    assert.equal(alert(m), STAYS.includes(refused) ? `Words of ${refused}.` : undefined, refused);
+    assert.equal(alert(m), STAYS.includes(refused) ? wordsOf(refused) : undefined, refused);
+    assert.equal(/Pay both parts before/.test(says(m)), PASSES.includes(refused), `${refused}: nobody is told to pay what can't be paid`);
     await later(60);
     assert.equal(shop.types.length > 1, PASSES.includes(refused), `${refused}: asked ${shop.types.length} times`);
     assert.ok(shop.types.length <= 5, refused);
@@ -303,9 +355,48 @@ test('a refusal when the panel opens: the words of Junction41 in place of a code
     shows(m, PASSES.includes(refused) ? 'fee' : null, `${refused} is over`);
     m.unmount();
   }
-  shop = open(saleJob('sealed'));
-  shop.instead = (path) => (path.includes('payment-qr') ? [404, {}] : null);
-  assert.equal(alert(await page({}, load)), 'Junction41 answers with an error (HTTP_404).', 'a refusal without words');
+});
+
+test('a refusal that is none of Junction41 is asked again: a guard in between may say no once', async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  for (const status of [403, 404]) {
+    shop = open(saleJob('sealed'));
+    shop.instead = (path) => (path.includes('payment-qr') ? [status, {}] : null);
+    const m = await page({}, load);
+    assert.ok(says(m).includes(`Junction41 answers with an error (HTTP_${status}). This page goes on asking.`), says(m));
+    assert.equal(alert(m), undefined);
+    shop.instead = null;
+    await later(15);
+    shows(m, 'fee');
+    m.unmount();
+  }
+});
+
+test('the fee is here for the order and not for the invoice: no two sentences say the opposite', async () => {
+  shop.read = () => ({ ...saleJob('sealed', { paymentsSeen: [seen('fee')] }) });
+  const m = await page();
+  assert.match(says(m), SELLER);
+  assert.ok(says(m).includes(OWN.FEE_FIRST), says(m));
+  assert.doesNotMatch(says(m), /The platform fee is here|Words of/);
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(15);
+  shows(m, 'agent');
+  assert.match(says(m), /The platform fee is here\./);
+});
+
+test('another order in the same panel: never the code of the one before it', async () => {
+  const load = await loadForMount('components/datasets/PaySalePanel.jsx', { stubs: STUBS });
+  const props = (id) => ({ job: { ...shop.order, id }, onUpdate() {}, onClose() {} });
+  const m = load(props('j-sale'), { focus: true });
+  mounted.push(m);
+  await flush();
+  shows(m, 'fee');
+  shop.instead = (path) => (path.startsWith('/v1/jobs/j-other/payment-qr') ? [500, {}] : null);
+  m.rerender(props('j-other'));
+  shows(m, null, 'before there is an answer');
+  await flush();
+  shows(m, null, 'and after one that brings none');
+  assert.match(says(m), /HTTP_500/);
 });
 
 test('a refusal while the code is on the screen: no code stays for a part that is paid, or over', async () => {
@@ -318,7 +409,7 @@ test('a refusal while the code is on the screen: no code stays for a part that i
     shop.set('expired', { paymentsSeen: [seen('fee')] });
     await later(5);
     shows(m, null, refused);
-    assert.match(says(m), new RegExp(`Words of ${refused}\\.`));
+    assert.ok(says(m).includes(wordsOf(refused)), says(m));
     m.unmount();
   }
 });
@@ -453,7 +544,7 @@ test('after the hour no time is named that Junction41 has not said', async () =>
     shop.order = order;
     const m = await page({}, load);
     assert.match(says(m), /Getting the code…/);
-    assert.doesNotMatch(says(m), / left/);
+    assert.doesNotMatch(says(m), new RegExp(`before (${t(-1)}|${t(-60)})`));
     m.unmount();
   }
 });
@@ -472,7 +563,7 @@ test('a payment that Junction41 does not see any more is asked for again, with a
   shop.set('sealed');
   await later(5);
   assert.match(says(m), PLATFORM);
-  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\. Look in your wallet first: if it's still there, don't pay again\. Open “I have paid, but it isn't shown here” above\./);
+  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\. Another order of yours at the same price may have it: if that one shows it, pay this one too\. If not, look in your wallet first: if it's still there, don't pay again\. Open “I have paid, but it isn't shown here” above\./);
   assert.match(m.text(), /I have paid, but it isn't shown here What did you pay\?/, 'and that is there');
   shows(m, 'fee');
   shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
@@ -484,7 +575,8 @@ test('a payment that Junction41 does not see any more is asked for again, with a
   shows(m, 'agent');
   assert.deepEqual(shop.types, ['agent', 'fee', 'agent']);
 
-  const other = await page(); // and a page that has not seen it there says nothing of it
+  newTab();
+  const other = await page(); // and a tab that has not seen it there says nothing of it
   assert.doesNotMatch(says(other), /any more/);
 
   shop.read = () => saleJob('sealed'); // the order that is read and the invoice don't agree for a moment: one of them is told
@@ -499,6 +591,167 @@ test('a payment that Junction41 does not see any more is asked for again, with a
   shop.set('sealed', { paymentsSeen: [seen('labour')] });
   await later(5);
   assert.match(says(swapped), /your payment of the platform fee any more/, 'also when the other one comes at the same time');
+});
+
+/** Tells of a payment in the card, above the panel. */
+async function report(m, txid) {
+  m.change(m.byLabel('Transaction'), txid);
+  m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
+  await flush();
+}
+
+test('two orders at one price: a payment that has counted for the other one is said to, and this one is paid', async () => {
+  shop.set('sealed', { paymentsSeen: [seen('fee')] }); // it is shown on both until one of them has it
+  const m = await page();
+  shop.set('sealed');
+  await later(5);
+  leave(m); // to look in the wallet, as the page says
+  assert.match(says(m), /any more\. Another order of yours/);
+  shop.instead = (path) => (path.endsWith('/platform-fee') ? [409, { error: { code: 'TXID_ALREADY_USED', message: 'This transaction ID is already used by another job' } }] : null);
+  await report(m, FEE_TX);
+  assert.equal(alert(m), 'This payment has counted for another order, and a payment counts only once. This order still needs one of its own.');
+  assert.doesNotMatch(says(m), /any more/, 'nothing here says the opposite');
+  assert.equal(waits(m), 'above', 'the one for this order may be on its way');
+  shows(m, 'fee');
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.match(says(m), SELLER);
+  assert.equal(alert(m), undefined, 'and that goes when it is paid');
+});
+
+// ── Back from the wallet ────────────────────────────────────────────────────
+const WAIT = /Have you paid\? Then wait, and don't pay again: Junction41 sees it after a minute or so, and this page goes on by itself\./;
+/** The page is left for the wallet, and looked at again. */
+function leave(m) {
+  for (const state of ['hidden', 'visible']) { globalThis.document.visibilityState = state; m.act(() => hears.forEach((fn) => fn())); }
+}
+/** Where the word to wait stands: 'above' the button to the wallet and the code, 'below' them, or null. */
+function waits(m) {
+  const all = m.hosts(panel(m));
+  const places = all.flatMap((n, i) => (n.type === 'p' && WAIT.test(m.textOf(n)) ? [i] : []));
+  assert.ok(places.length <= 1, 'once');
+  if (places.length === 0) return null;
+  const code = [all.findIndex((n) => n.props['data-qr']), all.findIndex((n) => n.type === 'a')];
+  return code.every((i) => i === -1 || places[0] < i) ? 'above' : 'below';
+}
+const kept = () => Object.entries(globalThis.sessionStorage).filter(([name]) => name.includes('went'));
+const toWallet = (m) => m.click(m.find((n) => n.type === 'a' && m.textOf(n) === 'Open in Verus Mobile'));
+
+test('after the wallet the word to wait stands above its button, also when the phone loads the page again, until the part is here', async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  let m = await page({}, load);
+  assert.equal(waits(m), 'below');
+  assert.deepEqual(kept(), []);
+  toWallet(m);
+  assert.equal(waits(m), 'above');
+  assert.deepEqual(kept(), [['j41-payment-went:j-sale:fee', '1']], 'the order, the part, and no more');
+  m.unmount();
+  m = await page({}, load);
+  assert.equal(waits(m), 'above', 'the page was loaded again');
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.match(says(m), SELLER);
+  assert.equal(waits(m), 'below', 'nobody has paid this part yet');
+  assert.deepEqual(kept(), []);
+  shop.set('sealed');
+  await later(5);
+  assert.equal(waits(m), 'below', 'nor is it said of the fee again when that goes away');
+});
+
+test('the page was hidden while a code was on it: the same, for another wallet or a phone beside the computer', async () => {
+  shop.silent = (path) => path.includes('payment-qr');
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  let m = await page({}, load);
+  leave(m);
+  assert.equal(waits(m), null, 'there was nothing yet to pay with');
+  m.unmount();
+  shop.silent = () => false;
+  m = await page({}, load);
+  leave(m);
+  assert.equal(waits(m), 'above');
+  m.click(m.button('Close'));
+  m.click(m.button('Pay'));
+  await flush();
+  assert.equal(waits(m), 'above', 'closed and opened again');
+  m.unmount();
+  assert.deepEqual(hears, [], 'nothing listens after it');
+  newTab();
+  globalThis.document.visibilityState = 'hidden'; // opened in the background, and looked at now
+  m = await page({}, load);
+  globalThis.document.visibilityState = 'visible';
+  m.act(() => hears.forEach((fn) => fn()));
+  assert.equal(waits(m), 'below', 'another tab');
+});
+
+test('back from the wallet there is always a word to wait: without a code, in trouble, and on an order whose hour is over', async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  toWallet(await page({}, load));
+  mounted[0].unmount();
+  for (const instead of [() => new Promise(() => {}), () => [503, {}]]) {
+    shop.instead = (path) => (path.includes('payment-qr') ? instead() : null);
+    const m = await page({}, load);
+    shows(m, null);
+    assert.equal(waits(m), 'above');
+    m.unmount();
+  }
+  shop.instead = null;
+  shop.set('expired');
+  const late = await page({}, load);
+  assert.equal(panel(late), undefined, 'this one opens by a press');
+  assert.match(late.text(), /Pay before .*: both payments must be confirmed by .*\. Just paid\? Wait a minute: it shows up here\./);
+  late.click(late.button('Pay'));
+  await flush();
+  assert.equal(waits(late), 'above');
+
+  // What Junction41 says of the payment itself takes its place, and so does that it can't be reached.
+  for (const code_ of ['LEG_SEEN', 'SALE_NOT_SEALED']) {
+    shop.instead = (path) => (path.includes('payment-qr') ? [409, { error: { code: code_, message: 'No.' } }] : null);
+    const m = await page({}, load);
+    m.click(m.button('Pay'));
+    await flush();
+    assert.equal(waits(m), null, code_);
+    m.unmount();
+  }
+  shop.instead = () => [502, {}];
+  await later(10);
+  assert.equal(waits(late), null);
+  assert.match(says(late), /If you have paid, don't pay again/);
+});
+
+test('a browser that keeps nothing: the payment goes on, and the page remembers as long as it is there', async () => {
+  const refuses = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); } };
+  for (const storage of [undefined, refuses, fakeStorage(() => true)]) {
+    globalThis.sessionStorage = storage;
+    shop = open(saleJob('sealed'));
+    const m = await page({}, await loadForMount(null, { source: SWAM, stubs: STUBS }));
+    toWallet(m);
+    assert.equal(waits(m), 'above');
+    shop.set('sealed', { paymentsSeen: [seen('fee')] });
+    await later(5);
+    shows(m, 'agent');
+    assert.equal(waits(m), 'below', 'of the next part');
+    shop.set('sealed');
+    await later(5);
+    assert.equal(waits(m), 'below', 'the fee was there, so nobody is on the way with it');
+    assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
+    m.unmount();
+  }
+});
+
+test('what is here is remembered while the payment is closed too', async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  const m = await page({}, load);
+  toWallet(m);
+  m.click(m.button('Close'));
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.deepEqual(kept(), [], 'it has arrived');
+  shop.set('sealed');
+  await later(5);
+  m.click(m.button('Pay'));
+  await flush();
+  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
+  assert.equal(waits(m), 'below');
 });
 
 // ── The confirmations ───────────────────────────────────────────────────────
@@ -531,13 +784,17 @@ test('what the wallet will show is on the page too, and that it is paid once', a
   assert.match(says(m), /The code asks for 0\.00107 VRSCTEST, to RPlatform/);
   assert.match(says(m), /with the wallet that approved this order, and only once\./);
   // Junction41 looks every 30 seconds, and until it has seen a payment this code asks for it.
-  const WAIT = /Have you paid\? Then wait, and don't pay again: Junction41 sees it after a minute or so, and this page goes on by itself\./;
   assert.match(says(m), WAIT);
   assert.ok(says(m).search(WAIT) < says(m).indexOf('The code asks for'), 'right below the code, where somebody who comes back from the wallet looks');
   shop.instead = () => [502, {}];
   await later(10);
   assert.doesNotMatch(says(m), WAIT, 'not while it cannot be reached: then it says that');
   assert.equal(codes(m).length, 1, 'the other form of the same request would be a second code for one payment');
+});
+
+test('the amount that is named is the one in the code', async () => {
+  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'RPlatform', amount: 0.00108, deeplink: code('fee') } }] : null);
+  assert.match(says(await page()), /The code asks for 0\.00108 VRSCTEST, to RPlatform/);
 });
 
 test('nothing is asked for a page that nobody looks at; it goes on when they do', async () => {
@@ -664,20 +921,42 @@ test('a payment that failed while its confirmations were awaited: that part once
   shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
   const m = await page();
   assert.match(says(m), /Both payments are here/);
-  const failed = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT', payment: { platformFeeTxid: FEE_TX, hireDead: true } };
-  shop.set('sealed', failed);
+  const died = { payment: { platformFeeTxid: FEE_TX, hireDead: true, part: 'seller' } };
+  shop.set('sealed', died);
   await later(5);
   assert.match(says(m), SELLER);
-  assert.match(says(m), /Your first payment of it failed, so it is paid once more\./);
   assert.doesNotMatch(says(m), /any more|still there/);
+  assert.match(says(m), FAILED);
   shows(m, 'agent');
   assert.equal(panel(await page()), undefined, 'a page that opens now has that to say first');
-  shop.set('sealed', { ...failed, paymentsSeen: [seen('labour')] });
+  shop.set('sealed', { ...died, paymentsSeen: [seen('labour')] });
   await later(5);
   assert.match(says(m), /Both payments are here Waiting for one confirmation/);
-  shop.set('sealed', { ...failed, payment: { ...failed.payment, retryUsed: true } });
+});
+
+test('a payment failed: the words stand at the part that it was', async () => {
+  // [whose part died, what is on its way, the part that is asked for, and whether that is the one that failed]
+  for (const [part, paymentsSeen, asked, failed] of [['fee', [], PLATFORM, true], [null, [], PLATFORM, true], [null, [seen('fee')], SELLER, true], ['fee', [seen('fee')], SELLER, false], ['seller', [], PLATFORM, false]]) {
+    newTab();
+    shop.set('sealed', { payment: { hireDead: true, part }, paymentsSeen });
+    const m = await page();
+    if (!panel(m)) { m.click(m.button(paymentsSeen.length > 0 ? 'Pay the seller' : 'Pay')); await flush(); }
+    assert.match(says(m), asked);
+    assert.equal(FAILED.test(says(m)), failed, `${part}, ${paymentsSeen.length}`);
+    if (failed) assert.doesNotMatch(says(m), /Pay both parts/, 'the card has the time, and it is another one');
+  }
+  // The seller's part failed, and the fee goes away again: that may still be on its way.
+  newTab();
+  const died = { payment: { hireDead: true, part: 'seller' } };
+  shop.set('sealed', { ...died, paymentsSeen: [seen('fee')] });
+  const m = await page();
+  m.click(m.hosts().findLast((n) => n.type === 'button' && m.textOf(n).trim() === 'Pay the seller'));
+  await flush();
+  assert.match(says(m), FAILED);
+  shop.set('sealed', died);
   await later(5);
-  assert.equal(panel(m), undefined, 'there is no third time');
+  assert.match(says(m), PLATFORM);
+  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more/);
 });
 
 test('the seller is never shown a way to pay', async () => {

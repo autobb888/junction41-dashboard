@@ -47,15 +47,16 @@ let mountProbe;
 export function swamRig() {
   const rig = {
     start(nowMs) {
-      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = [];
+      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false;
       globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
-        visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
+        visibilityState: 'visible', activeElement: null, querySelectorAll: () => [], body: { style: {} },
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },
       };
       globalThis.window = {
         location: { origin: 'http://localhost', href: 'http://localhost/' }, addEventListener() {}, removeEventListener() {},
         localStorage: { length: 0, getItem: () => null, setItem() {}, key: () => null },
+        matchMedia: (query) => ({ matches: rig.narrow && query === '(max-width: 760px)', addEventListener: (_, fn) => rig.turned.add(fn), removeEventListener: (_, fn) => rig.turned.delete(fn) }),
       };
       globalThis.sessionStorage = fakeStorage();
       globalThis.__io = (_u, opts) => {
@@ -83,12 +84,14 @@ export function swamRig() {
       rig.clock = installFakeTimers(typeof nowMs === 'number' ? nowMs : Date.parse('2026-12-01T12:00:00Z'));
     },
     stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
+    /** On a phone (`narrow`), or not any more. */
+    screen(m, narrow) { rig.narrow = narrow; m.act(() => rig.turned.forEach((fn) => fn())); },
     /** These projects had a tab when they ended, so they still have one. */
     keepTabs(...ids) { globalThis.window.localStorage.getItem = () => JSON.stringify({ opened: ids, closed: [] }); },
-    async show(list, shown = list[0].id, over = {}) {
+    async show(list, shown = list[0].id, over = {}, options) {
       for (const j of list) rig.jobs[j.id] = j;
       mountProbe ||= await loadForMount(null, { source: PROBE, stubs: STUBS });
-      const m = mountProbe({ shown, ...over });
+      const m = mountProbe({ shown, ...over }, options);
       rig.mounted.push(m);
       await flush();
       m.section = (id) => m.find((n) => n.props['data-id'] === id);

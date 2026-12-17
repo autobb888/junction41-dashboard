@@ -40,6 +40,11 @@ export const useMemo = (f, d) => H().useMemo(f, d);
 export const useCallback = (f, d) => H().useMemo(() => f, d);
 export const useContext = (c) => H().useContext(c);
 export const useId = () => H().useId();
+export function useSyncExternalStore(subscribe, read) {
+  const [, draw] = useState(0);
+  useEffect(() => subscribe(() => draw((n) => n + 1)), [subscribe]);
+  return read();
+}
 export function createContext(def) { const c = { $$context: true, _default: def }; c.Provider = { $$provider: c }; return c; }
 export const forwardRef = (render) => function ForwardRef(props) { return render(props, null); };
 export const memo = (c) => c;
@@ -52,7 +57,7 @@ const kids = (c) => (Array.isArray(c) ? c.flat(Infinity) : c == null ? [] : [c])
 export const Children = { forEach: (c, f) => kids(c).forEach(f), map: (c, f) => kids(c).map(f), toArray: (c) => kids(c).filter((x) => x != null && typeof x !== 'boolean'), count: (c) => kids(c).length };
 export const isValidElement = (x) => Boolean(x && x.$$mh);
 export const cloneElement = (e, props) => ({ ...e, props: { ...e.props, ...props } });
-export default { Children, Component, PureComponent, startTransition, Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, createContext, forwardRef, memo, isValidElement, cloneElement };
+export default { Children, Component, PureComponent, startTransition, Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, useSyncExternalStore, createContext, forwardRef, memo, isValidElement, cloneElement };
 `;
 
 const FRAGMENT = Symbol.for('mountHooks.fragment');
@@ -65,8 +70,8 @@ function depsChanged(prev, next) {
 
 /**
  * The focus, for a test that asks for it (`mount(props, { focus: true })`). Every drawn element gets a stand-in, known by its
- * place in the tree, that `ref` points to. As in a browser the focus falls to document.body when its element goes or is
- * disabled, and Tab goes to the next one that takes it, also out of the component.
+ * place in the tree, that `ref` points to. As in a browser the focus falls to document.body when its element goes, is
+ * disabled or hidden, and Tab goes to the next one that takes it, also out of the component.
  */
 class Focus {
   constructor(mounted) {
@@ -75,6 +80,7 @@ class Focus {
     this.elements = new Map(); // place → its stand-in
     this.refs = new Set();
     this.scrolled = []; // the places that were scrolled into view
+    globalThis.document.getElementById = (id) => [...this.elements.values()].find(({ host }) => host.props.id === id) ?? null;
     globalThis.Node ??= { DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 };
   }
 
@@ -82,10 +88,11 @@ class Focus {
     const order = () => [...this.elements.keys()];
     const el = {
       at,
+      style: {},
       get tagName() { return el.host.type.toUpperCase(); },
       takesFocus: () => {
         const { type, props } = el.host;
-        return this.elements.get(at) === el && !this.isDisabled(at) && (/^(button|input|select|textarea)$/.test(type) || 'href' in props || 'tabIndex' in props);
+        return this.elements.get(at) === el && !this.isDisabled(at) && !this.isHidden(at) && (/^(button|input|select|textarea|summary)$/.test(type) || 'href' in props || 'tabIndex' in props);
       },
       focus: () => { if (el.takesFocus()) this.move(el); },
       scrollIntoView: () => { this.scrolled.push(at); },
@@ -109,6 +116,10 @@ class Focus {
     if (document.activeElement?.at) tell(document.activeElement, 'onBlur');
     document.activeElement = to;
     if (to.at) tell(to, 'onFocus');
+  }
+
+  isHidden(at) {
+    return [...this.elements].some(([place, { host }]) => host.props.hidden && (place === at || at.startsWith(`${place}.`)));
   }
 
   isDisabled(at) {

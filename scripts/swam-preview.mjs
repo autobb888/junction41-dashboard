@@ -75,9 +75,12 @@ const ORDERS = {
   expired: ['expired'], 'last-minutes': ['expired', { sale: { partsExpireAt: at(4) } }], 'expired-arriving': ['expired', { paymentsSeen: [seen('fee'), seen('labour')] }],
   released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
   'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
-  overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.' }] } }],
-  failed: ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true } }], 'failed-again': ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, retryUsed: true } }],
-  'failed-expired': ['expired', { payment: { ...PAID, hireDead: true } }], 'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true } }],
+  overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.', sellerMessage: 'The buyer sent you 0.01 VRSCTEST more than the price. The buyer may ask you to return it: do that only once the payment is confirmed.' }] } }],
+  underpaid: ['sealed', { payment: { platformFeeTxid: OTHER_TX, underpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.05, message: "This payment also pays the seller 0.05 VRSCTEST. That is less than the price of 0.0824 VRSCTEST, so it doesn't count. It goes to the seller: ask the seller to return it.", sellerMessage: "The buyer sent you 0.05 VRSCTEST for this order. That is less than the price, so it doesn't count. The buyer may ask you to return it: do that only once the payment is confirmed." }] } }],
+  // A part that failed is taken off the order and asked for again. The order itself fails only once its data is handed over.
+  failed: ['sealed', { payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, part: 'seller' } }], 'failed-fee': ['sealed', { payment: { hireDead: true, part: 'fee' } }], 'failed-both': ['sealed', { payment: { hireDead: true, part: null } }],
+  'failed-hired': ['hired', { payment: { hireDead: true, part: 'fee' } }], 'failed-expired': ['expired', { payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, part: 'seller' } }],
+  'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true, part: 'seller' } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true, part: 'seller' } }],
   unclear: ['sealed', UNCLEAR], 'unclear-fee': ['sealed', { ...UNCLEAR, paymentsSeen: [seen('fee')] }], 'unclear-hired': ['hired', UNCLEAR],
   'fee-twice-closed': ['closed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeReturnNote: 'preview', paidTwice: [{ ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }], 'twice-unconfirmed': ['released', { payment: { paidTwice: [{ ...back(0.0824, { paymentConfirmed: false }), part: 'seller', txid: OTHER_TX }] } }],
   completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
@@ -171,7 +174,7 @@ Object.entries(OPENED).forEach(([name, [sell, { sold: cheat = (sold) => sold, se
   const id = `o-${name}`;
   const sale = 20 + i;
   const sold = sell({ sale, sealTo: keyOf(`iPreviewData/${sale}`).addressHex });
-  RECORDS.set(`${sold.terms.dataset} ${sold.terms.edition}`, { ...readings, ...sold.record });
+  RECORDS.set(`${sold.terms.dataset} ${sold.terms.edition}`, { ...sold.record, sellerVerusId: 'iPreviewData' });
   const { manifest, parts } = deliver(cheat(sold), `${id}-hash`, { sealedTo });
   DELIVERED.set(id, { manifest, parts: line ? parts.map((part) => line(Uint8Array.from(part))) : parts, gone });
   JOBS.push(orderOf(sold, { id, jobHash: `${id}-hash`, buyerVerusId: ME, sellerVerusId: 'iPreviewData', serviceId: 'l-4', amount: 0.0824, payment: { feeAmount: 0.00412 } }, saleJob));
@@ -271,7 +274,7 @@ function arrives(order, type) {
   const confirm = () => {
     for (const p of order.paymentsSeen) p.confirmations = Math.min(p.confirmations + 1, p.required);
     if (order.paymentsSeen.some((p) => p.confirmations < p.required)) setTimeout(confirm, WALLET_TAKES_MS);
-    else if (isHere(order, 'fee') && isHere(order, 'agent')) Object.assign(order, { status: 'delivered', paymentsSeen: [], payment: { ...order.payment, ...PAID }, sale: { ...order.sale, stage: 'released', releasedAt: inMinutes(0), partsExpireAt: inMinutes(7 * 24 * 60) } });
+    else if (isHere(order, 'fee') && isHere(order, 'agent')) Object.assign(order, { status: 'delivered', paymentsSeen: [], payment: { ...order.payment, ...PAID, hireDead: false, part: null }, sale: { ...order.sale, stage: 'released', releasedAt: inMinutes(0), partsExpireAt: inMinutes(7 * 24 * 60) } });
   };
   setTimeout(confirm, WALLET_TAKES_MS);
 }
@@ -284,7 +287,7 @@ const minutesToPay = ({ amount, payment }) => (amount + payment.feeAmount > 10 ?
 function asRead(job) {
   if (!job.sale) return job;
   const last = endOf(job.sale) - minutesToPay(job) * 60_000;
-  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && !job.payment.retryUsed && last >= Date.now();
+  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && last >= Date.now();
   return { ...job, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
 }
 
@@ -357,8 +360,9 @@ function answer(method, url, body) {
   }
   const one = /^\/v1\/datasets\/([^/]+)\/([^/]+)$/.exec(p);
   if (one) {
-    const data = RECORDS.get(`${one[2]} ${q.get('edition')}`) ?? forSale(one[1], one[2]);
-    return data ? { data } : null;
+    const edition = q.get('edition');
+    const data = edition ? RECORDS.get(`${one[2]} ${edition}`) : forSale(one[1], one[2]);
+    return data ? { data } : edition ? refuse(404, 'EDITION_NOT_FOUND', "Junction41 doesn't know this edition of this dataset") : null;
   }
   const seller = /^\/v1\/(?:agents|services\/agent)\/([^/]+)$/.exec(p)?.[1];
   if (seller && NAMES[seller]) {

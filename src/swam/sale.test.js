@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
-import { flush, job as work, swamRig } from '../test-utils/swamRig.js';
+import { flush, job as work, reply, swamRig } from '../test-utils/swamRig.js';
 import { rememberKey } from '../utils/saleKey.js';
 import { saleView } from '../utils/saleStage.js';
 import { commandsFor } from './commands.js';
@@ -173,11 +173,123 @@ test('another project in front: data that is open and not saved is still there a
   assert.ok(buttons(m).includes('Open your data'));
 });
 
-test('the conversation stays at its end, and where its data is opened at the start of that: a code to scan is not cut off', async () => {
+// ── On a phone the box of what can be done would cover the code to scan, and the data ──
+const box = (m) => { const toggle = m.find((n) => n.type === 'button' && n.props['aria-controls'] === 'actions-a'); return { name: m.textOf(toggle).trim(), open: toggle.props['aria-expanded'], hidden: m.find((n) => n.props.id === 'actions-a').props.hidden }; };
+const FOLDED = { name: 'Confirm or dispute', open: false, hidden: true };
+const UNFOLDED = { name: 'Confirm or dispute', open: true, hidden: false };
+const AS_EVER = { name: 'Open your data, then confirm or dispute', open: true, hidden: false };
+const toggle = (m) => m.press(m.button(/^Confirm or dispute/));
+/** A released order on a phone, with its key in this tab, and data that is as it should be, or not. */
+async function onPhone(over = {}, found = { ok: true, rows: 214, bytes: 62464, proof: true }) {
+  rig.narrow = true;
+  const job = order('released', over);
+  rememberKey(`iMe/iSeller/${job.sale.sale}`, 'key', { addressHex: job.sale.sealTo });
+  rig.answers['/v1/datasets/iSeller/orchard-2026'] = { datasetId: 'orchard-2026', kind: 'rows', edition: { number: 3 } };
+  globalThis.__openSale = async () => ({ blobs: { jsonl: new Blob(['{}']) }, ...found });
+  return show(job);
+}
+const save = (m) => m.press(m.find((n) => n.type === 'a' && m.textOf(n) === 'Save as JSON Lines'));
+
+test('on a phone the box is folded to its heading until the data is open and saved', async () => {
+  const m = await onPhone();
+  assert.deepEqual(box(m), FOLDED);
+  await toggle(m);
+  assert.deepEqual(box(m), UNFOLDED, 'by a press');
+  await toggle(m);
+  assert.deepEqual(box(m), FOLDED);
+  await m.press(m.button(/^Open your data$/));
+  assert.match(says(m), /Your data is open/);
+  assert.deepEqual(box(m), FOLDED, 'nothing is saved yet');
+  await save(m);
+  assert.deepEqual(box(m), UNFOLDED, 'by itself, also after it was folded by hand');
+  await toggle(m);
+  assert.deepEqual(box(m), FOLDED, 'and it can be folded again');
+  await save(m);
+  assert.deepEqual(box(m), FOLDED);
+});
+
+test('on a phone, data that is not what was ordered: the box unfolds once that is saved', async () => {
+  const m = await onPhone({}, { ok: false, rows: 214, bytes: 62464, proof: true, failures: [{ code: 'CONTENT_HASH', detail: '' }] });
+  await m.press(m.button(/^Open your data$/));
+  assert.match(says(m), /This isn't what you ordered/);
+  assert.deepEqual(box(m), FOLDED);
+  await save(m);
+  assert.deepEqual(box(m), UNFOLDED);
+});
+
+test('on a phone, behind another tab: the data is gone from the page, so the box is folded again', async () => {
+  const m = await onPhone();
+  await m.press(m.button(/^Open your data$/));
+  await save(m);
+  assert.deepEqual(box(m), UNFOLDED);
+  await m.show(null);
+  await m.show('a');
+  assert.match(says(m), /to download/);
+  assert.deepEqual(box(m), FOLDED);
+});
+
+test('on a phone, less than a day left to dispute: the box is open from the start, and opens by itself when it comes to that', async () => {
+  const DAY = 24 * 60;
+  for (const partsExpireAt of [at(DAY - 1), null]) { // null: nobody knows how long it is
+    assert.deepEqual(box(await onPhone({ sale: { partsExpireAt } })), UNFOLDED);
+    rig.stop(); rig.start(NOW);
+  }
+  const m = await onPhone({ sale: { partsExpireAt: at(DAY + 1) } });
+  assert.deepEqual(box(m), FOLDED);
+  rig.clock.advance(120_000);
+  await flush();
+  assert.deepEqual(box(m), UNFOLDED);
+});
+
+test('on a phone, a command opens the box for what it is for', async () => {
+  const m = await onPhone();
+  m.change(m.box(), '/confirm');
+  await m.key('Enter');
+  assert.equal(box(m).open, true);
+  assert.match(m.textOf(m.byLabel('Actions')), /Verus Mobile/);
+
+  const other = await onPhone();
+  other.change(other.box(), '/dispute');
+  await other.key('Enter');
+  const dialog = () => other.find((n) => n.props.role === 'dialog');
+  assert.ok(dialog());
+  await other.press(other.byLabel('Close'));
+  assert.equal(dialog(), undefined);
+  assert.equal(box(other).open, true, 'and it stays open when that is closed');
+});
+
+test('a phone that is turned while a dispute is being written keeps it in view', async () => {
+  const m = await onPhone();
+  rig.screen(m, false);
+  await m.press(m.button('Dispute'));
+  rig.screen(m, true);
+  assert.deepEqual(box(m), UNFOLDED);
+});
+
+test('the box is as it was on a wide screen, for what is opened elsewhere, for a dispute, and for a payment', async () => {
+  const m = await onPhone();
+  rig.screen(m, false);
+  assert.deepEqual(box(m), AS_EVER);
+  rig.screen(m, true);
+  assert.deepEqual(box(m), FOLDED);
+  for (const [job, name] of [
+    [order('released', { sale: { hire: { text: 'x', signature: 'y', form: 'signmessage' } } }), AS_EVER.name], // a dispatcher has the key
+    [order('released', { status: 'disputed' }), 'Actions'],
+    [order('expired'), 'Pay for your data'],
+  ]) {
+    rig.stop(); rig.start(NOW);
+    rig.narrow = true;
+    assert.deepEqual(box(await show(job)), { ...AS_EVER, name });
+  }
+});
+
+test('the conversation stays at its end, and where its data is opened at the start of that: no code to scan is cut off, and no button that saves', async () => {
   const m = await show(order('released'));
   const socket = rig.socket(m, 'a');
   let stepAt; // where it begins, from the top of the conversation
-  const el = { scrollTop: 600, clientHeight: 400, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 50 }), querySelector: (q) => { assert.equal(q, '.sale-open'); return { getBoundingClientRect: () => ({ top: 50 + stepAt - el.scrollTop }) }; } };
+  let within = {}; // what is in it, and where that begins and ends
+  const from = (top, bottom = top) => ({ top: 50 + top - el.scrollTop, bottom: 50 + bottom - el.scrollTop, height: bottom - top });
+  const el = { scrollTop: 600, clientHeight: 400, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 50 }), querySelector: (q) => { assert.equal(q, '.sale-open'); return { getBoundingClientRect: () => from(stepAt), querySelector: (one) => (within[one] ? { getBoundingClientRect: () => from(...within[one]) } : null) }; } };
   m.log().props.ref.current = el;
   const after = async (begins, height) => { stepAt = begins; el.scrollHeight = height; m.act(() => socket.fire('message', { id: `m${height}`, senderVerusId: 'iSeller', content: 'x', createdAt: at(-1) })); await flush(); return el.scrollTop; };
   assert.equal(await after(950, 1100), 1100, 'all of it fits: the end');
@@ -186,6 +298,16 @@ test('the conversation stays at its end, and where its data is opened at the sta
   el.scrollTop = 1200;
   m.act(() => m.log().props.onScroll({ currentTarget: el }));
   assert.equal(await after(950, 1810), 1200, 'you have read on in it');
+  const codeAt = (...at) => ({ '.wallet-code': at });
+  const savedBy = (...at) => ({ h3: [960, 980], '.sale-files': at });
+  for (const [what, top, why] of [
+    [codeAt(1100, 1320), 938, 'the code is whole in view with that'], [codeAt(1180, 1450), 1062, 'further on, until it is'], [codeAt(1180, 1590), 938, 'no view shows all of it: the start of the step'],
+    [savedBy(1290, 1320), 938, 'the buttons that save are in view with that'], [savedBy(1318, 1348), 960, 'further on, until they are, at the most to its heading'], [savedBy(1319, 1349), 938, 'what came of it goes first'],
+  ]) {
+    within = what;
+    el.scrollTop = 600;
+    assert.equal(await after(950, el.scrollHeight + 10), top, why);
+  }
 });
 
 test('the commands under "/" speak of the data', async () => {
@@ -289,4 +411,105 @@ test('Junction41 does not answer: the card of the order says so', async () => {
   rig.clock.advance(15_000);
   await flush();
   assert.doesNotMatch(m.text(), /Can't reach/);
+});
+
+// ── The focus, for somebody without a mouse ─────────────────────────────────
+const withKeys = async (job) => { rig.keepTabs('a'); return rig.show([job], 'a', {}, { focus: true }); };
+const focusAt = (m) => { const n = m.focused(); return n && (n.props['aria-label'] ?? n.props.className); };
+
+test('cancelled: the box of what can be done goes, and the card that says so has the focus', async () => {
+  rig.answers['POST /v1/jobs/a/cancel'] = () => { rig.jobs.a = order('cancelled'); return reply({}); };
+  const m = await withKeys(order('hired'));
+  m.focusOn(m.button('Cancel'));
+  await m.press(m.button('Cancel'));
+  assert.match(says(m), /You cancelled this order/);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(focusAt(m), 'sale-card');
+});
+
+test('an order that moves on takes the focus from nobody who is elsewhere', async () => {
+  const m = await withKeys(order('hired'));
+  m.focusOn(m.button('Cancel'));
+  m.focusOn(m.find((n) => n.type === 'summary'));
+  rig.jobs.a = order('declined');
+  rig.clock.advance(15_000);
+  await flush();
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(m.focused().type, 'summary');
+});
+test('the card takes the focus once for each time that it was in the box', async () => {
+  const m = await withKeys(order('sealed'));
+  const becomes = async (over) => { rig.jobs.a = order('sealed', over); rig.clock.advance(5000); await flush(); };
+  const both = { payment: { txid: 'a1'.repeat(32), platformFeeTxid: 'f1'.repeat(32) } };
+  m.click(m.button('Close'));
+  for (const name of [/^Pay$/, /^Pay for your data/]) { // what can be done, and the line that folds it
+    m.focusOn(m.button(name));
+    await becomes(both);
+    assert.equal(m.byLabel('Actions').props.hidden, true);
+    assert.equal(focusAt(m), 'sale-card');
+    await becomes({});
+  }
+  m.focusOn(m.find((n) => n.type === 'summary'));
+  await becomes(both);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(m.focused().type, 'summary');
+});
+test('confirmed: the window of the review has the focus, and gives it to the card when it is closed', async () => {
+  rig.answers['POST /v1/jobs/a/complete'] = () => { rig.jobs.a = order('released', { status: 'completed' }); return reply({}); };
+  const m = await withKeys(order('released'));
+  m.click(m.button('Confirm Complete'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'AW1B...'), 'AWsig');
+  m.focusOn(m.button('Submit'));
+  await m.press(m.button('Submit'));
+  assert.equal(focusAt(m), 'Leave a Review');
+  rig.clock.advance(15_000);
+  await flush();
+  assert.equal(focusAt(m), 'Leave a Review', 'each read of the order leaves it there');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+  assert.equal(focusAt(m), 'sale-card');
+});
+test('Tab stays in the review, from the window itself too, and the page behind it stands still', async () => {
+  const m = await withKeys(order('released'));
+  await m.press(m.button('Leave a review'));
+  assert.equal(globalThis.document.body.style.overflow, 'hidden');
+  const tab = (shiftKey) => { let stopped = false; for (const fn of rig.keys.slice()) fn({ key: 'Tab', shiftKey, preventDefault() { stopped = true; } }); return stopped; };
+  const inside = () => m.hosts(m.find((n) => n.props.role === 'dialog')).includes(m.focused());
+  assert.equal(focusAt(m), 'Leave a Review');
+  assert.ok(tab(true), 'before its first button is the page behind it');
+  assert.ok(inside());
+  assert.ok(tab(false), 'and after its last one');
+  assert.equal(m.focused().props['aria-label'], 'Close');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(globalThis.document.body.style.overflow, '');
+  assert.equal(tab(true), false, 'a window that is closed holds no key');
+});
+
+test('the focus stays in the review while it is written, and goes back to where it was when the window opened', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await withKeys(order('released'));
+  const close = async () => { for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} }); await flush(); };
+  const field = () => m.find((n) => n.type === 'textarea' && n.props.maxLength === 500);
+  for (const from of [() => m.button('Leave a review'), () => m.find((n) => n.type === 'summary')]) {
+    m.focusOn(from());
+    await m.press(m.button('Leave a review'));
+    m.focusOn(field());
+    m.change(field(), `${field().props.value}a`);
+    assert.equal(m.focused().type, 'textarea');
+    await close();
+    assert.equal(m.focused()?.type, from().type);
+  }
+});
+
+test('closing the review gives the focus back to the button that opened it', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await withKeys(order('released'));
+  m.focusOn(m.button('Leave a review'));
+  await m.press(m.button('Leave a review'));
+  assert.equal(focusAt(m), 'Leave a Review');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(focusAt(m), 'swam-review');
 });

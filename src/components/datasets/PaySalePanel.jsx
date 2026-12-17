@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useConfirmations } from '../../hooks/useConfirmations';
 import { useInvoice } from '../../hooks/useInvoice';
+import { setPaymentMark, usePaymentMark } from '../../hooks/usePaymentMark';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
-import { leftText } from '../../utils/date';
-import { saleView } from '../../utils/saleStage';
+import { hasPassed, shortTime } from '../../utils/date';
+import { payBefore, saleView } from '../../utils/saleStage';
 import { safeWalletDeeplink } from '../../utils/walletDeeplink';
 import AwayNote from '../AwayNote';
 import WalletRequest from '../WalletRequest';
 
 const PAYMENT = { fee: 'of the platform fee', agent: 'to the seller' };
 const HERE = { fee: 'The platform fee is here.', agent: 'The payment to the seller is here.' };
+const WAIT = "Have you paid? Then wait, and don't pay again: Junction41 sees it after a minute or so, and this page goes on by itself.";
 
 /** It comes into view again when `state` changes: a code takes more room than the line that stands for it until it is there. */
 function Frame({ state, onClose, children }) {
@@ -22,37 +24,46 @@ function Frame({ state, onClose, children }) {
   );
 }
 
-/** Steps 1 and 2: the code of the part that comes next. `gone`: this part was here a moment ago. */
-function PayPart({ job, view: { part, parts, state }, gone, away, onUpdate, onClose }) {
+/** Steps 1 and 2: the code of the part that comes next. */
+function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onClose }) {
   const { invoice, refusal } = useInvoice({ jobId: job.id, part, stage: job.sale.stage, onRefused: onUpdate });
-  const [, tick] = useState(0); // the time that is left goes down, also when there is no news of the order
+  const gone = usePaymentMark('had', job.id, part);
+  const went = usePaymentMark('went', job.id, part);
+  const goes = useCallback(() => setPaymentMark('went', job.id, part, true), [job.id, part]);
+
+  const { late } = invoice ?? {};
+  // While Junction41 is silent nobody but this computer's clock says that an order may be over, and then its code goes.
+  const over = away && hasPassed(job.sale.payUntil);
+  const deeplink = over ? null : safeWalletDeeplink(invoice?.deeplink);
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 10_000);
-    return () => clearInterval(timer);
-  }, []);
+    if (!deeplink) return undefined;
+    const look = () => { if (document.visibilityState === 'hidden') goes(); };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [deeplink, goes]);
 
   const fee = part === 'fee';
   const other = fee ? 'agent' : 'fee';
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
-  const deeplink = safeWalletDeeplink(invoice?.deeplink);
-  const late = invoice?.late;
-  const left = leftText(late ? late.completeBy : job.sale.payBy);
+  const news = refusal?.kind === 'news'; // Junction41 knows more of the payments than this page, which reads the order again
   return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
     <div role="status">
       <h3>{fee ? `1 of 2: the platform fee, ${coins(job.payment.feeAmount)}` : `2 of 2: the seller, ${coins(job.amount)}`}</h3>
-      {parts[other] && <p>{HERE[other]}</p>}
-      {state === 'failed' && <p className="sale-warning">Your first payment of it failed, so it is paid once more.</p>}
-      {gone && state !== 'failed' && refusal?.kind !== 'news' && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
+      {parts[other] && !news && <p>{HERE[other]}</p>}
+      {died.includes(part) && <p className="sale-warning">Your payment of it failed, so it is paid once more.</p>}
+      {gone && !died.includes(part) && !news && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Another order of yours at the same price may have it: if that one shows it, pay this one too. If not, look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
+      {went && !away && (!refusal || refusal.kind === 'trouble') && <p className="sale-warning">{WAIT}</p>}
     </div>
     {away && <AwayNote />}
-    {late && <p className="sale-warning">{`${late.message}${left ? ` ${left} left.` : ''}`}</p>}
-    {!late && left && state === 'sealed' && <p>{`You have ${left} left to pay both parts.`}</p>}
+    {late && !over && <p className="sale-warning">{`${late.message} Pay before ${shortTime(job.sale.payUntil)}.`}</p>}
+    {!late && !over && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
     {refusal && !(away && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
     {!invoice && !refusal && <p role="status">Getting the code…</p>}
-    {invoice && !deeplink && <p role="alert">This code can&apos;t be shown. Reload the page.</p>}
+    {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
+    {invoice && !over && !deeplink && <p role="alert">This code can&apos;t be shown. Reload the page.</p>}
     {deeplink && (<>
-      <WalletRequest deeplink={deeplink} advice={false} size={240} />
-      {!away && <p>Have you paid? Then wait, and don&apos;t pay again: Junction41 sees it after a minute or so, and this page goes on by itself.</p>}
+      <WalletRequest deeplink={deeplink} advice={false} size={240} onOpen={goes} />
+      {!went && !away && <p>{WAIT}</p>}
       <p>{`The code asks for ${coins(invoice.amount)}, to `}<code>{invoice.address}</code>. Pay with the wallet that approved this order, and only once.</p>
     </>)}
   </Frame>);
@@ -78,18 +89,13 @@ function waitText({ fee, agent }, confirmations) {
  */
 export default function PaySalePanel({ job, away, onUpdate, onClose }) {
   const view = saleView(job);
-  const { step, part, parts } = view;
   const confirmations = useConfirmations(job);
-  // What was here while this was open. A part that goes away may still be on its way, and nobody should pay it twice.
-  const [had, setHad] = useState({ fee: false, agent: false });
-  if (parts.fee && !had.fee) setHad({ ...had, fee: true });
-  else if (parts.agent && !had.agent) setHad({ ...had, agent: true });
-  if (step !== 3) return <PayPart job={job} view={view} gone={had[part]} away={away} onUpdate={onUpdate} onClose={onClose} />;
+  if (view.step !== 3) return <PayPart job={job} view={view} away={away} onUpdate={onUpdate} onClose={onClose} />;
   return (
     <Frame state="here" onClose={onClose}>
       <div role="status">
         <h3>Both payments are here</h3>
-        <p>{waitText(parts, confirmations)} There&apos;s nothing left to pay.</p>
+        <p>{waitText(view.parts, confirmations)} There&apos;s nothing left to pay.</p>
       </div>
       {away && <AwayNote />}
     </Frame>
