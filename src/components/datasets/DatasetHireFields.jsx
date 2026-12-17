@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { MAX_SALE_ROWS } from '../../sovdata/shared/index.ts';
 import { addCondition, changeCondition, OP_LABELS, opsFor, questionLines, searchedColumns, sortableColumns } from '../../utils/datasetForm';
 import { MAX_CONDITIONS, roundedNumbers } from '../../utils/hirePrice';
@@ -11,8 +11,8 @@ const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} 
 const choicesOf = (field) => field.values.filter((v) => v !== '');
 
 /** What the value of a condition is typed or chosen with, for the column's type. */
-function Value({ name, field, condition: { op, text, picked }, onChange, wrong }) {
-  const control = { 'aria-label': `Value for ${name}`, className: 'dataset-field', ...wrong };
+function Value({ name, field, condition: { op, text, picked }, onChange, wrong, fieldRef }) {
+  const control = { ref: fieldRef, 'aria-label': `Value for ${name}`, className: 'dataset-field', ...wrong };
   if (op === 'in' && field.type === 'enum') {
     const toggle = (v, on) => onChange({ picked: choicesOf(field).filter((x) => (x === v ? on : picked.includes(x))) });
     return (
@@ -43,6 +43,7 @@ function Value({ name, field, condition: { op, text, picked }, onChange, wrong }
 
 function Condition({ at, condition, fields, onChange, onRemove, problem }) {
   const name = `condition ${at}`;
+  const valueRef = useRef(null);
   const field = fields.find((f) => f.name === condition.field);
   const problemId = `hire-condition-${condition.id}-problem`;
   const wrong = problem ? { 'aria-invalid': true, 'aria-describedby': problemId } : {};
@@ -50,22 +51,22 @@ function Condition({ at, condition, fields, onChange, onRemove, problem }) {
     <div role="group" aria-label={`Condition ${at}`} className="dataset-condition">
       {/* A new condition takes the focus: it appears because you asked for it. */}
       <select autoFocus aria-label={`Column for ${name}`} className="dataset-field" value={condition.field} onChange={(e) => onChange({ field: e.target.value })}>
-        {!field && <option value={condition.field}>{`${condition.field} (gone)`}</option>}
-        {fields.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+        {!field && <option value={condition.field}>{`${shown(condition.field)} (gone)`}</option>}
+        {fields.map((f) => <option key={f.name} value={f.name}>{shown(f.name)}</option>)}
       </select>
       {field ? (
         <>
           <select aria-label={`Comparison for ${name}`} className="dataset-field" value={condition.op} onChange={(e) => onChange({ op: e.target.value })}>
             {opsFor(field).map((op) => <option key={op} value={op}>{OP_LABELS[op]}</option>)}
           </select>
-          <Value name={name} field={field} condition={condition} onChange={onChange} wrong={wrong} />
+          <Value name={name} field={field} condition={condition} onChange={onChange} wrong={wrong} fieldRef={valueRef} />
         </>
       ) : <><span /><span /></>}
       <button type="button" className="dataset-remove" aria-label={`Remove ${name}`} onClick={onRemove}>×</button>
       {roundedNumbers(condition, field).map(({ typed, read }) => (
         <p key={typed} role="status" className="dataset-rounded">{`${typed} is read as ${read}: a number this long is rounded.`}</p>
       ))}
-      {field?.type !== 'enum' && <HiddenCharacters text={condition.text} onChange={(text) => onChange({ text })} />}
+      {field?.type !== 'enum' && <HiddenCharacters text={condition.text} fieldRef={valueRef} onChange={(text) => onChange({ text })} />}
       {problem && <p id={problemId} className="dataset-problem">{problem}</p>}
     </div>
   );
@@ -86,8 +87,8 @@ function Order({ fields, sort, problem, onChange }) {
         onChange={(e) => onChange(e.target.value ? { field: e.target.value, dir: sort?.dir ?? 'asc' } : null)}
       >
         <option value="">As the seller has them</option>
-        {sort && !columns.includes(sort.field) && <option value={sort.field}>{`${sort.field} (gone)`}</option>}
-        {columns.map((name) => <option key={name} value={name}>{name}</option>)}
+        {sort && !columns.includes(sort.field) && <option value={sort.field}>{`${shown(sort.field)} (gone)`}</option>}
+        {columns.map((name) => <option key={name} value={name}>{shown(name)}</option>)}
       </select>
       {sort && (
         <select aria-label="Direction" className="dataset-field" value={sort.dir} onChange={(e) => onChange({ ...sort, dir: e.target.value })}>
@@ -106,10 +107,11 @@ function Order({ fields, sort, problem, onChange }) {
  */
 export default function DatasetHireFields({ dataset, form, read, tried, disabled, onChange }) {
   const addRef = useRef(null);
+  const findRef = useRef(null);
   // The button cannot take the focus while there are eight conditions, so it gets it once one is gone.
   const count = form.conditions.length;
   const had = useRef(count);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (count < had.current) addRef.current?.focus();
     had.current = count;
   }, [count]);
@@ -153,12 +155,12 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
         {searched.length > 0 && (<>
         <label htmlFor="hire-dataset-text">Text to find in the rows (optional)</label>
         <input
-          id="hire-dataset-text" type="text" autoComplete="off" maxLength={200} className="dataset-field" value={form.q}
+          ref={findRef} id="hire-dataset-text" type="text" autoComplete="off" maxLength={200} className="dataset-field" value={form.q}
           onChange={(e) => onChange({ ...form, q: e.target.value })} onBlur={() => { if (spaced(form.q) !== form.q) onChange({ ...form, q: spaced(form.q) }); }}
           aria-describedby={`hire-dataset-searched${said('q') ? ' hire-dataset-text-problem' : ''}`} {...(said('q') ? { 'aria-invalid': true } : {})}
         />
-        <p id="hire-dataset-searched" className="dataset-hint">{`Looks in ${listed(searched)}.`}</p>
-        <HiddenCharacters text={form.q} onChange={(q) => onChange({ ...form, q })} />
+        <p id="hire-dataset-searched" className="dataset-hint">{`Looks in ${listed(searched.map(shown))}.`}</p>
+        <HiddenCharacters text={form.q} fieldRef={findRef} onChange={(q) => onChange({ ...form, q })} />
         {said('q') && <p id="hire-dataset-text-problem" className="dataset-problem">{problems.q}</p>}
         </>)}
         <Order fields={fields} sort={form.sort} problem={problems.sort} onChange={(sort) => onChange({ ...form, sort })} />
@@ -169,7 +171,7 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
           aria-describedby={limitProblem ? 'hire-dataset-limit-problem' : 'hire-dataset-limit-hint'} {...(limitProblem ? { 'aria-invalid': true } : {})}
         />
         {limitProblem ? <p id="hire-dataset-limit-problem" className="dataset-problem">{limitProblem}</p>
-          : <p id="hire-dataset-limit-hint" className="dataset-hint">{`You get the first ones in this order. One hire holds ${MAX_SALE_ROWS.toLocaleString('en-US')} rows at most.`}</p>}
+          : <p id="hire-dataset-limit-hint" className="dataset-hint">{`You get the first ones in this order. Bought by the row, one hire holds ${MAX_SALE_ROWS.toLocaleString('en-US')} rows at most.`}</p>}
         {said('filter') && <p className="dataset-problem">{problems.filter}</p>}
         {lines.length > 0 && (
           <div className="dataset-asks">

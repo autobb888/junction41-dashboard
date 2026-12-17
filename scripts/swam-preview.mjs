@@ -109,9 +109,10 @@ const refuse = (status, code, message) => ({ status, error: { code, message } })
 const COUNTS = new Map(); // how often each question was asked since its last answer
 /** A made-up count for a question: twice the seller is still counting, then there is an answer. */
 function priceFor(dataset, { edition, ...asked }) {
-  if (edition !== dataset.edition.number) return refuse(409, 'DATASET_EDITION_CHANGED', `The seller sells edition ${dataset.edition.number} of this dataset now. Ask about that one; nothing was ordered.`);
+  // The question first, then the edition, as the backend does (src/marketplace/dataset-price.ts).
   const { question, message } = checkQuestion(asked, dataset.fields);
   if (!question) return refuse(400, 'VALIDATION_ERROR', message);
+  if (edition !== dataset.edition.number) return refuse(409, 'DATASET_EDITION_CHANGED', `The seller sells edition ${dataset.edition.number} of this dataset now. Ask about that one; nothing was ordered.`);
   const hash = questionHash(dataset.datasetId, edition, question, { sha256 });
   const times = (COUNTS.get(hash) ?? 0) + 1;
   COUNTS.set(hash, times % 3);

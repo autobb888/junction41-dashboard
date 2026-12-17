@@ -63,8 +63,81 @@ function depsChanged(prev, next) {
   return next.some((d, i) => !Object.is(d, prev[i]));
 }
 
+/**
+ * The focus, for a test that asks for it (`mount(props, { focus: true })`). Every drawn element gets a stand-in, known by its
+ * place in the tree, that `ref` points to. As in a browser the focus falls to document.body when its element goes or is
+ * disabled, and Tab goes to the next one that takes it, also out of the component.
+ */
+class Focus {
+  constructor(mounted) {
+    this.mounted = mounted;
+    this.places = new WeakMap(); // host → its place
+    this.elements = new Map(); // place → its stand-in
+    this.refs = new Set();
+    this.scrolled = []; // the places that were scrolled into view
+    globalThis.Node ??= { DOCUMENT_POSITION_PRECEDING: 2, DOCUMENT_POSITION_FOLLOWING: 4 };
+  }
+
+  element(at) {
+    const order = () => [...this.elements.keys()];
+    const el = {
+      at,
+      takesFocus: () => this.elements.get(at) === el && !this.isDisabled(at),
+      focus: () => { if (el.takesFocus()) globalThis.document.activeElement = el; },
+      scrollIntoView: () => { this.scrolled.push(at); },
+      contains: (other) => other === el || Boolean(other?.at?.startsWith(`${at}.`)),
+      compareDocumentPosition: (other) => (order().indexOf(other.at) > order().indexOf(at) ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING),
+      // Knows the selectors of useDialog.js: a type, [href] and [tabindex], with or without :enabled.
+      querySelectorAll: (selector) => [...this.elements.values()].filter((s) => s !== el && el.contains(s) && selector.split(',').some((one) => {
+        const { type, props } = s.host;
+        const [what, enabled] = one.trim().split(/(:enabled)$/);
+        return (what === type || (what === '[href]' && props.href) || (what.startsWith('[tabindex]') && props.tabIndex >= 0)) && !(enabled && this.isDisabled(s.at));
+      })),
+    };
+    return el;
+  }
+
+  isDisabled(at) {
+    return [...this.elements].some(([place, { host }]) => host.props.disabled && (place === at || (host.type === 'fieldset' && at.startsWith(`${place}.`))));
+  }
+
+  /** What Tab goes to, in order. */
+  stops() {
+    return [...this.elements.values()].filter(({ at, host: { type, props } }) => (['button', 'input', 'select', 'textarea'].includes(type) || props.href || props.tabIndex >= 0) && !this.isDisabled(at));
+  }
+
+  /** After a drawing, before its effects. */
+  drawn() {
+    const had = this.elements;
+    this.elements = new Map();
+    for (const host of this.mounted.hosts()) {
+      const at = this.places.get(host);
+      const el = had.get(at) ?? this.element(at);
+      el.host = host;
+      this.elements.set(at, el);
+    }
+    for (const ref of this.refs) ref.current = null;
+    this.refs.clear();
+    for (const el of this.elements.values()) {
+      if (el.host.props.ref) { el.host.props.ref.current = el; this.refs.add(el.host.props.ref); }
+      if (el.host.props.autoFocus && !had.has(el.at)) el.focus();
+    }
+    const { document } = globalThis;
+    if (document.activeElement?.at && !document.activeElement.takesFocus()) document.activeElement = document.body;
+  }
+
+  tab(shift) {
+    const { document } = globalThis;
+    const order = [...this.elements.values()];
+    const here = order.indexOf(document.activeElement);
+    const next = shift ? this.stops().filter((s) => order.indexOf(s) < here).at(-1) : this.stops().find((s) => order.indexOf(s) > here);
+    document.activeElement = next ?? document.body;
+  }
+}
+
 class Mounted {
-  constructor(Component, props) {
+  constructor(Component, props, { focus = false } = {}) {
+    this.focus = focus ? new Focus(this) : null;
     this.Component = Component;
     this.props = props;
     this.instances = new Map();
@@ -147,6 +220,7 @@ class Mounted {
       for (const [key, inst] of this.instances) {
         if (!this.visited.has(key)) { this.cleanupInstance(inst); this.instances.delete(key); }
       }
+      this.focus?.drawn();
       this.batching++;
       try {
         for (const layout of [true, false]) {
@@ -201,7 +275,9 @@ class Mounted {
       this.pending.push(...inst.effects); // after its children's
       return tree;
     }
-    return { type, props: { ...props, children: this.expand(props.children, `${p}.${type}`) } };
+    const host = { type, props: { ...props, children: this.expand(props.children, `${p}.${type}`) } };
+    this.focus?.places.set(host, `${p}.${type}`);
+    return host;
   }
 
   // ── Driving it ──────────────────────────────────────────────────────────────────────────────
@@ -248,7 +324,14 @@ class Mounted {
     if (!n) throw new Error(`mountHooks: nothing labelled ${label}`);
     return n;
   }
-  click(node) { return this.act(() => node.props.onClick?.({ preventDefault() {}, stopPropagation() {}, target: node.props, currentTarget: node.props })); }
+  /** With { focus: true }: the element that has the focus, or null when it is none of this component. */
+  focused() { return globalThis.document.activeElement?.host ?? null; }
+  /** With { focus: true }: puts the focus on `node`, as Tab or a press does. */
+  focusOn(node) { this.focus.elements.get(this.focus.places.get(node)).focus(); }
+  click(node) {
+    const on = this.focus?.elements.get(this.focus.places.get(node)) ?? { ...node.props, focus() {} };
+    return this.act(() => node.props.onClick?.({ preventDefault() {}, stopPropagation() {}, target: on, currentTarget: on }));
+  }
   change(node, value) {
     const target = { ...node.props, value };
     return this.act(() => node.props.onChange?.({ preventDefault() {}, stopPropagation() {}, target, currentTarget: target }));
@@ -265,6 +348,7 @@ export function h(type, props, ...children) {
 
 /**
  * Load `componentPath` (relative to src/) and return `mount(props)` → a Mounted handle.
+ * `mount(props, { focus: true })` follows the focus as well (see Focus).
  * `stubs` maps a path suffix (matched against the import specifier) to a module's source, as in
  * renderStatic.js. `react`, `react/jsx-runtime` and `react/jsx-dev-runtime` are always the stub.
  * To mount a hook, pass `source` in place of a path: a module (imports relative to src/) whose default export is a
@@ -305,7 +389,7 @@ export async function loadForMount(componentPath, { stubs = {}, source = null } 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  return (props) => new Mounted(Component, props);
+  return (props, options) => new Mounted(Component, props, options);
 }
 
 /**

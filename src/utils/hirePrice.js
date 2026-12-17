@@ -1,4 +1,4 @@
-import { hiddenIn, spaced } from './visibleText.js';
+import { hiddenIn, shown, spaced } from './visibleText.js';
 
 const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
 
@@ -70,12 +70,13 @@ function twoReadings(text) {
 }
 
 function valueProblem(value, field) {
-  if (field.type === 'number' && value === null) return `${field.name} takes a number, like 150 or 2,5.`;
-  if (field.type === 'number') return Number.isFinite(value) ? null : `${field.name}: this number is too large.`;
-  if (field.type === 'boolean') return typeof value === 'boolean' ? null : `Choose yes or no for ${field.name}.`;
-  if (field.type === 'enum') return value !== '' && Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${field.name} from the list.`;
-  if (UNSAFE_TEXT.test(value) || hiddenIn(value).length > 0) return hiddenText(`The text for ${field.name}`);
-  return [...value].length <= MAX_VALUE_CHARS ? null : `The text for ${field.name} can be at most ${MAX_VALUE_CHARS} characters.`;
+  const name = shown(field.name);
+  if (field.type === 'number' && value === null) return `${name} takes a number, like 150 or 2,5.`;
+  if (field.type === 'number') return Number.isFinite(value) ? null : `${name}: this number is too large.`;
+  if (field.type === 'boolean') return typeof value === 'boolean' ? null : `Choose yes or no for ${name}.`;
+  if (field.type === 'enum') return value !== '' && Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${name} from the list.`;
+  if (UNSAFE_TEXT.test(value) || hiddenIn(value).length > 0) return hiddenText(`The text for ${name}`);
+  return [...value].length <= MAX_VALUE_CHARS ? null : `The text for ${name} can be at most ${MAX_VALUE_CHARS} characters.`;
 }
 
 /**
@@ -83,6 +84,7 @@ function valueProblem(value, field) {
  * type the seller declared for the column.
  */
 export function conditionFromText({ op, text, texts }, field) {
+  const name = shown(field.name);
   const typed = (raw) => {
     if (field.type === 'enum') return String(raw ?? ''); // one of the seller's own values, as it is
     const t = spaced(raw).replace(/^ | $/g, ''); // trim() would also take a hidden character off an end, unseen
@@ -92,12 +94,12 @@ export function conditionFromText({ op, text, texts }, field) {
   };
   const given = op === 'in' ? (texts ?? []).filter((t) => field.type === 'enum' || String(t ?? '').trim() !== '') : [text];
   const unclear = field.type === 'number' && given.map(twoReadings).find(Boolean);
-  if (unclear) return refused(`${field.name}: ${unclear}`);
+  if (unclear) return refused(`${name}: ${unclear}`);
   const value = op === 'in' ? given.map(typed) : typed(text);
-  if (value === null && field.type === 'string') return refused(`Type what ${field.name} should be.`);
-  if (given.length > MAX_LIST_VALUES) return refused(`${field.name} can have at most ${MAX_LIST_VALUES} values.`);
-  if (op === 'contains' && value.length > MAX_SEARCHED_CHARS) return refused(`The text for ${field.name} can be at most ${MAX_SEARCHED_CHARS} characters here, where an emoji counts as two.`);
-  const problem = op === 'in' ? (value.length === 0 ? `Give at least one value for ${field.name}.` : value.map((v) => valueProblem(v, field)).find(Boolean))
+  if (value === null && field.type === 'string') return refused(`Type what ${name} should be.`);
+  if (given.length > MAX_LIST_VALUES) return refused(`${name} can have at most ${MAX_LIST_VALUES} values.`);
+  if (op === 'contains' && value.length > MAX_SEARCHED_CHARS) return refused(`The text for ${name} can be at most ${MAX_SEARCHED_CHARS} characters here, where an emoji counts as two.`);
+  const problem = op === 'in' ? (value.length === 0 ? `Give at least one value for ${name}.` : value.map((v) => valueProblem(v, field)).find(Boolean))
     : valueProblem(value, field);
   return problem ? refused(problem) : { ok: true, condition: { field: field.name, op, value } };
 }

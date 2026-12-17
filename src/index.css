@@ -193,8 +193,8 @@ h3 {
 .dataset-ticks label { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .dataset-remove { width: 34px; height: 42px; border-radius: 8px; font-size: 18px; line-height: 1; color: var(--text-secondary); }
 .dataset-remove:hover { color: var(--text-primary); background: var(--bg-elevated); }
-.dataset-hint { font-size: 12px; line-height: 1.55; color: var(--text-secondary); }
-.dataset-problem { font-size: var(--text-sm); color: var(--status-error); }
+.dataset-hint { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
+.dataset-problem { font-size: var(--text-sm); overflow-wrap: anywhere; color: var(--status-error); }
 .dataset-rounded { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; color: var(--status-warning); }
 .dataset-choice { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; padding: 3px 0; }
 .dataset-form .dataset-choice label[for] { margin: 0; }
@@ -207,13 +207,14 @@ h3 {
 .dataset-sold h3 { font-size: var(--text-base); font-weight: 500; overflow-wrap: anywhere; }
 .dataset-sold p, .dataset-sold b { overflow-wrap: anywhere; }
 .dataset-sold b { margin-top: 4px; font-size: var(--text-md); font-weight: 600; color: var(--accent-light); }
-.dataset-price { display: flex; flex-direction: column; gap: 10px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
-.dataset-price > div[role='status']:empty { display: none; }
+.dataset-price { display: flex; flex-direction: column; gap: 10px; scroll-margin: 20px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .dataset-price p { overflow-wrap: anywhere; }
+.dataset-price [tabindex='-1']:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
 .dataset-price b { font-weight: 600; color: var(--text-primary); }
 .dataset-exact { font-size: var(--text-md); color: var(--text-primary); }
 .dataset-exact b { color: var(--accent-light); }
 .dataset-check { display: flex; flex-wrap: wrap; gap: 10px; }
+.dataset-check button[aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
 .dataset-open { display: flex; flex-direction: column; gap: 8px; max-width: 70ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .dataset-open b { font-weight: 600; color: var(--text-primary); }
 .dataset-open a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

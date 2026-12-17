@@ -8,7 +8,7 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 import { loadModule } from '../test-utils/loadModule.js';
 import { OPS_BY_TYPE } from './hirePrice.js';
 
-const { addCondition, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns } = await loadModule('utils/datasetForm.js');
+const { addCondition, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
 const { checkQuestion, questionHash } = await loadModule('sovdata/shared/index.ts');
 const read = (name) => JSON.parse(readFileSync(new URL(`../test-fixtures/${name}`, import.meta.url), 'utf8'));
 const goldens = read('dataset-terms-goldens.json');
@@ -169,7 +169,9 @@ test('what the seller changed is said, one thing each; what does not touch the h
   assert.deepEqual(says({ wholePrice: price('5') }), ['Everything costs 5 VRSCTEST now, not 4 VRSCTEST.']);
   assert.deepEqual(says({ pricing: null }), ['It is not sold by the row any more.']);
   assert.deepEqual(says({ wholePrice: null }), ['It is not sold whole any more.']);
-  assert.deepEqual(says({ wholePrice: price('5') }, { ...was, wholePrice: null }), [], 'a new way to buy it stands in the form');
+  assert.deepEqual(says({ wholePrice: price('5') }, { ...was, wholePrice: null }), ['Everything costs 5 VRSCTEST now.']);
+  assert.deepEqual(says({ pricing: price('0.002') }, { ...was, pricing: null }), ['One row costs 0.002 VRSCTEST now.']);
+  assert.deepEqual(says({ fields: [...was.fields, col('size ')] }), ['The columns changed: size[space] is new.'], 'a name that looks the same');
   assert.deepEqual(says({ fields: [col('size'), col('color', 'enum', ['red'])] }), [], 'the order of the columns');
   assert.deepEqual(says({ fields: [col('color', 'enum', ['red', 'green']), col('weight', 'number')] }), ['The columns changed: color is different, size is gone, weight is new.']);
 });
@@ -191,10 +193,60 @@ test('a question goes over to a new edition as far as its columns are still ther
   assert.equal(carryForm({ ...asked, buy: 'whole' }, before, after).buy, 'whole');
 });
 
+test('a fixed list that changed keeps the comparison and the values that are still in it; what goes is named', () => {
+  const pier = (...values) => ({ ...set, fields: [col('pier', 'enum', values), col('note')] });
+  const before = pier('north', 'south', 'lock');
+  const asked = form([{ field: 'pier', op: 'in', picked: ['north', 'lock'] }, { field: 'pier', op: 'eq', text: 'south' }]);
+  const more = carryForm(asked, before, pier('north', 'south', 'lock', 'outer buoy'));
+  assert.deepEqual(more.conditions, asked.conditions, 'one value more changes nothing that was asked');
+  assert.deepEqual(takenOut(asked, before, pier('north', 'south', 'lock', 'outer buoy')), []);
+  const fewer = carryForm(asked, before, pier('north', 'outer buoy'));
+  assert.deepEqual(fewer.conditions.map((c) => [c.op, c.text, c.picked]), [['in', '', ['north']], ['eq', '', []]]);
+  assert.deepEqual(takenOut(asked, before, pier('north', 'outer buoy')), ['‘lock’ was taken out of your question: pier has no such value any more.', '‘south’ was taken out of your question: pier has no such value any more.']);
+  const twice = form([1, 2].map(() => ({ field: 'pier', op: 'eq', text: 'south', picked: ['lock'] })));
+  assert.equal(takenOut(twice, before, pier('north')).length, 1, 'said once, and not of a value that was not asked for');
+  // Of another type there is nothing to keep: 5 as a text is another question than 5 as a number.
+  const number = { ...set, fields: [col('pier', 'number'), col('note')] };
+  assert.deepEqual(carryForm(asked, before, number).conditions[0], { id: 1, field: 'pier', op: 'gte', text: '', picked: [] });
+  // A column that is gone or of another type is named where the condition is, and its values were not taken out of a list.
+  assert.deepEqual(takenOut(asked, before, number), []);
+  assert.deepEqual(takenOut(asked, before, { ...set, fields: [col('note')] }), []);
+  const noted = form([{ field: 'note', op: 'eq', text: 'calm' }]);
+  assert.deepEqual(takenOut(noted, before, { ...set, fields: [col('note', 'enum', ['storm'])] }), []);
+  // Asking for everything, nothing went out of the question.
+  assert.deepEqual(takenOut({ ...asked, buy: 'whole' }, before, pier('north')), []);
+  assert.deepEqual(takenOut({ ...asked, buy: 'whole' }, before, { ...pier('north'), wholePrice: null }), []);
+  assert.deepEqual(takenOut(form([{ field: 'pier', op: 'eq', text: '' }]), before, pier('north')), [], 'nothing was chosen yet');
+  assert.deepEqual(takenOut(asked, before, { ...pier('north'), pricing: null }), []);
+  const numbers = { ...set, fields: [col('weight_g', 'number')] };
+  const find = form([], { q: ' ripe ' });
+  assert.deepEqual(takenOut(find, set, numbers), ['Your text to find, ‘ripe’, was taken out: no column is left to look in.']);
+  assert.deepEqual(takenOut(form([]), set, numbers), []);
+});
+
+test('from "is one of" to a single value the first line stays, and nothing runs together', () => {
+  const list = form([{ field: 'variety', op: 'in', text: '\n calm\nstorm' }]);
+  const op = (next, from = list) => changeCondition(from, 1, { op: next }, set.fields).conditions[0];
+  assert.deepEqual([op('contains').op, op('contains').text], ['contains', ' calm']);
+  assert.equal(op('in').text, '\n calm\nstorm');
+  assert.equal(op('eq', form([{ field: 'variety', op: 'in', text: '\n' }])).text, '');
+  assert.equal(op('lte', form([{ field: 'weight_g', op: 'in', text: '1\n2' }])).text, '1');
+});
+
+test('a column whose name looks like another one is told apart in every sentence', () => {
+  const alike = { ...set, fields: [col('price', 'number'), col('price\u200b', 'number'), col('price ', 'enum', ['a']), col('note ', 'string'), col('flag ', 'boolean')] };
+  const says = (condition, sort = null) => readDatasetForm(form([condition], { sort }), alike).first;
+  assert.match(says({ field: 'price\u200b', op: 'gte', text: 'much' }), /^price\[hidden U\+200B\] takes a number/);
+  assert.match(says({ field: 'price ', op: 'eq', text: '' }), /Choose a value for price\[space\] from/);
+  assert.match(says({ field: 'cost ', op: 'eq', text: '' }), /no column cost\[space\] any more/);
+  assert.match(says({ field: 'note ', op: 'eq', text: '' }), /Type what note\[space\] should be/);
+  assert.match(says({ field: 'price', op: 'gte', text: '1' }, { field: 'flag ', dir: 'asc' }), /cannot be sorted by flag\[space\]/);
+  assert.match(says({ field: 'price', op: 'gte', text: '1' }, { field: 'cost\u200b', dir: 'asc' }), /no column cost\[hidden U\+200B\] any more/);
+});
+
 // ── Why a price or a hire was refused ───────────────────────────────────────
 // What the server says (backend src/marketplace/dataset-price.ts, dataset-hire.ts, src/jobs/dataset-sale.ts, hire-consent.ts).
 const SERVER = {
-  DATASET_NOT_AVAILABLE: "This dataset is not for sale: the seller's catalog does not list it as active.",
   DATASET_EDITION_CHANGED: 'The seller sells edition 4 of this dataset now. Ask about that one; nothing was ordered.',
   DATASET_NOT_PRICED: 'This dataset is only sold as a whole, for 4 VRSCTEST. Nothing was ordered.',
   DATASET_NO_ROWS: 'No row of this dataset fits the question. Change it and ask again; nothing was ordered.',
@@ -217,7 +269,8 @@ const SERVER = {
 };
 // The page knows more than the server here, or the server's words are for a program.
 const OWN = {
-  VALIDATION_ERROR: ['where[0].value is not a number this field accepts.', /does not take this question/],
+  VALIDATION_ERROR: ['where[0].field is not a field this dataset declares.', /does not take your question.*new edition.*Load it.*of your question stays/],
+  DATASET_NOT_AVAILABLE: ["Catalog not yet verified: this seller's datasets are not for sale until Junction41 has checked the catalog the chain names.", /not for sale at this moment.*try again in a few minutes/],
   DATASET_NOT_FOUND: ['No such dataset for sale', /not for sale right now/],
   SALE_NUMBER_UNKNOWN: ['You have no such sale number for this seller: an unused one is kept for a day.', /key.*Get a new one.*nothing was ordered/],
   SALE_NUMBER_USED: ['This sale number belongs to a hire you made before.', /key.*another hire.*Get a new one.*nothing new was ordered/],
@@ -235,6 +288,7 @@ test('a refusal is said as the server says it, for people; the page says it itse
     const text = datasetRefusalText({ code, message });
     assert.match(text, words, code);
     assert.ok(!text.includes(message) && !PLAIN.test(text), `${code}: ${text}`);
+    assert.doesNotMatch(text, /Reload/, 'that loses the question');
   }
   for (const error of [undefined, {}, { code: 'X' }]) assert.match(datasetRefusalText(error), /Try again/);
 });

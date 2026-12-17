@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import ListingBoundary from '../ListingBoundary';
 import UseInChat from '../marketplace/UseInChat';
 import { useDisplayName } from '../../context/IdentityContext';
+import { shown } from '../../utils/visibleText';
 import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
 
 const COLUMNS_SHOWN = 8;
@@ -36,7 +37,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
       {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}
       {columns.length > 0 && (
         <ul className="dataset-columns" aria-label="Columns">
-          {columns.slice(0, COLUMNS_SHOWN).map((c) => <li key={c}>{c}</li>)}
+          {columns.slice(0, COLUMNS_SHOWN).map((c) => <li key={c}>{shown(c)}</li>)}
           {columns.length > COLUMNS_SHOWN && <li data-more>{`and ${columns.length - COLUMNS_SHOWN} more`}</li>}
         </ul>
       )}

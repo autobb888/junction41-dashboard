@@ -225,3 +225,9 @@ test('one dataset that cannot be drawn leaves the others standing', async () => 
   m.click(m.byLabel('Hire Set b'));
   assert.match(m.text(), /HIRE Set b/);
 });
+
+test('columns whose names look the same are told apart on the card', async () => {
+  answer = () => ({ data: [view('a', { fields: ['price', 'price​', 'price '].map((name) => ({ name, type: 'number' })) })], nextCursor: null });
+  const m = await page();
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n)), ['price', 'price[hidden U+200B]', 'price[space]']);
+});

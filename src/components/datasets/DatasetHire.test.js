@@ -3,12 +3,13 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { FOUR_KINDS, kindOfDataset } from '../../test-utils/datasetKinds.js';
 import { loadModule } from '../../test-utils/loadModule.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { datasetListing } from '../../utils/listing.js';
 
-const { questionHash } = await loadModule('sovdata/shared/index.ts');
+const { checkQuestion, questionHash } = await loadModule('sovdata/shared/index.ts');
 const sha256 = (b) => new Uint8Array(createHash('sha256').update(b).digest());
 const nothing = 'export default function Stub() { return null; }';
 const load = () => loadForMount('components/HireModal.jsx', { stubs: {
@@ -29,7 +30,7 @@ const refuse = (status, code, message) => () => reply(status, { error: { code, m
 
 let asks; // every question that was asked for its price: { dataset, ...body }
 let reads; // every dataset that was read again
-let answer; // what the next price request gets: (the price of it) => a reply
+let answer; // what the next price request gets: (the price of it, the question) => a reply
 let sold; // what GET /v1/datasets/:seller/:id says: a dataset, a status, or a function that gives one
 let timers;
 let open;
@@ -50,16 +51,16 @@ beforeEach(() => {
     assert.equal(init.method, 'POST');
     const { edition, ...question } = JSON.parse(init.body);
     asks.push({ dataset, edition, ...question });
-    return answer({ edition, editionSha256: 'ab'.repeat(32), buy: question.buy, rows: 214, bytes: 62464, price: '0.001', amount: '0.214', fee: '0.0107', currency: 'VRSCTEST', questionHash: questionHash(dataset, edition, question, { sha256 }) });
+    return answer({ edition, editionSha256: 'ab'.repeat(32), buy: question.buy, rows: 214, bytes: 62464, price: '0.001', amount: '0.214', fee: '0.0107', currency: 'VRSCTEST', questionHash: questionHash(dataset, edition, question, { sha256 }) }, question);
   };
   timers = installFakeTimers(1_000_000);
 });
 afterEach(() => { open.forEach((m) => m.mounted && m.unmount()); timers.restore(); });
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-async function hireWindow(dataset = orchard(), props = {}) {
+async function hireWindow(dataset = orchard(), props = {}, options) {
   const mount = await load();
-  const m = mount({ service: datasetListing(dataset), agent: { name: 'grove', id: 'iSeller' }, onClose: () => m.unmount(), onSuccess() {}, ...props });
+  const m = mount({ service: datasetListing(dataset), agent: { name: 'grove', id: 'iSeller' }, onClose: () => m.unmount(), onSuccess() {}, ...props }, options);
   open.push(m);
   await settle();
   m.fill = (label, value) => m.change(m.byLabel(label), value);
@@ -270,7 +271,9 @@ test('while the seller counts: its words, how long already, and a button that st
   const m = await hireWindow();
   assert.equal(m.offers('Stop'), false);
   await m.press(CHECK);
-  assert.equal(m.button('Checking the price…').props.disabled, true);
+  assert.equal(m.button(CHECK).props['aria-disabled'], true);
+  await m.press(CHECK);
+  assert.equal(asks.length, 1, 'a press more asks nothing');
   assert.match(m.says(), /The seller's computer is still counting\. Ask again in a few seconds\. This page asks again by itself\./);
   await m.pass(1);
   assert.match(m.says(), /Waiting for 1 second\./);
@@ -294,6 +297,17 @@ test('while the seller counts: its words, how long already, and a button that st
   assert.equal(asks.length, 3, 'closed: nothing is asked any more');
 });
 
+test('a request that hangs: how long already is said from the first second, before the seller has said anything', async () => {
+  answer = () => new Promise(() => {});
+  const m = await hireWindow();
+  await m.press(CHECK);
+  assert.match(m.says(), /Checking the price…/);
+  assert.doesNotMatch(m.says(), /Waiting for/);
+  await m.pass(1);
+  assert.match(m.says(), /Checking the price….*Waiting for 1 second\./);
+  assert.doesNotMatch(m.says(), /asks again by itself/);
+});
+
 test('a refusal is said, and the price can be checked again; a change takes the refusal away', async () => {
   answer = refuse(409, 'DATASET_NO_ROWS', 'No row of this dataset fits the question. Change it and ask again; nothing was ordered.');
   const m = await hireWindow();
@@ -310,9 +324,20 @@ test('a refusal is said, and the price can be checked again; a change takes the 
 
 // ── A new edition ───────────────────────────────────────────────────────────
 const CHANGED = refuse(409, 'DATASET_EDITION_CHANGED', 'The seller sells edition 4 of this dataset now. Ask about that one; nothing was ordered.');
+/** The server once the seller has `now` for sale (backend dataset-price.ts): it has checked the question before the edition, and the other way round. */
+function sells(now, { editionFirst = false } = {}) {
+  sold = now;
+  answer = (data, question) => {
+    const wrong = checkQuestion(question, now.fields);
+    const refusals = [!wrong.ok && refuse(400, 'VALIDATION_ERROR', wrong.message), data.edition !== now.edition.number && CHANGED];
+    const refused = (editionFirst ? refusals.reverse() : refusals).find(Boolean);
+    return refused ? refused() : reply(200, { data });
+  };
+}
+const ORDERS = [{ editionFirst: false }, { editionFirst: true }];
 const fourth = (over) => orchard({ edition: { number: 4, date: '2026-12-16', sha256: 'ef'.repeat(32), rowsRoot: 'cd'.repeat(32) }, ...over });
 
-test('a new edition is loaded on a press; the question stays, and what no longer fits is named', async () => {
+for (const order of ORDERS) test(`a new edition is loaded on a press; the question stays, and what no longer fits is named ${JSON.stringify(order)}`, async () => {
   const m = await hireWindow();
   await m.press('Add a condition');
   m.fill('Value for condition 1', 'red');
@@ -320,42 +345,40 @@ test('a new edition is loaded on a press; the question stays, and what no longer
   m.fill('Column for condition 2', 'weight_g');
   m.fill('Value for condition 2', '150');
   m.fill(MOST, '9');
-  answer = CHANGED;
+  sells(fourth({ pricing: price('0.002'), fields: orchard().fields.slice(1) }), order);
   await m.press(CHECK);
-  assert.match(m.problems(), /The seller sells edition 4 of this dataset now/);
+  assert.match(m.problems(), order.editionFirst ? /The seller sells edition 4 of this dataset now/ : /does not take your question any more.*published a new edition/);
+  assert.doesNotMatch(m.problems(), /Reload|where\[/);
   assert.deepEqual(reads, [], 'not by itself: the question on the screen is yours');
-  sold = fourth({ pricing: price('0.002'), fields: orchard().fields.slice(1) });
   await m.press('Load the new edition');
   assert.deepEqual(reads, ['orchard-2026']);
-  assert.match(m.problems(), /This is Edition 4 \(Dec 16, 2026\) now\. One row costs 0\.002 VRSCTEST now, not 0\.001 VRSCTEST\. The columns changed: color is gone\./);
-  assert.doesNotMatch(m.problems(), /text to find/i, 'there was none');
+  assert.equal(m.problems().split(' | ')[0], 'This is Edition 4 (Dec 16, 2026) now. One row costs 0.002 VRSCTEST now, not 0.001 VRSCTEST. The columns changed: color is gone.');
   assert.match(m.says(), /Edition 4 \(Dec 16, 2026\)/);
   assert.match(m.says(), /has no column color any more/, 'at once, not after another press');
   assert.equal(m.byLabel('Value for condition 2').props.value, '150');
   assert.equal(m.byLabel(MOST).props.value, '9');
   m.click(m.byLabel('Remove condition 1'));
-  answer = (data) => reply(200, { data: { ...data, price: '0.002' } });
   await m.press(CHECK);
   assert.deepEqual(asks.at(-1), { dataset: 'orchard-2026', edition: 4, buy: 'rows', where: [{ field: 'weight_g', op: 'gte', value: 150 }], limit: 9 });
   assert.equal(m.problems(), '', 'what changed was said, and you went on');
+  assert.match(m.says(), PRICED);
 });
 
-test('a column that changed has its value filled in again; only sold whole now, everything is what you ask for', async () => {
+test('a value that is gone is filled in again; only sold whole now, everything is what you ask for', async () => {
   const m = await hireWindow();
   await m.press('Add a condition');
   m.fill('Value for condition 1', 'red');
-  answer = CHANGED;
+  sells(fourth({ fields: [{ name: 'color', type: 'enum', values: ['Red', 'green'] }, ...orchard().fields.slice(1)] }));
   await m.press(CHECK);
-  sold = fourth({ fields: [{ name: 'color', type: 'enum', values: ['Red', 'green'] }, ...orchard().fields.slice(1)] });
   await m.press('Load the new edition');
+  assert.match(m.problems(), /‘red’ was taken out of your question: color has no such value any more\./);
   assert.match(m.problems(), /The columns changed: color is different\..*Choose a value for color from the list/);
   assert.equal(m.byLabel('Value for condition 1').props.value, '');
   m.fill('Value for condition 1', 'Red');
+  sells(fourth({ pricing: null, edition: { ...fourth().edition, number: 5 } }));
   await m.press(CHECK);
-  sold = fourth({ pricing: null, edition: { ...fourth().edition, number: 5 } });
   await m.press('Load the new edition');
   assert.match(m.problems(), /It is not sold by the row any more\./);
-  answer = (data) => reply(200, { data });
   await m.press(CHECK);
   assert.deepEqual(asks.at(-1), { dataset: 'orchard-2026', edition: 5, buy: 'whole' });
 });
@@ -363,16 +386,14 @@ test('a column that changed has its value filled in again; only sold whole now, 
 test('the column of the order is gone: it stays and is named, also when no other column can be sorted', async () => {
   const m = await hireWindow();
   m.fill(ORDER, 'weight_g');
-  answer = CHANGED;
+  sells(fourth({ fields: [{ name: 'organic', type: 'boolean' }] }));
   await m.press(CHECK);
-  sold = fourth({ fields: [{ name: 'organic', type: 'boolean' }] });
   await m.press('Load the new edition');
   const order = m.byLabel(ORDER);
   assert.deepEqual([order.props.value, order.props['aria-invalid']], ['weight_g', true]);
   assert.match(m.textOf(m.byLabel(order.props['aria-describedby'])), /no column weight_g any more.*leave the order to the seller/);
   assert.ok(m.hosts().some((n) => n.type === 'option' && m.textOf(n).trim() === 'weight_g (gone)'));
   m.fill(ORDER, '');
-  answer = (data) => reply(200, { data });
   await m.press(CHECK);
   assert.deepEqual([asks.at(-1).edition, asks.at(-1).sort], [4, undefined]);
 });
@@ -389,9 +410,9 @@ test('a text to find that has no column left to look in is named when it goes', 
 
 test('the new edition is not there yet, not for sale, or cannot be read: each is said, and the form stays', async () => {
   for (const [now, words, again] of [
-    [orchard(), /Junction41 still has edition 3\. Try again in a few minutes\./, true],
+    [orchard(), /Junction41 still has edition 3, as it is here\. Try again in a few minutes\./, true],
     [404, /This dataset is not for sale right now\./, false],
-    [500, /The new edition could not be read\. Try again\./, true],
+    [500, /The dataset could not be read\. Try again\./, true],
   ]) {
     const m = await hireWindow();
     m.fill(FIND, 'ripe');
@@ -405,6 +426,52 @@ test('the new edition is not there yet, not for sale, or cannot be read: each is
   }
 });
 
+test('not sold that way any more, under the same edition: the new price is loaded', async () => {
+  answer = refuse(409, 'DATASET_NOT_PRICED', 'This dataset is only sold as a whole, for 4.5 VRSCTEST. Nothing was ordered.');
+  const m = await hireWindow(orchard({ wholePrice: null }));
+  await m.press(CHECK);
+  assert.match(m.problems(), /only sold as a whole, for 4\.5 VRSCTEST/);
+  assert.equal(m.offers('Load the new edition'), false);
+  sold = 500;
+  await m.press('Load the new price');
+  assert.match(m.problems(), /could not be read\. Try again\./);
+  sold = orchard({ pricing: null, wholePrice: price('4.5') });
+  await m.press('Load the new price');
+  assert.match(m.problems(), /^It is not sold by the row any more\. Everything costs 4\.5 VRSCTEST now\.$/);
+  answer = (data) => reply(200, { data });
+  await m.press(CHECK);
+  assert.deepEqual(asks.at(-1), { dataset: 'orchard-2026', edition: 3, buy: 'whole' });
+});
+
+test('priced in another currency now: that is loaded too', async () => {
+  answer = refuse(400, 'CURRENCY_NOT_ACCEPTED', 'This service accepts: VRSC');
+  const m = await hireWindow();
+  await m.press(CHECK);
+  sold = orchard({ pricing: price('2', 'vETH') });
+  await m.press('Load the new price');
+  assert.match(m.says(), /This dataset is priced in vETH/);
+});
+
+test('a new edition stays loaded: another dataset and back is not the old one again', async () => {
+  const pears = orchard({ datasetId: 'pears', title: 'Pears' });
+  const m = await hireWindow(orchard(), { datasets: [orchard(), pears] });
+  sells(fourth({ title: 'Orchard, all of 2026', pricing: price('0.002') }));
+  await m.press(CHECK);
+  await m.press('Load the new edition');
+  m.fill('Dataset', 'pears');
+  assert.match(m.says(), /Edition 3 \(Dec 1, 2026\).*0\.001 VRSCTEST per row/);
+  m.fill('Dataset', 'orchard-2026');
+  assert.match(m.says(), /Edition 4 \(Dec 16, 2026\).*0\.002 VRSCTEST per row/);
+  assert.equal(m.hosts().filter((n) => n.type === 'option' && m.textOf(n).includes('Orchard, all of 2026')).length, 1, 'also by its new name');
+  sells(fourth({ edition: { ...fourth().edition, number: 5 }, pricing: null }));
+  await m.press(CHECK);
+  await m.press('Load the new edition');
+  m.fill('Dataset', 'pears');
+  m.fill('Dataset', 'orchard-2026');
+  await m.press(CHECK);
+  assert.deepEqual(asks.at(-1), { dataset: 'orchard-2026', edition: 5, buy: 'whole' }, 'and it starts with what is sold now');
+});
+
 test('while the new edition is loaded nothing can be changed, and closed, its answer changes nothing', async () => {
   const m = await hireWindow(orchard(), { datasets: [orchard(), orchard({ datasetId: 'pears' })] });
   answer = CHANGED;
@@ -412,10 +479,14 @@ test('while the new edition is loaded nothing can be changed, and closed, its an
   let late;
   sold = () => new Promise((r) => { late = r; });
   await m.press('Load the new edition');
-  assert.equal(m.button('Loading…').props.disabled, true);
+  assert.match(m.says(), /Reading the dataset again…/);
+  for (const button of ['Load the new edition', CHECK]) {
+    assert.equal(m.button(button).props['aria-disabled'], true);
+    await m.press(button);
+  }
+  assert.deepEqual([asks.length, reads.length], [1, 1], 'neither does anything now');
   assert.equal(m.byLabel('Dataset').props.disabled, true);
   assert.ok(m.hosts().filter((n) => n.type === 'fieldset').every((n) => n.props.disabled), 'the form');
-  assert.equal(m.button(CHECK).props.disabled, true);
   late(fourth());
   await settle();
   assert.ok(m.hosts().filter((n) => n.type === 'fieldset').every((n) => !n.props.disabled));
@@ -465,6 +536,7 @@ test('what cannot be bought here says why first, and has no form and no price to
   for (const [dataset, words] of [
     [orchard({ rows: 0 }), /This dataset has no rows right now, so there is nothing to buy\./],
     [orchard({ pricing: price('0.1', 'vETH'), wholePrice: null }), /This dataset is priced in vETH\. Only VRSC can be paid on Junction41, so it cannot be hired here\./],
+    [orchard({ wholePrice: price('4', 'vETH') }), /This dataset is priced in vETH/],
     [orchard({ pricing: null, wholePrice: null }), /This dataset can't be hired on this site right now\./],
     [orchard({ edition: undefined }), /This dataset can't be hired on this site right now\./],
   ]) {
@@ -483,8 +555,19 @@ test('the window ends with the price: there is nothing to sign, and nothing is s
   assert.deepEqual(m.hosts().filter((n) => n.type === 'svg' || n.type === 'img').length, 0);
 });
 
-test('×, Escape and a press beside the window close it', async () => {
-  const ways = [(m) => m.click(m.byLabel('Close')), (m, keys) => m.act(() => keys.at(-1)({ key: 'Escape' })), (m) => m.click(m.hosts()[0])];
+/** The mouse goes down on one element and is let go on another: the browser then clicks what holds both. */
+const drag = (m, from, to, clicked = m.hosts()[0]) => {
+  const backdrop = m.hosts()[0];
+  m.act(() => backdrop.props.onMouseDown({ target: from.props, currentTarget: backdrop.props }));
+  m.act(() => backdrop.props.onClick({ target: clicked.props, currentTarget: backdrop.props }));
+};
+test('×, Escape and a press beside the window close it; a press that began in the window does not', async () => {
+  const inside = await hireWindow();
+  inside.fill(FIND, 'ripe');
+  drag(inside, inside.byLabel(FIND), inside.hosts()[0]);
+  assert.equal(inside.mounted, true, 'text was selected with the mouse, and let go beside the window');
+  assert.equal(inside.byLabel(FIND).props.value, 'ripe');
+  const ways = [(m) => m.click(m.byLabel('Close')), (m, keys) => m.act(() => keys.at(-1)({ key: 'Escape' })), (m) => drag(m, m.hosts()[0], m.hosts()[0])];
   for (const close of ways) {
     const keys = [];
     globalThis.document.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
@@ -510,6 +593,225 @@ test('a condition can be removed, eight are the most, and removing one leaves yo
   m.fill('Value for condition 1', 'green');
   await m.press(CHECK);
   assert.deepEqual(asks[0].where, [{ field: 'color', op: 'eq', value: 'green' }]);
+});
+
+test('from "is one of" to "contains" the first line stays, and it can be asked', async () => {
+  const m = await hireWindow();
+  await m.press('Add a condition');
+  m.fill('Column for condition 1', 'variety');
+  m.fill('Comparison for condition 1', 'in');
+  m.fill('Value for condition 1', 'calm\nstorm');
+  m.fill('Comparison for condition 1', 'contains');
+  assert.equal(m.byLabel('Value for condition 1').props.value, 'calm');
+  await m.press(CHECK);
+  assert.deepEqual(asks[0].where, [{ field: 'variety', op: 'contains', value: 'calm' }]);
+});
+
+test('columns whose names look the same are told apart wherever the form names them', async () => {
+  const alike = { fields: [{ name: 'price', type: 'number' }, { name: 'price\u200b', type: 'number' }, { name: 'note ', type: 'string' }, { name: 'kind', type: 'string' }] };
+  const m = await hireWindow(orchard(alike));
+  await m.press('Add a condition');
+  const named = () => m.hosts().filter((n) => n.type === 'option').map((n) => m.textOf(n).trim());
+  assert.deepEqual(named().filter((n) => /^price/.test(n)), ['price', 'price[hidden U+200B]', 'price', 'price[hidden U+200B]'], 'in the condition and in the order');
+  assert.match(m.says(), /Looks in note\[space\] and kind\./);
+  m.fill('Column for condition 1', 'price\u200b');
+  m.fill('Value for condition 1', '5');
+  m.fill(ORDER, 'note ');
+  sells(fourth());
+  await m.press(CHECK);
+  await m.press('Load the new edition');
+  assert.deepEqual(named().filter((n) => /gone/.test(n)), ['price[hidden U+200B] (gone)', 'note[space] (gone)']);
+  sold = null;
+});
+
+test('the limit of one hire is said of rows, beside "Everything" of a larger dataset', async () => {
+  assert.match((await hireWindow()).says(), /You get the first ones in this order\. Bought by the row, one hire holds 20,000 rows at most\./);
+});
+
+// ── With the keyboard, and for who cannot see it ────────────────────────────
+/** The window on a page that has a button before it, which opened it, and one behind it. */
+async function keyboard(dataset, props) {
+  const keys = [];
+  const doc = globalThis.document;
+  doc.addEventListener = (type, fn) => { if (type === 'keydown') keys.push(fn); };
+  doc.removeEventListener = (type, fn) => { if (keys.includes(fn)) keys.splice(keys.indexOf(fn), 1); };
+  const opener = { focus() { doc.activeElement = opener; } };
+  opener.focus();
+  const m = await hireWindow(dataset, props, { focus: true });
+  m.opener = opener;
+  m.tab = (shiftKey = false) => {
+    let stayed = false;
+    m.act(() => [...keys].forEach((key) => key({ key: 'Tab', shiftKey, preventDefault() { stayed = true; } })));
+    if (!stayed) m.focus.tab(shiftKey);
+  };
+  m.at = () => { const at = m.focused(); return at && (at.props['aria-label'] || m.textOf(at).replace(/\s+/g, ' ').trim() || at.props.id); };
+  /** Enter on a button, with the focus on it. */
+  m.enter = async (label) => { m.focusOn(m.button(label)); await m.press(label); };
+  /** Once round in each direction: Tab never leaves the window. */
+  m.goesRound = (when) => {
+    const from = globalThis.document.activeElement;
+    for (const shift of [false, true]) {
+      for (let i = 0; i < 25; i++) { m.tab(shift); assert.ok(m.focused(), `${when}: Tab${shift ? ' back' : ''} left the window`); }
+      from.focus();
+    }
+  };
+  return m;
+}
+
+test('the focus is in the window from opening on, stays in it, and goes back where it was', async () => {
+  const m = await keyboard();
+  assert.equal(m.at(), 'Hire a dataset');
+  m.goesRound('opened');
+  m.tab();
+  assert.equal(m.at(), 'Close');
+  m.tab(true);
+  assert.equal(m.at(), CHECK, 'round the corner');
+  m.focusOn(m.button(CHECK));
+  globalThis.__user = null;
+  m.act(() => m.fill(MOST, '5'));
+  assert.equal(m.at(), 'Hire a dataset', 'signed out meanwhile: the button went, and nothing came that could take the focus');
+  m.unmount();
+  assert.equal(globalThis.document.activeElement, m.opener);
+});
+
+test('from the button to the price: the focus waits on the button, then it is on the price', async () => {
+  const replies = [];
+  answer = (data) => new Promise((r) => { replies.push(() => r(reply(200, { data }))); });
+  const m = await keyboard();
+  await m.enter(CHECK);
+  assert.equal(m.at(), CHECK);
+  m.goesRound('asking');
+  replies[0]();
+  await settle();
+  assert.match(m.at(), /^214 rows, 61\.0 KB.*Total: 0\.2247 VRSCTEST/, 'all of it, so that all of it is scrolled to');
+  m.goesRound('priced');
+  // Whoever went on meanwhile is left where they are.
+  m.fill(MOST, '7');
+  await m.enter(CHECK);
+  m.focusOn(m.byLabel(ORDER));
+  replies[1]();
+  await settle();
+  assert.equal(m.focused(), m.byLabel(ORDER));
+});
+
+test('a refusal leaves the focus on the button, "Stop" brings it back there, and a price that comes while it is on "Stop" takes it', async () => {
+  answer = refuse(409, 'DATASET_NO_ROWS', 'No row of this dataset fits the question. Change it and ask again; nothing was ordered.');
+  const m = await keyboard();
+  await m.enter(CHECK);
+  assert.equal(m.at(), CHECK);
+  assert.match(m.problems(), /No row of this dataset fits/);
+  m.goesRound('refused');
+  answer = refuse(503, 'SELLER_COUNTING', "The seller's computer is still counting. Ask again in a few seconds.");
+  await m.enter(CHECK);
+  await m.enter('Stop');
+  assert.equal(m.at(), CHECK);
+  await m.enter(CHECK);
+  m.focusOn(m.button('Stop'));
+  answer = refuse(409, 'DATASET_NO_ROWS', 'No row of this dataset fits the question.');
+  await m.pass(2);
+  assert.match(m.at(), /No row of this dataset fits/);
+  m.goesRound('refused while on Stop');
+  answer = refuse(503, 'SELLER_COUNTING', "The seller's computer is still counting.");
+  await m.enter(CHECK);
+  m.focusOn(m.button('Stop'));
+  answer = (data) => reply(200, { data });
+  await m.pass(2);
+  assert.match(m.at(), /^214 rows/);
+});
+
+test('"Load the new edition": the focus waits on it, then it is on what changed, or on why it cannot be bought', async () => {
+  for (const [now, at] of [[fourth(), /^This is Edition 4/], [404, /not for sale right now/], [500, /^Load the new edition$/], [fourth({ rows: 0 }), /has no rows right now/]]) {
+    const m = await keyboard();
+    answer = CHANGED;
+    await m.enter(CHECK);
+    assert.equal(m.at(), CHECK);
+    let late;
+    sold = () => new Promise((r) => { late = r; });
+    await m.enter('Load the new edition');
+    assert.equal(m.at(), 'Load the new edition');
+    m.goesRound('loading');
+    late(now);
+    await settle();
+    assert.match(m.at(), at);
+    m.goesRound('loaded');
+  }
+});
+
+test('what comes above the buttons does not push them out of the window, and nobody who is elsewhere is taken along', async () => {
+  answer = refuse(503, 'SELLER_COUNTING', "The seller's computer is still counting. Ask again in a few seconds.");
+  const m = await keyboard();
+  const area = () => m.hosts().find((n) => n.props.className === 'dataset-price');
+  const scrolls = async (what) => { m.focus.scrolled.length = 0; await what(); return m.focus.scrolled.map((at) => at === m.focus.places.get(area())); };
+  // A phone's browser does not put the focus on a button that is pressed, so the window does.
+  m.focusOn(m.byLabel(MOST));
+  assert.deepEqual(await scrolls(() => m.press(CHECK)), [true, true], 'asked, and the first words of the seller');
+  assert.equal(m.at(), CHECK);
+  assert.deepEqual(await scrolls(() => m.pass(1)), [true], 'the line with the seconds');
+  assert.deepEqual(await scrolls(() => m.pass(8)), [], 'and then no more: you may look at the form meanwhile');
+  answer = CHANGED;
+  assert.deepEqual(await scrolls(() => m.pass(2)), [true], 'refused');
+  let late;
+  sold = () => new Promise((r) => { late = r; });
+  m.focusOn(m.byLabel(MOST));
+  assert.deepEqual(await scrolls(() => m.press('Load the new edition')), [true], 'loading');
+  assert.equal(m.at(), 'Load the new edition');
+  assert.deepEqual(await scrolls(async () => { late(fourth()); await settle(); }), [true], 'loaded');
+  m.click(m.button('Add a condition'));
+  assert.deepEqual(await scrolls(() => m.press(CHECK)), [true], 'what changed goes');
+  m.focusOn(m.byLabel('Value for condition 1'));
+  assert.deepEqual(await scrolls(() => m.fill('Value for condition 1', 'red')), []);
+  answer = (data) => new Promise((r) => { late = () => r(reply(200, { data })); });
+  await m.press(CHECK);
+  m.focusOn(m.byLabel(MOST));
+  assert.deepEqual(await scrolls(async () => { late(); await settle(); }), []);
+  assert.match(m.says(), PRICED);
+  const other = await keyboard();
+  other.click(other.button('Add a condition'));
+  other.focus.scrolled.length = 0;
+  await other.press(CHECK);
+  assert.match(other.problems(), /Choose a value for color/);
+  assert.equal(other.focus.scrolled.length, 1, 'a problem of the form stands above the button too');
+});
+
+test('in the form: a new condition has the focus, after one is removed the button that adds one, after "Remove it" the field', async () => {
+  const m = await keyboard();
+  await m.enter('Add a condition');
+  assert.equal(m.at(), 'Column for condition 1');
+  m.fill('Column for condition 1', 'variety');
+  m.fill('Value for condition 1', 'pink\u200b lady');
+  await m.enter('Remove it');
+  assert.equal(m.at(), 'Value for condition 1');
+  m.fill(FIND, 'ri\u200bpe');
+  await m.enter('Remove it');
+  assert.equal(m.focused(), m.byLabel(FIND));
+  m.focusOn(m.byLabel('Remove condition 1'));
+  m.click(m.byLabel('Remove condition 1'));
+  await settle();
+  assert.equal(m.at(), 'Add a condition');
+  for (let i = 0; i < 8; i++) m.click(m.button('Add a condition'));
+  m.goesRound('eight conditions: the button that adds one is off');
+});
+
+test('what happens is announced: the place for it is there before anything is in it', async () => {
+  const m = await hireWindow();
+  const live = () => m.hosts().filter((n) => n.type === 'div' && n.props.role === 'status');
+  assert.deepEqual(live().map((n) => m.textOf(n).trim()), ['']);
+  let late;
+  answer = () => new Promise((r) => { late = r; });
+  await m.press(CHECK);
+  assert.match(m.textOf(live()[0]), /Checking the price…/);
+  late(CHANGED());
+  await settle();
+  sold = () => new Promise((r) => { late = r; });
+  await m.press('Load the new edition');
+  assert.match(m.textOf(live()[0]), /Reading the dataset again…/);
+  late(fourth());
+  await settle();
+  answer = (data) => reply(200, { data });
+  await m.press(CHECK);
+  assert.match(m.textOf(live()[0]), /0\.214 VRSCTEST/);
+  const css = readFileSync(new URL('../../index.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /role='status'\]:empty/, 'a place that is taken away while it is empty is not listened to');
 });
 
 test('every control has a name', async () => {

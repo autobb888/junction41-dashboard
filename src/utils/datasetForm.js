@@ -3,6 +3,7 @@
 import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
+import { shown } from './visibleText.js';
 
 export const OP_LABELS = { eq: 'is', in: 'is one of', gte: 'is at least', lte: 'is at most', contains: 'contains' };
 
@@ -31,21 +32,44 @@ export function addCondition(form, fields) {
 
 export function changeCondition(form, id, change, fields) {
   const next = change.field ? blank(fields.find((f) => f.name === change.field)) : change;
-  return { ...form, conditions: form.conditions.map((c) => (c.id === id ? { ...c, ...next } : c)) };
+  // A field for one value would run the lines of a list together: the first one that says something stays.
+  const one = ({ text }) => (change.op && change.op !== 'in' ? { text: text.split('\n').find((line) => line.trim()) ?? '' } : {});
+  return { ...form, conditions: form.conditions.map((c) => (c.id === id ? { ...c, ...next, ...one(c) } : c)) };
 }
 
+const columnIn = (datasets, name) => datasets.map(({ fields }) => fields.find((f) => f.name === name));
+
 /**
- * The form for the dataset as the seller has it now. A condition on a column that is not what it was is emptied, and a sort by
- * one that is gone stays, for `readDatasetForm` to name: a question with less in it would be for other rows.
+ * The form for the dataset as the seller has it now. A condition keeps what still fits its column. One on a column that is gone
+ * or of another type is emptied, and a sort by one that is gone stays, for `readDatasetForm` to name: a question with less in it
+ * would be for other rows. What went without a trace in the form, `takenOut` says.
  */
 export function carryForm(form, before, after) {
-  const same = (name) => JSON.stringify(before.fields.find((f) => f.name === name)) === JSON.stringify(after.fields.find((f) => f.name === name));
-  const emptied = ({ id, field: name }) => ({ id, ...blank(after.fields.find((f) => f.name === name) ?? { name, type: 'string' }) });
+  const carried = (c) => {
+    const [was, now] = columnIn([before, after], c.field);
+    if (!now || now.type !== was?.type) return { id: c.id, ...blank(now ?? { name: c.field, type: 'string' }) };
+    if (now.type !== 'enum') return c;
+    return { ...c, text: now.values.includes(c.text) ? c.text : '', picked: c.picked.filter((v) => now.values.includes(v)) };
+  };
   const stillSold = form.buy === 'whole' ? after.wholePrice : after.pricing;
   return {
     ...form, buy: stillSold ? form.buy : emptyForm(after).buy, q: searchedColumns(after.fields).length > 0 ? form.q : '',
-    conditions: form.conditions.map((c) => (same(c.field) ? c : emptied(c))),
+    conditions: form.conditions.map(carried),
   };
+}
+
+/** What `carryForm` takes out of a question for rows, a sentence each: values of a fixed list, and the text to find. */
+export function takenOut(form, before, after) {
+  const carried = carryForm(form, before, after);
+  if (form.buy === 'whole' || carried.buy === 'whole') return [];
+  const values = form.conditions.flatMap((c, i) => {
+    if (!columnIn([before, after], c.field).every((column) => column?.type === 'enum')) return [];
+    const now = carried.conditions[i];
+    const gone = c.op === 'in' ? c.picked.filter((v) => !now.picked.includes(v)) : [c.text].filter((v) => v && !now.text);
+    return gone.map((v) => `‘${shown(v)}’ was taken out of your question: ${shown(c.field)} has no such value any more.`);
+  });
+  const text = form.q.trim();
+  return [...new Set(values), ...(text && !carried.q ? [`Your text to find, ‘${shown(text)}’, was taken out: no column is left to look in.`] : [])];
 }
 
 /** What the seller changed that touches a hire, a sentence each. */
@@ -55,6 +79,7 @@ export function datasetChanges(before, after) {
   for (const [key, costs, sold] of [['pricing', 'One row costs', 'by the row'], ['wholePrice', 'Everything costs', 'whole']]) {
     const [was, now] = [before[key], after[key]];
     if (was && !now) changes.push(`It is not sold ${sold} any more.`);
+    else if (!was && now) changes.push(`${costs} ${now.amount} ${now.currency} now.`);
     else if (was && (Number(was.amount) !== Number(now.amount) || was.currency !== now.currency)) {
       changes.push(`${costs} ${now.amount} ${now.currency} now, not ${was.amount} ${was.currency}.`);
     }
@@ -62,13 +87,13 @@ export function datasetChanges(before, after) {
   const is = (fields, name) => JSON.stringify(fields.find((f) => f.name === name));
   const columns = [...new Set([...before.fields, ...after.fields].map((f) => f.name))].map((name) => {
     const [was, now] = [is(before.fields, name), is(after.fields, name)];
-    return was === now ? null : `${name} is ${now === undefined ? 'gone' : was === undefined ? 'new' : 'different'}`;
+    return was === now ? null : `${shown(name)} is ${now === undefined ? 'gone' : was === undefined ? 'new' : 'different'}`;
   }).filter(Boolean);
   if (columns.length > 0) changes.push(`The columns changed: ${columns.join(', ')}.`);
   return changes;
 }
 
-const noColumn = (name, instead) => `This dataset has no column ${name} any more. Choose another one, or ${instead}.`;
+const noColumn = (name, instead) => `This dataset has no column ${shown(name)} any more. Choose another one, or ${instead}.`;
 
 /**
  * The form as a question: { question, problems, first }. `problems` says what is wrong in words, by condition id, then 'q',
@@ -93,7 +118,7 @@ export function readDatasetForm(form, { fields }) {
   if (form.sort) {
     const { field: name } = form.sort;
     if (!fields.some((f) => f.name === name)) problems.sort = noColumn(name, 'leave the order to the seller');
-    else if (!sortableColumns(fields).includes(name)) problems.sort = `Rows cannot be sorted by ${name}. Choose another column.`;
+    else if (!sortableColumns(fields).includes(name)) problems.sort = `Rows cannot be sorted by ${shown(name)}. Choose another column.`;
     asked.sort = form.sort;
   }
   const limit = form.limit.trim();
@@ -117,10 +142,12 @@ export function questionLines(question) {
 }
 
 // Where this page knows more than the server, or the server's words are for a program. Every other refusal is said in its words.
+// An edition's columns never change. So a question that this form made and the server refuses is nearly always about a new one.
 const REFUSALS = {
-  VALIDATION_ERROR: 'This dataset does not take this question. The seller may have changed it. Reload the page and start again.',
+  VALIDATION_ERROR: 'This dataset does not take your question any more: the seller has probably published a new edition. Load it; what still fits of your question stays.',
   DATASET_NOT_FOUND: 'This dataset is not for sale right now.',
-  CURRENCY_NOT_ACCEPTED: 'This dataset is priced in another currency now. Reload the page and start again.',
+  DATASET_NOT_AVAILABLE: 'This dataset is not for sale at this moment. If the seller has just changed something, Junction41 is still checking it: try again in a few minutes.',
+  CURRENCY_NOT_ACCEPTED: 'This dataset is priced in another currency now. Load the new price; your question stays.',
   SALE_NUMBER_UNKNOWN: 'Your key is too old for this hire. Get a new one, then hire again; nothing was ordered.',
   SALE_NUMBER_USED: 'Your key belongs to another hire you made. Get a new one, then hire again; nothing new was ordered.',
   TERMS_IN_DESCRIPTION: 'Ask for other rows: this value is the same as the public text of the hire.',

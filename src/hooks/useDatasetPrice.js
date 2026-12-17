@@ -6,10 +6,14 @@ import { apiFetch } from '../utils/api.js';
 // In how many seconds to ask the same question again. The server sends them as Retry-After, which a page of another origin
 // cannot read.
 const ASK_AGAIN_AFTER = { SELLER_COUNTING: 2, SELLER_BUSY: 5 };
+const LOST_AGAIN_AFTER = 5;
 const GIVE_UP_AFTER = 240;
 const NOTHING = { key: null, price: null, busy: false, waiting: null, error: null };
 
-/** One request: { price }, { error }, { again, says } when it is to be asked again in so many seconds, or {} when signed out. */
+/**
+ * One request: { price }, { error }, or {} when signed out. With `again` it can be asked again in so many seconds: the seller is
+ * counting and { says } so, or there was no answer at all ({ error }).
+ */
 async function askPrice({ seller, datasetId, edition, question }, hash, signal) {
   try {
     const res = await apiFetch(`/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}/price`, {
@@ -23,14 +27,15 @@ async function askPrice({ seller, datasetId, edition, question }, hash, signal) 
     }
     return data.questionHash === hash ? { price: data } : { error: { message: 'Junction41 answered another question than this one, so there is no price. Check the price again.' } };
   } catch {
-    return { error: { message: 'Junction41 did not answer. Check your connection, then check the price again.' } };
+    return { again: LOST_AGAIN_AFTER, error: { message: 'Junction41 did not answer. Check your connection, then check the price again.' } };
   }
 }
 
 /**
  * The exact price of one question on one edition of a dataset, from the server (POST /v1/datasets/:seller/:id/price). `ask`
- * asks for it. While the seller counts, the same question is asked again, up to 4 minutes, and `waiting` says
- * { says, seconds }. `clear` stops that. Another question, or no question, takes the price down.
+ * asks for it. While the seller counts, the same question is asked again, up to 4 minutes. `waiting` is { says, seconds } from
+ * the first moment on, `says` null until the server said why. `clear` stops that. Another question, or no question, takes the
+ * price down.
  */
 export function useDatasetPrice({ seller, datasetId, edition, question }) {
   const hash = useMemo(() => (question && edition ? questionHash(datasetId, edition, question, { sha256 }) : null), [datasetId, edition, question]);
@@ -48,14 +53,15 @@ export function useDatasetPrice({ seller, datasetId, edition, question }) {
     let says = null; // what the seller is doing, once the server said so
     let due = Infinity; // when to ask again; not while a request is on its way
     const show = (now) => setAnswer({ ...NOTHING, key, ...now });
-    const waiting = () => ({ busy: true, waiting: says && { says, seconds: Math.floor((Date.now() - since) / 1000) } });
+    const waiting = () => ({ busy: true, waiting: { says, seconds: Math.floor((Date.now() - since) / 1000) } });
     const end = (now) => { stop.current(); show(now); };
     async function send() {
       due = Infinity;
       const { again, ...got } = await askPrice({ seller, datasetId, edition, question }, hash, request.signal);
       if (request.signal.aborted) return;
-      if (!again) { end(got); return; }
-      says = got.says;
+      // One lost request doesn't end a wait that the seller has confirmed.
+      if (!again || (got.error && !says)) { end(got); return; }
+      says = got.says ?? says;
       due = Date.now() + again * 1000;
       show(waiting());
     }

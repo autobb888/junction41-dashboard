@@ -59,7 +59,7 @@ test('nothing is asked before the button; then the question and its edition are,
   const m = await probe();
   assert.deepEqual([calls.length, state()], [0, NOTHING]);
   m.act(() => now().ask());
-  assert.equal(now().busy, true);
+  assert.deepEqual([now().busy, now().waiting], [true, { says: null, seconds: 0 }]);
   await settle();
   assert.deepEqual([calls[0].method, calls[0].path, calls[0].body], ['POST', '/v1/datasets/iSeller/orchard-2026/price', { edition: 3, ...RED }]);
   assert.deepEqual(state(), { ...NOTHING, price: priceOf(RED) });
@@ -176,6 +176,7 @@ test('stopped while a request is on its way: its answer starts nothing', async (
   await ask(m);
   await pass(m, 30_000);
   assert.equal(calls.length, 1, 'one request at a time');
+  assert.deepEqual(now().waiting, { says: null, seconds: 30 }, 'how long is known before the seller says anything');
   m.act(() => now().clear());
   late(COUNTING);
   await settle();
@@ -209,6 +210,32 @@ test('a refusal is the answer: it is not asked again by itself', async () => {
     await pass(m, 60_000);
     assert.equal(calls.length, 1, code);
   }
+});
+
+test('once the seller counts, a request that got lost does not end the wait; it is asked again after 5 seconds', async () => {
+  const html = { status: 502, get body() { throw new SyntaxError('<html>'); } };
+  const offline = { get status() { throw new TypeError('Failed to fetch'); } };
+  answers = [COUNTING, html, offline, COUNTING, ok(priceOf(RED))];
+  const m = await probe();
+  await ask(m);
+  await pass(m, 2000);
+  assert.deepEqual([calls.length, state()], [2, { ...NOTHING, busy: true, waiting: { says: 'SELLER_COUNTING says the server', seconds: 2 } }]);
+  await pass(m, 4000);
+  assert.equal(calls.length, 2);
+  await pass(m, 1000);
+  assert.deepEqual([calls.length, now().busy], [3, true]);
+  await pass(m, 5000);
+  await pass(m, 2000);
+  assert.deepEqual([calls.length, now().price?.rows], [5, 214]);
+  // A refusal ends it, also then; and a network that stays away does after the 4 minutes.
+  answers = [COUNTING, refuse(409, 'DATASET_NO_ROWS')];
+  await ask(m);
+  await pass(m, 2000);
+  assert.deepEqual([now().busy, now().error.code], [false, 'DATASET_NO_ROWS']);
+  answers = [COUNTING, offline];
+  await ask(m);
+  for (let s = 0; s < 240; s++) await pass(m, 1000);
+  assert.match(now().error.message, /no price after 4 minutes/);
 });
 
 test('no network, or an answer that is not one, is said; signed out meanwhile, the page asks to sign in', async () => {

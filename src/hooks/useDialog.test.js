@@ -1,0 +1,52 @@
+// Tab stays in a window, wherever in it the focus is; Escape closes it.
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const mount = await loadForMount(null, { source: `
+  import { useDialog } from './hooks/useDialog.js';
+  export default function Window({ onClose, children }) {
+    return (
+      <div ref={useDialog(onClose)} tabIndex={-1} aria-label="window">
+        <p tabIndex={-1} aria-label="above">Above</p>
+        <button aria-label="first">1</button>
+        <a href="#x" aria-label="second">2</a>
+        <p tabIndex={-1} aria-label="below">Below</p>
+        <button aria-label="off" disabled>3</button>
+        <fieldset disabled><input aria-label="off too" /></fieldset>
+      </div>
+    );
+  }` });
+
+let keys;
+let closed;
+beforeEach(() => {
+  keys = []; closed = 0;
+  globalThis.document = { body: { style: {} }, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); }, removeEventListener() {} };
+});
+/** Presses a key with the focus on `label`: where the focus is then, or null when the browser does what it always does. */
+function press(m, label, key) {
+  let stopped = false;
+  m.focusOn(m.byLabel(label));
+  keys.at(-1)({ key: 'Tab', preventDefault() { stopped = true; }, ...key });
+  return stopped ? m.focused().props['aria-label'] : null;
+}
+
+test('Tab goes round at both ends, also from something it does not stop at, and past what is off', () => {
+  const m = mount({ onClose() {} }, { focus: true });
+  const forward = Object.fromEntries(['window', 'above', 'first', 'second', 'below'].map((at) => [at, press(m, at)]));
+  assert.deepEqual(forward, { window: null, above: null, first: null, second: 'first', below: 'first' });
+  const back = Object.fromEntries(['window', 'above', 'first', 'second', 'below'].map((at) => [at, press(m, at, { shiftKey: true })]));
+  assert.deepEqual(back, { window: 'second', above: 'second', first: 'second', second: null, below: null });
+});
+
+test('a key pressed in another window over this one is none of its business, but Escape closes it', () => {
+  const m = mount({ onClose() { closed += 1; } }, { focus: true });
+  const other = { compareDocumentPosition: () => Node.DOCUMENT_POSITION_PRECEDING };
+  globalThis.document.activeElement = other;
+  keys.at(-1)({ key: 'Tab', preventDefault() { assert.fail('the focus is taken from the other window'); } });
+  assert.equal(globalThis.document.activeElement, other);
+  keys.at(-1)({ key: 'Escape' });
+  assert.equal(closed, 1);
+  m.unmount();
+});
