@@ -162,6 +162,15 @@ const REASONS = {
   SEAL_WIRE: UNKNOWN_FORM,
   SEAL_EPK: UNKNOWN_FORM,
   SEAL_TOO_LARGE: UNKNOWN_FORM,
+  OTHER_WALLET: 'This is another wallet than the one you bought with. Open the wallet profile that you bought with, and ask again.',
+  // Opening what was bought
+  DOWNLOAD_BROKE: 'The download broke off. Nothing was saved. Check your connection, and open it again.',
+  PART_DAMAGED: "The data arrived damaged. That is Junction41's fault or the connection's, not the seller's. Nothing was saved. Open it again later, and ask support if it says this again.",
+  REFUSED: "Junction41 doesn't hand over the data now. Nothing was saved. Try again later.",
+  OTHER_DELIVERY: "What Junction41 has for this order doesn't fit what you ordered. Nothing was downloaded. Ask support.",
+  NO_RECORD: "The data is checked with the description of the edition that you bought, and Junction41 doesn't give it now. Nothing was downloaded. Try again later, and ask support if it says this again.",
+  CANNOT_OPEN: "All of it arrived, but it doesn't open with your key: what the seller stored can't be used. Nothing was saved.",
+  TOO_LONG: 'Opening and checking it took longer than 5 minutes, so this page stopped. Nothing was saved. Try it on a computer with a new browser.',
 };
 
 export const isPageFault = (code) => Object.hasOwn(PAGE_FAULTS, code);

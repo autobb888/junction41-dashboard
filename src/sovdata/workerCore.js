@@ -1,8 +1,10 @@
 // What the sale worker does, apart from being a worker (that is sale.worker.js): starts the pinned Verus library, and
-// makes keys, opens a wallet's answer and tries a key with it. Every message gets an answer; an error is one too.
+// makes keys, opens a wallet's answer, tries a key and opens a purchase with it. Every message gets an answer; an error is
+// one too.
 import {
   SealError, equalBytes, fromHex, openPart, openWalletAnswer, sealPart, toHex, wrapRawLib,
 } from './shared/index.ts';
+import { openSale } from './openSale.js';
 import { runGlue } from './verusGlue.js';
 
 // This catches a damaged or half-updated file. It can't protect from whoever serves the site: they serve this line too.
@@ -20,7 +22,7 @@ function startLibrary(wasm) {
   return lib;
 }
 
-/** `loadRaw` fetches the WebAssembly file. Returns `handle(message)`, a promise of the answer. */
+/** `loadRaw` fetches the WebAssembly file. Returns `handle(message, tell)`, a promise of the answer; `tell` hears how far it is. */
 export function createCore({ loadRaw }) {
   async function fetchLibrary() {
     const wasm = await loadRaw().catch((e) => {
@@ -76,11 +78,13 @@ export function createCore({ loadRaw }) {
       const opened = openPart(lib, fromHex(ivkHex), part);
       return { ok: equalBytes(opened, content), sealMs, openMs: since(start) };
     },
+
+    openSale: async (message, tell) => openSale(await library(), message, tell),
   };
 
-  return async function handle(message) {
+  return async function handle(message, tell) {
     try {
-      return await handlers[message.type](message);
+      return await handlers[message.type](message, tell);
     } catch (e) {
       // Any other error could quote what it was given, which may be a key: only its name goes out.
       const { code, message: text } = e instanceof SealError ? e : new SealError('SEAL_LIB', `The worker failed (${e.name}).`);

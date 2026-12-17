@@ -1,0 +1,63 @@
+{
+  "about": "Rows saved as CSV, the same by the website (src/sovdata/saveAs.js) and by the dispatcher (data-open --format csv). RFC 4180: a line of names first, every line ends in CR LF, a cell with a quote mark, a comma, a CR or an LF stands in quote marks, and quote marks in it are doubled. The columns are the fields of the dataset's record, in their order. A row is given as its line of JSON Lines. Text that starts with = + - @, a tab or a CR gets an apostrophe in front, so that no spreadsheet reads it as a formula; numbers don't. A value that is null or isn't there is an empty cell, a list or an object is its JSON.",
+  "cases": [
+    { "name": "no rows", "fields": ["a", "b"], "rows": [], "csv": "a,b\r\n" },
+    {
+      "name": "text, numbers, yes and no, nothing",
+      "fields": ["name", "n", "ok"],
+      "rows": ["{\"name\":\"plum\",\"n\":1.5,\"ok\":true}", "{\"n\":0,\"ok\":false}", "{\"name\":null,\"ok\":null}", "{\"name\":\"\"}", "{}"],
+      "csv": "name,n,ok\r\nplum,1.5,true\r\n,0,false\r\n,,\r\n,,\r\n,,\r\n"
+    },
+    {
+      "name": "the order is that of the fields, the last of two equal keys counts, and a key that is no field is left out",
+      "fields": ["b", "a"],
+      "rows": ["{\"a\":1,\"b\":2,\"c\":3}", "{\"a\":1,\"a\":4}"],
+      "csv": "b,a\r\n2,1\r\n,4\r\n"
+    },
+    {
+      "name": "what has to stand in quote marks",
+      "fields": ["t"],
+      "rows": ["{\"t\":\"a,b\"}", "{\"t\":\"say \\\"hi\\\"\"}", "{\"t\":\"two\\nlines\"}", "{\"t\":\"two\\r\\nlines\"}", "{\"t\":\"a\\rb\"}", "{\"t\":\"a;b\\tc 'd'\"}", "{\"t\":\" x \"}"],
+      "csv": "t\r\n\"a,b\"\r\n\"say \"\"hi\"\"\"\r\n\"two\nlines\"\r\n\"two\r\nlines\"\r\n\"a\rb\"\r\na;b\tc 'd'\r\n x \r\n"
+    },
+    {
+      "name": "text that a spreadsheet would read as a formula",
+      "fields": ["t"],
+      "rows": [
+        "{\"t\":\"=1+1\"}", "{\"t\":\"+49 30 1234\"}", "{\"t\":\"-5\"}", "{\"t\":\"@SUM(A1)\"}", "{\"t\":\"\\t=1\"}", "{\"t\":\"\\r=1\"}",
+        "{\"t\":\"=HYPERLINK(\\\"http://x\\\",\\\"y\\\")\"}", "{\"t\":\"=\"}"
+      ],
+      "csv": "t\r\n'=1+1\r\n'+49 30 1234\r\n'-5\r\n'@SUM(A1)\r\n'\t=1\r\n\"'\r=1\"\r\n\"'=HYPERLINK(\"\"http://x\"\",\"\"y\"\")\"\r\n'=\r\n"
+    },
+    {
+      "name": "text that only has such a character further on",
+      "fields": ["t"],
+      "rows": ["{\"t\":\"a=1\"}", "{\"t\":\" =1\"}", "{\"t\":\"'=1\"}", "{\"t\":\"1-2\"}", "{\"t\":\"\\n=1\"}"],
+      "csv": "t\r\na=1\r\n =1\r\n'=1\r\n1-2\r\n\"\n=1\"\r\n"
+    },
+    {
+      "name": "numbers get no apostrophe, and are those of JavaScript: about 16 digits",
+      "fields": ["n"],
+      "rows": ["{\"n\":-5}", "{\"n\":-0.25}", "{\"n\":-0}", "{\"n\":1.50}", "{\"n\":1e21}", "{\"n\":-1e-7}", "{\"n\":12345678901234567890}", "{\"n\":-1e999}"],
+      "csv": "n\r\n-5\r\n-0.25\r\n0\r\n1.5\r\n1e+21\r\n-1e-7\r\n12345678901234567000\r\n-Infinity\r\n"
+    },
+    {
+      "name": "a list and an object",
+      "fields": ["v"],
+      "rows": ["{\"v\":[1,\"x\"]}", "{\"v\":{\"a\": null}}", "{\"v\":[]}"],
+      "csv": "v\r\n\"[1,\"\"x\"\"]\"\r\n\"{\"\"a\"\":null}\"\r\n[]\r\n"
+    },
+    {
+      "name": "names of fields are text too, and one may be called like something that every object has",
+      "fields": ["=cmd", "a,b", "constructor", "__proto__"],
+      "rows": ["{\"a,b\":1}", "{\"constructor\":2,\"__proto__\":3}"],
+      "csv": "'=cmd,\"a,b\",constructor,__proto__\r\n,1,,\r\n,,2,3\r\n"
+    },
+    {
+      "name": "any script",
+      "fields": ["städte"],
+      "rows": ["{\"städte\":\"Zürich\"}", "{\"städte\":\"東京\"}", "{\"städte\":\"\\ud83c\\udfac\"}"],
+      "csv": "städte\r\nZürich\r\n東京\r\n🎬\r\n"
+    }
+  ]
+}

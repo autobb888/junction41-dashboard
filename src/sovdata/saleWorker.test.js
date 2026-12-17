@@ -37,6 +37,24 @@ test('one promise per message: answers find their question in any order, an erro
   await assert.rejects(opened, (e) => e instanceof Error && e.code === 'SEAL_WIRE' && e.message === 'cut short');
 });
 
+test('how far a purchase is goes to whoever opens it, and is not its answer', async () => {
+  const sale = startSaleWorker();
+  const [worker] = workers;
+  const heard = [];
+  const opened = sale.openSale({ jobId: 'j' }, (progress) => heard.push(progress));
+  const other = sale.load();
+  const [{ id }, { id: otherId }] = worker.sent;
+  assert.deepEqual(worker.sent[0], { type: 'openSale', jobId: 'j', id });
+  worker.onmessage({ data: { id, progress: { part: 0, of: 2, done: 0.5 } } });
+  worker.onmessage({ data: { id: otherId, progress: { part: 9 } } }); // nobody listens there
+  worker.onmessage({ data: { id, progress: { part: 1, of: 2, done: 0.9 } } });
+  worker.onmessage({ data: { id, ok: true, rows: 3 } });
+  worker.onmessage({ data: { id: otherId, loadMs: 1 } });
+  assert.deepEqual(heard, [{ part: 0, of: 2, done: 0.5 }, { part: 1, of: 2, done: 0.9 }]);
+  assert.deepEqual(await opened, { ok: true, rows: 3 });
+  assert.deepEqual(await other, { loadMs: 1 });
+});
+
 test('a worker that cannot start, or dies, fails every question, also a later one', async () => {
   const sale = startSaleWorker();
   const asked = codeOf(sale.load());
@@ -75,6 +93,18 @@ test('the worker file and this one speak the same messages, with the real librar
   const { ok } = await sale.roundTrip({ ...key, bytes: 1000 });
   assert.equal(ok, true);
   assert.equal(await codeOf(sale.openAnswer({ ivkHex: key.ivkHex, epk: 'zz', objectdata: '' })), 'SEAL_WIRE');
+
+  const { deliver, orderOf, sellFile, utf8 } = await import('../test-utils/saleDelivery.js');
+  const sold = sellFile(utf8('a book'), { sealTo: key.addressHex });
+  const order = orderOf(sold);
+  const { manifest, parts } = deliver(sold, order.jobHash);
+  t.mock.method(globalThis, 'fetch', async (url) => new Response(url.endsWith('/sealed') ? JSON.stringify({ data: { deliveryNumber: 1, manifest } }) : parts[0]));
+  const heard = [];
+  const { jobHash, datasetTerms: { canonical: terms }, sale: { rows, bytes } } = order;
+  const { blobs, ...answer } = await sale.openSale({ jobId: order.id, ivkHex: key.ivkHex, sale: { jobHash, terms, rows, bytes }, record: sold.record }, (at) => heard.push(at));
+  assert.deepEqual(answer, { ok: true, rows: 0, bytes: 6, failures: [], proof: true });
+  assert.equal(await blobs.file.text(), 'a book');
+  assert.deepEqual(heard.at(-1), { part: 1, of: 1, done: 1 });
 });
 
 test('a library the site does not have (an old tab after an update) is told as that', async (t) => {

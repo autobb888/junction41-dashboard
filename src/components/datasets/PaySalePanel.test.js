@@ -3,6 +3,7 @@
 // refuses an invoice by the rules of the backend (src/jobs/dataset-sale.ts).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 
@@ -43,6 +44,7 @@ beforeEach(() => {
     addEventListener: (name, fn) => { if (name === 'visibilitychange') hears.push(fn); },
     removeEventListener: (name, fn) => { hears = hears.filter((f) => f !== fn); },
   };
+  globalThis.sessionStorage = fakeStorage();
   clock = installFakeTimers(NOW);
   // A limit on a request runs on the fake clock too.
   globalThis.setTimeout = (fn, ms, ...rest) => {

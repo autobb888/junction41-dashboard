@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
 import { flush, swamRig } from '../test-utils/swamRig.js';
+import { rememberKey } from '../utils/saleKey.js';
 import { saleView } from '../utils/saleStage.js';
 import { commandsFor } from './commands.js';
 import { projectFromJob, stateLabel, waitsOnYou } from './project.js';
@@ -122,6 +123,33 @@ test('released: open it first, then confirm or dispute; the bar of other work is
   assert.match(says(m), /Ready to open Your data is released\. Open and save it: Junction41 keeps it until at least/);
   for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']) assert.ok(buttons(m).includes(name), name);
   assert.doesNotMatch(says(m), /Reject Delivery|Nudge|The rows are ready|Work delivered|closes them|Session/);
+});
+
+test('data that is wrong leads from its card to the dispute window, like the command does', async () => {
+  const job = order('released');
+  rememberKey(`iMe/iSeller/${job.sale.sale}`, 'key', { addressHex: job.sale.sealTo });
+  rig.answers['/v1/datasets/iSeller/orchard-2026'] = {};
+  globalThis.__openSale = async () => { throw Object.assign(new Error(), { code: 'CANNOT_OPEN' }); };
+  const m = await show(job);
+  await m.press(m.button(/^Open your data$/));
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+  await m.press(m.button('Open a dispute'));
+  assert.match(m.textOf(m.find((n) => n.props.role === 'dialog')), /dispute/i);
+});
+
+test('the conversation stays at its end, and where its data is opened at the start of that: a code to scan is not cut off', async () => {
+  const m = await show(order('released'));
+  const socket = rig.socket(m, 'a');
+  let stepAt; // where it begins, from the top of the conversation
+  const el = { scrollTop: 600, clientHeight: 400, scrollHeight: 1000, getBoundingClientRect: () => ({ top: 50 }), querySelector: (q) => { assert.equal(q, '.sale-open'); return { getBoundingClientRect: () => ({ top: 50 + stepAt - el.scrollTop }) }; } };
+  m.log().props.ref.current = el;
+  const after = async (begins, height) => { stepAt = begins; el.scrollHeight = height; m.act(() => socket.fire('message', { id: `m${height}`, senderVerusId: 'iSeller', content: 'x', createdAt: at(-1) })); await flush(); return el.scrollTop; };
+  assert.equal(await after(950, 1100), 1100, 'all of it fits: the end');
+  el.scrollTop = 700; // the browser goes no further
+  assert.equal(await after(950, 1800), 938, 'it is taller than the view: its start');
+  el.scrollTop = 1200;
+  m.act(() => m.log().props.onScroll({ currentTarget: el }));
+  assert.equal(await after(950, 1810), 1200, 'you have read on in it');
 });
 
 test('the commands under "/" speak of the data', async () => {

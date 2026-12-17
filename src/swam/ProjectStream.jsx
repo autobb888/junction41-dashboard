@@ -27,8 +27,11 @@ function composerHint(status, name, attached, sale) {
   return sale && !sale.over ? 'This order takes no messages now.' : 'This hire has ended.';
 }
 
-function toEnd(el, place) {
-  el.scrollTop = el.scrollHeight;
+/** The end. But a step in which data is opened may be taller than the view: then its start, or where you have read on to in it. */
+function toEnd(el, place, isOrder) {
+  const step = isOrder && el.querySelector('.sale-open');
+  const start = step ? el.scrollTop + step.getBoundingClientRect().top - el.getBoundingClientRect().top - 12 : Infinity;
+  el.scrollTop = start < el.scrollHeight - el.clientHeight ? Math.max(el.scrollTop, start) : el.scrollHeight;
   place.current = { following: true, top: el.scrollTop };
 }
 
@@ -48,7 +51,8 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const banners = [paymentBanner(job, true), extensionAwaitingBanner(job, true)].filter(Boolean);
   const status = chat.jobStatus ?? job.status;
   const closed = !canWrite(status) || chat.endPanel === 'done';
-  const sale = isSale(job) ? saleView(job) : null;
+  const isOrder = isSale(job);
+  const sale = isOrder ? saleView(job) : null;
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
   const fileOf = useMessageFiles(job.id, messages);
@@ -64,18 +68,18 @@ export default function ProjectStream({ session, chat, job, project, user, draft
     if (fromEnd.current !== null) {
       el.scrollTop = el.scrollHeight - fromEnd.current;
       fromEnd.current = null;
-    } else if (place.current.following || mineJustSent) toEnd(el, place);
-  }, [contents, mineJustSent]);
+    } else if (place.current.following || mineJustSent) toEnd(el, place, isOrder);
+  }, [contents, mineJustSent, isOrder]);
 
   // Cards fill in after they appear, pictures load, and the composer grows: stay at the end through all of it.
   useEffect(() => {
     const el = logRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => { if (place.current.following) toEnd(el, place); });
+    const observer = new ResizeObserver(() => { if (place.current.following) toEnd(el, place, isOrder); });
     observer.observe(el);
     observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, []);
+  }, [isOrder]);
 
   function earlier() {
     const el = logRef.current;
@@ -97,7 +101,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         <div className="swam-stream">
           {hasEarlier && <button type="button" className="swam-earlier" onClick={earlier}>Earlier messages</button>}
           {foldSteps(items).map((item) => (item.kind === 'card' ? (
-            <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} />
+            <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} onCommand={onCommand} />
           ) : (
             <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} />
           )))}

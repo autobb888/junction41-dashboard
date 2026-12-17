@@ -3,6 +3,7 @@
 // seller. Then come the rules that hold for all of them: no two things on the page may contradict each other about money.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { projectFromJob } from '../swam/project.js';
@@ -30,6 +31,7 @@ beforeEach(async () => {
   mounted = [];
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
+  globalThis.sessionStorage = fakeStorage();
   clock = installFakeTimers(NOW);
   globalThis.fetch = async (url) => {
     const path = String(url).replace(/^.*(?=\/v1)/, '');

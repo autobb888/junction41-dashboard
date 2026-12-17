@@ -2,6 +2,7 @@
 // manager, and none of the parts that are about work.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { at, datasetTerms, EVERY_STAGE, FEE_TX, NOW, PAID, saleJob, SELLER_TX } from '../test-utils/saleJobs.js';
 import { formatDateTime } from '../utils/date.js';
@@ -37,6 +38,7 @@ beforeEach(() => {
   globalThis.__query = '';
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
+  globalThis.sessionStorage = fakeStorage();
   clock = installFakeTimers(NOW);
   globalThis.fetch = async (url) => {
     const path = String(url).replace(/^.*(?=\/v1)/, '');

@@ -9,6 +9,7 @@ import { AWAY } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
 import { escaped, shown } from '../../utils/visibleText';
 import CopyButton from '../CopyButton';
+import OpenSale from './OpenSale';
 import ReportPayment from './ReportPayment';
 
 /** "214 rows, 61.0 KB, for 0.0214 VRSC and 0.00107 VRSC platform fee", as the server has it. */
@@ -40,10 +41,10 @@ function againPath({ sellerVerusId, serviceId, datasetTerms }) {
 /**
  * An order for a dataset: what its stage means for the one who looks at it, what became of the money, and what was
  * ordered. The swam manager, the job page and the job list draw this one card. Paying, cancelling, confirming and
- * disputing are beside it, in SaleActions. `onOpen` opens the data here, and `onUpdate` reads the order again; without them
- * the card has no button for that, and no place to report a payment. `away`: no news of the order comes from Junction41.
+ * disputing are beside it, in SaleActions. `onUpdate` reads the order again; without it the data isn't opened here, and no
+ * payment is reported. `onDispute` opens the window of a dispute. `away`: no news of the order comes from Junction41.
  */
-export default function SaleCard({ job, away, onOpen, onUpdate }) {
+export default function SaleCard({ job, away, onUpdate, onDispute }) {
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
@@ -71,7 +72,7 @@ export default function SaleCard({ job, away, onOpen, onUpdate }) {
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}
       </details>
       {onUpdate && <ReportPayment job={job} parts={view.parts} shown={view.canReport} onUpdate={onUpdate} />}
-      {view.canOpen && onOpen && <button type="button" className="btn-primary" onClick={onOpen}>Open your data</button>}
+      {view.canOpen && onUpdate && <OpenSale job={job} onUpdate={onUpdate} onDispute={onDispute} />}
       {view.askAgain && <Link to={againPath(job)} className="btn-secondary">Ask again</Link>}
     </div>
   );

@@ -36,17 +36,21 @@ export function startSaleWorker() {
     asked.clear();
   }
   worker.onerror = () => end('WORKER_FAILED', 'The worker did not start, or stopped because of an error.');
-  worker.onmessage = ({ data: { id, error, ...answer } }) => {
-    const { resolve, reject } = asked.get(id);
+  worker.onmessage = ({ data: { id, progress, error, ...answer } }) => {
+    const { resolve, reject, onProgress } = asked.get(id);
+    if (progress) {
+      onProgress?.(progress);
+      return;
+    }
     asked.delete(id);
     if (error) reject(failure(error));
     else resolve(answer);
   };
 
-  const ask = (type) => (fields) => new Promise((resolve, reject) => {
+  const ask = (type) => (fields, onProgress) => new Promise((resolve, reject) => {
     if (ended) throw ended;
     lastId += 1;
-    asked.set(lastId, { resolve, reject });
+    asked.set(lastId, { resolve, reject, onProgress });
     worker.postMessage({ ...fields, type, id: lastId });
   });
 
@@ -55,6 +59,7 @@ export function startSaleWorker() {
     newOneTimeKey: ask('newOneTimeKey'),
     openAnswer: ask('openAnswer'),
     roundTrip: ask('roundTrip'),
+    openSale: ask('openSale'), // the one that also says how far it is
     stop: () => end('STOPPED', 'The worker was stopped.'),
   };
 }

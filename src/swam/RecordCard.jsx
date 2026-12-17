@@ -108,9 +108,9 @@ const STEPS = {
       </>
     ),
   }),
-  sale: ({ job, session }) => {
+  sale: ({ job, session, onCommand }) => {
     const { title, state, needs, over } = saleView(job);
-    return { verb: title, tone: over ? 'off' : needs || state === 'failed' ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} /> };
+    return { verb: title, tone: over ? 'off' : needs || state === 'failed' ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} onDispute={() => onCommand('dispute')} /> };
   },
   completed: () => ({ verb: 'Completed' }),
   reviewed: ({ session: { review } }) => ({
@@ -126,8 +126,8 @@ const STEPS = {
  * One thing that happened to the hire, as a step of the conversation. It holds the job page's own parts, whole. `more`
  * are the small steps that followed at once. The hire starts with what you asked for, in your words.
  */
-export default function RecordCard({ card, more = [], job, session, node, onLookInside }) {
-  const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside });
+export default function RecordCard({ card, more = [], job, session, node, onLookInside, onCommand }) {
+  const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside, onCommand });
   const where = { 'data-type': card.type, 'data-node': node.id };
   const asked = card.type === 'hired' && job.description;
   const step = (

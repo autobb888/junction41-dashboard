@@ -1,6 +1,7 @@
 // The card of an order for a dataset: the words of its stage, the money, what was ordered, and the button that goes on.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { shortTime } from '../../utils/date.js';
@@ -16,6 +17,7 @@ beforeEach(() => {
   mounted = []; calls = [];
   tiers = () => ({ ok: true, status: 200, json: async () => ({ data: { tiers: [{ confirmations: 0 }], datasetSales: { tiers: TIERS } } }) });
   globalThis.__viewer = { verusId: 'iMe' };
+  globalThis.sessionStorage = fakeStorage();
   posts = [];
   taken = () => [200, { data: {}, meta: { verificationNote: 'Transaction found but needs 1 confirmation (has 0)' } }];
   globalThis.fetch = async (url, init) => {
@@ -29,7 +31,7 @@ beforeEach(() => {
   };
   clock = installFakeTimers(NOW);
 });
-afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); clock.restore(); });
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); clock.restore(); delete globalThis.sessionStorage; });
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 const load = () => loadForMount('components/datasets/SaleCard.jsx', { stubs: STUBS });
@@ -123,12 +125,10 @@ test('money that comes back, with its transaction', async () => {
 });
 
 test('one order, one way on: open it, or ask again', async () => {
-  let opened = 0;
-  const m = await card(saleJob('released'), { onOpen: () => { opened += 1; } });
-  m.click(m.button('Open your data'));
-  assert.equal(opened, 1);
-  assert.ok(!has(await card(saleJob('released')), 'Open your data'), 'this page cannot open it');
-  for (const stage of ['hired', 'sealed', 'expired', 'declined', 'thawed']) assert.ok(!has(await card(saleJob(stage), { onOpen() {} }), 'Open your data'), stage);
+  const OPEN = 'Scan again to open'; // this tab has no key; with one it is "Open your data" (OpenSale.test.js)
+  assert.ok(has(await reporting(saleJob('released')), OPEN));
+  assert.ok(!has(await card(saleJob('released')), OPEN), 'the list of jobs has a way to the order');
+  for (const stage of ['hired', 'sealed', 'expired', 'declined', 'thawed']) assert.ok(!has(await reporting(saleJob(stage)), OPEN), stage);
 
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed']) assert.deepEqual(links(await card(saleJob(stage))), ['/sovagent/iSeller?listing=s-data&dataset=orchard-2026&action=hire'], stage);
   assert.deepEqual(links(await card(saleJob('declined', { serviceId: null }))), ['/sovagent/iSeller?dataset=orchard-2026&action=hire'], 'a listing that is gone');
@@ -138,11 +138,11 @@ test('one order, one way on: open it, or ask again', async () => {
 });
 
 test('a purchase made with a dispatcher shows its command, and how to copy it', async () => {
-  const m = await card(saleJob('released', { sale: { hire: { form: 'signmessage' } } }), { onOpen() {} });
+  const m = await reporting(saleJob('released', { sale: { hire: { form: 'signmessage' } } }));
   assert.match(m.text(), /it can't be opened on this website\..*j41-dispatcher data-open BUYER j-sale/);
   assert.match(m.text(), /Replace BUYER .* j41-dispatcher buyers/);
   assert.ok(has(m, 'Copy'));
-  assert.ok(!has(m, 'Open your data'));
+  assert.ok(!has(m, 'Scan again to open'));
   assert.doesNotMatch((await card(saleJob('released'))).text(), /j41-dispatcher/);
 });
 

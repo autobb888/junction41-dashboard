@@ -23,7 +23,8 @@ const ENDS = { REQUEST_EXPIRED: 'REQUEST_EXPIRED', NOT_FOUND: 'REQUEST_EXPIRED',
 /**
  * `seller`: an i-address, a name, or "wallet-check" for Junction41's own identity. `sale`: the number of a sale there is
  * already, to get its key once more; without one the key is for a new number, the same one until a hire has used it
- * (numberIsUsed). Another seller, or another identity signed in, starts anew by itself.
+ * (numberIsUsed). `sealTo`: the address of that sale. A key for another address is of no use to it, and isn't kept. Another
+ * seller, or another identity signed in, starts anew by itself.
  *
  *   phase    idle → making → waiting → opening → ready; or failed
  *   request  {seller, sale, challengeId, deeplink, …} while there is one
@@ -38,7 +39,7 @@ const ENDS = { REQUEST_EXPIRED: 'REQUEST_EXPIRED', NOT_FOUND: 'REQUEST_EXPIRED',
  *
  * The keys themselves are only in the worker and in sessionStorage (utils/saleKey.js), so this goes on after a reload.
  */
-export default function useSaleKey({ seller, sale: wanted }) {
+export default function useSaleKey({ seller, sale: wanted, sealTo }) {
   const { user, refreshUser } = useAuth();
   const pair = `${user?.verusId}/${seller}`;
   const place = wanted ? `${pair}/${wanted}` : pair;
@@ -46,7 +47,8 @@ export default function useSaleKey({ seller, sale: wanted }) {
 
   function recalled() {
     const request = recall(requestName);
-    const answer = recall(`${pair}/${wanted ?? recall(`${pair}/new`)}`);
+    const kept = recall(`${pair}/${wanted ?? recall(`${pair}/new`)}`);
+    const answer = sealTo && kept?.addressHex !== sealTo ? null : kept;
     return { phase: request ? 'waiting' : answer ? 'ready' : 'idle', request, answer, problem: null };
   }
   const [state, setState] = useState(recalled);
@@ -112,6 +114,7 @@ export default function useSaleKey({ seller, sale: wanted }) {
       const key = await inWorker((w) => w.openAnswer({ ivkHex, epk: sealed.epk, objectdata: sealed.objectdata }));
       if (!key.requestIdHex) throw failure('NO_REQUEST_ID');
       if (key.requestIdHex !== idHex(request.challengeId)) throw failure('OTHER_REQUEST');
+      if (sealTo && key.addressHex !== sealTo) throw failure('OTHER_WALLET');
       if (mine !== turn.current) return;
       const answer = { seller: request.seller, sale: request.sale, addressHex: key.addressHex, wrapped: key.wrapped, before: request.before };
       rememberKey(`${pair}/${answer.sale}`, key.ivkHex, answer);
