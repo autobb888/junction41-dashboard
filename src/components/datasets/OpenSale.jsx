@@ -34,7 +34,7 @@ async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
   try {
     return await fetchWithin(`/v1/datasets/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
   } catch (e) {
-    throw e.code === 'DATASET_NOT_FOUND' ? failure('NO_RECORD') : e;
+    throw ['EDITION_NOT_FOUND', 'DATASET_NOT_FOUND'].includes(e.code) ? failure('NO_RECORD') : e;
   }
 }
 

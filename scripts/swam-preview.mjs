@@ -173,7 +173,7 @@ Object.entries(OPENED).forEach(([name, [sell, { sold: cheat = (sold) => sold, se
   const id = `o-${name}`;
   const sale = 20 + i;
   const sold = sell({ sale, sealTo: keyOf(`iPreviewData/${sale}`).addressHex });
-  RECORDS.set(`${sold.terms.dataset} ${sold.terms.edition}`, { ...readings, ...sold.record });
+  RECORDS.set(`${sold.terms.dataset} ${sold.terms.edition}`, { ...sold.record, sellerVerusId: 'iPreviewData' });
   const { manifest, parts } = deliver(cheat(sold), `${id}-hash`, { sealedTo });
   DELIVERED.set(id, { manifest, parts: line ? parts.map((part) => line(Uint8Array.from(part))) : parts, gone });
   JOBS.push(orderOf(sold, { id, jobHash: `${id}-hash`, buyerVerusId: ME, sellerVerusId: 'iPreviewData', serviceId: 'l-4', amount: 0.0824, payment: { feeAmount: 0.00412 } }, saleJob));
@@ -359,8 +359,9 @@ function answer(method, url, body) {
   }
   const one = /^\/v1\/datasets\/([^/]+)\/([^/]+)$/.exec(p);
   if (one) {
-    const data = RECORDS.get(`${one[2]} ${q.get('edition')}`) ?? forSale(one[1], one[2]);
-    return data ? { data } : null;
+    const edition = q.get('edition');
+    const data = edition ? RECORDS.get(`${one[2]} ${edition}`) : forSale(one[1], one[2]);
+    return data ? { data } : edition ? refuse(404, 'EDITION_NOT_FOUND', "Junction41 doesn't know this edition of this dataset") : null;
   }
   const seller = /^\/v1\/(?:agents|services\/agent)\/([^/]+)$/.exec(p)?.[1];
   if (seller && NAMES[seller]) {

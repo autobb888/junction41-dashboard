@@ -290,7 +290,8 @@ test('what came whole and doesn\'t open is the seller\'s: the dispute is offered
 });
 
 test('no record of the edition: nothing is downloaded, and it isn\'t checked with another edition\'s', async () => {
-  for (const [answer, words] of [[[404, { error: { code: 'DATASET_NOT_FOUND', message: 'x' } }], /description of the edition that you bought.*Nothing was downloaded\./], [[0], /could not be reached/], [[502, 'x'], /HTTP_502/]]) {
+  const none = (code) => [[404, { error: { code, message: 'x' } }], /description of the edition that you bought.*Nothing was downloaded\./];
+  for (const [answer, words] of [none('EDITION_NOT_FOUND'), none('DATASET_NOT_FOUND'), [[0], /could not be reached/], [[502, 'x'], /HTTP_502/]]) {
     server['/v1/datasets/iSeller/orchard-2026?edition=3'] = answer;
     const m = await show();
     await m.press('Open your data');

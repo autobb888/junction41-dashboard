@@ -47,9 +47,9 @@ export function editionOf(number, texts, salts = texts.map((_, i) => sha256(utf8
   };
 }
 
-/** The terms that the buyer signs, and the dataset of this edition as GET /v1/datasets/:seller/:datasetId gives it. */
+/** The terms that the buyer signs, and the record of this edition as GET /v1/datasets/:seller/:datasetId?edition=<n> gives it. */
 function termsOf(dataset, edition, question, { rows, rowsRoot = null, sealTo, sale }) {
-  const record = { ...dataset, edition: { number: edition.number, date: '2026-12-01', sha256: edition.sha256, rowsRoot } };
+  const record = { sellerVerusId: 'iSeller', ...dataset, edition: { number: edition.number, date: '2026-12-01', sha256: edition.sha256, rowsRoot } };
   const made = saleTerms({ v: 2, dataset: dataset.datasetId, edition: edition.number, editionSha256: edition.sha256, ...question, ...(question.buy === 'rows' && { rows }), price: '0.0001', sale, sealTo }, record, HASHES);
   if (!made.ok) throw new Error(made.message);
   return { record, terms: made.terms, canonical: made.canonical, termsHash: made.hash };
