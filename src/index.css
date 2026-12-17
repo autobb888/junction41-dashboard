@@ -161,7 +161,7 @@ h3 {
 .dataset-from a { color: var(--accent); }
 .dataset-from a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dataset-about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
-.dataset-size { font-variant-numeric: tabular-nums; }
+.dataset-size { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dataset-columns { display: flex; flex-wrap: wrap; gap: 5px; }
 .dataset-columns li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border-radius: 5px; font: 400 12px/1.5 var(--font-mono); background: var(--bg-elevated); }
 .dataset-columns li[data-more] { background: none; font-family: var(--font-sans); }

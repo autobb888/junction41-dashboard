@@ -39,15 +39,10 @@ function cannotHire({ kind, rows, edition, pricing, wholePrice }) {
 }
 
 /**
- * Keeps the focus in `window`: it goes there on opening and back where it was on closing. An element that has it can go with an
- * answer; then it moves to `came`, which is what came in its place. Whoever is elsewhere in the window stays there.
+ * Keeps the focus in `window`. An element that has it can go with an answer; then it moves to `came`, which is what came in its
+ * place. Whoever is elsewhere in the window stays there.
  */
 function useFocusInside(window, came) {
-  useLayoutEffect(() => {
-    const before = document.activeElement;
-    window.current?.focus();
-    return () => before?.focus();
-  }, [window]);
   useLayoutEffect(() => {
     if (document.activeElement === document.body) (came.current ?? window.current)?.focus();
   });

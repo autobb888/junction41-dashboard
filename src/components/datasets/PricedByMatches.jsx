@@ -16,7 +16,7 @@ export default function PricedByMatches({ service, sellerId, onClose }) {
   const [start, ...options] = command.split(/ (?=--)/); // a line breaks before an option, not inside it
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={onClose}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label="How to hire this dataset" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="How to hire this dataset" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-gray-700 flex justify-between items-start">
           <div className="min-w-0">
             <h2 className="text-xl font-bold text-white">How to hire this dataset</h2>

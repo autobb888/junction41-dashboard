@@ -415,6 +415,7 @@ test('the new edition is not there yet, not for sale, or cannot be read: each is
     [orchard(), /Junction41 still has edition 3, as it is here\. Try again in a few minutes\./, true],
     [404, /This dataset is not for sale right now\./, false],
     [500, /The dataset could not be read\. Try again\./, true],
+    [fourth({ fields: null }), /The dataset could not be read\. Try again\./, true],
   ]) {
     const m = await hireWindow();
     m.fill(FIND, 'ripe');
@@ -472,6 +473,14 @@ test('a new edition stays loaded: another dataset and back is not the old one ag
   m.fill('Dataset', 'orchard-2026');
   await m.press(CHECK);
   assert.deepEqual(asks.at(-1), { dataset: 'orchard-2026', edition: 5, buy: 'whole' }, 'and it starts with what is sold now');
+  m.fill('Dataset', 'pears');
+  sells(fourth({ datasetId: 'pears', title: 'Pears' }));
+  await m.press(CHECK);
+  await m.press('Load the new edition');
+  m.fill('Dataset', 'orchard-2026');
+  assert.match(m.says(), /Edition 5/, 'another one that is loaded does not take its place');
+  m.fill('Dataset', 'pears');
+  assert.match(m.says(), /Edition 4/);
 });
 
 test('while the new edition is loaded nothing can be changed, and closed, its answer changes nothing', async () => {

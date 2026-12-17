@@ -100,7 +100,7 @@ const DATASETS = [
   dataset('iPreviewData', 'l-4', 'harbour-2026-all-sensors', 'Harbour readings 2026', 2_400_000, 98_000_000, { whole: '12' }, 'Every sensor, every second.', [
     { name: 'height_m', type: 'number' }, { name: 'wind_kn', type: 'number' },
   ], { edition: { number: 1, date: '2026-11-20', sha256: 'ef'.repeat(32), rowsRoot: null } }),
-  dataset('iPreviewData', 'l-4', 'harbour-guide', 'The harbour guide', 0, 2_300_000, { whole: '0.8' }, 'Tides, moorings and charts for visiting boats, in 60 pages.', [], { kind: 'file', fileName: 'harbour-guide-2026.pdf', mediaType: 'application/pdf' }),
+  dataset('iPreviewData', 'l-4', 'harbour-guide', 'The harbour guide', 0, 2_300_000, { whole: '0.8' }, 'Tides, moorings and charts for visiting boats, in 60 pages.', [], { kind: 'file', fileName: 'harbour_guide_2026_tides_moorings_and_charts_second_edition.pdf', mediaType: 'application/pdf' }),
   dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, { row: '1' }, 'Frost, rain and daylight by town. Ask for what you need in your own words.', [], { edition: null, catalogState: 'legacy' }),
 ];
 // The seller of this one published a new edition after the list was read: its price is asked for in vain until that is loaded.

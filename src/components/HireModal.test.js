@@ -220,3 +220,27 @@ test('the window of a seller without a catalog closes, and names no command for 
   assert.match(m.text(), /priced in vETH\. Only VRSC can be paid on Junction41/);
   assert.doesNotMatch(m.text(), /j41-dispatcher hire/);
 });
+
+// ── The focus ───────────────────────────────────────────────────────────────
+test('each window takes the focus when it opens and gives it back when it closes, also one that cannot be drawn', async () => {
+  const one = FOUR_KINDS[0].dataset;
+  const broken = { ...one, datasetId: 'broken', fields: null };
+  for (const [name, service] of [['Hire Agent', listing({})], ['How to hire this dataset', apples('VRSCTEST')], ['Hire a dataset', datasetListing(one)], ['Hire a dataset', datasetListing(broken)]]) {
+    const doc = globalThis.document;
+    const opener = { focus() { doc.activeElement = opener; } };
+    opener.focus();
+    const mount = await loadForMount('components/HireModal.jsx', { stubs: SET_STUBS });
+    const m = mount({ service, agent: { name: 'grove', id: 'iSeller' }, datasets: [one, broken], onClose() {}, onSuccess() {} }, { focus: true });
+    open.push(m);
+    await waitAll();
+    assert.equal(m.focused()?.props['aria-label'], name);
+    if (service.dataset === one) {
+      m.change(m.byLabel('Dataset'), 'broken');
+      await waitAll();
+      assert.match(m.text(), /can't be shown/);
+      assert.equal(m.focused()?.props['aria-label'], name, 'one window took the place of another');
+    }
+    m.unmount();
+    assert.equal(doc.activeElement, opener, name);
+  }
+});

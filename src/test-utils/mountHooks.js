@@ -83,7 +83,10 @@ class Focus {
     const el = {
       at,
       get tagName() { return el.host.type.toUpperCase(); },
-      takesFocus: () => this.elements.get(at) === el && !this.isDisabled(at),
+      takesFocus: () => {
+        const { type, props } = el.host;
+        return this.elements.get(at) === el && !this.isDisabled(at) && (/^(button|input|select|textarea)$/.test(type) || 'href' in props || 'tabIndex' in props);
+      },
       focus: () => { if (el.takesFocus()) this.move(el); },
       scrollIntoView: () => { this.scrolled.push(at); },
       contains: (other) => other === el || Boolean(other?.at?.startsWith(`${at}.`)),
@@ -279,6 +282,7 @@ class Mounted {
       try { tree = this.expand(out, key); } catch (error) {
         if (!type.getDerivedStateFromError) throw error;
         this.pending.length = before;
+        for (const gone of this.visited) if (gone !== key && gone.startsWith(key)) this.visited.delete(gone); // so they are cleaned up
         made.state = { ...made.state, ...type.getDerivedStateFromError(error) };
         tree = this.expand(made.render(), key);
       }

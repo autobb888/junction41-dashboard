@@ -52,7 +52,7 @@ function BrokenWindow({ onClose }) {
   const ref = useDialog(onClose);
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label="Hire a dataset" className="bg-gray-800 rounded-xl p-6 space-y-4 text-gray-300" onClick={(e) => e.stopPropagation()}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Hire a dataset" className="bg-gray-800 rounded-xl p-6 space-y-4 text-gray-300" onClick={(e) => e.stopPropagation()}>
         <p>This dataset can&apos;t be shown right now.</p>
         <button type="button" className="btn-secondary" onClick={onClose}>Close</button>
       </div>
@@ -399,7 +399,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={onClose}>
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Hire Agent" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Hire Agent" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="p-6 border-b border-gray-700">
           <div className="flex justify-between items-start">

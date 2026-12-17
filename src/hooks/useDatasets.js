@@ -15,7 +15,7 @@ export async function readDataset(seller, datasetId) {
     const res = await fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (res.status === 404) return { gone: true };
     const dataset = res.ok ? (await res.json()).data : null;
-    return dataset?.pricing || dataset?.wholePrice ? { dataset } : { failed: true };
+    return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice) ? { dataset } : { failed: true };
   } catch {
     return { failed: true };
   }

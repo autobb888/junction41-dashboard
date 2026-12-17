@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
-/** A window over the page: Escape closes it, Tab stays in it, and the page behind does not scroll. The ref goes on the window. */
+/**
+ * A window over the page: it takes the focus and gives it back when it goes, Escape closes it, Tab stays in it, and the page
+ * behind does not scroll. The ref goes on the window, which needs tabIndex={-1}.
+ */
 export function useDialog(onClose) {
   const ref = useRef(null);
+
+  useLayoutEffect(() => {
+    const before = document.activeElement;
+    ref.current?.focus();
+    return () => before?.focus();
+  }, []);
 
   // Focus trap (F-22)
   const handleKeyDown = useCallback((e) => {
