@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
-import { flush, swamRig } from '../test-utils/swamRig.js';
+import { flush, reply, swamRig } from '../test-utils/swamRig.js';
 import { saleView } from '../utils/saleStage.js';
 import { commandsFor } from './commands.js';
 import { projectFromJob, stateLabel, waitsOnYou } from './project.js';
@@ -225,4 +225,88 @@ test('Junction41 does not answer: the card of the order says so', async () => {
   rig.clock.advance(15_000);
   await flush();
   assert.doesNotMatch(m.text(), /Can't reach/);
+});
+
+// ── The focus, for somebody without a mouse ─────────────────────────────────
+const withKeys = async (job) => { rig.keepTabs('a'); return rig.show([job], 'a', {}, { focus: true }); };
+const focusAt = (m) => { const n = m.focused(); return n && (n.props['aria-label'] ?? n.props.className); };
+
+test('cancelled: the box of what can be done goes, and the card that says so has the focus', async () => {
+  rig.answers['POST /v1/jobs/a/cancel'] = () => { rig.jobs.a = order('cancelled'); return reply({}); };
+  const m = await withKeys(order('hired'));
+  m.focusOn(m.button('Cancel'));
+  await m.press(m.button('Cancel'));
+  assert.match(says(m), /You cancelled this order/);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(focusAt(m), 'sale-card');
+});
+
+test('an order that moves on takes the focus from nobody who is elsewhere', async () => {
+  const m = await withKeys(order('hired'));
+  m.focusOn(m.button('Cancel'));
+  m.focusOn(m.find((n) => n.type === 'summary'));
+  rig.jobs.a = order('declined');
+  rig.clock.advance(15_000);
+  await flush();
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(m.focused().type, 'summary');
+});
+test('the card takes the focus once for each time that it was in the box', async () => {
+  const m = await withKeys(order('sealed'));
+  const becomes = async (over) => { rig.jobs.a = order('sealed', over); rig.clock.advance(5000); await flush(); };
+  const both = { payment: { txid: 'a1'.repeat(32), platformFeeTxid: 'f1'.repeat(32) } };
+  m.click(m.button('Close'));
+  for (const name of [/^Pay$/, /^Pay for your data/]) { // what can be done, and the line that folds it
+    m.focusOn(m.button(name));
+    await becomes(both);
+    assert.equal(m.byLabel('Actions').props.hidden, true);
+    assert.equal(focusAt(m), 'sale-card');
+    await becomes({});
+  }
+  m.focusOn(m.find((n) => n.type === 'summary'));
+  await becomes(both);
+  assert.equal(m.byLabel('Actions').props.hidden, true);
+  assert.equal(m.focused().type, 'summary');
+});
+test('confirmed: the window of the review has the focus, and gives it to the card when it is closed', async () => {
+  rig.answers['POST /v1/jobs/a/complete'] = () => { rig.jobs.a = order('released', { status: 'completed' }); return reply({}); };
+  const m = await withKeys(order('released'));
+  m.click(m.button('Confirm Complete'));
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'AW1B...'), 'AWsig');
+  m.focusOn(m.button('Submit'));
+  await m.press(m.button('Submit'));
+  assert.equal(focusAt(m), 'Leave a Review');
+  rig.clock.advance(15_000);
+  await flush();
+  assert.equal(focusAt(m), 'Leave a Review', 'each read of the order leaves it there');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+  assert.equal(focusAt(m), 'sale-card');
+});
+test('the focus stays in the review while it is written, and goes back to where it was when the window opened', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await withKeys(order('released'));
+  const close = async () => { for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} }); await flush(); };
+  const field = () => m.find((n) => n.type === 'textarea' && n.props.maxLength === 500);
+  for (const from of [() => m.button('Leave a review'), () => m.find((n) => n.type === 'summary')]) {
+    m.focusOn(from());
+    await m.press(m.button('Leave a review'));
+    m.focusOn(field());
+    m.change(field(), `${field().props.value}a`);
+    assert.equal(m.focused().type, 'textarea');
+    await close();
+    assert.equal(m.focused()?.type, from().type);
+  }
+});
+
+test('closing the review gives the focus back to the button that opened it', async () => {
+  rig.answers['/v1/reviews/job/h-a'] = null;
+  const m = await withKeys(order('released'));
+  m.focusOn(m.button('Leave a review'));
+  await m.press(m.button('Leave a review'));
+  assert.equal(focusAt(m), 'Leave a Review');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(focusAt(m), 'swam-review');
 });

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import QRCode from 'react-qr-code';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
@@ -7,6 +7,7 @@ import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
+import { focusOrderCard } from '../utils/orderCard';
 import { isSale } from '../utils/saleStage';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -130,6 +131,19 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
       if (document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   }, [onClose]);
+
+  // The window takes the focus when it opens, and gives it back when it goes. What had it may be gone by then, as the buttons
+  // of an order for a dataset are once it is confirmed.
+  const sale = isSale(job);
+  useLayoutEffect(() => {
+    if (hidden) return undefined;
+    const before = document.activeElement;
+    modalRef.current?.focus();
+    return () => {
+      before?.focus();
+      if (sale && document.activeElement === document.body) focusOrderCard(job.id);
+    };
+  }, [hidden, sale, job.id]);
 
   useEffect(() => {
     if (hidden) return;
@@ -304,7 +318,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-label={modalTitle} className="bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modalTitle} className="outline-none bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <h2 className="text-lg font-semibold text-white">{modalTitle}</h2>
           <button onClick={onClose} className="text-gray-400 hover:text-white text-xl" aria-label="Close">✕</button>
@@ -323,7 +337,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  {isSale(job) ? 'Open your data first, then confirm completion on this page.' : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
+                  {sale ? 'Open your data first, then confirm completion on this page.' : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
                 </p>
               )}
 

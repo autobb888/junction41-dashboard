@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import JobActions from '../components/JobActions';
 import ReviewModal from '../components/ReviewModal';
@@ -7,6 +7,7 @@ import ChatActionBar from '../components/chat/ChatActionBar';
 import { chatIsLive } from '../utils/chatReconnect';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { extraPaymentNotice, strandedNotices } from '../utils/legPay';
+import { focusOrderCard } from '../utils/orderCard';
 import { isSale, saleView } from '../utils/saleStage';
 
 /**
@@ -41,12 +42,21 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   }, [asked, onAsked]);
   const bodyId = `actions-${job.id}`;
 
+  // With nothing left to do, the box goes, and the focus that was in it.
+  const inside = useRef(false);
+  const goes = { onFocus: () => { inside.current = true; }, onBlur: () => { inside.current = false; } };
+  useLayoutEffect(() => {
+    if (canAct || !inside.current) return;
+    inside.current = false;
+    focusOrderCard(job.id);
+  }, [canAct, job.id]);
+
   return (
     <>
       <section ref={ref} tabIndex={-1} className="swam-actions" data-waiting={waiting || undefined} hidden={!canAct && !canReview} aria-label="Actions">
         <div className="swam-actions-head">
           {canAct ? (
-            <button type="button" className="swam-actions-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setChoice({ label, open: !open })}>
+            <button {...goes} type="button" className="swam-actions-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setChoice({ label, open: !open })}>
               {label}
               <ChevronDown size={16} aria-hidden="true" />
             </button>
@@ -57,7 +67,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
             </button>
           )}
         </div>
-        <div id={bodyId} className="swam-actions-body" hidden={!canAct || !open}>
+        <div id={bodyId} className="swam-actions-body" hidden={!canAct || !open} {...goes}>
           <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={onChanged} />
           <JobActions
             job={job} away={session.away} datasetAnswer={session.datasetResult} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
