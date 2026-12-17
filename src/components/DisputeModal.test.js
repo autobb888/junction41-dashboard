@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForRender } from '../test-utils/renderStatic.js';
+import { saleJob } from '../test-utils/saleJobs.js';
 import { reworkAcceptRefused, hirePaymentUnsettled, reworkRefusalNote, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept.js';
 
 // J41 Task 5b item 9: the seller is told (notification job.dispute.rework_accept_refused) when
@@ -93,4 +94,13 @@ test('the seller rework view shows the refusal with the server notice text', asy
   assert.ok(!buyer.includes(esc(SERVER_NOTICE)));
   assert.match(buyer, /Accept Rework/);
   assert.equal(REWORK_ACCEPT_REFUSED_NOTE, SERVER_NOTICE);
+});
+
+test('filing asks about what was bought: the data of a dataset, or the work', async () => {
+  const render = await loadForRender('components/DisputeModal.jsx', {
+    stubs: { 'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iMe' } }; }" },
+  });
+  const asks = (job) => /Describe the issue with [^.<]*\./.exec(render({ job, dispute: null, role: 'buyer', onClose() {}, onAction() {} }))[0];
+  assert.equal(asks(saleJob('released')), 'Describe the issue with the data.');
+  assert.equal(asks({ ...jobWith(null), status: 'delivered' }), 'Describe the issue with the delivered work.');
 });

@@ -265,7 +265,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         {/* Filing phase — buyer */}
         {isFilingPhase && (
           <>
-            <p className="text-sm text-gray-400 mb-3">Describe the issue with the delivered work.</p>
+            <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? 'the data' : 'the delivered work'}.</p>
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
