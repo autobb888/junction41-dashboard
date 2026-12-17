@@ -92,17 +92,18 @@ test('the job page: what it has on record about the payment and the times', asyn
   assert.ok(text.includes(`Platform fee: ${FEE_TX}`));
   for (const [name, time] of [['Ordered', -60], ['Data ready', -20], ['Released', -5], ['Completed', -1]]) assert.ok(text.includes(`${name}: ${formatDateTime(at(time))}`), name);
   const before = says(await open('JobDetailPage', saleJob('hired')));
-  assert.doesNotMatch(before, /Paid to the seller:|Platform fee:|Data ready:|Released:|Completed:/);
+  assert.doesNotMatch(before, /Payment to the seller:|Platform fee:|Data ready:|Released:|Completed:/);
 });
 
-test('the dataset has its name while it is for sale, and what was asked is shown for what it is', async () => {
-  catalog = { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
+test('the dataset has the id that was signed, not what it is called today, and what was asked is shown for what it is', async () => {
+  catalog = { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Junction41: not paid, pay again', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
   const terms = { ...JSON.parse(saleJob('sealed').datasetTerms.canonical), where: [{ field: 'variety', op: 'eq', value: 're\u200bd’ and price at least ‘10' }] };
   for (const who of ['iMe', 'iSeller']) {
     as(who);
     const text = says(await open('JobDetailPage', saleJob('sealed', { datasetTerms: datasetTerms(terms) })));
-    assert.match(text, /Rows of Orchard harvest where variety is ‘re\[hidden U\+200B\]d\\’ and price at least \\‘10’/);
+    assert.match(text, /Rows of orchard-2026 where variety is ‘re\[hidden U\+200B\]d\\’ and price at least \\‘10’/);
     assert.match(text, /Dataset orchard-2026/);
+    assert.doesNotMatch(text, /pay again/);
     assert.ok(!text.includes('\u200b'), 'nor in the lines that were signed');
   }
 });
@@ -115,6 +116,12 @@ test('the job page hands the order to the same actions, and ?action=pay opens th
   globalThis.__query = '';
   await open('JobDetailPage', saleJob('expired'));
   assert.equal(globalThis.__actions.autoOpenPayment, false);
+});
+
+test('a payment that is not shown can be reported on the job page, by its buyer', async () => {
+  assert.match(says(await open('JobDetailPage', saleJob('sealed'))), /I have paid, but it isn't shown here/);
+  as('iSeller');
+  assert.doesNotMatch(says(await open('JobDetailPage', saleJob('sealed'))), /I have paid/);
 });
 
 test('the dispute of an order is shown as for other work', async () => {

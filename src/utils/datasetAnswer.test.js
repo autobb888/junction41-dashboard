@@ -61,7 +61,7 @@ test('what a hire is for, in one line: your words, or which rows of which datase
   assert.equal(hireWords({ description: 'Logo ideas' }), 'Logo ideas');
   assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: { v: 1, q: 'red' } }), 'Paid rows from this listing.');
   assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: rows }), 'Rows of orchard-2026 where color is red');
-  assert.equal(hireWords({ datasetTerms: rows }, 'Orchard harvest 2026'), 'Rows of Orchard harvest 2026 where color is red');
+  assert.equal(hireWords({ datasetTerms: rows, sale: { buy: 'whole' } }), 'All of orchard-2026');
   assert.equal(hireWords({ datasetTerms: v2({ datasetId: 'orchard-2026', where: [] }) }), 'Every row of orchard-2026');
 });
 

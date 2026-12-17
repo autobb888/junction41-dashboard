@@ -225,8 +225,10 @@ h3 {
 .dataset-command code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sale-card { display: flex; flex-direction: column; gap: 10px; max-width: 70ch; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sale-card p { overflow-wrap: anywhere; }
-.sale-card [role='status'] { display: flex; flex-direction: column; gap: 4px; }
-.sale-card [role='status'] p:first-child { color: var(--text-primary); }
+.sale-words { display: flex; flex-direction: column; gap: 4px; }
+.sale-words p:first-child { color: var(--text-primary); }
+.sale-notes { display: flex; flex-direction: column; gap: 10px; }
+.sale-notes:empty { margin-top: -10px; } /* it stands there before there is a note, so that the first one is read out */
 .sale-card code { font-family: var(--font-mono); font-size: 0.92em; color: var(--text-primary); overflow-wrap: anywhere; }
 .sale-card > a, .sale-card > button { align-self: flex-start; }
 .sale-money { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; border-left: 3px solid var(--status-warning); background: var(--bg-inset); color: var(--text-primary); }

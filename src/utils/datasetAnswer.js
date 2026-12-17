@@ -28,14 +28,16 @@ export function datasetQuestionText(terms) {
   return [terms.color, terms.kind, terms.taste].filter((part) => typeof part === 'string' && part.trim()).join(', ');
 }
 
-/** What a hire is for, in one line: the buyer's words, or which rows of a catalog dataset (by its id, or `title` if known). */
-export function hireWords(job, title) {
+/**
+ * What a hire is for, in one line: the buyer's words, or which rows of which dataset. That has the id that the buyer signed,
+ * not a title: the seller can change it after the order, and would speak in the buyer's own line.
+ */
+export function hireWords(job) {
   const terms = job.datasetTerms;
   if (terms?.v !== 2) return job.description;
-  const name = title || terms.datasetId;
-  if (job.sale?.buy === 'whole') return `All of ${name}`;
+  if (job.sale?.buy === 'whole') return `All of ${terms.datasetId}`;
   const asked = datasetQuestionText(terms);
-  return asked === EVERY_ROW ? `Every row of ${name}` : `Rows of ${name} where ${asked}`;
+  return asked === EVERY_ROW ? `Every row of ${terms.datasetId}` : `Rows of ${terms.datasetId} where ${asked}`;
 }
 
 /** The seller's count for a hire of the old listing without a catalog, in words. `paid`: its payment has arrived. */

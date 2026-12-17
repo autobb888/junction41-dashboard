@@ -12,8 +12,7 @@ import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
-import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
-import { HireWords } from '../components/datasets/DatasetName';
+import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
@@ -117,7 +116,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
 
       {sale && (
         <div className="card space-y-4">
-          <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
+          <h1 className="text-xl font-bold text-white">{hireWords(job)}</h1>
           <SaleCard job={job} onUpdate={fetchJob} />
           {actions}
         </div>
@@ -231,7 +230,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         {!sale && (
           <div className="flex justify-between items-start">
             <div>
-              <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
+              <h1 className="text-xl font-bold text-white">{hireWords(job)}</h1>
             </div>
             <div className="text-right">
               <p className="text-2xl font-bold text-verus-blue">

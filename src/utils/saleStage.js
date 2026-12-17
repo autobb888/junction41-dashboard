@@ -29,7 +29,7 @@ const PAID_FOR = ['sealed', 'expired', 'released']; // the stages in which the s
 const OVER = ['declined', 'unanswered', 'cancelled', 'unpaid'];
 const IN_DISPUTE = ['disputed', 'rework'];
 // Once the data is released, the order itself goes on.
-const AFTER_RELEASE = { completed: 'Completed', disputed: 'In dispute', rework: 'In dispute', resolved: 'Dispute settled', resolved_rejected: 'Dispute settled' };
+const AFTER_RELEASE = { completed: 'Completed', disputed: 'In dispute', rework: 'In dispute', resolved: 'Dispute settled', resolved_rejected: 'Dispute settled', defaulted: 'Refund owed' };
 
 const LATER = 'Try again later, or look for another seller.';
 const TELL_SUPPORT = 'Order again. If it happens again, tell support.';
@@ -305,7 +305,8 @@ function choicesOf(state, job, part, seller) {
  *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought
  *   money             what comes back, from whom, and what to do for it: { text, txids }
  *   needs, askAgain, over          for the buyer: what is asked of them; whether ordering again makes sense; it has ended
- *   every             how often to ask the server again, in ms. 0: nothing can change any more
+ *   every             how often to ask the server again, in ms. 0: nothing can change any more. A stage that this site
+ *                     doesn't know may be followed by one that it does
  *
  * `confirmations` is how many a payment needs (see confirmationsFor), if that is known.
  */
@@ -326,7 +327,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const opens = !seller && sale.stage === 'released' && !sale.partsDeletedAt;
   const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, { over, dead });
   const moneyMoves = [job.payment?.sellerRefund, ...(job.payment?.paidTwice ?? [])].some((m) => m?.status === 'owed') || (over && Boolean(job.paymentsSeen?.length));
-  const running = ['hired', 'failed'].includes(state) || (state === 'released' && ['delivered', ...IN_DISPUTE].includes(job.status));
+  const running = ['hired', 'failed', 'unknown'].includes(state) || (state === 'released' && ['delivered', ...IN_DISPUTE].includes(job.status));
   return {
     state, over, openedWith, money,
     title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state][seller ? 1 : 0],

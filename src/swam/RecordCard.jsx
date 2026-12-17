@@ -1,13 +1,12 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HireWords } from '../components/datasets/DatasetName';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
-import { datasetAnswerText, datasetQuestionText } from '../utils/datasetAnswer';
+import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
 import { isSale, saleView } from '../utils/saleStage';
@@ -137,5 +136,5 @@ export default function RecordCard({ card, more = [], job, session, node, onLook
       {more.length > 0 && <Fold cards={more} job={job} />}
     </Step>
   );
-  return asked ? <div className="swam-opening" {...where}><Typed><p><HireWords job={job} /></p></Typed>{step}</div> : step;
+  return asked ? <div className="swam-opening" {...where}><Typed><p>{hireWords(job)}</p></Typed>{step}</div> : step;
 }

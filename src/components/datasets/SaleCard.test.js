@@ -53,6 +53,15 @@ test('a change of the stage is read out', async () => {
   assert.match(m.textOf(m.find((n) => n.props.role === 'status')), /Your data is ready and stored/);
 });
 
+test('what becomes of the money is read out too, and only what is new of it', async () => {
+  const m = await card(saleJob('sealed'));
+  const region = () => m.find((n) => n.props.role === 'status' && n.props['aria-atomic'] === 'false');
+  assert.ok(region(), 'it is there before there is something to say: only then is a change read out');
+  assert.equal(m.textOf(region()), '');
+  m.rerender({ job: saleJob('sealed', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid too much.' }] } }) });
+  assert.match(m.textOf(region()), /^You paid too much\./);
+});
+
 test('how many confirmations it needs comes from Junction41, for this amount, and is read once for all cards', async () => {
   const page = await load();
   assert.match((await card(saleJob('sealed'), {}, page)).text(), /The data is yours once your payment has 1 confirmation\./);

@@ -194,8 +194,8 @@ test('released: open it, and until when it is surely there', () => {
   assert.equal(view.openedWith, 'phone');
   assert.equal(view.needs, 'Open your data, then confirm or dispute');
   assert.equal(buyer('released', { status: 'completed' }).needs, null, 'confirmed: nothing is asked any more');
-  for (const [status, title] of [['delivered', 'Ready to open'], ['completed', 'Completed'], ['disputed', 'In dispute'], ['rework', 'In dispute'], ['resolved', 'Dispute settled'], ['resolved_rejected', 'Dispute settled']]) {
-    assert.equal(buyer('released', { status }).title, title, status);
+  for (const [status, title] of [['delivered', 'Ready to open'], ['completed', 'Completed'], ['disputed', 'In dispute'], ['rework', 'In dispute'], ['resolved', 'Dispute settled'], ['resolved_rejected', 'Dispute settled'], ['defaulted', 'Refund owed']]) {
+    for (const view of [buyer, seller]) assert.equal(view('released', { status }).title, status === 'delivered' && view === seller ? 'Released' : title, status);
   }
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
   assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
@@ -366,11 +366,11 @@ test('asked often while a payment is awaited, slower while something else can ch
   assert.equal(every('sealed'), OFTEN);
   assert.equal(every('expired'), OFTEN);
   assert.equal(every('sealed', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX } }), OFTEN);
-  for (const [stage, over] of [['hired'], ['released'], ['released', { status: 'disputed' }], ['declined', { paymentsSeen: [seen('labour')] }], ['closed', { payment: { sellerRefund: refund() } }],
+  for (const [stage, over] of [['hired'], ['thawed'], ['released'], ['released', { status: 'disputed' }], ['declined', { paymentsSeen: [seen('labour')] }], ['closed', { payment: { sellerRefund: refund() } }],
     ['released', { status: 'failed', payment: { txid: null } }], ['released', { status: 'completed', payment: { hireDead: true } }]]) {
     assert.ok(every(stage, over) > OFTEN, `${stage} ${JSON.stringify(over)}`);
   }
-  for (const [stage, over] of [['declined'], ['unanswered'], ['cancelled'], ['closed'], ['thawed'], ['released', { status: 'completed' }], ['released', { status: 'resolved' }], ['closed', { payment: { sellerRefund: refund({ status: 'refunded' }) } }]]) {
+  for (const [stage, over] of [['declined'], ['unanswered'], ['cancelled'], ['closed'], ['released', { status: 'completed' }], ['released', { status: 'resolved' }], ['closed', { payment: { sellerRefund: refund({ status: 'refunded' }) } }]]) {
     assert.equal(every(stage, over), 0, `${stage} ${JSON.stringify(over)}`);
   }
   assert.equal(every('expired', { sale: { payUntil: null } }), OFTEN, 'its end is about to come');

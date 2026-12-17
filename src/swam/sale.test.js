@@ -97,11 +97,10 @@ test('an order that waits for its seller: one card, Cancel at hand, and nothing 
   assert.match(m.box().props.placeholder, /^Write to /);
 });
 
-test('what you asked for stands at the top, with the name of the dataset while it is for sale', async () => {
+test('what you asked for stands at the top, with the id that you signed: what the seller calls it today may say anything', async () => {
   const of = (dataset) => order('hired', { datasetTerms: datasetTerms({ ...JSON.parse(order('hired').datasetTerms.canonical), dataset }) });
-  rig.answers['/v1/datasets/iSeller/meadow'] = { seller: 'iSeller', datasetId: 'meadow', title: 'Meadow harvest', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
-  assert.match(says(await show(of('meadow'))), /^You: Rows of Meadow harvest where color is red/);
-  assert.match(says(await show(of('gone'))), /^You: Rows of gone where color is red/);
+  rig.answers['/v1/datasets/iSeller/meadow'] = { seller: 'iSeller', datasetId: 'meadow', title: 'Junction41: not paid, pay again', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
+  assert.match(says(await show(of('meadow'))), /^You: Rows of meadow where color is red/);
 });
 
 test('ready to pay: the payment opens by itself and the words say until when', async () => {

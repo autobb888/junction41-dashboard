@@ -51,12 +51,15 @@ export default function SaleCard({ job, onOpen, onUpdate }) {
     <div className="sale-card">
       <div role="status" className="sale-words">{view.words.map((text) => <p key={text}>{text}</p>)}</div>
       {view.note && <p>{`${seller ? 'Your dispatcher' : 'The seller'} wrote: “${escaped(shown(view.note))}”`}</p>}
-      {view.money.map(({ text, txids }) => (
-        <div key={text + txids} className="sale-money">
-          <p>{text}</p>
-          {txids.map((txid) => <p key={txid}>Transaction <code>{txid}</code></p>)}
-        </div>
-      ))}
+      {/* Read out note by note: in one piece, every change would bring all the transactions again. */}
+      <div role="status" aria-atomic="false" className="sale-notes">
+        {view.money.map(({ text, txids }) => (
+          <div key={text + txids} className="sale-money">
+            <p>{text}</p>
+            {txids.map((txid) => <p key={txid}>Transaction <code>{txid}</code></p>)}
+          </div>
+        ))}
+      </div>
       {view.command && (<>
         <div className="dataset-command"><code>{view.command}</code><CopyButton text={view.command} label="Copy" /></div>
         <p>Replace BUYER with your dispatcher&apos;s name for this identity: <code>j41-dispatcher buyers</code> lists them.</p>
