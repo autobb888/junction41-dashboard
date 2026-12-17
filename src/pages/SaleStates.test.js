@@ -77,6 +77,7 @@ const twice = (paymentConfirmed) => ({ paidTwice: [{ txid: OTHER_TX, part: 'sell
 const stray = (legs = ['hire:j-sale'], reason = 'ambiguous') => ({ paymentAmbiguities: [{ txid: OTHER_TX, legs, reason }] });
 const STRAY = `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.`;
 const WAIT = `${STRAY} Don't pay again before support has answered. Transaction ${OTHER_TX}`;
+const little = { payment: { underpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'Too little, to the buyer.', sellerMessage: 'Too little, to the seller.' }] } };
 const QUEUE = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
 const SECOND = `The buyer paid you twice. Once the second payment of 0.0214 VRSCTEST is confirmed, ${QUEUE}`;
 
@@ -155,6 +156,17 @@ const STATES = [
     { title: 'Ended unpaid', money: `You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once they have approved it. You don't have to do anything. Transaction ${OTHER_TX}` },
     { title: 'Ended unpaid', money: `The buyer paid you twice. You owe the buyer the second payment of 0.0214 VRSCTEST: ${QUEUE}` }],
 
+  // A part that isn't paid in full doesn't count, so it is asked for as before. But nobody says that no payment has been seen.
+  ['too little, before the data is ready', saleJob('hired', little),
+    { title: 'Being prepared', says: `Waiting for the seller to get your data ready: you pay after that. If the seller doesn't answer by ${t(23 * 60)}, the order ends by itself.`, money: `Too little, to the buyer. Transaction ${OTHER_TX}`, buttons: ['Cancel'] },
+    { title: 'New order', money: `Too little, to the seller. Transaction ${OTHER_TX}` }],
+  ['too little', saleJob('sealed', little),
+    { title: 'Ready to pay', says: `Your data is ready and stored. Pay before ${t(40)}. ${JUST}`, money: `Too little, to the buyer. Transaction ${OTHER_TX}`, code: true },
+    { title: 'Waiting for the payment', money: `Too little, to the seller. Transaction ${OTHER_TX}` }],
+  ...[['declined', 'Declined', 'Declined'], ['unanswered', 'Not answered', 'Not answered'], ['cancelled', 'Cancelled', 'Cancelled']].map(([stage, title, theirs]) => [`too little, and ${stage}`, saleJob(stage, little),
+    { title, money: `Too little, to the buyer. Transaction ${OTHER_TX}` },
+    { title: theirs, money: `Too little, to the seller. Transaction ${OTHER_TX}` }]),
+
   // 4. A payment that can't be matched.
   ['unmatched, with nothing else here', saleJob('sealed', stray()),
     { title: 'Payment unclear', says: 'Your data is ready and stored.', money: WAIT, buttons: ['Pay, if support says so'] },
@@ -206,7 +218,7 @@ test('no two things on the page contradict each other about money', async () => 
     const asked = me.code || me.buttons.some((b) => PAYS.test(b)) || /\bPay (it|both|before)\b/.test(me.page) || /^Pay/.test(project.needs?.label ?? '');
     if (/Don't pay again|can't be paid|takes no payment|nothing left to pay/.test(me.page)) assert.equal(asked, false, `${name}: asks for a payment, and advises against it`);
     if (asked) assert.ok(me.code || me.buttons.some((b) => PAYS.test(b)), `${name}: asks for a payment, and gives no way`);
-    if (/No payment has been seen/.test(me.page)) assert.doesNotMatch(me.page, /A payment |Transaction [0-9a-f]{64}| is here/, name);
+    if (/No payment has been seen/.test(me.page)) assert.doesNotMatch(me.page, /A payment |Too little|Transaction [0-9a-f]{64}| is here/, name);
     assert.equal(project.stateName, me.title, `${name}: the list calls it the same`);
     const them = await drawn(job, 'iSeller');
     for (const { page } of [me, them]) {

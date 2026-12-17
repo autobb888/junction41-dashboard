@@ -316,11 +316,17 @@ test('the fee paid twice on an order that is over: one line, with the sums and t
   assert.deepEqual(owed([again(OTHER_TX, { status: 'refunded', refundTxid: SELLER_TX })]).map(({ text }) => text), ['Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', 'You paid the platform fee twice. Junction41 has sent 0.00107 VRSCTEST back to you.'], 'what came back already is none of the sum');
 });
 
-test('paid too much: in the words of Junction41 to the buyer, and to the seller that somebody may ask for it', () => {
-  const overpaid = [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more.' }, { txid: FEE_TX, part: 'fee', amount: 0.002, message: 'You paid Junction41 0.002 VRSCTEST more.' }];
-  for (const stage of ['sealed', 'released', 'declined', 'closed']) {
-    assert.deepEqual(buyer(stage, { payment: { overpaid } }).money, [{ text: 'You paid the seller 0.01 VRSCTEST more.', txids: [OTHER_TX] }, { text: 'You paid Junction41 0.002 VRSCTEST more.', txids: [FEE_TX] }], stage);
-    assert.deepEqual(seller(stage, { payment: { overpaid } }).money, [{ text: 'The buyer paid you 0.01 VRSCTEST more than the price, and may ask you to return it.', txids: [OTHER_TX] }], stage);
+test('paid too much, or too little to count: each side reads its own sentence of Junction41, and the seller none about the fee', () => {
+  const beside = (what, part, txid) => ({ txid, part, amount: 0.01, message: `Buyer: ${what}, ${part}.`, sellerMessage: part === 'fee' ? null : `Seller: ${what}.` });
+  const overpaid = [beside('too much', 'seller', OTHER_TX), beside('too much', 'fee', FEE_TX)];
+  const underpaid = [beside('too little', 'seller', SELLER_TX), beside('too little', 'fee', SELLER_TX)];
+  for (const stage of ['hired', 'sealed', 'released', 'declined', 'closed']) {
+    const payment = { overpaid, underpaid };
+    assert.deepEqual(buyer(stage, { payment }).money, [
+      { text: 'Buyer: too much, seller.', txids: [OTHER_TX] }, { text: 'Buyer: too much, fee.', txids: [FEE_TX] },
+      { text: 'Buyer: too little, seller.', txids: [SELLER_TX] }, { text: 'Buyer: too little, fee.', txids: [SELLER_TX] },
+    ], stage);
+    assert.deepEqual(seller(stage, { payment }).money, [{ text: 'Seller: too much.', txids: [OTHER_TX] }, { text: 'Seller: too little.', txids: [SELLER_TX] }], stage);
   }
 });
 
