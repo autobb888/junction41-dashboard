@@ -88,13 +88,13 @@ test('bought rows: each part by itself, opened and held against the order, with 
   const delivery = deliver(sold, JOB_HASH);
   serve(delivery);
   const { blobs, progress, ...answer } = await open(sold);
-  assert.deepEqual(answer, { ok: true, rows: 20, bytes: sold.content.length, failures: [], proof: true });
+  assert.deepEqual(answer, { ok: true, rows: 20, bytes: sold.content.length, failures: [], proof: true, missing: {} });
   assert.deepEqual(asked, [JOB, `${JOB}/2/parts/1`, `${JOB}/2/parts/2`]);
   assert.equal(most, 1, 'one at a time');
-  assert.deepEqual(Object.keys(blobs), ['jsonl', 'json', 'csv']);
+  assert.deepEqual(Object.keys(blobs).sort(), ['csv', 'json', 'jsonl']);
   assert.deepEqual(await bytesIn(blobs.jsonl), sold.content);
   assert.equal(JSON.parse(await blobs.json.text()).length, 20);
-  assert.match(await blobs.csv.text(), /^rank,genre\r\n398,drama\r\n/);
+  assert.match(await blobs.csv.text(), /^"rank","genre"\r\n398,"drama"\r\n/);
 
   const first = delivery.parts[0].length / (delivery.parts[0].length + delivery.parts[1].length);
   assert.deepEqual(progress, [[0, 0], [0, first], [1, first], [1, 1], [2, 1]].map(([part, done]) => ({ part, of: 2, done })));
@@ -124,6 +124,19 @@ test('a whole dataset, with or without a root, is the published edition byte for
     const { ok, rows: count, proof, blobs } = await open(sold);
     assert.deepEqual({ ok, count, proof }, { ok: true, count: 400, proof: true });
     assert.equal(hashOf(await bytesIn(blobs.jsonl)), EDITION.sha256);
+  }
+});
+
+test('a value nested 8,000 deep is data like any other: it opens, and only the table can\'t be made', async () => {
+  const deep = (n) => `{"rank":${n},"genre":${'['.repeat(8_000)}${']'.repeat(8_000)}}`;
+  const edition = editionOf(2, ['{"rank":1,"genre":"drama"}', deep(2), deep(3)]);
+  for (const question of [{ buy: 'whole' }, { buy: 'rows', where: [] }, { buy: 'rows', where: [{ field: 'rank', op: 'gte', value: 2 }], sort: { field: 'rank', dir: 'desc' } }]) {
+    const sold = sellRows(edition, FIELDS, question, { sealTo });
+    serve(deliver(sold, JOB_HASH));
+    const { ok, failures, missing, blobs } = await open(sold);
+    assert.deepEqual({ ok, failures, missing }, { ok: true, failures: [], missing: { csv: 'TOO_DEEP' } });
+    assert.deepEqual(await bytesIn(blobs.jsonl), sold.content);
+    assert.equal(JSON.parse(await blobs.json.text()).length, sold.rows);
   }
 });
 

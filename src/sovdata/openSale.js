@@ -152,8 +152,9 @@ function openParts(lib, ivk, manifest, parts) {
  *
  * `here`: the parts that have come, by their fingerprints. When the line broke they stay in it, for the next time.
  *
- * Returns { ok, rows, bytes, failures, proof, blobs }. `failures` are those of checkContent. `proof` false: these rows are right,
- * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format (saveAs.js).
+ * Returns { ok, rows, bytes, failures, proof, blobs, missing }. `failures` are those of checkContent. `proof` false: these rows are right,
+ * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format, and `missing`: why
+ * one isn't there (saveAs.js).
  */
 export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here) {
   const ordered = orderedBy(sale, record);
@@ -183,9 +184,6 @@ export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here)
   here.clear(); // the check needs their memory
   const { terms } = ordered;
   const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES);
-  return {
-    ok, rows, bytes: content.length, failures,
-    proof: terms.buy === 'whole' || record.edition.rowsRoot != null,
-    blobs: ok ? filesOf(content, record) : rawFile(content, record),
-  };
+  const { files, missing } = ok ? filesOf(content, record) : { files: rawFile(content, record), missing: {} };
+  return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: files, missing };
 }

@@ -102,7 +102,7 @@ test('the worker file and this one speak the same messages, with the real librar
   const heard = [];
   const { jobHash, datasetTerms: { canonical: terms }, sale: { rows, bytes } } = order;
   const { blobs, ...answer } = await sale.openSale({ jobId: order.id, ivkHex: key.ivkHex, sale: { jobHash, terms, rows, bytes }, record: sold.record }, (at) => heard.push(at));
-  assert.deepEqual(answer, { ok: true, rows: 0, bytes: 6, failures: [], proof: true });
+  assert.deepEqual(answer, { ok: true, rows: 0, bytes: 6, failures: [], proof: true, missing: {} });
   assert.equal(await blobs.file.text(), 'a book');
   assert.deepEqual(heard.at(-1), { part: 1, of: 1, done: 1 });
 });

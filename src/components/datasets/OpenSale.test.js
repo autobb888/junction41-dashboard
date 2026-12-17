@@ -20,7 +20,7 @@ const CHALLENGE = ['i9LGrcmXCKe6YeyQNEZ3WqMLxBonfswMjV', '404142434445464748494a
 const RECORD = { datasetId: 'orchard-2026', kind: 'rows', fields: [{ name: 'color', type: 'string' }], rows: 12400, bytes: 3145728, edition: { number: 3, sha256: 'ab'.repeat(32), rowsRoot: '12'.repeat(32) }, fileName: null, mediaType: null };
 const FILE = { ...RECORD, kind: 'file', fields: [], rows: 0, fileName: 'Guide.pdf', mediaType: 'application/pdf' };
 const FILES = { jsonl: new Blob(['{}\n']), json: new Blob(['[{}]']), csv: new Blob(['color\r\n']) };
-const GOOD = { ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blobs: FILES };
+const GOOD = { ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blobs: FILES, missing: {} };
 const WHOLE = () => saleJob('released', BOUGHT_WHOLE);
 const A_FILE = () => saleJob('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0, edition: 1 } });
 
@@ -152,6 +152,7 @@ test('rows that are right: what was checked, that nothing is saved yet, and a li
   assert.deepEqual(links(m), [['Save as JSON Lines', 'orchard-2026-edition-3.jsonl'], ['Save as JSON', 'orchard-2026-edition-3.json'], ['Save as CSV', 'orchard-2026-edition-3.csv']]);
   assert.deepEqual(m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href), ['blob:1', 'blob:2', 'blob:3']);
   assert.equal(m.text().match(/a ' in front/g).length, 1);
+  assert.doesNotMatch(m.text(), /can't be made/);
   assert.deepEqual(buttons(m), []);
   assert.ok(workers[0].stopped, 'its memory and the key are gone');
   assert.deepEqual(clock.active(), []);
@@ -176,10 +177,27 @@ test('everything, and a file: byte for byte the published edition', async () => 
 });
 
 test('rows that can only be saved as they came: said, and no link that leads nowhere', async () => {
-  const m = await opened({ ...GOOD, blobs: { jsonl: FILES.jsonl } });
+  const m = await opened({ ...GOOD, blobs: { jsonl: FILES.jsonl }, missing: { json: 'UNREADABLE', csv: 'UNREADABLE' } });
   assert.deepEqual(links(m).map(([name]) => name), ['Save as JSON Lines']);
-  assert.match(m.text(), /JSON and CSV can't be made of it here/);
-  assert.doesNotMatch(m.text(), /in front/);
+  assert.match(m.text(), /JSON and CSV can't be made of it here: some of it can't be read as rows\. JSON Lines is the data exactly as it came\.$/);
+});
+
+test('a format that can\'t be made: which, and why, and the others are there', async () => {
+  const codes = [...fs.readFileSync(new URL('../../sovdata/saveAs.js', import.meta.url), 'utf8').matchAll(/'([A-Z]+(?:_[A-Z]+)?)'\)|\?\? '([A-Z_]+)'/g)].map(([, thrown, other]) => thrown ?? other);
+  assert.deepEqual([...codes].sort(), ['NO_COLUMNS', 'NO_ROOM', 'TIME', 'TOO_DEEP', 'UNREADABLE']);
+  const said = new Set();
+  for (const code of codes) {
+    const m = await opened({ ...GOOD, blobs: { jsonl: FILES.jsonl, json: FILES.json }, missing: { csv: code } });
+    assert.deepEqual(links(m).map(([name]) => name), ['Save as JSON Lines', 'Save as JSON'], code);
+    const [, why] = /CSV can't be made of it here: ([^.]+)\. JSON Lines is the data exactly as it came\.$/.exec(m.text());
+    assert.doesNotMatch(why, /undefined|_|[A-Z]{3}/, code);
+    said.add(why);
+  }
+  assert.equal(said.size, 5, 'no two are the same');
+  const two = await opened({ ...GOOD, blobs: { jsonl: FILES.jsonl }, missing: { json: 'NO_ROOM', csv: 'TOO_DEEP' } });
+  assert.match(two.text(), /JSON can't be made of it here: [^.]+ browser\. CSV can't be made of it here: [^.]+ nested [^.]+\. JSON Lines/);
+  const csv = await opened({ ...GOOD, blobs: { jsonl: FILES.jsonl, csv: FILES.csv }, missing: { json: 'NO_ROOM' } });
+  assert.match(csv.text(), /JSON can't be made.* JSON Lines is the data exactly as it came\. CSV has only the columns/);
 });
 
 // ── It isn't what was bought ────────────────────────────────────────────────

@@ -32,6 +32,15 @@ const WRONG = {
   PROOF_MISSING: ({ edition }) => `The seller's proof is missing, so nothing shows that these rows were in edition ${edition}.`,
 };
 
+/** Why a format can't be made of the data (saveAs.js). */
+const WHY = {
+  UNREADABLE: "some of it can't be read as rows",
+  TIME: 'it takes too long',
+  TOO_DEEP: 'a value in it is nested too deeply',
+  NO_COLUMNS: 'the seller lists no columns',
+  NO_ROOM: 'it is too much for this browser',
+};
+
 /** The dataset as it was in the edition that was bought: the data is checked with it. */
 async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
   try {
@@ -84,6 +93,16 @@ function Found({ sale, result }) {
   return <><h3>This isn&apos;t what you ordered</h3><ul>{result.failures.map((found) => <li key={found.code}>{sentence(found)}</li>)}</ul></>;
 }
 
+/** Which formats can't be had, and what the others are. */
+function aboutFormats(files, { json, csv }) {
+  const none = (names, code) => `${names} can't be made of it here: ${WHY[code]}.`;
+  return [
+    ...(json && json === csv ? [none('JSON and CSV', json)] : [json && none('JSON', json), csv && none('CSV', csv)]),
+    'JSON Lines is the data exactly as it came.',
+    files.some(({ id }) => id === 'csv') && "CSV has only the columns that the seller lists. Its numbers keep about 16 digits, and one that is too large reads Infinity. Text that a spreadsheet would read as a formula gets a ' in front.",
+  ].filter(Boolean).join(' ');
+}
+
 /** What can be done with it now. */
 function Next({ job, result, files, onDispute, ...saving }) {
   if (!result.ok) {
@@ -94,14 +113,12 @@ function Next({ job, result, files, onDispute, ...saving }) {
       </>
     );
   }
-  const has = (format) => files.some(({ id }) => id === format);
   return (
     <>
       {!result.proof && <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
       <Files job={job} files={files} {...saving} now="Save it before you leave this page:" />
-      {has('csv') && <p className="dataset-hint">JSON Lines is the data exactly as it came. CSV has only the columns that the seller lists. Its numbers keep about 16 digits, and one that is too large reads Infinity. Text that a spreadsheet would read as a formula gets a &apos; in front.</p>}
-      {has('jsonl') && !has('json') && <p className="dataset-hint">JSON and CSV can&apos;t be made of it here: some of it can&apos;t be read as rows, or it is too much for this page. JSON Lines is the data exactly as it came.</p>}
+      {files[0].id !== 'file' && <p className="dataset-hint">{aboutFormats(files, result.missing)}</p>}
     </>
   );
 }

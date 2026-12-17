@@ -1,5 +1,6 @@
 // What a person saves of the data they bought: the formats, the names of the files, and the files. The sale worker makes the
 // files, and the page reads what they are called.
+import { failure } from '../utils/fetchWithin.js';
 import { withoutHidden } from '../utils/visibleText.js';
 import { parseRow } from './shared/index.ts';
 
@@ -43,10 +44,19 @@ export function formatsFor(record) {
  */
 const asText = (text) => text.replace(/(^|[;\t\r\n])([ "]*)(?=[=+\-@])/g, "$1$2'");
 
+function jsonOf(value) {
+  try {
+    return JSON.stringify(value);
+  } catch { // it goes down step by step, and JSON.parse can read what is too deep for that
+    throw failure('TOO_DEEP');
+  }
+}
+
+/** Every text in quote marks, so that a negative number and the text behind it can't be read as one formula. */
 function cell(value) {
   if (value === null || value === undefined) return '';
-  const text = ['number', 'boolean'].includes(typeof value) ? String(value) : asText(typeof value === 'string' ? value : JSON.stringify(value));
-  return /[",;\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  if (['number', 'boolean'].includes(typeof value)) return String(value);
+  return `"${asText(typeof value === 'string' ? value : jsonOf(value)).replaceAll('"', '""')}"`;
 }
 
 const BYTE_ORDER_MARK = '\uFEFF'; // without it Excel garbles letters like ü
@@ -84,6 +94,17 @@ function writer(type) {
   };
 }
 
+/** The rows, one by one. Throws at a line that is none, and when reading them takes too long. */
+function* rowsOf(content) {
+  const end = performance.now() + MAKING_LIMIT_MS;
+  for (const line of linesOf(content)) {
+    const row = parseRow(line);
+    if (row === null) throw failure('UNREADABLE');
+    if (performance.now() >= end) throw failure('TIME');
+    yield row;
+  }
+}
+
 /** The data as it came, alone. */
 export function rawFile(content, record) {
   const [{ id, type }] = formatsFor(record);
@@ -104,27 +125,32 @@ function listOf(content, type) {
 }
 
 /**
- * A file for each format, by its id. Rows are only in the first one if a line can't be read as a row, or if reading them
- * takes too long: a list that leaves something out would pass for the data.
+ * A file for each format, by its id, and why one is missing: UNREADABLE, TIME, TOO_DEEP, NO_COLUMNS or NO_ROOM. The data as it
+ * came is always there, and whatever goes wrong with another format costs that one alone. None is made of a part of the rows: it
+ * would pass for the data.
  */
 export function filesOf(content, record) {
   const files = rawFile(content, record);
+  const missing = {};
   const [, json, csv] = formatsFor(record);
-  if (!json) return files;
-  const end = performance.now() + MAKING_LIMIT_MS;
-  let isAll = true;
-  function* rows() {
-    for (const line of linesOf(content)) {
-      const row = parseRow(line);
-      isAll = row !== null && performance.now() < end;
-      if (!isAll) return;
-      yield row;
+  if (!json) return { files, missing };
+  const make = ({ id }, how) => {
+    try {
+      files[id] = how();
+    } catch (e) {
+      missing[id] = e.code ?? 'NO_ROOM';
     }
-  }
-  const table = writer(csv.type);
-  for (const line of toCsv(rows(), record.fields)) table.add(line);
-  if (!isAll) return files;
-  files.json = listOf(content, json.type);
-  if (record.fields.length > 0) files.csv = table.file();
-  return files;
+  };
+  make(csv, () => {
+    if (record.fields.length === 0) throw failure('NO_COLUMNS');
+    const table = writer(csv.type);
+    for (const line of toCsv(rowsOf(content), record.fields)) table.add(line);
+    return table.file();
+  });
+  make(json, () => {
+    const rows = rowsOf(content);
+    while (!files.csv && !rows.next().done); // each line has to be a row: the table has seen to that already
+    return listOf(content, json.type);
+  });
+  return { files, missing };
 }

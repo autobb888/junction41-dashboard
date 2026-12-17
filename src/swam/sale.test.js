@@ -142,7 +142,7 @@ async function withOpenData() {
   const job = order('released');
   rememberKey(`iMe/iSeller/${job.sale.sale}`, 'key', { addressHex: job.sale.sealTo });
   rig.answers['/v1/datasets/iSeller/orchard-2026'] = { datasetId: 'orchard-2026', kind: 'rows', edition: { number: 3 } };
-  globalThis.__openSale = async () => ({ ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blobs: { jsonl: new Blob(['{}\n']) } });
+  globalThis.__openSale = async () => ({ ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blobs: { jsonl: new Blob(['{}\n']) }, missing: {} });
   const m = await rig.show([job, work('b')], 'a');
   await m.press(m.button(/^Open your data$/));
   return m;
@@ -186,7 +186,7 @@ async function onPhone(over = {}, found = { ok: true, rows: 214, bytes: 62464, p
   const job = order('released', over);
   rememberKey(`iMe/iSeller/${job.sale.sale}`, 'key', { addressHex: job.sale.sealTo });
   rig.answers['/v1/datasets/iSeller/orchard-2026'] = { datasetId: 'orchard-2026', kind: 'rows', edition: { number: 3 } };
-  globalThis.__openSale = async () => ({ blobs: { jsonl: new Blob(['{}']) }, ...found });
+  globalThis.__openSale = async () => ({ blobs: { jsonl: new Blob(['{}']) }, missing: {}, ...found });
   return show(job);
 }
 const save = (m) => m.press(m.find((n) => n.type === 'a' && m.textOf(n) === 'Save as JSON Lines'));
