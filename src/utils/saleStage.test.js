@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import process from 'node:process';
-import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
+import { at, EVERY_STAGE, FEE_TX, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
 import { confirmationsFor, isSale, saleTimes, saleView } from './saleStage.js';
 
-const buyer = (stage, over, opts) => saleView(saleJob(stage, over), NOW, opts);
-const seller = (stage, over, opts) => saleView(saleJob(stage, over), NOW, { seller: true, ...opts });
+const buyer = (stage, over, opts) => saleView(saleJob(stage, over), opts);
+const seller = (stage, over, opts) => saleView(saleJob(stage, over), { seller: true, ...opts });
 const said = ({ words }) => words.join(' ');
 const money = ({ money: entries }) => entries.map((m) => m.text).join(' ');
 const t = (minutes) => shortTime(at(minutes));
@@ -61,10 +61,9 @@ test('an order is over in the ends, and not while it can still be completed', ()
 
 test('hired: what it waits for, that nothing was paid, and until when', () => {
   const view = buyer('hired');
-  assert.equal(said(view), `Waiting for the seller to get your data ready. You haven't paid. If the seller doesn't answer, the order ends by itself at ${t(23 * HOUR)}.`);
-  assert.equal(view.until.getTime(), NOW + 23 * HOUR * 60_000);
+  assert.equal(said(view), `Waiting for the seller to get your data ready. You haven't paid. If the seller doesn't answer by ${t(23 * HOUR)}, the order ends by itself.`);
   assert.equal(said(buyer('hired', { sale: { answerBy: null } })), "Waiting for the seller to get your data ready. You haven't paid. If the seller doesn't answer, the order ends by itself.", 'no time in the order: none is said');
-  assert.match(said(seller('hired')), new RegExp(`Your dispatcher checks this order and gets the data ready by itself\\. There's nothing to press\\. Without an answer the order ends by itself at ${t(23 * HOUR)}\\.`));
+  assert.match(said(seller('hired')), new RegExp(`Your dispatcher checks this order and gets the data ready by itself\\. There's nothing to press\\. Without an answer by ${t(23 * HOUR)} the order ends by itself\\.`));
 });
 
 test('hired with a payment seen or on record: it counts later, and comes back if the order ends', () => {
@@ -80,9 +79,8 @@ test('sealed: ready, until when to pay, and how many confirmations it needs, if 
   assert.equal(said(buyer('sealed')), `Your data is ready and stored. Pay before ${t(40)}.`);
   assert.equal(said(buyer('sealed', {}, { confirmations: 1 })), `Your data is ready and stored. Pay before ${t(40)}. The data is yours once your payment has 1 confirmation.`);
   assert.match(said(buyer('sealed', {}, { confirmations: 6 })), /has 6 confirmations\.$/);
-  assert.equal(buyer('sealed').until.toISOString(), at(40));
-  const late = saleView(saleJob('sealed'), NOW + 41 * 60_000, { confirmations: 6 });
-  for (const view of [late, buyer('sealed', { paymentsSeen: [seen('fee', 0, 6)] }, { confirmations: 6 })]) assert.doesNotMatch(said(view), /once your payment has/);
+  const tooLate = buyer('sealed', { sale: { payUntil: null } }, { confirmations: 6 });
+  for (const view of [tooLate, buyer('sealed', { paymentsSeen: [seen('fee', 0, 6)] }, { confirmations: 6 })]) assert.doesNotMatch(said(view), /once your payment has/);
   assert.equal(said(seller('sealed')), `The data is ready and stored. The buyer can pay until ${t(40)}, and gets the data by itself then. There's nothing to press.`);
 });
 
@@ -130,7 +128,7 @@ test('both parts here: what is awaited, and not to pay again', () => {
   assert.match(said(more), /6 confirmations: 6 so far/, 'never more than it waits for');
   const late = buyer('expired', { paymentsSeen: [seen('fee', 0, 6), seen('labour', 0, 6)] });
   assert.equal(late.state, 'paying');
-  assert.match(said(late), new RegExp(`If they aren't confirmed by ${t(23 * HOUR)}, the order ends and they are owed back to you\\.`));
+  assert.match(said(late), new RegExp(`Both payments must be confirmed by ${t(23 * HOUR)}\\. If they aren't, the order ends and they are owed back to you\\.`), 'true before that time, and after it');
   assert.doesNotMatch(said(view), /owed back/, 'the hour of a sealed order does not end it');
 });
 
@@ -138,51 +136,58 @@ test('a payment seen for something else is none of this order', () => {
   assert.equal(buyer('sealed', { paymentsSeen: [{ ...seen('fee'), leg: 'ext:e1' }, { ...seen('labour'), txid: 'no' }] }).part, 'fee');
 });
 
-test('the hour to pay: one second before and after, on a clock in another time zone', () => {
+// Junction41 says until when it gives an invoice (`payUntil`) and when the data was deleted (`partsDeletedAt`).
+test('no clock: the visitor\'s computer may be years off, and every order reads the same', () => {
+  const OVERS = [{}, { sale: { payUntil: null } }, { paymentsSeen: [seen('fee'), seen('labour')] }, { status: 'disputed' }];
+  const all = () => [...EVERY_STAGE, 'thawed'].flatMap((stage) => OVERS.flatMap((over) => [buyer(stage, over), seller(stage, over)]));
+  const was = Date.now;
+  const answers = [0, Date.parse('2026-12-16T12:00:00Z'), Date.parse('2036-01-01')].map((now) => { Date.now = () => now; try { return all(); } finally { Date.now = was; } });
+  assert.deepEqual(answers[1], answers[0]);
+  assert.deepEqual(answers[2], answers[0]);
+});
+
+test('a time is said on the reader\'s own clock', () => {
   const zone = process.env.TZ;
   try {
-    for (const tz of ['Pacific/Auckland', 'America/Los_Angeles', 'UTC']) {
+    for (const [tz, words] of [['Pacific/Auckland', /Pay before Dec 17, 01:40/], ['America/Los_Angeles', /Pay before Dec 16, 04:40/]]) {
       process.env.TZ = tz;
-      const end = NOW + 40 * 60_000;
-      const on = (now) => saleView(saleJob('sealed'), now);
-      assert.equal(said(on(end - 1000)), `Your data is ready and stored. Pay before ${shortTime(at(40))}.`, tz);
-      assert.equal(on(end - 1000).canPay, true);
-      assert.match(said(on(end + 1000)), /^Your data is ready and stored\. The time to pay is over, but you can still complete this order\.$/, tz);
-      assert.equal(on(end + 1000).canPay, true, 'the server decides when the order ends');
-      assert.equal(on(end + 1000).until, null);
+      assert.match(said(buyer('sealed')), words, tz);
     }
-    process.env.TZ = 'Pacific/Auckland';
-    assert.match(said(saleView(saleJob('sealed'), NOW)), /Dec 17/, "the reader's own clock");
   } finally {
     if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
   }
 });
 
-test('the seller\'s day to answer: one second before and after', () => {
-  const end = NOW + 23 * HOUR * 60_000;
-  assert.match(said(saleView(saleJob('hired'), end - 1000)), /ends by itself at/);
-  const after = saleView(saleJob('hired'), end + 1000);
-  assert.equal(said(after), "Waiting for the seller to get your data ready. You haven't paid. The seller's time to answer is over: the order ends in a moment.");
-  assert.equal(after.until, null);
-  assert.match(said(saleView(saleJob('hired'), end + 1000, { seller: true })), /The time to answer is over: the order ends in a moment\./);
-});
-
-test('expired: it can be completed until its extra day is over; after that there is nothing to pay', () => {
+test('expired: until when to pay, and by when both payments must be confirmed', () => {
   const view = buyer('expired');
-  assert.equal(said(view), `The time to pay is over, but you can still complete this order until ${t(23 * HOUR)}.`);
-  assert.equal(view.until.toISOString(), at(23 * HOUR));
-  assert.match(said(buyer('expired', { paymentsSeen: [seen('fee', 1, 6)] })), /until .*\. The platform fee is here, with 1 of 6 confirmations\. The payment to the seller is still missing\./);
-  const end = NOW + 23 * HOUR * 60_000;
-  assert.equal(saleView(saleJob('expired'), end - 1000).canPay, true);
-  const after = saleView(saleJob('expired'), end + 1000);
-  assert.equal(said(after), "This order wasn't paid in full in time. It ends in a moment.");
-  assert.deepEqual([after.canPay, after.part, after.until, after.needs], [false, null, null, null]);
-  assert.equal(said(seller('expired')), `The buyer didn't pay in time. They can still complete the order until ${t(23 * HOUR)}. There's nothing to press.`);
+  assert.equal(said(view), `The hour to pay is over, but you can still get your data. Pay before ${t(23 * HOUR - 5)}: both payments must be confirmed by ${t(23 * HOUR)}.`);
+  assert.match(said(buyer('expired', { paymentsSeen: [seen('fee', 1, 6)] })), /must be confirmed by .*\. The platform fee is here, with 1 of 6 confirmations\. The payment to the seller is still missing\./);
+  assert.equal(said(seller('expired')), `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${t(23 * HOUR)}. There's nothing to press.`);
 });
 
-test('released: open it before it is deleted', () => {
+test('Junction41 gives no invoice any more, or doesn\'t say: nothing to pay, whatever the stage and the times', () => {
+  for (const payUntil of [null, undefined]) {
+    for (const stage of ['sealed', 'expired']) {
+      const none = buyer(stage, { sale: { payUntil } });
+      assert.deepEqual([none.canPay, none.part, none.step, none.needs, none.choices], [false, null, null, null, []], stage);
+      assert.match(said(none), /Junction41 takes no payment for this order any more\. It ends by itself\.$/, stage);
+      assert.doesNotMatch(said(none), /Pay before|you can still/, stage);
+      const half = buyer(stage, { sale: { payUntil }, paymentsSeen: [seen('fee', 2, 6)] });
+      assert.match(said(half), /The platform fee is here, with 2 of 6 confirmations\. Junction41 takes no payment for this order any more\. What has arrived is owed back to you once it ends\.$/, stage);
+      assert.equal(half.canPay, false);
+      assert.match(said(seller(stage, { sale: { payUntil } })), /Junction41 takes no payment for this order any more\. It ends by itself\.$/, stage);
+      const both = buyer(stage, { sale: { payUntil }, paymentsSeen: [seen('fee'), seen('labour')] });
+      assert.equal(both.state, 'paying', 'nothing is asked for when both are here');
+      assert.doesNotMatch(said(both), /takes no payment/);
+    }
+  }
+  assert.match(said(buyer('sealed', { sale: { payUntil: null } })), /^Your data is ready and stored\./);
+  assert.match(said(buyer('expired', { sale: { payUntil: null } })), /^The time to pay is over\./);
+});
+
+test('released: open it, and until when it is surely there', () => {
   const view = buyer('released');
-  assert.equal(said(view), `Your data is released. Open it before ${t(7 * DAY - 5)}: it's deleted then.`);
+  assert.equal(said(view), `Your data is released. Open and save it: Junction41 keeps it until at least ${t(7 * DAY - 5)}.`);
   assert.equal(view.openedWith, 'phone');
   assert.equal(view.needs, 'Open your data, then confirm or dispute');
   assert.equal(buyer('released', { status: 'completed' }).needs, null, 'confirmed: nothing is asked any more');
@@ -190,25 +195,27 @@ test('released: open it before it is deleted', () => {
     assert.equal(buyer('released', { status }).title, title, status);
   }
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
-  assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until ${t(7 * DAY - 5)}. There's nothing to press.`);
+  assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
+  for (const status of ['disputed', 'rework']) {
+    assert.equal(said(buyer('released', { status })), 'There is a dispute about this order. The data stays here until it is settled.', status);
+  }
 });
 
-test('the days to open it: one second before and after, and a dispute keeps it', () => {
-  const end = Date.parse(at(7 * DAY - 5));
-  const on = (now, over) => saleView(saleJob('released', over), now);
-  assert.equal(on(end - 1000).canOpen, true);
-  const after = on(end + 1000);
-  assert.deepEqual([after.state, after.canOpen, after.askAgain, after.needs], ['deleted', false, true, null]);
-  assert.equal(said(after), `Junction41 deleted its copy of the data on ${t(7 * DAY - 5)}. What you opened and saved is yours.`);
-  assert.match(said(saleView(saleJob('released'), end + 1000, { seller: true })), /Junction41 deleted its copy of the data on/);
-  for (const status of ['disputed', 'rework']) {
-    const view = on(end + 1000, { status });
-    assert.deepEqual([view.state, view.canOpen], ['released', true], status);
-    assert.equal(said(view), 'There is a dispute about this order. The data stays here until it is settled.');
-    assert.equal(on(NOW, { status }).until, null, 'the time that it carries is not its end');
+test('the data is deleted when Junction41 says so, on the day that it says', () => {
+  const past = { sale: { partsExpireAt: at(-3 * DAY) } };
+  for (const status of ['delivered', 'completed', 'disputed', 'resolved']) {
+    const view = buyer('released', { status, ...past });
+    assert.deepEqual([view.state, view.canOpen, view.askAgain], ['released', true, false], `${status}: its days are over, and it is there`);
   }
-  assert.equal(on(end + 1000, { status: 'resolved' }).state, 'deleted');
-  assert.equal(on(end + 1000, { status: 'completed' }).title, 'Data deleted');
+  assert.deepEqual(buyer('released', past).choices, ['confirm', 'dispute']);
+  const gone = { sale: { ...past.sale, partsDeletedAt: at(-DAY) } };
+  for (const status of ['delivered', 'completed', 'disputed', 'resolved']) {
+    const view = buyer('released', { status, ...gone });
+    assert.deepEqual([view.state, view.canOpen, view.askAgain, view.needs, view.title], ['deleted', false, true, null, 'Data deleted'], status);
+    assert.equal(said(view), `Junction41 deleted its copy of the data on ${t(-DAY)}. What you opened and saved is yours.`);
+    assert.match(said(seller('released', { status, ...gone })), new RegExp(`Junction41 deleted its copy of the data on ${t(-DAY)}\\.`));
+  }
+  assert.equal(said(buyer('closed', { sale: { partsDeletedAt: null } })), `This order wasn't paid in full in time, so it ended on ${t(-2 * HOUR)}.`, 'its data may still be there');
 });
 
 test('a purchase made with a dispatcher says why it cannot be opened here, and how it is', () => {
@@ -250,7 +257,7 @@ test('the other ends, each by whoever made it', () => {
 
 test('a stage that this site does not know: ask support, and nothing to pay or open', () => {
   for (const job of [saleJob('thawed'), { ...saleJob('hired'), sale: null }]) {
-    const view = saleView(job, NOW);
+    const view = saleView(job);
     assert.deepEqual([view.state, view.canPay, view.canOpen, view.askAgain, view.needs], ['unknown', false, false, false, null]);
     assert.equal(said(view), 'This page doesn\'t know this stage of an order. Reload it, and if it still says this, ask support: order j-sale.');
   }
@@ -354,7 +361,7 @@ test('asked often while a payment is awaited, slower while something else can ch
   for (const [stage, over] of [['declined'], ['unanswered'], ['cancelled'], ['closed'], ['thawed'], ['released', { status: 'completed' }], ['released', { status: 'resolved' }], ['closed', { payment: { sellerRefund: refund({ status: 'refunded' }) } }]]) {
     assert.equal(every(stage, over), 0, `${stage} ${JSON.stringify(over)}`);
   }
-  assert.equal(saleView(saleJob('expired'), NOW + 23 * HOUR * 60_000 + 1000).every, OFTEN, 'its end is about to come');
+  assert.equal(every('expired', { sale: { payUntil: null } }), OFTEN, 'its end is about to come');
 });
 
 // ── Confirmations ───────────────────────────────────────────────────────────
@@ -376,8 +383,8 @@ test('how many confirmations a sale needs is read from the server\'s table, by w
 
 test('what can be done in each stage, by its buyer and by its seller', () => {
   for (const [stage, over, choices] of [
-    ['hired', {}, ['cancel']], ['sealed', {}, ['pay']], ['sealed', { payment: PAID }, []], ['expired', {}, ['pay']], ['expired', { sale: { partsExpireAt: at(-1) } }, []],
-    ['released', {}, ['confirm', 'dispute']], ['released', { sale: { partsExpireAt: at(-1) } }, []], ['released', { status: 'completed' }, []], ['released', { status: 'rework' }, []],
+    ['hired', {}, ['cancel']], ['sealed', {}, ['pay']], ['sealed', { payment: PAID }, []], ['expired', {}, ['pay']], ['expired', { sale: { payUntil: null } }, []],
+    ['released', {}, ['confirm', 'dispute']], ['released', { sale: { partsDeletedAt: at(-1) } }, []], ['released', { status: 'completed' }, []], ['released', { status: 'rework' }, []],
     ['declined', {}, []], ['unanswered', {}, []], ['cancelled', {}, []], ['closed', {}, []], ['thawed', {}, []],
   ]) {
     assert.deepEqual(buyer(stage, over).choices, choices, `${stage} ${JSON.stringify(over)}`);
@@ -402,7 +409,7 @@ test('the steps of paying: the fee, the seller, then their confirmations; and no
     }
   }
   for (const stage of [...EVERY_STAGE, 'thawed'].filter((name) => !['sealed', 'expired'].includes(name))) for (const over of [{}, FEE, BOTH]) assert.equal(buyer(stage, over).step, null, stage);
-  assert.equal(buyer('expired', { sale: { partsExpireAt: at(-1) } }).step, null, 'it ends in a moment');
+  assert.equal(buyer('expired', { sale: { payUntil: null } }).step, null, 'it ends in a moment');
 });
 
 test('what is known of each part', () => {
@@ -414,7 +421,7 @@ test('what is known of each part', () => {
 test('a payment can be reported while one is asked for and after the end, by the buyer alone', () => {
   const can = [...EVERY_STAGE, 'thawed'].filter((stage) => buyer(stage).canReport);
   assert.deepEqual(can, ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']);
-  assert.equal(buyer('expired', { sale: { partsExpireAt: at(-1) } }).canReport, true);
+  assert.equal(buyer('expired', { sale: { payUntil: null } }).canReport, true);
   assert.equal(buyer('sealed', BOTH).canReport, false, 'both are here');
   assert.equal(buyer('declined', BOTH).canReport, true, 'one more may have been sent');
   for (const stage of EVERY_STAGE) assert.equal(seller(stage).canReport, false, stage);

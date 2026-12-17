@@ -21,7 +21,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   const { user } = useAuth();
   const buyer = job.buyerVerusId === user?.verusId;
   const seller = job.sellerVerusId === user?.verusId;
-  const view = saleView(job, undefined, { seller });
+  const view = saleView(job, { seller });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [panel, setPanel] = useState(null); // { type: 'pay' | 'phone' | 'sign', … }

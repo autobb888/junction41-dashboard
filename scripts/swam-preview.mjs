@@ -73,7 +73,7 @@ const ORDERS = {
   released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
   'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
   overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.' }] } }],
-  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60) } }],
+  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
   declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
   unanswered: ['unanswered'], cancelled: ['cancelled'],
   closed: ['closed'], 'closed-owed': ['closed', { payment: { ...PAID, verified: false, sellerRefund: back(0.0824), platformFeeReturnNote: 'preview' } }], 'closed-returned': ['closed', { payment: { ...PAID, sellerRefund: back(0.0824, { status: 'refunded', refundTxid: OTHER_TX }) } }],
@@ -241,18 +241,30 @@ function arrives(order, type) {
   setTimeout(confirm, WALLET_TAKES_MS);
 }
 
+/** When nothing can be paid for it any more, and the minutes that a payment needs to be confirmed. */
+const endOf = ({ stage, payBy, partsExpireAt }) => (stage === 'sealed' ? Date.parse(payBy) + 24 * 3_600_000 : ['expired', 'released'].includes(stage) ? Date.parse(partsExpireAt) : 0);
+const minutesToPay = ({ amount, payment }) => (amount + payment.feeAmount > 10 ? 20 : 5);
+
+/** A job as it is read now: until when an invoice is given for an order, if one is. */
+function asRead(job) {
+  if (!job.sale) return job;
+  const last = endOf(job.sale) - minutesToPay(job) * 60_000;
+  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && last >= Date.now();
+  return { ...job, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
+}
+
 /** The code for one part of an order, or why there is none, in the words of the backend (src/jobs/dataset-sale.ts). */
 function saleInvoice(order, type) {
   const { amount, sale, payment, paymentsSeen } = order;
   const utc = (time) => `${time.slice(0, 16).replace('T', ' ')} UTC`;
   if (sale.stage === 'hired') return refuse(409, 'SALE_NOT_SEALED', "The seller hasn't stored the data for you yet, so there is nothing to pay. You are told when it is ready, and then you have an hour to pay.");
-  const end = sale.stage === 'sealed' ? new Date(Date.parse(sale.payBy) + 24 * 3_600_000).toISOString() : sale.partsExpireAt;
-  if (!end || Date.parse(end) <= Date.now()) return refuse(409, 'SALE_NOT_SEALED', 'This order has ended, so there is nothing to pay. If you have paid already, report that payment on this order, so that it can be returned.');
+  if (endOf(sale) <= Date.now()) return refuse(409, 'SALE_NOT_SEALED', 'This order has ended, so there is nothing to pay. If you have paid already, report that payment on this order, so that it can be returned.');
   const part = paymentsSeen.find((p) => p.side === sideOf(type));
   if (part) return { status: 409, error: { code: 'LEG_SEEN', message: `Your payment ${type === 'fee' ? "of Junction41's fee" : 'to the seller'} is on its way: it has ${part.confirmations} of ${part.required} confirmations. You don't have to pay it again. If Junction41 can't find it any more, you get this invoice again.`, confirmations: part.confirmations, required: part.required } };
   if (isHere(order, type)) return refuse(409, 'LEG_ALREADY_RECORDED', 'Junction41 has a payment for a part of this order on record. Pay only the part that is missing.');
-  const minutes = amount + payment.feeAmount > 10 ? 20 : 5;
-  if (Date.parse(end) - Date.now() < minutes * 60_000) return refuse(409, 'SALE_NOT_SEALED', `This order ends at ${utc(end)}, and a payment can take ${minutes} minutes to be confirmed. One that you make now may come too late, so don't pay for it any more. What you have paid already is owed back to you if the order ends.`);
+  const minutes = minutesToPay(order);
+  const end = new Date(endOf(sale)).toISOString();
+  if (!asRead(order).sale.payUntil) return refuse(409, 'SALE_NOT_SEALED', `This order ends at ${utc(end)}, and a payment can take ${minutes} minutes to be confirmed. One that you make now may come too late, so don't pay for it any more. What you have paid already is owed back to you if the order ends.`);
   if (type === 'agent' && !isHere(order, 'fee')) return refuse(409, 'FEE_FIRST', "Pay Junction41's fee first, or both parts in one transaction. Then you can pay the seller.");
   payLater(order, type);
   const isLate = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
@@ -291,7 +303,7 @@ function answer(method, url, body) {
     // The swam manager opens a tab for each one that runs, and has ten: an order in a stage gets its tab when you go to it.
     const listed = q.get('limit') === '100' ? JOBS.filter((j) => !j.id.startsWith('o-')) : JOBS;
     const mine = listed.filter((j) => (q.get('role') === 'buyer' ? j.buyerVerusId === ME : q.get('role') === 'seller' ? j.sellerVerusId === ME : true));
-    return { data: mine.slice(Number(q.get('offset') || 0)), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
+    return { data: mine.slice(Number(q.get('offset') || 0)).map(asRead), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
   }
   if (p === '/v1/pricing/confirmation-tiers') return { data: { tiers: [], datasetSales: { tiers: [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }] } } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
@@ -319,7 +331,7 @@ function answer(method, url, body) {
   const [, id, rest = ''] = /^\/v1\/jobs\/([^/]+)(\/.*)?$/.exec(p) ?? [];
   const found = JOBS.find((j) => j.id === id);
   if (!found) return null;
-  if (!rest) return { data: found };
+  if (!rest) return { data: asRead(found) };
   if (rest === '/messages') {
     const from = Number(q.get('offset') || 0);
     return { data: MESSAGES[id].slice(from, from + Number(q.get('limit') || 50)), meta: { total: MESSAGES[id].length } };

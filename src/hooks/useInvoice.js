@@ -5,7 +5,6 @@ import { troubleText } from '../utils/saleKey';
 
 const LIMIT_MS = 15_000;
 const LOOK_EVERY_MS = 15_000;
-const LATE_EVERY_MS = 60_000;
 const NOTHING = { invoice: null, refusal: null };
 
 /** The order is ahead of this page: the part is paid, or the one before it isn't any more. */
@@ -18,15 +17,14 @@ function refusalOf({ code, status, says }) {
 }
 
 /**
- * The invoice for one part of an order for a dataset ('fee' or 'agent'), asked for once: { invoice, refusal }, each null or
- * there. A refusal has its `text` and is
+ * The invoice for one part of an order for a dataset ('fee' or 'agent'), asked for once in each `stage` of the order, because
+ * Junction41 says it with the invoice when the hour to pay is over: { invoice, refusal }, each null or there. A refusal has
+ * its `text` and is
  *   news     about a payment. The order is read again (`onRefused`), which should bring the next step; if not, this asks again
  *   final    asked for no more
  *   trouble  no answer, or none of Junction41's rules: it asks again, and an invoice that was there stays
- * `late`: the hour to pay is over. Then Junction41 says so with the invoice, and some minutes before the end it gives none any
- * more, so it is asked once a minute.
  */
-export function useInvoice({ jobId, part, late, onRefused }) {
+export function useInvoice({ jobId, part, stage, onRefused }) {
   const [answer, setAnswer] = useState(NOTHING);
   const paused = usePausedRef();
   const tell = useRef(onRefused);
@@ -42,7 +40,6 @@ export function useInvoice({ jobId, part, late, onRefused }) {
       if (stopped) return;
       const kind = now.refusal?.kind;
       if (kind === 'news' || kind === 'trouble') due = 0;
-      else if (!kind && late) due = Date.now() + LATE_EVERY_MS;
       setAnswer((was) => (kind === 'trouble' && was.part === part ? { ...now, invoice: was.invoice } : now));
       if (kind === 'news' || kind === 'final') tell.current();
     }
@@ -51,6 +48,6 @@ export function useInvoice({ jobId, part, late, onRefused }) {
     const timer = setInterval(look, LOOK_EVERY_MS);
     document.addEventListener('visibilitychange', look);
     return () => { stopped = true; clearInterval(timer); document.removeEventListener('visibilitychange', look); };
-  }, [jobId, part, late, paused]);
+  }, [jobId, part, stage, paused]);
   return answer.part === part ? answer : NOTHING;
 }

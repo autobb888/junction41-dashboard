@@ -1,8 +1,10 @@
 // An order for a dataset, as the person who looks at it should read it now. The server says the stage (`job.sale.stage`);
 // this says it in words, to the buyer and to the seller, with what became of the money and what can be done. Every screen
-// draws this one answer, so none of them works out a stage of its own.
+// draws this one answer, so none of them works out a stage of its own. No time is compared with this computer's clock, which
+// may be wrong: until when an order can be paid (`payUntil`), and when its data was deleted (`partsDeletedAt`), is said by
+// the server, and a sentence with a time in it stays true when that time has passed.
 import { amountText } from './currency.js';
-import { parseDate, shortTime } from './date.js';
+import { shortTime } from './date.js';
 import { isTxid, legKey, seenForLeg } from './legPay.js';
 
 /** An order for a dataset of a seller's catalog. The old listing without a catalog (`default`) isn't one. */
@@ -65,21 +67,20 @@ function partsOf(job) {
   return { agent: txid ? { txid } : seen.agent, fee: platformFeeTxid ? { txid: platformFeeTxid } : seen.fee };
 }
 
-function stateOf(job, parts, isOver) {
-  const { stage, sealedAt, partsExpireAt } = job.sale ?? {};
+function stateOf({ sale }, parts) {
+  const { stage, sealedAt, partsDeletedAt } = sale ?? {};
   if ((stage === 'sealed' || stage === 'expired') && parts.agent && parts.fee) return 'paying';
-  // An open dispute keeps the data, whatever time the order carries.
-  if (stage === 'released' && isOver(partsExpireAt) && !IN_DISPUTE.includes(job.status)) return 'deleted';
+  if (stage === 'released' && partsDeletedAt) return 'deleted';
   if (stage === 'closed') return sealedAt ? 'unpaid' : 'cancelled';
   return ['hired', 'sealed', 'expired', 'released', 'declined', 'unanswered'].includes(stage) ? stage : 'unknown';
 }
 
-/** Which part is here, and which is missing. Empty while both are missing. */
-function halfText({ agent, fee }, toSeller) {
+/** Which part is here, and which is missing, as long as it can be paid. Empty while both are missing. */
+function halfText({ agent, fee }, toSeller, payable) {
   const here = agent ?? fee;
   if (!here) return '';
   const [is, isnt] = agent ? [toSeller, 'The platform fee'] : ['The platform fee', toSeller];
-  return ` ${is} is here${progress(here)}. ${isnt} is still missing.`;
+  return ` ${is} is here${progress(here)}.${payable ? ` ${isnt} is still missing.` : ''}`;
 }
 
 /** "once they have 6 confirmations: 2 so far", of the part that has the fewest. */
@@ -94,62 +95,70 @@ function declineText(sale, seller) {
   return { why: known ? `: ${known[seller ? 1 : 0]}.` : '.', next: known?.[2] ?? LATER };
 }
 
-function wordsForBuyer(state, { job, parts, isOver, confirmations, unpaid, dispatcher }) {
-  const { answerBy, payBy, partsExpireAt } = job.sale ?? {};
+const NO_MORE = 'Junction41 takes no payment for this order any more.';
+
+function wordsForBuyer(state, { job, parts, payable, confirmations, unpaid, dispatcher }) {
+  const { answerBy, payBy, payUntil, partsExpireAt, partsDeletedAt } = job.sale ?? {};
+  const half = halfText(parts, 'The payment to the seller', payable);
+  const tooLate = `${NO_MORE} ${unpaid ? 'It ends by itself.' : 'What has arrived is owed back to you once it ends.'}`;
   const notPaid = unpaid ? " You haven't paid." : '';
   switch (state) {
     case 'hired': return [
       `Waiting for the seller to get your data ready.${unpaid ? notPaid : ' Your payment is here. It counts once the data is ready, and is owed back to you if the order ends before that.'}`,
-      isOver(answerBy) ? "The seller's time to answer is over: the order ends in a moment."
-        : `If the seller doesn't answer, the order ends by itself${answerBy ? ` at ${shortTime(answerBy)}` : ''}.`,
+      `If the seller doesn't answer${answerBy ? ` by ${shortTime(answerBy)}` : ''}, the order ends by itself.`,
     ];
     case 'sealed': return [
-      `Your data is ready and stored. ${isOver(payBy) ? 'The time to pay is over, but you can still complete this order.' : `Pay before ${shortTime(payBy)}.`}${halfText(parts, 'The payment to the seller')}`,
-      unpaid && !isOver(payBy) && confirmations && `The data is yours once your payment has ${confirmationsText(confirmations)}.`,
+      payable ? `Your data is ready and stored. Pay before ${shortTime(payBy)}.${half}` : `Your data is ready and stored.${half} ${tooLate}`,
+      unpaid && payable && confirmations && `The data is yours once your payment has ${confirmationsText(confirmations)}.`,
       dispatcher && "This order was made with a dispatcher. If it pays by itself, don't pay here as well.",
     ];
     case 'paying': return [
       `Both payments are here. The data is yours ${untilConfirmed(parts, confirmations)}. Don't pay again.`,
-      job.sale.stage === 'expired' && `If they aren't confirmed by ${shortTime(partsExpireAt)}, the order ends and they are owed back to you.`,
+      job.sale.stage === 'expired' && `Both payments must be confirmed by ${shortTime(partsExpireAt)}. If they aren't, the order ends and they are owed back to you.`,
     ];
-    case 'expired': return [isOver(partsExpireAt) ? "This order wasn't paid in full in time. It ends in a moment."
-      : `The time to pay is over, but you can still complete this order until ${shortTime(partsExpireAt)}.${halfText(parts, 'The payment to the seller')}`];
+    case 'expired': return [payable
+      ? `The hour to pay is over, but you can still get your data. Pay before ${shortTime(payUntil)}: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half}`
+      : `The time to pay is over.${half} ${tooLate}`];
     case 'released': return [
       IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays here until it is settled.'
-        : `Your data is released. Open it before ${shortTime(partsExpireAt)}: it's deleted then.`,
+        : `Your data is released. Open and save it: Junction41 keeps it until at least ${shortTime(partsExpireAt)}.`,
       dispatcher && "This order was made with a dispatcher, and only that dispatcher has the key to the data: it can't be opened on this website.",
     ];
-    case 'deleted': return [`Junction41 deleted its copy of the data on ${shortTime(partsExpireAt)}. What you opened and saved is yours.`];
+    case 'deleted': return [`Junction41 deleted its copy of the data on ${shortTime(partsDeletedAt)}. What you opened and saved is yours.`];
     case 'declined': {
       const { why, next } = declineText(job.sale, false);
       return [`The seller declined this order${why}${notPaid}`, next];
     }
     case 'unanswered': return [`The seller didn't answer in time, so the order ended by itself.${notPaid}`, LATER];
     case 'cancelled': return [`You cancelled this order before its data was ready.${notPaid}`];
-    case 'unpaid': return [`This order wasn't paid in full in time, so it ended on ${shortTime(partsExpireAt)}, and its data is deleted.`];
+    case 'unpaid': return [`This order wasn't paid in full in time, so it ended on ${shortTime(partsExpireAt)}${partsDeletedAt ? ', and its data is deleted' : ''}.`];
     default: return [`This page doesn't know this stage of an order. Reload it, and if it still says this, ask support: order ${job.id}.`];
   }
 }
 
-function wordsForSeller(state, { job, parts, isOver, confirmations, unpaid }) {
-  const { answerBy, partsExpireAt, payBy } = job.sale ?? {};
+function wordsForSeller(state, facts) {
+  const { job, parts, payable, confirmations, unpaid } = facts;
+  const { answerBy, partsExpireAt, partsDeletedAt, payBy } = job.sale ?? {};
+  const half = halfText(parts, 'The payment to you', payable);
   switch (state) {
     case 'hired': return [
       "Your dispatcher checks this order and gets the data ready by itself. There's nothing to press.",
       !unpaid && 'The buyer has paid something already. It counts once the data is ready.',
-      isOver(answerBy) ? 'The time to answer is over: the order ends in a moment.' : `Without an answer the order ends by itself${answerBy ? ` at ${shortTime(answerBy)}` : ''}.`,
+      `Without an answer${answerBy ? ` by ${shortTime(answerBy)}` : ''} the order ends by itself.`,
     ];
-    case 'sealed': return [`The data is ready and stored. ${isOver(payBy) ? "The buyer didn't pay in time, but can still complete the order." : `The buyer can pay until ${shortTime(payBy)}, and gets the data by itself then.`}${halfText(parts, 'The payment to you')} There's nothing to press.`];
+    case 'sealed': return [payable ? `The data is ready and stored. The buyer can pay until ${shortTime(payBy)}, and gets the data by itself then.${half} There's nothing to press.`
+      : `The data is ready and stored.${half} ${NO_MORE} It ends by itself.`];
     case 'paying': return [`Both payments are here. The buyer gets the data by itself ${untilConfirmed(parts, confirmations)}. There's nothing to press.`];
-    case 'expired': return [`The buyer didn't pay in time. ${isOver(partsExpireAt) ? 'The order ends in a moment.' : `They can still complete the order until ${shortTime(partsExpireAt)}.${halfText(parts, 'The payment to you')} There's nothing to press.`}`];
+    case 'expired': return [payable ? `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half} There's nothing to press.`
+      : `The buyer didn't pay in time.${half} ${NO_MORE} It ends by itself.`];
     case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 until it is settled.'
-      : `Paid and released: the buyer can open the data until ${shortTime(partsExpireAt)}. There's nothing to press.`];
-    case 'deleted': return [`Junction41 deleted its copy of the data on ${shortTime(partsExpireAt)}. The buyer had until then to open it.`];
+      : `Paid and released: the buyer can open the data until at least ${shortTime(partsExpireAt)}. There's nothing to press.`];
+    case 'deleted': return [`Junction41 deleted its copy of the data on ${shortTime(partsDeletedAt)}. The buyer had until then to open it.`];
     case 'declined': return [`Your dispatcher declined this order${declineText(job.sale, true).why}`];
     case 'unanswered': return ["Your dispatcher didn't answer in time, so the order ended by itself. Check that it's running."];
     case 'cancelled': return ['The buyer cancelled this order before its data was ready.'];
-    case 'unpaid': return [`The buyer didn't pay in full in time, so the order ended on ${shortTime(partsExpireAt)}, and its data is deleted.`];
-    default: return wordsForBuyer('unknown', { job });
+    case 'unpaid': return [`The buyer didn't pay in full in time, so the order ended on ${shortTime(partsExpireAt)}${partsDeletedAt ? ', and its data is deleted' : ''}.`];
+    default: return wordsForBuyer('unknown', facts);
   }
 }
 
@@ -207,11 +216,10 @@ function choicesOf(state, job, part, seller) {
 }
 
 /**
- * The order `job` at the time `now`, for its buyer or its seller.
+ * The order `job`, for its buyer or its seller.
  *
  *   state, title      what it is, and its name in a word or two
  *   words, note       sentences; the seller's own note with a refusal
- *   until             the time that the words name, if it is still to come
  *   parts             what is known of each part of the payment, { fee, agent }: null, or { txid, confirmations, required }
  *   part, canPay      the part that comes next ('fee' before 'agent'), and whether there is one
  *   step              for the buyer: 1 the fee, 2 the seller, 3 both are here and wait for their confirmations. Else null
@@ -224,19 +232,17 @@ function choicesOf(state, job, part, seller) {
  *
  * `confirmations` is how many a payment needs (see confirmationsFor), if that is known.
  */
-export function saleView(job, now = Date.now(), { seller = false, confirmations = null } = {}) {
+export function saleView(job, { seller = false, confirmations = null } = {}) {
   const sale = job.sale ?? {};
-  const isOver = (time) => Boolean(time) && parseDate(time) <= now;
   const parts = partsOf(job);
-  const state = stateOf(job, parts, isOver);
+  const state = stateOf(job, parts);
   const over = OVER.includes(state);
   const openedWith = { signdata: 'phone', signmessage: 'dispatcher' }[sale.hire?.form] ?? null;
   const unpaid = !parts.agent && !parts.fee;
-  const facts = { job, parts, isOver, confirmations, unpaid, dispatcher: openedWith === 'dispatcher' };
-  const payable = state === 'sealed' || (state === 'expired' && !isOver(sale.partsExpireAt));
+  const payable = (state === 'sealed' || state === 'expired') && Boolean(sale.payUntil);
+  const facts = { job, parts, payable, confirmations, unpaid, dispatcher: openedWith === 'dispatcher' };
   const next = !payable ? null : parts.fee ? 'agent' : 'fee';
   const step = next ? { fee: 1, agent: 2 }[next] : state === 'paying' ? 3 : null;
-  const end = { hired: sale.answerBy, sealed: sale.payBy, expired: sale.partsExpireAt, released: IN_DISPUTE.includes(job.status) ? null : sale.partsExpireAt }[state];
   const opens = !seller && state === 'released';
   const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, over);
   const moneyMoves = [job.payment?.sellerRefund, ...(job.payment?.paidTwice ?? [])].some((m) => m?.status === 'owed') || (over && Boolean(job.paymentsSeen?.length));
@@ -246,7 +252,6 @@ export function saleView(job, now = Date.now(), { seller = false, confirmations 
     title: (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state][seller ? 1 : 0],
     words: (seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean),
     note: (state === 'declined' && sale.declineNote) || null,
-    until: end && !isOver(end) ? parseDate(end) : null,
     parts,
     part: seller ? null : next,
     step: seller ? null : step,

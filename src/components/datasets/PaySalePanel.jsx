@@ -22,8 +22,8 @@ function Frame({ state, onClose, children }) {
 }
 
 /** Steps 1 and 2: the code of the part that comes next. `gone`: this part was here a moment ago. */
-function PayPart({ job, view: { part, parts, state, until }, gone, onUpdate, onClose }) {
-  const { invoice, refusal } = useInvoice({ jobId: job.id, part, late: !until || state === 'expired', onRefused: onUpdate });
+function PayPart({ job, view: { part, parts, state }, gone, onUpdate, onClose }) {
+  const { invoice, refusal } = useInvoice({ jobId: job.id, part, stage: job.sale.stage, onRefused: onUpdate });
   const [, tick] = useState(0); // the time that is left goes down, also when there is no news of the order
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 10_000);
@@ -35,7 +35,7 @@ function PayPart({ job, view: { part, parts, state, until }, gone, onUpdate, onC
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const deeplink = safeWalletDeeplink(invoice?.deeplink);
   const late = invoice?.late;
-  const left = leftText(late ? late.completeBy : until);
+  const left = leftText(late ? late.completeBy : job.sale.payBy);
   return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
     <div role="status">
       <h3>{fee ? `1 of 2: the platform fee, ${coins(job.payment.feeAmount)}` : `2 of 2: the seller, ${coins(job.amount)}`}</h3>

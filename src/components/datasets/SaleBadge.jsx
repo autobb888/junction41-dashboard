@@ -8,6 +8,6 @@ function colourOf({ state, over }, status) {
 
 /** The name of an order's stage, where other work shows its status. */
 export default function SaleBadge({ job, seller }) {
-  const view = saleView(job, undefined, { seller });
+  const view = saleView(job, { seller });
   return <span className={`badge whitespace-nowrap badge-${colourOf(view, job.status)}`}>{view.title}</span>;
 }

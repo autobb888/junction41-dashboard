@@ -127,7 +127,7 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
 
 /** An order for a dataset, opened in the list: where it stands, and the way to its page, where it is paid, opened and confirmed. */
 function OrderDetails({ job, isSeller }) {
-  const { canPay } = saleView(job, undefined, { seller: isSeller });
+  const { canPay } = saleView(job, { seller: isSeller });
   return (
     <div className="mt-4 pt-4 border-t border-gray-700 space-y-4">
       <SaleCard job={job} />

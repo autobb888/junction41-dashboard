@@ -45,7 +45,7 @@ function againPath({ sellerVerusId, serviceId, datasetTerms }) {
 export default function SaleCard({ job, onOpen, onUpdate }) {
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
-  const view = saleView(job, undefined, { seller, confirmations: useConfirmations(job) });
+  const view = saleView(job, { seller, confirmations: useConfirmations(job) });
   const lines = orderLines(job);
   return (
     <div className="sale-card">

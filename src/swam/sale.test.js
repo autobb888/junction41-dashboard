@@ -80,7 +80,7 @@ test('the commands are those of its stage', () => {
   assert.deepEqual(names('expired'), ['pay', 'actions']);
   assert.deepEqual(names('released'), ['confirm', 'dispute', 'actions']);
   assert.deepEqual(names('released', { status: 'disputed' }), ['dispute', 'actions']);
-  assert.deepEqual(names('released', { sale: { partsExpireAt: at(-1) } }), [], 'its data is deleted: there is nothing left to accept or to dispute');
+  assert.deepEqual(names('released', { sale: { partsDeletedAt: at(-1) } }), [], 'its data is deleted: there is nothing left to accept or to dispute');
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed', 'thawed']) assert.deepEqual(names(stage), [], stage);
   const said = Object.fromEntries(commands('released').map((c) => [c.name, c.says]));
   assert.equal(said.confirm, "accept the data, once you have opened it: after that it can't be disputed");
@@ -120,7 +120,7 @@ test('a purchase made with a dispatcher does not open its payment: the dispatche
 
 test('released: open it first, then confirm or dispute; the bar of other work is not there', async () => {
   const m = await show(order('released'));
-  assert.match(says(m), /Ready to open Your data is released\. Open it before/);
+  assert.match(says(m), /Ready to open Your data is released\. Open and save it: Junction41 keeps it until at least/);
   for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']) assert.ok(buttons(m).includes(name), name);
   assert.doesNotMatch(says(m), /Reject Delivery|Nudge|The rows are ready|Work delivered|closes them|Session/);
 });
@@ -180,7 +180,7 @@ test('while the payment is confirmed there is nothing to pay, and the page says 
 
 test('an order that can still be completed is not called ended where you write', async () => {
   const m = await show(order('expired'));
-  assert.match(says(m), /The time to pay is over, but you can still complete this order until/);
+  assert.match(says(m), /The hour to pay is over, but you can still get your data\. Pay before .*: both payments must be confirmed by/);
   assert.equal(m.box().props.disabled, true);
   assert.equal(m.box().props.placeholder, 'This order takes no messages now.');
   m.unmount();

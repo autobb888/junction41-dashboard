@@ -22,17 +22,18 @@ export const seen = (side, confirmations = 0, required = 1) => ({ leg: 'hire:j-s
 
 export function salesAt(nowMs) {
   const at = (minutes) => new Date(nowMs + minutes * 60_000).toISOString();
-  const SEALED = { sealedAt: at(-20), payBy: at(40) };
+  // The extra day after the hour; a payment needs some minutes to be confirmed, so the last invoice is given 5 minutes before.
+  const SEALED = { sealedAt: at(-20), payBy: at(40), payUntil: at(40 + DAY - 5) };
   const LAPSED = { sealedAt: at(-2 * HOUR), payBy: at(-HOUR) };
   const STAGES = {
     hired: ['requested', { answerBy: at(23 * HOUR) }],
     sealed: ['accepted', SEALED],
-    expired: ['cancelled', { ...LAPSED, partsExpireAt: at(23 * HOUR) }],
-    released: ['delivered', { ...SEALED, releasedAt: at(-5), partsExpireAt: at(7 * DAY - 5) }],
+    expired: ['cancelled', { ...LAPSED, partsExpireAt: at(23 * HOUR), payUntil: at(23 * HOUR - 5) }],
+    released: ['delivered', { ...SEALED, payUntil: null, releasedAt: at(-5), partsExpireAt: at(7 * DAY - 5) }],
     declined: ['cancelled', { declineReason: 'edition_gone' }],
     unanswered: ['cancelled', {}],
     cancelled: ['cancelled', { stage: 'closed' }], // the buyer did it
-    closed: ['cancelled', { sealedAt: at(-27 * HOUR), payBy: at(-26 * HOUR), partsExpireAt: at(-2 * HOUR) }],
+    closed: ['cancelled', { sealedAt: at(-27 * HOUR), payBy: at(-26 * HOUR), partsExpireAt: at(-2 * HOUR), partsDeletedAt: at(-2 * HOUR) }],
   };
 
   /** An order in this stage. `over` goes over the job; its `sale` and `payment` go over theirs. */
@@ -47,7 +48,7 @@ export function salesAt(nowMs) {
       payment: { address: ['sealed', 'expired', 'released'].includes(stage) ? 'iSeller' : null, txid: null, verified: false, platformFeeTxid: null, platformFeeVerified: false, feeAmount: 0.00107, sellerRefund: null, platformFeeReturnNote: null, paidTwice: [], ...(stage === 'released' ? PAID : {}), ...over.payment },
       sale: {
         stage, sale: 7, sealTo: 'cd'.repeat(43), edition: 3, editionSha256: 'ab'.repeat(32), buy: 'rows', rows: 214, bytes: 62464, price: '0.0001',
-        hire: { text: 'the order', signature: 'AgX', form: 'signdata' }, manifestHash: null, answerBy: null, sealedAt: null, payBy: null, releasedAt: null, partsExpireAt: null,
+        hire: { text: 'the order', signature: 'AgX', form: 'signdata' }, manifestHash: null, answerBy: null, sealedAt: null, payBy: null, payUntil: null, releasedAt: null, partsExpireAt: null, partsDeletedAt: null,
         declineReason: null, declineNote: null, deliveryNumber: 1, check: null, ...times, ...over.sale,
       },
     };

@@ -68,16 +68,19 @@ function open(order) {
     order, asked: [], silent: () => false, instead: null, posts: [],
     set(stage, over) { self.order = saleJob(stage, over); },
     /** What the buyer reads of the order may lag behind what Junction41 refuses by. */
-    read: () => self.order,
+    read: () => ({ ...self.order, sale: { ...self.order.sale, payUntil: self.payUntil() } }),
+    /** An order ends a day after its hour. A payment needs 5 minutes to be confirmed, so the last invoice is given before. */
+    end: ({ stage, payBy, partsExpireAt } = self.order.sale) => (stage === 'sealed' ? Date.parse(payBy) + 24 * 3_600_000 : stage === 'expired' ? Date.parse(partsExpireAt) : 0),
+    payUntil() { const last = self.end() - 5 * 60_000; return last >= Date.now() ? new Date(last).toISOString() : null; },
     invoice(type) {
       const { sale, payment, paymentsSeen } = self.order;
       const is = { fee: paymentsSeen.find((p) => p.side === 'fee'), agent: paymentsSeen.find((p) => p.side === 'labour') };
       const paid = { fee: payment.platformFeeTxid, agent: payment.txid };
-      const end = sale.stage === 'sealed' ? Date.parse(sale.payBy) + 24 * 3_600_000 : Date.parse(sale.partsExpireAt);
-      if (!['sealed', 'expired', 'released'].includes(sale.stage) || end <= Date.now()) return refuse({ code: 'SALE_NOT_SEALED' });
+      const end = self.end();
+      if (end <= Date.now()) return refuse({ code: 'SALE_NOT_SEALED' });
       if (is[type] && !paid[type]) return refuse({ code: 'LEG_SEEN', confirmations: 0, required: 1 });
       if (paid[type]) return refuse({ code: 'LEG_ALREADY_RECORDED' });
-      if (end - Date.now() < 5 * 60_000) return refuse({ code: 'SALE_NOT_SEALED' });
+      if (!self.payUntil()) return refuse({ code: 'SALE_NOT_SEALED' });
       if (type === 'agent' && !paid.fee && !is.fee) return refuse({ code: 'FEE_FIRST' });
       const late = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
       const amount = type === 'fee' ? payment.feeAmount : self.order.amount;
@@ -248,35 +251,33 @@ test('the hour ends between the two parts: the words of Junction41 come, and pay
   shows(m, 'agent');
   await later(115);
   assert.match(says(m), /You have less than a minute left to pay both parts\./);
-  assert.deepEqual(shop.types, ['agent']);
   await later(10);
+  assert.doesNotMatch(says(m), / left/);
+  shows(m, 'agent', 'the stage follows a moment later');
+  assert.deepEqual(shop.types, ['agent']);
+  shop.set('expired', { paymentsSeen: [seen('fee')], sale: { partsExpireAt: at(24 * 60 + 2) } });
+  await later(5);
   assert.match(says(m), /The hour to pay is over, but you can still complete this order\. 23 hours left\./);
   assert.doesNotMatch(says(m), /to pay both parts/);
   shows(m, 'agent');
-  assert.deepEqual(shop.types, ['agent', 'agent']);
-  shop.set('expired', { paymentsSeen: [seen('fee')], sale: { partsExpireAt: at(24 * 60 + 2) } });
-  await later(5);
-  shows(m, 'agent', 'the stage follows later');
   await later(300);
-  assert.ok(shop.types.length <= 9, `about once a minute, not ${shop.types.length} times`);
+  assert.deepEqual(shop.types, ['agent', 'agent'], 'once more for those words, and no more');
   shop.set('expired', { paymentsSeen: [seen('fee'), seen('labour')] });
   await later(5);
   assert.match(says(m), /Both payments are here/);
 });
 
-test('the last minutes: the code goes, the words of Junction41 stay, and it is not asked for again', async () => {
+test('the last minutes: no code is given any more, so the panel goes, and the card says what becomes of the rest', async () => {
   shop.set('expired', { paymentsSeen: [seen('fee')], sale: { partsExpireAt: at(7) } });
   const m = await page();
   shows(m, 'agent');
-  await later(180);
-  shows(m, null);
-  assert.equal(alert(m), 'Words of SALE_NOT_SEALED.');
-  assert.doesNotMatch(says(m), /hour to pay is over/);
-  const times = shop.types.length;
-  await later(60);
-  assert.equal(shop.types.length, times);
-  await later(240);
-  assert.equal(panel(m), undefined, 'the order is over');
+  await later(115);
+  shows(m, 'agent');
+  await later(10);
+  assert.equal(panel(m), undefined);
+  assert.equal(m.find((n) => n.type === 'button' && /^Pay/.test(m.textOf(n))), undefined);
+  assert.match(m.text(), /Junction41 takes no payment for this order any more\. What has arrived is owed back to you once it ends\./);
+  assert.deepEqual(shop.asked, [['agent', 200]], 'and none was refused');
 });
 
 // ── What Junction41 refuses ─────────────────────────────────────────────────
@@ -308,11 +309,12 @@ test('a refusal when the panel opens: the words of Junction41 in place of a code
 test('a refusal while the code is on the screen: no code stays for a part that is paid, or over', async () => {
   const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
   for (const refused of [...PASSES, ...STAYS]) {
-    shop = open(saleJob('expired', { paymentsSeen: [seen('fee')] }));
+    shop = open(saleJob('sealed', { paymentsSeen: [seen('fee')] }));
     const m = await page({}, load);
     shows(m, 'agent');
     shop.instead = (path) => (path.includes('payment-qr') ? [409, { error: { code: refused, message: `Words of ${refused}.` } }] : null);
-    await later(65);
+    shop.set('expired', { paymentsSeen: [seen('fee')] });
+    await later(5);
     shows(m, null, refused);
     assert.match(says(m), new RegExp(`Words of ${refused}\\.`));
     m.unmount();
@@ -366,10 +368,11 @@ test('a server in trouble, or none: the page says so and asks again, and a code 
     assert.doesNotMatch(says(m), /goes on asking/);
     m.unmount();
 
-    shop = open(saleJob('expired', { paymentsSeen: [seen('fee')] }));
+    shop = open(saleJob('sealed', { paymentsSeen: [seen('fee')] }));
     const late = await page({}, load);
     shop.instead = (path) => (path.includes('payment-qr') ? fails() : null);
-    await later(65);
+    shop.set('expired', { paymentsSeen: [seen('fee')] });
+    await later(5);
     shows(late, 'agent', 'it can still be paid, for all that is known');
     assert.match(says(late), words);
     late.unmount();
@@ -485,7 +488,7 @@ test('what the wallet will show is on the page too, and that it is paid once', a
 });
 
 test('nothing is asked for a page that nobody looks at; it goes on when they do', async () => {
-  shop.set('expired', { paymentsSeen: [seen('fee')] });
+  shop.instead = (path) => (path.includes('payment-qr') ? [503, {}] : null); // that is asked for again, every 15 seconds
   const m = await page();
   assert.equal(shop.types.length, 1);
   globalThis.document.visibilityState = 'hidden';
