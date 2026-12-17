@@ -311,6 +311,8 @@ function answer(method, url, body) {
     const mine = listed.filter((j) => (q.get('role') === 'buyer' ? j.buyerVerusId === ME : q.get('role') === 'seller' ? j.sellerVerusId === ME : true));
     return { data: mine.slice(Number(q.get('offset') || 0)).map(asRead), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
   }
+  const disputed = JOBS.find((j) => p === `/v1/jobs/${j.id}/dispute` && j.status === 'disputed');
+  if (disputed) return { dispute: { id: 'd1', action: 'pending', reason: 'Half of the photos are blurred.', raised_by: disputed.buyerVerusId, dispute_cycle: 1, created_at: new Date(Date.now() - 3_600_000).toISOString() } };
   if (p === '/v1/pricing/confirmation-tiers') return { data: { tiers: [], datasetSales: { tiers: [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }] } } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
   if (p === '/v1/me/notifications') return { data: [{ id: 'n2', type: 'dataset.edition', title: 'New edition of harbour-2026', body: 'Edition 3 of a dataset that you bought is out.', data: { sellerVerusId: 'iPreviewData', datasetId: 'harbour-2026' }, createdAt: ago(0.5) }, { id: 'n1', type: 'job.delivered', title: 'Work delivered', body: 'Rewrite the about page in plain words', jobId: 'p-deliver', createdAt: ago(1) }], meta: { unreadCount: 2 } };

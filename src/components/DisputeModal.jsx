@@ -57,14 +57,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   }, [onClose]);
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);
-    const timer = setTimeout(() => {
-      if (modalRef.current) {
-        const first = modalRef.current.querySelector('button, [href], input, select, textarea');
-        if (first) first.focus();
-      }
-    }, 50);
-    return () => { document.removeEventListener('keydown', handleKeyDown); clearTimeout(timer); };
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
+  // Only when it opens: the page draws again with every read of the job, and somebody may be typing by then.
+  useEffect(() => {
+    const timer = setTimeout(() => modalRef.current?.querySelector('button, [href], input, select, textarea')?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, []);
 
   const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
   const isFilingPhase = !dispute;

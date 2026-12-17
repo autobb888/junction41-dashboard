@@ -335,3 +335,18 @@ test('a dispute about a dataset offers no rework, to neither side; other work ke
     assert.match(offered.text(), /I will redo it/, 'what the seller wrote is there');
   }
 });
+
+// ── The keyboard ────────────────────────────────────────────────────────────
+test('whoever is typing the reason stays in it while the page reads the job again', async () => {
+  const mount = await loadForMount('components/DisputeModal.jsx', { stubs: STUBS });
+  const props = () => ({ job: job(), dispute: null, role: 'buyer', onClose() {}, onAction() {} }); // a page draws with a new onClose
+  const m = mount(props(), { focus: true });
+  mounted.push(m);
+  await sleep(80);
+  assert.equal(m.focused()?.type, 'button', 'it takes the focus when it opens');
+  const reason = m.find((n) => n.type === 'textarea');
+  m.focusOn(reason);
+  m.rerender(props());
+  await sleep(80);
+  assert.equal(m.focused()?.type, 'textarea');
+});

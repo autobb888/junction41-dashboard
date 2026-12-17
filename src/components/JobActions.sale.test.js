@@ -313,3 +313,35 @@ test('a dispute that cannot be read says so, for every kind of work, and no wind
     }
   }
 });
+
+// ── The keyboard ────────────────────────────────────────────────────────────
+test('the focus stays with the order when what had it goes: by a button, by the order, or by the window', async () => {
+  const mount = await loadForMount('components/JobActions.jsx', { stubs: { ...STUBS,
+    '/DisputeModal': "import { createElement } from 'react'; export default function DisputeModal({ onClose }) { return createElement('div', { role: 'dialog' }, createElement('button', { onClick: onClose }, 'Away')); }",
+    '/CompletePhoneSign': "import { createElement } from 'react'; export default function CompletePhoneSign({ onCancel }) { return createElement('button', { onClick: onCancel }, 'Phone away'); }" } });
+  const start = (job) => { const m = mount({ job, onUpdate() {} }, { focus: true }); mounted.push(m); return m; };
+  const on = (m) => { const n = m.focused(); return n && (n.type === 'button' ? m.textOf(n) : n.type); };
+  const press = async (m, name) => { const b = m.button(name); m.focusOn(b); m.click(b); await flush(); };
+
+  const released = start(saleJob('released'));
+  for (const [opens, closes] of [[/^Confirm Complete$/, /^Cancel$/], [/^Confirm with Verus Mobile$/, 'Phone away'], [/^Dispute$/, 'Away']]) {
+    await press(released, opens);
+    assert.notEqual(on(released), null, `${opens} opened something`);
+    await press(released, closes);
+    assert.equal(on(released), 'div', `${opens} was closed: at what can be done with the order`);
+  }
+  const hired = start(saleJob('hired'));
+  await press(hired, 'Cancel');
+  assert.equal(on(hired), 'div');
+
+  for (const [job, name, then] of [
+    [saleJob('sealed'), /^Close$/, saleJob('released')], [saleJob('released'), /^Phone away$/, saleJob('released', { status: 'disputed' })], [saleJob('released'), /^Away$/, saleJob('released', { status: 'completed' })],
+  ]) {
+    const m = start(job);
+    await press(m, { '/^Close$/': 'Pay', '/^Phone away$/': 'Confirm with Verus Mobile', '/^Away$/': /^Dispute$/ }[name]);
+    m.focusOn(m.button(name));
+    m.rerender({ job: then, onUpdate() {} });
+    await flush();
+    assert.equal(on(m), 'div', `${name} went by itself`);
+  }
+});

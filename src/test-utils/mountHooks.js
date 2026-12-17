@@ -90,6 +90,7 @@ class Focus {
       focus: () => { if (el.takesFocus()) this.move(el); },
       scrollIntoView: () => { this.scrolled.push(at); },
       contains: (other) => other === el || Boolean(other?.at?.startsWith(`${at}.`)),
+      querySelector: (selector) => el.querySelectorAll(selector)[0] ?? null,
       compareDocumentPosition: (other) => (order().indexOf(other.at) > order().indexOf(at) ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING),
       // Knows the selectors of useDialog.js: a type, [href] and [tabindex], with or without :enabled.
       querySelectorAll: (selector) => [...this.elements.values()].filter((s) => s !== el && el.contains(s) && selector.split(',').some((one) => {
