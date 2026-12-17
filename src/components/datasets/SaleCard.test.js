@@ -155,7 +155,7 @@ test('nothing of the payment address is on the card', async () => {
 const SAID = "I have paid, but it isn't shown here";
 const TX = 'ab'.repeat(32);
 const reporting = async (job, props = {}) => card(job, { onUpdate() {}, ...props });
-const said = (m, role) => m.hosts().filter((n) => n.props.role === role).map((n) => m.textOf(n)).at(-1);
+const said = (m, role) => m.hosts(m.find((n) => n.type === 'form')).filter((n) => n.props.role === role).map((n) => m.textOf(n)).at(-1);
 async function report(m, txid, part) {
   if (part) m.change(m.byLabel(part), part);
   m.change(m.byLabel('Transaction'), txid);
