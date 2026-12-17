@@ -12,10 +12,13 @@ const NOW = {
   checking: 'There was no clear answer. This page asks what became of your hire…',
 };
 
-/** The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's. */
+/**
+ * The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's. Without
+ * an order, or before it, this is about the hire that was confirmed here earlier.
+ */
 export default function SaleHireStep({ order, hire }) {
   const { user } = useAuth();
-  const { phase, request, says, unpaid, outage, start, confirm } = hire;
+  const { phase, request, says, unpaid, outage, earlier, start, confirm } = hire;
   const step = useStep(phase);
   const title = useId();
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
@@ -24,7 +27,7 @@ export default function SaleHireStep({ order, hire }) {
   }[phase] ?? [];
   return (
     <section {...step} aria-labelledby={title} className="dataset-step">
-      <h3 id={title}>2. Approve the hire</h3>
+      <h3 id={title}>{earlier ? `Your hire of ${earlier}` : '2. Approve the hire'}</h3>
       {says && (
         <div role="alert" className="dataset-problem">
           <p>{says}</p>

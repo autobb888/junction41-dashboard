@@ -16,8 +16,9 @@ const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last sign
  *   <buyer>/<seller>/new                which number no hire has yet
  *   <buyer>/<seller>/request            what the wallet is asked for a new number, with the one-time key for its answer
  *   <buyer>/<seller>/<number>/request   the same for an older number
- *   <buyer>/hire                        the question on the screen and its price
- *   <buyer>/order                       the hire the phone is asked to approve
+ *   <buyer>/hire                        the dataset whose hire window is open, and at which page
+ *   <buyer>/hire/<seller>/<dataset>     the question that was asked of it last, and its price
+ *   <buyer>/order/<seller>/<dataset>    the hire of it that the phone is asked to approve
  *
  * A tab keeps the 100 newest, far below what a browser allows. A key that went is no loss: the wallet makes it again.
  */
@@ -36,6 +37,8 @@ export function recallKey(name) {
 /** The same for what has no key of its own. */
 export const remember = (name, about) => rememberKey(name, null, about);
 export const recall = (name) => recallKey(name)?.about ?? null;
+/** All that is kept under a place, like `<buyer>/order/<seller>`. */
+export const recallUnder = (place) => kept().map((name) => name.slice(PREFIX.length)).filter((name) => name.startsWith(`${place}/`)).map(recall);
 
 export function forgetKey(name) {
   drop(PREFIX + name);

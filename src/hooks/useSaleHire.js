@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
 import { canPayIn } from '../utils/currency';
 import { datasetRefusalText, hireGoesBackTo } from '../utils/datasetForm';
-import { forgetKey, recall, refusalText, remember } from '../utils/saleKey';
+import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { readDataset } from './useDatasets';
 import { failure, fetchWithin } from './useSaleKey';
@@ -42,28 +42,34 @@ function isSoldLike({ edition, pricing, wholePrice }, terms) {
 
 const IDLE = { phase: 'idle', request: null, says: null };
 
+const datasetOf = (order) => JSON.parse(order).datasetTerms.dataset;
+
 /**
  * `order` is the body of POST /v1/jobs/consent/challenge, or null while there is nothing to order. Another order has nothing
- * of the one before; the same one again goes on where it was, also after a reload.
+ * of the one before; the same one again goes on where it was, also after a reload. But a hire from this `seller` that was
+ * confirmed without a clear answer comes before any order: there is no other until it is settled what became of it.
  *
  *   phase    idle → asking → waiting → approved → confirming; or checking, when it is not clear what became of the hire
  *   request  {challengeId, deeplink, endsAt} from waiting on
  *   says     why it goes on here: a refusal, a lost answer, a request that ended. `unpaid`: too many orders are not paid yet
  *   outage   a code, while Junction41 doesn't say how the request stands
+ *   earlier  while checking: the dataset of the hire that is asked about, when that is not the `order`
  *
  * `onBack({error})` or `({now})`: not for this price, or not for this dataset as it is `now`. `onNewKey(says)`: not with this
- * key. `onJob(job, existing)`: there is a job; `existing` when the buyer had it open before.
+ * key. `onJob(job, {existing, datasetId})`: there is a job; `existing` when the buyer had it open before. `onEarlier(says)`:
+ * the `earlier` hire was not made, and the window can go on.
  */
-export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
+export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, onEarlier }) {
   const { user, refreshUser } = useAuth();
-  const name = `${user?.verusId}/order`;
-  const of = order && JSON.stringify(order);
+  const orders = `${user?.verusId}/order/${seller}`;
+  const onScreen = order && JSON.stringify(order);
 
+  /** `of`: the order that this is about, as text. */
   function recalled() {
-    const kept = recall(name);
-    return kept && kept.of === of ? { ...IDLE, phase: kept.phase, request: kept.request } : IDLE;
+    const { of, phase, request } = recallUnder(orders).find((kept) => kept.phase === 'checking') ?? (order && recall(`${orders}/${order.datasetTerms.dataset}`)) ?? {};
+    return phase === 'checking' || (of && of === onScreen) ? { ...IDLE, of, phase, request } : { ...IDLE, of: onScreen };
   }
-  const place = `${name} ${of}`;
+  const place = `${orders} ${onScreen}`;
   const [state, setState] = useState(recalled);
   const [stateOf, setStateOf] = useState(place);
   if (stateOf !== place) { // React draws again at once, so nothing of the one before shows with another order
@@ -78,16 +84,17 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
   useEffect(() => () => { nextTurn(); }, [place]);
 
   /** The next phase, also for a page that is loaded again. One that was confirming then has to ask what came of it. */
-  function go(next) {
-    setState({ ...IDLE, ...next });
+  function go(next, of = onScreen) {
+    setState({ ...IDLE, of, ...next });
+    const name = `${orders}/${datasetOf(of)}`;
     if (next.request) remember(name, { of, phase: next.phase === 'confirming' ? 'checking' : next.phase, request: next.request });
     else forgetKey(name);
   }
 
   function finish(job, existing) {
     nextTurn();
-    go({});
-    onJob(job, existing);
+    go({}, state.of);
+    onJob(job, { existing, datasetId: datasetOf(state.of) });
   }
 
   /** `at`: the request it is about, if there was one already. */
@@ -152,16 +159,22 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
     }
   }
 
-  const { phase, request } = state;
+  const { phase, request, of } = state;
+  const earlier = phase === 'checking' && of !== onScreen ? datasetOf(of) : null;
   useEffect(() => {
     if (!['waiting', 'approved', 'checking'].includes(phase)) return undefined;
     const mine = turn.current;
     let failedInARow = 0;
     let unsettledSince = null;
 
-    function end(says) {
+    /** Nobody asks any more. `next`: where the order is now; of an earlier one only that is kept, and the window goes on. */
+    function end({ says, ...next }) {
       nextTurn();
-      go({ says });
+      go({ says, ...next }, of);
+      if (!earlier) return;
+      setState(recalled());
+      onEarlier(says === USED_UP ? `Junction41 doesn't say whether your hire of ${earlier} from before was made. Look at your open jobs before you hire it again.`
+        : `Your hire of ${earlier} from before did not get through, and nothing was ordered.`);
     }
 
     async function read() {
@@ -175,7 +188,7 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
     async function look() {
       // A hire that may have been made is looked for as long as it takes.
       if (phase !== 'checking' && isOver(request)) {
-        end(phase === 'waiting' ? ENDED : RAN_OUT);
+        end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
         return;
       }
       if (phase === 'approved') return;
@@ -193,13 +206,11 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
       setState((s) => ({ ...s, outage: null }));
       const { status, job } = now;
       if (job) finish(job, false);
-      else if (status === 'awaiting_confirm') {
-        nextTurn();
-        go({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
-      } else if (status === 'expired') end(phase === 'waiting' ? ENDED : RAN_OUT);
+      else if (status === 'awaiting_confirm') end({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
+      else if (status === 'expired') end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
       else if (phase === 'checking' || status === 'completed') {
         unsettledSince ??= Date.now();
-        if (Date.now() - unsettledSince >= SETTLED_AFTER_MS) end(status === 'completed' ? USED_UP : notOurs(request));
+        if (Date.now() - unsettledSince >= SETTLED_AFTER_MS) end({ says: status === 'completed' ? USED_UP : notOurs(request) });
       }
     }
 
@@ -213,5 +224,5 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
     };
   }, [phase, request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { ...state, start, confirm };
+  return { ...state, earlier, start, confirm };
 }

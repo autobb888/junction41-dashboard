@@ -75,17 +75,17 @@ function orderOf(dataset, question, price, key) {
 
 /**
  * The hire window of one dataset of a catalog: what to buy of it, the exact price for that, a key from the buyer's phone, and
- * the hire that the phone approves. `datasets` are the seller's other ones to pick from. What was asked is kept in this tab
- * (utils/saleKey.js), so a window that is opened again goes on where it was.
+ * the hire that the phone approves. `datasets` are the seller's other ones to pick from. What was asked is kept in this tab for
+ * each dataset (utils/saleKey.js), so a window that is opened again goes on where it was.
  */
 export default function DatasetHire({ service: opened, datasets = [], onClose, onSuccess }) {
   const { user, requireAuth } = useAuth();
   const addToast = useToast();
-  const hireName = `${user?.verusId}/hire`;
+  const hires = `${user?.verusId}/hire`;
 
   /** Closed on purpose: the question stays for the next time, but the page doesn't open the window by itself. */
   function close() {
-    if (user) remember(hireName, { ...recall(hireName), at: null });
+    if (user) remember(hires, { ...recall(hires), at: null });
     onClose();
   }
 
@@ -97,26 +97,30 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   const [newer, setNewer] = useState({}); // datasets that were read again here, by id
   const dataset = newer[picked.datasetId] ?? picked;
   const service = datasetListing(dataset);
-  const [before] = useState(() => {
-    const hire = user && recall(hireName);
-    return hire && datasetKey(hire) === datasetKey(dataset) ? hire : null;
-  });
-  const isNewer = before !== null && before.edition !== dataset.edition?.number;
-  const [form, setForm] = useState(() => (before && !isNewer ? before.form : emptyForm(dataset)));
+  /** What was asked of `one` here before: { form, price, says }, `says` what of it doesn't count any more. */
+  function askedBefore(one) {
+    const { form, price, edition } = (user && recall(`${hires}/${datasetKey(one)}`)) ?? {};
+    if (!form) return { form: emptyForm(one) };
+    return edition === one.edition?.number ? { form, price } : { form: emptyForm(one), says: ['The seller has published a new edition since you were here. Ask your question again.'] };
+  }
+  const [before] = useState(() => askedBefore(dataset));
+  const [form, setForm] = useState(before.form);
   const [tried, setTried] = useState(false);
   const read = useMemo(() => readDatasetForm(form, dataset), [form, dataset]);
   const { price, busy, waiting, error, ask, clear, refuse } = useDatasetPrice({
-    seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, question: read.question, kept: before?.price,
+    seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, question: read.question, kept: before.price,
   });
   useEffect(() => {
-    if (user) remember(hireName, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, form, price });
-  }, [user, hireName, dataset, form, price]);
+    if (!user) return;
+    remember(hires, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId });
+    remember(`${hires}/${datasetKey(dataset)}`, { edition: dataset.edition?.number, form, price });
+  }, [user, hires, dataset, form, price]);
 
   const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
   const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good, to the one who had it
   const order = useMemo(() => orderOf(dataset, read.question, price, key), [dataset, read.question, price, key]);
   const hire = useSaleHire({
-    order,
+    seller: dataset.seller, order,
     onBack: ({ error, now }) => {
       if (error) { refuse(error); return; }
       clear();
@@ -127,10 +131,12 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
       numberIsUsed(user.verusId, dataset.seller);
       setNewKey({ times: newKey.times + 1, says, to: user.verusId });
     },
-    onJob: (job, existing) => {
+    onEarlier: (says) => setLoaded((before) => ({ ...before, says: [...(before.says ?? []), says] })),
+    onJob: (job, { existing, datasetId }) => {
       // One that was open before may have a number of its own. Then this key still waits for its hire.
       if (!existing || job.sale?.sale === key.sale) numberIsUsed(user.verusId, dataset.seller);
-      forgetKey(hireName);
+      forgetKey(hires);
+      forgetKey(`${hires}/${datasetKey({ seller: dataset.seller, datasetId })}`);
       addToast?.(existing ? 'You already have this one open.' : 'The seller has your order. You pay once your data is ready.');
       onSuccess?.(job);
       onClose();
@@ -139,12 +145,14 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
 
   // Once it is read again: { readAgain: the button, loading } while it is on its way, { says: [sentence] } after it, with the
   // button if it can be pressed once more.
-  const [loaded, setLoaded] = useState(isNewer ? { says: ['The seller has published a new edition since you were here. Ask your question again.'] } : {});
+  const [loaded, setLoaded] = useState({ says: before.says });
   const { loading = false, says, readAgain = READ_AGAIN[error?.code] } = loaded;
   const locked = loading || ['confirming', 'checking'].includes(hire.phase); // a hire on its way is told about, so it stays here
   const [lacks] = useState(browserProblem);
   const cannot = lacks ? refusalText(lacks) : cannotHire(dataset);
   const stopped = says || error;
+  const told = stopped && (says ?? [datasetRefusalText(error)]).map((sentence) => <p key={sentence}>{sentence}</p>);
+  const approval = user && (order || hire.phase === 'checking') && <SaleHireStep order={order} hire={hire} />;
 
   // What comes above the buttons would push them out of a small window. Whoever went on to another field is not taken along.
   const answerRef = useRef(null);
@@ -156,10 +164,11 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
 
   function pick(datasetId) {
     const next = datasets.find((d) => d.datasetId === datasetId);
+    const asked = askedBefore(newer[datasetId] ?? next);
     setPicked(next);
-    setForm(emptyForm(newer[datasetId] ?? next));
+    setForm(asked.form);
     setTried(false);
-    setLoaded({});
+    setLoaded({ says: asked.says });
   }
 
   // Both buttons take the focus when they are pressed: some browsers don't give it to them.
@@ -229,17 +238,17 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             <b>{listingPrice(service)}</b>
           </div>
 
-          {cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{cannot}</p> : (<>
+          {cannot ? (<>
+            <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{cannot}</p>
+            {says && <div role="alert" className="dataset-stopped">{told}</div>}
+            {approval}
+          </>) : (<>
             <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={setForm} />
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
             <div ref={answerRef} className="dataset-price">
-              {stopped && (
-                <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">
-                  {(says ?? [datasetRefusalText(error)]).map((sentence) => <p key={sentence}>{sentence}</p>)}
-                </div>
-              )}
+              {stopped && <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">{told}</div>}
               {problem && <p role="alert" className="dataset-problem">{problem}</p>}
               {/* Always there: many screen readers only read what changes in a place that they know already. */}
               <div role="status">
@@ -249,7 +258,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               </div>
               {isLong && <p className="dataset-hint">{`Waiting for ${waiting.seconds} ${waiting.seconds === 1 ? 'second' : 'seconds'}.`}</p>}
               {!user ? <p><button type="button" className="dataset-again" onClick={requireAuth}>Sign in</button> to see the price.</p>
-                : !price && (
+                : !price && hire.phase !== 'checking' && (
                   <div className="dataset-check">
                     {/* Not `disabled` while they work: a disabled button drops the focus to the page behind the window. */}
                     {readAgain && <button type="button" className="btn-primary" aria-disabled={loading} onClick={load}>{readAgain}</button>}
@@ -260,8 +269,8 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               {user && price && (<>
                 <p>You pay once the seller has your data ready: first the fee, then the seller. You open the data with the same phone wallet you buy it with.</p>
                 <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
-                {order && <SaleHireStep order={order} hire={hire} />}
               </>)}
+              {approval}
             </div>
           </>)}
         </div>

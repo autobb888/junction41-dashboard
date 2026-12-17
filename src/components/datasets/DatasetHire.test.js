@@ -828,7 +828,7 @@ test('every control has a name', async () => {
   for (const { type, props } of controls) assert.ok(props['aria-label'] || labelled.has(props.id), `${type} ${JSON.stringify(props.id)}`);
 });
 
-test("the seller's other datasets can be picked; the question starts again", async () => {
+test("the seller's other datasets can be picked; each has its own question", async () => {
   const other = orchard({ datasetId: 'pears', title: 'Pears', pricing: null });
   assert.equal((await hireWindow(orchard(), { datasets: [orchard()] })).has('Dataset'), false, 'one is no choice');
   const m = await hireWindow(orchard(), { datasets: [orchard(), other] });
@@ -845,8 +845,9 @@ test("the seller's other datasets can be picked; the question starts again", asy
   m.fill('Dataset', 'pears');
   assert.match(m.says(), /4 VRSCTEST for everything/);
   assert.equal(m.problems(), '', 'that was said of the other one');
+  assert.equal(m.has(FIND), false);
   m.fill('Dataset', 'orchard-2026');
-  assert.equal(m.byLabel(FIND).props.value, '');
+  assert.equal(m.byLabel(FIND).props.value, 'ripe');
   await m.press('Add a condition');
   assert.equal(m.problems(), '', 'nothing is wrong before you go on');
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
-import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
+import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, recallUnder, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
 
 const now = Date.now;
 beforeEach(() => { globalThis.sessionStorage = fakeStorage(); globalThis.localStorage = fakeStorage(); });
@@ -38,6 +38,12 @@ test('what has no key of its own is kept the same way, and goes with the keys', 
   assert.deepEqual(recall('iMia/hire'), { form: { q: 'ripe' } });
   forgetKeys('iZoe');
   assert.equal(recall('iMia/hire'), null);
+});
+
+test('all that is kept under a place, and nothing beside it', () => {
+  for (const name of ['iMia/order/iShop/a', 'iMia/order/iShop/b', 'iMia/order/iShopToo/a', 'iMia/order', 'iZoe/order/iShop/a']) remember(name, name);
+  assert.deepEqual(recallUnder('iMia/order/iShop').sort(), ['iMia/order/iShop/a', 'iMia/order/iShop/b']);
+  assert.deepEqual(recallUnder('iMia/order/iNobody'), []);
 });
 
 test('a tab keeps the 100 newest: the oldest go first, and nothing else in the tab is counted', () => {

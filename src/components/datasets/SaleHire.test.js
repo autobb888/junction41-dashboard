@@ -458,7 +458,7 @@ for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) {
       assert.equal(count(), before, String(words));
       assert.match(/vETH/.test(words) ? m.says() : m.problems(), words);
       assert.deepEqual([m.qr(), m.offers(GO), m.offers(CONFIRM), m.offers(KEY)], [null, false, false, false]);
-      assert.equal(keptNames().includes('iBuyer/order'), false);
+      assert.equal(keptNames().some((name) => name.startsWith('iBuyer/order')), false);
       if (typeof now !== 'function' && now.pricing?.currency === 'VRSCTEST') {
         assert.equal(m.byLabel(FIND).props.value, 'ripe', 'the question stays');
         server.priced = (data) => reply(200, { data: { ...data, editionSha256: now.edition.sha256, price: now.pricing.amount } });
@@ -880,13 +880,129 @@ test('a reload while the confirmation is on its way asks what became of it', asy
   assert.deepEqual([m.done, confirms().length], [[jobOf('job-7', 1001), 'closed'], 1]);
 });
 
+// The answer to "Confirm" was lost, and the page is loaded again before it is known what became of the hire.
+async function unknown(status, { sold = server.sold, props } = {}) {
+  newTab();
+  Object.assign(server, { status: { status: 'pending' }, confirm: null });
+  const m = await until('approved', await hireWindow(orchard()));
+  server.confirm = lost;
+  server.status = lost;
+  await m.press(CONFIRM);
+  m.unmount();
+  Object.assign(server, { confirm: null, status });
+  sent = [];
+  return hireWindow(sold, props);
+}
+const EARLIER = { 'a new edition': fourth(), 'another dataset of the seller': orchard({ datasetId: 'pears', title: 'Pears' }) };
+
+test('confirmed, and no answer: that hire is asked about first, whatever the question is now. If it was made, the window goes to it', async () => {
+  for (const [what, sold] of Object.entries(EARLIER)) {
+    const m = await unknown(lost, { sold, props: { datasets: [sold, orchard({ datasetId: 'plums' })] } });
+    await m.pass(700);
+    assert.match(m.says(), /Your hire of orchard-2026 ?There was no clear answer\. This page asks what became of your hire…/, what);
+    assert.deepEqual([CHECK, KEY, GO, CONFIRM].map(m.offers), [false, false, false, false], `${what}: nothing new can be started`);
+    assert.ok(m.hosts().filter((n) => n.type === 'fieldset' || n.props.id === 'hire-dataset').every((n) => n.props.disabled), what);
+    server.status = { status: 'completed', jobId: 'job-7' };
+    await m.pass(2.5);
+    assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed'], what);
+    assert.deepEqual(sent, [], what);
+    assert.equal(keptNames().some((name) => /orchard-2026|new$/.test(name)), false, `${what}: that purchase is done, and its number is used`);
+    newTab();
+  }
+});
+
+test('confirmed, and no answer: if it was not made that is said, and the window starts anew', async () => {
+  const not = /^Your hire of orchard-2026 from before did not get through, and nothing was ordered\.$/;
+  for (const [status, seconds, words] of [
+    [{ status: 'awaiting_confirm' }, 0, not], [{ status: 'expired' }, 0, not], [() => reply(404, { error: { code: 'NOT_FOUND', message: 'x' } }), 0, not], [{ status: 'pending' }, 12, not],
+    [{ status: 'completed', jobId: null }, 12, /^Junction41 doesn't say whether your hire of orchard-2026 from before was made\. Look at your open jobs before you hire it again\.$/],
+  ]) {
+    for (const [what, sold] of Object.entries(EARLIER)) {
+      const m = await unknown(status, { sold });
+      if (seconds) await m.pass(seconds);
+      const at = `${what}: ${JSON.stringify(status)}`;
+      assert.match(m.problems().split(' | ')[0].replace(/^The seller has published.*? again\. ?/, ''), words, at);
+      assert.deepEqual([m.offers(CHECK), m.offers(CONFIRM)], [true, false], at);
+      assert.ok(m.hosts().filter((n) => n.type === 'fieldset').every((n) => !n.props.disabled), at);
+      server.status = { status: 'pending' };
+      server.priced = (data) => reply(200, { data: { ...data, editionSha256: sold.edition.sha256 } });
+      await steps.priced(m);
+      assert.equal(m.problems(), '', `${at}: what was said goes with the next press`);
+      await steps.drawn(m);
+      assert.deepEqual([challenges().length, challenges()[0].datasetTerms.dataset, challenges()[0].datasetTerms.edition], [1, sold.datasetId, sold.edition.number], at);
+      server.priced = (data) => reply(200, { data });
+      m.unmount();
+    }
+  }
+});
+
+test('confirmed, and no answer, with another question on the screen: an approval that still counts is kept for its own', async () => {
+  const pears = EARLIER['another dataset of the seller'];
+  let m = await unknown({ status: 'awaiting_confirm' }, { sold: pears });
+  assert.match(m.problems(), /did not get through/);
+  m.click(m.byLabel('Close'));
+  m = await hireWindow(orchard());
+  assert.deepEqual([m.offers(CONFIRM), m.offers(GO)], [true, false]);
+  await m.press(CONFIRM);
+  assert.deepEqual([m.done.at(-1), challenges().length], ['closed', 0]);
+});
+
+test('confirmed, and no answer, and now the dataset cannot be bought here: what became of that hire is said all the same', async () => {
+  const none = orchard({ rows: 0, edition: fourth().edition });
+  let m = await unknown(lost, { sold: none });
+  assert.match(m.says(), /has no rows right now.*Your hire of orchard-2026 ?There was no clear answer/);
+  server.status = { status: 'expired' };
+  await m.pass(2.5);
+  assert.match(m.problems(), /did not get through, and nothing was ordered\.$/);
+  assert.doesNotMatch(m.says(), /what became of/);
+  m = await unknown({ status: 'completed', jobId: 'job-7' }, { sold: none });
+  assert.equal(m.done.at(-1), 'closed');
+});
+
+test('a hire of one seller does not hold up a purchase from another', async () => {
+  const m = await unknown(lost, { sold: { ...orchard(), seller: 'iOther' } });
+  assert.doesNotMatch(m.says(), /what became of your hire/);
+  assert.equal(m.offers(CHECK), true);
+});
+
+test('each dataset keeps its question and its approved hire while another one is hired', async () => {
+  const pears = orchard({ datasetId: 'pears', title: 'Pears' });
+  let m = await hireWindow(orchard());
+  m.fill(FIND, 'ripe');
+  await until('approved', m);
+  m.click(m.byLabel('Close'));
+  server.status = { status: 'pending' };
+  m = await hireWindow(pears);
+  assert.equal(m.byLabel(FIND).props.value, '');
+  await steps.priced(m);
+  await steps.drawn(m);
+  assert.equal(m.qr(), link('hire-2'));
+  m.click(m.byLabel('Close'));
+
+  m = await hireWindow(orchard());
+  assert.deepEqual([m.byLabel(FIND).props.value, m.offers(CONFIRM), m.qr()], ['ripe', true, null]);
+  server.confirm = refuse(403, 'CLAIM_MISMATCH', 'This hire can only be confirmed in the browser that started it.');
+  await m.press(CONFIRM);
+  assert.match(m.problems(), /^Another hire was started in this browser after this one/, 'and why it has to be approved again');
+  assert.equal(m.offers(GO), true);
+  m.unmount();
+
+  m = await hireWindow(pears, { datasets: [pears, orchard()] });
+  assert.equal(m.qr(), link('hire-2'), 'the other one still waits');
+  server.sold = orchard();
+  m.fill('Dataset', 'orchard-2026');
+  assert.equal(m.byLabel(FIND).props.value, 'ripe', 'also when it is picked in the window');
+  await steps.priced(m);
+  assert.equal(m.offers(GO), true);
+});
+
 test('what is kept: the question and its price, nothing of the seller’s, and no key outside this tab', async () => {
   const m = await hireWindow();
   m.fill(FIND, 'ripe');
   await until('drawn', m);
-  const { question, ...kept } = JSON.parse(sessionStorage.getItem('j41-sale-key:iBuyer/hire')).about;
-  assert.equal(question, undefined);
-  assert.deepEqual(Object.keys(kept).sort(), ['at', 'datasetId', 'edition', 'form', 'price', 'seller']);
+  const [opened, kept] = ['iBuyer/hire', 'iBuyer/hire/iSeller/orchard-2026'].map((name) => JSON.parse(sessionStorage.getItem(`j41-sale-key:${name}`)).about);
+  assert.deepEqual(opened, { at: '/sovagent/iSeller k1', seller: 'iSeller', datasetId: 'orchard-2026' });
+  assert.deepEqual(Object.keys(kept).sort(), ['edition', 'form', 'price']);
   assert.doesNotMatch(JSON.stringify(kept), /Orchard 2026|Every apple|fields|values/);
   assert.deepEqual(Object.keys(localStorage), []);
   assert.doesNotMatch(JSON.stringify(sent), /key of|one-time/);
@@ -1179,7 +1295,7 @@ test('signed out in another tab: the keys, the question and the hire are gone he
   await settle();
   Object.assign(m, { press: async (label) => { m.click(m.button(label)); await settle(); }, pass: async (seconds) => { m.act(() => timers.advance(seconds * 1000)); await settle(); } });
   await until('drawn', m);
-  assert.deepEqual(keptNames(), ['iBuyer/hire', 'iBuyer/iSeller/1001', 'iBuyer/iSeller/new', 'iBuyer/order']);
+  assert.deepEqual(keptNames(), ['iBuyer/hire', 'iBuyer/hire/iSeller/orchard-2026', 'iBuyer/iSeller/1001', 'iBuyer/iSeller/new', 'iBuyer/order/iSeller/orchard-2026']);
   m.act(() => heard.forEach((fn) => fn({ key: 'j41-signed-out' })));
   await settle();
   assert.deepEqual(keptNames(), []);
