@@ -164,15 +164,18 @@ test('an order that ended says how, with no empty box of actions', async () => {
     assert.match(says(m), words);
     if (stage !== 'cancelled') assert.doesNotMatch(says(m), /cancelled/i, stage);
     assert.equal(m.byLabel('Actions').props.hidden, true, stage);
+    assert.match(says(m), /I have paid, but it isn't shown here/, 'a payment that arrives now can still be told of');
     m.unmount();
   }
 });
 
-test('while the payment is confirmed there is nothing to press', async () => {
+test('while the payment is confirmed there is nothing to pay, and the page says what it waits for', async () => {
   const m = await show(order('sealed', { paymentsSeen: [seenA('fee', 0, 1), seenA('labour', 0, 1)] }));
   assert.match(says(m), /Payment arriving Both payments are here\. The data is yours once they have 1 confirmation: 0 so far\. Don't pay again\./);
-  assert.equal(m.byLabel('Actions').props.hidden, true);
-  assert.doesNotMatch(says(m), /pending|blocks/i, 'no second sentence about the same payment');
+  assert.match(m.textOf(m.byLabel('Payment')).replace(/\s+/g, ' '), /Waiting for one confirmation, about a minute\. There's nothing left to pay\./);
+  assert.ok(!buttons(m).some((b) => /^pay|wallet/i.test(b)), buttons(m).join());
+  assert.equal(m.find((n) => n.type === 'svg' && n.props.value), undefined);
+  assert.doesNotMatch(says(m), /pending|blocks/i, 'the sentence that other work has about a payment');
 });
 
 test('an order that can still be completed is not called ended where you write', async () => {

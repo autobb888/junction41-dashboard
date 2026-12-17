@@ -292,6 +292,14 @@ test('paid twice: each one comes back, the seller\'s from the seller and the fee
   assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, part: 'fee', status: 'refunded', refundTxid: FEE_TX }] } })), /^You paid the platform fee twice\. Junction41 has sent 0\.0214 VRSCTEST back to you\.$/);
 });
 
+test('paid too much: in the words of Junction41 to the buyer, and to the seller that somebody may ask for it', () => {
+  const overpaid = [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more.' }, { txid: FEE_TX, part: 'fee', amount: 0.002, message: 'You paid Junction41 0.002 VRSCTEST more.' }];
+  for (const stage of ['sealed', 'released', 'declined', 'closed']) {
+    assert.deepEqual(buyer(stage, { payment: { overpaid } }).money, [{ text: 'You paid the seller 0.01 VRSCTEST more.', txid: OTHER_TX }, { text: 'You paid Junction41 0.002 VRSCTEST more.', txid: FEE_TX }], stage);
+    assert.deepEqual(seller(stage, { payment: { overpaid } }).money, [{ text: 'The buyer paid you 0.01 VRSCTEST more than the price, and may ask you to return it.', txid: OTHER_TX }], stage);
+  }
+});
+
 test('a payment seen for an order that is over: what becomes of it', () => {
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed']) {
     const view = buyer(stage, { paymentsSeen: [seen('labour', 1, 6), seen('fee', 2, 6)] });
@@ -378,6 +386,40 @@ test('what can be done in each stage, by its buyer and by its seller', () => {
   for (const view of [buyer, seller]) assert.deepEqual(view('released', { status: 'disputed' }).choices, ['dispute'], 'either side can look at it and answer');
 });
 
+// ── Where the paying stands ─────────────────────────────────────────────────
+const FEE = { paymentsSeen: [seen('fee')] };
+const SELLER = { paymentsSeen: [seen('labour')] };
+const BOTH = { paymentsSeen: [seen('fee', 1, 6), seen('labour', 0, 6)] };
+test('the steps of paying: the fee, the seller, then their confirmations; and nowhere else', () => {
+  for (const stage of ['sealed', 'expired']) {
+    for (const [over, step, part] of [
+      [{}, 1, 'fee'], [FEE, 2, 'agent'], [{ payment: { platformFeeTxid: FEE_TX } }, 2, 'agent'], [SELLER, 1, 'fee'], [{ payment: { txid: SELLER_TX } }, 1, 'fee'],
+      [BOTH, 3, null], [{ payment: { platformFeeTxid: FEE_TX }, ...SELLER }, 3, null], [{ payment: PAID }, 3, null],
+    ]) {
+      const view = buyer(stage, over);
+      assert.deepEqual([view.step, view.part, view.canPay], [step, part, step < 3], `${stage} ${JSON.stringify(over)}`);
+      assert.equal(seller(stage, over).step, null);
+    }
+  }
+  for (const stage of [...EVERY_STAGE, 'thawed'].filter((name) => !['sealed', 'expired'].includes(name))) for (const over of [{}, FEE, BOTH]) assert.equal(buyer(stage, over).step, null, stage);
+  assert.equal(buyer('expired', { sale: { partsExpireAt: at(-1) } }).step, null, 'it ends in a moment');
+});
+
+test('what is known of each part', () => {
+  assert.deepEqual(buyer('sealed').parts, { agent: null, fee: null });
+  assert.deepEqual(buyer('sealed', BOTH).parts, { agent: { txid: SELLER_TX, confirmations: 0, required: 6 }, fee: { txid: FEE_TX, confirmations: 1, required: 6 } });
+  assert.deepEqual(buyer('sealed', { payment: { platformFeeTxid: OTHER_TX }, ...FEE }).parts.fee, { txid: OTHER_TX }, 'what is on record counts');
+});
+
+test('a payment can be reported while one is asked for and after the end, by the buyer alone', () => {
+  const can = [...EVERY_STAGE, 'thawed'].filter((stage) => buyer(stage).canReport);
+  assert.deepEqual(can, ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']);
+  assert.equal(buyer('expired', { sale: { partsExpireAt: at(-1) } }).canReport, true);
+  assert.equal(buyer('sealed', BOTH).canReport, false, 'both are here');
+  assert.equal(buyer('declined', BOTH).canReport, true, 'one more may have been sent');
+  for (const stage of EVERY_STAGE) assert.equal(seller(stage).canReport, false, stage);
+});
+
 test('the times of an order are those of what has happened', () => {
   const job = saleJob('released', { status: 'completed', timestamps: { created: at(-61), requested: at(-60), accepted: at(-20), delivered: at(-5), completed: at(-1) } });
   assert.deepEqual(saleTimes(job), [['Ordered', at(-60)], ['Data ready', at(-20)], ['Released', at(-5)], ['Completed', at(-1)]]);
@@ -387,7 +429,7 @@ test('the times of an order are those of what has happened', () => {
 
 test('nothing that is said promises secrecy, names a code, or calls a sovagent an agent', () => {
   const texts = [];
-  const owed = { sellerRefund: refund(), platformFeeTxid: FEE_TX, platformFeeReturnNote: 'x', paidTwice: [{ ...refund(), part: 'seller', txid: OTHER_TX }, { ...refund(), part: 'fee', txid: OTHER_TX }] };
+  const owed = { sellerRefund: refund(), platformFeeTxid: FEE_TX, platformFeeReturnNote: 'x', paidTwice: [{ ...refund(), part: 'seller', txid: OTHER_TX }, { ...refund(), part: 'fee', txid: OTHER_TX }], overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 1, message: 'm' }] };
   for (const stage of [...EVERY_STAGE, 'thawed']) {
     for (const over of [{}, { paymentsSeen: [seen('fee'), seen('labour')] }, { payment: owed }, { status: 'disputed' }, { sale: { hire: { form: 'signmessage' } } }]) {
       for (const view of [buyer(stage, over), seller(stage, over)]) texts.push(view.title, view.needs ?? '', ...view.words, ...view.money.map((m) => m.text));

@@ -4,6 +4,14 @@ import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetQuestionText } from '../utils/datasetAnswer';
 import { isSale, saleView } from '../utils/saleStage';
 
+const READ_LIMIT_MS = 15_000;
+
+/**
+ * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. One that
+ * a dispatcher made may be paid by that dispatcher at this moment.
+ */
+const opensPayment = ({ state, step, parts, openedWith }) => openedWith === 'phone' && step !== null && (state === 'sealed' || Boolean(parts.fee || parts.agent));
+
 /**
  * One job's data: the job itself (fetched, then polled while it waits on someone), its review, the seller's dataset
  * answer, and when the payment and the review window should open by themselves. Shared by the job page and the swam
@@ -96,9 +104,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     const isBuyer = job.buyerVerusId === user?.verusId;
     if (!isBuyer) return;
 
-    // An order that a dispatcher made may be paid by that dispatcher at this moment.
-    const view = isSale(job) ? saleView(job) : null;
-    const needsPayment = view ? view.state === 'sealed' && view.canPay && view.openedWith === 'phone' : job.status === 'accepted' && !job.payment?.txid;
+    const needsPayment = isSale(job) ? opensPayment(saleView(job)) : job.status === 'accepted' && !job.payment?.txid;
 
     // Trigger on transition (requested → accepted) OR on first load if already accepted
     if (needsPayment && (prevStatusRef.current === 'requested' || prevStatusRef.current === null)) {
@@ -166,8 +172,12 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     const seq = ++fetchSeqRef.current;
     const forId = id;
     const current = () => idRef.current === forId && seq > shownSeqRef.current;
+    // Equal reads wait for the same answer. One that hangs, as when a phone changes its network, must not hold up the
+    // payment of an order.
+    const limit = sale ? new AbortController() : null;
+    const timer = limit && setTimeout(() => limit.abort(), READ_LIMIT_MS);
     try {
-      const res = await apiFetch(`/v1/jobs/${forId}`);
+      const res = await apiFetch(`/v1/jobs/${forId}`, limit ? { signal: limit.signal } : undefined);
       if (res.status === 401) return; // apiFetch triggers auth modal
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -206,6 +216,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     } catch (err) {
       if (current()) setError(err.message);
     } finally {
+      clearTimeout(timer);
       setLoading(false);
     }
   }

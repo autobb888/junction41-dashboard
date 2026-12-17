@@ -11,12 +11,22 @@ const STUBS = {
 };
 const TIERS = [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }];
 
-let mounted, calls, tiers, clock;
+let mounted, calls, tiers, clock, posts, taken;
 beforeEach(() => {
   mounted = []; calls = [];
   tiers = () => ({ ok: true, status: 200, json: async () => ({ data: { tiers: [{ confirmations: 0 }], datasetSales: { tiers: TIERS } } }) });
   globalThis.__viewer = { verusId: 'iMe' };
-  globalThis.fetch = async (url) => { calls.push(String(url)); return tiers(); };
+  posts = [];
+  taken = () => [200, { data: {}, meta: { verificationNote: 'Transaction found but needs 1 confirmation (has 0)' } }];
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'POST') {
+      posts.push([String(url).replace(/^.*(?=\/v1)/, ''), JSON.parse(init.body)]);
+      const [status, body] = await taken();
+      return { ok: status < 400, status, json: async () => body, clone() { return this; } };
+    }
+    calls.push(String(url));
+    return tiers();
+  };
   clock = installFakeTimers(NOW);
 });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); clock.restore(); });
@@ -130,4 +140,106 @@ test('a purchase made with a dispatcher shows its command, and how to copy it', 
 test('nothing of the payment address is on the card', async () => {
   assert.ok(!(await card(saleJob('sealed', { payment: { address: 'RSomeAddress' } }))).text().includes('RSomeAddress'));
   assert.ok((await card(saleJob('sealed'))).text().includes(shortTime(at(40))));
+});
+
+// ── "I have paid, but it isn't shown here." ─────────────────────────────────
+const SAID = "I have paid, but it isn't shown here";
+const TX = 'ab'.repeat(32);
+const reporting = async (job, props = {}) => card(job, { onUpdate() {}, ...props });
+const said = (m, role) => m.hosts().filter((n) => n.props.role === role).map((n) => m.textOf(n)).at(-1);
+async function report(m, txid, part) {
+  if (part) m.change(m.byLabel(part), part);
+  m.change(m.byLabel('Transaction'), txid);
+  let stays = false;
+  m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() { stays = true; } }));
+  assert.ok(stays, 'the browser sends nothing itself');
+  await flush();
+}
+const FEE = 'The platform fee, 0.00107 VRSCTEST';
+const SELLER = 'The seller, 0.0214 VRSCTEST';
+
+test('a payment can be reported wherever Junction41 asks for that, by the buyer, on a page that can read the order again', async () => {
+  for (const stage of ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']) assert.match((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
+  for (const stage of ['hired', 'released', 'thawed']) assert.doesNotMatch((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
+  assert.doesNotMatch((await card(saleJob('sealed'))).text(), new RegExp(SAID), 'the list of jobs has a way to the order');
+  globalThis.__viewer = { verusId: 'iSeller' };
+  for (const stage of ['sealed', 'closed']) assert.doesNotMatch((await reporting(saleJob(stage))).text(), new RegExp(SAID), stage);
+});
+
+test('reporting: which part, the transaction, and what Junction41 says to it', async () => {
+  let updated = 0;
+  const m = await reporting(saleJob('sealed'), { onUpdate: () => { updated += 1; } });
+  assert.equal(m.byLabel(FEE).props.checked, true, 'what comes first is marked');
+  await report(m, `  ${TX.toUpperCase()}\n`);
+  assert.deepEqual(posts, [['/v1/jobs/j-sale/platform-fee', { txid: TX }]]);
+  assert.equal(said(m, 'status'), 'Transaction found but needs 1 confirmation (has 0)');
+  assert.equal(updated, 1);
+  assert.equal(m.byLabel('Transaction').props.value, '', 'ready for the other part');
+
+  taken = () => [200, { data: {}, meta: { refundOwed: true, verificationNote: 'Verified', message: 'This one is yours to get back.' } }];
+  await report(m, TX, SELLER);
+  assert.deepEqual(posts[1], ['/v1/jobs/j-sale/payment', { txid: TX }]);
+  assert.equal(said(m, 'status'), 'This one is yours to get back. Verified');
+  assert.equal(m.byLabel(FEE).props.checked, true, 'and the part that is missing is marked again');
+  taken = () => [200, { data: {} }];
+  await report(m, TX);
+  assert.equal(said(m, 'status'), 'Junction41 has your payment.', 'an answer with no words');
+});
+
+test('the part that is missing is marked, also when another one is here', async () => {
+  for (const [stage, over, part] of [['sealed', { paymentsSeen: [seen('fee')] }, SELLER], ['closed', { payment: { platformFeeTxid: FEE_TX } }, SELLER], ['closed', { paymentsSeen: [seen('labour')] }, FEE], ['closed', {}, FEE], ['closed', { payment: { platformFeeTxid: FEE_TX, txid: OTHER_TX } }, SELLER]]) {
+    const m = await reporting(saleJob(stage, over));
+    for (const each of [FEE, SELLER]) assert.equal(m.byLabel(each).props.checked, each === part, `${stage} ${JSON.stringify(over)}`);
+  }
+});
+
+test('what is refused is said in the words of Junction41, and can be put right', async () => {
+  let updated = 0;
+  const m = await reporting(saleJob('closed'), { onUpdate: () => { updated += 1; } });
+  for (const [status, body, words] of [
+    [400, { error: { code: 'TX_NOT_FOUND', message: 'Transaction not found on chain' } }, 'Transaction not found on chain'],
+    [403, { error: { code: 'SENDER_MISMATCH', message: 'Payment was not funded by the job buyer' } }, 'Payment was not funded by the job buyer'],
+    [404, {}, 'Junction41 answers with an error (HTTP_404). Send it again: a payment counts only once.'],
+    [503, {}, 'Junction41 answers with an error (HTTP_503). Send it again: a payment counts only once.'],
+    [500, { error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 'Junction41 answers with an error (INTERNAL_ERROR). Send it again: a payment counts only once.'],
+  ]) {
+    taken = () => [status, body];
+    await report(m, TX);
+    assert.equal(said(m, 'alert'), words);
+    assert.equal(m.byLabel('Transaction').props.value, TX, 'it stays in its field');
+  }
+  taken = () => { throw new TypeError('Failed to fetch'); };
+  await report(m, TX);
+  assert.equal(said(m, 'alert'), "Junction41 can't be reached. Send it again: a payment counts only once.");
+  assert.equal(updated, 0);
+  taken = () => [200, { data: {}, meta: { verificationNote: 'Verified' } }];
+  await report(m, TX);
+  assert.equal(said(m, 'status'), 'Verified');
+  assert.ok(!m.text().includes("can't be reached"));
+});
+
+test('what is no transaction is not sent', async () => {
+  const m = await reporting(saleJob('sealed'));
+  for (const txid of ['', 'opid-12345678-1234-1234-1234-123456789012', TX.slice(1), `${TX}0`, 'g'.repeat(64)]) {
+    await report(m, txid);
+    assert.equal(said(m, 'alert'), 'That is no transaction id. It has 64 characters, 0 to 9 and a to f. Your wallet shows it with the payment.', txid);
+  }
+  assert.deepEqual(posts, []);
+});
+
+test('one press sends it once, and the answer stays when the order goes on', async () => {
+  let answer;
+  taken = () => new Promise((yes) => { answer = () => yes([200, { data: {}, meta: { verificationNote: 'Verified' } }]); });
+  const page = await load();
+  const m = await card(saleJob('sealed', { paymentsSeen: [seen('fee')] }), { onUpdate() {} }, page);
+  await report(m, TX);
+  await report(m, TX);
+  assert.equal(posts.length, 1);
+  assert.match(m.text(), /Asking Junction41…/);
+  m.rerender({ job: saleJob('sealed', { paymentsSeen: [seen('fee'), seen('labour')] }), onUpdate() {} });
+  answer();
+  await flush();
+  assert.match(m.text(), /Both payments are here/);
+  assert.match(m.text(), /Verified/);
+  assert.ok(!m.find((n) => n.type === 'form'), 'nothing is left to report');
 });

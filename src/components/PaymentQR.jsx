@@ -17,9 +17,9 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * Follow-up Task 8: with `leg` ({ kind: 'extension' | 'rework' | 'reactivation', id }) it is that leg's one-output
  * invoice, at the leg's stored amount. The leg's panel watches the leg itself (LegPay.jsx), so this does not poll the
  * hire's txids then. `watch` false says the same for the hire itself: the panel that draws this code reads the job.
- * `sale`: an order for a dataset, whose panel says which part this is and takes no transaction id.
+ * An order for a dataset is paid in a panel of its own (datasets/PaySalePanel.jsx).
  */
-export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true, sale = false }) {
+export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true }) {
   const [qrData, setQrData] = useState(null);
   const [qrError, setQrError] = useState(null);
   const [polling, setPolling] = useState(true);
@@ -154,7 +154,6 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
   const amountLabel = `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
-      {qrData.late && <p className="text-sm text-amber-200">{qrData.late.message}</p>}
       <div className={`flex flex-col items-center gap-4 ${v4Deeplink ? 'sm:flex-row sm:items-start sm:justify-center' : ''}`}>
         <div className="flex flex-col items-center gap-2">
           <div className="bg-white p-3 rounded-lg">
@@ -162,7 +161,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
               <QRCode value={payDeeplink} size={200} level="M" />
             ) : (
               <div className="w-[200px] h-[200px] flex items-center justify-center text-red-600 text-xs text-center px-2">
-                {sale ? "This code can't be shown. Reload the page." : 'Payment link unavailable — paste the txid manually below'}
+                Payment link unavailable — paste the txid manually below
               </div>
             )}
           </div>
@@ -181,7 +180,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
-        {' '}{payConversionText(qrData, currency)}{!sale && ' Labour and the 5% fee are two scans.'}{' '}
+        {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
         The pay scan works with the experimental deeplink switch left off.
         {/* Fix round 1 (M-7): the V4 request is a GenericRequest; whether Verus Mobile 1.1 needs the switch for it is
             an owner phone check in the deploy notes, so the page claims nothing about it. */}

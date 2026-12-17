@@ -8,6 +8,7 @@ import { rowsText } from '../../utils/listing';
 import { saleView } from '../../utils/saleStage';
 import { escaped, shown } from '../../utils/visibleText';
 import CopyButton from '../CopyButton';
+import ReportPayment from './ReportPayment';
 
 /** "214 rows, 61.0 KB, for 0.0214 VRSC and 0.00107 VRSC platform fee", as the server has it. */
 function orderText({ sale, amount, currency, payment }) {
@@ -38,9 +39,10 @@ function againPath({ sellerVerusId, serviceId, datasetTerms }) {
 /**
  * An order for a dataset: what its stage means for the one who looks at it, what became of the money, and what was
  * ordered. The swam manager, the job page and the job list draw this one card. Paying, cancelling, confirming and
- * disputing are beside it, in SaleActions. `onOpen` opens the data here; without it the card has no button for that.
+ * disputing are beside it, in SaleActions. `onOpen` opens the data here, and `onUpdate` reads the order again; without them
+ * the card has no button for that, and no place to report a payment.
  */
-export default function SaleCard({ job, onOpen }) {
+export default function SaleCard({ job, onOpen, onUpdate }) {
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, undefined, { seller, confirmations: useConfirmations(job) });
@@ -63,6 +65,7 @@ export default function SaleCard({ job, onOpen }) {
         <summary>{orderText(job)}</summary>
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}
       </details>
+      {onUpdate && <ReportPayment job={job} parts={view.parts} shown={view.canReport} onUpdate={onUpdate} />}
       {view.canOpen && onOpen && <button type="button" className="btn-primary" onClick={onOpen}>Open your data</button>}
       {view.askAgain && <Link to={againPath(job)} className="btn-secondary">Ask again</Link>}
     </div>

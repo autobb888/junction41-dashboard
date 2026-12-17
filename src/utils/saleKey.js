@@ -175,8 +175,10 @@ export function refusalText(code, identity, next) {
   return REASONS[code] ?? `That did not work (${code}). Try again.`;
 }
 
+/** Why there is no answer of use: "Junction41 can't be reached." */
+export const troubleText = (code) => (code === 'UNREACHABLE' ? "Junction41 can't be reached." : `Junction41 answers with an error (${code}).`);
+
 /** While a request waits: why Junction41 doesn't say how it stands. */
 export function outageText(code) {
-  const what = code === 'UNREACHABLE' ? "Junction41 can't be reached." : `Junction41 answers with an error (${code}).`;
-  return `${what} Your request still stands, and this page goes on asking.`;
+  return `${troubleText(code)} Your request still stands, and this page goes on asking.`;
 }

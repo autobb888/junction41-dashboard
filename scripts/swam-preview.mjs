@@ -4,7 +4,8 @@
 //   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8]
 // Then open /swam. /swam/o-<name> is an order for a dataset in one stage (see ORDERS), /jobs/s-<name> the same sold by
 // you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
-// a made-up wallet approves each by itself, --wallet seconds after it was asked.
+// a made-up wallet approves or pays each by itself, --wallet seconds after it was asked, and a confirmation takes as long.
+// --wallet 600 leaves an order as it is. A payment can be reported with any transaction id that does not begin with 00.
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -71,6 +72,7 @@ const ORDERS = {
   expired: ['expired'], 'last-minutes': ['expired', { sale: { partsExpireAt: at(4) } }], 'expired-arriving': ['expired', { paymentsSeen: [seen('fee'), seen('labour')] }],
   released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
   'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
+  overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.' }] } }],
   completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60) } }],
   declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
   unanswered: ['unanswered'], cancelled: ['cancelled'],
@@ -210,19 +212,61 @@ function purchase(method, p, body) {
   });
   JOBS.unshift(hire.job);
   MESSAGES[hire.job.id] = [];
+  const { job } = hire;
+  setTimeout(() => { Object.assign(job, { status: 'accepted', sale: { ...job.sale, stage: 'sealed', sealedAt: inMinutes(0), payBy: inMinutes(60) } }); }, WALLET_TAKES_MS);
   return { status: 201, data: hire.job };
 }
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 
+const inMinutes = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
+const sideOf = (type) => (type === 'fee' ? 'fee' : 'labour');
+const isHere = (order, type) => Boolean(type === 'fee' ? order.payment.platformFeeTxid : order.payment.txid) || order.paymentsSeen.some((p) => p.side === sideOf(type));
+
+/** The made-up wallet pays this part, once. Then it gets its confirmations, and the data is released when both have theirs. */
+const payments = new Set();
+function payLater(order, type) {
+  const name = `${order.id} ${type}`;
+  if (payments.has(name)) return;
+  payments.add(name);
+  setTimeout(() => arrives(order, type), WALLET_TAKES_MS);
+}
+function arrives(order, type) {
+  if (isHere(order, type)) return;
+  order.paymentsSeen.push({ ...seen(sideOf(type), 0, order.amount + order.payment.feeAmount > 10 ? 6 : 1), leg: `hire:${order.id}` });
+  const confirm = () => {
+    for (const p of order.paymentsSeen) p.confirmations = Math.min(p.confirmations + 1, p.required);
+    if (order.paymentsSeen.some((p) => p.confirmations < p.required)) setTimeout(confirm, WALLET_TAKES_MS);
+    else if (isHere(order, 'fee') && isHere(order, 'agent')) Object.assign(order, { status: 'delivered', paymentsSeen: [], payment: { ...order.payment, ...PAID }, sale: { ...order.sale, stage: 'released', releasedAt: inMinutes(0), partsExpireAt: inMinutes(7 * 24 * 60) } });
+  };
+  setTimeout(confirm, WALLET_TAKES_MS);
+}
+
 /** The code for one part of an order, or why there is none, in the words of the backend (src/jobs/dataset-sale.ts). */
-function saleInvoice({ amount, sale, payment, paymentsSeen }, type) {
-  const here = (side, txid) => Boolean(txid) || paymentsSeen.some((p) => p.side === side);
+function saleInvoice(order, type) {
+  const { amount, sale, payment, paymentsSeen } = order;
+  const utc = (time) => `${time.slice(0, 16).replace('T', ' ')} UTC`;
   if (sale.stage === 'hired') return refuse(409, 'SALE_NOT_SEALED', "The seller hasn't stored the data for you yet, so there is nothing to pay. You are told when it is ready, and then you have an hour to pay.");
-  if (Date.parse(sale.partsExpireAt) - Date.now() < 300_000) return refuse(409, 'SALE_NOT_SEALED', "This order ends in a few minutes, and a payment wouldn't be confirmed in time. Don't pay for it any more. Order again.");
-  if (paymentsSeen.some((s) => s.side === (type === 'fee' ? 'fee' : 'labour'))) return refuse(409, 'LEG_SEEN', 'Your payment is on its way: it has 0 of 1 confirmation.');
-  if (type === 'agent' && !here('fee', payment.platformFeeTxid)) return refuse(409, 'FEE_FIRST', "Pay Junction41's fee first, or both parts in one transaction. Then you can pay the seller.");
-  const late = sale.stage === 'expired' && { late: { completeBy: sale.partsExpireAt, message: `The hour to pay is over, but you can still complete this order: once both payments are confirmed, the data is yours. At ${sale.partsExpireAt.slice(11, 16)} UTC the order ends, and what arrived of it is owed back to you.` } };
-  return { data: { type, deeplink: link(90), amount: type === 'fee' ? payment.feeAmount : amount, address: 'preview-only', acceptsConversion: false, ...late } };
+  const end = sale.stage === 'sealed' ? new Date(Date.parse(sale.payBy) + 24 * 3_600_000).toISOString() : sale.partsExpireAt;
+  if (!end || Date.parse(end) <= Date.now()) return refuse(409, 'SALE_NOT_SEALED', 'This order has ended, so there is nothing to pay. If you have paid already, report that payment on this order, so that it can be returned.');
+  const part = paymentsSeen.find((p) => p.side === sideOf(type));
+  if (part) return { status: 409, error: { code: 'LEG_SEEN', message: `Your payment ${type === 'fee' ? "of Junction41's fee" : 'to the seller'} is on its way: it has ${part.confirmations} of ${part.required} confirmations. You don't have to pay it again. If Junction41 can't find it any more, you get this invoice again.`, confirmations: part.confirmations, required: part.required } };
+  if (isHere(order, type)) return refuse(409, 'LEG_ALREADY_RECORDED', 'Junction41 has a payment for a part of this order on record. Pay only the part that is missing.');
+  const minutes = amount + payment.feeAmount > 10 ? 20 : 5;
+  if (Date.parse(end) - Date.now() < minutes * 60_000) return refuse(409, 'SALE_NOT_SEALED', `This order ends at ${utc(end)}, and a payment can take ${minutes} minutes to be confirmed. One that you make now may come too late, so don't pay for it any more. What you have paid already is owed back to you if the order ends.`);
+  if (type === 'agent' && !isHere(order, 'fee')) return refuse(409, 'FEE_FIRST', "Pay Junction41's fee first, or both parts in one transaction. Then you can pay the seller.");
+  payLater(order, type);
+  const isLate = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
+  const late = isLate && { late: { completeBy: end, message: `The hour to pay is over, but you can still complete this order: once both payments are confirmed, the data is yours. At ${utc(end)} the order ends, and what arrived of it is owed back to you.` } };
+  return { data: { type, deeplink: link(90), amount: type === 'fee' ? payment.feeAmount : amount, currency: order.currency, address: type === 'fee' ? 'RPreviewFeeAddressThatTakesNothing' : order.sellerVerusId, acceptsConversion: false, ...late } };
+}
+
+/** "I have paid, but it isn't shown here": what the pay routes answer for an order. */
+function reported(order, type, { txid }) {
+  if (txid.startsWith('00')) return refuse(400, 'TX_NOT_FOUND', 'Transaction not found on chain');
+  const note = { verificationNote: 'Transaction found but needs 1 confirmation (has 0)' };
+  if (['sealed', 'expired'].includes(order.sale.stage)) { arrives(order, type); return { data: order, meta: note }; }
+  Object.assign(order.payment, type === 'fee' ? { platformFeeTxid: txid, platformFeeReturnNote: 'preview' } : { txid, sellerRefund: back(order.amount) });
+  return { data: order, meta: { ...note, refundOwed: true } };
 }
 
 // ── The reads the screen makes ──────────────────────────────────────────────
@@ -239,6 +283,9 @@ function answer(method, url, body) {
     const order = JOBS.find((j) => j.id === ended[1] && j.sale);
     return order ? { data: Object.assign(order, { status: 'cancelled', sale: { ...order.sale, stage: 'closed' } }) } : null;
   }
+  const [, reportedOn, way] = (method === 'POST' && /^\/v1\/jobs\/([^/]+)\/(payment|platform-fee)$/.exec(p)) || [];
+  const order = JOBS.find((j) => j.id === reportedOn && j.sale);
+  if (order) return reported(order, way === 'payment' ? 'agent' : 'fee', body);
   if (method !== 'GET') return null;
   if (p === '/v1/me/jobs') {
     // The swam manager opens a tab for each one that runs, and has ten: an order in a stage gets its tab when you go to it.

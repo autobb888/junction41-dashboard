@@ -12,7 +12,7 @@ const PROBE = `
     globalThis.__session = s;
     return 'status=' + (s.job ? s.job.status : 'none') + ' loading=' + s.loading + ' pay=' + s.autoOpenPayment + ' review=' + s.reviewWindow.shown;
   }`;
-const STUBS = { 'utils/api': 'export function apiFetch(url) { return globalThis.__api(url); }' };
+const STUBS = { 'utils/api': 'export function apiFetch(url, options) { return globalThis.__api(url, options); }' };
 
 const job = (over = {}) => ({ id: 'j1', jobHash: 'h1', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', amount: 1, currency: 'VRSC', payment: {}, timestamps: {}, ...over });
 const paid = { txid: 't', platformFeeTxid: 'f', verified: true };
@@ -173,6 +173,27 @@ test('an order on a page that is hidden is not read; it is as soon as the page i
   assert.equal(jobCalls(), 2);
 });
 
+test('a read of an order that hangs ends after a while; one of other work waits as it always did', async () => {
+  page();
+  const signals = [];
+  const answer = globalThis.__api;
+  globalThis.__api = (url, options) => { if (url === '/v1/jobs/j1') signals.push(options?.signal); return answer(url); };
+  const real = { setTimeout: globalThis.setTimeout };
+  const limits = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => { if (!(ms >= 1000)) return real.setTimeout(fn, ms, ...rest); limits.push([fn, ms]); return 0; };
+  try {
+    server = order('sealed');
+    await open({ active: true, initialJob: server });
+    assert.equal(signals[0].aborted, false);
+    assert.equal(limits[0][1], 15_000);
+    limits[0][0]();
+    assert.equal(signals[0].aborted, true);
+    server = job({ status: 'accepted' });
+    await open({ active: true, initialJob: server });
+    assert.deepEqual([signals[1], limits.length], [undefined, 1]);
+  } finally { Object.assign(globalThis, real); }
+});
+
 test('an order in a tab of the swam manager that is not in front is not read', async () => {
   page();
   server = order('sealed');
@@ -194,9 +215,12 @@ test('the payment of an order opens by itself when its data is ready, unless a d
   page();
   clock.restore();
   clock = installFakeTimers(NOW);
+  const side = (name) => ({ paymentsSeen: [{ ...seen(name), leg: 'hire:j1' }] });
   for (const [stage, over, opens] of [
-    ['sealed', {}, true], ['sealed', { sale: { hire: { form: 'signmessage' } } }, false], ['sealed', { payment: PAID }, false],
-    ['hired', {}, false], ['expired', {}, false], ['released', {}, false],
+    ['sealed', {}, true], ['sealed', { sale: { hire: { form: 'signmessage' } } }, false], ['sealed', { payment: PAID, sale: { hire: { form: 'signmessage' } } }, false],
+    // Somebody who reloads in the middle of it comes back to it; a payment whose hour is over isn't pushed on anybody.
+    ['sealed', { payment: PAID }, true], ['expired', { payment: PAID }, true], ['expired', side('fee'), true], ['expired', side('labour'), true], ['expired', {}, false],
+    ['hired', {}, false], ['hired', side('fee'), false], ['released', {}, false], ['closed', side('fee'), false],
   ]) {
     server = order(stage, over);
     const m = await open({ active: true, initialJob: server });

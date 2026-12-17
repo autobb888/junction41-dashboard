@@ -1,32 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useStep } from '../../hooks/useStep';
 import { apiFetch } from '../../utils/api';
-import { amountText } from '../../utils/currency';
+import { jsonBody } from '../../utils/fetchWithin';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
 import { signMessageCommand } from '../../utils/shellQuote';
 import CompletePhoneSign from '../CompletePhoneSign';
 import DisputeModal from '../DisputeModal';
-import PaymentQR from '../PaymentQR';
 import SignPanel from '../SignPanel';
+import PaySalePanel from './PaySalePanel';
 
 const NO_EXTENSIONS = { extensionRequests: 0, extensionsToPay: 0, extensions: [] };
-
-const post = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-
-/** The one part of the payment that comes next, as a code for the phone. */
-function PayPart({ job, part, onClose }) {
-  const fee = part === 'fee';
-  const { amount, currency, payment } = job;
-  return (
-    <section className="dataset-step" aria-label="Payment">
-      <h3>{fee ? `1 of 2: the platform fee, ${amountText(payment.feeAmount)} ${currency}` : `2 of 2: the seller, ${amountText(amount)} ${currency}`}</h3>
-      {/* Asked for anew once the fee is on record: before that, the server may refuse the seller's code. */}
-      <PaymentQR key={`${part} ${payment.platformFeeTxid}`} jobId={job.id} type={part} amount={fee ? payment.feeAmount : amount} currency={currency} watch={false} sale />
-      <button type="button" className="btn-secondary text-sm self-start" onClick={onClose}>Close</button>
-    </section>
-  );
-}
 
 /**
  * What can be done with an order for a dataset: cancel it before its data is ready, pay it, confirm it, dispute it. The
@@ -42,8 +27,9 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   const [panel, setPanel] = useState(null); // { type: 'pay' | 'phone' | 'sign', … }
   const [dispute, setDispute] = useState(null); // { known }: its window is open
 
-  const { canPay, choices, part } = view;
-  const open = panel?.type === 'pay' && !canPay ? null : panel; // paid, or over: there is nothing left to scan
+  const { canPay, choices, step } = view;
+  const open = panel?.type === 'pay' && !step ? null : panel; // the data is released, or the order is over
+  const place = useStep(null); // it has the focus when a button of its own goes
   const canConfirm = choices.includes('confirm');
   const canDispute = choices.includes('dispute');
 
@@ -51,10 +37,10 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   useEffect(() => { onStateChange?.({ panelOpen, ...NO_EXTENSIONS }); }, [panelOpen, onStateChange]);
 
   useEffect(() => {
-    if (!autoOpenPayment || !canPay || panel) return;
+    if (!autoOpenPayment || !step) return;
     setPanel({ type: 'pay' });
     onAutoOpenConsumed?.();
-  }, [autoOpenPayment, canPay, panel, onAutoOpenConsumed]);
+  }, [autoOpenPayment, step, onAutoOpenConsumed]);
 
   async function openDispute() {
     let known = null;
@@ -67,7 +53,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
 
   // A command typed in the swam manager opens what its button opens.
   useEffect(() => {
-    if (ask === 'confirm' && canConfirm && !panel) setPanel({ type: 'phone' });
+    if (ask === 'confirm' && canConfirm && !open) setPanel({ type: 'phone' });
     if (ask === 'dispute' && canDispute) openDispute();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
@@ -89,7 +75,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
     return done;
   }
 
-  const cancel = () => send(apiFetch(`/v1/jobs/${job.id}/cancel`, post({ timestamp: Math.floor(Date.now() / 1000) })));
+  const cancel = () => send(apiFetch(`/v1/jobs/${job.id}/cancel`, { ...jsonBody({ timestamp: Math.floor(Date.now() / 1000) }), method: 'POST' }));
 
   function signToConfirm() {
     const timestamp = Math.floor(Date.now() / 1000);
@@ -98,13 +84,13 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   }
 
   async function confirm(signature) {
-    if (!await send(apiFetch(`/v1/jobs/${job.id}/complete`, post({ timestamp: panel.timestamp, signature })))) return;
+    if (!await send(apiFetch(`/v1/jobs/${job.id}/complete`, { ...jsonBody({ timestamp: panel.timestamp, signature }), method: 'POST' }))) return;
     setPanel(null);
     onReviewRequested?.();
   }
 
   return (
-    <div className="space-y-3">
+    <div {...place} className="space-y-3 outline-none">
       {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
       {canConfirm && <p className="dataset-first">Confirm once you have opened and checked your data: after that it can&apos;t be disputed. It stays here until it&apos;s deleted.</p>}
       <div className="job-choices flex gap-2 flex-wrap">
@@ -116,7 +102,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
         </>)}
         {canDispute && <button type="button" className="btn-danger text-sm" onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
       </div>
-      {open?.type === 'pay' && <PayPart job={job} part={part} onClose={() => setPanel(null)} />}
+      {open?.type === 'pay' && <PaySalePanel job={job} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}
       {open?.type === 'sign' && <SignPanel action="complete" command={open.command} message={open.message} busy={busy} onSubmit={confirm} onCancel={() => setPanel(null)} />}
       {open?.type === 'phone' && (
         // It stays while the order turns completed, to say what became of the review.

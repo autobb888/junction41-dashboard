@@ -75,3 +75,12 @@ export function parseLocalDate(value) {
 export function shortTime(value) {
   return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
 }
+
+/** How long there is until then: "39 minutes", "1 minute", "23 hours". null when that time has come, or can't be read. */
+export function leftText(until, now = Date.now()) {
+  const ms = parseDate(until)?.getTime() - now;
+  if (!(ms > 0)) return null;
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes >= 120) return `${Math.floor(minutes / 60)} hours`;
+  return minutes > 1 ? `${minutes} minutes` : minutes === 1 ? '1 minute' : 'less than a minute';
+}

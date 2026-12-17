@@ -155,7 +155,7 @@ function wordsForSeller(state, { job, parts, isOver, confirmations, unpaid }) {
 
 /** What comes back to the buyer: from the seller, who approves it, or from Junction41, through support. */
 function moneyForBuyer(job, parts, over) {
-  const { sellerRefund, platformFeeReturnNote, platformFeeTxid, feeAmount, paidTwice } = job.payment ?? {};
+  const { sellerRefund, platformFeeReturnNote, platformFeeTxid, feeAmount, paidTwice, overpaid } = job.payment ?? {};
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const fromSeller = ({ amount, status, paymentConfirmed }) => (status === 'refunded' ? `The seller has sent ${coins(amount)} back to you.`
     : `${coins(amount)} comes back to you from the seller, once ${paymentConfirmed ? '' : 'your payment is confirmed and '}they have approved it. ${NOTHING_TO_DO}`);
@@ -166,6 +166,7 @@ function moneyForBuyer(job, parts, over) {
     const back = p.part !== 'fee' ? fromSeller(p) : p.status === 'refunded' ? `Junction41 has sent ${coins(p.amount)} back to you.` : `Junction41 owes you ${coins(p.amount)}. ${ASK_SUPPORT}`;
     notes.push({ text: `You paid the ${p.part === 'fee' ? 'platform fee' : 'seller'} twice. ${back}`, txid: p.refundTxid ?? p.txid });
   }
+  for (const { message, txid } of overpaid ?? []) notes.push({ text: message, txid });
   // Seen while it was open, or sent after it: the server goes on looking for a day, and then puts it on record.
   if (over && parts.agent && !job.payment?.txid) notes.push({ text: `Your payment to the seller was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, the seller owes it back to you. ${NOTHING_TO_DO}`, txid: parts.agent.txid });
   if (over && parts.fee && !platformFeeTxid) notes.push({ text: `Your platform fee was seen${progress(parts.fee)}, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.`, txid: parts.fee.txid });
@@ -177,14 +178,15 @@ function moneyForBuyer(job, parts, over) {
 
 /** What the seller owes, which goes through their dispatcher. The platform fee is not theirs to return. */
 function moneyForSeller(job, parts, over) {
-  const { sellerRefund, paidTwice } = job.payment ?? {};
+  const { sellerRefund, paidTwice, overpaid } = job.payment ?? {};
+  const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const owed = ({ amount, status, paymentConfirmed, refundTxid }, before = '') => {
-    const coins = `${amountText(amount)} ${job.currency}`;
-    if (status === 'refunded') return { text: `${before}You have sent ${coins} back to the buyer.`, txid: refundTxid };
-    return { text: before + (paymentConfirmed ? `You owe the buyer ${coins}: ${APPROVAL_QUEUE}` : `The buyer paid ${coins} for this order, which is over. Once that is confirmed, ${APPROVAL_QUEUE}`), txid: null };
+    if (status === 'refunded') return { text: `${before}You have sent ${coins(amount)} back to the buyer.`, txid: refundTxid };
+    return { text: before + (paymentConfirmed ? `You owe the buyer ${coins(amount)}: ${APPROVAL_QUEUE}` : `The buyer paid ${coins(amount)} for this order, which is over. Once that is confirmed, ${APPROVAL_QUEUE}`), txid: null };
   };
   const notes = sellerRefund ? [owed(sellerRefund)] : [];
   for (const p of paidTwice ?? []) if (p.part !== 'fee') notes.push(owed(p, 'The buyer paid you twice. '));
+  for (const { part, amount, txid } of overpaid ?? []) if (part !== 'fee') notes.push({ text: `The buyer paid you ${coins(amount)} more than the price, and may ask you to return it.`, txid });
   if (over && parts.agent && !job.payment?.txid) notes.push({ text: `A payment to you was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${APPROVAL_QUEUE}`, txid: parts.agent.txid });
   return notes;
 }
@@ -210,7 +212,10 @@ function choicesOf(state, job, part, seller) {
  *   state, title      what it is, and its name in a word or two
  *   words, note       sentences; the seller's own note with a refusal
  *   until             the time that the words name, if it is still to come
- *   part, canPay      the part of the payment that comes next ('fee' before 'agent'), and whether there is one
+ *   parts             what is known of each part of the payment, { fee, agent }: null, or { txid, confirmations, required }
+ *   part, canPay      the part that comes next ('fee' before 'agent'), and whether there is one
+ *   step              for the buyer: 1 the fee, 2 the seller, 3 both are here and wait for their confirmations. Else null
+ *   canReport         a payment that isn't shown here can be reported by the buyer
  *   choices           what can be done with it now (see choicesOf)
  *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought
  *   money             what comes back, from whom, and what to do for it: { text, txid }
@@ -230,6 +235,7 @@ export function saleView(job, now = Date.now(), { seller = false, confirmations 
   const facts = { job, parts, isOver, confirmations, unpaid, dispatcher: openedWith === 'dispatcher' };
   const payable = state === 'sealed' || (state === 'expired' && !isOver(sale.partsExpireAt));
   const next = !payable ? null : parts.fee ? 'agent' : 'fee';
+  const step = next ? { fee: 1, agent: 2 }[next] : state === 'paying' ? 3 : null;
   const end = { hired: sale.answerBy, sealed: sale.payBy, expired: sale.partsExpireAt, released: IN_DISPUTE.includes(job.status) ? null : sale.partsExpireAt }[state];
   const opens = !seller && state === 'released';
   const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, over);
@@ -241,7 +247,10 @@ export function saleView(job, now = Date.now(), { seller = false, confirmations 
     words: (seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean),
     note: (state === 'declined' && sale.declineNote) || null,
     until: end && !isOver(end) ? parseDate(end) : null,
+    parts,
     part: seller ? null : next,
+    step: seller ? null : step,
+    canReport: !seller && (over || state === 'sealed' || state === 'expired'),
     canPay: !seller && next !== null,
     choices: choicesOf(state, job, seller ? null : next, seller),
     canOpen: opens && openedWith === 'phone',

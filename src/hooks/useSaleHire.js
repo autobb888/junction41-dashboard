@@ -5,10 +5,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
 import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetForm';
+import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { readDataset } from './useDatasets';
-import { failure, fetchWithin, PRESS_LIMIT_MS } from './useSaleKey';
 
 const REQUEST_LASTS_MS = 10 * 60_000;
 const POLL_LIMIT_MS = 15_000;
@@ -117,9 +117,7 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
     go({ phase: 'asking' });
     if (!await isStillSold(mine, {})) return;
     try {
-      const made = await fetchWithin('/v1/jobs/consent/challenge', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(order), ms: PRESS_LIMIT_MS,
-      });
+      const made = await fetchWithin('/v1/jobs/consent/challenge', { ...jsonBody(order), method: 'POST', ms: PRESS_LIMIT_MS });
       if (mine !== turn.current) return;
       if (made.existing) {
         finish(made.job, true);

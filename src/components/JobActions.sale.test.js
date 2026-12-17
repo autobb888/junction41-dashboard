@@ -8,8 +8,7 @@ import { at, FEE_TX, NOW, PAID, saleJob, seen, SELLER_TX } from '../test-utils/s
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__viewer }; }',
-  './CopyButton': none, './DeliveryPanel': none, './ExtensionPayGate': none, './SignCopyButtons': none,
-  '/PaymentQR': "import { createElement, useState } from 'react'; export default function PaymentQR(p) { useState(() => { globalThis.__codes.push(p); }); return createElement('i', { 'data-qr': p.type }, `QR ${p.type} ${p.amount} ${p.currency}`); }",
+  './CopyButton': none, './DeliveryPanel': none, './ExtensionPayGate': none, './SignCopyButtons': none, 'react-qr-code': none,
   '/DisputeModal': "import { createElement } from 'react'; export default function DisputeModal(p) { globalThis.__dispute = p; return createElement('div', null, `DISPUTE as ${p.role}`); }",
   '/CompletePhoneSign': "import { createElement } from 'react'; export default function CompletePhoneSign(p) { globalThis.__phone = p; return createElement('div', null, 'PHONE'); }",
 };
@@ -19,7 +18,6 @@ const SELLER = { verusId: 'iSeller', identityName: 'seller' };
 let calls, mounted, answer, clock;
 beforeEach(() => {
   calls = []; mounted = [];
-  globalThis.__codes = []; // every code that was asked for
   globalThis.__viewer = BUYER;
   globalThis.window = { location: { origin: 'http://x' } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
@@ -92,39 +90,33 @@ test('what goes away for an order is still there for other work', async () => {
   }
 });
 
-test('paying: one part at a time, the fee first, and no transaction id to type', async () => {
-  const m = await actions(saleJob('sealed'));
-  await m.click(m.button('Pay'));
-  assert.match(m.text(), /QR fee 0\.00107 VRSCTEST/);
-  assert.doesNotMatch(m.text(), /QR agent|txid|one transaction/i);
-  assert.equal(m.find((n) => n.type === 'input'), undefined);
-  assert.deepEqual(buttons(m), ['Close']);
-  m.rerender({ job: saleJob('sealed', { paymentsSeen: [seen('fee')] }), onUpdate() {} });
-  assert.match(m.text(), /QR agent 0\.0214 VRSCTEST/);
-  assert.doesNotMatch(m.text(), /QR fee/);
-  m.rerender({ job: saleJob('sealed', { paymentsSeen: [seen('fee', 1, 1)] }), onUpdate() {} });
-  assert.deepEqual(globalThis.__codes.map((code) => [code.type, code.sale]), [['fee', true], ['agent', true]], 'a code that is being scanned stays');
-  m.rerender({ job: saleJob('sealed', { payment: { platformFeeTxid: FEE_TX } }), onUpdate() {} });
-  assert.deepEqual(globalThis.__codes.map((code) => code.type), ['fee', 'agent', 'agent'], 'the fee is on record: what was refused before is not any more');
-  m.rerender({ job: saleJob('sealed', { paymentsSeen: [seen('fee'), seen('labour')] }), onUpdate() {} });
-  assert.doesNotMatch(m.text(), /QR/, 'both are here: no code is left to scan');
-  m.rerender({ job: saleJob('sealed'), onUpdate() {} });
-  assert.match(m.text(), /QR fee/, 'a payment that went away is asked for again');
-  m.click(m.button('Close'));
-  assert.deepEqual(buttons(m), ['Pay']);
-});
-
-test('the payment opens by itself when it is asked for, and only where there is something to pay', async () => {
+// What the panel says and asks for: datasets/PaySalePanel.test.js.
+const paying = (m) => Boolean(m.find((n) => n.props['aria-label'] === 'Payment'));
+test('the payment opens by itself when it is asked for, and only where there is something to pay or to wait for', async () => {
   let used = 0;
   const asked = { autoOpenPayment: true, onAutoOpenConsumed: () => { used += 1; } };
-  for (const [stage, opens] of [['sealed', true], ['expired', true], ['hired', false], ['released', false], ['closed', false]]) {
+  const both = { paymentsSeen: [seen('fee'), seen('labour')] };
+  for (const [stage, over, opens] of [['sealed', {}, true], ['expired', {}, true], ['sealed', both, true], ['hired', {}, false], ['released', {}, false], ['closed', both, false]]) {
     used = 0;
-    const m = await actions(saleJob(stage), asked);
-    assert.equal(/QR/.test(m.text()), opens, stage);
+    const m = await actions(saleJob(stage, over), asked);
+    assert.equal(paying(m), opens, stage);
     assert.equal(used, opens ? 1 : 0, stage);
+    if (opens) assert.deepEqual(buttons(m), ['Close']);
   }
   globalThis.__viewer = SELLER;
-  assert.doesNotMatch((await actions(saleJob('sealed'), asked)).text(), /QR/);
+  for (const over of [{}, both]) assert.ok(!paying(await actions(saleJob('sealed', over), asked)));
+});
+
+test('a payment that was asked for while it is open does not open again when it is closed', async () => {
+  const m = await actions(saleJob('sealed'));
+  m.click(m.button('Pay'));
+  let asked = true;
+  const props = () => ({ job: saleJob('sealed'), onUpdate() {}, autoOpenPayment: asked, onAutoOpenConsumed: () => { asked = false; } });
+  m.rerender(props());
+  assert.equal(asked, false);
+  m.rerender(props());
+  m.click(m.button('Close'));
+  assert.ok(!paying(m));
 });
 
 test('cancelling tells Junction41, and what it says when it refuses is shown', async () => {
@@ -201,6 +193,11 @@ test('a command opens what its button opens, and nothing where there is no butto
     assert.match((await actions(saleJob(stage), { ask })).text(), words, ask);
     for (const other of ['hired', 'sealed', 'declined']) assert.doesNotMatch((await actions(saleJob(other), { ask })).text(), words, `${ask} ${other}`);
   }
+  const m = await actions(saleJob('sealed')); // also when it was paid here a moment ago
+  m.click(m.button('Pay'));
+  m.rerender({ job: saleJob('released'), onUpdate() {} });
+  m.rerender({ job: saleJob('released'), onUpdate() {}, ask: 'confirm' });
+  assert.match(m.text(), /PHONE/);
 });
 
 test('the swam manager hears when a panel is open, so that it keeps it', async () => {
@@ -209,6 +206,9 @@ test('the swam manager hears when a panel is open, so that it keeps it', async (
   assert.deepEqual(states.at(-1), { panelOpen: false, extensionRequests: 0, extensionsToPay: 0, extensions: [] });
   m.click(m.button('Pay'));
   assert.equal(states.at(-1).panelOpen, true);
-  m.rerender({ job: saleJob('sealed', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX } }), onUpdate() {}, onStateChange: (s) => states.push(s) });
-  assert.equal(states.at(-1).panelOpen, false, 'nothing is left to pay, so nothing is open');
+  const now = (job) => m.rerender({ job, onUpdate() {}, onStateChange: (s) => states.push(s) });
+  now(saleJob('sealed', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX } }));
+  assert.equal(states.at(-1).panelOpen, true, 'it waits for the confirmations');
+  now(saleJob('released'));
+  assert.equal(states.at(-1).panelOpen, false, 'the data closes it');
 });
