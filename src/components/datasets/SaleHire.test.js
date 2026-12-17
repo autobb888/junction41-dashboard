@@ -927,7 +927,7 @@ test('confirmed, and no answer: that hire is asked about first, whatever the que
 test('confirmed, and no answer: if it was not made that is said, and the window starts anew', async () => {
   const not = /^Your hire of orchard-2026 from before did not get through, and nothing was ordered\.$/;
   for (const [status, seconds, words] of [
-    [{ status: 'awaiting_confirm' }, 0, not], [{ status: 'expired' }, 0, not], [() => reply(404, { error: { code: 'NOT_FOUND', message: 'x' } }), 0, not], [{ status: 'pending' }, 12, not],
+    [{ status: 'awaiting_confirm' }, 12, not], [{ status: 'expired' }, 0, not], [() => reply(404, { error: { code: 'NOT_FOUND', message: 'x' } }), 0, not], [{ status: 'pending' }, 12, not],
     [{ status: 'completed', jobId: null }, 12, /^Junction41 doesn't say whether your hire of orchard-2026 from before was made\. Look at your open jobs before you hire it again\.$/],
   ]) {
     for (const [what, sold] of Object.entries(EARLIER)) {
@@ -949,9 +949,23 @@ test('confirmed, and no answer: if it was not made that is said, and the window 
   }
 });
 
+test('closed while the confirmation is on its way, and another window opened at once: nothing is said to be lost before it can be', async () => {
+  const pears = EARLIER['another dataset of the seller'];
+  const m = await unknown({ status: 'awaiting_confirm' }, { sold: pears });
+  await m.pass(8);
+  assert.deepEqual([m.problems(), m.offers(CHECK)], ['', false], 'Junction41 is still at it');
+  server.status = { status: 'completed', jobId: null };
+  await m.pass(8);
+  assert.deepEqual([m.problems(), m.offers(CHECK)], ['', false], 'the approval is used now, and the job is being written');
+  server.status = { status: 'completed', jobId: 'job-7' };
+  await m.pass(2.5);
+  assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed']);
+});
+
 test('confirmed, and no answer, with another question on the screen: an approval that still counts is kept for its own', async () => {
   const pears = EARLIER['another dataset of the seller'];
   let m = await unknown({ status: 'awaiting_confirm' }, { sold: pears });
+  await m.pass(12);
   assert.match(m.problems(), /did not get through/);
   m.click(m.byLabel('Close'));
   m = await hireWindow(orchard());

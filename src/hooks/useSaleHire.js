@@ -156,7 +156,7 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
     if (!['waiting', 'approved', 'checking'].includes(phase)) return undefined;
     const mine = turn.current;
     let failedInARow = 0;
-    let unsettledSince = null;
+    let last = {}; // what the status was, and since when
 
     /** Nobody asks any more. `next`: where the order is now; of an earlier one only that is kept, and the window goes on. */
     function end({ says, ...next }) {
@@ -196,13 +196,13 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
       failedInARow = 0;
       setState((s) => ({ ...s, outage: null }));
       const { status, job } = now;
+      if (status !== last.status) last = { status, since: Date.now() };
+      const isSettled = Date.now() - last.since >= SETTLED_AFTER_MS;
       if (job) finish(job, false);
-      else if (status === 'awaiting_confirm') end({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
+      // An earlier hire may have been confirmed a moment ago, in a window that was closed. Junction41 can still be at it.
+      else if (status === 'awaiting_confirm' && (!earlier || isSettled)) end({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
       else if (status === 'expired') end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
-      else if (phase === 'checking' || status === 'completed') {
-        unsettledSince ??= Date.now();
-        if (Date.now() - unsettledSince >= SETTLED_AFTER_MS) end({ says: status === 'completed' ? USED_UP : notOurs(request) });
-      }
+      else if (isSettled && (phase === 'checking' || status === 'completed')) end({ says: status === 'completed' ? USED_UP : notOurs(request) });
     }
 
     look();
