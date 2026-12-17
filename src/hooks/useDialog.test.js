@@ -5,9 +5,10 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 
 const mount = await loadForMount(null, { source: `
   import { useDialog } from './hooks/useDialog.js';
-  export default function Window({ onClose, children }) {
-    return (
-      <div ref={useDialog(onClose)} tabIndex={-1} aria-label="window">
+  export default function Window({ onClose, shown }) {
+    const ref = useDialog(onClose, shown);
+    return shown !== false && (
+      <div ref={ref} tabIndex={-1} aria-label="window">
         <p tabIndex={-1} aria-label="above">Above</p>
         <button aria-label="first">1</button>
         <a href="#x" aria-label="second">2</a>
@@ -22,7 +23,7 @@ let keys;
 let closed;
 beforeEach(() => {
   keys = []; closed = 0;
-  globalThis.document = { body: { style: {} }, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); }, removeEventListener() {} };
+  globalThis.document = { body: { style: {} }, addEventListener: (type, fn) => { if (type === 'keydown') keys.push(fn); }, removeEventListener: (type, fn) => { keys = keys.filter((k) => k !== fn); } };
 });
 /** Presses a key with the focus on `label`: where the focus is then, or null when the browser does what it always does. */
 function press(m, label, key) {
@@ -49,4 +50,14 @@ test('a key pressed in another window over this one is none of its business, but
   keys.at(-1)({ key: 'Escape' });
   assert.equal(closed, 1);
   m.unmount();
+});
+
+test('one that is hidden takes no focus and no key, and lets the page scroll', () => {
+  const m = mount({ onClose() { closed += 1; }, shown: false }, { focus: true });
+  const is = () => [keys.length, m.focused()?.props['aria-label'], globalThis.document.body.style.overflow || 'scrolls'];
+  assert.deepEqual(is(), [0, undefined, 'scrolls']);
+  m.rerender({ shown: true });
+  assert.deepEqual(is(), [1, 'window', 'hidden']);
+  m.rerender({ shown: false });
+  assert.deepEqual(is(), [0, undefined, 'scrolls']);
 });
