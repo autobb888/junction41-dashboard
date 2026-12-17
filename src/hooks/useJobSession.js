@@ -38,6 +38,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const [disputeAction, setDisputeAction] = useState(null);
   const handleDisputeLoaded = useCallback((d) => setDisputeAction(d?.action ?? null), []);
   const [datasetResult, setDatasetResult] = useState(null);
+  const [unsavedData, setUnsavedData] = useState(false); // of an order: on its way here, or open
   // True once the job has been fetched since it came to the front. The payment opens only on such a job: a copy taken
   // earlier may still say unpaid after the payment was sent from another device.
   const [fresh, setFresh] = useState(false);
@@ -242,6 +243,8 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     review: existingReview,
     reviewChecked,
     datasetResult,
+    unsavedData,
+    setUnsavedData,
     disputeAction,
     onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment: autoOpenPayment && fresh,

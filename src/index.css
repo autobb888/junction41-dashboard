@@ -233,6 +233,7 @@ h3 {
 .sale-card > a { align-self: flex-start; }
 .sale-open { display: flex; flex-direction: column; gap: 10px; scroll-margin: 20px; }
 .sale-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; border-radius: 4px; }
+.sale-open ~ a { display: none; } /* "Ask again" leads away, and data that is open here may be the last copy */
 .sale-found:empty { margin-top: -10px; } /* like the notes above */
 .sale-open h3, .sale-open b { color: var(--text-primary); }
 .sale-open b { font-weight: 600; }

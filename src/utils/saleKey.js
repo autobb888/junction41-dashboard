@@ -170,7 +170,7 @@ const REASONS = {
   OTHER_DELIVERY: "What Junction41 has for this order doesn't fit what you ordered. Nothing was downloaded. Ask support.",
   NO_RECORD: "The data is checked with the description of the edition that you bought, and Junction41 doesn't give it now. Nothing was downloaded. Try again later, and ask support if it says this again.",
   CANNOT_OPEN: "All of it arrived, but it doesn't open with your key: what the seller stored can't be used. Nothing was saved.",
-  TOO_LONG: 'Opening and checking it took longer than 5 minutes, so this page stopped. Nothing was saved. Try it on a computer with a new browser.',
+  TOO_LONG: 'Opening and checking it took longer than 5 minutes, so this page stopped. Nothing was saved. Open it on another device, best on a computer with a new browser. If it takes as long there too, the data itself may be at fault.',
 };
 
 export const isPageFault = (code) => Object.hasOwn(PAGE_FAULTS, code);

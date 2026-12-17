@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
-import { flush, swamRig } from '../test-utils/swamRig.js';
+import { flush, job as work, swamRig } from '../test-utils/swamRig.js';
 import { rememberKey } from '../utils/saleKey.js';
 import { saleView } from '../utils/saleStage.js';
 import { commandsFor } from './commands.js';
@@ -135,6 +135,42 @@ test('data that is wrong leads from its card to the dispute window, like the com
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
   await m.press(m.button('Open a dispute'));
   assert.match(m.textOf(m.find((n) => n.props.role === 'dialog')), /dispute/i);
+});
+
+/** The order `a` with its data open and not saved, beside another project. */
+async function withOpenData() {
+  const job = order('released');
+  rememberKey(`iMe/iSeller/${job.sale.sale}`, 'key', { addressHex: job.sale.sealTo });
+  rig.answers['/v1/datasets/iSeller/orchard-2026'] = { datasetId: 'orchard-2026', kind: 'rows', edition: { number: 3 } };
+  globalThis.__openSale = async () => ({ ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blobs: { jsonl: new Blob(['{}\n']) } });
+  const m = await rig.show([job, work('b')], 'a');
+  await m.press(m.button(/^Open your data$/));
+  return m;
+}
+const saveLinks = (m) => m.hosts().filter((n) => n.type === 'a' && n.props.download);
+
+test('data that is open outlives the copy of Junction41, and nothing says that it was saved', async () => {
+  const m = await withOpenData();
+  assert.equal(saveLinks(m).length, 1);
+  rig.jobs.a = order('released', { status: 'completed', sale: { partsDeletedAt: at(0) } });
+  await m.act(() => rig.clock.advance(15_000));
+  await flush();
+  assert.match(says(m), /Junction41 deleted its copy of the data on [^.]*\. If you saved it, it's yours\./);
+  assert.match(says(m), /Nothing is saved yet, and Junction41 has no copy any more\. Save it before you leave this page:/);
+  assert.equal(saveLinks(m).length, 1);
+});
+
+test('another project in front: data that is open and not saved is still there afterwards, and saved data lets go', async () => {
+  const m = await withOpenData();
+  await m.show('b');
+  assert.equal(m.hosts(m.section('a'))[1].props.hidden, true, 'not drawn');
+  await m.show('a');
+  assert.equal(saveLinks(m).length, 1);
+  await m.press(saveLinks(m)[0]);
+  await m.show('b');
+  assert.equal(m.textOf(m.section('a')), '');
+  await m.show('a');
+  assert.ok(buttons(m).includes('Open your data'));
 });
 
 test('the conversation stays at its end, and where its data is opened at the start of that: a code to scan is not cut off', async () => {

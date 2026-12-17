@@ -42,9 +42,10 @@ function againPath({ sellerVerusId, serviceId, datasetTerms }) {
  * An order for a dataset: what its stage means for the one who looks at it, what became of the money, and what was
  * ordered. The swam manager, the job page and the job list draw this one card. Paying, cancelling, confirming and
  * disputing are beside it, in SaleActions. `onUpdate` reads the order again; without it the data isn't opened here, and no
- * payment is reported. `onDispute` opens the window of a dispute. `away`: no news of the order comes from Junction41.
+ * payment is reported. `onDispute` opens the window of a dispute. `onUnsaved` hears whether data is open here that isn't saved.
+ * `away`: no news of the order comes from Junction41.
  */
-export default function SaleCard({ job, away, onUpdate, onDispute }) {
+export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) {
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
@@ -72,7 +73,7 @@ export default function SaleCard({ job, away, onUpdate, onDispute }) {
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}
       </details>
       {onUpdate && <ReportPayment job={job} parts={view.parts} shown={view.canReport} onUpdate={onUpdate} />}
-      {view.canOpen && onUpdate && <OpenSale job={job} onUpdate={onUpdate} onDispute={onDispute} />}
+      {onUpdate && job.sale?.stage === 'released' && <OpenSale job={job} canOpen={view.canOpen} onUpdate={onUpdate} onDispute={onDispute} onUnsaved={onUnsaved} />}
       {view.askAgain && <Link to={againPath(job)} className="btn-secondary">Ask again</Link>}
     </div>
   );

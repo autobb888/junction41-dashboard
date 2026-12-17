@@ -437,6 +437,14 @@ export function installFakeTimers(startMs) {
       }
       now = end;
     },
+    /** The browser froze the page for so long: no interval ran, and each that was due runs once when the page goes on. */
+    freeze(ms) {
+      now += ms;
+      for (const t of [...timers.values()].filter((timer) => timer.at <= now)) {
+        t.at = now + t.ms;
+        t.fn();
+      }
+    },
     restore() {
       globalThis.setInterval = real.setInterval;
       globalThis.clearInterval = real.clearInterval;

@@ -24,22 +24,15 @@ const GOOD = { ok: true, rows: 214, bytes: 62464, failures: [], proof: true, blo
 const WHOLE = () => saleJob('released', BOUGHT_WHOLE);
 const A_FILE = () => saleJob('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0, edition: 1 } });
 
-const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, create: URL.createObjectURL, revoke: URL.revokeObjectURL };
-let mounted, workers, asked, server, clock, updates, disputes, limits, urls;
+const real = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+let mounted, workers, asked, server, clock, updates, disputes, urls;
 beforeEach(() => {
-  mounted = []; workers = []; asked = []; updates = 0; disputes = 0; limits = new Set(); urls = new Set();
+  mounted = []; workers = []; asked = []; updates = 0; disputes = 0; urls = new Set();
   globalThis.sessionStorage = fakeStorage();
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: {} };
   globalThis.document.activeElement = globalThis.document.body;
   globalThis.__viewer = { verusId: 'iMe', identityName: 'me' };
   globalThis.__lacks = null;
-  globalThis.setTimeout = (fn, ms, ...rest) => { // a long one runs when a test says so
-    if (ms < 1000) return real.setTimeout(fn, ms, ...rest);
-    const timer = { fn, ms };
-    limits.add(timer);
-    return timer;
-  };
-  globalThis.clearTimeout = (timer) => { if (!limits.delete(timer)) real.clearTimeout(timer); };
   URL.createObjectURL = (blob) => { const url = `blob:${urls.size + 1}`; urls.add(url); assert.ok(blob instanceof Blob); return url; };
   URL.revokeObjectURL = (url) => { assert.ok(urls.delete(url), `${url} is given back once`); };
   globalThis.__startWorker = () => {
@@ -75,16 +68,15 @@ beforeEach(() => {
 afterEach(() => {
   for (const m of mounted) if (m.mounted) m.unmount();
   clock.restore();
-  Object.assign(globalThis, { setTimeout: real.setTimeout, clearTimeout: real.clearTimeout });
   Object.assign(URL, { createObjectURL: real.create, revokeObjectURL: real.revoke });
   for (const name of ['sessionStorage', 'document', 'fetch']) delete globalThis[name];
 });
 
-const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => real.setTimeout(r, 0)); };
+const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 let load;
 async function show(job = saleJob('released'), props = {}, options) {
   load ??= await loadForMount('components/datasets/OpenSale.jsx', { stubs: STUBS });
-  const all = { job, onUpdate: () => { updates += 1; }, onDispute: () => { disputes += 1; }, ...props };
+  const all = { job, canOpen: true, onUpdate: () => { updates += 1; }, onDispute: () => { disputes += 1; }, ...props };
   const m = load(all, options);
   mounted.push(m);
   m.again = async (over) => { m.rerender({ ...all, ...over }); await flush(); };
@@ -162,7 +154,7 @@ test('rows that are right: what was checked, that nothing is saved yet, and a li
   assert.equal(m.text().match(/a ' in front/g).length, 1);
   assert.deepEqual(buttons(m), []);
   assert.ok(workers[0].stopped, 'its memory and the key are gone');
-  assert.equal(limits.size, 0);
+  assert.deepEqual(clock.active(), []);
   assert.equal(updates, 0);
   assert.doesNotMatch(m.text(), /too large for a proof|dispute/);
 });
@@ -217,9 +209,9 @@ test('what isn\'t what was ordered: never a success, the way to the dispute and 
   const m = await opened(wrong([{ code: 'ROW_COUNT', detail: 'x' }, { code: 'ROW_PROOF', detail: 'x' }], { rows: 213 }));
   assert.match(m.text(), /^This isn't what you ordered/);
   assert.equal(m.hosts().filter((n) => n.type === 'li').length, 2);
-  assert.doesNotMatch(m.text(), /is open|checked by|Nothing is saved yet/);
+  assert.doesNotMatch(m.text(), /is open|checked by/);
   assert.ok(m.text().includes(`You can open a dispute until ${shortTime(at(7 * 24 * 60 - 5))}.`));
-  assert.match(m.text(), /Save what came, to show what you got/);
+  assert.match(m.text(), /Nothing is saved yet\. Save what came, to show what you got/);
   assert.deepEqual(links(m), [['Save as JSON Lines', 'orchard-2026-edition-3.jsonl']]);
   await m.press('Open a dispute');
   assert.equal(disputes, 1);
@@ -250,26 +242,30 @@ test('what went wrong, and that nothing was saved; the order is read again, and 
     PART_DAMAGED: /arrived damaged\. .*(Junction41|connection).*not the seller's\. Nothing was saved\./,
     RATE_LIMITED: /too many requests\. Wait a minute/,
     OTHER_DELIVERY: /doesn't fit what you ordered\. .*Ask support/,
-    WORKER_FAILED: /Nothing was saved\..*computer.*memory/,
-    SEAL_LIB: /Nothing was saved\..*computer.*memory/,
-    LIB_DOWNLOAD: /could not be downloaded.*Nothing was saved\./,
+    WORKER_FAILED: /Nothing was saved\. Reload the page, then open it again\./,
+    LIB_DOWNLOAD: /could not be downloaded.*Nothing was saved\. Reload the page, then open it again\./,
+    SEAL_LIB_HASH: /not the expected file\. Nothing was saved\. Reload the page, then open it again\./,
+    SEAL_LIB: /Nothing was saved\. Open it again\..*computer.*memory/,
     UNAUTHORIZED: /signed out/,
   };
   for (const [code, words] of Object.entries(says)) {
     updates = 0;
     const [m, w] = await opening();
+    w.tell({ part: 1, of: 2, done: 0.5 });
     w.fail(code, 'technical words');
     await flush();
     assert.equal(alerts(m).length, 1, code);
     assert.match(alerts(m)[0], words);
     assert.doesNotMatch(m.text(), /technical|dispute|undefined/, code);
     assert.equal(updates, 1, 'the order may have moved on, or the session');
-    assert.ok(w.stopped);
-    assert.equal(limits.size, 0);
+    assert.deepEqual(clock.active(), []);
+    const keeps = ['DOWNLOAD_BROKE', 'PART_DAMAGED', 'RATE_LIMITED'].includes(code);
+    assert.equal(w.stopped > 0, !keeps, code);
     await m.press('Open your data');
-    assert.notEqual(workers.at(-1), w, 'with a new worker');
+    assert.equal(workers.at(-1) === w, keeps, `${code}: the parts that are here are in the worker, and one that failed is of no use`);
     assert.deepEqual(alerts(m), []);
     m.unmount();
+    assert.ok(w.stopped, 'nothing stays when they leave');
   }
 });
 
@@ -290,7 +286,8 @@ test('what came whole and doesn\'t open is the seller\'s: the dispute is offered
 });
 
 test('no record of the edition: nothing is downloaded, and it isn\'t checked with another edition\'s', async () => {
-  for (const [answer, words] of [[[404, { error: { code: 'DATASET_NOT_FOUND', message: 'x' } }], /description of the edition that you bought.*Nothing was downloaded\./], [[0], /could not be reached/], [[502, 'x'], /HTTP_502/]]) {
+  const none = (code) => [[404, { error: { code, message: 'x' } }], /description of the edition that you bought.*Nothing was downloaded\./];
+  for (const [answer, words] of [none('EDITION_NOT_FOUND'), none('DATASET_NOT_FOUND'), [[0], /could not be reached/], [[502, 'x'], /HTTP_502/]]) {
     server['/v1/datasets/iSeller/orchard-2026?edition=3'] = answer;
     const m = await show();
     await m.press('Open your data');
@@ -300,19 +297,78 @@ test('no record of the edition: nothing is downloaded, and it isn\'t checked wit
   }
 });
 
-test('five minutes without a word end it: nothing saved, and the dispute is still possible', async () => {
-  const [m, w] = await opening();
-  const [before] = limits;
-  assert.equal(before.ms, 300_000);
-  w.tell({ part: 1, of: 1, done: 1 });
-  const [timer, ...others] = limits;
-  assert.ok(timer !== before && others.length === 0, 'every word of the worker starts the time anew');
-  timer.fn();
+const STAYS = /What has come so far stays here until you leave this page: opening it again goes on from there\./;
+test('the line broke with parts that are here: the next press goes on with them, also when that one doesn\'t get through', async () => {
+  const [m, first] = await opening();
+  first.tell({ part: 0, of: 3, done: 0.2 });
+  first.fail('DOWNLOAD_BROKE');
   await flush();
+  assert.doesNotMatch(m.text(), STAYS, 'nothing has come whole');
+  assert.ok(first.stopped);
+  await m.press('Open your data');
+  const w = workers.at(-1);
+  w.tell({ part: 2, of: 3, done: 0.7 });
+  w.fail('DOWNLOAD_BROKE');
+  await flush();
+  assert.match(alerts(m)[0], /^The download broke off\. Nothing was saved\./);
+  assert.match(m.text(), STAYS);
+  const record = server['/v1/datasets/iSeller/orchard-2026?edition=3'];
+  server['/v1/datasets/iSeller/orchard-2026?edition=3'] = [0];
+  await m.press('Open your data');
+  assert.match(alerts(m)[0], /could not be reached/);
+  assert.match(m.text(), STAYS);
+  server['/v1/datasets/iSeller/orchard-2026?edition=3'] = record;
+  await m.press('Open your data');
+  assert.deepEqual([workers.length, w.calls.length, w.stopped], [2, 2, 0]);
+  w.resolve(GOOD);
+  await flush();
+  assert.match(status(m), /^Your data is open/);
   assert.ok(w.stopped);
-  assert.match(alerts(m)[0], /took longer than 5 minutes.*Nothing was saved\./);
-  assert.match(m.text(), /You can open a dispute until/);
-  assert.deepEqual(buttons(m), ['Open a dispute', 'Open your data']);
+});
+
+const MINUTE = 60_000;
+const wait = async (m, ms) => { m.act(() => clock.advance(ms)); await flush(); };
+test('five minutes without a word once all of it is here: it may be this device, and only another one can tell', async () => {
+  const [m, w] = await opening();
+  await wait(m, 4 * MINUTE);
+  w.tell({ part: 1, of: 1, done: 1 });
+  await wait(m, 4.9 * MINUTE);
+  assert.ok(!w.stopped, 'every word of the worker starts the time anew');
+  await wait(m, 0.3 * MINUTE);
+  assert.ok(w.stopped);
+  assert.match(alerts(m)[0], /took longer than 5 minutes.*Nothing was saved\. Open it on another device.*If it takes as long there too, the data itself may be at fault\.$/);
+  assert.match(m.text(), /may be at fault\. You can open a dispute until/);
+  assert.deepEqual(buttons(m), ['Open your data'], 'the dispute is not the first thing to do');
+  assert.equal(updates, 1);
+  await m.press('Open your data');
+  assert.notEqual(workers.at(-1), w);
+});
+
+test('five minutes without a word before that: the download, and nobody\'s data', async () => {
+  for (const news of [null, { part: 0, of: 2, done: 0.4 }]) {
+    const [m, w] = await opening();
+    if (news) w.tell(news);
+    await wait(m, 5.2 * MINUTE);
+    assert.ok(w.stopped);
+    assert.match(alerts(m)[0], /^The download broke off\. Nothing was saved\./);
+    assert.doesNotMatch(m.text(), /dispute|longer/);
+    assert.doesNotMatch(m.text(), STAYS, 'it went with the worker');
+    m.unmount();
+  }
+});
+
+test('a phone that slept, or a page that the browser froze, has not waited', async () => {
+  for (const news of [{ part: 0, of: 2, done: 0.4 }, { part: 2, of: 2, done: 1 }]) {
+    const [m, w] = await opening();
+    w.tell(news);
+    for (let i = 0; i < 5; i += 1) m.act(() => clock.freeze(60 * MINUTE));
+    await wait(m, 4 * MINUTE);
+    assert.deepEqual([w.stopped, alerts(m)], [0, []], JSON.stringify(news));
+    w.resolve(GOOD);
+    await flush();
+    assert.match(status(m), /^Your data is open/);
+    m.unmount();
+  }
 });
 
 test('a browser that can\'t do it is told what it lacks', async () => {
@@ -333,13 +389,13 @@ test('whoever leaves or signs out in the middle leaves no worker, no limit and n
   m.unmount();
   await flush();
   assert.equal(w.stopped > 0, true);
-  assert.deepEqual([limits.size, updates], [0, 0]);
+  assert.deepEqual([clock.active(), updates], [[], 0]);
 
   const [other, w2] = await opening();
   globalThis.__viewer = null;
   await other.again({});
   assert.ok(w2.stopped);
-  assert.equal(limits.size, 0);
+  assert.deepEqual(clock.active(), []);
   assert.deepEqual(alerts(other), [], 'that is no error');
 
   globalThis.__viewer = { verusId: 'iMe', identityName: 'me' };
@@ -371,6 +427,80 @@ test('after a reload nothing goes on by itself, and the key that is kept opens i
   assert.deepEqual([buttons(again), workers.length], [['Open your data'], 1]);
   await again.press('Open your data');
   assert.equal(workers[1].calls[0].ivkHex, 'thekey');
+});
+
+// ── Junction41 deletes its copy ─────────────────────────────────────────────
+
+test('data that is open stays when Junction41 deletes its copy, right or wrong, and says that this is the last one', async () => {
+  const LAST = /Nothing is saved yet, and Junction41 has no copy any more\. Save/;
+  for (const result of [GOOD, wrong([{ code: 'ROW_PROOF', detail: 'x' }])]) {
+    const m = await opened(result);
+    const before = links(m);
+    assert.doesNotMatch(m.text(), LAST);
+    await m.again({ canOpen: false });
+    assert.deepEqual(links(m), before);
+    assert.equal(urls.size, before.length, 'and the links lead to it');
+    assert.match(m.text(), LAST);
+    m.unmount();
+    assert.equal(urls.size, 0);
+  }
+});
+
+test('a check that runs when the copy is deleted goes on to its end', async () => {
+  const [m, w] = await opening();
+  w.tell({ part: 1, of: 1, done: 1 });
+  await m.again({ canOpen: false });
+  assert.ok(!w.stopped);
+  assert.match(status(m), /^Opening and checking it\./);
+  w.resolve(GOOD);
+  await flush();
+  assert.equal(links(m).length, 3);
+});
+
+test('nothing is offered that can\'t be opened any more', async () => {
+  const gone = async (m) => { await m.again({ canOpen: false }); assert.equal(m.text(), ''); };
+  await gone(await show());
+  const [m, w] = await opening();
+  await m.again({ canOpen: false });
+  w.fail('REFUSED', "The data isn't here any more.");
+  await flush();
+  assert.equal(m.text(), '', 'the card says that it is deleted');
+  sessionStorage.removeItem(`j41-sale-key:${KEY_NAME}`);
+  await gone(await show());
+});
+
+// ── Saved or not ────────────────────────────────────────────────────────────
+
+test('from the press until it is saved, the page it is on is told not to let it go', async () => {
+  let told = [];
+  const onUnsaved = (is) => { told.push(is); };
+  const at = () => told.at(-1) ?? false;
+  const [m, w] = await opening(undefined, { onUnsaved });
+  assert.equal(at(), true, 'on its way');
+  w.resolve(GOOD);
+  await flush();
+  assert.equal(at(), true, 'open, and not saved');
+  m.click(m.find((n) => n.type === 'a'));
+  await flush();
+  assert.equal(at(), false);
+  assert.doesNotMatch(m.text(), /Nothing is saved yet/);
+  assert.match(m.text(), /Check that it is in your downloads before you leave this page/);
+  assert.equal(links(m).length, 3, 'in another format too');
+
+  const [other, w2] = await opening(undefined, { onUnsaved });
+  w2.fail('CANNOT_OPEN');
+  await flush();
+  assert.equal(at(), false, 'there is nothing to lose');
+  await other.press('Open your data');
+  workers.at(-1).tell({ part: 1, of: 2, done: 0.5 });
+  workers.at(-1).fail('DOWNLOAD_BROKE');
+  await flush();
+  assert.equal(at(), true, 'some of it is here');
+  other.unmount();
+  assert.equal(at(), false);
+  told = [];
+  await show(undefined, { onUnsaved });
+  assert.deepEqual(told, []);
 });
 
 // ── The key is gone ─────────────────────────────────────────────────────────

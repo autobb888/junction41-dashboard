@@ -110,7 +110,7 @@ const STEPS = {
   }),
   sale: ({ job, session, onCommand }) => {
     const { title, state, needs, over } = saleView(job);
-    return { verb: title, tone: over ? 'off' : needs || state === 'failed' ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} onDispute={() => onCommand('dispute')} /> };
+    return { verb: title, tone: over ? 'off' : needs || state === 'failed' ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} onDispute={() => onCommand('dispute')} onUnsaved={session.setUnsavedData} /> };
   },
   completed: () => ({ verb: 'Completed' }),
   reviewed: ({ session: { review } }) => ({

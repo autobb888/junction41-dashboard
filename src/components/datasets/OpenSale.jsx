@@ -11,10 +11,12 @@ import { recallKey, refusalText } from '../../utils/saleKey';
 import { saleView } from '../../utils/saleStage';
 import SaleKeyStep from './SaleKeyStep';
 
-const WITHOUT_NEWS_MS = 5 * 60_000;
+const LOOK_MS = 10_000;
+const MOST_QUIET = 30; // looks without news from the worker. Counted, not read off a clock: while a phone sleeps nobody looks
 const MUCH_FOR_A_PHONE = 50_000_000;
-const TRY_AGAIN = 'Nothing was saved. Open it again. If it says this again, use a computer: this device may not have the memory for it.';
-const OF_THE_SELLER = ['CANNOT_OPEN', 'TOO_LONG']; // or it may be, and the dispute finds out
+const RELOAD = 'Nothing was saved. Reload the page, then open it again. If it says this again, use a computer.';
+const OTHER_DEVICE = 'Nothing was saved. Open it again. If it says this again, use a computer: this device may not have the memory for it.';
+const OF_THE_LINE = ['DOWNLOAD_BROKE', 'PART_DAMAGED', 'RATE_LIMITED', 'UNREACHABLE']; // the parts that are here are as good as before
 
 /** What a failed check means. `at` is the row it was found at, as "Row 5". */
 const WRONG = {
@@ -34,7 +36,7 @@ async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
   try {
     return await fetchWithin(`/v1/datasets/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
   } catch (e) {
-    throw e.code === 'DATASET_NOT_FOUND' ? failure('NO_RECORD') : e;
+    throw ['EDITION_NOT_FOUND', 'DATASET_NOT_FOUND'].includes(e.code) ? failure('NO_RECORD') : e;
   }
 }
 
@@ -56,11 +58,15 @@ function DisputeWay({ job, onDispute }) {
   );
 }
 
-function Files({ files }) {
+/** The links, and whether it is saved. The browser doesn't say that, so a press of a link counts. `now`: what to save it for. */
+function Files({ files, saved, isLast, onSave, now }) {
   return (
-    <div className="dataset-check">
-      {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
-    </div>
+    <>
+      <p>{saved ? 'Check that it is in your downloads before you leave this page.' : <><b>{isLast ? 'Nothing is saved yet, and Junction41 has no copy any more.' : 'Nothing is saved yet.'}</b> {now}</>}</p>
+      <div className="dataset-check">
+        {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} onClick={onSave} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
+      </div>
+    </>
   );
 }
 
@@ -78,13 +84,12 @@ function Found({ sale, result }) {
 }
 
 /** What can be done with it now. */
-function Next({ job, result, files, onDispute }) {
+function Next({ job, result, files, onDispute, ...saving }) {
   if (!result.ok) {
     return (
       <>
         <DisputeWay job={job} onDispute={onDispute} />
-        <p>Save what came, to show what you got:</p>
-        <Files files={files} />
+        <Files files={files} {...saving} now="Save what came, to show what you got:" />
       </>
     );
   }
@@ -93,9 +98,8 @@ function Next({ job, result, files, onDispute }) {
     <>
       {!result.proof && <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
-      <p><b>Nothing is saved yet.</b> Save it before you leave this page:</p>
-      <Files files={files} />
-      {has('csv') && <p className="dataset-hint">JSON Lines is the data exactly as it came. CSV has only the columns that the seller lists, its numbers keep about 16 digits, and text that a spreadsheet would read as a formula gets a &apos; in front.</p>}
+      <Files files={files} {...saving} now="Save it before you leave this page:" />
+      {has('csv') && <p className="dataset-hint">JSON Lines is the data exactly as it came. CSV has only the columns that the seller lists. Its numbers keep about 16 digits, and one that is too large reads Infinity. Text that a spreadsheet would read as a formula gets a &apos; in front.</p>}
       {has('jsonl') && !has('json') && <p className="dataset-hint">JSON and CSV can&apos;t be made of it here: some of it can&apos;t be read as rows, or it is too much for this page. JSON Lines is the data exactly as it came.</p>}
     </>
   );
@@ -103,31 +107,42 @@ function Next({ job, result, files, onDispute }) {
 
 /**
  * Opens the data of a released order in this tab: download, open, check, and only then save. A worker does it, and is ended
- * after each time, with the key and all the memory it took. `onUpdate` reads the order again, also when something went wrong: it
- * may have moved on, or the session has ended. `onDispute` opens the window of a dispute.
+ * after each time, with the key and all the memory it took; only when the line broke it waits for the next press.
+ *
+ * `canOpen` false: Junction41 has deleted its copy. Then nothing is offered, but what is open here or on its way stays: nobody
+ * can have it again. `onUpdate` reads the order again, also when something went wrong: it may have moved on, or the session has
+ * ended. `onDispute` opens the window of a dispute. `onUnsaved` hears whether something would be lost if this went.
  */
-export default function OpenSale({ job, onUpdate, onDispute }) {
+export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved }) {
   const { user } = useAuth();
   const { sale, sellerVerusId, datasetTerms } = job;
   const place = `${user?.verusId}/${sellerVerusId}/${sale.sale}`;
   const keptKey = () => { const key = recallKey(place); return key?.about.addressHex === sale.sealTo ? key.ivkHex : null; };
   const start = () => ({ phase: keptKey() ? 'idle' : 'scan' });
-  const [state, setState] = useState(start); // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, problem }
+  // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, saved, problem, partsHere }
+  const [state, setState] = useState(start);
   const [stateOf, setStateOf] = useState(place);
   if (stateOf !== place) { // somebody else is signed in, or nobody: nothing of the one before may show
     setStateOf(place);
     setState(start());
   }
-  const { phase, at, result, files, problem } = state;
+  const { phase, at, result, files, saved, problem, partsHere } = state;
   const worker = useRef(null);
   const step = useStep(['idle', 'scan'].includes(phase) ? null : phase);
 
-  // Whoever leaves this order, or signs out, takes the worker and the data along.
-  useEffect(() => () => {
+  function endWorker() {
     worker.current?.stop();
     worker.current = null;
-  }, [place]);
+  }
+  // Whoever leaves this order, or signs out, takes the worker and the data along.
+  useEffect(() => endWorker, [place]);
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
+  const unsaved = phase === 'working' || partsHere > 0 || (phase === 'done' && !saved);
+  useEffect(() => {
+    if (!unsaved || !onUnsaved) return undefined;
+    onUnsaved(true);
+    return () => onUnsaved(false);
+  }, [unsaved, onUnsaved]);
 
   async function open() {
     const lacks = browserProblem();
@@ -140,39 +155,44 @@ export default function OpenSale({ job, onUpdate, onDispute }) {
       setState({ phase: 'scan' });
       return;
     }
-    const mine = startSaleWorker();
+    const mine = worker.current ?? startSaleWorker();
     worker.current = mine;
-    let limit;
-    let tooLong = false;
-    const goesOn = () => {
-      clearTimeout(limit);
-      limit = setTimeout(() => { tooLong = true; mine.stop(); }, WITHOUT_NEWS_MS);
-    };
-    goesOn();
+    let heard = { part: partsHere ?? 0 };
+    let quiet = 0;
+    const limit = setInterval(() => {
+      quiet += 1;
+      if (quiet > MOST_QUIET) mine.stop();
+    }, LOOK_MS);
     setState({ phase: 'working' });
     try {
       const record = await fetchEdition(job);
       const ordered = { jobHash: job.jobHash, terms: datasetTerms.canonical, rows: sale.rows, bytes: sale.bytes };
       const { blobs, ...found } = await mine.openSale({ jobId: job.id, ivkHex, sale: ordered, record }, (news) => {
-        goesOn();
+        heard = news;
+        quiet = 0;
         setState({ phase: 'working', at: news });
       });
       const made = formatsFor(record).filter(({ id }) => blobs[id]).map((format) => ({ ...format, url: URL.createObjectURL(blobs[format.id]) }));
       setState({ phase: 'done', result: found, files: made });
+      endWorker();
     } catch (e) {
       if (worker.current !== mine) return; // nobody is here any more
-      setState({ phase: 'failed', problem: tooLong ? failure('TOO_LONG') : e });
+      const keeps = heard.part > 0 && OF_THE_LINE.includes(e.code);
+      if (!keeps) endWorker();
+      // The limit stopped it. Before all of it is here that says nothing about the data.
+      const late = e.code === 'STOPPED' && (heard.part === heard.of ? failure('TOO_LONG') : failure('DOWNLOAD_BROKE'));
+      setState({ phase: 'failed', problem: late || e, partsHere: keeps ? heard.part : 0 });
       onUpdate();
     } finally {
-      clearTimeout(limit);
-      mine.stop();
+      clearInterval(limit);
     }
   }
   const openNow = useRef(open);
   useLayoutEffect(() => { openNow.current = open; });
   const onKey = useCallback((key) => { if (key) openNow.current(); }, []);
 
-  const says = problem && (problem.code === 'REFUSED' && problem.message ? `${problem.message} Nothing was saved.` : refusalText(problem.code ?? problem.name, null, TRY_AGAIN));
+  if (!canOpen && !['working', 'done'].includes(phase)) return null;
+  const says = problem && (problem.code === 'REFUSED' && problem.message ? `${problem.message} Nothing was saved.` : refusalText(problem.code ?? problem.name, null, problem.code === 'SEAL_LIB' ? OTHER_DEVICE : RELOAD));
   return (
     <div {...step} className={`sale-open${phase === 'done' ? ' dataset-step' : ''}`}>
       {phase !== 'done' && <p>{`${fileSize(sale.bytes)} to download.${sale.bytes > MUCH_FOR_A_PHONE ? ' That is a lot for a phone, and it may stop halfway. A computer is better for it: scan there again to get your key.' : ''}`}</p>}
@@ -181,9 +201,11 @@ export default function OpenSale({ job, onUpdate, onDispute }) {
         {phase === 'done' && <Found sale={sale} result={result} />}
       </div>
       {at && at.part < at.of && <progress value={at.done} aria-label="Downloaded" />}
-      {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} />}
+      {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} saved={saved} isLast={!canOpen} onSave={() => setState((s) => ({ ...s, saved: true }))} />}
       {says && <p role="alert" className="dataset-problem">{says}</p>}
-      {problem && OF_THE_SELLER.includes(problem.code) && <DisputeWay job={job} onDispute={onDispute} />}
+      {partsHere > 0 && <p>What has come so far stays here until you leave this page: opening it again goes on from there.</p>}
+      {problem?.code === 'CANNOT_OPEN' && <DisputeWay job={job} onDispute={onDispute} />}
+      {problem?.code === 'TOO_LONG' && <DisputeWay job={job} />}
       {(phase === 'idle' || phase === 'failed') && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>Open your data</button></div>}
       {phase === 'scan' && user && <SaleKeyStep seller={sellerVerusId} bought={{ sale: sale.sale, sealTo: sale.sealTo }} onKey={onKey} />}
     </div>

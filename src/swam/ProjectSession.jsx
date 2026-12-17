@@ -82,8 +82,8 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   // its own.
   const lookForReview = !inFront && project?.review === 'unknown';
   useEffect(() => { if (lookForReview) owesReview(projectId); }, [lookForReview, projectId, owesReview]);
-  // A payment, a signature or a half-written review under way stays alive out of sight, so switching tabs loses nothing.
-  const busy = actions.panelOpen || Boolean(chat.budgetPayment) || session.reviewWindow.mounted;
+  // A payment, a signature, a half-written review or data that is not saved stays alive out of sight, so switching tabs loses nothing.
+  const busy = actions.panelOpen || Boolean(chat.budgetPayment) || session.reviewWindow.mounted || session.unsavedData;
   if ((!visible && !busy) || !job || !project) return null;
   return (
     <PausedContext.Provider value={!inFront}>

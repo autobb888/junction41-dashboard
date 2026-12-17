@@ -216,7 +216,7 @@ test('the data is deleted when Junction41 says so, on the day that it says', () 
   for (const status of ['delivered', 'completed', 'disputed', 'resolved']) {
     const view = buyer('released', { status, ...gone });
     assert.deepEqual([view.state, view.canOpen, view.askAgain, view.needs, view.title], ['deleted', false, true, null, 'Data deleted'], status);
-    assert.equal(said(view), `Junction41 deleted its copy of the data on ${t(-DAY)}. What you opened and saved is yours.`);
+    assert.equal(said(view), `Junction41 deleted its copy of the data on ${t(-DAY)}. If you saved it, it's yours.`);
     assert.match(said(seller('released', { status, ...gone })), new RegExp(`Junction41 deleted its copy of the data on ${t(-DAY)}\\.`));
   }
   assert.equal(said(buyer('closed', { sale: { partsDeletedAt: null } })), `This order wasn't paid in full in time, so it ended on ${t(-2 * HOUR)}.`, 'its data may still be there');

@@ -1,10 +1,12 @@
 // The card of an order for a dataset: the words of its stage, the money, what was ordered, and the button that goes on.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { shortTime } from '../../utils/date.js';
+import { rememberKey } from '../../utils/saleKey.js';
 
 const STUBS = {
   'react-router-dom': "import { createElement } from 'react'; export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); }",
@@ -104,7 +106,7 @@ test('terms that cannot be read show the price and no lines; nothing breaks', as
     assert.match(m.text(), /for 0\.0214 VRSCTEST/, String(canonical));
     assert.equal(m.find((n) => n.type === 'dl'), undefined, String(canonical));
   }
-  assert.match((await card({ ...saleJob('sealed'), sale: null })).text(), /ask support: order j-sale.*0\.0214 VRSCTEST/);
+  assert.match((await reporting({ ...saleJob('sealed'), sale: null })).text(), /ask support: order j-sale.*0\.0214 VRSCTEST/);
 });
 
 test("the seller's note is theirs, as plain text, with what cannot be seen named and no way out of its quote", async () => {
@@ -129,12 +131,26 @@ test('one order, one way on: open it, or ask again', async () => {
   assert.ok(has(await reporting(saleJob('released')), OPEN));
   assert.ok(!has(await card(saleJob('released')), OPEN), 'the list of jobs has a way to the order');
   for (const stage of ['hired', 'sealed', 'expired', 'declined', 'thawed']) assert.ok(!has(await reporting(saleJob(stage)), OPEN), stage);
+  const deleted = await reporting(saleJob('released', { status: 'completed', sale: { partsDeletedAt: at(0) } }));
+  assert.ok(!has(deleted, OPEN), 'there is nothing to open any more');
+  assert.equal(links(deleted).length, 1);
+  assert.match(fs.readFileSync(new URL('../../index.css', import.meta.url), 'utf8'), /\.sale-open ~ a \{ display: none; \}/, 'but not beside data that is still open');
 
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed']) assert.deepEqual(links(await card(saleJob(stage))), ['/sovagent/iSeller?listing=s-data&dataset=orchard-2026&action=hire'], stage);
   assert.deepEqual(links(await card(saleJob('declined', { serviceId: null }))), ['/sovagent/iSeller?dataset=orchard-2026&action=hire'], 'a listing that is gone');
   for (const stage of ['hired', 'sealed', 'expired', 'released', 'thawed']) assert.deepEqual(links(await card(saleJob(stage))), [], stage);
   globalThis.__viewer = { verusId: 'iSeller' };
   assert.deepEqual(links(await card(saleJob('declined'))), [], 'the seller has nothing to order');
+  assert.ok(!has(await reporting(saleJob('released')), OPEN), 'and no key');
+});
+
+test('the key is looked for when there is something to open, not before', async () => {
+  const m = await reporting(saleJob('sealed'));
+  const released = saleJob('released');
+  rememberKey(`iMe/iSeller/${released.sale.sale}`, 'key', { addressHex: released.sale.sealTo });
+  m.rerender({ job: released, onUpdate() {} });
+  await flush();
+  assert.ok(has(m, 'Open your data'));
 });
 
 test('a purchase made with a dispatcher shows its command, and how to copy it', async () => {

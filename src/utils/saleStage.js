@@ -179,7 +179,7 @@ function wordsForBuyer(state, facts) {
         : `Your data is released. Open and save it: Junction41 keeps it until at least ${shortTime(partsExpireAt)}.`,
       dispatcher && DISPATCHER_OPENS,
     ];
-    case 'deleted': return [`${deletedText(job.sale)} What you opened and saved is yours.`];
+    case 'deleted': return [`${deletedText(job.sale)} If you saved it, it's yours.`];
     case 'declined': {
       const { why, next } = declineText(job.sale, false);
       return [`The seller declined this order${why}${notPaid}`, next];

@@ -10,7 +10,7 @@ export function useStep(state) {
   const ref = useRef(null);
   const inside = useRef(false);
   useLayoutEffect(() => {
-    if (inside.current && document.activeElement === document.body) ref.current.focus();
+    if (inside.current && document.activeElement === document.body) ref.current?.focus();
   });
   useLayoutEffect(() => {
     if (state !== null && !FIELDS.includes(document.activeElement?.tagName)) ref.current?.scrollIntoView({ block: 'nearest' });
