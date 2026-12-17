@@ -403,6 +403,24 @@ test('no news of the order while its payment is open: the panel says not to pay 
   await later(10);
   assert.equal(says(m).match(AWAY).length, 1);
   assert.doesNotMatch(says(m), /goes on asking/);
+
+  // What Junction41 has refused stays refused.
+  shop.set('sealed', {});
+  shop.instead = (path) => (path.includes('payment-qr') ? [409, { error: { code: 'SALE_NOT_SEALED', message: "Don't pay for it any more." } }] : null);
+  await later(5);
+  shop.instead = () => [503, {}];
+  await later(10);
+  assert.match(says(m), AWAY);
+  assert.match(says(m), /Don't pay for it any more\./);
+
+  // Both parts are here, and their confirmations are awaited.
+  shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
+  shop.instead = null;
+  await later(5);
+  assert.match(says(m), /Both payments are here/);
+  shop.instead = () => [503, {}];
+  await later(10);
+  assert.equal(says(m).match(AWAY).length, 1);
 });
 
 test('no answer for a minute: not a word of the code, then not one of the order', async () => {
@@ -624,6 +642,15 @@ test('a payment that cannot be matched: the code goes, and comes back only for s
   shop.set('sealed', { paymentsSeen: [seen('fee')] });
   await later(5);
   assert.equal(panel(m), undefined, 'what was closed stays closed when it is sorted out');
+
+  shop.set('sealed', unclear);
+  await later(5);
+  m.click(m.button('Pay, if support says so'));
+  await flush();
+  shows(m, 'fee');
+  shop.set('closed', unclear);
+  await later(5);
+  assert.equal(panel(m), undefined, 'the order is over');
 
   shop.set('sealed', unclear);
   assert.equal(panel(await page()), undefined, 'nothing opens by itself');

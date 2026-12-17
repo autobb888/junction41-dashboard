@@ -198,6 +198,7 @@ test('released: open it, and until when it is surely there', () => {
     for (const view of [buyer, seller]) assert.equal(view('released', { status }).title, status === 'delivered' && view === seller ? 'Released' : title, status);
   }
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
+  assert.equal(buyer('released', { status: 'completed', payment: { hireDead: true } }).canOpen, true, 'it was released before its payment died');
   assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
   for (const status of ['disputed', 'rework']) {
     assert.equal(said(buyer('released', { status })), 'There is a dispute about this order. The data stays here until it is settled.', status);

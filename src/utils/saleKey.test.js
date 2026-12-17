@@ -103,6 +103,7 @@ test('signing out and in again in one tab: its own sign-out is not heard later a
   hearSignOuts(() => { heard += 1; });
   clock = 2000;
   saySignOut();
+  assert.deepEqual(Object.values(localStorage), ['2000'], 'the word to the others: only the time');
   clock = 3000;
   rememberKey('iMia/iShop/1', 'key', {}); // signed in again, and a purchase
   shown.forEach((fn) => fn()); // to another site, and back

@@ -36,9 +36,8 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
 
   // The order may move on while something is open here, by Junction41 or by somebody on another device. What can't be done any
   // more closes, for good; and a refusal goes, because the card says what is true now.
-  const now = `${job.sale?.stage} ${job.status}`;
-  const [then, setThen] = useState(now);
-  if (then !== now) { setThen(now); setError(null); }
+  const [status, setStatus] = useState(job.status);
+  if (status !== job.status) { setStatus(job.status); setError(null); }
   const stillOpen = {
     pay: toPay || (step && panel?.anyway), // beside a payment that can't be matched only if it was asked for
     sign: canConfirm,

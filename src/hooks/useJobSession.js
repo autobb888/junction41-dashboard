@@ -67,7 +67,6 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     setExistingReview(null);
     setReviewChecked(false);
     setDatasetResult(null);
-    setMisses(0);
     reviewDismissedRef.current = false;
   }, [id]);
 
