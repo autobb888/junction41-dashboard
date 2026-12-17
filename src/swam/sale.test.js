@@ -170,7 +170,8 @@ test('another project in front: data that is open and not saved is still there a
   await m.show('b');
   assert.equal(m.textOf(m.section('a')), '');
   await m.show('a');
-  assert.ok(buttons(m).includes('Open your data'));
+  await m.press(m.button(/^Open your data$/));
+  assert.match(says(m), /Nothing is saved yet\./, 'of what is open now');
 });
 
 // ── On a phone the box of what can be done would cover the code to scan, and the data ──
@@ -223,10 +224,12 @@ test('on a phone, less than a day left to dispute: the box is open from the star
     rig.stop(); rig.start(NOW);
   }
   const m = await onPhone({ sale: { partsExpireAt: at(DAY + 1) } });
+  await toggle(m);
+  await toggle(m);
   assert.deepEqual(box(m), FOLDED);
   rig.clock.advance(120_000);
   await flush();
-  assert.deepEqual(box(m), UNFOLDED);
+  assert.deepEqual(box(m), UNFOLDED, 'also after it was folded by hand');
 });
 
 test('on a phone, a command opens the box for what it is for', async () => {
