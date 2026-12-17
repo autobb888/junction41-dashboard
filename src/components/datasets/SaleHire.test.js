@@ -532,7 +532,7 @@ const REFUSALS = {
   TERMS_IN_DESCRIPTION: [400, 'The description is public.', 'price', /Ask for other rows/],
   DATASET_NOT_FOUND: [404, 'Dataset not found', 'price', /not for sale right now/],
   DATASET_NOT_PRICED: [409, 'This dataset has no price per row.', 'price', /has no price per row/, 'Load the new price'],
-  DATASET_NOT_AVAILABLE: [409, 'Catalog not yet verified.', 'price', /not for sale at this moment/],
+  DATASET_NOT_AVAILABLE: [409, 'Catalog not yet verified.', 'price', /not for sale at this moment/], // at "Confirm" the request stays: below
   DATASET_HIRE_TOO_LARGE: [409, 'One sale holds at most 100 MB, and this is more. Ask for fewer rows; nothing was ordered.', 'price', /at most 100 MB.*Ask for fewer rows/],
   DATASET_PRICE_CHANGED: [409, `The price changed. ${ASK_AGAIN}`, 'price', /The price changed\. Ask for the price again/, 'Load the new price'],
   DATASET_EDITION_CHANGED: [409, `The seller published a new edition. ${ASK_AGAIN}`, 'price', /published a new edition/, 'Load the new edition'],
@@ -552,6 +552,7 @@ const REFUSALS = {
 };
 for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) test(`each refusal after "${button}" goes back exactly as far as it has to`, async () => {
   for (const [name, [status, message, to, words, readAgain]] of Object.entries(REFUSALS)) {
+    if (button === CONFIRM && name === 'DATASET_NOT_AVAILABLE') continue;
     newTab();
     Object.assign(server, { status: { status: 'pending' }, challenge: null, confirm: null });
     sent = [];
@@ -581,6 +582,43 @@ for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) test(`each 
     assert.ok(challenges().length > asks);
     m.unmount();
   }
+});
+
+test('not for sale at this moment, said at "Confirm": the approval may still count, so the same button tries again', async () => {
+  const m = await until('approved');
+  server.confirm = refuse(409, 'DATASET_NOT_AVAILABLE', 'Junction41 has no record of this edition.');
+  await m.press(CONFIRM);
+  assert.match(m.problems(), /^This dataset is not for sale at this moment\..*try again in a few minutes\.$/);
+  assert.deepEqual([m.offers(CONFIRM), m.offers(GO), m.offers(CHECK)], [true, false, false]);
+  const again = await reload(m);
+  assert.deepEqual([again.offers(CONFIRM), again.offers(GO)], [true, false], 'also when the page is loaded again');
+  server.confirm = null;
+  await again.press(CONFIRM);
+  assert.deepEqual([again.done.at(-1), challenges().length, confirms()], ['closed', 1, ['hire-1', 'hire-1']]);
+
+  newTab(); // the server had used it up
+  server.status = { status: 'pending' };
+  const n = await until('approved', await hireWindow(orchard()));
+  server.confirm = refuse(409, 'DATASET_NOT_AVAILABLE', 'The dataset changed since this hire was signed.');
+  await n.press(CONFIRM);
+  server.confirm = refuse(400, 'NOT_READY', 'Challenge not awaiting confirmation');
+  server.status = { status: 'completed', jobId: null };
+  await n.press(CONFIRM);
+  await n.pass(12);
+  assert.match(n.problems(), /Approve it once more/);
+  assert.deepEqual([n.offers(GO), n.offers(CONFIRM)], [true, false]);
+});
+
+test('a sale number that this buyer does not have: perhaps somebody else is signed in, so the page looks, and that one is not told of an old key', async () => {
+  const m = await until('keyed');
+  server.challenge = refuse(400, 'SALE_NUMBER_UNKNOWN', 'You have no such sale number for this seller.');
+  await m.press(GO);
+  assert.equal(globalThis.__asksWho, 1);
+  assert.match(m.problems(), /Your key is too old/);
+  globalThis.__user = { verusId: 'iZoe', identityName: 'zoe' };
+  m.rerender({ ...m.props });
+  await settle();
+  assert.deepEqual([m.offers(KEY), m.problems()], [true, '']);
 });
 
 test('refused before the approval is used up: a new request, and why', async () => {
@@ -898,13 +936,58 @@ test('closing with × keeps the question for the next time, and the pages do not
 });
 
 // ── The request ends ────────────────────────────────────────────────────────
+test('an ended request: the plain reason first, and another hire in this browser only as a possible one', async () => {
+  const m = await until('drawn');
+  server.status = { status: 'awaiting_confirm', verusId: 'iBuyer' }; // approved while the tab slept
+  timers.restore(); // no timer runs meanwhile
+  timers = installFakeTimers(1_734_000_000_000 + 610_000);
+  visible.forEach((fn) => fn());
+  await settle();
+  assert.match(m.problems(), /^This request has ended: it lasts 10 minutes, and nothing was ordered\. If you did approve it, the approval came too late, or another hire was started in this browser after it\. Continue with your wallet again\.$/);
+});
+
+test('after the ten minutes nobody is told of another hire in this browser: the approval has run out', async () => {
+  let m = await until('approved');
+  server.confirm = lost;
+  server.status = lost;
+  await m.press(CONFIRM);
+  await m.pass(700);
+  server.status = { status: 'pending' }; // this browser's mark for the request is gone by now
+  await m.pass(2.5);
+  await m.pass(12);
+  assert.match(m.problems(), /^Your approval has run out: it counts for 10 minutes, and nothing was ordered\./);
+
+  server.confirm = null;
+  await steps.drawn(m);
+  await steps.approved(m);
+  let answer;
+  server.confirm = () => new Promise((r) => { answer = () => r(refuse(403, 'CLAIM_MISMATCH', 'This hire can only be confirmed in the browser that started it.')()); });
+  timers.advance(580_000);
+  await settle();
+  await m.press(CONFIRM);
+  timers.advance(25_000);
+  answer();
+  await settle();
+  assert.match(m.problems(), /^Your approval has run out/);
+});
+
+test("ten minutes are ten minutes of this computer, however wrong its clock is against the server's", async () => {
+  const m = await until('keyed');
+  server.challenge = () => reply(200, { data: { challengeId: 'c', deeplink: link('c'), expiresAt: new Date(Date.now() + 13_000).toISOString() } }); // its clock is 9.8 minutes ahead
+  await steps.drawn(m);
+  await m.pass(590);
+  assert.ok(m.qr(), 'the phone has its full time');
+  await m.pass(15);
+  assert.equal(m.qr(), null);
+});
+
 test('the request ends by itself, and the sentence names another hire of this browser as a reason', async () => {
   const m = await until('drawn');
   await m.pass(595);
   assert.ok(m.qr(), 'ten minutes are ten minutes');
   await m.pass(10);
   assert.equal(m.qr(), null);
-  assert.match(m.problems(), /10 minutes.*nothing was ordered.*another tab/i);
+  assert.match(m.problems(), /10 minutes.*nothing was ordered.*another hire was started in this browser/i);
   assert.ok(m.offers(GO));
   const asked = polls.length;
   await m.pass(30);

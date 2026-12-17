@@ -17,14 +17,18 @@ const PRESS_LIMIT_MS = 30_000;
 const SETTLED_AFTER_MS = 10_000; // a hire is written in far less, once its approval is used
 
 const AGAIN = 'Continue with your wallet again.';
-const ENDED = `This request has ended: it lasts 10 minutes, and nothing was ordered. If you did approve it, another hire was started in this browser after it, perhaps in another tab. ${AGAIN}`;
+const ENDED = `This request has ended: it lasts 10 minutes, and nothing was ordered. If you did approve it, the approval came too late, or another hire was started in this browser after it. ${AGAIN}`;
 const RAN_OUT = `Your approval has run out: it counts for 10 minutes, and nothing was ordered. ${AGAIN}`;
 const TAKEN = `Another hire was started in this browser after this one, perhaps in another tab, so your approval does not count any more. Nothing was ordered. ${AGAIN}`;
 const USED_UP = 'Your approval was used up, and Junction41 does not say that the hire was made. Approve it once more: if it was made after all, you come to that one, and nothing is bought twice.';
 const NOT_THROUGH = 'The hire did not get through. Your approval still counts: confirm it again, now or in a minute.';
 
 /** What this page says better than the server. */
-const WORDS = { UNREACHABLE: refusalText('UNREACHABLE'), BAD_LINK: refusalText('BAD_LINK'), EXPIRED: RAN_OUT, NOT_FOUND: RAN_OUT, CLAIM_MISMATCH: TAKEN };
+const WORDS = { UNREACHABLE: refusalText('UNREACHABLE'), BAD_LINK: refusalText('BAD_LINK'), EXPIRED: RAN_OUT, NOT_FOUND: RAN_OUT };
+
+const isOver = (request) => Date.now() >= request.endsAt;
+/** This browser can't use the approval. After its ten minutes that says nothing of another hire: the cookie for it is gone too. */
+const notOurs = (request) => (isOver(request) ? RAN_OUT : TAKEN);
 
 /** Refused before the approval counted, or perhaps not refused at all: the status of the request tells. */
 const isUnclear = ({ status, code }) => !status || status >= 500 || ['ALREADY_USED', 'NOT_READY', 'RATE_LIMITED', 'UNAUTHORIZED'].includes(code);
@@ -86,15 +90,16 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
     onJob(job, existing);
   }
 
-  function refused({ code, says }) {
+  /** `at`: the request it is about, if there was one already. */
+  function refused({ code, says }, at) {
     // This code also stands for a request that is not well formed. Only terms that don't fit the dataset are the question's.
     const ofTerms = code !== 'VALIDATION_ERROR' || says?.startsWith('datasetTerms');
-    const error = { code: ofTerms ? code : null, message: WORDS[code] ?? says };
+    const error = { code: ofTerms ? code : null, message: code === 'CLAIM_MISMATCH' ? notOurs(at) : WORDS[code] ?? says };
     const to = hireGoesBackTo(error.code);
     go({ says: to ? null : datasetRefusalText(error), unpaid: code === 'TOO_MANY_UNPAID_SALES' });
     if (to === 'price') onBack({ error });
     if (to === 'key') onNewKey(datasetRefusalText(error));
-    if (code === 'BUYER_MISMATCH') refreshUser(); // somebody else signed in, perhaps in another tab
+    if (['BUYER_MISMATCH', 'SALE_NUMBER_UNKNOWN'].includes(code)) refreshUser(); // perhaps somebody else signed in, in another tab
   }
 
   /** The dataset is read again before each press that counts. False when nothing is to be sent; `back` is where this was. */
@@ -123,9 +128,8 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
         return;
       }
       if (!safeWalletDeeplink(made.deeplink)) throw failure('BAD_LINK');
-      const left = Date.parse(made.expiresAt) - Date.now();
-      const endsAt = Date.now() + (left > 0 && left < REQUEST_LASTS_MS ? left : REQUEST_LASTS_MS); // this clock may be wrong
-      go({ phase: 'waiting', request: { challengeId: made.challengeId, deeplink: made.deeplink, endsAt } });
+      // Ten minutes from now on, and not until the server's `expiresAt`: this computer's clock may be wrong.
+      go({ phase: 'waiting', request: { challengeId: made.challengeId, deeplink: made.deeplink, endsAt: Date.now() + REQUEST_LASTS_MS } });
     } catch (e) {
       if (mine === turn.current) refused(e);
     }
@@ -142,7 +146,9 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
     } catch (e) {
       if (mine !== turn.current) return;
       if (isUnclear(e)) go({ phase: 'checking', request });
-      else refused(e);
+      // The server may have given the approval back. If not, the next press finds out.
+      else if (e.code === 'DATASET_NOT_AVAILABLE') go({ phase: 'approved', request, says: datasetRefusalText(e) });
+      else refused(e, request);
     }
   }
 
@@ -168,7 +174,7 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
 
     async function look() {
       // A hire that may have been made is looked for as long as it takes.
-      if (phase !== 'checking' && Date.now() >= request.endsAt) {
+      if (phase !== 'checking' && isOver(request)) {
         end(phase === 'waiting' ? ENDED : RAN_OUT);
         return;
       }
@@ -193,7 +199,7 @@ export default function useSaleHire({ order, onBack, onNewKey, onJob }) {
       } else if (status === 'expired') end(phase === 'waiting' ? ENDED : RAN_OUT);
       else if (phase === 'checking' || status === 'completed') {
         unsettledSince ??= Date.now();
-        if (Date.now() - unsettledSince >= SETTLED_AFTER_MS) end(status === 'completed' ? USED_UP : TAKEN);
+        if (Date.now() - unsettledSince >= SETTLED_AFTER_MS) end(status === 'completed' ? USED_UP : notOurs(request));
       }
     }
 

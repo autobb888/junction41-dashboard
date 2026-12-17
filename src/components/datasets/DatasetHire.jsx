@@ -113,7 +113,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   }, [user, hireName, dataset, form, price]);
 
   const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
-  const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good
+  const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good, to the one who had it
   const order = useMemo(() => orderOf(dataset, read.question, price, key), [dataset, read.question, price, key]);
   const hire = useSaleHire({
     order,
@@ -125,7 +125,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
     },
     onNewKey: (says) => {
       numberIsUsed(user.verusId, dataset.seller);
-      setNewKey({ times: newKey.times + 1, says });
+      setNewKey({ times: newKey.times + 1, says, to: user.verusId });
     },
     onJob: (job, existing) => {
       // One that was open before may have a number of its own. Then this key still waits for its hire.
@@ -259,7 +259,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                 )}
               {user && price && (<>
                 <p>You pay once the seller has your data ready: first the fee, then the seller. You open the data with the same phone wallet you buy it with.</p>
-                <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.says} onKey={setKey} />
+                <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
                 {order && <SaleHireStep order={order} hire={hire} />}
               </>)}
             </div>
