@@ -41,6 +41,7 @@ export function createCore({ loadRaw }) {
     throw e;
   }));
 
+  const partsHere = new Map(); // of a purchase whose download broke off (openSale.js)
   const handlers = {
     async load() {
       const start = performance.now();
@@ -79,7 +80,7 @@ export function createCore({ loadRaw }) {
       return { ok: equalBytes(opened, content), sealMs, openMs: since(start) };
     },
 
-    openSale: async (message, tell) => openSale(await library(), message, tell),
+    openSale: async (message, tell) => openSale(await library(), message, tell, partsHere),
   };
 
   return async function handle(message, tell) {

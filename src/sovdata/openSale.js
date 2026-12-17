@@ -18,6 +18,8 @@ const STALL_MS = 30_000;
 /** What broke is asked for again three times, after these pauses. */
 const PAUSES_MS = [1_000, 4_000, 15_000];
 const LONGEST_PAUSE_MS = 60_000;
+const NEWS_MS = 1_000;
+const HEX_64 = /^[0-9a-f]{64}$/;
 
 /** For an error that may be gone a moment later. `after`: the pause that Junction41 asks for, in ms. */
 const passing = (error, after) => Object.assign(error, { passes: true, after });
@@ -56,8 +58,9 @@ async function fetchOnce(path, read) {
   }
 }
 
-async function fetchAgain(path, { read }) {
+async function fetchAgain(path, { read, begins = () => {} }) {
   for (let again = 0; ; again += 1) {
+    begins();
     try {
       return await fetchOnce(path, read);
     } catch (e) {
@@ -90,15 +93,21 @@ async function fetchPart(path, { part: { bytes, sha256: hash }, onBytes }) {
     cameWrong = true;
     throw passing(damaged);
   }
-  return fetchAgain(path, { read });
+  return fetchAgain(path, { read, begins: () => onBytes(0) });
 }
+
+const isSize = (n) => Number.isSafeInteger(n) && n >= 0;
+
+/** Is it a record in the form of GET /v1/datasets/:seller/:datasetId?edition=<n>? What isn't would pass for a fault of the seller. */
+const isRecord = ({ kind, fields, rows, bytes, edition: { rowsRoot } }) => ['rows', 'file'].includes(kind) && isSize(rows) && isSize(bytes)
+  && Array.isArray(fields) && fields.every((field) => typeof field?.name === 'string') && (rowsRoot === null || HEX_64.test(rowsRoot));
 
 /** What checkManifest compares a delivery with. Throws unless the record is the one of the edition that was bought. */
 function orderedBy({ jobHash, terms: canonical, rows, bytes }, record) {
-  const made = record?.edition && saleTerms(JSON.parse(canonical), record, HASHES);
-  if (!made?.ok || record.edition.number !== made.terms.edition || record.edition.sha256 !== made.terms.editionSha256) {
-    throw new SealError('NO_RECORD', 'This is not the record of the edition that was bought.');
-  }
+  const made = record?.edition && isRecord(record) && saleTerms(JSON.parse(canonical), record, HASHES);
+  const isBought = made?.ok && record.edition.number === made.terms.edition && record.edition.sha256 === made.terms.editionSha256
+    && (made.terms.buy === 'rows' || (record.rows === rows && record.bytes === bytes));
+  if (!isBought) throw new SealError('NO_RECORD', 'This is not the record of the edition that was bought.');
   return { jobHash, termsHash: made.hash, terms: made.terms, rows, bytes };
 }
 
@@ -112,12 +121,23 @@ function opensItsOwn(lib, ivk, { sealTo, bytes }) {
   }
 }
 
+/** Does each part open by itself? What it gives is dropped at once. */
+function eachOpens(lib, ivk, parts) {
+  try {
+    parts.forEach((part) => openPart(lib, ivk, part));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function openParts(lib, ivk, manifest, parts) {
   try {
     return openDelivery(lib, ivk, manifest, parts, HASHES);
   } catch (e) {
-    // The library fails in the same way when this device has no memory left, and that is nothing to dispute.
-    if (e instanceof SealError && opensItsOwn(lib, ivk, manifest)) throw new SealError('CANNOT_OPEN', e.message);
+    // The library fails in the same way when this device has no memory left, and that is nothing to dispute. Now that the opened
+    // parts are gone there is more of it: the seller is at fault only if a part still doesn't open where one of this browser's does.
+    if (e instanceof SealError && opensItsOwn(lib, ivk, manifest) && !eachOpens(lib, ivk, parts)) throw new SealError('CANNOT_OPEN', e.message);
     throw new SealError('SEAL_LIB', 'This browser could not open the parts.');
   }
 }
@@ -126,40 +146,41 @@ function openParts(lib, ivk, manifest, parts) {
  * Opens the data of an order. `sale`: what was ordered, { jobHash, terms, rows, bytes }, with the terms as they were signed.
  * `record`: the dataset as it was in the edition that was bought.
  *
- * `tell` gets { part, of, done }: how many parts are here, of how many, and how much of all the bytes, from 0 to 1. Once all
- * parts are here they are opened and checked, which says nothing until it is over.
+ * `tell` gets { part, of, done }: how many parts are here, of how many, and how much of all the bytes, from 0 to 1. It hears
+ * that at each new try, and at least every second in which something comes: whoever waits for it can tell a weak line from one
+ * that is dead. Once all parts are here they are opened and checked, which says nothing until it is over.
+ *
+ * `here`: the parts that have come, by their fingerprints. When the line broke they stay in it, for the next time.
  *
  * Returns { ok, rows, bytes, failures, proof, blobs }. `failures` are those of checkContent. `proof` false: these rows are right,
  * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format (saveAs.js).
  */
-export async function openSale(lib, { jobId, ivkHex, sale, record }, tell) {
+export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here) {
   const ordered = orderedBy(sale, record);
   const delivery = await fetchAgain(`/v1/jobs/${jobId}/sealed`, { read: async (res) => (await res.json()).data });
-  const checked = checkManifest(delivery.manifest, ordered);
+  const checked = checkManifest(delivery?.manifest, ordered);
   if (!checked.ok) throw new SealError('OTHER_DELIVERY', checked.message);
   const { manifest } = checked;
 
   const of = manifest.parts.length;
   const total = manifest.parts.reduce((sum, { bytes }) => sum + bytes, 0);
-  const parts = [];
   let before = 0;
-  for (const part of manifest.parts) {
-    const no = parts.length;
-    let said = before / total;
-    const onBytes = (here) => {
-      const done = (before + here) / total;
-      if (done - said < 0.01) return;
-      said = done;
+  for (const [no, part] of manifest.parts.entries()) {
+    let said;
+    const onBytes = (bytes) => {
+      const at = performance.now();
+      const done = (before + bytes) / total;
+      if (bytes > 0 && done - said.done < 0.01 && at - said.at < NEWS_MS) return;
+      said = { at, done };
       tell({ part: no, of, done });
     };
-    tell({ part: no, of, done: said });
-    parts.push(await fetchPart(`/v1/jobs/${jobId}/sealed/${delivery.deliveryNumber}/parts/${no + 1}`, { part, onBytes }));
+    if (!here.has(part.sha256)) here.set(part.sha256, await fetchPart(`/v1/jobs/${jobId}/sealed/${delivery.deliveryNumber}/parts/${no + 1}`, { part, onBytes }));
     before += part.bytes;
   }
   tell({ part: of, of, done: 1 });
 
-  const { content, proof } = openParts(lib, fromHex(ivkHex), manifest, parts);
-  parts.length = 0; // the check needs their memory
+  const { content, proof } = openParts(lib, fromHex(ivkHex), manifest, manifest.parts.map(({ sha256: hash }) => here.get(hash)));
+  here.clear(); // the check needs their memory
   const { terms } = ordered;
   const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES);
   return {

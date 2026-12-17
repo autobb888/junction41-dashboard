@@ -22,10 +22,11 @@ const file = () => sellFile(FILE, { sealTo });
 
 // ---- The server ----
 
-const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, fetch: globalThis.fetch };
-let asked, signals, waited, stalls, underWay, most;
+const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, fetch: globalThis.fetch, now: performance.now };
+let asked, signals, waited, stalls, underWay, most, later;
 beforeEach(() => {
-  asked = []; signals = []; waited = []; stalls = new Set(); underWay = 0; most = 0;
+  asked = []; signals = []; waited = []; stalls = new Set(); underWay = 0; most = 0; later = 0;
+  performance.now = () => real.now.call(performance) + later;
   globalThis.setTimeout = (fn, ms, ...rest) => {
     if (ms === 30_000) { const timer = { fn }; stalls.add(timer); return timer; } // runs when a test says so
     if (ms) waited.push(ms);
@@ -33,7 +34,11 @@ beforeEach(() => {
   };
   globalThis.clearTimeout = (timer) => { if (!stalls.delete(timer)) real.clearTimeout(timer); };
 });
-afterEach(() => Object.assign(globalThis, real));
+afterEach(() => {
+  const { now, ...rest } = real;
+  performance.now = now;
+  Object.assign(globalThis, rest);
+});
 
 const json = (status, body, headers) => new Response(JSON.stringify(body), { status, headers });
 const refusal = (status, code, message, headers) => json(status, { error: { code, message } }, headers);
@@ -63,12 +68,12 @@ const cut = (part) => new Response(new ReadableStream({ start(c) { c.enqueue(par
 
 const handle = createCore({ loadRaw: async () => WASM });
 /** Opens the order of this sale as the page asks for it. Gives the answer, with the files read. */
-async function open(sold, { ivkHex = KEY.ivkHex, order = orderOf(sold), record = sold.record, core = handle } = {}) {
+async function open(sold, { ivkHex = KEY.ivkHex, order = orderOf(sold), record = sold.record, core = handle, onNews = () => {} } = {}) {
   const progress = [];
   const answer = await core({
     type: 'openSale', jobId: order.id, ivkHex, record,
     sale: { jobHash: order.jobHash, terms: order.datasetTerms.canonical, rows: order.sale.rows, bytes: order.sale.bytes },
-  }, (at) => progress.push(at));
+  }, (at) => { progress.push(at); onNews(); });
   assert.ok(!JSON.stringify([answer, progress, asked]).includes(ivkHex), 'the key is in no answer, no progress and no address');
   return { ...answer, progress };
 }
@@ -142,6 +147,32 @@ test('the bar moves with the bytes, not with each of them', async () => {
   const first = progress.filter((p) => p.part === 0);
   assert.ok(first.length > 30 && first.length < 110, `${first.length} for the first part`);
   assert.ok(progress.every((p, i) => p.done <= 1 && (i === 0 || p.done >= progress[i - 1].done)));
+});
+
+test('a part that is asked for again is news all the time, also below what was reached before: the page ends what says nothing', async () => {
+  const sold = rows();
+  const delivery = deliver(sold, JOB_HASH);
+  const [part, proof] = delivery.parts;
+  const PIECE = Math.floor((part.length + proof.length) / 200); // half a hundredth of it all
+  const slowly = (end) => new Response(new ReadableStream({
+    async start(c) {
+      for (let from = 0; from < part.length * end; from += PIECE) {
+        c.enqueue(part.slice(from, from + PIECE));
+        await new Promise((r) => real.setTimeout(r, 0));
+        later += 5_000; // as a weak line does it
+      }
+      if (end < 1) c.error(new TypeError('network error'));
+      else c.close();
+    },
+  }));
+  serve(delivery, { part: (no, time) => (no === 1 ? slowly(time < 3 ? 0.9 : 1) : undefined) });
+  const times = [];
+  const { ok, progress } = await open(sold, { onNews: () => times.push(performance.now()) });
+  assert.equal(ok, true);
+  const quiet = times.slice(1).map((time, i) => time - times[i]);
+  assert.ok(Math.max(...quiet) < 10_000, `quiet for ${Math.max(...quiet)} ms`);
+  const ofOne = progress.filter((news) => news.part === 0).map(({ done }) => done);
+  assert.equal(ofOne.filter((done) => done === 0).length, 3, 'each try says that it begins, and the bar shows what is really here');
 });
 
 // ---- The line and the server ----
@@ -245,6 +276,32 @@ test('a refusal is an answer: it is not asked again, and says what the server sa
   assert.equal(await codeOf(open(sold)), 'UNAUTHORIZED');
 });
 
+test('what came before the line broke is not asked for again, as long as the worker stays', async () => {
+  const [sold, delivery] = oneRowSale();
+  const core = createCore({ loadRaw: async () => WASM });
+  serve(delivery, { part: (no) => (no === 2 ? cut(delivery.parts[1]) : undefined) });
+  assert.equal(await codeOf(open(sold, { core })), 'DOWNLOAD_BROKE');
+  assert.deepEqual(partNumbers(), [1, 2, 2, 2, 2]);
+  asked = [];
+  serve(delivery);
+  const { ok, progress } = await open(sold, { core });
+  assert.equal(ok, true);
+  assert.deepEqual(partNumbers(), [2]);
+  assert.ok(progress[0].part === 1 && progress[0].done > 0, 'the bar begins where it is');
+
+  asked = [];
+  assert.equal((await open(sold, { core })).ok, true);
+  assert.deepEqual(partNumbers(), [1, 2], 'nothing is kept once all of it was here: the check needs the memory');
+
+  serve(delivery, { part: (no) => (no === 2 ? cut(delivery.parts[1]) : undefined) });
+  assert.equal(await codeOf(open(sold, { core })), 'DOWNLOAD_BROKE');
+  asked = [];
+  const again = deliver(sold, JOB_HASH); // the same data, with other bytes
+  serve(again);
+  assert.equal((await open(sold, { core })).ok, true);
+  assert.deepEqual(partNumbers(), [1, 2], 'a part is known by its fingerprint');
+});
+
 test('a part that the server can\'t read just now is asked for again, and then its words count', async () => {
   const [sold, delivery] = oneRowSale();
   serve(delivery, { part: () => refusal(500, 'PART_UNREADABLE', "This part can't be read just now.") });
@@ -264,12 +321,31 @@ test('a delivery for another order is refused before a part is asked for', async
     'another number of rows': deliver(sellRows(EDITION, FIELDS, { ...TOP, limit: 19 }, { sealTo }), JOB_HASH),
     'another size': { ...deliver(sold, JOB_HASH), order: orderOf(sold, { sale: { bytes: sold.content.length + 1 } }) },
     'no list at all': { manifest: null, parts: [] },
+    'an answer without one': { parts: [] },
   };
   for (const [what, { order = mine, ...delivery }] of Object.entries(others)) {
     asked = [];
     serve(delivery);
     assert.equal(await codeOf(open(sold, { order })), 'OTHER_DELIVERY', what);
     assert.deepEqual(asked, [JOB], what);
+  }
+  for (const body of [{}, { data: null }, { data: 'x' }]) {
+    asked = [];
+    serve({}, { sealed: () => json(200, body) });
+    assert.equal(await codeOf(open(sold)), 'OTHER_DELIVERY', JSON.stringify(body));
+    assert.deepEqual(asked, [JOB]);
+  }
+});
+
+// What GET /v1/datasets/:seller/:datasetId?edition=<n> answers: editionView in the server's src/api/routes/datasets.ts.
+test('the record is the one that Junction41 gives, field by field', async () => {
+  const small = sellFile(utf8('%PDF'), { sealTo });
+  for (const sold of [rows(), sellRows(EDITION, FIELDS, { buy: 'whole' }, { sealTo, withRoot: false }), small]) {
+    const { record } = sold;
+    assert.deepEqual(Object.keys(record).sort(), ['bytes', 'datasetId', 'edition', 'fields', 'fileName', 'kind', 'mediaType', 'rows', 'sellerVerusId']);
+    assert.deepEqual(Object.keys(record.edition), ['number', 'date', 'sha256', 'rowsRoot']);
+    serve(deliver(sold, JOB_HASH));
+    assert.equal((await open(sold, { record: JSON.parse(JSON.stringify(record)) })).ok, true);
   }
 });
 
@@ -286,6 +362,34 @@ test('without the record of the edition that was bought nothing is checked, so n
     'nothing': null,
   };
   for (const [what, given] of Object.entries(wrong)) assert.equal(await codeOf(open(sold, { record: given })), 'NO_RECORD', what);
+  assert.deepEqual(asked, []);
+});
+
+test('a record in another form than Junction41\'s is no fault of the seller or of this device: said before anything is downloaded', async () => {
+  const of = (sold, changes) => Object.entries(changes).map(([what, change]) => { const record = structuredClone(sold.record); change(record); return [what, sold, record]; });
+  const wrong = [
+    ...of(rows(), {
+      'no word of a root': (r) => { delete r.edition.rowsRoot; },
+      'a root that is none': (r) => { r.edition.rowsRoot = 'ab'; },
+      'rows as a text': (r) => { r.rows = '400'; },
+      'fewer rows than none': (r) => { r.rows = -1; },
+      'half a row': (r) => { r.rows = 400.5; },
+      'no size': (r) => { delete r.bytes; },
+      'a kind that nobody knows': (r) => { r.kind = 'folder'; },
+      'a column without a name': (r) => { r.fields.push({ type: 'string' }); },
+      'a column that is nothing': (r) => { r.fields.push(null); },
+    }),
+    ...of(sellRows(EDITION, FIELDS, { buy: 'whole' }, { sealTo }), {
+      'all rows, and another number of them': (r) => { r.rows = 399; },
+      'all rows, and another size': (r) => { r.bytes += 1; },
+      'no columns at all': (r) => { r.fields = null; },
+    }),
+    ...of(sellFile(utf8('%PDF'), { sealTo }), { 'a file of another size': (r) => { r.bytes -= 1; }, 'no kind': (r) => { delete r.kind; } }),
+  ];
+  for (const [what, sold, record] of wrong) {
+    serve(deliver(sold, JOB_HASH));
+    assert.equal(await codeOf(open(sold, { record })), 'NO_RECORD', what);
+  }
   assert.deepEqual(asked, []);
 });
 
@@ -313,7 +417,7 @@ test('what this browser fails at is not the seller\'s fault: no memory for a par
   const opens = async (decryptData, delivery) => {
     serve(delivery);
     const sale = { jobHash: order.jobHash, terms: order.datasetTerms.canonical, rows: order.sale.rows, bytes: order.sale.bytes };
-    return openSale({ ...verus, decryptData }, { jobId: order.id, ivkHex: KEY.ivkHex, sale, record: sold.record }, () => {}).then(() => 'opened', (e) => e.code);
+    return openSale({ ...verus, decryptData }, { jobId: order.id, ivkHex: KEY.ivkHex, sale, record: sold.record }, () => {}, new Map()).then(() => 'opened', (e) => e.code);
   };
   const broken = deliver(sold, JOB_HASH, { sealedTo: OTHER.addressHex });
   assert.equal(await opens(verus.decryptData, broken), 'CANNOT_OPEN', 'of a sale in several parts too');
@@ -323,6 +427,34 @@ test('what this browser fails at is not the seller\'s fault: no memory for a par
   const noRoom = new Proxy(new Uint8Array(1), { get() { throw new RangeError('Array buffer allocation failed'); } });
   const once = (...args) => { times += 1; return times === 1 ? noRoom : verus.decryptData(...args); };
   assert.equal(await opens(once, THREE), 'SEAL_LIB');
+});
+
+test('no memory for one part, and room again a moment later: never the seller\'s fault', async () => {
+  const [sold, delivery] = oneRowSale();
+  const order = orderOf(sold);
+  const sale = { jobHash: order.jobHash, terms: order.datasetTerms.canonical, rows: order.sale.rows, bytes: order.sale.bytes };
+  serve(delivery);
+  for (const failing of [1, 2]) {
+    let opened = 0;
+    const decryptData = (...args) => {
+      opened += 1;
+      if (opened === failing) throw new Error('unreachable'); // as the library ends when its memory can't grow
+      return verus.decryptData(...args);
+    };
+    await assert.rejects(openSale({ ...verus, decryptData }, { jobId: order.id, ivkHex: KEY.ivkHex, sale, record: sold.record }, () => {}, new Map()), { code: 'SEAL_LIB' }, `part ${failing}`);
+  }
+});
+
+test('one part that nobody can open is the seller\'s fault, whichever it is', async () => {
+  const sold = rows();
+  const bad = deliver(sold, JOB_HASH, { sealedTo: OTHER.addressHex });
+  for (const at of [0, 1]) {
+    const { manifest, parts } = deliver(sold, JOB_HASH);
+    manifest.parts[at] = bad.manifest.parts[at];
+    parts[at] = bad.parts[at];
+    serve({ manifest, parts });
+    assert.equal(await codeOf(open(sold)), 'CANNOT_OPEN', `part ${at + 1}`);
+  }
 });
 
 /** The sale with lines or a proof that its seller changed. */
