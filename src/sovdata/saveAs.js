@@ -37,20 +37,25 @@ export function formatsFor(record) {
   return [['jsonl', 'JSON Lines', BYTES], ['json', 'JSON', 'application/json'], ['csv', 'CSV', 'text/csv']].map(([id, label, type]) => ({ id, label, name: name(id), type }));
 }
 
-/** An apostrophe keeps a spreadsheet from reading the text as a formula. */
-const asText = (text) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+/**
+ * An apostrophe keeps a spreadsheet from reading a formula in a text: at its beginning, and where some spreadsheets cut a cell
+ * in two, whatever stands around it. That is at a semicolon, a tab or a line break.
+ */
+const asText = (text) => text.replace(/(^|[;\t\r\n])([ "]*)(?=[=+\-@])/g, "$1$2'");
 
 function cell(value) {
   if (value === null || value === undefined) return '';
-  const text = typeof value === 'string' ? asText(value) : typeof value === 'object' ? JSON.stringify(value) : String(value);
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const text = ['number', 'boolean'].includes(typeof value) ? String(value) : asText(typeof value === 'string' ? value : JSON.stringify(value));
+  return /[",;\t\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
+
+const BYTE_ORDER_MARK = '\uFEFF'; // without it Excel garbles letters like ü
 
 /** The lines of a CSV file (RFC 4180), each with its line break. Its columns are the fields of the record. */
 export function* toCsv(rows, fields) {
   const names = fields.map(({ name }) => name);
   const line = (values) => `${values.map(cell).join()}\r\n`;
-  yield line(names);
+  yield BYTE_ORDER_MARK + line(names);
   for (const row of rows) yield line(names.map((name) => (Object.hasOwn(row, name) ? row[name] : null)));
 }
 
