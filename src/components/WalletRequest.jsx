@@ -10,7 +10,7 @@ export default function WalletRequest({ deeplink, note, name, advice = true, siz
   return (
     <div className="flex flex-col items-start gap-3">
       {note && <p role="alert" className="text-sm text-amber-300 whitespace-pre-line break-words">{note}</p>}
-      <div className="bg-white p-4 rounded-lg max-w-full">
+      <div className="wallet-code bg-white p-4 rounded-lg max-w-full">
         <QRCode value={deeplink} size={size} level="L" title="QR code for Verus Mobile" style={{ height: 'auto', maxWidth: '100%' }} />
       </div>
       {/* Above the code on a phone, where the wallet is on the same device. */}

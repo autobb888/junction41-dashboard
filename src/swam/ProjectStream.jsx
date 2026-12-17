@@ -27,10 +27,27 @@ function composerHint(status, name, attached, sale) {
   return sale && !sale.over ? 'This order takes no messages now.' : 'This hire has ended.';
 }
 
+const ROOM = 12;
+
+/**
+ * Where a step begins in which data is opened. Or further on, for what matters in it to be whole in view, if the view is tall
+ * enough: a code to scan, or what came of it down to the buttons that save it.
+ */
+function startOf(step, el) {
+  const above = el.scrollTop - el.getBoundingClientRect().top;
+  const start = above + step.getBoundingClientRect().top - ROOM;
+  const code = step.querySelector('.wallet-code');
+  const last = code ?? step.querySelector('.sale-files');
+  if (!last) return start;
+  const { top } = (code ?? step.querySelector('h3')).getBoundingClientRect();
+  const { bottom } = last.getBoundingClientRect();
+  return bottom - top + ROOM <= el.clientHeight ? Math.max(start, above + bottom + ROOM - el.clientHeight) : start;
+}
+
 /** The end. But a step in which data is opened may be taller than the view: then its start, or where you have read on to in it. */
 function toEnd(el, place, isOrder) {
   const step = isOrder && el.querySelector('.sale-open');
-  const start = step ? el.scrollTop + step.getBoundingClientRect().top - el.getBoundingClientRect().top - 12 : Infinity;
+  const start = step ? startOf(step, el) : Infinity;
   el.scrollTop = start < el.scrollHeight - el.clientHeight ? Math.max(el.scrollTop, start) : el.scrollHeight;
   place.current = { following: true, top: el.scrollTop };
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { setSavedHere } from '../../hooks/useSavedHere';
 import { useStep } from '../../hooks/useStep';
 import { browserProblem, startSaleWorker } from '../../sovdata/saleWorker.js';
 import { formatsFor } from '../../sovdata/saveAs.js';
@@ -56,10 +57,10 @@ function DisputeWay({ job, onDispute }) {
   );
 }
 
-function Files({ files }) {
+function Files({ job, files }) {
   return (
-    <div className="dataset-check">
-      {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
+    <div className="dataset-check sale-files">
+      {files.map(({ id, label, name, url }) => <a key={id} href={url} download={name} onClick={() => setSavedHere(job.id, true)} className="btn-secondary">{id === 'file' ? 'Save the file' : `Save as ${label}`}</a>)}
     </div>
   );
 }
@@ -84,7 +85,7 @@ function Next({ job, result, files, onDispute }) {
       <>
         <DisputeWay job={job} onDispute={onDispute} />
         <p>Save what came, to show what you got:</p>
-        <Files files={files} />
+        <Files job={job} files={files} />
       </>
     );
   }
@@ -94,7 +95,7 @@ function Next({ job, result, files, onDispute }) {
       {!result.proof && <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
       <p><b>Nothing is saved yet.</b> Save it before you leave this page:</p>
-      <Files files={files} />
+      <Files job={job} files={files} />
       {has('csv') && <p className="dataset-hint">JSON Lines is the data exactly as it came. CSV has only the columns that the seller lists, its numbers keep about 16 digits, and text that a spreadsheet would read as a formula gets a &apos; in front.</p>}
       {has('jsonl') && !has('json') && <p className="dataset-hint">JSON and CSV can&apos;t be made of it here: some of it can&apos;t be read as rows, or it is too much for this page. JSON Lines is the data exactly as it came.</p>}
     </>
@@ -126,7 +127,8 @@ export default function OpenSale({ job, onUpdate, onDispute }) {
   useEffect(() => () => {
     worker.current?.stop();
     worker.current = null;
-  }, [place]);
+    setSavedHere(job.id, false);
+  }, [place, job.id]);
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
 
   async function open() {

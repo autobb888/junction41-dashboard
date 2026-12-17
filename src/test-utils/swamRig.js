@@ -47,7 +47,7 @@ let mountProbe;
 export function swamRig() {
   const rig = {
     start(nowMs) {
-      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = [];
+      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false;
       globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
         visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
@@ -56,6 +56,7 @@ export function swamRig() {
       globalThis.window = {
         location: { origin: 'http://localhost', href: 'http://localhost/' }, addEventListener() {}, removeEventListener() {},
         localStorage: { length: 0, getItem: () => null, setItem() {}, key: () => null },
+        matchMedia: (query) => ({ matches: rig.narrow && query === '(max-width: 760px)', addEventListener: (_, fn) => rig.turned.add(fn), removeEventListener: (_, fn) => rig.turned.delete(fn) }),
       };
       globalThis.sessionStorage = fakeStorage();
       globalThis.__io = (_u, opts) => {
@@ -83,6 +84,8 @@ export function swamRig() {
       rig.clock = installFakeTimers(typeof nowMs === 'number' ? nowMs : Date.parse('2026-12-01T12:00:00Z'));
     },
     stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
+    /** On a phone (`narrow`), or not any more. */
+    screen(m, narrow) { rig.narrow = narrow; m.act(() => rig.turned.forEach((fn) => fn())); },
     /** These projects had a tab when they ended, so they still have one. */
     keepTabs(...ids) { globalThis.window.localStorage.getItem = () => JSON.stringify({ opened: ids, closed: [] }); },
     async show(list, shown = list[0].id, over = {}, options) {
