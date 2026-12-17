@@ -76,8 +76,10 @@ const ORDERS = {
   released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
   'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
   overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.' }] } }],
-  failed: ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true } }], 'failed-again': ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, retryUsed: true } }],
-  'failed-expired': ['expired', { payment: { ...PAID, hireDead: true } }], 'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true } }],
+  // A part that failed is taken off the order and asked for again. The order itself fails only once its data is handed over.
+  failed: ['sealed', { payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, part: 'seller' } }], 'failed-fee': ['sealed', { payment: { hireDead: true, part: 'fee' } }], 'failed-both': ['sealed', { payment: { hireDead: true, part: null } }],
+  'failed-hired': ['hired', { payment: { hireDead: true, part: 'fee' } }], 'failed-expired': ['expired', { payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, part: 'seller' } }],
+  'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true, part: 'seller' } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true, part: 'seller' } }],
   unclear: ['sealed', UNCLEAR], 'unclear-fee': ['sealed', { ...UNCLEAR, paymentsSeen: [seen('fee')] }], 'unclear-hired': ['hired', UNCLEAR],
   'fee-twice-closed': ['closed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeReturnNote: 'preview', paidTwice: [{ ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }], 'twice-unconfirmed': ['released', { payment: { paidTwice: [{ ...back(0.0824, { paymentConfirmed: false }), part: 'seller', txid: OTHER_TX }] } }],
   completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
@@ -271,7 +273,7 @@ function arrives(order, type) {
   const confirm = () => {
     for (const p of order.paymentsSeen) p.confirmations = Math.min(p.confirmations + 1, p.required);
     if (order.paymentsSeen.some((p) => p.confirmations < p.required)) setTimeout(confirm, WALLET_TAKES_MS);
-    else if (isHere(order, 'fee') && isHere(order, 'agent')) Object.assign(order, { status: 'delivered', paymentsSeen: [], payment: { ...order.payment, ...PAID }, sale: { ...order.sale, stage: 'released', releasedAt: inMinutes(0), partsExpireAt: inMinutes(7 * 24 * 60) } });
+    else if (isHere(order, 'fee') && isHere(order, 'agent')) Object.assign(order, { status: 'delivered', paymentsSeen: [], payment: { ...order.payment, ...PAID, hireDead: false, part: null }, sale: { ...order.sale, stage: 'released', releasedAt: inMinutes(0), partsExpireAt: inMinutes(7 * 24 * 60) } });
   };
   setTimeout(confirm, WALLET_TAKES_MS);
 }
@@ -284,7 +286,7 @@ const minutesToPay = ({ amount, payment }) => (amount + payment.feeAmount > 10 ?
 function asRead(job) {
   if (!job.sale) return job;
   const last = endOf(job.sale) - minutesToPay(job) * 60_000;
-  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && !job.payment.retryUsed && last >= Date.now();
+  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && last >= Date.now();
   return { ...job, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
 }
 
