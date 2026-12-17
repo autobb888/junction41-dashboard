@@ -40,7 +40,8 @@ function PayPart({ job, view: { part, parts, state }, gone, onUpdate, onClose })
     <div role="status">
       <h3>{fee ? `1 of 2: the platform fee, ${coins(job.payment.feeAmount)}` : `2 of 2: the seller, ${coins(job.amount)}`}</h3>
       {parts[other] && <p>{HERE[other]}</p>}
-      {gone && refusal?.kind !== 'news' && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
+      {state === 'failed' && <p className="sale-warning">Your first payment of it failed, so it is paid once more.</p>}
+      {gone && state !== 'failed' && refusal?.kind !== 'news' && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
     </div>
     {late && <p className="sale-warning">{`${late.message}${left ? ` ${left} left.` : ''}`}</p>}
     {!late && left && state === 'sealed' && <p>{`You have ${left} left to pay both parts.`}</p>}
@@ -62,7 +63,7 @@ function waitText({ fee, agent }, confirmations) {
   if (!required) return 'Waiting until they are confirmed.';
   const soFar = Math.min(...(waiting.length > 0 ? waiting.map((part) => part.confirmations) : [0]));
   const more = required - soFar;
-  if (more <= 0) return 'They are confirmed. Junction41 releases your data now.';
+  if (more <= 0) return 'They are confirmed. This page goes on in a moment.';
   const minutes = more === 1 ? 'about a minute' : `about ${more} minutes`;
   if (required === 1) return `Waiting for one confirmation, ${minutes}.`;
   return soFar === 0 ? `Waiting for ${required} confirmations, ${minutes}.` : `Waiting for ${required} confirmations: ${soFar} so far, ${minutes} more.`;

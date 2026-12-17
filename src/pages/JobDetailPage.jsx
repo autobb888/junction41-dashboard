@@ -118,7 +118,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {sale && (
         <div className="card space-y-4">
           <h1 className="text-xl font-bold text-white"><HireWords job={job} /></h1>
-          <SaleCard job={job} />
+          <SaleCard job={job} onUpdate={fetchJob} />
           {actions}
         </div>
       )}
@@ -253,7 +253,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </div>
 
         {/* Payment Status */}
-        {sale ? [['Paid to the seller', job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
+        {sale ? [['Payment to the seller', job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
           <p key={name} className="text-gray-300 text-sm">
             <span className="text-gray-500">{`${name}:`}</span> <span className="font-mono text-xs break-all">{txid}</span>
           </p>

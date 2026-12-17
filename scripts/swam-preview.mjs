@@ -65,6 +65,8 @@ const WHOLE = { ...BOUGHT_WHOLE, datasetTerms: datasetTerms({ ...JSON.parse(BOUG
 const FILE = { ...WHOLE, datasetTerms: datasetTerms({ ...JSON.parse(WHOLE.datasetTerms.canonical), dataset: 'harbour-guide', price: '0.8' }), amount: 0.8, sale: { buy: 'whole', rows: 0, bytes: 2_300_000, price: '0.8' } };
 const DISPATCHER = { hire: { text: 'preview', signature: 'preview', form: 'signmessage' } };
 const back = (amount, over) => ({ legId: 'preview', amount, status: 'owed', refundTxid: null, paymentConfirmed: true, message: '', ...over });
+const FAILED = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT' };
+const UNCLEAR = { paymentAmbiguities: [{ txid: OTHER_TX, legs: ['hire:preview'], reason: 'ambiguous' }] };
 const ORDERS = {
   hired: ['hired'], 'hired-paid': ['hired', { paymentsSeen: [seen('fee'), seen('labour')] }],
   sealed: ['sealed'], 'sealed-whole': ['sealed', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'fee-seen': ['sealed', { paymentsSeen: [seen('fee')] }], 'fee-paid': ['sealed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeVerified: true } }], 'seller-seen': ['sealed', { paymentsSeen: [seen('labour')] }],
@@ -73,6 +75,10 @@ const ORDERS = {
   released: ['released'], 'released-whole': ['released', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'released-file': ['released', { ...FILE, payment: { feeAmount: 0.04 } }], 'released-dispatcher': ['released', { sale: DISPATCHER }], 'sealed-dispatcher': ['sealed', { sale: DISPATCHER }],
   'paid-twice': ['released', { payment: { paidTwice: [{ ...back(0.0824), part: 'seller', txid: OTHER_TX }, { ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }],
   overpaid: ['released', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more than the price. The seller has it: ask the seller to return it.' }] } }],
+  failed: ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true } }], 'failed-again': ['sealed', { ...FAILED, payment: { platformFeeTxid: PAID.platformFeeTxid, hireDead: true, retryUsed: true } }],
+  'failed-expired': ['expired', { payment: { ...PAID, hireDead: true } }], 'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true } }],
+  unclear: ['sealed', UNCLEAR], 'unclear-fee': ['sealed', { ...UNCLEAR, paymentsSeen: [seen('fee')] }], 'unclear-hired': ['hired', UNCLEAR],
+  'fee-twice-closed': ['closed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeReturnNote: 'preview', paidTwice: [{ ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }], 'twice-unconfirmed': ['released', { payment: { paidTwice: [{ ...back(0.0824, { paymentConfirmed: false }), part: 'seller', txid: OTHER_TX }] } }],
   completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
   declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
   unanswered: ['unanswered'], cancelled: ['cancelled'],
@@ -249,7 +255,7 @@ const minutesToPay = ({ amount, payment }) => (amount + payment.feeAmount > 10 ?
 function asRead(job) {
   if (!job.sale) return job;
   const last = endOf(job.sale) - minutesToPay(job) * 60_000;
-  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && last >= Date.now();
+  const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && !job.payment.retryUsed && last >= Date.now();
   return { ...job, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
 }
 

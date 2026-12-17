@@ -1,0 +1,194 @@
+// The states of an order in which something went wrong with a payment. Each is drawn as a person sees it: the badge, the
+// card, the buttons, the payment that opens by itself and whatever else the job page says, for the buyer and for the
+// seller. Then come the rules that hold for all of them: no two things on the page may contradict each other about money.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
+import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
+import { projectFromJob } from '../swam/project.js';
+import { shortTime } from '../utils/date.js';
+
+const none = 'export default function Stub() { return null; }';
+const STUBS = {
+  'react-router-dom': `
+    import { createElement } from 'react';
+    const search = [new URLSearchParams(), () => {}];
+    export function Navigate() { return null; }
+    export function useParams() { return { id: 'j-sale' }; }
+    export function useSearchParams() { return search; }
+    export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.__viewer }; }',
+  'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
+  '/ReviewModal': none, '/DisputeTimeline': none, '/Chat': none, '/AuthenticityCard': none, '/DeletionAttestationView': none, '/ResolvedId': none,
+  '/WorkspacePanel': none, '/GpuRentalAccess': none, '/AlertBanner': none, '/StrongLanguage': none, '/DisputeModal': none, '/DeliveryPanel': none,
+  '/CompletePhoneSign': none, './CopyButton': none, './ExtensionPayGate': none, './SignCopyButtons': none,
+  'lucide-react': none.replace('export default function Stub', 'export function Terminal'),
+};
+
+let server, mounted, clock, load;
+beforeEach(async () => {
+  mounted = [];
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
+  clock = installFakeTimers(NOW);
+  globalThis.fetch = async (url) => {
+    const path = String(url).replace(/^.*(?=\/v1)/, '');
+    const data = path === '/v1/jobs/j-sale' ? server : path.includes('/payment-qr') ? { deeplink: 'verus://x-callback-url/pay', amount: 1, address: 'i' } : null;
+    return { ok: data !== null, status: data ? 200 : 404, headers: { get: () => null }, json: async () => ({ data }), clone() { return this; } };
+  };
+  load ??= await loadForMount('pages/JobDetailPage.jsx', { stubs: STUBS });
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); clock.restore(); });
+const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+const CHOICES = /^(Pay\b|Cancel$|Confirm |Dispute$|View Dispute$|Respond )/;
+/** The page as this person sees it: what it is called, the card's sentences and its notes about money, the buttons, and whether a code stands there to be paid. */
+async function drawn(job, viewer) {
+  globalThis.__viewer = { verusId: viewer, identityName: 'x' };
+  server = job;
+  const m = load({});
+  mounted.push(m);
+  await flush();
+  const all = (is) => { const found = []; m.find((n) => { if (is(n)) found.push(m.textOf(n).replace(/\s+/g, ' ').trim()); return false; }); return found; };
+  const words = m.find((n) => n.props.className === 'sale-words');
+  return {
+    title: all((n) => String(n.props.className).includes('badge whitespace-nowrap'))[0],
+    says: m.textOf(words).replace(/\s+/g, ' ').trim(),
+    money: all((n) => n.props.className === 'sale-money').join(' '),
+    buttons: all((n) => n.type === 'button').filter((name) => CHOICES.test(name)),
+    code: Boolean(m.find((n) => n.props?.['data-qr'])),
+    page: m.text().replace(/\s+/g, ' '),
+  };
+}
+
+const t = (minutes) => shortTime(at(minutes));
+const UNTIL = t(40 + 24 * 60 - 5);
+const KEPT = t(7 * 24 * 60 - 5);
+const DEAD = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT' };
+const FEE = { platformFeeTxid: FEE_TX, platformFeeVerified: true, hireDead: true };
+const REPAID = { txid: null, verified: false, ...FEE };
+const NEVER = 'it was spent on something else, or the network never took it.';
+const NEVER_BOTH = 'they were spent on something else, or the network never took them.';
+const SUPPORT = 'Ask support what becomes of it: order j-sale.';
+const twice = (paymentConfirmed) => ({ paidTwice: [{ txid: OTHER_TX, part: 'seller', legId: 'hire2:x', amount: 0.0214, status: 'owed', refundTxid: null, paymentConfirmed, message: 'm' }] });
+const stray = (legs = ['hire:j-sale'], reason = 'ambiguous') => ({ paymentAmbiguities: [{ txid: OTHER_TX, legs, reason }] });
+const STRAY = `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.`;
+const WAIT = `${STRAY} Don't pay again before support has answered. Transaction ${OTHER_TX}`;
+const QUEUE = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
+const SECOND = `The buyer paid you twice. Once the second payment of 0.0214 VRSCTEST is confirmed, ${QUEUE}`;
+
+// [what it is, the order, the buyer's page, the seller's]. A page: its name, what it says, and (left out: none) the notes about
+// money, the buttons, and whether a code is there without a press.
+const STATES = [
+  // 1. A payment that died: spent on something else, or never taken into a block.
+  ['the seller\'s part died', saleJob('sealed', { ...DEAD, payment: FEE }),
+    { title: 'Payment failed', says: `Your data is ready and stored. Your payment to the seller failed: ${NEVER} Pay it once more before ${UNTIL}. The platform fee is here.`, buttons: ['Pay the seller'] },
+    { title: 'Payment failed', says: `The data is ready and stored. The buyer's payment to you failed: ${NEVER} They can pay it once more before ${UNTIL}. The platform fee is here. There's nothing to press.` }],
+  ['the fee died', saleJob('sealed', { ...DEAD, failureReason: 'PAYMENT_EXPIRED', payment: { txid: SELLER_TX, hireDead: true } }),
+    { title: 'Payment failed', says: `Your data is ready and stored. Your payment of the platform fee failed: ${NEVER} Pay it once more before ${UNTIL}. The payment to the seller is here.`, buttons: ['Pay the platform fee'] },
+    { title: 'Payment failed', says: `The data is ready and stored. The buyer's payment of the platform fee failed: ${NEVER} They can pay it once more before ${UNTIL}. The payment to you is here. There's nothing to press.` }],
+  ['both died', saleJob('sealed', { ...DEAD, payment: { hireDead: true } }),
+    { title: 'Payment failed', says: `Your data is ready and stored. Your payments failed: ${NEVER_BOTH} Pay them once more before ${UNTIL}.`, buttons: ['Pay'] },
+    { title: 'Payment failed', says: `The data is ready and stored. The buyer's payments failed: ${NEVER_BOTH} They can pay them once more before ${UNTIL}. There's nothing to press.` }],
+  ['died, and paid again', saleJob('sealed', { ...DEAD, payment: { hireDead: true }, paymentsSeen: [seen('fee'), seen('labour')] }),
+    { title: 'Payment arriving', says: "Both payments are here. The data is yours once they have 1 confirmation: 0 so far. Don't pay again." },
+    { title: 'Payment arriving', says: "Both payments are here. The buyer gets the data by itself once they have 1 confirmation: 0 so far. There's nothing to press." }],
+  ['died, and the second try is used', saleJob('sealed', { ...DEAD, payment: { ...FEE, retryUsed: true } }),
+    { title: 'Payment failed', says: `Your data is ready and stored. Your payment to the seller failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` },
+    { title: 'Payment failed', says: `The data is ready and stored. The buyer's payment to you failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` }],
+  ['died, and it is too late to pay again', saleJob('sealed', { ...DEAD, sale: { payUntil: null }, payment: FEE }),
+    { title: 'Payment failed', says: `Your data is ready and stored. Your payment to the seller failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` },
+    { title: 'Payment failed', says: `The data is ready and stored. The buyer's payment to you failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` }],
+  ...['sealed', 'expired'].map((stage) => [`${stage}, both on record, one of them dead`, saleJob(stage, { payment: { ...PAID, hireDead: true, watchState: 'dead' } }),
+    { title: 'Payment failed', says: `${stage === 'sealed' ? 'Your data is ready and stored. ' : ''}A payment for this order failed: ${NEVER} Don't pay again. ${SUPPORT}` },
+    { title: 'Payment failed', says: `${stage === 'sealed' ? 'The data is ready and stored. ' : ''}A payment for this order failed: ${NEVER} ${SUPPORT}` }]),
+  ['died after the data was released', saleJob('released', { ...DEAD, sale: { payUntil: at(60) }, payment: REPAID }),
+    { title: 'Payment failed', says: `Your data is released. Your payment to the seller failed: ${NEVER} Pay it once more before ${t(60)}. The platform fee is here.`, buttons: ['Pay the seller'] },
+    { title: 'Payment failed', says: `The data is released to the buyer. The buyer's payment to you failed: ${NEVER} They can pay it once more before ${t(60)}. The platform fee is here. There's nothing to press.` }],
+  ['died after the data was released, and no invoice is given', saleJob('released', { ...DEAD, payment: REPAID }),
+    { title: 'Payment failed', says: `Your data is released. Your payment to the seller failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` },
+    { title: 'Payment failed', says: `The data is released to the buyer. The buyer's payment to you failed: ${NEVER} This order can't be paid another time. ${SUPPORT} The platform fee is here.` }],
+  ['died after the data was released, and paid again', saleJob('released', { ...DEAD, payment: REPAID, paymentsSeen: [seen('labour')] }),
+    { title: 'Payment arriving', says: "Your data is released. Both payments are here. They count once they have 1 confirmation: 0 so far. Don't pay again." },
+    { title: 'Payment arriving', says: "The data is released to the buyer. Both payments are here. They count once they have 1 confirmation: 0 so far. There's nothing to press." }],
+  ['died, and the buyer has confirmed', saleJob('released', { status: 'completed', payment: { hireDead: true } }),
+    { title: 'Payment failed', says: `Your data is released. A payment for this order failed: ${NEVER} Don't pay again. ${SUPPORT}` },
+    { title: 'Payment failed', says: `The data is released to the buyer. A payment for this order failed: ${NEVER} ${SUPPORT}` }],
+  ['died, and there is a dispute', saleJob('released', { status: 'disputed', payment: { hireDead: true } }),
+    { title: 'Payment failed', says: `There is a dispute about this order. A payment for this order failed: ${NEVER} Don't pay again. ${SUPPORT}`, buttons: ['View Dispute'] },
+    { title: 'Payment failed', says: `There is a dispute about this order. A payment for this order failed: ${NEVER} ${SUPPORT}`, buttons: ['Respond to Dispute'] }],
+  ['died before the data was ready', saleJob('hired', { payment: { txid: SELLER_TX, hireDead: true } }),
+    { title: 'Being prepared', says: `Waiting for the seller to get your data ready. A payment for this order failed: ${NEVER} Don't pay again. ${SUPPORT} If the seller doesn't answer by ${t(23 * 60)}, the order ends by itself.`, buttons: ['Cancel'] },
+    { title: 'New order', says: `Your dispatcher checks this order and gets the data ready by itself. There's nothing to press. A payment for this order failed: ${NEVER} Without an answer by ${t(23 * 60)} the order ends by itself.` }],
+  ['died, and the order is over', saleJob('closed', { payment: { ...PAID, hireDead: true } }),
+    { title: 'Ended unpaid', says: `This order wasn't paid in full in time, so it ended on ${t(-120)}, and its data is deleted.`, money: `A payment for this order failed: ${NEVER} Only what has arrived comes back to you.` },
+    { title: 'Ended unpaid', says: `The buyer didn't pay in full in time, so the order ended on ${t(-120)}, and its data is deleted.`, money: `A payment for this order failed: ${NEVER} You owe the buyer only what has arrived.` }],
+
+  // 3. A part that was paid twice, while the order goes on. The second payment isn't confirmed yet.
+  ...[['hired', 'Being prepared', 'New order', ['Cancel']], ['sealed', 'Ready to pay', 'Waiting for the payment', ['Pay the platform fee'], true], ['expired', 'Not paid in time', 'Not paid in time', ['Pay the platform fee'], true], ['released', 'Ready to open', 'Released', ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']]]
+    .map(([stage, title, theirs, buttons, code]) => [`${stage}, the seller paid twice`, saleJob(stage, { payment: { txid: SELLER_TX, ...twice(false) } }),
+      { title, money: `You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once your payment is confirmed and they have approved it. You don't have to do anything. Transaction ${OTHER_TX}`, buttons: code ? [] : buttons, code },
+      { title: theirs, money: SECOND }]),
+  ['the seller paid twice, and the order is over', saleJob('closed', { payment: { ...PAID, ...twice(true) } }),
+    { title: 'Ended unpaid', money: `You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once they have approved it. You don't have to do anything. Transaction ${OTHER_TX}` },
+    { title: 'Ended unpaid', money: `The buyer paid you twice. You owe the buyer the second payment of 0.0214 VRSCTEST: ${QUEUE}` }],
+
+  // 4. A payment that can't be matched.
+  ['unmatched, with nothing else here', saleJob('sealed', stray()),
+    { title: 'Payment unclear', says: 'Your data is ready and stored.', money: WAIT, buttons: ['Pay, if support says so'] },
+    { title: 'Waiting for the payment', says: `The data is ready and stored. The buyer can pay until ${t(40)}, and gets the data by itself then. There's nothing to press.` }],
+  ['unmatched, with the fee here', saleJob('sealed', { ...stray(), paymentsSeen: [seen('fee')] }),
+    { title: 'Payment unclear', says: 'Your data is ready and stored. The platform fee is here, with 0 of 1 confirmation.', money: WAIT, buttons: ['Pay, if support says so'] },
+    { title: 'Waiting for the payment' }],
+  ['unmatched, in the extra day', saleJob('expired', { ...stray(), paymentsSeen: [seen('fee')] }),
+    { title: 'Payment unclear', says: `The hour to pay is over, but you can still get your data: both payments must be confirmed by ${t(23 * 60)}. The platform fee is here, with 0 of 1 confirmation.`, money: WAIT, buttons: ['Pay, if support says so'] },
+    { title: 'Not paid in time' }],
+  ['unmatched, after one that died', saleJob('sealed', { ...DEAD, payment: FEE, ...stray() }),
+    { title: 'Payment unclear', says: `Your data is ready and stored. Your payment to the seller failed: ${NEVER} The platform fee is here.`, money: WAIT, buttons: ['Pay, if support says so'] },
+    { title: 'Payment failed' }],
+  ['unmatched, before the data is ready', saleJob('hired', stray()),
+    { title: 'Being prepared', says: `Waiting for the seller to get your data ready. If the seller doesn't answer by ${t(23 * 60)}, the order ends by itself.`, money: WAIT, buttons: ['Cancel'] },
+    { title: 'New order' }],
+  ['unmatched, and declined', saleJob('declined', stray()),
+    { title: 'Declined', says: "The seller declined this order: the edition that you ordered isn't there any more. Look at the dataset again in a few minutes, and order its current edition.", money: `${STRAY} Transaction ${OTHER_TX}` },
+    { title: 'Declined' }],
+  ['unmatched, and both parts are here', saleJob('sealed', { ...stray(), payment: PAID }),
+    { title: 'Payment arriving', money: `${STRAY} Transaction ${OTHER_TX}` },
+    { title: 'Payment arriving' }],
+  ['a refund of the seller that is unmatched', saleJob('declined', { ...stray(['srefund:hire:j-sale']), payment: { txid: SELLER_TX } }),
+    { title: 'Declined' },
+    { title: 'Declined', money: `A payment of yours arrived, and Junction41 can't tell what it was for. Don't send it again: ask support, with this transaction. Transaction ${OTHER_TX}` }],
+  ['one for a part that is paid already', saleJob('sealed', { ...stray(['hire:j-sale'], 'extra'), payment: { platformFeeTxid: FEE_TX } }),
+    { title: 'Ready to pay', money: `A payment arrived for something that was paid already. Ask support to get it back, with this transaction. Transaction ${OTHER_TX}`, code: true },
+    { title: 'Waiting for the payment' }],
+];
+
+for (const [name, job, forBuyer, forSeller] of STATES) {
+  test(`${name}: the badge, the card, its buttons and the banner`, async () => {
+    for (const [viewer, { title, says, money = '', buttons = [], code = false }] of [['iMe', forBuyer], ['iSeller', forSeller]]) {
+      const is = await drawn(job, viewer);
+      assert.deepEqual({ title: is.title, says: is.says, money: is.money, buttons: is.buttons, code: is.code }, { title, says: says ?? is.says, money, buttons, code }, viewer);
+    }
+  });
+}
+
+const PAYS = /^Pay( the (seller|platform fee))?$/;
+test('no two things on the page contradict each other about money', async () => {
+  const seenTwice = [...STATES, ...EVERY_STAGE.map((stage) => [stage, saleJob(stage)])];
+  for (const [name, job] of seenTwice) {
+    const me = await drawn(job, 'iMe');
+    const project = projectFromJob(job);
+    const asked = me.code || me.buttons.some((b) => PAYS.test(b)) || /\bPay (it|them|before)\b/.test(me.page) || /^Pay/.test(project.needs?.label ?? '');
+    if (/Don't pay again|can't be paid|takes no payment|nothing left to pay/.test(me.page)) assert.equal(asked, false, `${name}: asks for a payment, and advises against it`);
+    if (asked) assert.ok(me.code || me.buttons.some((b) => PAYS.test(b)), `${name}: asks for a payment, and gives no way`);
+    if (/No payment has been seen/.test(me.page)) assert.doesNotMatch(me.page, /A payment |Transaction [0-9a-f]{64}| is here/, name);
+    assert.equal(project.stateName, me.title, `${name}: the list calls it the same`);
+    const them = await drawn(job, 'iSeller');
+    for (const { page } of [me, them]) {
+      assert.doesNotMatch(page, /This job is not paid|Pay once more; it must confirm|re-payment|Payment pending/, `${name}: the banner of other work`);
+      if (!/ended|declined|cancelled/i.test(page)) assert.doesNotMatch(page, /order is over|which is over/, `${name}: it goes on`);
+    }
+    assert.ok(!them.code && !them.buttons.some((b) => b.startsWith('Pay')), `${name}: the seller pays nothing`);
+    assert.doesNotMatch(them.page, /\bPay |Don't pay/, name);
+  }
+});

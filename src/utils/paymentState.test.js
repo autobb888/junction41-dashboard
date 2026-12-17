@@ -8,12 +8,11 @@ const paid = { txid: 'a', platformFeeTxid: 'b' };
 test('pending without heights omits the block count', () => {
   assert.equal(paymentBanner({ status: 'accepted', payment: paid }).text, 'Payment pending (waiting to be mined)');
 });
-test('an order for a dataset says on its card which payment is here, so no banner does; one that failed is still told', () => {
-  for (const payment of [paid, { watchState: 'pending' }]) {
-    assert.ok(paymentBanner({ status: 'accepted', payment }));
-    assert.equal(paymentBanner(saleJob('sealed', { payment })), null);
+test('an order for a dataset says everything about its payment on its card, so no banner does', () => {
+  for (const [status, more] of [['accepted', { payment: paid }], ['accepted', { payment: { watchState: 'pending' } }], ['accepted', { payment: { hireDead: true } }], ['delivered', { payment: { watchState: 'late' } }], ['failed', { failureReason: 'PAYMENT_EXPIRED' }], ['paused', { pauseReason: 'PAYMENT_NOT_MINED' }]]) {
+    assert.ok(paymentBanner({ status, payment: {}, ...more }), `other work, ${status}`);
+    for (const isBuyer of [true, false]) assert.equal(paymentBanner(saleJob('sealed', { status, ...more }), isBuyer), null, status);
   }
-  for (const [stage, payment] of [['sealed', { hireDead: true }], ['released', { watchState: 'late' }]]) assert.ok(paymentBanner(saleJob(stage, { payment })), stage);
 });
 test('pending with heights shows block N of 5', () => {
   assert.equal(pendingText(100, 102), 'Payment pending (block 3 of 5)');

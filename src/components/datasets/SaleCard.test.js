@@ -43,7 +43,7 @@ const has = (m, name) => Boolean(m.find((n) => n.type === 'button' && m.textOf(n
 const links = (m) => { const found = []; m.find((n) => { if (n.type === 'a') found.push(n.props.href); return false; }); return found; };
 
 test('the words of the stage, to the buyer and to the seller', async () => {
-  assert.match((await card(saleJob('hired'))).text(), /Waiting for the seller to get your data ready\. You haven't paid\./);
+  assert.match((await card(saleJob('hired'))).text(), /Waiting for the seller to get your data ready: you pay after that\. No payment has been seen yet\./);
   globalThis.__viewer = { verusId: 'iSeller' };
   assert.match((await card(saleJob('hired'))).text(), /Your dispatcher checks this order .* There's nothing to press\./);
 });

@@ -49,12 +49,12 @@ export default function SaleCard({ job, onOpen, onUpdate }) {
   const lines = orderLines(job);
   return (
     <div className="sale-card">
-      <div role="status">{view.words.map((text) => <p key={text}>{text}</p>)}</div>
+      <div role="status" className="sale-words">{view.words.map((text) => <p key={text}>{text}</p>)}</div>
       {view.note && <p>{`${seller ? 'Your dispatcher' : 'The seller'} wrote: “${escaped(shown(view.note))}”`}</p>}
-      {view.money.map(({ text, txid }) => (
-        <div key={text + txid} className="sale-money">
+      {view.money.map(({ text, txids }) => (
+        <div key={text + txids} className="sale-money">
           <p>{text}</p>
-          {txid && <p>Transaction <code>{txid}</code></p>}
+          {txids.map((txid) => <p key={txid}>Transaction <code>{txid}</code></p>)}
         </div>
       ))}
       {view.command && (<>

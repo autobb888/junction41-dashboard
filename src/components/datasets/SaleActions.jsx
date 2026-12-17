@@ -28,7 +28,9 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   const [dispute, setDispute] = useState(null); // { known }: its window is open
 
   const { canPay, choices, step } = view;
-  const open = panel?.type === 'pay' && !step ? null : panel; // the data is released, or the order is over
+  const toPay = canPay || step === 3;
+  // The payment goes when there is none any more, and beside one that can't be matched: there it is open only if it was asked for.
+  const open = panel?.type === 'pay' && !(toPay || (step && panel.anyway)) ? null : panel;
   const place = useStep(null); // it has the focus when a button of its own goes
   const canConfirm = choices.includes('confirm');
   const canDispute = choices.includes('dispute');
@@ -37,10 +39,10 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   useEffect(() => { onStateChange?.({ panelOpen, ...NO_EXTENSIONS }); }, [panelOpen, onStateChange]);
 
   useEffect(() => {
-    if (!autoOpenPayment || !step) return;
+    if (!autoOpenPayment || !toPay) return;
     setPanel({ type: 'pay' });
     onAutoOpenConsumed?.();
-  }, [autoOpenPayment, step, onAutoOpenConsumed]);
+  }, [autoOpenPayment, toPay, onAutoOpenConsumed]);
 
   async function openDispute() {
     let known = null;
@@ -95,6 +97,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
       {canConfirm && <p className="dataset-first">Confirm once you have opened and checked your data: after that it can&apos;t be disputed. It stays here until it&apos;s deleted.</p>}
       <div className="job-choices flex gap-2 flex-wrap">
         {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{view.needs === 'Pay for your data' ? 'Pay' : view.needs}</button>}
+        {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>Pay, if support says so</button>}
         {choices.includes('cancel') && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={cancel}>Cancel</button>}
         {canConfirm && !open && (<>
           <button type="button" className="btn-primary text-sm" disabled={busy} onClick={signToConfirm}>Confirm Complete</button>

@@ -221,6 +221,8 @@ test('the payment of an order opens by itself when its data is ready, unless a d
     // Somebody who reloads in the middle of it comes back to it; a payment whose hour is over isn't pushed on anybody.
     ['sealed', { payment: PAID }, true], ['expired', { payment: PAID }, true], ['expired', side('fee'), true], ['expired', side('labour'), true], ['expired', {}, false],
     ['hired', {}, false], ['hired', side('fee'), false], ['released', {}, false], ['closed', side('fee'), false],
+    // Something has to be read before anything is paid: a payment that can't be matched, or one that failed.
+    ['sealed', { paymentAmbiguities: [{ txid: PAID.txid, legs: ['hire:j1'], reason: 'ambiguous' }] }, false], ['sealed', { status: 'failed', payment: { platformFeeTxid: PAID.platformFeeTxid } }, false],
   ]) {
     server = order(stage, over);
     const m = await open({ active: true, initialJob: server });

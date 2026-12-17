@@ -104,7 +104,7 @@ export function pausedSessionPanel(job) {
  * Banner for the job page: { tone: 'warn' | 'error' | 'info', text } or null.
  */
 export function paymentBanner(job, isBuyer = true) {
-  if (!job) return null;
+  if (!job || isSale(job)) return null; // the card of an order for a dataset says all of it, so that nothing beside it says something else
   if (isPaymentHeld(job)) {
     return { tone: 'warn', text: isBuyer ? PAYMENT_COPY.paused : SELLER_COPY.paused };
   }
@@ -129,7 +129,6 @@ export function paymentBanner(job, isBuyer = true) {
   if (job.status === 'delivered' && ['late', 'missing'].includes(job.payment?.watchState)) {
     return { tone: 'warn', text: isBuyer ? PAYMENT_COPY.deliveredUnmined : SELLER_COPY.deliveredUnmined };
   }
-  if (isSale(job)) return null; // its card says which payment is here, and how many confirmations are missing
   // A watched payment still waiting to be mined, in any live state (WS3 3.7b).
   if (job.payment?.watchState === 'pending' && !['completed', 'cancelled'].includes(job.status)) {
     return { tone: 'info', text: pendingText(job.payment?.firstSeenHeight, job.payment?.tipHeight) };

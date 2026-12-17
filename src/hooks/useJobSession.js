@@ -7,10 +7,11 @@ import { isSale, saleView } from '../utils/saleStage';
 const READ_LIMIT_MS = 15_000;
 
 /**
- * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. One that
- * a dispatcher made may be paid by that dispatcher at this moment.
+ * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. Not where
+ * something has to be read first: a payment failed, or can't be matched. An order that a dispatcher made may be paid by that
+ * dispatcher at this moment.
  */
-const opensPayment = ({ state, step, parts, openedWith }) => openedWith === 'phone' && step !== null && (state === 'sealed' || Boolean(parts.fee || parts.agent));
+const opensPayment = ({ state, canPay, step, parts, openedWith }) => openedWith === 'phone' && (canPay || step === 3) && state !== 'failed' && (state === 'sealed' || Boolean(parts.fee || parts.agent));
 
 /**
  * One job's data: the job itself (fetched, then polled while it waits on someone), its review, the seller's dataset

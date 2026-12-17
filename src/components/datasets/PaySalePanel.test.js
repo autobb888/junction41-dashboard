@@ -4,7 +4,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
-import { at, BOUGHT_WHOLE, FEE_TX, NOW, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -465,7 +465,7 @@ test('how many confirmations, and how long that takes', async () => {
     [{ ...large, payment: { feeAmount: 0.6 }, paymentsSeen: [seen('fee', 3, 6), seen('labour', 0, 6)] }, 'Waiting for 6 confirmations, about 6 minutes.'],
     [{ ...large, payment: { feeAmount: 0.6 }, paymentsSeen: [seen('fee', 3, 6), seen('labour', 4, 6)] }, 'Waiting for 6 confirmations: 3 so far, about 3 minutes more.'],
     [{ ...large, payment: { feeAmount: 0.6 }, paymentsSeen: [seen('fee', 5, 6), seen('labour', 6, 6)] }, 'Waiting for 6 confirmations: 5 so far, about a minute more.'],
-    [{ ...large, payment: { feeAmount: 0.6, platformFeeTxid: FEE_TX }, paymentsSeen: [seen('labour', 6, 6)] }, 'They are confirmed. Junction41 releases your data now.'],
+    [{ ...large, payment: { feeAmount: 0.6, platformFeeTxid: FEE_TX }, paymentsSeen: [seen('labour', 6, 6)] }, 'They are confirmed. This page goes on in a moment.'],
   ]) {
     shop = open(saleJob('sealed', over));
     const m = await page({}, load);
@@ -569,6 +569,53 @@ test('a payment that is closed stays closed, until it is opened again or the pag
   shop.set('released');
   await later(5);
   assert.equal(panel(m), undefined);
+});
+
+test('a payment that cannot be matched: the code goes, and comes back only for somebody who asks for it', async () => {
+  const unclear = { paymentAmbiguities: [{ txid: OTHER_TX, legs: ['hire:j-sale'], reason: 'ambiguous' }] };
+  const m = await page();
+  shows(m, 'fee');
+  shop.set('sealed', unclear);
+  await later(5);
+  assert.equal(panel(m), undefined, 'the fee was paid, and nobody knows it yet');
+  assert.match(m.text(), /Don't pay again before support has answered\./);
+  m.click(m.button('Pay, if support says so'));
+  await flush();
+  shows(m, 'fee');
+  await later(10);
+  shows(m, 'fee', 'it stays, as long as it is the same');
+  shop.set('sealed', { ...unclear, paymentsSeen: [seen('fee')] });
+  await later(5);
+  shows(m, 'agent');
+  m.click(m.button('Close'));
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.equal(panel(m), undefined, 'what was closed stays closed when it is sorted out');
+
+  shop.set('sealed', unclear);
+  assert.equal(panel(await page()), undefined, 'nothing opens by itself');
+  shop.set('sealed', { payment: PAID, ...unclear });
+  assert.match(says(await page()), /Both payments are here/, 'with both here there is nothing to pay twice');
+});
+
+test('a payment that failed while its confirmations were awaited: that part once more, and no word about the wallet', async () => {
+  shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
+  const m = await page();
+  assert.match(says(m), /Both payments are here/);
+  const failed = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT', payment: { platformFeeTxid: FEE_TX, hireDead: true } };
+  shop.set('sealed', failed);
+  await later(5);
+  assert.match(says(m), SELLER);
+  assert.match(says(m), /Your first payment of it failed, so it is paid once more\./);
+  assert.doesNotMatch(says(m), /any more|still there/);
+  shows(m, 'agent');
+  assert.equal(panel(await page()), undefined, 'a page that opens now has that to say first');
+  shop.set('sealed', { ...failed, paymentsSeen: [seen('labour')] });
+  await later(5);
+  assert.match(says(m), /Both payments are here Waiting for one confirmation/);
+  shop.set('sealed', { ...failed, payment: { ...failed.payment, retryUsed: true } });
+  await later(5);
+  assert.equal(panel(m), undefined, 'there is no third time');
 });
 
 test('the seller is never shown a way to pay', async () => {

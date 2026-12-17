@@ -88,7 +88,7 @@ test('the job page: the name of the stage, one card, and nothing about work; for
 test('the job page: what it has on record about the payment and the times', async () => {
   const m = await open('JobDetailPage', saleJob('released', { status: 'completed', timestamps: { created: at(-60), requested: at(-60), accepted: at(-20), delivered: at(-5), completed: at(-1) } }));
   const text = says(m);
-  assert.ok(text.includes(`Paid to the seller: ${SELLER_TX}`));
+  assert.ok(text.includes(`Payment to the seller: ${SELLER_TX}`));
   assert.ok(text.includes(`Platform fee: ${FEE_TX}`));
   for (const [name, time] of [['Ordered', -60], ['Data ready', -20], ['Released', -5], ['Completed', -1]]) assert.ok(text.includes(`${name}: ${formatDateTime(at(time))}`), name);
   const before = says(await open('JobDetailPage', saleJob('hired')));

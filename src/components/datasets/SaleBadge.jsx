@@ -3,6 +3,7 @@ import { saleView } from '../../utils/saleStage';
 /** The colour of a job's status that says the same. An order that wasn't paid in time reads `cancelled`, and isn't over. */
 function colourOf({ state, over }, status) {
   if (over) return 'cancelled';
+  if (state === 'failed') return 'disputed';
   return ['expired', 'paying'].includes(state) ? 'accepted' : status;
 }
 

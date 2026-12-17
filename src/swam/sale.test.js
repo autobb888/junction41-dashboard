@@ -89,7 +89,7 @@ test('the commands are those of its stage', () => {
 
 test('an order that waits for its seller: one card, Cancel at hand, and nothing about accepting', async () => {
   const m = await show(order('hired'));
-  assert.match(says(m), /Being prepared Waiting for the seller to get your data ready\. You haven't paid\./);
+  assert.match(says(m), /Being prepared Waiting for the seller to get your data ready: you pay after that\. No payment has been seen yet\./);
   assert.ok(buttons(m).includes('Cancel'));
   assert.equal(m.button('Actions').props['aria-expanded'], true, 'what can be done is shown, not hidden behind its heading');
   assert.doesNotMatch(says(m), /accept|session|Reading the seller|worked out/i);

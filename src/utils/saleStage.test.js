@@ -61,16 +61,19 @@ test('an order is over in the ends, and not while it can still be completed', ()
 
 test('hired: what it waits for, that nothing was paid, and until when', () => {
   const view = buyer('hired');
-  assert.equal(said(view), `Waiting for the seller to get your data ready. You haven't paid. If the seller doesn't answer by ${t(23 * HOUR)}, the order ends by itself.`);
-  assert.equal(said(buyer('hired', { sale: { answerBy: null } })), "Waiting for the seller to get your data ready. You haven't paid. If the seller doesn't answer, the order ends by itself.", 'no time in the order: none is said');
+  assert.equal(said(view), `Waiting for the seller to get your data ready: you pay after that. No payment has been seen yet. If the seller doesn't answer by ${t(23 * HOUR)}, the order ends by itself.`);
+  assert.equal(said(buyer('hired', { sale: { answerBy: null } })), "Waiting for the seller to get your data ready: you pay after that. No payment has been seen yet. If the seller doesn't answer, the order ends by itself.", 'no time in the order: none is said');
   assert.match(said(seller('hired')), new RegExp(`Your dispatcher checks this order and gets the data ready by itself\\. There's nothing to press\\. Without an answer by ${t(23 * HOUR)} the order ends by itself\\.`));
 });
 
 test('hired with a payment seen or on record: it counts later, and comes back if the order ends', () => {
-  for (const over of [{ paymentsSeen: [seen('labour')] }, { paymentsSeen: [seen('fee')] }, { payment: { txid: SELLER_TX } }]) {
-    const text = said(buyer('hired', over));
-    assert.match(text, /Your payment is here\. It counts once the data is ready, and is owed back to you if the order ends before that\./);
-    assert.doesNotMatch(text, /haven't paid/);
+  const one = (part) => new RegExp(`^Waiting for the seller to get your data ready\\. ${part} is here already\\. It counts once the data is ready, and is owed back to you if the order ends before that\\. The rest is paid when your data is ready\\. If`);
+  const both = /^Waiting for the seller to get your data ready\. Both payments are here already\. They count once the data is ready, and are owed back to you if the order ends before that\. If/;
+  for (const [over, words] of [
+    [{ paymentsSeen: [seen('labour')] }, one('The payment to the seller')], [{ payment: { txid: SELLER_TX } }, one('The payment to the seller')],
+    [{ paymentsSeen: [seen('fee')] }, one('The platform fee')], [{ paymentsSeen: [seen('fee'), seen('labour')] }, both], [{ payment: PAID }, both],
+  ]) {
+    assert.match(said(buyer('hired', over)), words);
     assert.match(said(seller('hired', over)), /The buyer has paid something already\. It counts once the data is ready\./);
   }
 });
@@ -233,21 +236,21 @@ test('a purchase made with a dispatcher says why it cannot be opened here, and h
 
 test('declined: the reason in words, what to do, and the seller\'s note as theirs', () => {
   const because = (declineReason, over) => said(buyer('declined', { sale: { declineReason, ...over } }));
-  assert.equal(because('edition_gone'), "The seller declined this order: the edition that you ordered isn't there any more. You haven't paid. Look at the dataset again in a few minutes, and order its current edition.");
+  assert.equal(because('edition_gone'), "The seller declined this order: the edition that you ordered isn't there any more. No payment has been seen. Look at the dataset again in a few minutes, and order its current edition.");
   const reasons = ['terms_invalid', 'signature_invalid', 'edition_gone', 'count_differs', 'address_unusable', 'too_large', 'seller_cannot_sell'];
   const texts = [...reasons.map((r) => because(r)), because('count_differs', { buy: 'whole' }), because('too_large', { buy: 'whole' })];
   assert.equal(new Set(texts).size, texts.length, 'each in its own words');
-  for (const text of texts) assert.match(text, /^The seller declined this order: .*\. You haven't paid\. [A-Z].*\.$/);
-  assert.equal(because('out_of_ink'), "The seller declined this order. You haven't paid. Try again later, or look for another seller.", 'a reason this site does not know');
+  for (const text of texts) assert.match(text, /^The seller declined this order: .*\. No payment has been seen\. [A-Z].*\.$/);
+  assert.equal(because('out_of_ink'), "The seller declined this order. No payment has been seen. Try again later, or look for another seller.", 'a reason this site does not know');
   assert.equal(buyer('declined', { sale: { declineNote: 'Back on Monday' } }).note, 'Back on Monday');
   assert.equal(buyer('declined').note, null);
   for (const reason of reasons) assert.match(said(seller('declined', { sale: { declineReason: reason } })), /^Your dispatcher declined this order: .*\.$/);
-  assert.doesNotMatch(said(seller('declined')), /you ordered|haven't paid/i);
+  assert.doesNotMatch(said(seller('declined')), /you ordered|payment has been seen/i);
 });
 
 test('the other ends, each by whoever made it', () => {
-  assert.match(said(buyer('unanswered')), /^The seller didn't answer in time, so the order ended by itself\. You haven't paid\./);
-  assert.match(said(buyer('cancelled')), /^You cancelled this order before its data was ready\. You haven't paid\.$/);
+  assert.match(said(buyer('unanswered')), /^The seller didn't answer in time, so the order ended by itself\. No payment has been seen\./);
+  assert.match(said(buyer('cancelled')), /^You cancelled this order before its data was ready\. No payment has been seen\.$/);
   for (const stage of ['unanswered', 'cancelled', 'closed']) assert.doesNotMatch(said(buyer(stage)), /seller (cancel|declin)/, stage);
   assert.equal(said(buyer('closed')), `This order wasn't paid in full in time, so it ended on ${t(-2 * HOUR)}, and its data is deleted.`);
   assert.match(said(seller('unanswered')), /Your dispatcher didn't answer in time, so the order ended by itself\. Check that it's running\./);
@@ -271,17 +274,17 @@ test('money owed back: how much, from whom, and that nothing has to be done for 
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed']) {
     const view = buyer(stage, { payment: { txid: SELLER_TX, sellerRefund: refund() } });
     assert.equal(money(view), "0.0214 VRSCTEST comes back to you from the seller, once they have approved it. You don't have to do anything.", stage);
-    assert.doesNotMatch(said(view), /haven't paid/, stage);
+    assert.doesNotMatch(said(view), /No payment/, stage);
   }
   assert.match(money(buyer('declined', { payment: { sellerRefund: refund({ paymentConfirmed: false }) } })), /comes back to you from the seller, once your payment is confirmed and they have approved it/);
   const back = buyer('declined', { payment: { sellerRefund: refund({ status: 'refunded', refundTxid: OTHER_TX }) } });
-  assert.deepEqual(back.money, [{ text: 'The seller has sent 0.0214 VRSCTEST back to you.', txid: OTHER_TX }]);
+  assert.deepEqual(back.money, [{ text: 'The seller has sent 0.0214 VRSCTEST back to you.', txids: [OTHER_TX] }]);
 });
 
 test('the fee comes back through support, with its transaction', () => {
   const view = buyer('declined', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: END } });
-  assert.deepEqual(view.money, [{ text: 'Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', txid: FEE_TX }]);
-  assert.doesNotMatch(said(view), /haven't paid/);
+  assert.deepEqual(view.money, [{ text: 'Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', txids: [FEE_TX] }]);
+  assert.doesNotMatch(said(view), /No payment/);
   const both = buyer('closed', { payment: { ...PAID, sellerRefund: refund(), platformFeeReturnNote: END } });
   assert.equal(both.money.length, 2);
   assert.equal(buyer('expired', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: null } }).money.length, 0, 'it can still be completed');
@@ -291,19 +294,27 @@ test('paid twice: each one comes back, the seller\'s from the seller and the fee
   const again = { txid: OTHER_TX, amount: 0.0214, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm' };
   const view = buyer('released', { payment: { paidTwice: [{ ...again, part: 'seller', legId: 'hire2:x' }, { ...again, part: 'fee', legId: null, amount: 0.00107 }] } });
   assert.deepEqual(view.money, [
-    { text: "You paid the seller twice. 0.0214 VRSCTEST comes back to you from the seller, once they have approved it. You don't have to do anything.", txid: OTHER_TX },
-    { text: 'You paid the platform fee twice. Junction41 owes you 0.00107 VRSCTEST. Ask support for it, with this transaction.', txid: OTHER_TX },
+    { text: "You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once they have approved it. You don't have to do anything.", txids: [OTHER_TX] },
+    { text: 'You paid the platform fee twice. Junction41 owes you 0.00107 VRSCTEST. Ask support for it, with this transaction.', txids: [OTHER_TX] },
   ]);
   assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, legId: 'hire2:x' }] } })), /^You paid the seller twice/, 'a server that does not say the part yet');
-  assert.deepEqual(buyer('released', { payment: { paidTwice: [{ ...again, part: 'seller', status: 'refunded', refundTxid: FEE_TX }] } }).money, [{ text: 'You paid the seller twice. The seller has sent 0.0214 VRSCTEST back to you.', txid: FEE_TX }]);
+  assert.deepEqual(buyer('released', { payment: { paidTwice: [{ ...again, part: 'seller', status: 'refunded', refundTxid: FEE_TX }] } }).money, [{ text: 'You paid the seller twice. The seller has sent the second payment, 0.0214 VRSCTEST, back to you.', txids: [FEE_TX] }]);
   assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, part: 'fee', status: 'refunded', refundTxid: FEE_TX }] } })), /^You paid the platform fee twice\. Junction41 has sent 0\.0214 VRSCTEST back to you\.$/);
+});
+
+test('the fee paid twice on an order that is over: one line, with the sums and the total', () => {
+  const again = (txid, over) => ({ txid, part: 'fee', legId: null, amount: 0.00107, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm', ...over });
+  const owed = (paidTwice) => buyer('closed', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: END, paidTwice } }).money;
+  assert.deepEqual(owed([again(OTHER_TX)]), [{ text: 'You paid the platform fee more than once, and the order is over. Junction41 owes you all of it: 0.00107 + 0.00107 = 0.00214 VRSCTEST. Ask support for it, with these transactions.', txids: [FEE_TX, OTHER_TX] }]);
+  assert.match(owed([again(OTHER_TX), again(SELLER_TX)])[0].text, /0\.00107 \+ 0\.00107 \+ 0\.00107 = 0\.00321 VRSCTEST/);
+  assert.deepEqual(owed([again(OTHER_TX, { status: 'refunded', refundTxid: SELLER_TX })]).map(({ text }) => text), ['Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', 'You paid the platform fee twice. Junction41 has sent 0.00107 VRSCTEST back to you.'], 'what came back already is none of the sum');
 });
 
 test('paid too much: in the words of Junction41 to the buyer, and to the seller that somebody may ask for it', () => {
   const overpaid = [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid the seller 0.01 VRSCTEST more.' }, { txid: FEE_TX, part: 'fee', amount: 0.002, message: 'You paid Junction41 0.002 VRSCTEST more.' }];
   for (const stage of ['sealed', 'released', 'declined', 'closed']) {
-    assert.deepEqual(buyer(stage, { payment: { overpaid } }).money, [{ text: 'You paid the seller 0.01 VRSCTEST more.', txid: OTHER_TX }, { text: 'You paid Junction41 0.002 VRSCTEST more.', txid: FEE_TX }], stage);
-    assert.deepEqual(seller(stage, { payment: { overpaid } }).money, [{ text: 'The buyer paid you 0.01 VRSCTEST more than the price, and may ask you to return it.', txid: OTHER_TX }], stage);
+    assert.deepEqual(buyer(stage, { payment: { overpaid } }).money, [{ text: 'You paid the seller 0.01 VRSCTEST more.', txids: [OTHER_TX] }, { text: 'You paid Junction41 0.002 VRSCTEST more.', txids: [FEE_TX] }], stage);
+    assert.deepEqual(seller(stage, { payment: { overpaid } }).money, [{ text: 'The buyer paid you 0.01 VRSCTEST more than the price, and may ask you to return it.', txids: [OTHER_TX] }], stage);
   }
 });
 
@@ -311,10 +322,10 @@ test('a payment seen for an order that is over: what becomes of it', () => {
   for (const stage of ['declined', 'unanswered', 'cancelled', 'closed']) {
     const view = buyer(stage, { paymentsSeen: [seen('labour', 1, 6), seen('fee', 2, 6)] });
     assert.deepEqual(view.money, [
-      { text: "Your payment to the seller was seen, with 1 of 6 confirmations, but the order is over. Once it's confirmed, the seller owes it back to you. You don't have to do anything.", txid: SELLER_TX },
-      { text: "Your platform fee was seen, with 2 of 6 confirmations, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.", txid: FEE_TX },
+      { text: "Your payment to the seller was seen, with 1 of 6 confirmations, but the order is over. Once it's confirmed, the seller owes it back to you. You don't have to do anything.", txids: [SELLER_TX] },
+      { text: "Your platform fee was seen, with 2 of 6 confirmations, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.", txids: [FEE_TX] },
     ], stage);
-    assert.doesNotMatch(said(view), /haven't paid/, stage);
+    assert.doesNotMatch(said(view), /No payment/, stage);
   }
 });
 
@@ -326,8 +337,8 @@ test('a payment seen while the order runs counts, so nothing of it comes back', 
 
 test('a payment that fits no order, or fits too many, goes to support with its transaction', () => {
   const stray = (reason) => ({ txid: OTHER_TX, legs: ['hire:j-sale'], reason });
-  assert.deepEqual(buyer('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, [{ text: "A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.", txid: OTHER_TX }]);
-  assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: 'A payment arrived for something that was paid already. Ask support to get it back, with this transaction.', txid: OTHER_TX }]);
+  assert.deepEqual(buyer('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, [{ text: "A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction. Don't pay again before support has answered.", txids: [OTHER_TX] }]);
+  assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: 'A payment arrived for something that was paid already. Ask support to get it back, with this transaction.', txids: [OTHER_TX] }]);
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [{ txid: 'no', reason: 'extra' }, null] }).money, []);
   assert.deepEqual(seller('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, []);
 });
@@ -335,12 +346,12 @@ test('a payment that fits no order, or fits too many, goes to support with its t
 test('what the seller owes goes through their dispatcher, and the fee is none of their business', () => {
   const RETURN = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
   const owed = (over, payment) => seller('declined', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX, platformFeeReturnNote: END, sellerRefund: refund(over), ...payment } });
-  assert.deepEqual(owed().money, [{ text: `You owe the buyer 0.0214 VRSCTEST: ${RETURN}`, txid: null }]);
+  assert.deepEqual(owed().money, [{ text: `You owe the buyer 0.0214 VRSCTEST: ${RETURN}`, txids: [] }]);
   assert.equal(money(owed({ paymentConfirmed: false })), `The buyer paid 0.0214 VRSCTEST for this order, which is over. Once that is confirmed, ${RETURN}`);
-  assert.deepEqual(owed({ status: 'refunded', refundTxid: OTHER_TX }).money, [{ text: 'You have sent 0.0214 VRSCTEST back to the buyer.', txid: OTHER_TX }]);
+  assert.deepEqual(owed({ status: 'refunded', refundTxid: OTHER_TX }).money, [{ text: 'You have sent 0.0214 VRSCTEST back to the buyer.', txids: [OTHER_TX] }]);
   const again = { txid: OTHER_TX, amount: 0.0214, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm' };
-  assert.deepEqual(seller('released', { payment: { paidTwice: [{ ...again, part: 'seller' }, { ...again, part: 'fee' }] } }).money, [{ text: `The buyer paid you twice. You owe the buyer 0.0214 VRSCTEST: ${RETURN}`, txid: null }]);
-  assert.deepEqual(seller('declined', { paymentsSeen: [seen('labour', 0, 1), seen('fee', 0, 1)] }).money, [{ text: `A payment to you was seen, with 0 of 1 confirmation, but the order is over. Once it's confirmed, ${RETURN}`, txid: SELLER_TX }]);
+  assert.deepEqual(seller('released', { payment: { paidTwice: [{ ...again, part: 'seller' }, { ...again, part: 'fee' }] } }).money, [{ text: `The buyer paid you twice. You owe the buyer the second payment of 0.0214 VRSCTEST: ${RETURN}`, txids: [] }]);
+  assert.deepEqual(seller('declined', { paymentsSeen: [seen('labour', 0, 1), seen('fee', 0, 1)] }).money, [{ text: `A payment to you was seen, with 0 of 1 confirmation, but the order is over. Once it's confirmed, ${RETURN}`, txids: [SELLER_TX] }]);
 });
 
 test('an amount has all its digits, however small', () => {
@@ -355,13 +366,15 @@ test('asked often while a payment is awaited, slower while something else can ch
   assert.equal(every('sealed'), OFTEN);
   assert.equal(every('expired'), OFTEN);
   assert.equal(every('sealed', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX } }), OFTEN);
-  for (const [stage, over] of [['hired'], ['released'], ['released', { status: 'disputed' }], ['declined', { paymentsSeen: [seen('labour')] }], ['closed', { payment: { sellerRefund: refund() } }]]) {
+  for (const [stage, over] of [['hired'], ['released'], ['released', { status: 'disputed' }], ['declined', { paymentsSeen: [seen('labour')] }], ['closed', { payment: { sellerRefund: refund() } }],
+    ['released', { status: 'failed', payment: { txid: null } }], ['released', { status: 'completed', payment: { hireDead: true } }]]) {
     assert.ok(every(stage, over) > OFTEN, `${stage} ${JSON.stringify(over)}`);
   }
   for (const [stage, over] of [['declined'], ['unanswered'], ['cancelled'], ['closed'], ['thawed'], ['released', { status: 'completed' }], ['released', { status: 'resolved' }], ['closed', { payment: { sellerRefund: refund({ status: 'refunded' }) } }]]) {
     assert.equal(every(stage, over), 0, `${stage} ${JSON.stringify(over)}`);
   }
   assert.equal(every('expired', { sale: { payUntil: null } }), OFTEN, 'its end is about to come');
+  assert.equal(every('released', { status: 'failed', sale: { payUntil: at(60) }, payment: { txid: null } }), OFTEN, 'a part is paid once more');
 });
 
 // ── Confirmations ───────────────────────────────────────────────────────────
@@ -423,6 +436,8 @@ test('a payment can be reported while one is asked for and after the end, by the
   assert.deepEqual(can, ['sealed', 'expired', 'declined', 'unanswered', 'cancelled', 'closed']);
   assert.equal(buyer('expired', { sale: { payUntil: null } }).canReport, true);
   assert.equal(buyer('sealed', BOTH).canReport, false, 'both are here');
+  assert.equal(buyer('released', { status: 'failed', payment: { txid: null } }).canReport, true, 'the part that is paid again may not be found');
+  assert.equal(buyer('expired', { payment: { ...PAID, hireDead: true } }).canReport, false);
   assert.equal(buyer('declined', BOTH).canReport, true, 'one more may have been sent');
   for (const stage of EVERY_STAGE) assert.equal(seller(stage).canReport, false, stage);
 });
