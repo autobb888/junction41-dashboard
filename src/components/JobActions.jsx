@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { AWAY, apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
+import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
 import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,7 @@ import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
+import AwayNote from './AwayNote';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
@@ -1148,7 +1149,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Sign Panel (accept/complete) */}
-      {away && PAYING.includes(signPanel?.type) && <p role="status" className="text-xs text-amber-300">{AWAY.paying}</p>}
+      {away && PAYING.includes(signPanel?.type) && <AwayNote role="status" />}
 
       {/* Pay both QRs at once (default scan-to-pay) */}
       {signPanel && signPanel.type === 'pay-both' && (

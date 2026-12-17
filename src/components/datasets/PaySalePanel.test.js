@@ -388,6 +388,7 @@ test('no news of the order while its payment is open: the panel says not to pay 
   assert.doesNotMatch(says(m), AWAY, 'once may be nothing');
   await later(5);
   assert.equal(says(m).match(AWAY).length, 1);
+  assert.match(m.textOf(m.focus.elements.get(m.focus.scrolled.at(-1)).host), new RegExp(`^${AWAY.source}$`), 'it comes into view by itself: on a phone the code fills the screen');
   shows(m, 'fee', 'the code stays: it is still right for whoever has not paid');
   shop.instead = null;
   await later(5);
@@ -509,6 +510,13 @@ test('what the wallet will show is on the page too, and that it is paid once', a
   const m = await page();
   assert.match(says(m), /The code asks for 0\.00107 VRSCTEST, to RPlatform/);
   assert.match(says(m), /with the wallet that approved this order, and only once\./);
+  // Junction41 looks every 30 seconds, and until it has seen a payment this code asks for it.
+  const WAIT = /Have you paid\? Then wait, and don't pay again: Junction41 sees it after a minute or so, and this page goes on by itself\./;
+  assert.match(says(m), WAIT);
+  assert.ok(says(m).search(WAIT) < says(m).indexOf('The code asks for'), 'right below the code, where somebody who comes back from the wallet looks');
+  shop.instead = () => [502, {}];
+  await later(10);
+  assert.doesNotMatch(says(m), WAIT, 'not while it cannot be reached: then it says that');
   assert.equal(codes(m).length, 1, 'the other form of the same request would be a second code for one payment');
 });
 

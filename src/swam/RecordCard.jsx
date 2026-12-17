@@ -109,8 +109,8 @@ const STEPS = {
     ),
   }),
   sale: ({ job, session }) => {
-    const { title, needs, over } = saleView(job);
-    return { verb: title, tone: over ? 'off' : needs ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} /> };
+    const { title, state, needs, over } = saleView(job);
+    return { verb: title, tone: over ? 'off' : needs || state === 'failed' ? 'wait' : undefined, body: <SaleCard job={job} away={session.away} onUpdate={session.refresh} /> };
   },
   completed: () => ({ verb: 'Completed' }),
   reviewed: ({ session: { review } }) => ({

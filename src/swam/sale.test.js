@@ -131,8 +131,9 @@ test('the commands under "/" speak of the data', async () => {
   assert.match(says(m), /\/confirm accept the data, once you have opened it/);
 });
 
+const DEAD_FOR_GOOD = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT', sale: { payUntil: null } };
 test('the step of an order has the mark of its state: waits on you, over, or neither', async () => {
-  for (const [stage, over, tone] of [['sealed', {}, 'wait'], ['released', {}, 'wait'], ['hired', {}, undefined], ['released', { status: 'completed' }, undefined], ['declined', {}, 'off'], ['closed', {}, 'off']]) {
+  for (const [stage, over, tone] of [['sealed', {}, 'wait'], ['released', {}, 'wait'], ['hired', {}, undefined], ['released', { status: 'completed' }, undefined], ['declined', {}, 'off'], ['closed', {}, 'off'], ['sealed', DEAD_FOR_GOOD, 'wait']]) {
     const m = await show(order(stage, over));
     const step = m.hosts().filter((n) => n.props.className === 'swam-step').find((n) => m.hosts(n).some((x) => x.props.className === 'sale-card'));
     assert.equal(step.props['data-tone'], tone, `${stage} ${JSON.stringify(over)}`);
