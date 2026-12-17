@@ -217,8 +217,8 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           <button type="button" onClick={close} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
-          {hire.earlier && <SaleHireStep hire={hire} />}
-          {earlierSays && <p ref={earlierRef} role="alert" className="dataset-stopped">{earlierSays}</p>}
+          {hire.earlier && <div className="dataset-price"><SaleHireStep hire={hire} /></div>}
+          {earlierSays && <div ref={earlierRef} role="alert" className="dataset-stopped"><p>{earlierSays}</p></div>}
           <AuthenticityRulesLine />
           {/* The seller's authenticity card: information only, it never blocks the hire */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
