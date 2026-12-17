@@ -14,7 +14,7 @@ const NOW = {
 
 /**
  * The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's. Without
- * an order, or before it, this is about the hire that was confirmed here earlier.
+ * an order this is about the hire that was confirmed earlier.
  */
 export default function SaleHireStep({ order, hire }) {
   const { user } = useAuth();

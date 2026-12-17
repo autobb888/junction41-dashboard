@@ -461,9 +461,11 @@ test('a new edition stays loaded: another dataset and back is not the old one ag
   sells(fourth({ title: 'Orchard, all of 2026', pricing: price('0.002') }));
   await m.press(CHECK);
   await m.press('Load the new edition');
+  m.fill(FIND, 'ripe');
   m.fill('Dataset', 'pears');
   assert.match(m.says(), /Edition 3 \(Dec 1, 2026\).*0\.001 VRSCTEST per row/);
   m.fill('Dataset', 'orchard-2026');
+  assert.deepEqual([m.byLabel(FIND).props.value, m.problems()], ['ripe', ''], 'its question is of this edition');
   assert.match(m.says(), /Edition 4 \(Dec 16, 2026\).*0\.002 VRSCTEST per row/);
   assert.equal(m.hosts().filter((n) => n.type === 'option' && m.textOf(n).includes('Orchard, all of 2026')).length, 1, 'also by its new name');
   sells(fourth({ edition: { ...fourth().edition, number: 5 }, pricing: null }));

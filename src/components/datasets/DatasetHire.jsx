@@ -117,6 +117,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
 
   const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
   const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good, to the one who had it
+  const [earlierSays, setEarlierSays] = useState(null); // what became of a hire that was asked about first
   const order = useMemo(() => orderOf(dataset, read.question, price, key), [dataset, read.question, price, key]);
   const hire = useSaleHire({
     seller: dataset.seller, order,
@@ -130,7 +131,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
       numberIsUsed(user.verusId, dataset.seller);
       setNewKey({ times: newKey.times + 1, says, to: user.verusId });
     },
-    onEarlier: (says) => setLoaded((before) => ({ ...before, says: [...(before.says ?? []), says] })),
+    onEarlier: setEarlierSays,
     onJob: (job, { existing, datasetId }) => {
       // One that was open before may have a number of its own. Then this key still waits for its hire.
       if (!existing || job.sale?.sale === key.sale) numberIsUsed(user.verusId, dataset.seller);
@@ -150,8 +151,6 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   const [lacks] = useState(browserProblem);
   const cannot = lacks ? refusalText(lacks) : cannotHire(dataset);
   const stopped = says || error;
-  const told = stopped && (says ?? [datasetRefusalText(error)]).map((sentence) => <p key={sentence}>{sentence}</p>);
-  const approval = user && (order || hire.phase === 'checking') && <SaleHireStep order={order} hire={hire} />;
 
   // What comes above the buttons would push them out of a small window. Whoever went on to another field is not taken along.
   const answerRef = useRef(null);
@@ -160,6 +159,9 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   useLayoutEffect(() => {
     if (answerRef.current?.contains(document.activeElement)) answerRef.current.scrollIntoView({ block: 'nearest' });
   }, [stopped, problem, waiting?.says, isLong]); // `says` is undefined again once there is an answer
+  // It stands at the top, and a step further down that was open before comes into view with it.
+  const earlierRef = useRef(null);
+  useLayoutEffect(() => { if (earlierSays) earlierRef.current?.scrollIntoView({ block: 'nearest' }); }, [earlierSays]);
 
   function pick(datasetId) {
     const next = datasets.find((d) => d.datasetId === datasetId);
@@ -176,6 +178,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
     if (busy || loading) return;
     setTried(true);
     setLoaded({});
+    setEarlierSays(null);
     ask();
   }
 
@@ -214,6 +217,8 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           <button type="button" onClick={close} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
+          {hire.earlier && <SaleHireStep hire={hire} />}
+          {earlierSays && <p ref={earlierRef} role="alert" className="dataset-stopped">{earlierSays}</p>}
           <AuthenticityRulesLine />
           {/* The seller's authenticity card: information only, it never blocks the hire */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
@@ -237,17 +242,18 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             <b>{listingPrice(service)}</b>
           </div>
 
-          {cannot ? (<>
-            <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{cannot}</p>
-            {says && <div role="alert" className="dataset-stopped">{told}</div>}
-            {approval}
-          </>) : (<>
+          {/* Nothing new can be ordered while an earlier hire is asked about. */}
+          {!hire.earlier && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{cannot}</p> : (<>
             <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={setForm} />
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
             <div ref={answerRef} className="dataset-price">
-              {stopped && <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">{told}</div>}
+              {stopped && (
+                <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">
+                  {(says ?? [datasetRefusalText(error)]).map((sentence) => <p key={sentence}>{sentence}</p>)}
+                </div>
+              )}
               {problem && <p role="alert" className="dataset-problem">{problem}</p>}
               {/* Always there: many screen readers only read what changes in a place that they know already. */}
               <div role="status">
@@ -257,7 +263,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               </div>
               {isLong && <p className="dataset-hint">{`Waiting for ${waiting.seconds} ${waiting.seconds === 1 ? 'second' : 'seconds'}.`}</p>}
               {!user ? <p><button type="button" className="dataset-again" onClick={requireAuth}>Sign in</button> to see the price.</p>
-                : !price && hire.phase !== 'checking' && (
+                : !price && (
                   <div className="dataset-check">
                     {/* Not `disabled` while they work: a disabled button drops the focus to the page behind the window. */}
                     {readAgain && <button type="button" className="btn-primary" aria-disabled={loading} onClick={load}>{readAgain}</button>}
@@ -272,10 +278,10 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                   <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>
                   <button type="button" className="btn-secondary" onClick={clear}>Back to the price</button>
                 </>)}
+                {order && <SaleHireStep order={order} hire={hire} />}
               </>)}
-              {approval}
             </div>
-          </>)}
+          </>))}
         </div>
       </div>
     </div>

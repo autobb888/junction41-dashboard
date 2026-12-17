@@ -113,11 +113,10 @@ export const keptQuestion = (form, price, { edition, fields }) => ({
  */
 export function askedBefore({ edition, form: asked, price, columns }, dataset) {
   const form = carryForm(asked, { fields: columns }, dataset);
-  const isNewer = edition !== dataset.edition?.number;
-  const stands = !isNewer && (!price || isSoldAs(dataset, price));
+  const stands = !price || isSoldAs(dataset, price);
   const says = takenOut(asked, { fields: columns }, dataset);
   if (form.buy !== asked.buy) says.unshift(`It is not sold ${asked.buy === 'whole' ? 'whole' : 'by the row'} any more.`);
-  if (isNewer) says.unshift('The seller has published a new edition since you were here. Check the price again.');
+  if (edition !== dataset.edition?.number) says.unshift('The seller has published a new edition since you were here. Check the price again.');
   else if (!stands) says.unshift('The price has changed since you were here. Check it again.');
   return { form, price: stands ? price : null, ...(says.length > 0 && { says }) };
 }

@@ -914,7 +914,9 @@ test('confirmed, and no answer: that hire is asked about first, whatever the que
     await m.pass(700);
     assert.match(m.says(), /Your hire of orchard-2026 ?There was no clear answer\. This page asks what became of your hire…/, what);
     assert.deepEqual([CHECK, KEY, GO, CONFIRM].map(m.offers), [false, false, false, false], `${what}: nothing new can be started`);
-    assert.ok(m.hosts().filter((n) => n.type === 'fieldset' || n.props.id === 'hire-dataset').every((n) => n.props.disabled), what);
+    assert.equal(m.hosts().some((n) => n.type === 'fieldset'), false, `${what}: there is no form yet`);
+    assert.equal(m.byLabel('Dataset').props.disabled, true, what);
+    assert.ok(m.says().indexOf('Your hire of orchard-2026') < m.says().indexOf('Every apple'), `${what}: at the top, where a phone shows it`);
     server.status = { status: 'completed', jobId: 'job-7' };
     await m.pass(2.5);
     assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed'], what);
@@ -934,9 +936,9 @@ test('confirmed, and no answer: if it was not made that is said, and the window 
       const m = await unknown(status, { sold });
       if (seconds) await m.pass(seconds);
       const at = `${what}: ${JSON.stringify(status)}`;
-      assert.match(m.problems().split(' | ')[0].replace(/^The seller has published.*? again\. ?/, ''), words, at);
+      assert.match(m.problems().split(' | ')[0], words, `${at}: first of all`);
       assert.deepEqual([m.offers(CHECK), m.offers(CONFIRM)], [true, false], at);
-      assert.ok(m.hosts().filter((n) => n.type === 'fieldset').every((n) => !n.props.disabled), at);
+      assert.ok(m.hosts().some((n) => n.type === 'fieldset' && !n.props.disabled), at);
       server.status = { status: 'pending' };
       server.priced = (data) => reply(200, { data: { ...data, editionSha256: sold.edition.sha256 } });
       await steps.priced(m);
@@ -977,13 +979,37 @@ test('confirmed, and no answer, with another question on the screen: an approval
 test('confirmed, and no answer, and now the dataset cannot be bought here: what became of that hire is said all the same', async () => {
   const none = orchard({ rows: 0, edition: fourth().edition });
   let m = await unknown(lost, { sold: none });
-  assert.match(m.says(), /has no rows right now.*Your hire of orchard-2026 ?There was no clear answer/);
+  assert.match(m.says(), /Your hire of orchard-2026 ?There was no clear answer/);
   server.status = { status: 'expired' };
   await m.pass(2.5);
   assert.match(m.problems(), /did not get through, and nothing was ordered\.$/);
-  assert.doesNotMatch(m.says(), /what became of/);
+  assert.match(m.says(), /has no rows right now/);
   m = await unknown({ status: 'completed', jobId: 'job-7' }, { sold: none });
   assert.equal(m.done.at(-1), 'closed');
+});
+
+test('confirmed, and no answer, while another dataset has a price and a key: its own step waits, and is its own afterwards', async () => {
+  const pears = EARLIER['another dataset of the seller'];
+  let m = await until('drawn', await hireWindow(pears)); // the phone was asked for this one first
+  m.click(m.byLabel('Close'));
+  server.sold = orchard();
+  m = await hireWindow(orchard());
+  await steps.priced(m);
+  await steps.drawn(m);
+  await steps.approved(m);
+  server.confirm = lost;
+  server.status = lost;
+  await m.press(CONFIRM);
+  m.unmount();
+  server.status = { status: 'awaiting_confirm' };
+  m = await hireWindow(pears, {}, { focus: true });
+  assert.match(m.says(), /Your hire of orchard-2026 ?There was no clear answer/);
+  assert.deepEqual([m.offers(GO), m.offers(CONFIRM), m.qr(), polls.at(-1)], [false, false, null, 'hire-2']);
+  server.status = () => reply(200, { data: { status: polls.at(-1) === 'hire-2' ? 'awaiting_confirm' : 'pending' } });
+  await m.pass(12);
+  assert.equal(m.problems(), 'Your hire of orchard-2026 from before did not get through, and nothing was ordered.', 'once, and not at the step of this one');
+  assert.deepEqual([m.qr(), m.offers(CONFIRM)], [link('hire-1'), false], 'the approval of the other one is none of this one');
+  assert.match(m.textOf(m.focus.elements.get(m.focus.scrolled.at(-1)).host), /^Your hire of orchard-2026 from before/, 'what was said is in view, and not only the step further down');
 });
 
 test('a hire of one seller does not hold up a purchase from another', async () => {
@@ -1099,6 +1125,11 @@ test('loaded again, and the seller asks another price now, in the same edition: 
   server.sold = orchard({ wholePrice: price('9'), pricing: price('0.0010') });
   const same = await reload(m);
   assert.deepEqual([same.problems(), same.offers(GO)], ['', true], 'the same price written another way, and another one for everything');
+  same.unmount();
+  const pears = orchard({ datasetId: 'pears', title: 'Pears' });
+  const other = await hireWindow(pears, { datasets: [pears, orchard({ pricing: price('0.002') })] });
+  other.fill('Dataset', 'orchard-2026');
+  assert.match(other.problems(), /^The price has changed since you were here/, 'also when it is picked in the window');
 });
 
 test('loaded again with a new edition: what still fits of the question is there, and what went is named', async () => {
