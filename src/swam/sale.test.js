@@ -190,7 +190,7 @@ async function onPhone(over = {}, found = { ok: true, rows: 214, bytes: 62464, p
 }
 const save = (m) => m.press(m.find((n) => n.type === 'a' && m.textOf(n) === 'Save as JSON Lines'));
 
-test('on a phone the box is folded to its heading until the data is open and saved', async () => {
+test('on a phone the box is folded to its heading until it is pressed: saving leaves it as it is, or it would cover the other formats', async () => {
   const m = await onPhone();
   assert.deepEqual(box(m), FOLDED);
   await toggle(m);
@@ -199,32 +199,20 @@ test('on a phone the box is folded to its heading until the data is open and sav
   assert.deepEqual(box(m), FOLDED);
   await m.press(m.button(/^Open your data$/));
   assert.match(says(m), /Your data is open/);
-  assert.deepEqual(box(m), FOLDED, 'nothing is saved yet');
-  await save(m);
-  assert.deepEqual(box(m), UNFOLDED, 'by itself, also after it was folded by hand');
-  await toggle(m);
-  assert.deepEqual(box(m), FOLDED, 'and it can be folded again');
-  await save(m);
   assert.deepEqual(box(m), FOLDED);
+  await save(m);
+  assert.match(says(m), /Check that it is in your downloads/);
+  assert.deepEqual(box(m), FOLDED);
+  await toggle(m);
+  await save(m);
+  assert.deepEqual(box(m), UNFOLDED, 'by a press');
 });
 
-test('on a phone, data that is not what was ordered: the box unfolds once that is saved', async () => {
+test('on a phone, data that is not what was ordered: saving that leaves the box folded too', async () => {
   const m = await onPhone({}, { ok: false, rows: 214, bytes: 62464, proof: true, failures: [{ code: 'CONTENT_HASH', detail: '' }] });
   await m.press(m.button(/^Open your data$/));
   assert.match(says(m), /This isn't what you ordered/);
-  assert.deepEqual(box(m), FOLDED);
   await save(m);
-  assert.deepEqual(box(m), UNFOLDED);
-});
-
-test('on a phone, behind another tab: the data is gone from the page, so the box is folded again', async () => {
-  const m = await onPhone();
-  await m.press(m.button(/^Open your data$/));
-  await save(m);
-  assert.deepEqual(box(m), UNFOLDED);
-  await m.show(null);
-  await m.show('a');
-  assert.match(says(m), /to download/);
   assert.deepEqual(box(m), FOLDED);
 });
 

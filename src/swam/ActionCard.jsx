@@ -5,7 +5,6 @@ import ReviewModal from '../components/ReviewModal';
 import BudgetCards from '../components/chat/BudgetCards';
 import ChatActionBar from '../components/chat/ChatActionBar';
 import { useNarrow } from '../hooks/useNarrow';
-import { useSavedHere } from '../hooks/useSavedHere';
 import { chatIsLive } from '../utils/chatReconnect';
 import { hasPassed } from '../utils/date';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
@@ -38,12 +37,11 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   const sale = isSale(job) ? saleView(job) : null;
   const choices = sale?.choices ?? null; // its card says the rest, also about a payment that went astray
   const misplaced = !choices && (strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null);
-  // On a phone the box would cover the code to scan, and then the data. So it stays folded until the data is saved, but not on
-  // the last day to dispute.
+  // On a phone the box would cover the code to scan, and then the data and the buttons that save it. So it stays folded until
+  // it is pressed, but not on the last day to dispute.
   const opensHere = useNarrow() && Boolean(sale?.canOpen) && choices.includes('confirm');
-  const saved = useSavedHere(job.id);
   const lastDay = useLastDay(job.sale?.partsExpireAt);
-  const later = opensHere && !saved && !lastDay;
+  const later = opensHere && !lastDay;
   const label = opensHere ? 'Confirm or dispute' : needs?.label ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : 'Actions');
   const waiting = label !== 'Actions';
   // What you chose holds until what it is waiting on changes, or the time for it has come.
