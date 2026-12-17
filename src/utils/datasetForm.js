@@ -1,7 +1,7 @@
 // The part of a hire that is about one dataset: everything, or which of its rows. DatasetHireFields.jsx draws the form, and
 // `readDatasetForm` makes the question of it that is priced. Everything typed stays text until then.
 import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
-import { NATIVE_CURRENCY } from './currency.js';
+import { canPayIn, NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
 import { shown } from './visibleText.js';
@@ -92,6 +92,34 @@ export function datasetChanges(before, after) {
   }).filter(Boolean);
   if (columns.length > 0) changes.push(`The columns changed: ${columns.join(', ')}.`);
   return changes;
+}
+
+/** Is the dataset sold as `priced` says, the answer to a price or the terms of an order? Only the price of what that buys counts. */
+export function isSoldAs({ edition, pricing, wholePrice }, priced) {
+  const price = priced.buy === 'whole' ? wholePrice : pricing;
+  return edition?.number === priced.edition && edition.sha256 === priced.editionSha256
+    && Boolean(price) && canPayIn(price.currency) && Number(price.amount) === Number(priced.price);
+}
+
+/** What a tab keeps of a question and its price. Of the seller's only the type of the columns it names: `askedBefore` needs those. */
+export const keptQuestion = (form, price, { edition, fields }) => ({
+  edition: edition?.number, form, price,
+  columns: fields.filter(({ name }) => form.conditions.some((c) => c.field === name)).map(({ name, type }) => ({ name, type })),
+});
+
+/**
+ * That question again, on the dataset as it is now: { form, price, says }. The form keeps what still fits, the price only stays
+ * if the dataset is still sold at it, and `says` tells what went, a sentence each.
+ */
+export function askedBefore({ edition, form: asked, price, columns }, dataset) {
+  const form = carryForm(asked, { fields: columns }, dataset);
+  const isNewer = edition !== dataset.edition?.number;
+  const stands = !isNewer && (!price || isSoldAs(dataset, price));
+  const says = takenOut(asked, { fields: columns }, dataset);
+  if (form.buy !== asked.buy) says.unshift(`It is not sold ${asked.buy === 'whole' ? 'whole' : 'by the row'} any more.`);
+  if (isNewer) says.unshift('The seller has published a new edition since you were here. Check the price again.');
+  else if (!stands) says.unshift('The price has changed since you were here. Check it again.');
+  return { form, price: stands ? price : null, ...(says.length > 0 && { says }) };
 }
 
 const noColumn = (name, instead) => `This dataset has no column ${shown(name)} any more. Choose another one, or ${instead}.`;

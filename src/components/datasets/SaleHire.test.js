@@ -482,6 +482,17 @@ for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) {
   });
 }
 
+test('the listing was written anew meanwhile: the dataset is taken as it is now, and the next hire goes to the new one', async () => {
+  const m = await until('keyed');
+  server.sold = { ...orchard(), serviceId: 's-new' };
+  await m.press(GO);
+  assert.equal(challenges().length, 0);
+  assert.match(m.problems(), /^The seller has changed this dataset\. Check the price again\.$/);
+  await steps.priced(m);
+  await steps.drawn(m);
+  assert.equal(challenges()[0].serviceId, 's-new');
+});
+
 test('the same price written another way is the same price', async () => {
   const m = await until('keyed');
   server.sold = orchard({ pricing: price('0.0010') });
@@ -999,17 +1010,20 @@ test('each dataset keeps its question and its approved hire while another one is
 test('what is kept: the question and its price, nothing of the seller’s, and no key outside this tab', async () => {
   const m = await hireWindow();
   m.fill(FIND, 'ripe');
+  await m.press('Add a condition');
+  m.fill('Value for condition 1', 'red');
   await until('drawn', m);
   const [opened, kept] = ['iBuyer/hire', 'iBuyer/hire/iSeller/orchard-2026'].map((name) => JSON.parse(sessionStorage.getItem(`j41-sale-key:${name}`)).about);
   assert.deepEqual(opened, { at: '/sovagent/iSeller k1', seller: 'iSeller', datasetId: 'orchard-2026' });
-  assert.deepEqual(Object.keys(kept).sort(), ['edition', 'form', 'price']);
-  assert.doesNotMatch(JSON.stringify(kept), /Orchard 2026|Every apple|fields|values/);
+  assert.deepEqual(Object.keys(kept).sort(), ['columns', 'edition', 'form', 'price']);
+  assert.deepEqual(kept.columns, [{ name: 'color', type: 'enum' }], 'only of what was asked about');
+  assert.doesNotMatch(JSON.stringify(kept), /Orchard 2026|Every apple|fields|values|green|weight_g/);
   assert.deepEqual(Object.keys(localStorage), []);
   assert.doesNotMatch(JSON.stringify(sent), /key of|one-time/);
   assert.doesNotMatch(m.says(), /key of 1|one-time/);
 });
 
-test('kept for the same buyer, seller, dataset and edition only; another edition says so', async () => {
+test('kept for the same buyer, seller and dataset only; of another edition it says so, and the price has to be asked again', async () => {
   const m = await hireWindow();
   m.fill(FIND, 'ripe');
   await steps.priced(m);
@@ -1024,8 +1038,8 @@ test('kept for the same buyer, seller, dataset and edition only; another edition
     for (const [name, text] of Object.entries(before)) sessionStorage.setItem(name, text);
   }
   const newer = await hireWindow(fourth());
-  assert.equal(newer.byLabel(FIND).props.value, '');
-  assert.match(newer.problems(), /new edition.*question again/);
+  assert.equal(newer.byLabel(FIND).props.value, 'ripe');
+  assert.deepEqual([newer.problems(), newer.offers(CHECK)], ['The seller has published a new edition since you were here. Check the price again.', true]);
   newer.unmount();
   const whole = { pricing: null, wholePrice: price('4') };
   await steps.priced(await hireWindow(orchard(whole)));
@@ -1036,6 +1050,70 @@ test('kept for the same buyer, seller, dataset and edition only; another edition
   globalThis.__user = { verusId: 'iZoe' };
   const zoe = await hireWindow(orchard());
   assert.equal(zoe.byLabel(FIND).props.value, '');
+});
+
+test('loaded again, and the seller asks another price now, in the same edition: the old price is gone, and that is said', async () => {
+  for (const [now, words] of [
+    [{ pricing: price('0.002') }, /^The price has changed since you were here\. Check it again\.$/],
+    [{ edition: { ...orchard().edition, sha256: '99'.repeat(32) } }, /^The price has changed since you were here/],
+    [{ pricing: null }, /^The price has changed since you were here\. Check it again\. ?It is not sold by the row any more\.$/],
+  ]) {
+    newTab();
+    let m = await hireWindow(orchard());
+    m.fill(FIND, 'ripe');
+    await until('keyed', m);
+    server.sold = orchard(now);
+    m = await reload(m);
+    assert.match(m.problems(), words);
+    assert.doesNotMatch(m.says(), /0\.214|0\.2247|Total/);
+    assert.deepEqual([m.offers(CHECK), m.offers(GO)], [true, false], 'nothing goes on at the price from before');
+    if (!now.pricing) continue;
+    assert.equal(m.byLabel(FIND).props.value, 'ripe');
+    server.priced = (data) => reply(200, { data: { ...data, price: '0.002', amount: '0.428', fee: '0.0214' } });
+    await steps.priced(m);
+    assert.match(m.says(), /0\.428 VRSCTEST/);
+    assert.equal(m.problems(), '');
+    await steps.drawn(m);
+    assert.equal(challenges().at(-1).amount, '0.428');
+    server.priced = (data) => reply(200, { data });
+    m.unmount();
+  }
+  newTab();
+  const m = await until('keyed', await hireWindow(orchard()));
+  server.sold = orchard({ wholePrice: price('9'), pricing: price('0.0010') });
+  const same = await reload(m);
+  assert.deepEqual([same.problems(), same.offers(GO)], ['', true], 'the same price written another way, and another one for everything');
+});
+
+test('loaded again with a new edition: what still fits of the question is there, and what went is named', async () => {
+  let m = await hireWindow(orchard());
+  m.fill(FIND, 'ripe');
+  await m.press('Add a condition');
+  m.fill('Comparison for condition 1', 'in');
+  for (const color of ['red', 'green']) m.act(() => m.byLabel(`${color} for condition 1`).props.onChange({ target: { checked: true } }));
+  await m.press('Add a condition');
+  m.fill('Column for condition 2', 'weight_g');
+  m.fill('Value for condition 2', '150');
+  await steps.priced(m);
+  const [color, variety] = orchard().fields;
+  server.sold = fourth({ fields: [{ ...color, values: ['red'] }, variety, { name: 'weight_g', type: 'string' }] });
+  m = await reload(m);
+  assert.match(m.problems(), /^The seller has published a new edition since you were here\. Check the price again\. ?‘green’ was taken out of your question: color has no such value any more\.$/);
+  assert.deepEqual([m.byLabel(FIND).props.value, m.byLabel('red for condition 1').props.checked, m.byLabel('Value for condition 2').props.value], ['ripe', true, '']);
+  await m.press(CHECK);
+  assert.equal(posted('/v1/datasets/iSeller/orchard-2026/price').length, 1, '150 as a text is another question than 150 as a number');
+});
+
+test('an order that this page cannot make: that is said, and a button leads back to the price', async () => {
+  server.priced = (data) => reply(200, { data: { ...data, editionSha256: 'not a hash' } });
+  const m = await until('keyed');
+  assert.match(m.problems(), /^This page could not make an order of this question, so nothing was ordered\.$/);
+  assert.equal(m.offers(GO), false);
+  server.priced = (data) => reply(200, { data });
+  await m.press('Back to the price');
+  assert.deepEqual([m.offers(CHECK), m.problems()], [true, '']);
+  await steps.priced(m);
+  assert.equal(m.offers(GO), true);
 });
 
 test('closing with × keeps the question for the next time, and the pages do not open the window by themselves', async () => {

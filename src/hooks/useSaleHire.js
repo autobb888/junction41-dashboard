@@ -4,8 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
-import { canPayIn } from '../utils/currency';
-import { datasetRefusalText, hireGoesBackTo } from '../utils/datasetForm';
+import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetForm';
 import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { readDataset } from './useDatasets';
@@ -32,13 +31,6 @@ const notOurs = (request) => (isOver(request) ? RAN_OUT : TAKEN);
 
 /** Refused before the approval counted, or perhaps not refused at all: the status of the request tells. */
 const isUnclear = ({ status, code }) => !status || status >= 500 || ['ALREADY_USED', 'NOT_READY', 'RATE_LIMITED', 'UNAUTHORIZED'].includes(code);
-
-/** Is the dataset sold as these terms say? Only the price of what they buy counts. */
-function isSoldLike({ edition, pricing, wholePrice }, terms) {
-  const price = terms.buy === 'whole' ? wholePrice : pricing;
-  return edition?.number === terms.edition && edition.sha256 === terms.editionSha256
-    && Boolean(price) && canPayIn(price.currency) && Number(price.amount) === Number(terms.price);
-}
 
 const IDLE = { phase: 'idle', request: null, says: null };
 
@@ -113,7 +105,7 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
   async function isStillSold(mine, back) {
     const { dataset: now, gone } = await readDataset(order.sellerVerusId, order.datasetTerms.dataset);
     if (mine !== turn.current) return false;
-    if (now && isSoldLike(now, order.datasetTerms)) return true;
+    if (now && now.serviceId === order.serviceId && isSoldAs(now, order.datasetTerms)) return true;
     if (now || gone) {
       go({});
       onBack(gone ? { error: { code: 'DATASET_NOT_FOUND' } } : { now });

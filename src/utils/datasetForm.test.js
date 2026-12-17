@@ -8,7 +8,7 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 import { loadModule } from '../test-utils/loadModule.js';
 import { OPS_BY_TYPE } from './hirePrice.js';
 
-const { addCondition, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
+const { addCondition, askedBefore, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, isSoldAs, keptQuestion, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
 const { checkQuestion, questionHash } = await loadModule('sovdata/shared/index.ts');
 const read = (name) => JSON.parse(readFileSync(new URL(`../test-fixtures/${name}`, import.meta.url), 'utf8'));
 const goldens = read('dataset-terms-goldens.json');
@@ -222,6 +222,33 @@ test('a fixed list that changed keeps the comparison and the values that are sti
   const find = form([], { q: ' ripe ' });
   assert.deepEqual(takenOut(find, set, numbers), ['Your text to find, ‘ripe’, was taken out: no column is left to look in.']);
   assert.deepEqual(takenOut(form([]), set, numbers), []);
+});
+
+test('sold as it was priced: the edition, its bytes, the currency and the price of what is bought', () => {
+  const rows = { buy: 'rows', edition: set.edition.number, editionSha256: set.edition.sha256, price: '0.0001' };
+  const whole = { ...rows, buy: 'whole', price: '4' };
+  for (const [sold, byRow, all] of [
+    [set, true, true], [{ ...set, pricing: price('0.00010') }, true, true], [{ ...set, pricing: price('0.0002') }, false, true], [{ ...set, wholePrice: price('5') }, true, false],
+    [{ ...set, pricing: null }, false, true], [{ ...set, wholePrice: null }, true, false], [{ ...set, pricing: price('0.0001', 'vETH') }, false, true], [{ ...set, edition: null }, false, false],
+    [{ ...set, edition: { ...set.edition, number: 9 } }, false, false], [{ ...set, edition: { ...set.edition, sha256: '99'.repeat(32) } }, false, false],
+  ]) assert.deepEqual([isSoldAs(sold, rows), isSoldAs(sold, whole)], [byRow, all], JSON.stringify(sold));
+});
+
+test('a question that this tab kept: the same on the same edition; on a newer one what fits, and what went is said', () => {
+  const asked = form([{ field: 'color', op: 'in', picked: ['red', 'green'] }, { field: 'weight_g', op: 'gte', text: '5' }], { q: 'ripe' });
+  const answer = { buy: 'rows', edition: set.edition.number, editionSha256: set.edition.sha256, price: '0.0001' };
+  const kept = (q, p) => JSON.parse(JSON.stringify(keptQuestion(q, p, set)));
+  assert.deepEqual(kept(asked, null).columns, [{ name: 'color', type: 'enum' }, { name: 'weight_g', type: 'number' }]);
+  assert.deepEqual(askedBefore(kept(asked, answer), set), { form: asked, price: answer });
+  assert.deepEqual(askedBefore(kept(asked, null), { ...set, pricing: price('3') }), { form: asked, price: null }, 'there was no price, so none has changed');
+  assert.deepEqual(askedBefore(kept(asked, answer), { ...set, pricing: price('3') }), { form: asked, price: null, says: ['The price has changed since you were here. Check it again.'] });
+  const next = { ...set, edition: { ...set.edition, number: set.edition.number + 1 }, fields: [col('color', 'enum', ['red']), col('weight_g')] };
+  const got = askedBefore(kept(asked, answer), next);
+  assert.deepEqual(got.form.conditions.map((c) => [c.field, c.picked, c.text]), [['color', ['red'], ''], ['weight_g', [], '']]);
+  assert.deepEqual([got.price, got.says], [null, ['The seller has published a new edition since you were here. Check the price again.', '‘green’ was taken out of your question: color has no such value any more.']]);
+  const said = (buy, over) => askedBefore(kept({ ...asked, buy }, null), { ...set, ...over });
+  assert.deepEqual([said('rows', { pricing: null }).form.buy, said('rows', { pricing: null }).says], ['whole', ['It is not sold by the row any more.']]);
+  assert.deepEqual([said('whole', { wholePrice: null }).form.buy, said('whole', { wholePrice: null }).says], ['rows', ['It is not sold whole any more.']]);
 });
 
 test('from "is one of" to a single value the first line stays, and nothing runs together', () => {

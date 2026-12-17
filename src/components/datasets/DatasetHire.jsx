@@ -9,7 +9,7 @@ import useSaleHire from '../../hooks/useSaleHire';
 import { browserProblem } from '../../sovdata/saleWorker.js';
 import { saleTerms } from '../../sovdata/shared/index.ts';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
-import { carryForm, datasetChanges, datasetRefusalText, emptyForm, readDatasetForm, takenOut } from '../../utils/datasetForm';
+import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
@@ -97,13 +97,12 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   const [newer, setNewer] = useState({}); // datasets that were read again here, by id
   const dataset = newer[picked.datasetId] ?? picked;
   const service = datasetListing(dataset);
-  /** What was asked of `one` here before: { form, price, says }, `says` what of it doesn't count any more. */
-  function askedBefore(one) {
-    const { form, price, edition } = (user && recall(`${hires}/${datasetKey(one)}`)) ?? {};
-    if (!form) return { form: emptyForm(one) };
-    return edition === one.edition?.number ? { form, price } : { form: emptyForm(one), says: ['The seller has published a new edition since you were here. Ask your question again.'] };
+  /** The question to start with on a dataset: the one that was asked here before, or none. */
+  function startOn(one) {
+    const kept = user && recall(`${hires}/${datasetKey(one)}`);
+    return kept ? askedBefore(kept, one) : { form: emptyForm(one) };
   }
-  const [before] = useState(() => askedBefore(dataset));
+  const [before] = useState(() => startOn(dataset));
   const [form, setForm] = useState(before.form);
   const [tried, setTried] = useState(false);
   const read = useMemo(() => readDatasetForm(form, dataset), [form, dataset]);
@@ -113,7 +112,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   useEffect(() => {
     if (!user) return;
     remember(hires, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId });
-    remember(`${hires}/${datasetKey(dataset)}`, { edition: dataset.edition?.number, form, price });
+    remember(`${hires}/${datasetKey(dataset)}`, keptQuestion(form, price, dataset));
   }, [user, hires, dataset, form, price]);
 
   const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
@@ -164,11 +163,11 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
 
   function pick(datasetId) {
     const next = datasets.find((d) => d.datasetId === datasetId);
-    const asked = askedBefore(newer[datasetId] ?? next);
+    const { form: asked, says: changed } = startOn(newer[datasetId] ?? next);
     setPicked(next);
-    setForm(asked.form);
+    setForm(asked);
     setTried(false);
-    setLoaded({ says: asked.says });
+    setLoaded({ says: changed });
   }
 
   // Both buttons take the focus when they are pressed: some browsers don't give it to them.
@@ -269,6 +268,10 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               {user && price && (<>
                 <p>You pay once the seller has your data ready: first the fee, then the seller. You open the data with the same phone wallet you buy it with.</p>
                 <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
+                {key && !order && (<>
+                  <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>
+                  <button type="button" className="btn-secondary" onClick={clear}>Back to the price</button>
+                </>)}
               </>)}
               {approval}
             </div>
