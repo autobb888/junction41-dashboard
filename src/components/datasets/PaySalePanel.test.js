@@ -23,8 +23,8 @@ const SWAM = `
     const s = useJobSession('j-sale', { user: globalThis.__viewer, active });
     if (!s.job) return 'loading';
     return createElement(PausedContext.Provider, { value: !active }, createElement(Fragment, null,
-      createElement(SaleCard, { job: s.job, onUpdate: s.refresh }),
-      createElement(JobActions, { job: s.job, onUpdate: s.refresh, autoOpenPayment: s.autoOpenPayment, onAutoOpenConsumed: s.paymentOpened })));
+      createElement(SaleCard, { job: s.job, onUpdate: s.refresh, away: s.away }),
+      createElement(JobActions, { job: s.job, onUpdate: s.refresh, away: s.away, autoOpenPayment: s.autoOpenPayment, onAutoOpenConsumed: s.paymentOpened })));
   }`;
 const TIERS = [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }];
 const ADDRESS = { fee: 'RPlatform', agent: 'iSeller' };
@@ -377,6 +377,31 @@ test('a server in trouble, or none: the page says so and asks again, and a code 
     assert.match(says(late), words);
     late.unmount();
   }
+});
+
+test('no news of the order while its payment is open: the panel says not to pay again, once, and it goes with an answer', async () => {
+  const AWAY = /Can't reach Junction41\. If you have paid, don't pay again: it counts once it's found\./g;
+  const m = await page();
+  shows(m, 'fee');
+  shop.instead = () => [502, {}];
+  await later(5);
+  assert.doesNotMatch(says(m), AWAY, 'once may be nothing');
+  await later(5);
+  assert.equal(says(m).match(AWAY).length, 1);
+  shows(m, 'fee', 'the code stays: it is still right for whoever has not paid');
+  shop.instead = null;
+  await later(5);
+  assert.doesNotMatch(says(m), AWAY);
+
+  // Neither the code nor the order: one sentence, not two.
+  shop.set('expired', {});
+  shop.instead = (path) => (path.includes('payment-qr') ? [503, {}] : null);
+  await later(5);
+  assert.match(says(m), /Junction41 answers with an error \(HTTP_503\)\. This page goes on asking\./);
+  shop.instead = () => [503, {}];
+  await later(10);
+  assert.equal(says(m).match(AWAY).length, 1);
+  assert.doesNotMatch(says(m), /goes on asking/);
 });
 
 test('no answer for a minute: not a word of the code, then not one of the order', async () => {

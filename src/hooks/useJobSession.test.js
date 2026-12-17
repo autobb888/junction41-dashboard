@@ -194,6 +194,53 @@ test('a read of an order that hangs ends after a while; one of other work waits 
   } finally { Object.assign(globalThis, real); }
 });
 
+test('no news twice in a row: Junction41 is away, until it answers; an older read that fails late says nothing', async () => {
+  page();
+  const answer = globalThis.__api;
+  const failures = {
+    'no connection': () => { throw new TypeError('Failed to fetch'); },
+    'an error': async () => ({ ok: false, status: 500, json: async () => ({}) }),
+    'another page': async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('<html>'); } }),
+  };
+  for (const [why, fails] of Object.entries(failures)) {
+    for (const now of [order('sealed'), job({ status: 'accepted' })]) {
+      server = now;
+      globalThis.__api = answer;
+      const m = await open({ active: true, initialJob: server });
+      const away = () => globalThis.__session.away;
+      const next = async () => { clock.advance(5000); await flush(); };
+      assert.equal(away(), false);
+      globalThis.__api = fails;
+      await next();
+      assert.equal(away(), false, `${why}: once is nothing`);
+      await next();
+      assert.equal(away(), true, why);
+      globalThis.__api = answer;
+      await next();
+      assert.equal(away(), false, `${why}: it answers again`);
+      globalThis.__api = fails;
+      await next();
+      assert.equal(away(), false, `${why}: counted from the last answer`);
+      m.unmount();
+    }
+  }
+
+  server = order('sealed');
+  globalThis.__api = answer;
+  await open({ active: true, initialJob: server });
+  const late = [];
+  globalThis.__api = () => new Promise((_, no) => late.push(() => no(new Error('aborted'))));
+  clock.advance(5000);
+  clock.advance(5000);
+  globalThis.__api = answer;
+  clock.advance(5000);
+  await flush();
+  for (const end of late) end();
+  await flush();
+  assert.equal(late.length, 2);
+  assert.equal(globalThis.__session.away, false);
+});
+
 test('an order in a tab of the swam manager that is not in front is not read', async () => {
   page();
   server = order('sealed');

@@ -25,6 +25,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const [job, setJob] = useState(initialJob);
   const [loading, setLoading] = useState(!initialJob);
   const [error, setError] = useState(null);
+  const [misses, setMisses] = useState(0); // reads in a row that brought nothing
   const [showReview, setShowReview] = useState(false);
   const [reviewMounted, setReviewMounted] = useState(false);
   const [existingReview, setExistingReview] = useState(null);
@@ -66,6 +67,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     setExistingReview(null);
     setReviewChecked(false);
     setDatasetResult(null);
+    setMisses(0);
     reviewDismissedRef.current = false;
   }, [id]);
 
@@ -188,6 +190,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
       if (!current()) return; // a newer answer is already shown, or the page moved on
       shownSeqRef.current = seq;
       setJob(data.data);
+      setMisses(0);
       if (activeRef.current) setFresh(true);
 
       // Check for existing review on this job: on the first load and when the status changes
@@ -215,7 +218,9 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
         }
       }
     } catch (err) {
-      if (current()) setError(err.message);
+      if (!current()) return;
+      setError(err.message);
+      setMisses((n) => n + 1);
     } finally {
       clearTimeout(timer);
       setLoading(false);
@@ -232,6 +237,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     job,
     loading,
     error,
+    away: misses > 1, // Junction41 gives no news of the job. Once is nothing: the next read is seconds away
     refresh: fetchJob,
     refreshWithReview: fetchJobAndReview,
     review: existingReview,

@@ -162,3 +162,17 @@ test('both pages keep every part for other work', async () => {
   for (const part of ['STEPPER', 'Accept Job', 'Accept with Verus Mobile', 'before work starts', 'Requested:']) assert.ok(text.includes(part), part);
   assert.match(says(await open('JobDetailPage', { ...work({ status: 'delivered' }), serviceType: 'dataset', datasetTerms: { q: 'red' } })), /Seller response.*The buyer asked: red/);
 });
+
+test('Junction41 does not answer: the job page says so on the card, and tells the panel that pays', async () => {
+  const m = await open('JobDetailPage', saleJob('sealed'));
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  for (let i = 0; i < 2; i++) { clock.advance(5_000); await flush(); }
+  assert.match(says(m), /Can't reach Junction41\. If you have paid, don't pay again/);
+  assert.equal(globalThis.__actions.away, true);
+  globalThis.fetch = real;
+  clock.advance(5_000);
+  await flush();
+  assert.doesNotMatch(says(m), /Can't reach/);
+  assert.equal(globalThis.__actions.away, false);
+});

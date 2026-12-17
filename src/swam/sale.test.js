@@ -214,3 +214,14 @@ test("the chat's news that the data is ready opens the payment only for an order
     rig.sockets.length = 0;
   }
 });
+
+test('Junction41 does not answer: the card of the order says so', async () => {
+  const m = await rig.show([order('released')]);
+  rig.answers['GET /v1/jobs/a'] = () => { throw new TypeError('Failed to fetch'); };
+  for (let i = 0; i < 2; i++) { rig.clock.advance(15_000); await flush(); }
+  assert.match(m.text(), /Can't reach Junction41\. What you see here may be out of date\./);
+  delete rig.answers['GET /v1/jobs/a'];
+  rig.clock.advance(15_000);
+  await flush();
+  assert.doesNotMatch(m.text(), /Can't reach/);
+});

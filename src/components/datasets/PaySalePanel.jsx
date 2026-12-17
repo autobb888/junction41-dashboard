@@ -4,6 +4,7 @@ import { useInvoice } from '../../hooks/useInvoice';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
 import { leftText } from '../../utils/date';
+import { AWAY } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
 import { safeWalletDeeplink } from '../../utils/walletDeeplink';
 import WalletRequest from '../WalletRequest';
@@ -12,9 +13,10 @@ const PAYMENT = { fee: 'of the platform fee', agent: 'to the seller' };
 const HERE = { fee: 'The platform fee is here.', agent: 'The payment to the seller is here.' };
 
 /** It comes into view again when `state` changes: a code takes more room than the line that stands for it until it is there. */
-function Frame({ state, onClose, children }) {
+function Frame({ state, away, onClose, children }) {
   return (
     <section {...useStep(state)} className="dataset-step sale-pay" aria-label="Payment">
+      {away && <p className="sale-warning">{AWAY.paying}</p>}
       {children}
       <button type="button" className="btn-secondary text-sm self-start" onClick={onClose}>Close</button>
     </section>
@@ -22,7 +24,7 @@ function Frame({ state, onClose, children }) {
 }
 
 /** Steps 1 and 2: the code of the part that comes next. `gone`: this part was here a moment ago. */
-function PayPart({ job, view: { part, parts, state }, gone, onUpdate, onClose }) {
+function PayPart({ job, view: { part, parts, state }, gone, away, onUpdate, onClose }) {
   const { invoice, refusal } = useInvoice({ jobId: job.id, part, stage: job.sale.stage, onRefused: onUpdate });
   const [, tick] = useState(0); // the time that is left goes down, also when there is no news of the order
   useEffect(() => {
@@ -36,7 +38,7 @@ function PayPart({ job, view: { part, parts, state }, gone, onUpdate, onClose })
   const deeplink = safeWalletDeeplink(invoice?.deeplink);
   const late = invoice?.late;
   const left = leftText(late ? late.completeBy : job.sale.payBy);
-  return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
+  return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} away={away} onClose={onClose}>
     <div role="status">
       <h3>{fee ? `1 of 2: the platform fee, ${coins(job.payment.feeAmount)}` : `2 of 2: the seller, ${coins(job.amount)}`}</h3>
       {parts[other] && <p>{HERE[other]}</p>}
@@ -45,7 +47,7 @@ function PayPart({ job, view: { part, parts, state }, gone, onUpdate, onClose })
     </div>
     {late && <p className="sale-warning">{`${late.message}${left ? ` ${left} left.` : ''}`}</p>}
     {!late && left && state === 'sealed' && <p>{`You have ${left} left to pay both parts.`}</p>}
-    {refusal && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
+    {refusal && !(away && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
     {!invoice && !refusal && <p role="status">Getting the code…</p>}
     {invoice && !deeplink && <p role="alert">This code can&apos;t be shown. Reload the page.</p>}
     {deeplink && (<>
@@ -72,9 +74,9 @@ function waitText({ fee, agent }, confirmations) {
 /**
  * Paying an order for a dataset with a phone wallet, which pays one thing at a time: first Junction41's fee, then the seller,
  * then their confirmations. Which step it is comes from the order as Junction41 has it, so it is the same after a reload and in
- * another tab, and no code stays for a part that is paid.
+ * another tab, and no code stays for a part that is paid. `away`: no news of the order comes; its card reads that out.
  */
-export default function PaySalePanel({ job, onUpdate, onClose }) {
+export default function PaySalePanel({ job, away, onUpdate, onClose }) {
   const view = saleView(job);
   const { step, part, parts } = view;
   const confirmations = useConfirmations(job);
@@ -82,9 +84,9 @@ export default function PaySalePanel({ job, onUpdate, onClose }) {
   const [had, setHad] = useState({ fee: false, agent: false });
   if (parts.fee && !had.fee) setHad({ ...had, fee: true });
   else if (parts.agent && !had.agent) setHad({ ...had, agent: true });
-  if (step !== 3) return <PayPart job={job} view={view} gone={had[part]} onUpdate={onUpdate} onClose={onClose} />;
+  if (step !== 3) return <PayPart job={job} view={view} gone={had[part]} away={away} onUpdate={onUpdate} onClose={onClose} />;
   return (
-    <Frame state="here" onClose={onClose}>
+    <Frame state="here" away={away} onClose={onClose}>
       <div role="status">
         <h3>Both payments are here</h3>
         <p>{waitText(parts, confirmations)} There&apos;s nothing left to pay.</p>

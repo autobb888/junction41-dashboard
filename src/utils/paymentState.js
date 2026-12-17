@@ -58,6 +58,12 @@ export function pendingText(firstSeenHeight, tip) {
   return PAYMENT_COPY.pending;
 }
 
+/** While no news comes of a job. The first is for somebody who may have paid it. */
+export const AWAY = {
+  paying: "Can't reach Junction41. If you have paid, don't pay again: it counts once it's found.",
+  else: "Can't reach Junction41. What you see here may be out of date.",
+};
+
 /** Message for a failed pay-route response body ({ error: { code, message } }). */
 export function apiErrorMessage(data, fallback = 'Action failed') {
   const e = data && data.error;

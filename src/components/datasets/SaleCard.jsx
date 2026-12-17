@@ -5,6 +5,7 @@ import { saleLines } from '../../sovdata/shared/index.ts';
 import { fileSize } from '../../utils/chatMessage';
 import { amountText } from '../../utils/currency';
 import { rowsText } from '../../utils/listing';
+import { AWAY } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
 import { escaped, shown } from '../../utils/visibleText';
 import CopyButton from '../CopyButton';
@@ -40,9 +41,9 @@ function againPath({ sellerVerusId, serviceId, datasetTerms }) {
  * An order for a dataset: what its stage means for the one who looks at it, what became of the money, and what was
  * ordered. The swam manager, the job page and the job list draw this one card. Paying, cancelling, confirming and
  * disputing are beside it, in SaleActions. `onOpen` opens the data here, and `onUpdate` reads the order again; without them
- * the card has no button for that, and no place to report a payment.
+ * the card has no button for that, and no place to report a payment. `away`: no news of the order comes from Junction41.
  */
-export default function SaleCard({ job, onOpen, onUpdate }) {
+export default function SaleCard({ job, away, onOpen, onUpdate }) {
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
@@ -53,6 +54,7 @@ export default function SaleCard({ job, onOpen, onUpdate }) {
       {view.note && <p>{`${seller ? 'Your dispatcher' : 'The seller'} wrote: “${escaped(shown(view.note))}”`}</p>}
       {/* Read out note by note: in one piece, every change would bring all the transactions again. */}
       <div role="status" aria-atomic="false" className="sale-notes">
+        {away && <p className="sale-warning">{view.canReport ? AWAY.paying : AWAY.else}</p>}
         {view.money.map(({ text, txids }) => (
           <div key={text + txids} className="sale-money">
             <p>{text}</p>

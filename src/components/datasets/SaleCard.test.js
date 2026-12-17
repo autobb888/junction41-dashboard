@@ -57,9 +57,9 @@ test('what becomes of the money is read out too, and only what is new of it', as
   const m = await card(saleJob('sealed'));
   const region = () => m.find((n) => n.props.role === 'status' && n.props['aria-atomic'] === 'false');
   assert.ok(region(), 'it is there before there is something to say: only then is a change read out');
-  assert.equal(m.textOf(region()), '');
+  assert.equal(m.textOf(region()).trim(), '');
   m.rerender({ job: saleJob('sealed', { payment: { overpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'You paid too much.' }] } }) });
-  assert.match(m.textOf(region()), /^You paid too much\./);
+  assert.match(m.textOf(region()).trim(), /^You paid too much\./);
 });
 
 test('how many confirmations it needs comes from Junction41, for this amount, and is read once for all cards', async () => {
@@ -251,4 +251,21 @@ test('one press sends it once, and the answer stays when the order goes on', asy
   assert.match(m.text(), /Both payments are here/);
   assert.match(m.text(), /Verified/);
   assert.ok(!m.find((n) => n.type === 'form'), 'nothing is left to report');
+});
+
+test('no answer from Junction41: the card says so, to its buyer with what that means for a payment, and nobody is sent to pay', async () => {
+  const load_ = await load();
+  const PAID_IT = "Can't reach Junction41. If you have paid, don't pay again: it counts once it's found.";
+  const OLD = "Can't reach Junction41. What you see here may be out of date.";
+  const says = (m) => m.textOf(m.find((n) => n.props.className === 'sale-notes')).replace(/\s+/g, ' ').trim();
+  for (const [viewer, job, words] of [
+    ['iMe', saleJob('sealed'), PAID_IT], ['iMe', saleJob('expired'), PAID_IT], ['iMe', saleJob('closed'), PAID_IT], ['iMe', saleJob('hired'), OLD], ['iMe', saleJob('released'), OLD],
+    ['iSeller', saleJob('sealed'), OLD], ['iSeller', saleJob('hired'), OLD],
+  ]) {
+    globalThis.__viewer = { verusId: viewer };
+    const m = await card(job, { away: true, onUpdate() {} }, load_);
+    assert.equal(says(m), words, `${viewer} ${job.sale.stage}`);
+    m.rerender({ job, away: false, onUpdate() {} });
+    assert.equal(says(m), '');
+  }
 });

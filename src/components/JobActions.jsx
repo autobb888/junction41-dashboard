@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
+import { AWAY, apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
 import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
@@ -575,7 +575,9 @@ export default function JobActions(props) {
   return isSale(props.job) ? <SaleActions {...props} /> : <WorkActions {...props} />;
 }
 
-function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
+const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
+
+function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -1146,6 +1148,8 @@ function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJob
       )}
 
       {/* Sign Panel (accept/complete) */}
+      {away && PAYING.includes(signPanel?.type) && <p role="status" className="text-xs text-amber-300">{AWAY.paying}</p>}
+
       {/* Pay both QRs at once (default scan-to-pay) */}
       {signPanel && signPanel.type === 'pay-both' && (
         <PayBothPanel

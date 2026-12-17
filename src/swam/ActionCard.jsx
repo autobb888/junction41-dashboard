@@ -60,7 +60,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
         <div id={bodyId} className="swam-actions-body" hidden={!canAct || !open}>
           <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={onChanged} />
           <JobActions
-            job={job} datasetAnswer={session.datasetResult} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
+            job={job} away={session.away} datasetAnswer={session.datasetResult} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
             onJobStarted={refresh} onReviewRequested={reviewWindow.request} onStateChange={onStateChange}
             extensionsVersion={extensionsVersion} payingExtensionId={chat.budgetPayment?.extensionId} ask={asked}
           />

@@ -18,7 +18,7 @@ const NO_EXTENSIONS = { extensionRequests: 0, extensionsToPay: 0, extensions: []
  * What can be done with an order for a dataset: cancel it before its data is ready, pay it, confirm it, dispute it. The
  * seller's program does the rest by itself. It takes the props of JobActions, which draws it for such an order.
  */
-export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onReviewRequested, onStateChange, ask }) {
+export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onReviewRequested, onStateChange, ask }) {
   const { user } = useAuth();
   const buyer = job.buyerVerusId === user?.verusId;
   const seller = job.sellerVerusId === user?.verusId;
@@ -120,7 +120,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
         </>)}
         {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
       </div>
-      {open?.type === 'pay' && <PaySalePanel job={job} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}
+      {open?.type === 'pay' && <PaySalePanel job={job} away={away} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}
       {open?.type === 'sign' && <SignPanel action="complete" command={open.command} message={open.message} busy={busy} onSubmit={confirm} onCancel={() => setPanel(null)} />}
       {open?.type === 'phone' && (
         // It stays while the order turns completed, to say what became of the review.

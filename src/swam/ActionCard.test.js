@@ -335,6 +335,25 @@ test('an open payment asks about its job within the limit of 30 a minute, and no
   assert.match(m.text(), /received/, 'it picks up where it was');
 });
 
+test('Junction41 does not answer while a payment is open: it says not to pay again, and it goes with an answer', async () => {
+  const AWAY = /Can't reach Junction41\. If you have paid, don't pay again: it counts once it's found\./;
+  payable();
+  const m = await rig.show([job('a', { status: 'accepted', payment: {} })]);
+  const wait = async () => { rig.clock.advance(5_000); await flush(); };
+  rig.answers['GET /v1/jobs/a'] = () => { throw new TypeError('Failed to fetch'); };
+  await wait();
+  assert.doesNotMatch(m.text(), AWAY);
+  await wait();
+  assert.match(m.text(), AWAY);
+  await m.press(lastButton(m, 'Close'));
+  assert.doesNotMatch(m.text(), AWAY, 'no payment is open');
+  await m.press(m.button('Pay All in One TX'));
+  assert.match(m.text(), AWAY);
+  delete rig.answers['GET /v1/jobs/a'];
+  await wait();
+  assert.doesNotMatch(m.text(), AWAY);
+});
+
 const asks = (path) => rig.sent(path, 'GET').length;
 const aMinute = async (path) => { const n = asks(path); for (let i = 0; i < 30; i++) { rig.clock.advance(2_000); await flush(); } return asks(path) - n; };
 

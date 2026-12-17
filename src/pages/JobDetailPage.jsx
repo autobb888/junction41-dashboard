@@ -33,7 +33,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const {
-    job, loading, error, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
+    job, loading, error, away, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
     review: existingReview, reviewChecked, datasetResult, disputeAction, onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment, openPayment, paymentOpened,
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
@@ -83,7 +83,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
   const actions = (isBuyer || isSeller) && (
-    <JobActions job={job} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+    <JobActions job={job} away={away} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
   );
 
   return (
@@ -117,7 +117,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {sale && (
         <div className="card space-y-4">
           <h1 className="text-xl font-bold text-white">{hireWords(job)}</h1>
-          <SaleCard job={job} onUpdate={fetchJob} />
+          <SaleCard job={job} away={away} onUpdate={fetchJob} />
           {actions}
         </div>
       )}
