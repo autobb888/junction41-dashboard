@@ -43,7 +43,7 @@ export function needsYou(job, { budgetRequests = [], extensionRequests = 0, exte
 }
 
 function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer }) {
-  if (isSale(job)) return saleView(job).needs ?? (job.status === 'disputed' && disputeAction === 'rework' ? 'Answer the rework offer' : null);
+  if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
   if (leg === 'agent') return 'Pay the sovagent';
   if (leg === 'fee') return 'Pay the platform fee';

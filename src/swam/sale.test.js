@@ -40,7 +40,7 @@ test('in the lists an order has the name of its stage, and an end is never calle
   assert.equal(projectFromJob(order('declined')).root.state, 'failed');
   assert.equal(projectFromJob(order('expired')).root.state, 'working', 'it can still be completed');
   assert.ok(!isDone(projectFromJob(order('expired'))), 'so it keeps its tab');
-  assert.equal(waitsOnYou(projectFromJob(order('released', { status: 'disputed' }), { disputeAction: 'rework' })), 'Answer the rework offer');
+  assert.equal(waitsOnYou(projectFromJob(order('released', { status: 'disputed' }), { disputeAction: 'rework' })), null, 'a dataset is not made again');
 });
 
 test('other work keeps its names', () => {

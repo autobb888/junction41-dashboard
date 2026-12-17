@@ -317,3 +317,21 @@ test('the panel is a phone-signing screen: it names the switch, and its requests
   assert.doesNotMatch(src, /fetch\(/);
   assert.match(fs.readFileSync('src/hooks/useDisputePhone.js', 'utf8'), /from '\.\.\/utils\/disputePhone'/);
 });
+
+// ── An order for a dataset ──────────────────────────────────────────────────
+// What is sold is one fixed edition: it can't be made again, and the server takes no second delivery of it.
+test('a dispute about a dataset offers no rework, to neither side; other work keeps it', async () => {
+  const named = (m) => { const found = []; m.find((n) => { if (n.type === 'button') found.push(m.textOf(n).trim()); return false; }); return found; };
+  for (const [order, rework] of [[job({ status: 'disputed' }), true], [job({ status: 'disputed', sale: { stage: 'released' } }), false]]) {
+    const { m } = await mountModal({ job: order, dispute: PENDING, role: 'seller' });
+    assert.deepEqual(named(m).filter((name) => ['Refund', 'Rework', 'Reject'].includes(name)), rework ? ['Refund', 'Rework', 'Reject'] : ['Refund', 'Reject']);
+
+    const waits = (await mountModal({ job: order, dispute: PENDING })).m;
+    assert.match(waits.text(), rework ? /can respond with a refund, rework offer, or rejection\./ : /can respond with a refund or a rejection\./);
+
+    const offered = (await mountModal({ job: order, dispute: REWORK })).m;
+    assert.equal(named(offered).includes('Accept Rework'), rework);
+    assert.equal(/rework panel|Sign with Verus Mobile/.test(offered.text()), rework);
+    assert.match(offered.text(), /I will redo it/, 'what the seller wrote is there');
+  }
+});

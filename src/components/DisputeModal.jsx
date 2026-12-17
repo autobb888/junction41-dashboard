@@ -9,6 +9,7 @@ import DisputePhoneSign from './DisputePhoneSign';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
+import { isSale } from '../utils/saleStage';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -65,9 +66,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     return () => { document.removeEventListener('keydown', handleKeyDown); clearTimeout(timer); };
   }, [handleKeyDown]);
 
+  const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
   const isFilingPhase = !dispute;
   const isRespondPhase = dispute?.action === 'pending' && role === 'seller';
-  const isReworkAcceptPhase = dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
+  const isReworkAcceptPhase = canRework && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
   const isRejectedPhase = dispute?.action === 'rejected';
   const isDeclinedReworkPhase = dispute?.action === 'rework' && dispute?.rework_accepted === false;
   const isRefundedPhase = dispute?.action === 'refund';
@@ -306,7 +308,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             <div className="flex gap-2 mb-4">
               {[
                 { key: 'refund', label: 'Refund', icon: DollarSign },
-                { key: 'rework', label: 'Rework', icon: RefreshCw },
+                ...(canRework ? [{ key: 'rework', label: 'Rework', icon: RefreshCw }] : []),
                 { key: 'rejected', label: 'Reject', icon: X },
               ].map(opt => (
                 <button
@@ -560,7 +562,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               <div>
                 <p className="text-sm text-amber-400 font-medium">Waiting for seller response.</p>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  The seller has been notified and can respond with a refund, rework offer, or rejection.
+                  {`The seller has been notified and can respond with a ${canRework ? 'refund, rework offer, or rejection' : 'refund or a rejection'}.`}
                 </p>
               </div>
             </div>

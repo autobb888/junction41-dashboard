@@ -17,6 +17,7 @@ import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
@@ -616,14 +617,16 @@ function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJob
     onStateChange?.({ panelOpen, extensionRequests, extensionsToPay, extensions });
   }, [panelOpen, extensionRequests, extensionsToPay, extensions, onStateChange]);
 
-  async function fetchDispute() {
-    try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/dispute`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setCurrentDispute(data.dispute);
-      }
-    } catch { /* the modal opens without the dispute; opening it again fetches again */ }
+  async function openDispute() {
+    if (job.status === 'disputed') {
+      setLoading(true);
+      setError(null);
+      const dispute = await fetchDispute(job.id);
+      setLoading(false);
+      if (!dispute) { setError(DISPUTE_UNREAD); return; }
+      setCurrentDispute(dispute);
+    }
+    setShowDisputeModal(true);
   }
 
   async function fetchExtensions() {
@@ -674,10 +677,8 @@ function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJob
   // signature may be half typed in it.
   useEffect(() => {
     if (!ask || !isBuyer) return;
-    if (ask === 'dispute') {
-      if (job.status === 'disputed') fetchDispute();
-      setShowDisputeModal(true);
-    } else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
+    if (ask === 'dispute') openDispute();
+    else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
     else if (!signPanel && ask === 'time') setSignPanel({ action: 'extension', type: 'extension' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask]);
@@ -961,14 +962,14 @@ function WorkActions({ job, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJob
 
         {/* Respond to dispute — agent side */}
         {isSeller && job.status === 'disputed' && (
-          <button onClick={() => { fetchDispute(); setShowDisputeModal(true); }} disabled={loading} className="btn-danger text-sm">
+          <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
             Respond to Dispute
           </button>
         )}
 
         {/* Rework offer — buyer side */}
         {isBuyer && job.status === 'disputed' && (
-          <button onClick={() => { fetchDispute(); setShowDisputeModal(true); }} disabled={loading} className="text-sm px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20">
+          <button onClick={openDispute} disabled={loading} className="text-sm px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20">
             View Dispute
           </button>
         )}

@@ -4,6 +4,7 @@ import { useStep } from '../../hooks/useStep';
 import { apiFetch } from '../../utils/api';
 import { jsonBody } from '../../utils/fetchWithin';
 import { apiErrorMessage } from '../../utils/paymentState';
+import { DISPUTE_UNREAD, fetchDispute } from '../../utils/readDispute';
 import { saleView } from '../../utils/saleStage';
 import { signMessageCommand } from '../../utils/shellQuote';
 import CompletePhoneSign from '../CompletePhoneSign';
@@ -25,15 +26,28 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [panel, setPanel] = useState(null); // { type: 'pay' | 'phone' | 'sign', … }
-  const [dispute, setDispute] = useState(null); // { known }: its window is open
+  const [disputing, setDisputing] = useState(null); // { known }: its window is open
 
   const { canPay, choices, step } = view;
   const toPay = canPay || step === 3;
-  // The payment goes when there is none any more, and beside one that can't be matched: there it is open only if it was asked for.
-  const open = panel?.type === 'pay' && !(toPay || (step && panel.anyway)) ? null : panel;
   const place = useStep(null); // it has the focus when a button of its own goes
   const canConfirm = choices.includes('confirm');
   const canDispute = choices.includes('dispute');
+
+  // The order may move on while something is open here, by Junction41 or by somebody on another device. What can't be done any
+  // more closes, for good; and a refusal goes, because the card says what is true now.
+  const now = `${job.sale?.stage} ${job.status}`;
+  const [then, setThen] = useState(now);
+  if (then !== now) { setThen(now); setError(null); }
+  const stillOpen = {
+    pay: toPay || (step && panel?.anyway), // beside a payment that can't be matched only if it was asked for
+    sign: canConfirm,
+    phone: canConfirm || job.status === 'completed', // it stays to say what became of the review
+  };
+  const open = panel && stillOpen[panel.type] ? panel : null;
+  if (panel && !open) setPanel(null);
+  const dispute = disputing && canDispute && Boolean(disputing.known) === (job.status === 'disputed') ? disputing : null;
+  if (disputing && !dispute) setDisputing(null);
 
   const panelOpen = Boolean(open || dispute);
   useEffect(() => { onStateChange?.({ panelOpen, ...NO_EXTENSIONS }); }, [panelOpen, onStateChange]);
@@ -45,12 +59,13 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
   }, [autoOpenPayment, toPay, onAutoOpenConsumed]);
 
   async function openDispute() {
-    let known = null;
-    if (job.status === 'disputed') {
-      // The window opens without it too; opening it again reads it again.
-      known = await apiFetch(`/v1/jobs/${job.id}/dispute`).then(async (res) => (res.ok ? (await res.json()).dispute : null)).catch(() => null);
-    }
-    setDispute({ known });
+    if (job.status !== 'disputed') { setDisputing({ known: null }); return; }
+    setBusy(true);
+    setError(null);
+    const known = await fetchDispute(job.id);
+    if (known) setDisputing({ known });
+    else setError(DISPUTE_UNREAD);
+    setBusy(false);
   }
 
   // A command typed in the swam manager opens what its button opens.
@@ -103,7 +118,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
           <button type="button" className="btn-primary text-sm" disabled={busy} onClick={signToConfirm}>Confirm Complete</button>
           <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => setPanel({ type: 'phone' })}>Confirm with Verus Mobile</button>
         </>)}
-        {canDispute && <button type="button" className="btn-danger text-sm" onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
+        {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
       </div>
       {open?.type === 'pay' && <PaySalePanel job={job} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}
       {open?.type === 'sign' && <SignPanel action="complete" command={open.command} message={open.message} busy={busy} onSubmit={confirm} onCancel={() => setPanel(null)} />}
@@ -111,7 +126,7 @@ export default function SaleActions({ job, onUpdate, autoOpenPayment, onAutoOpen
         // It stays while the order turns completed, to say what became of the review.
         <CompletePhoneSign job={job} onCancel={() => setPanel(null)} onCompleted={() => onUpdate?.()} onDone={({ reviewed }) => { setPanel(null); if (!reviewed) onReviewRequested?.(); }} />
       )}
-      {dispute && <DisputeModal job={job} dispute={dispute.known} role={buyer ? 'buyer' : 'seller'} onClose={() => setDispute(null)} onAction={() => onUpdate?.()} />}
+      {dispute && <DisputeModal job={job} dispute={dispute.known} role={buyer ? 'buyer' : 'seller'} onClose={() => setDisputing(null)} onAction={() => onUpdate?.()} />}
     </div>
   );
 }

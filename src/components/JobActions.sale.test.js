@@ -213,3 +213,103 @@ test('the swam manager hears when a panel is open, so that it keeps it', async (
   now(saleJob('released'));
   assert.equal(states.at(-1).panelOpen, false, 'the data closes it');
 });
+
+// ── What somebody else did in the meantime ──────────────────────────────────
+const disabled = (m, name) => m.button(name).props.disabled === true;
+test('while Junction41 is asked, nothing can be pressed a second time', async () => {
+  let reply;
+  const waits = () => { globalThis.fetch = () => new Promise((yes) => { reply = () => yes({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: {} }), clone() { return this; } }); }); };
+  const m = await actions(saleJob('hired'));
+  waits();
+  m.click(m.button('Cancel'));
+  assert.equal(disabled(m, 'Cancel'), true);
+  reply();
+  await flush();
+  assert.equal(disabled(m, 'Cancel'), false);
+});
+
+test('a confirmation that is refused: the panel stays with what was signed, and nobody is asked for a review', async () => {
+  let reviewed = 0;
+  answer = () => [400, { error: { code: 'INVALID_SIGNATURE', message: 'This signature is not yours.' } }];
+  const m = await actions(saleJob('released'), { onReviewRequested: () => { reviewed += 1; } });
+  m.click(m.button('Confirm Complete'));
+  m.change(m.find((n) => n.type === 'input'), 'AWsig');
+  m.click(m.button('Submit'));
+  await flush();
+  assert.match(m.text(), /This signature is not yours\..*Sign to complete/s);
+  assert.equal(m.find((n) => n.type === 'input').props.value, 'AWsig');
+  assert.equal(reviewed, 0);
+});
+
+test('a refusal goes when the order has moved on: what it says now is on its card', async () => {
+  answer = () => [409, { error: { code: 'INVALID_STATE', message: 'Only a requested job can be cancelled.' } }];
+  const m = await actions(saleJob('hired'));
+  m.click(m.button('Cancel'));
+  await flush();
+  assert.match(m.text(), /Only a requested job can be cancelled\./);
+  m.rerender({ job: saleJob('hired'), onUpdate() {} });
+  assert.match(m.text(), /Only a requested job/, 'the same order, read again');
+  for (const job of [saleJob('sealed'), saleJob('released'), saleJob('released', { status: 'completed' })]) {
+    m.rerender({ job, onUpdate() {} });
+    assert.doesNotMatch(m.text(), /Only a requested job/);
+  }
+});
+
+test('what can no longer be done closes, and does not come back by itself', async () => {
+  const opens = [
+    ['Confirm Complete', /Sign to complete/], ['Confirm with Verus Mobile', /PHONE/], ['Dispute', /DISPUTE as buyer/],
+  ];
+  for (const [button, words] of opens) {
+    const m = await actions(saleJob('released'));
+    const now = (over) => m.rerender({ job: saleJob('released', over), onUpdate() {} });
+    m.click(m.button(new RegExp(`^${button}$`)));
+    assert.match(m.text(), words, button);
+    now();
+    assert.match(m.text(), words, `${button}: the same order, read again`);
+    now({ status: 'disputed' });
+    assert.doesNotMatch(m.text(), words, `${button}: disputed on another device`);
+    now();
+    assert.doesNotMatch(m.text(), words, `${button}: the dispute was withdrawn`);
+  }
+  const m = await actions(saleJob('released'));
+  m.click(m.button(/^Dispute$/));
+  m.rerender({ job: saleJob('released', { status: 'completed' }), onUpdate() {} });
+  assert.doesNotMatch(m.text(), /DISPUTE/, 'completed on another device: it cannot be disputed any more');
+
+  globalThis.__viewer = SELLER;
+  answer = () => [200, { dispute: { id: 'd1' } }];
+  const s = await actions(saleJob('released', { status: 'disputed' }));
+  s.click(s.button('Respond to Dispute'));
+  await flush();
+  s.rerender({ job: saleJob('released', { status: 'disputed' }), onUpdate() {} });
+  assert.match(s.text(), /DISPUTE as seller/, 'an answer is typed in it');
+  s.rerender({ job: saleJob('released', { status: 'resolved' }), onUpdate() {} });
+  assert.doesNotMatch(s.text(), /DISPUTE/);
+});
+
+test('a dispute that cannot be read says so, for every kind of work, and no window to file another one opens', async () => {
+  const UNREAD = /This dispute can't be read right now\. Try again\./;
+  const work = { ...saleJob('released', { status: 'disputed' }), serviceType: 'agent', datasetTerms: null, sale: null };
+  for (const [viewer, name] of [[BUYER, 'View Dispute'], [SELLER, 'Respond to Dispute']]) {
+    for (const job of [saleJob('released', { status: 'disputed' }), work]) {
+      globalThis.__viewer = viewer;
+      const why = `${name}, ${job.sale ? 'an order' : 'work'}`;
+      const answers = [() => [500, {}], () => [404, {}], () => [200, { dispute: null }], () => { throw new TypeError('Failed to fetch'); }];
+      for (const bad of answers) {
+        answer = (url) => (url.endsWith('/dispute') ? bad() : [200, { data: [] }]);
+        const m = await actions(job);
+        m.click(m.button(name));
+        assert.doesNotMatch(m.text(), /DISPUTE/, `${why}: not while it is read`);
+        await flush();
+        assert.doesNotMatch(m.text(), /DISPUTE/, why);
+        assert.match(m.text(), UNREAD, why);
+        answer = (url) => [200, url.endsWith('/dispute') ? { dispute: { id: 'd7' } } : { data: [] }];
+        m.click(m.button(name));
+        await flush();
+        assert.match(m.text(), /DISPUTE as/, why);
+        assert.deepEqual(globalThis.__dispute.dispute, { id: 'd7' });
+        assert.doesNotMatch(m.text(), UNREAD, why);
+      }
+    }
+  }
+});
