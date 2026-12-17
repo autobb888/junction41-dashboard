@@ -730,7 +730,7 @@ test('no clear answer to "Confirm": the status says what became of it, and nobod
     server.status = { status: 'completed', jobId: 'job-7' };
     await m.press(CONFIRM);
     await wait(m);
-    assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed'], name);
+    assert.deepEqual(m.done, [{ id: 'job-7' }, 'closed'], name);
 
     m = await opened(); // the approval is used up and there is no job
     server.status = { status: 'completed', jobId: null };
@@ -749,7 +749,7 @@ test('no clear answer to "Confirm": the status says what became of it, and nobod
   }
 });
 
-test('the status does not answer either: the page goes on asking and says so; the job is read before the window closes', async () => {
+test('the status does not answer either: the page goes on asking and says so; the number of the job is enough to go to it', async () => {
   const m = await until('approved');
   server.confirm = lost;
   server.status = lost;
@@ -760,30 +760,20 @@ test('the status does not answer either: the page goes on asking and says so; th
   await m.pass(1200);
   assert.equal(m.offers(GO), false, 'the request has ended by now, but the hire may have been made');
   server.status = { status: 'completed', jobId: 'job-7' };
-  server.job = () => reply(500, {});
+  server.job = () => reply(500, {}); // its page says so, and this seller's other datasets are free
   await m.pass(2.5);
-  assert.deepEqual(m.done, []);
-  server.job = null;
-  await m.pass(2.5);
-  assert.deepEqual(m.done, [jobOf('job-7', 1001), 'closed']);
+  assert.deepEqual(m.done, [{ id: 'job-7' }, 'closed']);
 });
 
-test('a status, or a job, that never comes counts as no answer after 15 seconds', async () => {
-  for (const stalls of ['status', 'job']) {
-    newTab();
-    server.status = { status: 'pending' };
-    const m = await until('approved', await hireWindow(orchard()));
-    server.confirm = lost;
-    server.status = { status: 'completed', jobId: 'job-7' };
-    server[stalls] = hangs;
-    await m.press(CONFIRM);
-    await m.pass(2.5);
-    assert.doesNotMatch(m.says(), /can't be reached/, stalls);
-    await m.pass(15);
-    assert.match(m.says(), /can't be reached/, stalls);
-    server.job = null;
-    m.unmount();
-  }
+test('a status that never comes counts as no answer after 15 seconds', async () => {
+  const m = await until('approved');
+  server.confirm = lost;
+  server.status = hangs;
+  await m.press(CONFIRM);
+  await m.pass(2.5);
+  assert.doesNotMatch(m.says(), /can't be reached/);
+  await m.pass(15);
+  assert.match(m.says(), /can't be reached/);
 });
 
 test('after an unclear answer: ended, unknown, or no longer this browser’s', async () => {
@@ -890,7 +880,7 @@ test('a reload while the confirmation is on its way asks what became of it', asy
   await m.press(CONFIRM);
   server.status = { status: 'completed', jobId: 'job-7' };
   m = await reload(m);
-  assert.deepEqual([m.done, confirms().length], [[jobOf('job-7', 1001), 'closed'], 1]);
+  assert.deepEqual([m.done, confirms().length], [[{ id: 'job-7' }, 'closed'], 1]);
 });
 
 // The answer to "Confirm" was lost, and the page is loaded again before it is known what became of the hire.
@@ -919,7 +909,7 @@ test('confirmed, and no answer: that hire is asked about first, whatever the que
     assert.ok(m.says().indexOf('Your hire of orchard-2026') < m.says().indexOf('Every apple'), `${what}: at the top, where a phone shows it`);
     server.status = { status: 'completed', jobId: 'job-7' };
     await m.pass(2.5);
-    assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed'], what);
+    assert.deepEqual(m.done, [{ id: 'job-7' }, 'closed'], what);
     assert.deepEqual(sent, [], what);
     assert.equal(keptNames().some((name) => /orchard-2026|new$/.test(name)), false, `${what}: that purchase is done, and its number is used`);
     newTab();
@@ -961,7 +951,7 @@ test('closed while the confirmation is on its way, and another window opened at 
   assert.deepEqual([m.problems(), m.offers(CHECK)], ['', false], 'the approval is used now, and the job is being written');
   server.status = { status: 'completed', jobId: 'job-7' };
   await m.pass(2.5);
-  assert.deepEqual(m.done, [jobOf('job-7', server.sale), 'closed']);
+  assert.deepEqual(m.done, [{ id: 'job-7' }, 'closed']);
 });
 
 test('confirmed, and no answer, with another question on the screen: an approval that still counts is kept for its own', async () => {
@@ -1072,6 +1062,28 @@ test('what is kept: the question and its price, nothing of the seller’s, and n
   assert.deepEqual(Object.keys(localStorage), []);
   assert.doesNotMatch(JSON.stringify(sent), /key of|one-time/);
   assert.doesNotMatch(m.says(), /key of 1|one-time/);
+});
+
+test('a dataset that is only looked at keeps nothing, and neither does a question that is taken back', async () => {
+  const other = orchard({ datasetId: 'pears', title: 'Pears' });
+  const m = await hireWindow(orchard(), { datasets: [orchard(), other] });
+  m.fill('Dataset', 'pears');
+  m.fill('Dataset', 'orchard-2026');
+  await settle();
+  assert.deepEqual(keptNames(), ['iBuyer/hire']);
+  for (const [change, back] of [
+    [() => m.fill(FIND, 'ripe'), () => m.fill(FIND, '')], [() => m.pick('Everything'), () => m.pick('Some rows')], [() => m.fill('At most this many rows (optional)', '5'), () => m.fill('At most this many rows (optional)', '')],
+    [() => m.fill('Order (optional)', 'weight_g'), () => m.fill('Order (optional)', '')], [() => m.press('Add a condition'), () => m.click(m.byLabel('Remove condition 1'))],
+  ]) {
+    await change();
+    await settle();
+    assert.deepEqual(keptNames(), ['iBuyer/hire', 'iBuyer/hire/iSeller/orchard-2026'], `${change}`);
+    await back();
+    await settle();
+    assert.deepEqual(keptNames(), ['iBuyer/hire'], `${change}`);
+  }
+  await m.press(CHECK);
+  assert.deepEqual(keptNames(), ['iBuyer/hire', 'iBuyer/hire/iSeller/orchard-2026'], 'every row, with its price, is a question too');
 });
 
 test('kept for the same buyer, seller and dataset only; of another edition it says so, and the price has to be asked again', async () => {

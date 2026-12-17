@@ -9,7 +9,7 @@ import useSaleHire from '../../hooks/useSaleHire';
 import { browserProblem } from '../../sovdata/saleWorker.js';
 import { saleTerms } from '../../sovdata/shared/index.ts';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
-import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
+import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
@@ -112,7 +112,9 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   useEffect(() => {
     if (!user) return;
     remember(hires, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId });
-    remember(`${hires}/${datasetKey(dataset)}`, keptQuestion(form, price, dataset));
+    const name = `${hires}/${datasetKey(dataset)}`;
+    if (price || isFilled(form, dataset)) remember(name, keptQuestion(form, price, dataset));
+    else forgetKey(name);
   }, [user, hires, dataset, form, price]);
 
   const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire

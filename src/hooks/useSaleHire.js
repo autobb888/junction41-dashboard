@@ -166,12 +166,11 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
         : `Your hire of ${earlier} from before did not get through, and nothing was ordered.`);
     }
 
-    async function read() {
-      const now = await fetchWithin(`/v1/jobs/consent/status/${request.challengeId}`, { ms: POLL_LIMIT_MS }).catch((e) => {
+    function read() {
+      return fetchWithin(`/v1/jobs/consent/status/${request.challengeId}`, { ms: POLL_LIMIT_MS }).catch((e) => {
         if (e.code === 'NOT_FOUND') return { status: 'expired' };
         throw e;
       });
-      return now.jobId ? { ...now, job: await fetchWithin(`/v1/jobs/${now.jobId}`, { ms: POLL_LIMIT_MS }) } : now;
     }
 
     async function look() {
@@ -193,10 +192,10 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
       if (mine !== turn.current) return;
       failedInARow = 0;
       setState((s) => ({ ...s, outage: null }));
-      const { status, job } = now;
+      const { status, jobId } = now;
       if (status !== last.status) last = { status, since: Date.now() };
       const isSettled = Date.now() - last.since >= SETTLED_AFTER_MS;
-      if (job) finish(job, false);
+      if (jobId) finish({ id: jobId }, false); // the number is enough: its page reads it
       // An earlier hire may have been confirmed a moment ago, in a window that was closed. Junction41 can still be at it.
       else if (status === 'awaiting_confirm' && (!earlier || isSettled)) end({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
       else if (status === 'expired') end({ says: phase === 'waiting' ? ENDED : RAN_OUT });

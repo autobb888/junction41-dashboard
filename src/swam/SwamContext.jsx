@@ -125,7 +125,9 @@ function swamActions(initial, setStored) {
     return next;
   }
 
+  /** A job that was just made. One of which only the number is known is read by its page, as any address is. */
   function hired(job) {
+    if (!job.status) return 'unread';
     touched.set(job.id, Date.now());
     commit((s) => opened({ ...s, jobs: withJob(s.jobs, job) }, job.id));
     return latest.pendingOpen === job.id ? 'full' : 'open';

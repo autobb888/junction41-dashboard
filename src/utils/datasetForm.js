@@ -23,6 +23,8 @@ export const sortableColumns = (fields) => fields.filter((f) => f.type !== 'bool
  * value a line for "is one of"), `picked` the ticked values. `sort` is null or { field, dir: 'asc' | 'desc' }, `limit` typed text.
  */
 export const emptyForm = (dataset) => ({ buy: dataset.pricing ? 'rows' : 'whole', conditions: [], q: '', sort: null, limit: '' });
+/** Whether something was asked in it. */
+export const isFilled = (form, dataset) => form.buy !== emptyForm(dataset).buy || form.conditions.length > 0 || Boolean(form.q || form.sort || form.limit);
 
 const blank = (field) => ({ field: field.name, op: opsFor(field)[0], text: '', picked: [] });
 

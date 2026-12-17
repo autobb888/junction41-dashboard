@@ -73,6 +73,45 @@ test('a tab keeps the 100 newest: the oldest go first, and nothing else in the t
   assert.equal(Object.keys(sessionStorage).length, 101);
 });
 
+test('with more than 100 the questions go first, and last the keys and a hire that may have been made, however old they are', () => {
+  let clock = 1000;
+  const after = (fn) => { clock += 1; fn(); };
+  Date.now = () => clock;
+  after(() => rememberKey('iMia/iShop/1', 'key', { sale: 1 }));
+  after(() => rememberKey('iMia/iShop/request', 'one-time key', {}));
+  after(() => remember('iMia/order/iShop/apples', { phase: 'checking' }));
+  after(() => remember('iMia/order/iShop/pears', { phase: 'waiting' }));
+  after(() => remember('iMia/hire', { at: '/' }));
+  const question = (i) => `iMia/hire/iShop/d${i}`;
+  for (let i = 1; i <= 150; i += 1) after(() => remember(question(i), { form: {} }));
+  const there = (...names) => names.filter((name) => recall(name));
+  const purchase = ['iMia/iShop/1', 'iMia/iShop/request', 'iMia/order/iShop/apples', 'iMia/order/iShop/pears', 'iMia/hire'];
+  assert.deepEqual(there(...purchase), purchase);
+  assert.deepEqual(there(question(55), question(56), question(150)), [question(56), question(150)], 'of the questions the newest stay');
+  for (let sale = 2; sale <= 98; sale += 1) after(() => rememberKey(`iMia/iShop/${sale}`, 'key', { sale }));
+  assert.deepEqual(there(...purchase, question(150)), ['iMia/iShop/1', 'iMia/iShop/request', 'iMia/order/iShop/apples']);
+  after(() => remember(question(1), { form: {} }));
+  assert.deepEqual(there('iMia/iShop/1', question(1)), ['iMia/iShop/1'], 'a question takes the place of no key');
+});
+
+test('signing out and in again in one tab: its own sign-out is not heard later as one of another tab', () => {
+  const shown = new Set();
+  globalThis.window = { addEventListener(type, fn) { if (type === 'pageshow') shown.add(fn); }, removeEventListener() {} };
+  let clock = 1000;
+  Date.now = () => clock;
+  let heard = 0;
+  hearSignOuts(() => { heard += 1; });
+  clock = 2000;
+  saySignOut();
+  clock = 3000;
+  rememberKey('iMia/iShop/1', 'key', {}); // signed in again, and a purchase
+  shown.forEach((fn) => fn()); // to another site, and back
+  assert.deepEqual([heard, Boolean(recallKey('iMia/iShop/1'))], [0, true]);
+  localStorage.setItem(Object.keys(localStorage)[0], 4000); // another tab, while this page was put aside
+  shown.forEach((fn) => fn());
+  assert.equal(heard, 1);
+});
+
 test('signing out is heard in the other tabs, and one that was put away meanwhile finds it out when it is opened again', () => {
   const listeners = new Set();
   const shown = new Set();
@@ -84,15 +123,16 @@ test('signing out is heard in the other tabs, and one that was put away meanwhil
   rememberKey('iMia/iShop/1', 'key', {});
   const stop = hearSignOuts(() => { heard += 1; });
   assert.ok(recallKey('iMia/iShop/1'), 'nobody has ever signed out');
+  const another = () => localStorage.setItem('j41-signed-out', clock); // as another tab says it
   clock = 2000;
-  saySignOut(); // in another tab
+  another();
   for (const fn of listeners) { fn({ key: 'theme' }); fn({ key: Object.keys(localStorage)[0] }); }
   assert.equal(heard, 1);
   assert.deepEqual(Object.values(localStorage), ['2000'], 'only the time is told');
   shown.forEach((fn) => fn());
   assert.equal(heard, 1, 'it was heard already');
   clock = 2500;
-  saySignOut(); // while the browser kept this page aside: nothing was heard
+  another(); // while the browser kept this page aside: nothing was heard
   shown.forEach((fn) => fn());
   assert.equal(heard, 2, 'it looks when it is shown again');
   shown.forEach((fn) => fn());

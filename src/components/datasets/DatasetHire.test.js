@@ -802,6 +802,21 @@ test('in the form: a new condition has the focus, after one is removed the butto
   m.goesRound('eight conditions: the button that adds one is off');
 });
 
+test('going through the datasets with the arrow keys leaves the focus on the list, whatever was asked of them', async () => {
+  const other = orchard({ datasetId: 'pears', title: 'Pears' });
+  const m = await keyboard(orchard(), { datasets: [orchard(), other] });
+  await m.enter('Add a condition');
+  m.focusOn(m.byLabel('Dataset'));
+  for (const id of ['pears', 'orchard-2026', 'pears', 'orchard-2026']) {
+    m.fill('Dataset', id);
+    await settle();
+    assert.equal(m.focused(), m.byLabel('Dataset'), id);
+  }
+  assert.ok(m.has('Column for condition 1'), 'the question came back');
+  await m.enter('Add a condition');
+  assert.equal(m.at(), 'Column for condition 2');
+});
+
 test('what happens is announced: the place for it is there before anything is in it', async () => {
   const m = await hireWindow();
   const live = () => m.hosts().filter((n) => n.type === 'div' && n.props.role === 'status');

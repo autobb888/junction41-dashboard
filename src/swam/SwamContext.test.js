@@ -175,6 +175,13 @@ test('a hire with room opens at once', async () => {
   assert.deepEqual([swam().ids, swam().activeId], [['new'], 'new']);
 });
 
+test('a hire of which only the number is known is left to its page, which reads it', async () => {
+  list = [job('a')];
+  const m = await open();
+  await m.do((s) => s.hired({ id: 'new' }));
+  assert.deepEqual([swam().ids, swam().projects.map((p) => p.id)], [['a'], ['a']]);
+});
+
 test('coming back to the window reads the list again, at most once in ten seconds', async () => {
   list = [job('a')];
   await open();

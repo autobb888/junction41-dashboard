@@ -108,14 +108,14 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
   const addRef = useRef(null);
   const findRef = useRef(null);
   const newestRef = useRef(null);
-  // A new condition takes the focus: it appears because you asked for it. One that comes back, as after a reload, does not. The
-  // button cannot take the focus while there are eight conditions, so it gets it once one is gone.
+  // A condition that you add takes the focus, and removing one gives it to the button that adds one, once that is on again:
+  // it is off while there are eight. Conditions that come and go with another dataset, or a reload, leave it where it is.
   const count = form.conditions.length;
-  const had = useRef(count);
+  const pressed = useRef(null);
   useLayoutEffect(() => {
-    if (count > had.current) newestRef.current?.focus();
-    if (count < had.current) addRef.current?.focus();
-    had.current = count;
+    if (pressed.current === 'add') newestRef.current?.focus();
+    if (pressed.current === 'remove') addRef.current?.focus();
+    pressed.current = null;
   }, [count]);
   const { fields, pricing, wholePrice } = dataset;
   const { problems, question } = read;
@@ -146,11 +146,11 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
           <Condition
             key={c.id} at={i + 1} condition={c} fields={fields} problem={said(c.id)} columnRef={i === count - 1 ? newestRef : undefined}
             onChange={(change) => onChange(changeCondition(form, c.id, change, fields))}
-            onRemove={() => { onChange({ ...form, conditions: form.conditions.filter((x) => x !== c) }); }}
+            onRemove={() => { pressed.current = 'remove'; onChange({ ...form, conditions: form.conditions.filter((x) => x !== c) }); }}
           />
         ))}
         {fields.length > 0 && (
-          <button ref={addRef} type="button" className="btn-secondary" disabled={form.conditions.length >= MAX_CONDITIONS} onClick={() => onChange(addCondition(form, fields))}>
+          <button ref={addRef} type="button" className="btn-secondary" disabled={form.conditions.length >= MAX_CONDITIONS} onClick={() => { pressed.current = 'add'; onChange(addCondition(form, fields)); }}>
             Add a condition
           </button>
         )}

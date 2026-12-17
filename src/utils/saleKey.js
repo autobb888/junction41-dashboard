@@ -20,8 +20,9 @@ const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last sign
  *   <buyer>/hire/<seller>/<dataset>     the question that was asked of it last, and its price
  *   <buyer>/order/<seller>/<dataset>    the hire of it that the phone is asked to approve
  *
- * A tab keeps the 100 newest, far below what a browser allows. A key that went is no loss: the wallet makes it again. An error
- * with the code NO_ROOM when the tab can't keep it: other things of the page can fill it.
+ * A tab keeps 100, far below what a browser allows. Then the oldest questions go first, and last the keys, of which this page
+ * can't tell whether the sale is over, and a hire that may have been made. A key that went is no loss: the wallet makes it
+ * again. An error with the code NO_ROOM when the tab can't keep it: other things of the page can fill it.
  */
 export function rememberKey(name, ivkHex, about) {
   try {
@@ -30,7 +31,7 @@ export function rememberKey(name, ivkHex, about) {
     throw Object.assign(new Error('NO_ROOM'), { code: 'NO_ROOM' });
   }
   const names = kept();
-  if (names.length > MOST_KEPT) names.sort((a, b) => keptAt(b) - keptAt(a)).slice(MOST_KEPT).forEach(drop);
+  if (names.length > MOST_KEPT) names.sort((a, b) => rank(b) - rank(a) || keptAt(b) - keptAt(a)).slice(MOST_KEPT).forEach(drop);
 }
 
 /** `{ivkHex, about}`, or null. */
@@ -63,26 +64,34 @@ export function forgetKeys(identity) {
 
 const kept = () => Object.keys(sessionStorage).filter((name) => name.startsWith(PREFIX));
 const keptAt = (name) => JSON.parse(sessionStorage.getItem(name)).at;
+function rank(name) {
+  const { ivkHex, about } = JSON.parse(sessionStorage.getItem(name));
+  if (ivkHex || about?.phase === 'checking') return 2;
+  return name.split('/').length > 2 && name.split('/')[1] === 'hire' ? 0 : 1;
+}
 const drop = (name) => sessionStorage.removeItem(name);
+
+let heard = 0; // the last sign-out that this tab knows of
 
 /** Signing out empties every tab. This is the word to the others. */
 export function saySignOut() {
-  try { localStorage.setItem(SIGNED_OUT, Date.now()); } catch { /* no room: the others find out when they ask Junction41 */ }
+  heard = Date.now();
+  try { localStorage.setItem(SIGNED_OUT, heard); } catch { /* no room: the others find out when they ask Junction41 */ }
 }
 
 /** `onSignOut` runs when somebody signs out in another tab. Gives what ends that. */
 export function hearSignOuts(onSignOut) {
   // A phone's browser puts tabs away, and such a tab hears nothing. So it looks when it is opened again.
   const last = () => Number(localStorage.getItem(SIGNED_OUT));
-  let known = last();
-  kept().filter((name) => keptAt(name) < known).forEach(drop);
+  heard = last();
+  kept().filter((name) => keptAt(name) < heard).forEach(drop);
   function hear() {
-    known = last();
+    heard = last();
     onSignOut();
   }
   const onStorage = ({ key }) => { if (key === SIGNED_OUT) hear(); };
   // The same for a page that the browser kept as it was, and shows again when somebody goes back to it.
-  const onShow = () => { if (last() > known) hear(); };
+  const onShow = () => { if (last() > heard) hear(); };
   window.addEventListener('storage', onStorage);
   window.addEventListener('pageshow', onShow);
   return () => {
