@@ -50,7 +50,7 @@ export function swamRig() {
       rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false;
       globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
-        visibilityState: 'visible', activeElement: null, querySelectorAll: () => [],
+        visibilityState: 'visible', activeElement: null, querySelectorAll: () => [], body: { style: {} },
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },
       };
       globalThis.window = {

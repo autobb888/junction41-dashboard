@@ -346,6 +346,7 @@ test('a refusal when the panel opens: the words of Junction41 in place of a code
     assert.ok(says(m).includes(wordsOf(refused)), says(m));
     // A payment that is on its way is news, and no error.
     assert.equal(alert(m), STAYS.includes(refused) ? wordsOf(refused) : undefined, refused);
+    assert.equal(/Pay both parts before/.test(says(m)), PASSES.includes(refused), `${refused}: nobody is told to pay what can't be paid`);
     await later(60);
     assert.equal(shop.types.length > 1, PASSES.includes(refused), `${refused}: asked ${shop.types.length} times`);
     assert.ok(shop.types.length <= 5, refused);
@@ -610,7 +611,7 @@ test('two orders at one price: a payment that has counted for the other one is s
   await report(m, FEE_TX);
   assert.equal(alert(m), 'This payment has counted for another order, and a payment counts only once. This order still needs one of its own.');
   assert.doesNotMatch(says(m), /any more/, 'nothing here says the opposite');
-  assert.equal(waits(m), 'below');
+  assert.equal(waits(m), 'above', 'the one for this order may be on its way');
   shows(m, 'fee');
   shop.set('sealed', { paymentsSeen: [seen('fee')] });
   await later(5);
@@ -717,16 +718,40 @@ test('back from the wallet there is always a word to wait: without a code, in tr
   assert.match(says(late), /If you have paid, don't pay again/);
 });
 
-test('a browser that keeps nothing: the payment goes on as before', async () => {
-  for (const storage of [undefined, fakeStorage(() => true)]) {
+test('a browser that keeps nothing: the payment goes on, and the page remembers as long as it is there', async () => {
+  const refuses = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); }, removeItem() { throw new Error('denied'); } };
+  for (const storage of [undefined, refuses, fakeStorage(() => true)]) {
     globalThis.sessionStorage = storage;
-    shop = open(saleJob('sealed', { paymentsSeen: [seen('fee')] }));
-    const m = await page();
+    shop = open(saleJob('sealed'));
+    const m = await page({}, await loadForMount(null, { source: SWAM, stubs: STUBS }));
     toWallet(m);
+    assert.equal(waits(m), 'above');
+    shop.set('sealed', { paymentsSeen: [seen('fee')] });
+    await later(5);
     shows(m, 'agent');
-    assert.equal(waits(m), 'below');
+    assert.equal(waits(m), 'below', 'of the next part');
+    shop.set('sealed');
+    await later(5);
+    assert.equal(waits(m), 'below', 'the fee was there, so nobody is on the way with it');
+    assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
     m.unmount();
   }
+});
+
+test('what is here is remembered while the payment is closed too', async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  const m = await page({}, load);
+  toWallet(m);
+  m.click(m.button('Close'));
+  shop.set('sealed', { paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.deepEqual(kept(), [], 'it has arrived');
+  shop.set('sealed');
+  await later(5);
+  m.click(m.button('Pay'));
+  await flush();
+  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
+  assert.equal(waits(m), 'below');
 });
 
 // ── The confirmations ───────────────────────────────────────────────────────

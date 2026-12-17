@@ -13,8 +13,8 @@ export default function WalletRequest({ deeplink, note, name, advice = true, siz
       <div className="wallet-code bg-white p-4 rounded-lg max-w-full">
         <QRCode value={deeplink} size={size} level="L" title="QR code for Verus Mobile" style={{ height: 'auto', maxWidth: '100%' }} />
       </div>
-      {/* Above the code on a phone, where the wallet is on the same device. */}
-      <a href={deeplink} onClick={onOpen} className="btn-primary max-sm:-order-1">Open in Verus Mobile</a>
+      {/* Above the code on a phone, also one that is held sideways: there the wallet is on the same device. */}
+      <a href={deeplink} onClick={onOpen} className="btn-primary max-sm:-order-1 [@media(max-height:480px)]:-order-1">Open in Verus Mobile</a>
       <p className="text-sm text-gray-400">
         Scan the code, or press the button if the wallet is on this device, and come back here afterwards. This page waits.
       </p>

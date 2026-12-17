@@ -45,8 +45,8 @@ export default function ReportPayment({ job, view: { parts, canPay }, onUpdate }
       onUpdate();
     } catch ({ code, status, says }) {
       if (code === 'TXID_ALREADY_USED') {
-        // So nothing of this part was here, or is on its way: the payment panel has nothing to warn of.
-        for (const mark of ['had', 'went']) setPaymentMark(mark, job.id, part, false);
+        // So it isn't missing here, and the payment panel doesn't warn of that any more. Another one may still be on its way.
+        setPaymentMark('had', job.id, part, false);
         setAnswer({ refused: true, text: canPay && !parts[part] ? `${COUNTED} This order still needs one of its own.` : COUNTED });
         return;
       }

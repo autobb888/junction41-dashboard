@@ -434,6 +434,23 @@ test('confirmed: the window of the review has the focus, and gives it to the car
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
   assert.equal(focusAt(m), 'sale-card');
 });
+test('Tab stays in the review, from the window itself too, and the page behind it stands still', async () => {
+  const m = await withKeys(order('released'));
+  await m.press(m.button('Leave a review'));
+  assert.equal(globalThis.document.body.style.overflow, 'hidden');
+  const tab = (shiftKey) => { let stopped = false; for (const fn of rig.keys.slice()) fn({ key: 'Tab', shiftKey, preventDefault() { stopped = true; } }); return stopped; };
+  const inside = () => m.hosts(m.find((n) => n.props.role === 'dialog')).includes(m.focused());
+  assert.equal(focusAt(m), 'Leave a Review');
+  assert.ok(tab(true), 'before its first button is the page behind it');
+  assert.ok(inside());
+  assert.ok(tab(false), 'and after its last one');
+  assert.equal(m.focused().props['aria-label'], 'Close');
+  for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} });
+  await flush();
+  assert.equal(globalThis.document.body.style.overflow, '');
+  assert.equal(tab(true), false, 'a window that is closed holds no key');
+});
+
 test('the focus stays in the review while it is written, and goes back to where it was when the window opened', async () => {
   rig.answers['/v1/reviews/job/h-a'] = null;
   const m = await withKeys(order('released'));

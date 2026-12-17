@@ -56,7 +56,7 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     </div>
     {away && <AwayNote />}
     {late && !over && <p className="sale-warning">{`${late.message} Pay before ${shortTime(job.sale.payUntil)}.`}</p>}
-    {!late && !over && state === 'sealed' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
+    {!late && !over && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
     {refusal && !(away && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
     {!invoice && !refusal && <p role="status">Getting the code…</p>}
     {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
@@ -89,17 +89,8 @@ function waitText({ fee, agent }, confirmations) {
  */
 export default function PaySalePanel({ job, away, onUpdate, onClose }) {
   const view = saleView(job);
-  const { step, parts: { fee, agent } } = view;
   const confirmations = useConfirmations(job);
-  // A part that goes away again may still be on its way, and nobody should pay it twice.
-  useEffect(() => {
-    for (const [part, here] of [['fee', fee], ['agent', agent]]) {
-      if (!here) continue;
-      setPaymentMark('had', job.id, part, true);
-      setPaymentMark('went', job.id, part, false);
-    }
-  }, [job.id, fee, agent]);
-  if (step !== 3) return <PayPart job={job} view={view} away={away} onUpdate={onUpdate} onClose={onClose} />;
+  if (view.step !== 3) return <PayPart job={job} view={view} away={away} onUpdate={onUpdate} onClose={onClose} />;
   return (
     <Frame state="here" onClose={onClose}>
       <div role="status">

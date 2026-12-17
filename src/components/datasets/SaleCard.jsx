@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirmations } from '../../hooks/useConfirmations';
+import { useKeepMarks } from '../../hooks/usePaymentMark';
 import { saleLines } from '../../sovdata/shared/index.ts';
 import { fileSize } from '../../utils/chatMessage';
 import { amountText } from '../../utils/currency';
@@ -50,6 +51,7 @@ export default function SaleCard({ job, away, onUpdate, onDispute }) {
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
   const lines = orderLines(job);
+  useKeepMarks(job.id, seller ? {} : view.parts); // here: a buyer always has this card, and not always the payment open
   return (
     <div id={orderCardId(job.id)} tabIndex={-1} className="sale-card">
       <div role="status" className="sale-words">{view.words.map((text) => <p key={text}>{text}</p>)}</div>

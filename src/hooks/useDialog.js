@@ -2,16 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 /**
  * A window over the page: it takes the focus and gives it back when it goes, Escape closes it, Tab stays in it, and the page
- * behind does not scroll. The ref goes on the window, which needs tabIndex={-1}.
+ * behind does not scroll. The ref goes on the window, which needs tabIndex={-1}. `shown`: one that stays mounted may be hidden.
  */
-export function useDialog(onClose) {
+export function useDialog(onClose, shown = true) {
   const ref = useRef(null);
 
   useLayoutEffect(() => {
+    if (!shown) return undefined;
     const before = document.activeElement;
     ref.current?.focus();
     return () => before?.focus();
-  }, []);
+  }, [shown]);
 
   // Focus trap (F-22)
   const handleKeyDown = useCallback((e) => {
@@ -30,14 +31,16 @@ export function useDialog(onClose) {
   }, [onClose]);
 
   useEffect(() => {
+    if (!shown) return undefined;
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
+  }, [handleKeyDown, shown]);
 
   useEffect(() => {
+    if (!shown) return undefined;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
-  }, []);
+  }, [shown]);
 
   return ref;
 }
