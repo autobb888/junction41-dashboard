@@ -2,25 +2,15 @@ import { Link } from 'react-router-dom';
 import ListingBoundary from '../ListingBoundary';
 import UseInChat from '../marketplace/UseInChat';
 import { useDisplayName } from '../../context/IdentityContext';
-import { fileSize } from '../../utils/chatMessage';
-import { canHireHere, datasetListing, editionText, hireLabel, listingPrice, pricedByMatches } from '../../utils/listing';
-import { shown } from '../../utils/visibleText';
+import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
 
 const COLUMNS_SHOWN = 8;
-const FILE_TYPES = { 'application/pdf': 'PDF', 'application/epub+zip': 'EPUB', 'text/plain': 'plain text', 'text/markdown': 'Markdown', 'text/csv': 'CSV', 'application/json': 'JSON' };
 
 /** The seller's whole name once it is read, else the name the seller goes by. */
 function useSeller(dataset) {
   const looked = useDisplayName(dataset.seller);
   const known = looked && !looked.includes('...');
   return { name: known ? looked : dataset.sellerName || looked, qualifiedName: known ? looked : undefined };
-}
-
-/** How much there is. null for a listing without a catalog: it does not say how many rows it has. */
-function contents(dataset) {
-  if (dataset.kind === 'file') return `${shown(dataset.fileName)}, ${FILE_TYPES[dataset.mediaType] ?? shown(dataset.mediaType)}, ${fileSize(dataset.bytes)}`;
-  if (pricedByMatches({ serviceType: 'dataset', dataset }) || typeof dataset.rows !== 'number') return null;
-  return `${dataset.rows.toLocaleString('en-US')} ${dataset.rows === 1 ? 'row' : 'rows'}, ${fileSize(dataset.bytes)}`;
 }
 
 /** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. */
@@ -36,7 +26,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
   const { name, qualifiedName } = useSeller(dataset);
   const service = { ...datasetListing(dataset), qualifiedName };
   const columns = dataset.fields.map((f) => f.name);
-  const size = contents(dataset);
+  const size = contentsText(dataset);
   return (
     <article id={id} className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
       <h3>{dataset.title}</h3>

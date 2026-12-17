@@ -11,3 +11,16 @@ export const NATIVE_CURRENCY = import.meta.env?.VITE_NATIVE_CURRENCY || 'VRSC';
 
 /** Can a hire in this coin be paid here? Only the chain's own can, under either of its two names (backend isNativeCurrency). */
 export const canPayIn = (currency) => ['', 'VRSC', 'VRSCTEST'].includes(String(currency ?? '').trim().toUpperCase());
+
+/** The sum of two amounts written as decimals, to the last digit: "0.214" and "0.0107" make "0.2247". */
+export function addAmounts(a, b) {
+  const places = Math.max(...[a, b].map((amount) => (amount.split('.')[1] ?? '').length));
+  const inSmallest = (amount) => {
+    const [whole, part = ''] = amount.split('.');
+    return BigInt(whole + part.padEnd(places, '0'));
+  };
+  const sum = String(inSmallest(a) + inSmallest(b)).padStart(places + 1, '0');
+  const point = sum.length - places;
+  const part = sum.slice(point).replace(/0+$/, '');
+  return sum.slice(0, point) + (part && `.${part}`);
+}

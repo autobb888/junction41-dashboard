@@ -1,13 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { datasetQuestionText } from '../../utils/datasetAnswer';
-import { addCondition, changeCondition, OP_LABELS, opsFor, searchedColumns } from '../../utils/datasetForm';
-import { amountForRows, MAX_CONDITIONS, MAX_ROWS_PER_HIRE } from '../../utils/hirePrice';
+import { MAX_SALE_ROWS } from '../../sovdata/shared/index.ts';
+import { addCondition, changeCondition, OP_LABELS, opsFor, questionLines, searchedColumns, sortableColumns } from '../../utils/datasetForm';
+import { MAX_CONDITIONS, roundedNumbers } from '../../utils/hirePrice';
 import { shown, spaced } from '../../utils/visibleText';
 import HiddenCharacters from './HiddenCharacters';
 
-const number = (n) => n.toLocaleString('en-US');
 const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
-const rowsText = (n) => `${number(n)} ${n === 1 ? 'row' : 'rows'}`;
 
 /** A seller's list can hold an empty value: it cannot be asked for, and would look like nothing chosen. */
 const choicesOf = (field) => field.values.filter((v) => v !== '');
@@ -64,17 +62,49 @@ function Condition({ at, condition, fields, onChange, onRemove, problem }) {
         </>
       ) : <><span /><span /></>}
       <button type="button" className="dataset-remove" aria-label={`Remove ${name}`} onClick={onRemove}>×</button>
+      {roundedNumbers(condition, field).map(({ typed, read }) => (
+        <p key={typed} role="status" className="dataset-rounded">{`${typed} is read as ${read}: a number this long is rounded.`}</p>
+      ))}
       {field?.type !== 'enum' && <HiddenCharacters text={condition.text} onChange={(text) => onChange({ text })} />}
       {problem && <p id={problemId} className="dataset-problem">{problem}</p>}
     </div>
   );
 }
 
+const DIRECTIONS = { number: [['asc', 'Lowest first'], ['desc', 'Highest first']], text: [['asc', 'A to Z'], ['desc', 'Z to A']] };
+
+/** The order of the rows: a column, and up or down. */
+function Order({ fields, sort, problem, onChange }) {
+  const columns = sortableColumns(fields);
+  if (columns.length === 0 && !sort) return null;
+  const isNumber = fields.some((f) => f.name === sort?.field && f.type === 'number');
+  return (
+    <div className="dataset-order">
+      <label htmlFor="hire-dataset-sort">Order (optional)</label>
+      <select
+        id="hire-dataset-sort" className="dataset-field" value={sort?.field ?? ''} {...(problem ? { 'aria-invalid': true, 'aria-describedby': 'hire-dataset-sort-problem' } : {})}
+        onChange={(e) => onChange(e.target.value ? { field: e.target.value, dir: sort?.dir ?? 'asc' } : null)}
+      >
+        <option value="">As the seller has them</option>
+        {sort && !columns.includes(sort.field) && <option value={sort.field}>{`${sort.field} (gone)`}</option>}
+        {columns.map((name) => <option key={name} value={name}>{name}</option>)}
+      </select>
+      {sort && (
+        <select aria-label="Direction" className="dataset-field" value={sort.dir} onChange={(e) => onChange({ ...sort, dir: e.target.value })}>
+          {DIRECTIONS[isNumber ? 'number' : 'text'].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      )}
+      {sort && <p className="dataset-hint">{`${isNumber ? '' : 'Capital letters come before small ones. '}Rows without a value come last.`}</p>}
+      {problem && <p id="hire-dataset-sort-problem" className="dataset-problem">{problem}</p>}
+    </div>
+  );
+}
+
 /**
- * Which rows of a dataset to buy, and for how much. `form` and `read` are from utils/datasetForm.js; a problem of a condition
- * shows once you `tried` to go on, a problem of an amount as soon as one is typed.
+ * What to buy of a dataset: everything, or which rows. `form` and `read` are from utils/datasetForm.js. A problem of what is
+ * typed shows once you `tried` to go on.
  */
-export default function DatasetHireFields({ dataset, form, read, tried, onChange }) {
+export default function DatasetHireFields({ dataset, form, read, tried, disabled, onChange }) {
   const addRef = useRef(null);
   // The button cannot take the focus while there are eight conditions, so it gets it once one is gone.
   const count = form.conditions.length;
@@ -83,17 +113,29 @@ export default function DatasetHireFields({ dataset, form, read, tried, onChange
     if (count < had.current) addRef.current?.focus();
     had.current = count;
   }, [count]);
-  const { fields, pricing } = dataset;
-  const { problems, pays, terms, enough } = read;
+  const { fields, pricing, wholePrice } = dataset;
+  const { problems, question } = read;
   const searched = searchedColumns(fields);
   const said = (key) => (tried ? problems[key] : undefined);
-  const whole = dataset.rows > 0 ? amountForRows(dataset.rows, pricing.amount) : null;
-  const exact = pays && amountForRows(pays.rows, pricing.amount);
-  const amountProblem = (tried || form.amount.trim() !== '') && problems.amount;
+  const limitProblem = form.limit.trim() !== '' && problems.limit;
+  const lines = question ? questionLines(question) : [];
 
   return (
     <div className="dataset-form">
-      <fieldset>
+      {pricing && wholePrice && (
+        <fieldset disabled={disabled}>
+          <legend>What to buy</legend>
+          {[['rows', 'Some rows', `${pricing.amount} ${pricing.currency} per row`], ['whole', 'Everything', `${wholePrice.amount} ${wholePrice.currency}`]].map(([buy, label, price]) => (
+            <div key={buy} className="dataset-choice">
+              <input id={`hire-dataset-${buy}`} type="radio" name="hire-dataset-buy" value={buy} checked={form.buy === buy} onChange={() => onChange({ ...form, buy })} />
+              <label htmlFor={`hire-dataset-${buy}`}>{label}</label>
+              <span className="dataset-hint">{price}</span>
+            </div>
+          ))}
+        </fieldset>
+      )}
+      {form.buy === 'rows' && (
+      <fieldset disabled={disabled}>
         <legend>Which rows</legend>
         {form.conditions.length === 0 && <p className="dataset-hint">{fields.length > 0 ? 'Every row. Add a condition to ask for some of them.' : 'Every row.'}</p>}
         {form.conditions.map((c, i) => (
@@ -119,38 +161,25 @@ export default function DatasetHireFields({ dataset, form, read, tried, onChange
         <HiddenCharacters text={form.q} onChange={(q) => onChange({ ...form, q })} />
         {said('q') && <p id="hire-dataset-text-problem" className="dataset-problem">{problems.q}</p>}
         </>)}
-        {said('filter') && <p className="dataset-problem">{problems.filter}</p>}
-        {terms && (form.conditions.length > 0 || terms.q) && (
-          <p className="dataset-asks" role="status">You ask for: <b>{datasetQuestionText(terms)}</b></p>
-        )}
-        <p className="dataset-hint">
-          &quot;is&quot; needs the seller&apos;s exact spelling, capitals too; &quot;contains&quot; does not mind capitals. Your phone shows the same filter before you approve.
-        </p>
-      </fieldset>
-
-      <div>
-        <label htmlFor="hire-dataset-amount">{`Amount to pay the seller, in ${pricing.currency}`}</label>
+        <Order fields={fields} sort={form.sort} problem={problems.sort} onChange={(sort) => onChange({ ...form, sort })} />
+        <label htmlFor="hire-dataset-limit">At most this many rows (optional)</label>
         <input
-          id="hire-dataset-amount" type="text" inputMode="decimal" autoComplete="off" className="dataset-field" value={form.amount}
-          onChange={(e) => onChange({ ...form, amount: e.target.value, payMore: false })}
-          aria-describedby="hire-dataset-rows" {...(amountProblem ? { 'aria-invalid': true } : {})}
+          id="hire-dataset-limit" type="text" inputMode="numeric" autoComplete="off" className="dataset-field" value={form.limit}
+          onChange={(e) => onChange({ ...form, limit: e.target.value })}
+          aria-describedby={limitProblem ? 'hire-dataset-limit-problem' : 'hire-dataset-limit-hint'} {...(limitProblem ? { 'aria-invalid': true } : {})}
         />
-        <p id="hire-dataset-rows" role="status" className={amountProblem ? 'dataset-problem' : 'dataset-buys'}>
-          {amountProblem || (pays ? `Buys up to ${rowsText(pays.rows)}.${exact < pays.amount ? ` ${exact} ${pricing.currency} is enough for that.` : ''}`
-            : `One row costs ${pricing.amount} ${pricing.currency}.`)}
-        </p>
-        {enough !== undefined && (
-          <label className="dataset-more">
-            <input id="hire-dataset-more" type="checkbox" checked={form.payMore} onChange={(e) => onChange({ ...form, payMore: e.target.checked })} />
-            {` I want to pay ${form.amount.trim()} ${pricing.currency} for ${rowsText(dataset.rows)}.`}
-          </label>
+        {limitProblem ? <p id="hire-dataset-limit-problem" className="dataset-problem">{limitProblem}</p>
+          : <p id="hire-dataset-limit-hint" className="dataset-hint">{`You get the first ones in this order. One hire holds ${MAX_SALE_ROWS.toLocaleString('en-US')} rows at most.`}</p>}
+        {said('filter') && <p className="dataset-problem">{problems.filter}</p>}
+        {lines.length > 0 && (
+          <div className="dataset-asks">
+            <p>Your phone shows your question like this:</p>
+            <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
+          </div>
         )}
-        <HiddenCharacters text={form.amount} onChange={(amount) => onChange({ ...form, amount })} />
-        <p className="dataset-hint">
-          {whole !== null && `The whole dataset is ${rowsText(dataset.rows)} and costs ${whole} ${pricing.currency}. `}
-          {`One hire buys at most ${number(MAX_ROWS_PER_HIRE)} rows. You get the first rows that match, up to the number you pay for. If fewer rows match, you get those and the price stays the same. The same conditions give the same rows again.`}
-        </p>
-      </div>
+        <p className="dataset-hint">&quot;is&quot; needs the seller&apos;s exact spelling, capitals too; &quot;contains&quot; does not mind capitals.</p>
+      </fieldset>
+      )}
     </div>
   );
 }

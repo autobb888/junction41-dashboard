@@ -111,14 +111,14 @@ test('Look inside: a payment that is not made yet is said so; a deletion claim i
   assert.deepEqual(urls, []);
 });
 
-test('Look inside a dataset hire: the dataset by name and id, what you asked for, and the rows the payment buys', async () => {
+test('Look inside a dataset hire: the dataset by name and id, what you asked for, and how many rows', async () => {
   const listed = async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => ({ data: { seller: 'iSeller', datasetId: 'orchard-2026', title: 'Orchard harvest', pricing: { currency: 'VRSC', amount: '0.0001' }, serviceId: 'svc-9' } }) }; };
-  const hire = (datasetId) => projectFromJob(job({ serviceType: 'dataset', amount: 0.05, datasetTerms: { v: 2, datasetId, where: [{ field: 'color', op: 'eq', value: 'red' }], unitPrice: '0.0001' } }));
+  const hire = (datasetId) => projectFromJob(job({ serviceType: 'dataset', amount: 0.05, datasetTerms: { v: 2, datasetId, where: [{ field: 'color', op: 'eq', value: 'red' }] }, sale: { buy: 'rows', rows: 1214 } }));
   globalThis.__api = listed;
   let p = hire('orchard-2026');
   let m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
   assert.ok(urls.includes('/v1/datasets/iSeller/orchard-2026'), urls.join());
-  assert.match(m.text(), /Dataset Orchard harvest .*Dataset ID orchard-2026 .*You asked for color is red .*Rows this pays for Up to 500/);
+  assert.match(m.text(), /Dataset Orchard harvest .*Dataset ID orchard-2026 .*You asked for color is red .*Rows 1,214 /);
 
   globalThis.__api = async () => ({ ok: false, status: 404, json: async () => ({}) });
   p = hire('old-set');
@@ -128,15 +128,4 @@ test('Look inside a dataset hire: the dataset by name and id, what you asked for
   p = project();
   m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
   assert.doesNotMatch(m.text(), /Dataset|You asked for/);
-});
-
-test('Look inside never says more rows than the dataset has, when that is known', async () => {
-  const says = async (rows, datasetId) => {
-    globalThis.__api = async () => ({ ok: true, status: 200, json: async () => ({ data: { seller: 'iSeller', datasetId, title: 'Orchard harvest', rows, pricing: { currency: 'VRSC', amount: '0.0001' }, serviceId: 'svc-9' } }) });
-    const p = projectFromJob(job({ serviceType: 'dataset', amount: 0.05, datasetTerms: { v: 2, datasetId, where: [], unitPrice: '0.0001' } }));
-    return (await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} })).text();
-  };
-  assert.match(await says(120, 'small'), /Rows this pays for Up to 120 /);
-  assert.match(await says(9000, 'large'), /Rows this pays for Up to 500 /);
-  assert.match(await says(0, 'emptied'), /Rows this pays for None: the dataset has no rows right now/);
 });

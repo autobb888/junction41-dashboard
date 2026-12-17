@@ -270,7 +270,7 @@ test('a hire of one dataset: which rows of which dataset, the question in words,
   assert.match(text, /Rows of Orchard harvest where color is red and price at least 10/);
   assert.match(text, /Dataset: Orchard harvest orchard-2026/);
   assert.match(text, /You asked: color is red and price at least 10/);
-  assert.match(text, /counted 412 rows .*which buys the first 100 of them/);
+  assert.match(text, /counted 412 rows .*which buys some of them, not all/);
   assert.doesNotMatch(text, /Paid rows from this listing|color eq red|stayed closed/);
 });
 
@@ -310,7 +310,7 @@ test('a dataset hire its own clock closed: open the rows comes first', async () 
 test('before you have paid, the answer does not say that you did', async () => {
   const answer = { '/v1/jobs/a/dataset-result': { kind: 'short', matchCount: 412, price: '0.0412', paid: '0.0100' } };
   const unpaid = await one({ ...BOUGHT, status: 'accepted', payment: {} }, answer);
-  assert.match(unpaid, /This hire pays 0\.0100 VRSC, which buys the first 100 of them/);
+  assert.match(unpaid, /This hire pays 0\.0100 VRSC, which buys some of them, not all/);
   assert.doesNotMatch(unpaid, /This hire paid/);
   assert.match(await one(BOUGHT, answer), /This hire paid 0\.0100 VRSC/);
 });

@@ -1,4 +1,3 @@
-import { rowsForAmount } from './hirePrice.js';
 import { escaped, shown } from './visibleText.js';
 
 const EVERY_ROW = 'every row';
@@ -52,10 +51,7 @@ export function datasetAnswerText(answer, currency, terms, paid = true) {
   }
   const rows = `${answer.matchCount} ${answer.matchCount === 1 ? 'row' : 'rows'}`;
   if (answer.kind === 'short' && catalog) {
-    // A catalog dataset is sold by the row: a smaller payment opens the first rows it covers.
-    const bought = rowsForAmount(answer.paid, terms.unitPrice);
-    const part = bought ? `the first ${bought.toLocaleString('en-US')} of them` : 'some of them, not all';
-    return `The seller counted ${rows} for ${asked}. This hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, which buys ${part}.`;
+    return `The seller counted ${rows} for ${asked}. This hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, which buys some of them, not all.`;
   }
   if (answer.kind === 'short') {
     return `The seller counted ${rows} for ${asked}. Those rows cost ${answer.price} ${coin}, and this hire ${paid ? 'paid' : 'pays'} ${answer.paid} ${coin}, so the rows ${paid ? 'stayed' : 'stay'} closed.`;

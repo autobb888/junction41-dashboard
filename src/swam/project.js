@@ -5,7 +5,6 @@ import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
-import { rowsForAmount } from '../utils/hirePrice.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
@@ -84,11 +83,11 @@ function nodeState(job) {
   return 'working';
 }
 
-/** What a data hire is for: the dataset's id (a hire by free text has none), the question, and how many rows the hire pays for. */
+/** What a data hire is for: the dataset's id (a hire by free text has none), the question, and how many rows the seller counted. */
 function nodeDataset(job) {
   const terms = job.datasetTerms;
   if (!terms) return null;
-  return { id: terms.datasetId ?? null, asked: datasetQuestionText(terms), rows: terms.v === 2 ? rowsForAmount(job.amount, terms.unitPrice) : null };
+  return { id: terms.datasetId ?? null, asked: datasetQuestionText(terms), rows: job.sale?.rows ?? null };
 }
 
 export function projectFromJob(job, extra = {}) {

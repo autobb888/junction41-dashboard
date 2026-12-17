@@ -4,17 +4,6 @@ import CopyButton from '../CopyButton';
 
 const Guide = () => <a href={OPEN_ROWS_GUIDE} target="_blank" rel="noopener noreferrer">How to open the rows</a>;
 
-/** On the hire form, before anything is signed or paid. */
-export function OpenRowsNotice() {
-  return (
-    <div className="dataset-open" data-notice>
-      <p><b>This site cannot open the rows yet.</b> You open them with the Junction41 dispatcher, on your own computer, set up with the same identity that signs this hire.</p>
-      <p>You can open them for 60 minutes after the seller delivers, which is usually right after your payment is confirmed. Set up the dispatcher before you hire.</p>
-      <p>An identity that is only in your phone wallet cannot open them: the dispatcher needs its key. <Guide /></p>
-    </div>
-  );
-}
-
 /** For the buyer of a dataset hire: how to open the rows and until when. `answer` is the seller's count. */
 export default function OpenRows({ job, answer }) {
   const rows = rowsNow(job, answer);

@@ -4,9 +4,6 @@ const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
 
 const QUESTION_RULE = 'letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number, and ends with a letter, a number, ? or !, not a full stop.';
 
-/** Public job line for a SovData hire. The question stays out of this text. */
-export const DATASET_PUBLIC_DESCRIPTION = 'Paid rows from this listing.';
-
 /** Currency-list price, then the listing price. A stored 0 does not hide a priced service. */
 export function listedHirePrice(service, selected) {
   const chosen = Number(selected && selected.price);
@@ -16,17 +13,14 @@ export function listedHirePrice(service, selected) {
   return 0;
 }
 
-// ── A hire of one dataset from a seller's catalog ───────────────────────────
-// The server checks, writes and hashes the terms (backend src/marketplace/dataset-terms.ts). This side only builds the
-// object it is sent, and says first, in words, what the server would refuse. The shared cases are in
-// src/test-fixtures/dataset-terms-goldens.json.
+// ── A question on a dataset, as it is typed ─────────────────────────────────
+// What a question may hold is the shared rules' (src/sovdata/shared/question.ts), and datasetForm.js asks them. This says
+// first, in words, what is wrong with what was typed.
 
-/** One hire buys at most this many rows (the server's DATASET_HIRE_TOO_LARGE). */
-export const MAX_ROWS_PER_HIRE = 20_000;
 export const MAX_CONDITIONS = 8;
-export const MAX_LIST_VALUES = 32;
+const MAX_LIST_VALUES = 32;
 const MAX_VALUE_CHARS = 256;
-const MAX_TERMS_BYTES = 8192;
+const MAX_SEARCHED_CHARS = 200;
 
 /** What each type of column can be asked, in the order the form offers it. */
 export const OPS_BY_TYPE = {
@@ -40,11 +34,31 @@ const UNSAFE_TEXT = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}]/u;
 const hiddenText = (what) => `${what} has a hidden character. Remove it, or type the text again.`;
 const DECIMAL = /^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
-/** A number as people write it, with a comma or a point for the decimals. null when it is not one, or loses digits. */
+/** A number as people write it, with a comma or a point for the decimals. null when it is not one. */
 function decimal(text) {
   const t = String(text ?? '').trim();
-  if (!DECIMAL.test(t) || t.replace(/[-.,]/g, '').replace(/^0+/, '').length > 15) return null;
-  return Number(t.replace(',', '.'));
+  return DECIMAL.test(t) ? Number(t.replace(',', '.')) : null;
+}
+
+/** The digits of a number and where its point is: the same for 1000, 1000.0 and 1e+3. */
+function digitsOf(text) {
+  const [, sign, whole, part = '', exponent = '0'] = /^(-?)(\d*)(?:[.,](\d+))?(?:e([+-]\d+))?$/.exec(text);
+  const all = (whole + part).replace(/^0+/, '');
+  const digits = all.replace(/0+$/, '');
+  return digits && `${sign}${digits}e${all.length - digits.length - part.length + Number(exponent)}`;
+}
+
+/**
+ * The numbers in a condition that are read as another one, as { typed, read }: everyone who reads the question keeps about
+ * 16 digits. `read` is how the phone writes it.
+ */
+export function roundedNumbers({ op, text }, field) {
+  if (field?.type !== 'number') return [];
+  return (op === 'in' ? text.split('\n') : [text]).map((line) => spaced(line).trim()).flatMap((typed) => {
+    const value = decimal(typed);
+    const read = String(value);
+    return value === null || !Number.isFinite(value) || digitsOf(typed) === digitsOf(read) ? [] : [{ typed, read }];
+  });
 }
 
 const refused = (message) => ({ ok: false, message });
@@ -56,10 +70,10 @@ function twoReadings(text) {
 }
 
 function valueProblem(value, field) {
-  if (field.type === 'number') return typeof value === 'number' && Number.isFinite(value) ? null : `${field.name} takes a number, like 150 or 2,5.`;
+  if (field.type === 'number' && value === null) return `${field.name} takes a number, like 150 or 2,5.`;
+  if (field.type === 'number') return Number.isFinite(value) ? null : `${field.name}: this number is too large.`;
   if (field.type === 'boolean') return typeof value === 'boolean' ? null : `Choose yes or no for ${field.name}.`;
   if (field.type === 'enum') return value !== '' && Array.isArray(field.values) && field.values.includes(value) ? null : `Choose a value for ${field.name} from the list.`;
-  if (typeof value !== 'string') return `${field.name} takes text.`;
   if (UNSAFE_TEXT.test(value) || hiddenIn(value).length > 0) return hiddenText(`The text for ${field.name}`);
   return [...value].length <= MAX_VALUE_CHARS ? null : `The text for ${field.name} can be at most ${MAX_VALUE_CHARS} characters.`;
 }
@@ -81,90 +95,17 @@ export function conditionFromText({ op, text, texts }, field) {
   if (unclear) return refused(`${field.name}: ${unclear}`);
   const value = op === 'in' ? given.map(typed) : typed(text);
   if (value === null && field.type === 'string') return refused(`Type what ${field.name} should be.`);
+  if (given.length > MAX_LIST_VALUES) return refused(`${field.name} can have at most ${MAX_LIST_VALUES} values.`);
+  if (op === 'contains' && value.length > MAX_SEARCHED_CHARS) return refused(`The text for ${field.name} can be at most ${MAX_SEARCHED_CHARS} characters here, where an emoji counts as two.`);
   const problem = op === 'in' ? (value.length === 0 ? `Give at least one value for ${field.name}.` : value.map((v) => valueProblem(v, field)).find(Boolean))
     : valueProblem(value, field);
   return problem ? refused(problem) : { ok: true, condition: { field: field.name, op, value } };
 }
 
-/** The terms of a hire of a catalog dataset: {v:2, dataset, where:[{field, op, value}], q}. No condition is every row. */
-export function datasetV2Terms({ datasetId, fields, conditions = [], q = '' }) {
-  if (conditions.length > MAX_CONDITIONS) return refused(`A hire can have at most ${MAX_CONDITIONS} conditions.`);
-  const where = [];
-  for (const { field: name, op, value } of conditions) {
-    const field = (Array.isArray(fields) ? fields : []).find((f) => f.name === name);
-    if (!field) return refused('Choose a column of this dataset.');
-    if (!OPS_BY_TYPE[field.type]?.includes(op)) return refused(`Choose another comparison for ${name}.`);
-    const values = op === 'in' ? value : [value];
-    if (!Array.isArray(values) || values.length === 0) return refused(`Give at least one value for ${name}.`);
-    if (values.length > MAX_LIST_VALUES) return refused(`${name} can have at most ${MAX_LIST_VALUES} values.`);
-    const problem = values.map((v) => valueProblem(v, field)).find(Boolean);
-    if (problem) return refused(problem);
-    where.push({ field: name, op, value });
-  }
-  const terms = { v: 2, dataset: datasetId, where };
-  const text = spaced(q).trim().toLowerCase();
-  if (hiddenIn(q).length > 0) return refused(hiddenText('The text to find'));
-  if (UNSAFE_TEXT.test(String(q)) || (text && !QUESTION.test(text))) return refused(`The text to find can be 200 characters: ${QUESTION_RULE}`);
-  if (text) terms.q = text;
-  if (datasetId === 'default' && where.length === 0 && !text) return refused('Ask which rows you want.');
-  if (new TextEncoder().encode(JSON.stringify(terms)).length > MAX_TERMS_BYTES) return refused('This filter is too long. Use fewer or shorter values.');
-  return { ok: true, terms };
-}
-
-/** An amount in whole steps of 0.00000001, so a division loses no row. null when it is not an amount. */
-function steps(amount) {
-  const text = typeof amount === 'number' && Number.isFinite(amount) ? amount.toFixed(8) : String(amount ?? '').trim();
-  const [, whole, rest = ''] = /^(\d+)(?:\.(\d{1,8}))?$/.exec(text) ?? [];
-  return whole === undefined ? null : BigInt(whole + rest.padEnd(8, '0'));
-}
-
-/** How many rows an amount pays for at a price per row: whole rows only. null when there is no price. */
-export function rowsForAmount(amount, unitPrice) {
-  const paid = steps(amount);
-  const unit = steps(unitPrice);
-  return paid === null || !unit ? null : Number(paid / unit);
-}
-
-/** What a number of rows costs. null when there is no price. */
-export function priceOfRows(rows, unitPrice) {
-  const unit = steps(unitPrice);
-  return unit ? Number(unit * BigInt(rows)) / 1e8 : null;
-}
-
-/** The amount that pays for a number of rows. The signed line has 4 decimals, so it is rounded up to them. null when there is no price. */
-export function amountForRows(rows, unitPrice) {
-  const unit = steps(unitPrice);
-  return unit ? Number((unit * BigInt(rows) + 9999n) / 10000n) / 1e4 : null;
-}
-
-export const NO_ROWS = 'This dataset has no rows right now, so there is nothing to buy.';
-
-/** How to buy more than one hire holds. Every hire starts at the first row that matches. */
-export const OTHER_ROWS = 'For other rows, hire again with a different condition: the same one gives the same rows again.';
-
-/**
- * What the buyer typed as the amount to pay, and how many rows it buys: never more than the dataset has (`rows`; 0 is none,
- * and only a missing count is unknown). `enough` is there when the amount is more than every row costs; that goes only with `payMore`.
- */
-export function datasetAmount(text, unitPrice, currency = '', { rows: has, payMore = false } = {}) {
-  const unit = steps(unitPrice);
-  if (!unit) return refused('This dataset has no price, so it cannot be hired.');
-  if (has === 0) return refused(NO_ROWS);
-  const counted = typeof has === 'number';
-  const coin = currency ? ` ${currency}` : '';
-  const unclear = twoReadings(text);
-  if (unclear) return refused(unclear);
-  const amount = decimal(text);
-  if (amount === null || amount < 0) return refused('Write the amount as a number, like 0.25 or 0,25.');
-  if (/[.,]\d{4}\d*[1-9]/.test(String(text))) return refused('The amount can have at most 4 decimals.');
-  const bought = rowsForAmount(amount, unitPrice);
-  if (bought < 1) return refused(`The amount must be at least ${Number(unitPrice)}${coin}, the price of one row.`);
-  const all = counted ? amountForRows(has, unitPrice) : Infinity;
-  const tooMuch = counted && `This dataset has ${has.toLocaleString('en-US')} ${has === 1 ? 'row' : 'rows'}, and ${all}${coin} is enough for all of them.`;
-  if (bought > MAX_ROWS_PER_HIRE) {
-    if (counted && has <= MAX_ROWS_PER_HIRE) return refused(`${tooMuch} Pay that or less.`);
-    return refused(`One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay ${priceOfRows(MAX_ROWS_PER_HIRE, unitPrice)}${coin} or less. ${OTHER_ROWS}`);
-  }
-  if (amount > all && !payMore) return { ...refused(`${tooMuch} Pay that or less, or say that you want to pay more.`), enough: all };
-  return { ok: true, amount, rows: counted ? Math.min(bought, has) : bought, ...(amount > all ? { enough: all } : {}) };
+/** The text to find, as it is sent: { ok, text }, empty when there is none. */
+export function searchText(typed) {
+  const text = spaced(typed).trim().toLowerCase();
+  if (hiddenIn(typed).length > 0) return refused(hiddenText('The text to find'));
+  if (UNSAFE_TEXT.test(String(typed)) || (text && !QUESTION.test(text))) return refused(`The text to find can be 200 characters: ${QUESTION_RULE}`);
+  return { ok: true, text };
 }

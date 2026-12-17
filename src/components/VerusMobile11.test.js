@@ -1,7 +1,6 @@
 // Task 6 (authenticity follow-ups): the Verus Mobile 1.1 screens brought over from feat/verus-mobile-1.1, and 1.1 as
 // the default. Each test drives the component the way a user would and reads what it sends to the API.
 //  - The review window draws a phone code (POST /v1/reviews/consent/challenge) and confirms once the phone signs.
-//  - A SovData hire asks one question and sends it as datasetTerms on a genreq request, at the listed price.
 //  - Sign-in, hire and name claim ask for genreq by default; the older protocol is listed until 15 Jan 2027.
 //  - Every phone-signing screen names Wallet Settings → General Settings → Enable experimental deeplinks.
 import { test, beforeEach, afterEach } from 'node:test';
@@ -13,8 +12,6 @@ import {
   DEFAULT_WALLET_PROTOCOL, LEGACY_SUNSET_MS, LEGACY_LABEL, GENREQ_LABEL, EXPERIMENTAL_DEEPLINKS_PATH,
   walletProtocolOptions, selectableWalletProtocol,
 } from '../utils/walletProtocol.js';
-import { DATASET_PUBLIC_DESCRIPTION } from '../utils/hirePrice.js';
-import { datasetListing } from '../utils/listing.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 // text() joins elements with a space, so the period after <strong> may follow one.
@@ -226,7 +223,7 @@ test('review window: a job whose window closed draws no phone code and asks for 
   m.unmount();
 });
 
-// ── Hire: SovData and the protocol default ────────────────────────────────────────────────────────
+// ── Hire: the protocol default ────────────────────────────────────────────────────────
 const HIRE_STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' } }; }",
   './Toast': 'export function useToast() { return () => {}; }',
@@ -234,69 +231,7 @@ const HIRE_STUBS = {
   './AuthenticityCard': none,
   './AuthenticityRulesLine': none,
 };
-const apples = { seller: 'iSeller', datasetId: 'apples', title: 'Apples', rows: 900, bytes: 9000, fields: [{ name: 'variety', type: 'string' }], pricing: { currency: 'VRSCTEST', amount: '0.5' }, serviceId: 's-data' };
-const dataset = () => datasetListing(apples);
-const stillSold = () => routes.push([/\/v1\/datasets\/iSeller\/apples$/, ok(apples)]);
 const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller', turnaround: '1 hour', ...over });
-
-test('SovData hire: a filter and an amount, no labour form, no wallet menu, no CLI tab (static render)', async () => {
-  const render = await loadForRender('components/HireModal.jsx', { stubs: { ...HIRE_STUBS, 'react-qr-code': none } });
-  const html = render({ service: dataset(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  assert.match(html, /Which rows/);
-  assert.match(html, /Your phone shows the same filter before you approve/);
-  assert.doesNotMatch(html, /Job Description|aria-label="Wallet app"|Advanced \(CLI\)/);
-  assert.match(html, /5% fee|Platform Fee \(5%\)/);
-});
-
-test('SovData hire: the filter goes out as datasetTerms on a genreq request for the amount typed, and the code is drawn', async () => {
-  stillSold();
-  routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h1', deeplink: DEEPLINK, qrDataUrl: null, expiresAt: '2099-01-01T00:00:00Z' })]);
-  routes.push([/\/v1\/jobs\/consent\/status\/h1$/, ok({ status: 'pending' })]);
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const m = mount({ service: dataset(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  await flush();
-  m.change(m.byLabel('Text to find in the rows (optional)'), '  Red Delicious?  ');
-  m.change(m.byLabel('Amount to pay the seller, in VRSCTEST'), '2');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  const req = calls.filter((c) => c.url.endsWith('/v1/jobs/consent/challenge'));
-  assert.equal(req.length, 1, JSON.stringify(calls.map((c) => c.url)));
-  const b = req[0].body;
-  assert.equal(b.protocol, 'genreq');
-  assert.deepEqual(b.datasetTerms, { v: 2, dataset: 'apples', where: [], q: 'red delicious?' });
-  assert.equal(b.description, DATASET_PUBLIC_DESCRIPTION);
-  assert.equal(b.message, undefined);
-  assert.equal(b.deadline, undefined);
-  assert.equal(b.amount, 2);
-  assert.equal(b.currency, 'VRSCTEST');
-  assert.equal(b.serviceId, 's-data');
-  assert.equal(b.sellerVerusId, 'iSeller');
-  const qr = m.find((n) => n.type === 'svg' && n.props['data-qr']);
-  assert.equal(qr?.props['data-qr'], DEEPLINK);
-  assert.equal(qr.props.title, 'Hire QR');
-  assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL} and approve the request to sign this hire`));
-  assert.match(m.text(), NOTE);
-  assert.match(m.text(), REQUIRED);
-  m.unmount();
-});
-
-test('SovData hire: always genreq, even if the older protocol was picked before the listing became a dataset', async () => {
-  stillSold();
-  routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h4', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
-  routes.push([/\/v1\/jobs\/consent\/status\/h4$/, ok({ status: 'pending' })]);
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const props = (service) => ({ service, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  const m = mount(props(labour()));
-  await flush();
-  m.change(m.byLabel('Wallet app'), 'legacy');
-  m.rerender(props(dataset()));
-  await flush();
-  m.change(m.byLabel('Amount to pay the seller, in VRSCTEST'), '2');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  assert.equal(calls.find((c) => c.url.endsWith('/v1/jobs/consent/challenge')).body.protocol, 'genreq');
-  assert.match(m.text(), NOTE);
-});
 
 test('hire: a labour listing asks for genreq by default, offers the older protocol by name, and shows the switch note', async () => {
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);

@@ -141,8 +141,8 @@ const rowsHire = { serviceType: 'dataset', description: 'Paid rows from this lis
 test('a dataset hire is named by its rows, and its node carries the dataset', () => {
   const p = projectFromJob(job(rowsHire));
   assert.equal(p.title, 'Rows of orchard-2026 where color is red');
-  assert.deepEqual(p.root.dataset, { id: 'orchard-2026', asked: 'color is red', rows: 500 });
+  assert.deepEqual(p.root.dataset, { id: 'orchard-2026', asked: 'color is red', rows: null });
+  assert.equal(projectFromJob(job({ ...rowsHire, sale: { buy: 'rows', rows: 214 } })).root.dataset.rows, 214, "the seller's count, never worked out from the amount");
   assert.equal(projectFromJob(job({ ...rowsHire, datasetTerms: { v: 1, q: 'red shoes' } })).root.dataset.asked, 'red shoes');
-  assert.equal(projectFromJob(job({ ...rowsHire, datasetTerms: { ...rowsHire.datasetTerms, unitPrice: undefined } })).root.dataset.rows, null);
   assert.equal(projectFromJob(job()).root.dataset, null);
 });

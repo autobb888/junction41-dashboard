@@ -8,6 +8,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadModule } from '../src/test-utils/loadModule.js';
+
+const { checkQuestion, priceText, questionHash, units } = await loadModule('sovdata/shared/index.ts');
+const sha256 = (bytes) => new Uint8Array(createHash('sha256').update(bytes).digest());
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const HOST = arg('host', '127.0.0.1');
@@ -37,6 +41,7 @@ const JOBS = [
   job('p-gpu', 'in_progress', 'iPreviewCompute', 'RTX 4090 for one day', 6, { serviceType: 'gpu-rental', amount: 12 }),
   job('p-data', 'delivered', 'iPreviewData', 'Paid rows from this listing.', 9, {
     serviceType: 'dataset', serviceId: 'l-4', amount: 0.05, timestamps: { delivered: ago(0.2) }, reviewWindowExpiresAt: ago(-0.8),
+    sale: { buy: 'rows', rows: 250 },
     datasetTerms: { v: 2, termsVersion: 2, datasetId: 'harbour-2026', where: [{ field: 'station', op: 'in', value: ['north pier', 'lock'] }, { field: 'height_m', op: 'gte', value: 3 }], unitPrice: '0.0002', unitCurrency: 'VRSCTEST' },
   }),
   job('p-olddata', 'completed', 'iPreviewOldData', 'Paid rows from this listing.', 400, {
@@ -94,6 +99,34 @@ const DATASETS = [
   dataset('iPreviewData', 'l-4', 'harbour-guide', 'The harbour guide', 0, 2_300_000, { whole: '0.8' }, 'Tides, moorings and charts for visiting boats, in 60 pages.', [], { kind: 'file', fileName: 'harbour-guide-2026.pdf', mediaType: 'application/pdf' }),
   dataset('iPreviewOldData', 'l-5', 'default', 'Almanac rows', 0, 0, { row: '1' }, 'Frost, rain and daylight by town. Ask for what you need in your own words.', [], { edition: null, catalogState: 'legacy' }),
 ];
+// The seller of this one published a new edition after the list was read: its price is asked for in vain until that is loaded.
+const NEW_EDITIONS = DATASETS.filter((d) => d.datasetId === 'harbour-2025').map((d) => ({
+  ...d, fields: d.fields.filter((f) => !f.name.startsWith('observer')), pricing: price('0.00015'), edition: { number: 3, date: '2026-12-16', sha256: '12'.repeat(32), rowsRoot: '34'.repeat(32) },
+}));
+const forSale = (seller, datasetId) => [...NEW_EDITIONS, ...DATASETS].find((d) => d.seller === seller && d.datasetId === datasetId);
+
+const refuse = (status, code, message) => ({ status, error: { code, message } });
+const COUNTS = new Map(); // how often each question was asked since its last answer
+/** A made-up count for a question: twice the seller is still counting, then there is an answer. */
+function priceFor(dataset, { edition, ...asked }) {
+  if (edition !== dataset.edition.number) return refuse(409, 'DATASET_EDITION_CHANGED', `The seller sells edition ${dataset.edition.number} of this dataset now. Ask about that one; nothing was ordered.`);
+  const { question, message } = checkQuestion(asked, dataset.fields);
+  if (!question) return refuse(400, 'VALIDATION_ERROR', message);
+  const hash = questionHash(dataset.datasetId, edition, question, { sha256 });
+  const times = (COUNTS.get(hash) ?? 0) + 1;
+  COUNTS.set(hash, times % 3);
+  if (question.buy === 'rows' && times < 3) return refuse(503, 'SELLER_COUNTING', "The seller's computer is still counting. Ask again in a few seconds.");
+  const whole = question.buy === 'whole';
+  const fitting = Math.floor(dataset.rows / 6 ** (question.where?.length + (question.q ? 1 : 0)));
+  const rows = whole ? dataset.rows : Math.min(question.limit ?? Infinity, fitting);
+  if (!whole && rows === 0) return refuse(409, 'DATASET_NO_ROWS', 'No row of this dataset fits the question. Change it and ask again; nothing was ordered.');
+  if (!whole && rows > 20_000) return refuse(409, 'DATASET_SALE_TOO_LARGE', 'One sale holds at most 20,000 rows and 100 MB, and this is more. Add a condition or set a lower limit; nothing was ordered.');
+  const { amount: unit, currency } = whole ? dataset.wholePrice : dataset.pricing;
+  const amount = units(unit) * BigInt(whole ? 1 : rows);
+  const fee = (amount * 5n).toString().padStart(7, '0').replace(/(.{6})$/, '.$1').replace(/\.?0+$/, ''); // 5%, in steps of 0.000001
+  const bytes = whole ? dataset.bytes : Math.round((dataset.bytes / dataset.rows) * rows);
+  return { data: { edition, editionSha256: dataset.edition.sha256, buy: question.buy, rows, bytes, price: unit, amount: priceText(amount), fee, currency, questionHash: hash } };
+}
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 
 // ── The reads the screen makes ──────────────────────────────────────────────
@@ -101,6 +134,8 @@ function answer(method, url, body) {
   const p = url.pathname;
   const q = url.searchParams;
   if (p === '/v1/resolve-names') return { data: Object.fromEntries((body?.addresses ?? []).filter((a) => NAMES[a]).map((a) => [a, NAMES[a]])) };
+  const asked = /^\/v1\/datasets\/([^/]+)\/([^/]+)\/price$/.exec(p);
+  if (asked && method === 'POST') return priceFor(forSale(asked[1], asked[2]), body);
   if (method !== 'GET') return null;
   if (p === '/v1/me/jobs') return { data: JOBS.slice(Number(q.get('offset') || 0)), meta: { asBuyer: { in_progress: 2 }, asSeller: {} } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
@@ -117,7 +152,7 @@ function answer(method, url, body) {
   }
   const one = /^\/v1\/datasets\/([^/]+)\/([^/]+)$/.exec(p);
   if (one) {
-    const data = DATASETS.find((d) => d.seller === one[1] && d.datasetId === one[2]);
+    const data = forSale(one[1], one[2]);
     return data ? { data } : null;
   }
   const seller = /^\/v1\/(?:agents|services\/agent)\/([^/]+)$/.exec(p)?.[1];
@@ -208,7 +243,7 @@ const server = http.createServer(async (req, res) => {
     let body;
     try { body = raw ? JSON.parse(raw) : undefined; } catch { /* an upload */ }
     const found = answer(req.method, url, body);
-    return found ? json(200, found) : json(404, { error: { code: 'NOT_FOUND', message: 'The preview does not do this.' } });
+    return found ? json(found.status ?? 200, found) : json(404, { error: { code: 'NOT_FOUND', message: 'The preview does not do this.' } });
   }
   if (url.searchParams.has('signedout')) res.setHeader('set-cookie', `preview_signedout=${url.searchParams.get('signedout') === '1' ? 1 : 0}; Path=/`);
   const wanted = path.join(DIST, path.normalize(decodeURIComponent(url.pathname)));

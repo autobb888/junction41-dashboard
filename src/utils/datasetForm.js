@@ -1,6 +1,8 @@
-// The part of a hire that is about one dataset: which rows, and how much to pay. DatasetHireFields.jsx draws the form,
-// HireModal.jsx sends what `readDatasetForm` makes of it. Everything typed stays text until then.
-import { conditionFromText, datasetAmount, datasetV2Terms, MAX_ROWS_PER_HIRE, NO_ROWS, OPS_BY_TYPE, OTHER_ROWS } from './hirePrice.js';
+// The part of a hire that is about one dataset: everything, or which of its rows. DatasetHireFields.jsx draws the form, and
+// `readDatasetForm` makes the question of it that is priced. Everything typed stays text until then.
+import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
+import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
+import { editionText } from './listing.js';
 
 export const OP_LABELS = { eq: 'is', in: 'is one of', gte: 'is at least', lte: 'is at most', contains: 'contains' };
 
@@ -11,9 +13,14 @@ export const opsFor = (field) => FORM_OPS[field.type] ?? OPS_BY_TYPE[field.type]
 
 /** The columns the text box looks in: the seller's side searches these two types and no other. */
 export const searchedColumns = (fields) => fields.filter((f) => f.type === 'string' || f.type === 'enum').map((f) => f.name);
+/** The columns the rows can be sorted by. */
+export const sortableColumns = (fields) => fields.filter((f) => f.type !== 'boolean').map((f) => f.name);
 
-/** A condition is { id, field, op, text, picked }: `text` is what was typed (a value a line for "is one of"), `picked` the ticked values. `payMore`: more than every row costs. */
-export const EMPTY_FORM = { conditions: [], q: '', amount: '', payMore: false };
+/**
+ * Nothing asked yet. `buy` is 'rows' or 'whole'. A condition is { id, field, op, text, picked }: `text` is what was typed (a
+ * value a line for "is one of"), `picked` the ticked values. `sort` is null or { field, dir: 'asc' | 'desc' }, `limit` typed text.
+ */
+export const emptyForm = (dataset) => ({ buy: dataset.pricing ? 'rows' : 'whole', conditions: [], q: '', sort: null, limit: '' });
 
 const blank = (field) => ({ field: field.name, op: opsFor(field)[0], text: '', picked: [] });
 
@@ -28,25 +35,29 @@ export function changeCondition(form, id, change, fields) {
 }
 
 /**
- * The form after the seller changed the columns. A condition on a column that is not what it was is emptied, never dropped:
- * fewer conditions would be other rows.
+ * The form for the dataset as the seller has it now. A condition on a column that is not what it was is emptied, and a sort by
+ * one that is gone stays, for `readDatasetForm` to name: a question with less in it would be for other rows.
  */
 export function carryForm(form, before, after) {
-  const same = (name) => JSON.stringify(before.find((f) => f.name === name)) === JSON.stringify(after.find((f) => f.name === name));
-  const emptied = ({ id, field: name }) => ({ id, ...blank(after.find((f) => f.name === name) ?? { name, type: 'string' }) });
+  const same = (name) => JSON.stringify(before.fields.find((f) => f.name === name)) === JSON.stringify(after.fields.find((f) => f.name === name));
+  const emptied = ({ id, field: name }) => ({ id, ...blank(after.fields.find((f) => f.name === name) ?? { name, type: 'string' }) });
+  const stillSold = form.buy === 'whole' ? after.wholePrice : after.pricing;
   return {
-    ...form, payMore: false, q: searchedColumns(after).length > 0 ? form.q : '',
+    ...form, buy: stillSold ? form.buy : emptyForm(after).buy, q: searchedColumns(after.fields).length > 0 ? form.q : '',
     conditions: form.conditions.map((c) => (same(c.field) ? c : emptied(c))),
   };
 }
 
-/** What the seller changed that touches a hire, a sentence each. `rowsBought` is how many rows the amount was to buy. */
-export function datasetChanges(before, after, rowsBought = 0) {
+/** What the seller changed that touches a hire, a sentence each. */
+export function datasetChanges(before, after) {
   const changes = [];
-  const price = ({ pricing }) => pricing && `${Number(pricing.amount)} ${pricing.currency}`;
-  if (!after.pricing) changes.push('It is not sold by the row any more, only whole.');
-  else if (price(before) !== price(after)) {
-    changes.push(`One row costs ${after.pricing.amount} ${after.pricing.currency} now, not ${before.pricing.amount} ${before.pricing.currency}.`);
+  if (before.edition?.number !== after.edition?.number && after.edition) changes.push(`This is ${editionText(after.edition)} now.`);
+  for (const [key, costs, sold] of [['pricing', 'One row costs', 'by the row'], ['wholePrice', 'Everything costs', 'whole']]) {
+    const [was, now] = [before[key], after[key]];
+    if (was && !now) changes.push(`It is not sold ${sold} any more.`);
+    else if (was && (Number(was.amount) !== Number(now.amount) || was.currency !== now.currency)) {
+      changes.push(`${costs} ${now.amount} ${now.currency} now, not ${was.amount} ${was.currency}.`);
+    }
   }
   const is = (fields, name) => JSON.stringify(fields.find((f) => f.name === name));
   const columns = [...new Set([...before.fields, ...after.fields].map((f) => f.name))].map((name) => {
@@ -54,57 +65,72 @@ export function datasetChanges(before, after, rowsBought = 0) {
     return was === now ? null : `${name} is ${now === undefined ? 'gone' : was === undefined ? 'new' : 'different'}`;
   }).filter(Boolean);
   if (columns.length > 0) changes.push(`The columns changed: ${columns.join(', ')}.`);
-  if (after.rows === 0 && rowsBought > 0) changes.push(NO_ROWS);
-  else if (typeof after.rows === 'number' && after.rows !== before.rows && after.rows < rowsBought) changes.push(`It has ${after.rows.toLocaleString('en-US')} ${after.rows === 1 ? 'row' : 'rows'} now.`);
   return changes;
 }
 
+const noColumn = (name, instead) => `This dataset has no column ${name} any more. Choose another one, or ${instead}.`;
+
 /**
- * The form as a hire: { terms, pays: { amount, rows }, enough, problems, first }. `problems` says what is wrong in words, by
- * condition id, then 'q', 'filter' (the whole filter) and 'amount'; `first` is the first of them, or null. `enough` is what
- * every row costs, when the amount is more than that.
+ * The form as a question: { question, problems, first }. `problems` says what is wrong in words, by condition id, then 'q',
+ * 'sort', 'limit' and 'filter' (all of it together); `first` is the first of them, or null. With a problem there is no question.
  */
-export function readDatasetForm({ datasetId, fields, pricing, rows }, form) {
+export function readDatasetForm(form, { fields }) {
+  if (form.buy === 'whole') return { question: { buy: 'whole' }, problems: {}, first: null };
   const problems = {};
-  const conditions = [];
+  const asked = { buy: 'rows', where: [] };
   for (const { id, field: name, op, text, picked } of form.conditions) {
     const field = fields.find((f) => f.name === name);
-    if (!field) { problems[id] = `This dataset has no column ${name} any more. Choose another one, or remove this condition.`; continue; }
+    if (!field) { problems[id] = noColumn(name, 'remove this condition'); continue; }
     const got = conditionFromText({ op, text, texts: field.type === 'enum' ? picked : text.split('\n') }, field);
-    if (got.ok) conditions.push(got.condition);
+    if (got.ok) asked.where.push(got.condition);
     else problems[id] = got.message;
   }
-  const q = searchedColumns(fields).length > 0 ? form.q : '';
-  const search = datasetV2Terms({ datasetId, fields, q });
-  if (!search.ok) problems.q = search.message;
-  const terms = datasetV2Terms({ datasetId, fields, conditions, q });
-  if (!terms.ok && search.ok) problems.filter = terms.message;
-  const complete = Object.keys(problems).length === 0;
-  const pays = datasetAmount(form.amount, pricing?.amount, pricing?.currency, { rows, payMore: form.payMore });
-  if (!pays.ok) problems.amount = pays.message;
-  return { terms: complete ? terms.terms : null, pays: pays.ok ? pays : null, enough: pays.enough, problems, first: Object.values(problems)[0] ?? null };
+  if (searchedColumns(fields).length > 0) {
+    const search = searchText(form.q);
+    if (search.ok) asked.q = search.text;
+    else problems.q = search.message;
+  }
+  if (form.sort) {
+    const { field: name } = form.sort;
+    if (!fields.some((f) => f.name === name)) problems.sort = noColumn(name, 'leave the order to the seller');
+    else if (!sortableColumns(fields).includes(name)) problems.sort = `Rows cannot be sorted by ${name}. Choose another column.`;
+    asked.sort = form.sort;
+  }
+  const limit = form.limit.trim();
+  if (limit) {
+    asked.limit = /^\d+$/.test(limit) ? Number(limit) : NaN;
+    if (!(asked.limit >= 1 && asked.limit <= MAX_SALE_ROWS)) problems.limit = `The number of rows is a whole number from 1 to ${MAX_SALE_ROWS.toLocaleString('en-US')}.`;
+  }
+  let question = null;
+  if (Object.keys(problems).length === 0) {
+    const checked = checkQuestion(asked, fields);
+    if (checked.ok) question = checked.question;
+    else problems.filter = 'This question is too long. Use fewer or shorter values.'; // what is left to refuse once each part is right
+  }
+  return { question, problems, first: Object.values(problems)[0] ?? null };
 }
 
-const CHANGED = 'The seller may have changed it. Reload the page and start again.';
+/** A question in the lines the phone shows before it is approved. None for everything, or for every row. */
+export function questionLines(question) {
+  // saleLines takes the terms of a whole sale. What a question does not hold is filled in here, and its lines are left out.
+  return saleLines({ dataset: '', edition: 0, rows: 0, price: '', ...question }).filter((line) => /^(Question|Where|Sort|Limit): /.test(line));
+}
+
+// Where this page knows more than the server, or the server's words are for a program. Every other refusal is said in its words.
 const REFUSALS = {
-  DATASET_NOT_AVAILABLE: `This dataset is not for sale as it was when you opened it. ${CHANGED}`,
-  SOLD_BY_DATASET: 'This seller sells by dataset. Choose one of its datasets and hire that.',
-  VALIDATION_ERROR: `This dataset does not take this filter. ${CHANGED}`,
-  DATASET_TERMS_REQUIRED: 'Say which rows you want before you hire.',
-  CURRENCY_NOT_ACCEPTED: `This dataset is priced in another currency. ${CHANGED}`,
-  DATA_AMOUNT_REQUIRED: 'The amount must be at least 0.0001.',
-  AMOUNT_BELOW_SERVICE_PRICE: `The amount is less than the price of one row. ${CHANGED}`,
-  DATASET_HIRE_TOO_LARGE: `One hire buys at most ${MAX_ROWS_PER_HIRE.toLocaleString('en-US')} rows. Pay less. ${OTHER_ROWS}`,
+  VALIDATION_ERROR: 'This dataset does not take this question. The seller may have changed it. Reload the page and start again.',
+  DATASET_NOT_FOUND: 'This dataset is not for sale right now.',
+  CURRENCY_NOT_ACCEPTED: 'This dataset is priced in another currency now. Reload the page and start again.',
+  SALE_NUMBER_UNKNOWN: 'Your key is too old for this hire. Get a new one, then hire again; nothing was ordered.',
+  SALE_NUMBER_USED: 'Your key belongs to another hire you made. Get a new one, then hire again; nothing new was ordered.',
   TERMS_IN_DESCRIPTION: 'Ask for other rows: this value is the same as the public text of the hire.',
-  SELLER_UNREACHABLE: 'The seller is offline right now. Try again later.',
-  AGENT_OFFLINE: 'The seller is offline right now. Try again later.',
   SELF_HIRE_BLOCKED: 'This is your own dataset, so you cannot hire it.',
   CHAIN_SYNCING: 'Junction41 is catching up with the chain. Try again in a minute.',
   RPC_UNAVAILABLE: 'Junction41 could not read the chain. Try again in a minute.',
   RATE_LIMITED: 'That was many tries in a short time. Wait a minute and try again.',
 };
 
-/** Why the server refused a dataset hire, in plain words. */
+/** Why the server gave no price, or refused a hire, in plain words. */
 export function datasetRefusalText(error) {
-  return REFUSALS[error?.code] ?? error?.message ?? 'Could not create the signing request. Try again.';
+  return REFUSALS[error?.code] ?? error?.message ?? 'That did not work. Try again.';
 }

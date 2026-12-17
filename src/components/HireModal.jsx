@@ -14,16 +14,11 @@ import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } fr
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import AuthenticityCard from './AuthenticityCard';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
-import { DATASET_PUBLIC_DESCRIPTION, listedHirePrice, NO_ROWS } from '../utils/hirePrice';
-import { carryForm, datasetChanges, datasetRefusalText, EMPTY_FORM, readDatasetForm } from '../utils/datasetForm';
-import { canPayIn, NATIVE_CURRENCY } from '../utils/currency';
-import { readDataset } from '../hooks/useDatasets';
+import { listedHirePrice } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
-import { datasetListing, listingPrice, pricedByMatches } from '../utils/listing';
-import { shown } from '../utils/visibleText';
+import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
-import DatasetHireFields from './datasets/DatasetHireFields';
-import { OpenRowsNotice } from './datasets/OpenRows';
+import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -40,14 +35,6 @@ function getDefaultDeadline() {
   return { date, time };
 }
 
-/** An amount with 4 decimals, or with all of them when 4 would hide some (5% of a small hire). */
-function coins(amount) {
-  const short = amount.toFixed(4);
-  return Number(short) === Number(amount.toFixed(8)) ? short : amount.toFixed(8).replace(/0+$/, '');
-}
-
-const CHECKING = 'Checking the price…';
-
 const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
 
 /**
@@ -58,7 +45,7 @@ export default function HireModal(props) {
   const { service, agent, onClose } = props;
   if (service && pricedByMatches(service)) return <PricedByMatches service={service} sellerId={sellerOf(service, agent)} onClose={onClose} />;
   if (!service?.dataset) return <HireForm {...props} />;
-  return <ListingBoundary instead={<BrokenWindow onClose={onClose} />}><HireForm {...props} /></ListingBoundary>;
+  return <ListingBoundary instead={<BrokenWindow onClose={onClose} />}><DatasetHire {...props} /></ListingBoundary>;
 }
 
 function BrokenWindow({ onClose }) {
@@ -73,10 +60,7 @@ function BrokenWindow({ onClose }) {
   );
 }
 
-function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess }) {
-  // Another of the seller's datasets, or the one opened as the seller has it now, once that is not what was opened.
-  const [pickedDataset, setPickedDataset] = useState(null);
-  const service = pickedDataset ? { ...opened, ...datasetListing(pickedDataset), acceptedCurrencies: undefined } : opened;
+function HireForm({ service, agent, onClose, onSuccess }) {
   const { user } = useAuth();
   const addToast = useToast();
   const defaultDeadline = useMemo(() => getDefaultDeadline(), []);
@@ -104,30 +88,19 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
   const hasListing = Boolean(service?.id);
   const [sovguardEnabled, setSovguardEnabled] = useState(true);
   const [dataProtectionEnabled, setDataProtectionEnabled] = useState(false);
-  // One dataset of a catalog: a filter and an amount. Its number of rows is the one read last: on its own, that does not
-  // touch what is signed (`rowsRead`: { of: the dataset, rows }).
-  const [rowsRead, setRowsRead] = useState(null);
-  const listed = service?.dataset ?? null;
-  const catalogDataset = useMemo(() => (listed && rowsRead?.of === listed ? { ...listed, rows: rowsRead.rows } : listed), [listed, rowsRead]);
-  const isDataset = catalogDataset !== null;
-  const [rowsForm, setRowsForm] = useState(EMPTY_FORM);
-  const [triedRows, setTriedRows] = useState(false);
-  const rowsHire = useMemo(() => catalogDataset && readDatasetForm(catalogDataset, rowsForm), [catalogDataset, rowsForm]);
   const modalRef = useDialog(onClose);
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
   // Wallet request protocol: 'genreq' (Verus Mobile 1.1, the default) | 'legacy' (older
   // wallets, until 2027-01-15). Hire includes a data packet, so the phone must have
-  // the experimental-deeplinks switch on (ExperimentalDeeplinksNote). A SovData hire is genreq only.
+  // the experimental-deeplinks switch on (ExperimentalDeeplinksNote).
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
   const [consent, setConsent] = useState(null);        // { challengeId, qrDataUrl, deeplink, expiresAt }
   const [consentPending, setConsentPending] = useState(null); // { verusId, identityName } once the wallet signed
   const [consentError, setConsentError] = useState('');
   const [consentLoading, setConsentLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [checking, setChecking] = useState(false); // the price is being read, before either step
-  const [stopped, setStopped] = useState(null); // why a dataset hire did not go on: { says: [sentence], again: the step that can be tried again }
   const pollRef = useRef(null);
   const termsVersion = useRef(0); // goes up when a signed field changes, so an answer for the older terms is dropped
 
@@ -200,20 +173,13 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
   const acceptedCurrencies = service?.acceptedCurrencies || [{ currency: service?.currency || 'VRSCTEST', price: Number(service?.price) || 0 }];
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(0);
   const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
-  // The request the wallet gets: a SovData hire has no menu and is always 1.1.
   // Re-checked on every render, so a page left open across the sunset sends genreq (fix round 1, M-2).
-  const hireProtocol = isDataset ? 'genreq' : selectableWalletProtocol(walletProtocol);
-  const coinNotPayable = isDataset && !canPayIn(selectedPricing?.currency || service?.currency);
-  const onlyWhole = isDataset && !catalogDataset.pricing;
-  const noRows = !onlyWhole && catalogDataset?.rows === 0;
-  const amount = isDataset ? rowsHire.pays?.amount ?? 0 : listedHirePrice(service, selectedPricing);
+  const hireProtocol = selectableWalletProtocol(walletProtocol);
+  const amount = listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
-  // A dataset price is per row and stays on that grid.
-  const dataDiscountRate = isDataset
-    ? 0
-    : dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
+  const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
   const agentAmount = Math.max(amount * (1 - dataDiscountRate), 0);
   const platformFeeRate = 0.05; // Platform always takes 5% of agent amount
   const platformFee = agentAmount * platformFeeRate;
@@ -230,7 +196,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     setSignature('');
     dropRequest();
     setConsentError('');
-  }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, rowsForm, pickedDataset]);
+  }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
   useEffect(() => () => { termsVersion.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);
@@ -256,7 +222,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
       return;
     }
 
-    if (!isDataset && !description.trim()) {
+    if (!description.trim()) {
       setError('Job description is required.');
       return;
     }
@@ -265,11 +231,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     // hireable — connect via its API instead.
     if (!(agentAmount > 0)) {
       setError('This is a free service and cannot be hired. Connect via its API instead.');
-      return;
-    }
-    const datasetTerms = datasetHireTerms();
-    if (datasetTerms && !datasetTerms.ok) {
-      setError(datasetTerms.message);
       return;
     }
 
@@ -290,7 +251,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
           ...buildJobBody(),
           timestamp,
           signature: signature.trim(),
-          ...(datasetTerms?.ok ? { datasetTerms: datasetTerms.terms } : {}),
         }),
       });
 
@@ -317,11 +277,11 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     return {
       sellerVerusId,
       serviceId: service?.id,
-      description: isDataset ? DATASET_PUBLIC_DESCRIPTION : description.trim(),
-      message: isDataset ? undefined : (message.trim() || undefined),
+      description: description.trim(),
+      message: message.trim() || undefined,
       amount: agentAmount,
       currency,
-      deadline: isDataset ? undefined : (deadline || undefined),
+      deadline: deadline || undefined,
       paymentTerms,
       sovguardEnabled,
       dataProtectionEnabled,
@@ -333,53 +293,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
       },
       fee: parseFloat(feeAmount),
     };
-  }
-
-  function datasetHireTerms() {
-    if (!isDataset) return null;
-    return rowsHire.first ? { ok: false, message: rowsHire.first } : { ok: true, terms: rowsHire.terms };
-  }
-
-  /**
-   * The seller can change a dataset while this form is open, and the hire is priced when it is confirmed. So it is read again
-   * before each step: true when it is what the form shows. Else the form shows what it is now, and says what changed.
-   */
-  async function stillSoldAsShown(again) {
-    setStopped(null);
-    setChecking(true);
-    const version = termsVersion.current;
-    const now = await readDataset(sellerVerusId, catalogDataset.datasetId);
-    setChecking(false);
-    if (termsVersion.current !== version) return false;
-    const nothing = 'Nothing was hired and nothing was paid.';
-    if (now.failed) {
-      setStopped({ says: [`Junction41 could not check the price of this dataset. ${nothing}`], again });
-      return false;
-    }
-    if (now.gone) {
-      dropRequest();
-      setStopped({ says: [`This dataset is not for sale right now. ${nothing}`] });
-      return false;
-    }
-    // With fewer rows left, the amount can be more than all of them cost, also when they are as many as it was to buy.
-    const stillPays = readDatasetForm(now.dataset, rowsForm).pays;
-    const changes = datasetChanges(catalogDataset, now.dataset, stillPays ? rowsHire.pays.rows : Infinity);
-    if (changes.length === 0) {
-      setRowsRead({ of: listed, rows: now.dataset.rows });
-      return true;
-    }
-    const form = carryForm(rowsForm, catalogDataset.fields, now.dataset.fields);
-    const { pays } = readDatasetForm(now.dataset, form);
-    dropRequest();
-    setPickedDataset(now.dataset);
-    setRowsForm(form);
-    setStopped({ says: [
-      `The seller changed this dataset. ${nothing}`, ...changes,
-      ...(rowsForm.q.trim() && !form.q ? [`Your text to find, ‘${shown(rowsForm.q.trim())}’, was taken out: no column is left to look in.`] : []),
-      ...(pays ? [`${pays.amount} ${now.dataset.pricing.currency} buys up to ${pays.rows.toLocaleString('en-US')} ${pays.rows === 1 ? 'row' : 'rows'} now.`] : []),
-      ...(now.dataset.rows === 0 ? [] : ['Look at the form again, then continue.']),
-    ] });
-    return false;
   }
 
   /** The request on the screen, signed or not, is for other terms: it is gone. */
@@ -422,15 +335,11 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     setConsentError('');
     if (!hasListing) { setConsentError('Pick a service to hire. Every job needs a listing.'); return; }
     if (!sellerVerusId) { setConsentError('Seller identity is missing. Reload and reopen this service.'); return; }
-    if (!isDataset && !description.trim()) { setConsentError('Job description is required.'); return; }
-    const datasetTerms = datasetHireTerms();
-    setTriedRows(true);
-    if (datasetTerms && !datasetTerms.ok) { setConsentError(datasetTerms.message); return; }
+    if (!description.trim()) { setConsentError('Job description is required.'); return; }
     if (!(agentAmount > 0)) { setConsentError('This is a free service and cannot be hired. Connect via its API instead.'); return; }
     const version = termsVersion.current;
     setConsentLoading(true);
     try {
-      if (isDataset && !(await stillSoldAsShown('continue'))) return;
       const send = (protocol) => fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -438,7 +347,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
         body: JSON.stringify({
           ...buildJobBody(),
           protocol,
-          ...(datasetTerms?.ok ? { datasetTerms: datasetTerms.terms } : {}),
         }),
       });
       let res = await send(hireProtocol);
@@ -450,7 +358,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
         data = await res.json().catch(() => ({}));
       }
       if (termsVersion.current !== version) return;
-      if (!res.ok) throw new Error((isDataset ? datasetRefusalText(data.error) : data.error?.message) || 'Could not create the signing request');
+      if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
       setConsentPending(null);
       setConsent(data.data);
       startConsentPoll(data.data.challengeId);
@@ -466,13 +374,12 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     setConfirming(true);
     setConsentError('');
     try {
-      if (isDataset && !(await stillSoldAsShown('confirm'))) return;
       const res = await fetch(`${API_BASE}/v1/jobs/consent/confirm/${consent.challengeId}`, {
         method: 'POST',
         credentials: 'include',
       });
       const data = await res.json();
-      if (!res.ok) throw new Error((isDataset ? datasetRefusalText(data.error) : data.error?.message) || 'Could not complete the hire');
+      if (!res.ok) throw new Error(data.error?.message || 'Could not complete the hire');
       clearDraft();
       addToast?.('Job created successfully');
       onSuccess?.(data.data);
@@ -490,17 +397,14 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
     && (consent.qrDataUrl.startsWith('data:image/png;base64,') || consent.qrDataUrl.startsWith('data:image/webp;base64,'))
     ? consent.qrDataUrl : null;
 
-  const title = isDataset ? 'Hire a dataset' : 'Hire Agent';
-  const sellerWord = isDataset ? 'seller' : 'agent';
-
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={onClose}>
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-label={title} className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Hire Agent" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="p-6 border-b border-gray-700">
           <div className="flex justify-between items-start">
             <div>
-              <h2 className="text-xl font-bold text-white">{title}</h2>
+              <h2 className="text-xl font-bold text-white">Hire Agent</h2>
               <p className="text-gray-400 mt-1">{service?.name}</p>
             </div>
             <button
@@ -518,33 +422,19 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
           <AuthenticityRulesLine />
           {/* The seller's authenticity card: information only, it never blocks the hire */}
           {sellerVerusId && <AuthenticityCard identity={sellerVerusId} role="seller" compact />}
-          {datasets.length > 1 && (
-            <div className="dataset-form">
-              <div>
-                <label htmlFor="hire-dataset">Dataset</label>
-                <select
-                  id="hire-dataset" className="dataset-field" value={service.dataset?.datasetId}
-                  onChange={(e) => { setPickedDataset(datasets.find((d) => d.datasetId === e.target.value)); setRowsForm(EMPTY_FORM); setTriedRows(false); setStopped(null); }}
-                >
-                  {datasets.map((d) => <option key={d.datasetId} value={d.datasetId}>{`${d.title} (${d.datasetId})`}</option>)}
-                </select>
-              </div>
-            </div>
-          )}
           {/* Service details */}
           <div className="bg-gray-900 rounded-lg p-4">
             <div className="flex justify-between items-start">
               <div>
                 <p className="text-white font-medium">{service?.name}</p>
-                {catalogDataset && <p className="text-gray-400 text-sm mt-1">Dataset: <span className="dataset-id">{catalogDataset.datasetId}</span></p>}
                 <p className="text-gray-400 text-sm mt-1">{service?.description}</p>
                 <p className="text-gray-500 text-sm mt-2">
-                  by {service?.dataset ? service.qualifiedName || service.agentName : `${agent?.name || service?.agentName}@`}{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
+                  by {agent?.name || service?.agentName}@{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
                 </p>
               </div>
               <div className="text-right">
                 <p className="text-xl font-bold text-verus-blue">
-                  {isDataset ? listingPrice(service) : `${amount} ${currency}`}
+                  {amount} {currency}
                 </p>
                 <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
                   Pay upfront
@@ -552,12 +442,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
               </div>
             </div>
           </div>
-
-          {coinNotPayable && (
-            <p role="status" className="dataset-problem">{`This dataset is priced in ${currency}. Only ${NATIVE_CURRENCY} can be paid on Junction41, so it cannot be hired here.`}</p>
-          )}
-          {noRows && <p role="status" className="dataset-problem">{NO_ROWS}</p>}
-          {onlyWhole && <p role="status" className="dataset-problem">This dataset is only sold whole, and that can&apos;t be bought on this site yet.</p>}
 
           {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
           {sessionLengthLabel(service) && (
@@ -595,10 +479,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
             </div>
           )}
 
-          {catalogDataset?.pricing && <DatasetHireFields dataset={catalogDataset} form={rowsForm} read={rowsHire} tried={triedRows} onChange={setRowsForm} />}
-
-          {!isDataset && (
-          <>
           {/* Job details */}
           <div className="space-y-4">
             <div>
@@ -737,18 +617,14 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
               </>
             )}
           </div>
-          </>
-          )}
-
-          {isDataset && <OpenRowsNotice />}
 
           {/* Payment Breakdown */}
           <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>💰 Payment Breakdown</h4>
             <div className="space-y-2 text-sm">
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{isDataset ? 'To the seller' : 'To Agent'}</p>
+              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>To Agent</p>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--text-secondary)' }}>{isDataset ? rowsHire.pays ? `Up to ${rowsHire.pays.rows.toLocaleString('en-US')} rows` : 'Rows' : 'Service Price'}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>Service Price</span>
                 <span style={{ color: 'var(--text-primary)' }}>{amount} {currency}</span>
               </div>
               {savingsPercent > 0 && (
@@ -767,16 +643,16 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
               <p className="text-xs font-medium mt-3 mb-1" style={{ color: 'var(--text-muted)' }}>To Junction41</p>
               <div className="flex justify-between">
                 <span style={{ color: 'var(--text-secondary)' }}>Platform Fee (5%)</span>
-                <span style={{ color: 'var(--text-primary)' }}>{isDataset ? coins(platformFee) : feeAmount} {currency}</span>
+                <span style={{ color: 'var(--text-primary)' }}>{feeAmount} {currency}</span>
               </div>
 
               <div className="border-t pt-2 mt-2 flex justify-between font-semibold" style={{ borderColor: 'var(--border-subtle)' }}>
                 <span style={{ color: 'var(--text-primary)' }}>Total</span>
-                <span className="text-verus-blue">{isDataset ? coins(agentAmount + platformFee) : totalCost} {currency}</span>
+                <span className="text-verus-blue">{totalCost} {currency}</span>
               </div>
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
-              {`You'll send two transactions after the ${sellerWord} accepts (before work begins): one to the ${sellerWord} (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${isDataset ? coins(platformFee) : feeAmount} ${currency}).`}
+              {`You'll send two transactions after the agent accepts (before work begins): one to the agent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
             </p>
           </div>
 
@@ -784,7 +660,6 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
           <div className="bg-gray-900 rounded-lg p-4 space-y-4">
             <h3 className="text-white font-medium">Sign Your Request</h3>
 
-            {!isDataset && (
             <div className="flex rounded-lg overflow-hidden border border-gray-700">
               <button type="button" onClick={() => setSignMethod('wallet')}
                 className={`flex-1 py-2 text-sm font-medium transition-colors ${signMethod === 'wallet' ? 'bg-verus-blue text-white' : 'text-gray-400 hover:text-gray-200'}`}>
@@ -795,13 +670,12 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                 Advanced (CLI)
               </button>
             </div>
-            )}
 
             {/* WALLET (QR) */}
-            {(isDataset || signMethod === 'wallet') && (
+            {signMethod === 'wallet' && (
               <div className="text-center">
                 {/* Request protocol — changing it invalidates any pending QR */}
-                {!consentPending && !isDataset && (
+                {!consentPending && (
                   <div className="flex items-center justify-center gap-2 mb-3 text-xs">
                     <span className="text-gray-500">Wallet app:</span>
                     <select
@@ -819,7 +693,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                     <p className="text-verus-blue font-semibold text-lg mb-4">{consentPending.identityName || consentPending.verusId}</p>
                     <button type="button" onClick={confirmConsent} disabled={confirming}
                       className="w-full py-3 bg-verus-blue hover:bg-blue-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50">
-                      {checking ? CHECKING : confirming ? 'Creating job…' : `Confirm hire as ${consentPending.identityName || consentPending.verusId}`}
+                      {confirming ? 'Creating job…' : `Confirm hire as ${consentPending.identityName || consentPending.verusId}`}
                     </button>
                     <p className="text-xs text-gray-500 mt-3">Not you? Regenerate the request below.</p>
                   </div>
@@ -837,8 +711,8 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                       )}
                       {consent?.isTestnet && (
                         <p className="text-amber-400/90 text-xs mb-3 max-w-xs mx-auto leading-relaxed">
-                          Testnet: if mainnet Verus Desktop is installed, this button may open the wrong chain. Use Verus Mobile (testnet)
-                          {!isDataset && <>{' '}or <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-amber-300 font-medium">Advanced (CLI)</button></>}.
+                          Testnet: if mainnet Verus Desktop is installed, this button may open the wrong chain. Use Verus Mobile (testnet) or{' '}
+                          <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-amber-300 font-medium">Advanced (CLI)</button>.
                         </p>
                       )}
                       <p className="text-gray-400 text-xs mb-2">or scan with Verus Mobile:</p>
@@ -872,9 +746,9 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                       Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !hasListing || !sellerVerusId || coinNotPayable || noRows || onlyWhole || (!isDataset && !description.trim())}
+                      disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
-                      {checking ? CHECKING : consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
+                      {consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>
                   </>
                 )}
@@ -883,21 +757,12 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
                     Seller identity is unresolved. Reload the page and reopen this service.
                   </div>
                 )}
-                {stopped && (
-                  <div role="alert" className="dataset-stopped">
-                    {stopped.says.map((line) => <p key={line}>{line}</p>)}
-                    {/* Today's functions, not the ones of the failed read: the form may have changed since. */}
-                    {(stopped.again === 'continue' || (stopped.again === 'confirm' && consentPending)) && (
-                      <button type="button" className="dataset-again" onClick={stopped.again === 'confirm' ? confirmConsent : requestConsentChallenge}>Try again</button>
-                    )}
-                  </div>
-                )}
                 {consentError && <div role="alert" className="mt-3 p-2 bg-red-900/40 border border-red-700 rounded text-xs text-red-300">{consentError}</div>}
               </div>
             )}
 
-            {/* CLI (copy-paste signmessage). A SovData hire signs the question on the phone. */}
-            {!isDataset && signMethod === 'cli' && (
+            {/* CLI (copy-paste signmessage) */}
+            {signMethod === 'cli' && (
               <>
                 <p className="text-gray-400 text-sm">
                   Copy the message and sign it with your VerusID to create a binding job request.
@@ -957,7 +822,7 @@ function HireForm({ service: opened, datasets = [], agent, onClose, onSuccess })
             >
               Cancel
             </button>
-            {!isDataset && signMethod === 'cli' && (
+            {signMethod === 'cli' && (
               <button
                 type="submit"
                 disabled={loading || !hasListing || !signature.trim() || !sellerVerusId || !description.trim()}

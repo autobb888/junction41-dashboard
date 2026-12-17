@@ -2,7 +2,9 @@
 // sovagent reads the link, any client can show it, and this site draws it as a card. Only the ids in a link are ever
 // used; the name and the price on the card come from Junction41.
 import { KIND_LABELS, nodeKind } from '../swam/project.js';
+import { fileSize } from './chatMessage.js';
 import { parseLocalDate } from './date.js';
+import { shown } from './visibleText.js';
 
 export const MAX_LISTINGS = 5;
 
@@ -40,6 +42,17 @@ function datasetPrice({ pricing, wholePrice }) {
 export function editionText({ number, date }) {
   const day = parseLocalDate(date)?.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
   return `Edition ${number}${day ? ` (${day})` : ''}`;
+}
+
+const FILE_TYPES = { 'application/pdf': 'PDF', 'application/epub+zip': 'EPUB', 'text/plain': 'plain text', 'text/markdown': 'Markdown', 'text/csv': 'CSV', 'application/json': 'JSON' };
+
+/** "214 rows, 61.0 KB". */
+export const rowsText = (rows, bytes) => `${rows.toLocaleString('en-US')} ${rows === 1 ? 'row' : 'rows'}, ${fileSize(bytes)}`;
+
+/** How much a dataset holds. null for a listing without a catalog: it does not say how many rows it has. */
+export function contentsText(dataset) {
+  if (dataset.kind === 'file') return `${shown(dataset.fileName)}, ${FILE_TYPES[dataset.mediaType] ?? shown(dataset.mediaType)}, ${fileSize(dataset.bytes)}`;
+  return pricedByMatches({ serviceType: 'dataset', dataset }) ? null : rowsText(dataset.rows, dataset.bytes);
 }
 
 /** Names a listing, or one dataset of it. Takes a listing, or what `listingsIn` read from a link. */
