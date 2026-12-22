@@ -90,6 +90,7 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
       onUpdate?.(); // also after a refusal: the order has probably moved on
     } catch {
       setError("Junction41 didn't answer. Try again.");
+      onUpdate?.(); // it may have done it, and only the answer got lost
     }
     setBusy(false);
     return done;

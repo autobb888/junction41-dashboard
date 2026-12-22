@@ -143,6 +143,16 @@ test('cancelling tells Junction41, and what it says when it refuses is shown', a
   assert.doesNotMatch(m.text(), /Failed to fetch/);
 });
 
+test('an answer that got lost: the order is read again, because Junction41 may have done what was asked', async () => {
+  let reads = 0;
+  const m = await actions(saleJob('hired'), { onUpdate() { reads += 1; } });
+  globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  m.click(m.button('Cancel'));
+  await flush();
+  assert.match(m.text(), /Junction41 didn't answer/);
+  assert.equal(reads, 1);
+});
+
 test('confirming: the same signed sentence as for other work, and what it ends', async () => {
   let reviewed = 0;
   const m = await actions(saleJob('released'), { onReviewRequested: () => { reviewed += 1; } });
