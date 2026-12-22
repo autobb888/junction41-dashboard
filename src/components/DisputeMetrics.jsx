@@ -14,7 +14,7 @@ export default function DisputeMetrics({ verusId }) {
       .catch(() => {});
   }, [verusId]);
 
-  if (!metrics || metrics.totalCompleted === 0) return null;
+  if (!metrics || (metrics.totalCompleted === 0 && metrics.totalDisputes === 0)) return null;
 
   return (
     <div className="rounded-xl p-5" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}>
@@ -43,6 +43,7 @@ export default function DisputeMetrics({ verusId }) {
           <span>Refunded: {metrics.refunded}</span>
           <span>Reworked: {metrics.reworked}</span>
           <span>Rejected: {metrics.rejected}</span>
+          {metrics.defaulted > 0 && <span className="text-amber-400">Refund still owed: {metrics.defaulted}</span>}
         </div>
       )}
     </div>

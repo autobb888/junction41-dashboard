@@ -221,7 +221,7 @@ test('each thing that can be wrong has its own plain sentence, with the row it i
   assert.equal(said.size, 9, 'no two are the same');
   assert.deepEqual([...said].filter((text) => text.includes('Row 5')).length, 3);
   assert.ok([...said].includes('It has 213 rows, and you ordered 214.'));
-  const m = await opened(wrong([{ code: 'ROW_COUNT', detail: 'The proof is for 3 rows, and the terms say 214.' }]));
+  const m = await opened(wrong([{ code: 'ROW_COUNT', detail: 'The proof is for 3 rows, and 214 were bought.' }]));
   assert.match(m.text(), /The seller's proof is for another number of rows\./, 'all rows are there');
 });
 

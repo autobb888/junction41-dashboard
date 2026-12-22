@@ -210,7 +210,7 @@ test('released: open it, and until when it is surely there', () => {
 });
 
 const CHECKING = { status: 'pending', codes: [], details: [], checkedAt: null };
-const WRONG = { status: 'failed', codes: ['ROW_COUNT', 'ROW_PROOF'], details: ['The content has 213 rows, and the terms say 214.', 'The rows and their proof do not lead to the root.'], checkedAt: at(-1) };
+const WRONG = { status: 'failed', codes: ['ROW_COUNT', 'ROW_PROOF'], details: ['The data has 213 rows, and 214 were bought.', "The seller's proof is wrong: it doesn't show that these rows were in edition 1."], checkedAt: at(-1) };
 const RIGHT = { status: 'passed', codes: [], details: [], checkedAt: at(-1) };
 const NOT_PROVED = { ...RIGHT, codes: ['ROWS_NOT_PROVED'], details: ["Whether they are from this edition can't be shown."] };
 const BROKE = { status: 'error', codes: ['CHECK_TIMED_OUT'], details: ["Junction41 couldn't check the data in time. That says nothing about the data."], checkedAt: at(-1) };
@@ -218,7 +218,7 @@ const BROKE = { status: 'error', codes: ['CHECK_TIMED_OUT'], details: ["Junction
 test("a dispute with the sale's key: how the check stands, and what the seller can answer, for both sides", () => {
   const IS = 'There is a dispute about this order. The data stays here until it is settled. ';
   const SELLER_IS = 'There is a dispute about this order. The data stays on Junction41 until it is settled. ';
-  const FOUND = 'The content has 213 rows, and the terms say 214. The rows and their proof do not lead to the root.';
+  const FOUND = "The data has 213 rows, and 214 were bought. The seller's proof is wrong: it doesn't show that these rows were in edition 1.";
   const table = [
     [CHECKING, "Junction41 is checking the data with your key. It takes a few minutes. Until that is done the seller can't reject the dispute: they can only give back the whole amount.",
       "Junction41 is checking the data with the buyer's key. It takes a few minutes. Until that is done you can't reject the dispute. You can give back the whole amount at any time."],
