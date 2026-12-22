@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import ListingBoundary from '../ListingBoundary';
 import UseInChat from '../marketplace/UseInChat';
+import usePassesSold from '../../hooks/usePassesSold';
 import { useDisplayName } from '../../context/IdentityContext';
 import { shown } from '../../utils/visibleText';
 import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
@@ -28,6 +29,8 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
   const service = { ...datasetListing(dataset), qualifiedName };
   const columns = dataset.fields.map((f) => f.name);
   const size = contentsText(dataset);
+  // Published terms may name what Junction41 doesn't sell now; a metered mode is never said (the docs' listings page).
+  const passes = usePassesSold(Boolean(dataset.contractTerms?.modes?.includes('pass')));
   return (
     <article id={id} className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
       <h3>{dataset.title}</h3>
@@ -41,8 +44,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
           {columns.length > COLUMNS_SHOWN && <li data-more>{`and ${columns.length - COLUMNS_SHOWN} more`}</li>}
         </ul>
       )}
-      {/* Only passes are sold for now; published terms may still name a metered mode (the docs' listings page). */}
-      {dataset.contractTerms?.modes?.includes('pass') && <p className="dataset-size">Also sold as a pass: one set price for a number of days.</p>}
+      {passes && <p className="dataset-size">Also sold as a pass: one set price for a number of days.</p>}
       <div className="dataset-buy">
         <b>{listingPrice(service)}</b>
         <UseInChat service={service} />

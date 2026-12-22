@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { VERTICALS } from '../config/verticals';
+import KindContract from './KindContract';
 
 /**
  * The lineup — every kind of thing you can list on Junction41.
@@ -67,7 +68,7 @@ export default function LandingLineup() {
                   className="mt-3 font-mono"
                   style={{ color: 'var(--text-muted)', fontSize: '0.75rem', lineHeight: 1.5 }}
                 >
-                  {v.contract}
+                  <KindContract vertical={v} />
                 </p>
               </>
             );

@@ -33,15 +33,17 @@ const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const settle = async () => { for (let i = 0; i < 8; i++) await wait(); };
 let calls;
 let answer; // (URLSearchParams) → { data, nextCursor } | a Response-like | a promise of either
+let modes; // what GET /v1/config says; null: it can't be read
 let mounted;
 beforeEach(() => {
-  calls = []; mounted = [];
+  calls = []; mounted = []; modes = { contractModes: [] };
   Object.assign(globalThis, { __went: [], __asked: 0, __hired: [], __modal: null, __user: { verusId: 'iMe' }, __authLoading: false, __attach: null });
   globalThis.window = { location: { origin: 'http://localhost', pathname: '/sovdata' }, history: { state: { key: 'k1' } } };
   globalThis.sessionStorage = fakeStorage();
   globalThis.fetch = async (url) => {
     const [path, query] = String(url).split('?');
     const params = new URLSearchParams(query);
+    if (path === '/v1/config') return modes ? Response.json({ data: modes }) : new Response('', { status: 500 });
     calls.push({ path, params });
     const got = await answer(params);
     return got.json ? got : { ok: true, status: 200, json: async () => got };
@@ -85,14 +87,28 @@ test('a dataset says its name, its seller, its size, its columns and the price o
   assert.ok(m.hosts().some((n) => n.type === 'a' && n.props.href === '/sovagent/iTea'));
 });
 
-// Owner ruling 2026-12-16: only passes are sold before launch. Published terms may still name a metered mode.
-test('a dataset says it is sold as a pass only when its terms name a pass, and never offers a metered contract', async () => {
-  const terms = (modes) => ({ contractTerms: { modes, unit: 'query', unitPrice: '0.001' } });
-  answer = () => ({ data: [view('pass', terms(['pass'])), view('both', terms(['metered_term', 'pass'])), view('off', terms(['per_request', 'metered_term'])), view('none')], nextCursor: null });
+const PASS_SAID = /Also sold as a pass: one set price for a number of days\./;
+const terms = (names) => ({ contractTerms: { modes: names, unit: 'query', unitPrice: '0.001' } });
+const cards = (m) => m.hosts().filter((n) => n.props['data-dataset']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
+
+test('while passes are sold, a dataset says so when its terms name a pass, and never offers a metered contract', async () => {
+  modes = { contractModes: ['pass'] };
+  answer = () => ({ data: [view('tides', terms(['pass'])), view('both', terms(['metered_term', 'pass'])), view('off', terms(['per_request', 'metered_term'])), view('none')], nextCursor: null });
   const m = await page();
-  const said = m.hosts().filter((n) => n.props['data-dataset']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
-  assert.deepEqual(said.map((t) => /Also sold as a pass: one set price for a number of days\./.test(t)), [true, true, false, false]);
-  for (const t of said) assert.doesNotMatch(t, /metered|contract|per answered query/i);
+  assert.deepEqual(cards(m).map((t) => PASS_SAID.test(t)), [true, true, false, false]);
+  for (const t of cards(m)) assert.doesNotMatch(t, /metered|contract|per answered query/i);
+  assert.match(m.text(), /Or buy a pass on one dataset/);
+});
+
+test('while none are sold, or that is not known, nothing on the page is about passes, and the dataset is hired as ever', async () => {
+  for (const said of [{ contractModes: [] }, { contractModes: ['metered_term'] }, {}, null]) {
+    modes = said;
+    answer = () => ({ data: [view('tides', terms(['pass']))], nextCursor: null });
+    const m = await page();
+    assert.deepEqual(titles(m), ['iTea/tides']);
+    assert.doesNotMatch(m.text(), /\bpass\b|contract/i, JSON.stringify(said));
+    assert.ok(m.hosts().some((n) => n.type === 'button' && /Set tides/.test(n.props['aria-label'] ?? '')), 'it can be hired');
+  }
 });
 
 test('the SovData page has an empty state for 0 datasets', async () => {

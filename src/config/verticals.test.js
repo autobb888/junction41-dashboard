@@ -30,18 +30,19 @@ test('Listings switcher: compute, data, and model are live', () => {
   assert.doesNotMatch(model, /status: 'soon'/);
 });
 
-// Stage 2B Task 6 (rule 9: this file and the docs' listings status table say what is live, together): SovData
-// offers standing query access, a data contract on one dataset, beside the per-row hire. Owner ruling 2026-12-16: only
-// passes are sold before launch (one set price for a number of days, with a daily cap); the metered contract is switched
-// off, so nothing here offers it.
-test('SovData says a dataset is hired per matching row, or held by a contract sold as a pass, and offers no metered contract', () => {
+// Contracts ship switched off (owner, 2026-12-22): what is always said has no pass in it, and the sentence about passes is
+// one of its own, shown only while Junction41 sells them (KindContract).
+test('SovData says how a dataset is hired, and says apart from it what a pass is', () => {
   const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
-  const contract = data.match(/contract: '([^']*)'/);
-  assert.ok(contract, 'SovData has contract copy');
-  assert.match(contract[1], /per matching row/);
-  assert.match(contract[1], /pass on one dataset: one set price for a number of days[^.]*daily cap/i);
-  assert.doesNotMatch(contract[1], /metered|prepaid|deposit|per answered query/i);
-  assert.doesNotMatch(contract[1], /not offered|sealed|encrypted|private|end-to-end/i);
+  const [, contract] = data.match(/contract: '([^']*)'/);
+  assert.match(contract, /per matching row/);
+  assert.doesNotMatch(contract, /\bpass\b|contract|metered/i);
+  const [, passes] = data.match(/passes: '([^']*)'/);
+  assert.match(passes, /pass on one dataset: one set price for a number of days[^.]*daily cap/i);
+  for (const text of [contract, passes]) {
+    assert.doesNotMatch(text, /metered|prepaid|deposit|per answered query/i);
+    assert.doesNotMatch(text, /not offered|sealed|encrypted|private|end-to-end/i);
+  }
   assert.match(data, /status: 'live'/);
 });
 

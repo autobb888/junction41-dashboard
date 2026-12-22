@@ -1,4 +1,5 @@
 import VerticalSwitcher from '../VerticalSwitcher';
+import KindContract from '../KindContract';
 
 /** A marketplace page for one kind: the tabs, the search box (`search` is the input's own props), and what the kind is. */
 export default function MarketplaceFrame({ vertical, search, placeholder, controls, count, children }) {
@@ -39,7 +40,7 @@ export default function MarketplaceFrame({ vertical, search, placeholder, contro
             {vertical?.label || 'Listings'}
           </h2>
           <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
-            {vertical?.blurb} {vertical?.contract}
+            {vertical?.blurb} <KindContract vertical={vertical} />
           </p>
           {vertical?.hostVisibility && (
             <p className="text-xs mt-1" style={{ color: '#FBBF24' }}>
