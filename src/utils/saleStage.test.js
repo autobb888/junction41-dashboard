@@ -279,7 +279,7 @@ test('the right data never came: the money is owed back, by whom, and what it st
   assert.match(said(buyer('released', job)), /The seller didn't send the right data, so the whole amount is owed back to you\.$/);
   assert.match(money(buyer('released', job)), /0\.0214 VRSCTEST comes back to you from the seller.*Junction41 owes you the platform fee of 0\.00107 VRSCTEST/);
   assert.match(said(seller('released', job)), /The right data didn't come, so you owe the buyer the whole amount\. You can't sell anything until it is returned\.$/);
-  assert.match(money(seller('released', job)), /You owe the buyer 0\.0214 VRSCTEST: your dispatcher's approval queue/);
+  assert.match(money(seller('released', job)), /You owe the buyer 0\.0214 VRSCTEST: it is in your dispatcher's refund list/);
   assert.doesNotMatch(said(buyer('released', { status: 'defaulted' })), /right data/, 'owed for another reason');
   assert.doesNotMatch(said(seller('released', job)), /nothing to press/, 'there is money to return');
   assert.match(said(seller('released', { status: 'completed' })), /nothing to press/);
@@ -470,7 +470,7 @@ test('a payment that fits no order, or fits too many, goes to support with its t
 });
 
 test('what the seller owes goes through their dispatcher, and the fee is none of their business', () => {
-  const RETURN = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
+  const RETURN = "it is in your dispatcher's refund list. Send it from there (j41-dispatcher refunds approve), not by hand.";
   const owed = (over, payment) => seller('declined', { payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX, platformFeeReturnNote: END, sellerRefund: refund(over), ...payment } });
   assert.deepEqual(owed().money, [{ text: `You owe the buyer 0.0214 VRSCTEST: ${RETURN}`, txids: [] }]);
   assert.equal(money(owed({ paymentConfirmed: false })), `The buyer paid 0.0214 VRSCTEST for this order, which is over. Once that is confirmed, ${RETURN}`);

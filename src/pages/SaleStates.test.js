@@ -78,7 +78,7 @@ const stray = (legs = ['hire:j-sale'], reason = 'ambiguous') => ({ paymentAmbigu
 const STRAY = `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.`;
 const WAIT = `${STRAY} Don't pay again before support has answered. Transaction ${OTHER_TX}`;
 const little = { payment: { underpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'Too little, to the buyer.', sellerMessage: 'Too little, to the seller.' }] } };
-const QUEUE = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
+const QUEUE = "it is in your dispatcher's refund list. Send it from there (j41-dispatcher refunds approve), not by hand.";
 const SECOND = `The buyer paid you twice. Once the second payment of 0.0214 VRSCTEST is confirmed, ${QUEUE}`;
 
 // [what it is, the order, the buyer's page, the seller's]. A page: its name, what it says, and (left out: none) the notes about

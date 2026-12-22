@@ -49,7 +49,7 @@ const DECLINED_WHOLE = {
   too_large: [DECLINED.too_large[0], DECLINED.too_large[1], "Order only the rows that you need, if it's sold by the row too, or look for another seller."],
 };
 
-const APPROVAL_QUEUE = "your dispatcher's approval queue shows it (j41-dispatcher refunds approve). Don't send it by hand.";
+const REFUND_LIST = "it is in your dispatcher's refund list. Send it from there (j41-dispatcher refunds approve), not by hand.";
 const NOTHING_TO_DO = "You don't have to do anything.";
 const ASK_SUPPORT = 'Ask support for it, with this transaction.';
 
@@ -283,14 +283,14 @@ function moneyForSeller(job, parts, { over, died }) {
   if (sellerRefund) {
     const { amount, status, paymentConfirmed, refundTxid } = sellerRefund;
     if (status === 'refunded') note(`You have sent ${coins(amount)} back to the buyer.`, refundTxid);
-    else note(paymentConfirmed ? `You owe the buyer ${coins(amount)}: ${APPROVAL_QUEUE}` : `The buyer paid ${coins(amount)} for this order, which is over. Once that is confirmed, ${APPROVAL_QUEUE}`);
+    else note(paymentConfirmed ? `You owe the buyer ${coins(amount)}: ${REFUND_LIST}` : `The buyer paid ${coins(amount)} for this order, which is over. Once that is confirmed, ${REFUND_LIST}`);
   }
   for (const { amount, status, paymentConfirmed, refundTxid } of (paidTwice ?? []).filter((p) => p.part !== 'fee')) {
     if (status === 'refunded') note(`The buyer paid you twice. You have sent the second payment of ${coins(amount)} back to the buyer.`, refundTxid);
-    else note(`The buyer paid you twice. ${paymentConfirmed ? `You owe the buyer the second payment of ${coins(amount)}: ` : `Once the second payment of ${coins(amount)} is confirmed, `}${APPROVAL_QUEUE}`);
+    else note(`The buyer paid you twice. ${paymentConfirmed ? `You owe the buyer the second payment of ${coins(amount)}: ` : `Once the second payment of ${coins(amount)} is confirmed, `}${REFUND_LIST}`);
   }
   for (const { sellerMessage, txid } of besideOf(job)) if (sellerMessage) note(sellerMessage, txid);
-  if (over && parts.agent && !job.payment?.txid) note(`A payment to you was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${APPROVAL_QUEUE}`, parts.agent.txid);
+  if (over && parts.agent && !job.payment?.txid) note(`A payment to you was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${REFUND_LIST}`, parts.agent.txid);
   for (const { txid } of straysOf(job, true)) note("A payment of yours arrived, and Junction41 can't tell what it was for. Don't send it again: ask support, with this transaction.", txid);
   return notes;
 }

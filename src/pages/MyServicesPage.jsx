@@ -271,7 +271,7 @@ export default function MyServicesPage() {
                   {chainSourcedNote(service) && (
                     <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>
                   )}
-                  {soldAsOrders(service) && isSold.ifBad && (
+                  {soldAsOrders(service) && service.status === 'active' && isSold.ifBad && (
                     <p className="text-gray-400 text-xs mt-2">{isSold.ifBad.text}</p>
                   )}
                   <div className="flex flex-wrap gap-4 mt-3 text-sm">

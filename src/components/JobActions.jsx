@@ -73,9 +73,9 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4 border border-gray-700">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h4 className="text-white font-medium text-sm">Pay both — scan each in Verus Mobile</h4>
-        <span className="text-xs text-gray-500">2 transactions</span>
+        <span className="shrink-0 text-xs text-gray-500">2 transactions</span>
       </div>
       <p className="text-gray-400 text-xs">
         Pay both now, in any order — no need to wait between them. This updates on its own

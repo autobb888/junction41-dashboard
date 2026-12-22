@@ -222,14 +222,14 @@ test('what the seller\'s dispatcher lacks is said on the page, in Junction41\'s 
 
 test('a listing whose datasets are sold as orders: the rule for bad data, and no word of an hour', async () => {
   const set = { id: 's-data', name: 'Datasets', price: 1, currency: 'VRSCTEST', status: 'active', serviceType: 'dataset', turnaround: null, source: 'chain', chainRemoved: false };
-  listings = [...LISTINGS, set];
+  listings = [...LISTINGS, set, { ...set, id: 's-old', name: 'Seller', status: 'inactive' }];
   const without = await mountPage();
   assert.match(without.text(), /Hires last 1 hour until you set a length/, 'the listing of before the catalog');
 
   datasets = [{ seller: 'iSeller', datasetId: 'apples', ifBad: { text: 'If the data is bad, you owe the price back.' } }];
   const m = await mountPage();
   assert.doesNotMatch(m.text(), /Hires last/);
-  assert.match(m.text(), /If the data is bad, you owe the price back\./);
+  assert.equal(m.text().match(/If the data is bad, you owe the price back\./g)?.length, 1, 'beside the one that sells');
   assert.ok(calls.some((c) => c.url.includes('/v1/datasets?') && c.url.includes('seller=iSeller')));
 });
 
