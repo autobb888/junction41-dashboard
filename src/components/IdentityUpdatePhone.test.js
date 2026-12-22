@@ -86,10 +86,13 @@ test('inbox review: asks nothing on mount; the button issues; QR 480, the switch
   assert.match(m.text(), /run this in a terminal/i);
   assert.doesNotMatch(m.text(), /Debug Window → Console/, 'the shell-quoted command is not for the Desktop console (M-6)');
   assert.match(m.text(), /Waiting for the phone/);
+  const refused = () => m.find((n) => n.props['data-testid'] === 'identity-update-wallet-refuses');
+  assert.match(m.textOf(refused()), /Cannot update with a key outside the signer.*use the command below/, 'what to do when the newer wallet refuses it');
   status = 'submitted';
   await sleep(2600); await flush();
   assert.match(m.text(), /Sent from the phone\. Waiting for the transaction to be mined and checked/);
   assert.equal(qrOf(m), undefined, 'no QR once the phone has sent it');
+  assert.equal(refused(), undefined, 'and no word about a refusal');
   status = 'approved';
   await sleep(2600); await flush();
   assert.match(m.text(), /Done: the update is on chain and your identity shows it\./);

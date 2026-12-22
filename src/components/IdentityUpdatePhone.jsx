@@ -166,6 +166,12 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
               ? 'Sent from the phone. Waiting for the transaction to be mined and checked (about a minute)…'
               : 'Waiting for the phone…'}
           </p>
+          {/* Verus Mobile v1.1.1-1 takes only keys that carry the network's name (agentplatform.VRSCTEST::…); ours don't. v1.1.1 takes them. */}
+          {phone.phase === 'pending' && (
+            <p className="text-xs text-gray-400" data-testid="identity-update-wallet-refuses">
+              If Verus Mobile says “Cannot update with a key outside the signer…”, use the command below. Version 1.1.1-1 refuses these updates, 1.1.1 accepts them.
+            </p>
+          )}
           <CliCommand command={u.cliCommand} />
         </div>
       ) : phone.ack ? (
