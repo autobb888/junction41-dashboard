@@ -63,6 +63,8 @@ test('what a hire is for, in one line: your words, or which rows of which datase
   assert.equal(hireWords({ description: 'Paid rows from this listing.', datasetTerms: rows }), 'Rows of orchard-2026 where color is red');
   assert.equal(hireWords({ datasetTerms: rows, sale: { buy: 'whole' } }), 'All of orchard-2026');
   assert.equal(hireWords({ datasetTerms: v2({ datasetId: 'orchard-2026', where: [] }) }), 'Every row of orchard-2026');
+  assert.equal(hireWords({ datasetTerms: v2({ datasetId: 'orchard-2026', where: [], limit: 4 }) }), 'At most 4 rows of orchard-2026');
+  assert.equal(hireWords({ datasetTerms: { ...rows, limit: 1 } }), 'At most 1 row of orchard-2026 where color is red');
 });
 
 test('before the payment an answer says what the hire pays, not that it paid', () => {

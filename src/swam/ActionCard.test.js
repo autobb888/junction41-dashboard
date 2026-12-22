@@ -2,6 +2,7 @@
 // BudgetCards and ReviewModal (spec 2026-12-15 §9.2, §9.6). Each test fails if its part is unhooked from the card.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { flush, job, reply, swamRig, T } from '../test-utils/swamRig.js';
 
 const rig = swamRig();
@@ -567,4 +568,23 @@ test('a dataset delivery with nothing to open does not speak of rows that are re
   said = m.textOf(body(m)).replace(/\s+/g, ' ');
   assert.match(said, /Delivered\. Open any rows first, then confirm completion above\./);
   assert.match(said, ANY_ROWS);
+});
+
+// A code of 260 px has to be whole in view on a phone, and the box that holds it is lower than that.
+test('while something is open to sign or to pay, the box gives it room and brings it into view', async () => {
+  reviewed();
+  const m = await rig.show([delivered()]);
+  const card = () => m.byLabel('Actions');
+  assert.equal(card().props['data-panel'], undefined);
+  let came = 0;
+  card().props.ref.current = { focus() {}, querySelector: () => null, contains: () => false, scrollIntoView: ({ block }) => { assert.equal(block, 'nearest'); came += 1; } };
+  m.click(m.button('Confirm with Verus Mobile'));
+  await flush();
+  assert.equal(card().props['data-panel'], true);
+  assert.equal(came, 1);
+  await m.press(m.button('Cancel'));
+  assert.equal(card().props['data-panel'], undefined);
+  assert.equal(came, 1, 'not when it closes');
+  const css = fs.readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  assert.match(css, /\.swam-project:has\(\.swam-actions-body:not\(\[hidden\]\) \.sale-pay, \.swam-actions\[data-panel\] > \.swam-actions-body:not\(\[hidden\]\)\) \{/);
 });

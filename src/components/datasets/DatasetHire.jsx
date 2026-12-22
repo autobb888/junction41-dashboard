@@ -14,7 +14,6 @@ import { fileSize } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
-import AuthenticityRulesLine from '../AuthenticityRulesLine';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
 import SaleHireStep from './SaleHireStep';
@@ -221,8 +220,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
         <div className="p-6 space-y-6">
           {hire.earlier && <div className="dataset-price"><SaleHireStep hire={hire} /></div>}
           {earlierSays && <div ref={earlierRef} role="alert" className="dataset-stopped"><p>{earlierSays}</p></div>}
-          <AuthenticityRulesLine />
-          {/* The seller's authenticity card: information only, it never blocks the hire */}
+          {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
           {datasets.length > 1 && (
             <div className="dataset-form">

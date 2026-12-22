@@ -64,6 +64,9 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   }, [asked, onAsked]);
   const bodyId = `actions-${job.id}`;
 
+  // A code to scan or a payment takes more room than the box has: src/index.css makes one column of it and the conversation.
+  useLayoutEffect(() => { if (panelOpen) ref.current?.scrollIntoView?.({ block: 'nearest' }); }, [panelOpen]);
+
   // With nothing left to do, the box goes, and the focus that was in it.
   const inside = useRef(false);
   const goes = { onFocus: () => { inside.current = true; }, onBlur: () => { inside.current = false; } };
@@ -75,7 +78,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
 
   return (
     <>
-      <section ref={ref} tabIndex={-1} className="swam-actions" data-waiting={waiting || undefined} hidden={!canAct && !canReview} aria-label="Actions">
+      <section ref={ref} tabIndex={-1} className="swam-actions" data-waiting={waiting || undefined} data-panel={panelOpen || undefined} hidden={!canAct && !canReview} aria-label="Actions">
         <div className="swam-actions-head">
           {canAct ? (
             <button {...goes} type="button" className="swam-actions-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => setChoice({ label, later, open: !open })}>

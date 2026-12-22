@@ -42,7 +42,7 @@ test('HireModal shows the session length from the listing, in place of the idle 
 
 test('AgentDetailPage shows the session length per listing and no idle lifecycle block', () => {
   const page = fs.readFileSync('src/pages/AgentDetailPage.jsx', 'utf8');
-  assert.match(page, /\{sessionLengthLabel\(service\) && \(/);
+  assert.match(page, /\{!soldByDataset\(service\) && sessionLengthLabel\(service\) && \(/);
   assert.match(page, /\{sessionLengthLabel\(service\)\}/);
   assert.doesNotMatch(page, /idleTimeout|pauseTTL|Idle timeout|Pause TTL/);
   assert.match(src, /\{sessionLengthLabel\(service\) && \(/);

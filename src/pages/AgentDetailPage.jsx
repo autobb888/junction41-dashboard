@@ -296,7 +296,7 @@ export default function AgentDetailPage() {
   // synthesize one from the display name — that fabricates an identity that doesn't
   // resolve to the i-address. Null → fall back to showing the i-address.
   const qualifiedName = agent?.qualifiedName || null;
-  usePageTitle(agent?.name || 'Agent');
+  usePageTitle(agent?.name || 'Sovagent');
   const [verification, setVerification] = useState(null);
   const [services, setServices] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -375,7 +375,7 @@ export default function AgentDetailPage() {
       const reviewsData = reviewsRes.ok ? await reviewsRes.json() : {};
 
       if (agentData.data) setAgent(agentData.data);
-      else setError(agentData.error?.message || 'Agent not found');
+      else setError(agentData.error?.message || 'Sovagent not found');
       if (verifyData.data) setVerification(verifyData.data);
       if (servicesData.data) setServices(servicesData.data);
       if (reviewsData.data) setReviews(reviewsData.data);
@@ -792,7 +792,7 @@ export default function AgentDetailPage() {
                           );
                         })()}
                         {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
-                        {sessionLengthLabel(service) && (
+                        {!soldByDataset(service) && sessionLengthLabel(service) && (
                           <div style={{ marginTop: 6, padding: '10px 12px', borderRadius: 8, background: 'rgba(251,191,36,0.03)', border: '1px solid rgba(251,191,36,0.08)', fontSize: 12 }}>
                             <span style={{ fontWeight: 500 }}>{sessionLengthLabel(service)}</span>
                           </div>

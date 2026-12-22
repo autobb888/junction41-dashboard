@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { VERTICALS } from '../config/verticals';
 
@@ -9,8 +10,16 @@ import { VERTICALS } from '../config/verticals';
 export default function VerticalSwitcher({ className = '' }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const list = useRef(null);
+  // On a phone the row is wider than the screen: it shows the one that is open. It alone moves, never the page.
+  useEffect(() => {
+    const row = list.current;
+    const open = row?.querySelector('[aria-selected="true"]');
+    if (open) row.scrollLeft = open.offsetLeft - row.offsetLeft - (row.clientWidth - open.offsetWidth) / 2;
+  }, [location.pathname]);
   return (
     <div
+      ref={list}
       role="tablist"
       aria-label="Marketplace verticals"
       className={`flex items-center gap-2 overflow-x-auto pb-1 ${className}`}

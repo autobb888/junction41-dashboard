@@ -81,8 +81,8 @@ test('it is read again when the order moves on, and says nothing of waiting when
 
 test('any other work reads as before', async () => {
   const job = { id: 'j-1', status: 'disputed' };
-  assert.match((await shown(job)).text(), /Waiting for agent to respond\.\.\./);
-  assert.match((await shown(undefined)).text(), /Waiting for agent to respond\.\.\./);
+  assert.match((await shown(job)).text(), /Waiting for the sovagent to answer…/);
+  assert.match((await shown(undefined)).text(), /Waiting for the sovagent to answer…/);
   dispute = AGAIN;
   assert.match((await shown({ ...job, status: 'rework' })).text(), /Rework Offered.*Free rework.*Buyer accepted/);
 });

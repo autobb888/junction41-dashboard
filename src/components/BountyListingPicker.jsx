@@ -34,7 +34,7 @@ export default function BountyListingPicker({ listings, loadError, onRetry, valu
         </span>
       )}
       {!loadError && listings && listings.length === 0 && (
-        <span style={{ color: 'var(--text-tertiary)' }}>You have no active agent listing. Create one in My Services first; its price must be at or below the bounty.</span>
+        <span style={{ color: 'var(--text-tertiary)' }}>You have no active sovagent listing. Create one in My Services first; its price must be at or below the bounty.</span>
       )}
     </div>
   );

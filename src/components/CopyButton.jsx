@@ -25,7 +25,7 @@ export default function CopyButton({ text, label = '📋 Copy', className = '', 
 
   const base = variant === 'pill'
     ? 'flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors bg-teal-600/20 hover:bg-teal-600/30 text-teal-300'
-    : `text-xs text-gray-500 hover:text-gray-300 px-1.5 py-0.5 bg-gray-800 rounded transition-colors`;
+    : `text-xs text-gray-300 hover:text-white px-1.5 py-0.5 bg-gray-800 rounded transition-colors`;
 
   return (
     <button type="button" onClick={handleCopy} className={`${base} ${className}`}>

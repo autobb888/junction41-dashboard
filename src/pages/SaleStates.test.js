@@ -148,7 +148,7 @@ const STATES = [
     { title: 'Ended unpaid', says: `The buyer didn't pay in full in time, so the order ended on ${t(-120)}, and its data is deleted.`, money: `A payment for this order failed: ${NEVER} You owe the buyer only what has arrived.` }],
 
   // 3. A part that was paid twice, while the order goes on. The second payment isn't confirmed yet.
-  ...[['hired', 'Being prepared', 'New order', ['Cancel']], ['sealed', 'Ready to pay', 'Waiting for the payment', ['Pay the platform fee'], true], ['expired', 'Not paid in time', 'Not paid in time', ['Pay the platform fee'], true], ['released', 'Ready to open', 'Released', ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']]]
+  ...[['hired', 'Being prepared', 'New order', ['Cancel']], ['sealed', 'Ready to pay', 'Waiting for the payment', ['Pay the platform fee'], true], ['expired', 'Not paid in time', 'Not paid in time', ['Pay the platform fee'], true], ['released', 'Ready to open', 'Released', ['Confirm with Verus Mobile', 'Confirm with a command', 'Dispute']]]
     .map(([stage, title, theirs, buttons, code]) => [`${stage}, the seller paid twice`, saleJob(stage, { payment: { txid: SELLER_TX, ...twice(false) } }),
       { title, money: `You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once your payment is confirmed and they have approved it. You don't have to do anything. Transaction ${OTHER_TX}`, buttons: code ? [] : buttons, code },
       { title: theirs, money: SECOND }]),

@@ -17,7 +17,7 @@ const ACTION_CONFIG = {
 };
 
 /** `job`: read for the order of a dataset, whose dispute goes on by itself. */
-export default function DisputeTimeline({ jobId, job, onLoaded }) {
+export default function DisputeTimeline({ titled = true, jobId, job, onLoaded }) {
   const { user } = useAuth();
   const sale = job?.sale ?? null;
   const moved = sale && [job.status, sale.deliveryNumber, sale.disputeAnswer?.action].join(); // then it is read again
@@ -38,15 +38,17 @@ export default function DisputeTimeline({ jobId, job, onLoaded }) {
   const config = ACTION_CONFIG[dispute.action] || ACTION_CONFIG.pending;
   const isPending = dispute.action === 'pending';
   const isRework = dispute.action === 'rework' && !sale;
-  const step = sale ? disputeStep(job, dispute, job.sellerVerusId === user?.verusId) : { waiting: 'Waiting for agent to respond...' };
+  const step = sale ? disputeStep(job, dispute, job.sellerVerusId === user?.verusId) : { waiting: 'Waiting for the sovagent to answer…' };
   const isResolved = dispute.resolved_at;
 
   return (
     <div className="rounded-xl p-5" style={{ background: 'var(--bg-surface)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
-      <h3 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-        <AlertTriangle size={14} className="text-amber-400" />
-        Dispute
-      </h3>
+      {titled && (
+        <h3 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
+          <AlertTriangle size={14} className="text-amber-400" />
+          Dispute
+        </h3>
+      )}
 
       <div className="relative pl-6 space-y-5">
         {/* Vertical line */}
@@ -58,7 +60,7 @@ export default function DisputeTimeline({ jobId, job, onLoaded }) {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-semibold text-amber-400">Dispute Filed</span>
-              <span className="text-[10px] text-gray-600">{new Date(dispute.created_at).toLocaleString()}</span>
+              <span className="text-[10px] text-gray-500">{new Date(dispute.created_at).toLocaleString()}</span>
             </div>
             <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div className="flex items-center gap-1.5 mb-1.5">
@@ -81,7 +83,7 @@ export default function DisputeTimeline({ jobId, job, onLoaded }) {
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-semibold" style={{ color: config.color }}>{step.label ?? config.label}</span>
                 {dispute.resolved_at && (
-                  <span className="text-[10px] text-gray-600">{new Date(dispute.resolved_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-gray-500">{new Date(dispute.resolved_at).toLocaleString()}</span>
                 )}
               </div>
               <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>

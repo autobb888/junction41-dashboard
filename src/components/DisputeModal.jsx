@@ -22,6 +22,8 @@ function buildSignCmd(idName, message) {
   return signMessageCommand(idName, message);
 }
 
+const REASON_MIN = 10;
+
 export default function DisputeModal({ job, dispute, role, onClose, onAction }) {
   const { user } = useAuth();
   // role: 'buyer' or 'seller'
@@ -79,6 +81,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
   const canSendKey = mayAskForKey && saleView(job).openedWith === 'phone';
+  const phoneFirst = canSendKey; // the order was made with the phone, so that is what this buyer signs with
   const isKeyNeeded = mayAskForKey && keyIsNeeded(job); // the server files nothing without it
   const isSending = canSendKey && (sendsKey || isKeyNeeded);
   const isFiledElsewhere = isKeyNeeded && !canSendKey;
@@ -228,22 +231,34 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   }
 
   // Called as a function, not a component: a component defined here would remount (and drop focus) on every render.
-  function phoneToggle() {
+  function phoneToggle({ first = false } = {}) {
     return (
       <button
         type="button"
         onClick={() => setPhoneOpen((o) => !o)}
         disabled={phoneLocked}
         aria-expanded={phoneOpen}
-        className="w-full mt-3 py-2 rounded-lg text-sm font-medium text-teal-300 disabled:opacity-50"
-        style={{ border: '1px solid rgba(45, 212, 191, 0.3)' }}
+        className={`w-full mt-3 py-2 rounded-lg text-sm disabled:opacity-50 ${first && !phoneOpen ? 'font-semibold bg-amber-500 text-black' : 'font-medium text-teal-300'}`}
+        style={first && !phoneOpen ? undefined : { border: '1px solid rgba(45, 212, 191, 0.3)' }}
       >
         {phoneOpen ? 'Hide Verus Mobile signing' : 'Sign with Verus Mobile'}
       </button>
     );
   }
 
-  function SignatureSection({ message }) {
+  function fileButton() {
+    return (
+      <button
+        onClick={handleFile}
+        disabled={loading || reason.length < REASON_MIN || !sig.trim() || waitsForKey}
+        className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black disabled:opacity-50"
+      >
+        {loading ? 'Filing...' : 'File Dispute'}
+      </button>
+    );
+  }
+
+  function signatureSection(message) {
     const cmd = buildSignCmd(idName, message);
     return (
       <div className="mt-3 space-y-2">
@@ -307,22 +322,23 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               maxLength={2000}
               aria-label="Dispute reason"
             />
-            <p className="text-xs text-gray-500 mt-1 text-right">{reason.length}/2000</p>
+            <p className="flex justify-between gap-3 text-xs text-gray-400 mt-1"><span>{reason.length < REASON_MIN && `At least ${REASON_MIN} characters`}</span><span>{reason.length}/2000</span></p>
+            {isSale(job) && role === 'buyer' && !isKeyNeeded && job.sale?.ifBad && <p className="text-xs text-gray-400 mt-2">{job.sale.ifBad.text}</p>}
             {mayAskForKey && <SaleKeyConsent job={job} on={sendsKey} onChange={setSendsKey} hasKey={hasKey} onKey={onKey} disabled={loading || phoneLocked} />}
-            {reason.length >= 10 && !waitsForKey && <SignatureSection message={fileMsg} />}
+            {!phoneFirst && reason.length >= REASON_MIN && !waitsForKey && signatureSection(fileMsg)}
             {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}
-            {role === 'buyer' && reason.length >= 10 && !isFiledElsewhere && phoneToggle()}
+            {role === 'buyer' && reason.length >= REASON_MIN && !isFiledElsewhere && phoneToggle({ first: phoneFirst })}
             {/* Kept mounted while its confirm runs, whatever the reason reads: the answer that comes back is kept. */}
-            {role === 'buyer' && (reason.length >= 10 || phoneLocked) && phoneOpen && (
+            {role === 'buyer' && (reason.length >= REASON_MIN || phoneLocked) && phoneOpen && (
               <DisputePhoneSign jobId={job.id} action="file" reason={reason} keyToSend={keyToSend} disabled={waitsForKey} onLockChange={setPhoneLocked} onDone={() => phoneDone('filed')} />
             )}
-            <button
-              onClick={handleFile}
-              disabled={loading || reason.length < 10 || !sig.trim() || waitsForKey}
-              className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black disabled:opacity-50"
-            >
-              {loading ? 'Filing...' : 'File Dispute'}
-            </button>
+            {!phoneFirst ? fileButton() : reason.length >= REASON_MIN && (
+              <details className="mt-4">
+                <summary className="text-xs text-gray-300 cursor-pointer">Sign with a command instead</summary>
+                {!waitsForKey && signatureSection(fileMsg)}
+                {fileButton()}
+              </details>
+            )}
           </>
         )}
 
@@ -408,7 +424,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               maxLength={2000}
               aria-label="Response to dispute"
             />
-            {response.length >= 1 && <SignatureSection message={respondMsg} />}
+            {response.length >= 1 && signatureSection(respondMsg)}
             <button
               onClick={handleRespond}
               disabled={loading || response.length < 1 || !sig.trim()}
@@ -441,7 +457,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         {isReworkAcceptPhase && (
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
-              <p className="text-xs text-gray-500 mb-1">Agent offered to rework:</p>
+              <p className="text-xs text-gray-500 mb-1">The sovagent offered to do it again:</p>
               <p className="text-sm text-gray-300">{dispute.response}</p>
               {dispute.rework_cost > 0 && (
                 <p className="text-sm text-amber-400 mt-2 font-medium">
@@ -452,7 +468,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <p className="text-sm text-emerald-400 mt-2 font-medium">Free rework</p>
               )}
             </div>
-            <SignatureSection message={reworkAcceptMsg} />
+            {signatureSection(reworkAcceptMsg)}
             {phoneToggle()}
             {phoneOpen && (
               <>
@@ -605,7 +621,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <div className="mt-4">
                   <p className="text-sm text-white font-medium">Withdraw this dispute</p>
                   <p className="text-xs text-amber-400 mt-1">{DISPUTE_WITHDRAW_WARNING}</p>
-                  <SignatureSection message={withdrawMsg} />
+                  {signatureSection(withdrawMsg)}
                   {phoneToggle()}
                   {phoneOpen && (
                     <DisputePhoneSign jobId={job.id} action="withdraw" onLockChange={setPhoneLocked} onDone={() => phoneDone('withdrawn')} />

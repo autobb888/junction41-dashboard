@@ -55,7 +55,7 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
   const displayName = name ? (name.endsWith('@') ? name : `${name}@`) : null;
 
   return (
-    <div className="verus-id-display" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div className="verus-id-display" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, maxWidth: '100%' }}>
       {/* Avatar */}
       <div
         style={{

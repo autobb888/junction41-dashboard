@@ -280,6 +280,8 @@ test('the right data never came: the money is owed back, by whom, and what it st
   assert.match(said(seller('released', job)), /The right data didn't come, so you owe the buyer the whole amount\. You can't sell anything until it is returned\.$/);
   assert.match(money(seller('released', job)), /You owe the buyer 0\.0214 VRSCTEST: your dispatcher's approval queue/);
   assert.doesNotMatch(said(buyer('released', { status: 'defaulted' })), /right data/, 'owed for another reason');
+  assert.doesNotMatch(said(seller('released', job)), /nothing to press/, 'there is money to return');
+  assert.match(said(seller('released', { status: 'completed' })), /nothing to press/);
 });
 
 test('the seller agreed to give it all back and never did: the money is owed, and the seller can pay it here', () => {

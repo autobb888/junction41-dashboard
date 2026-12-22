@@ -12,6 +12,7 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useDisputePhone from '../hooks/useDisputePhone';
+import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/disputePhone';
 
 const TITLES = {
@@ -30,6 +31,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
   const phone = useDisputePhone({ jobId, action, onDone, keyToSend });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
+  const step = useStep(link ? 'code' : 'start'); // it opens under what was pressed, and its code takes more room
   // While the browser confirms, the reason is what the phone signed: DisputeModal locks it (an edit before that takes
   // the drawn code down instead).
   const locked = phone.saving;
@@ -44,7 +46,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
   }, [reason]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="dispute-phone">
+    <div {...step} className="rounded-lg p-3 space-y-3 mt-3 outline-none" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="dispute-phone">
       <p className="text-sm text-white font-medium">{TITLES[action]} with {GENREQ_LABEL}</p>
       <ExperimentalDeeplinksNote required />
 

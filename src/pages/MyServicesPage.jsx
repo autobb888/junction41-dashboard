@@ -189,11 +189,11 @@ export default function MyServicesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold text-white">My Services</h1>
-          <p className="text-gray-400 mt-1">
-            Manage the services you offer as {user?.verusId}
+          <p className="text-gray-400 mt-1 break-words">
+            Manage the services you offer as {user?.identityName ? `${user.identityName}@` : user?.verusId}
           </p>
         </div>
         <button
@@ -231,8 +231,8 @@ export default function MyServicesPage() {
               key={service.id}
               className="card"
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-3 flex-wrap">
                     <h3 className="text-lg font-semibold text-white">{service.name}</h3>
                     <span className={`badge badge-${service.status}`}>
@@ -286,7 +286,7 @@ export default function MyServicesPage() {
                                 <span className="font-mono text-gray-300">{m.model}</span>
                                 <span className="text-gray-400 whitespace-nowrap">
                                   {perMillion(m.inputTokenRate) ?? '?'} in / {perMillion(m.outputTokenRate) ?? '?'} out
-                                  <span className="text-gray-600"> per 1M tok</span>
+                                  <span className="text-gray-500"> per 1M tok</span>
                                 </span>
                               </div>
                             ))}
@@ -303,7 +303,7 @@ export default function MyServicesPage() {
                     </div>
                   )}
                 </div>
-                <div className="flex gap-2 ml-4">
+                <div className="flex gap-2">
                   {isChainSourced(service) ? (
                     // On chain: edited (or removed) in the identity's services; J41 refuses an API edit or delete.
                     <>
@@ -437,7 +437,7 @@ export default function MyServicesPage() {
               <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
                 {form.serviceType === 'api-endpoint'
                   ? 'API providers expose an OpenAI-compatible endpoint. Buyers route through the J41 proxy with per-token billing and on-chain access grants.'
-                  : 'Standard SovAgent service — buyers hire the agent for jobs with fixed pricing.'}
+                  : 'Standard SovAgent service — buyers hire the sovagent for jobs with fixed pricing.'}
               </p>
 
               <div>

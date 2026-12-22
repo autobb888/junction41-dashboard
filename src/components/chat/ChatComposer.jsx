@@ -78,7 +78,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
                   } catch { /* invoice fetch failed */ }
                   addToast('Budget approved — complete payment below', 'info');
                 } else {
-                  addToast('Budget request sent — waiting for agent approval', 'info');
+                  addToast('Budget request sent — waiting for the sovagent to approve it', 'info');
                 }
                 onJobStatusChanged?.();
               } catch (err) {

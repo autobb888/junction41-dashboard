@@ -34,7 +34,7 @@ test('DisputeModal wires it: shown via canWithdrawDispute, signs disputeWithdraw
   const src = readFileSync(new URL('../components/DisputeModal.jsx', import.meta.url), 'utf8');
   assert.match(src, /const withdrawMsg = disputeWithdrawMessage\(job, ts\);/);
   assert.match(src, /\{isPendingBuyerView && canWithdrawDispute\(job, dispute, role\) && \(/);
-  assert.match(src, /<SignatureSection message=\{withdrawMsg\} \/>/);
+  assert.match(src, /signatureSection\(withdrawMsg\)/);
   assert.match(src, /fetch\(`\$\{API_BASE\}\/v1\/jobs\/\$\{job\.id\}\/dispute\/withdraw`, \{/);
   assert.match(src, /body: JSON\.stringify\(withdrawDisputeBody\(ts, sig\)\),/);
   assert.match(src, /\{DISPUTE_WITHDRAW_WARNING\}/);

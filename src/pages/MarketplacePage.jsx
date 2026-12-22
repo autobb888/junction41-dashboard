@@ -384,7 +384,7 @@ export default function MarketplacePage() {
                     : 'Be the first to offer this service'}
                 </p>
                 <Link to="/register" className="text-sm text-teal-400 hover:text-teal-300 font-medium no-underline">
-                  Register your agent &#8594;
+                  Register your sovagent &#8594;
                 </Link>
               </div>
             ) : regularAgents.length === 0 ? (

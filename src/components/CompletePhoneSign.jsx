@@ -11,6 +11,7 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useCompletePhone from '../hooks/useCompletePhone';
+import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
 
 const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
@@ -26,6 +27,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
   const locked = phone.saving;
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
+  const code = useStep(link); // the code comes into view when it is there
 
   const edit = (fn) => { phone.invalidate(); fn(); };
 
@@ -110,7 +112,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
       <ExperimentalDeeplinksNote required />
 
       {link ? (
-        <div className="space-y-2">
+        <div {...code} className="space-y-2 outline-none">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
               <QRCode value={link} size={QR_SIZE} level="L" title="Confirm complete QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />

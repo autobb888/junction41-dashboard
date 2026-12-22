@@ -95,12 +95,12 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
       }}
     >
       {/* Role prefix + metadata line */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 6px', marginBottom: 2 }}>
         <span style={{
           fontSize: 11, fontWeight: 600, fontFamily: 'inherit',
           color: isMe ? '#34d399' : '#818cf8',
         }}>
-          {isMe ? 'you' : isSeller ? (job.buyerVerusId || 'buyer') : (job.seller?.name || job.sellerVerusId || 'agent')}
+          {isMe ? 'you' : isSeller ? 'buyer' : (job.seller?.name || 'seller')}
         </span>
         <span style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
         <span style={{ fontSize: 10, color: 'var(--chat-dim, #374151)', fontFamily: 'inherit' }}>

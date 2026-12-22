@@ -78,7 +78,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
         } catch { /* invoice fetch failed — user can still pay via JobActions */ }
         addToast('Extension approved — complete payment below', 'info');
       } else {
-        addToast('Extension requested — waiting for agent approval', 'info');
+        addToast('Extension requested — waiting for the sovagent to approve it', 'info');
       }
 
       setEndPanel(null);

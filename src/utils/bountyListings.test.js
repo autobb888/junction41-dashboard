@@ -69,25 +69,25 @@ test('the listing picker says the fetch failed and offers a retry, not "no listi
   const failed = render({ listings: null, loadError: "Couldn't load listings", onRetry() {}, value: '', onChange() {} });
   assert.match(failed, /Couldn&#x27;t load listings/);
   assert.match(failed, /<button type="button"[^>]*>Retry<\/button>/);
-  assert.doesNotMatch(failed, /no active agent listing/);
+  assert.doesNotMatch(failed, /no active sovagent listing/);
   assert.doesNotMatch(failed, /Loading your listings/);
 
   // The error wins over an earlier (empty) list.
   const failedAfterEmpty = render({ listings: [], loadError: "Couldn't load listings", onRetry() {}, value: '', onChange() {} });
   assert.match(failedAfterEmpty, /Retry/);
-  assert.doesNotMatch(failedAfterEmpty, /no active agent listing/);
+  assert.doesNotMatch(failedAfterEmpty, /no active sovagent listing/);
 
   const none = render({ listings: [], loadError: null, onRetry() {}, value: '', onChange() {} });
-  assert.match(none, /You have no active agent listing/);
+  assert.match(none, /You have no active sovagent listing/);
   assert.doesNotMatch(none, /Couldn&#x27;t load listings|Retry/);
 
   const loading = render({ listings: null, loadError: null, onRetry() {}, value: '', onChange() {} });
   assert.match(loading, /Loading your listings\.\.\./);
-  assert.doesNotMatch(loading, /no active agent listing|Retry/);
+  assert.doesNotMatch(loading, /no active sovagent listing|Retry/);
 
   const some = render({ listings: [{ id: 's1', name: 'Writer', price: 5, currency: 'VRSCTEST' }], loadError: null, onRetry() {}, value: 's1', onChange() {} });
   assert.match(some, /<option value="s1" selected="">Writer \(5 VRSCTEST\)<\/option>/);
-  assert.doesNotMatch(some, /no active agent listing|Retry/);
+  assert.doesNotMatch(some, /no active sovagent listing|Retry/);
 });
 
 // Kept as a source check: the page's effects and handlers need a DOM this repo has no harness

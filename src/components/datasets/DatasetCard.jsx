@@ -34,7 +34,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
   return (
     <article id={id} className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
       <h3>{dataset.title}</h3>
-      {showSeller && <p className="dataset-from">from <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
+      {showSeller && <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
       {dataset.description && <p className="dataset-about">{dataset.description}</p>}
       {size && <p className="dataset-size">{size}</p>}
       {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}

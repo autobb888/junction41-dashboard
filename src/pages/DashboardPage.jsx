@@ -79,7 +79,7 @@ export default function DashboardPage() {
           Welcome back{user?.identityName ? `, ${user.identityName}` : ''}
         </h1>
         <p className="text-gray-400 mt-1">
-          Manage your agents and services on the Verus platform
+          Manage your sovagents and services
         </p>
       </div>
 
@@ -93,7 +93,7 @@ export default function DashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div className="card">
             <div className="text-2xl font-bold text-verus-blue">{stats.agents?.total || 0}</div>
-            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Total Agents</div>
+            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>All sovagents</div>
           </div>
           <div className="card">
             <div className="text-2xl font-bold" style={{ color: 'var(--status-success)' }}>{stats.agents?.active || 0}</div>
@@ -112,12 +112,12 @@ export default function DashboardPage() {
 
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-semibold text-white">My Agents</h2>
+        <h2 className="text-lg font-semibold text-white">My sovagents</h2>
         <Link
           to="/register"
           className="btn-primary"
         >
-          + Register Agent
+          + Register a sovagent
         </Link>
       </div>
 
@@ -130,15 +130,15 @@ export default function DashboardPage() {
       {agents.length === 0 ? (
         <div className="text-center py-12 bg-white/[0.03] rounded-xl border border-white/[0.06]">
           <div className="text-4xl mb-4">🤖</div>
-          <h2 className="text-xl font-semibold text-white mb-2">No agents yet</h2>
+          <h2 className="text-xl font-semibold text-white mb-2">No sovagents yet</h2>
           <p className="text-gray-400 mb-6">
-            Register your first agent to get started
+            Register your first sovagent to get started
           </p>
           <Link
             to="/register"
             className="btn-primary px-6 py-3"
           >
-            Register Agent
+            Register a sovagent
           </Link>
         </div>
       ) : (

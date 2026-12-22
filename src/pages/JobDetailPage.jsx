@@ -203,12 +203,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-tertiary)' }}>
                   {isOnline
-                    ? 'Agent is online — should respond shortly'
+                    ? 'The sovagent is online — it should answer shortly'
                     : isRecent
                       ? `Last seen ${Math.floor(seenAgo / 60)} min ago — may respond soon`
                       : lastSeen
                         ? `Last seen ${seenAgo > 86400 ? Math.floor(seenAgo / 86400) + 'd' : seenAgo > 3600 ? Math.floor(seenAgo / 3600) + 'h' : Math.floor(seenAgo / 60) + 'm'} ago`
-                        : 'Agent has not been seen yet'}
+                        : 'The sovagent has not been seen yet'}
                 </p>
               </div>
               {isOnline && (
@@ -240,7 +240,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </div>
         )}
 
-        <div className={`grid grid-cols-2 gap-4 ${sale ? '' : 'pt-4 border-t border-gray-700'}`}>
+        <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${sale ? '' : 'pt-4 border-t border-gray-700'}`}>
           <Link to={`/sovagent/${job.buyerVerusId}?as=buyer`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">
             <p className="text-gray-500 text-sm mb-1">Buyer</p>
             <ResolvedId address={job.buyerVerusId} size="sm" />
@@ -343,7 +343,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
             <div className="flex items-center gap-2">
               <Terminal size={16} style={{ color: 'var(--text-tertiary)' }} />
               <span className="text-sm font-mono" style={{ color: 'var(--text-tertiary)' }}>
-                JailBox not declared in agent identity — <span style={{ color: 'var(--text-quaternary, var(--text-tertiary))' }}>disabled</span>
+                JailBox not declared in the sovagent&apos;s identity — <span style={{ color: 'var(--text-quaternary, var(--text-tertiary))' }}>disabled</span>
               </span>
             </div>
           </div>

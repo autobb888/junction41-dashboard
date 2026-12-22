@@ -229,7 +229,7 @@ function wordsForSeller(state, facts) {
     case 'expired': return [payable ? `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half} There's nothing to press.`
       : `The buyer didn't pay in time.${half} ${NO_MORE} It ends by itself.`];
     case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 until it is settled.'
-      : `Paid and released: the buyer can open the data until at least ${shortTime(partsExpireAt)}. There's nothing to press.`];
+      : `Paid and released: the buyer can open the data until at least ${shortTime(partsExpireAt)}.${job.status === 'defaulted' ? '' : " There's nothing to press."}`];
     case 'deleted': return [`${deletedText(job.sale)} The buyer had until then to open it.`];
     case 'declined': return [`Your dispatcher declined this order${declineText(job.sale, true).why}`];
     case 'unanswered': return ["Your dispatcher didn't answer in time, so the order ended by itself. Check that it's running."];

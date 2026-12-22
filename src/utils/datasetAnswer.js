@@ -37,7 +37,9 @@ export function hireWords(job) {
   if (terms?.v !== 2) return job.description;
   if (job.sale?.buy === 'whole') return `All of ${terms.datasetId}`;
   const asked = datasetQuestionText(terms);
-  return asked === EVERY_ROW ? `Every row of ${terms.datasetId}` : `Rows of ${terms.datasetId} where ${asked}`;
+  const where = asked === EVERY_ROW ? '' : ` where ${asked}`;
+  if (terms.limit) return `At most ${terms.limit} ${terms.limit === 1 ? 'row' : 'rows'} of ${terms.datasetId}${where}`;
+  return where ? `Rows of ${terms.datasetId}${where}` : `Every row of ${terms.datasetId}`;
 }
 
 /** The seller's count for a hire of the old listing without a catalog, in words. `paid`: its payment has arrived. */

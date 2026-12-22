@@ -24,7 +24,7 @@ function composerHint(status, name, attached, sale) {
   if (attached > 0 && canWrite(status)) return `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?`;
   if (status === 'paused') return 'Paused. Resume it to write again.';
   if (chatIsLive(status)) return sale ? `Write to ${name}` : `Tell ${name} what to do`;
-  return sale && !sale.over ? 'This order takes no messages now.' : 'This hire has ended.';
+  return sale && !sale.over ? 'No messages now.' : 'This hire has ended.';
 }
 
 const ROOM = 12;

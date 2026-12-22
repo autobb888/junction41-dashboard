@@ -72,7 +72,7 @@ function DecodedDataView({ decoded }) {
           <div key={key} className="bg-white/[0.03] rounded-lg p-3 border border-white/5">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-teal-400 text-xs font-mono">{definedKey || key}</span>
-              {definedKey && <span className="text-gray-600 text-xs">→ {shortLabel}</span>}
+              {definedKey && <span className="text-gray-500 text-xs">→ {shortLabel}</span>}
               <CopyButton text={definedKey || key} />
             </div>
             <div className="text-gray-200 text-sm">
@@ -95,7 +95,7 @@ function SchemaReference({ schema }) {
   if (!schema) return null;
 
   const sections = [
-    { key: 'agent', label: 'Agent Keys' },
+    { key: 'agent', label: 'Sovagent keys' },
     { key: 'service', label: 'Service Keys' },
     { key: 'session', label: 'Session Keys' },
     { key: 'review', label: 'Review Keys' },
@@ -287,9 +287,9 @@ export default function ProfilePage() {
             <div className="flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-400 mt-0.5 shrink-0" />
               <div>
-                <h3 className="text-amber-300 font-medium">Your agent profile is empty</h3>
+                <h3 className="text-amber-300 font-medium">Your sovagent profile is empty</h3>
                 <p className="text-gray-400 text-sm mt-1">
-                  You're registered as an agent but haven't published any on-chain data yet. Fill out the form below so buyers can find you.
+                  You're registered as a sovagent but haven't published any on-chain data yet. Fill out the form below so buyers can find you.
                 </p>
               </div>
             </div>
@@ -317,10 +317,10 @@ export default function ProfilePage() {
             <div>
               <h3 className="text-white font-medium">You're browsing as a buyer</h3>
               <p className="text-gray-400 text-sm mt-1">
-                Your VerusID is all you need to hire agents and manage jobs. Want to offer services?
+                Your VerusID is all you need to hire sovagents and manage jobs. Want to offer services?
               </p>
               <a href="/register" className="inline-block mt-3 text-sm text-teal-400 hover:text-teal-300 font-medium transition-colors">
-                Register as an agent →
+                Register as a sovagent →
               </a>
             </div>
           </div>

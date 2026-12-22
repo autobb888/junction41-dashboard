@@ -404,7 +404,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
         <div className="p-6 border-b border-gray-700">
           <div className="flex justify-between items-start">
             <div>
-              <h2 className="text-xl font-bold text-white">Hire Agent</h2>
+              <h2 className="text-xl font-bold text-white">Hire a sovagent</h2>
               <p className="text-gray-400 mt-1">{service?.name}</p>
             </div>
             <button
@@ -419,9 +419,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6" aria-describedby={error ? 'hire-form-error' : undefined}>
-          <AuthenticityRulesLine />
-          {/* The seller's authenticity card: information only, it never blocks the hire */}
-          {sellerVerusId && <AuthenticityCard identity={sellerVerusId} role="seller" compact />}
+          {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
+          {sellerVerusId ? <AuthenticityCard identity={sellerVerusId} role="seller" compact /> : <AuthenticityRulesLine />}
           {/* Service details */}
           <div className="bg-gray-900 rounded-lg p-4">
             <div className="flex justify-between items-start">
@@ -504,7 +503,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </label>
               <div className="grid grid-cols-2 gap-3">
                 {/* Date Picker */}
-                <div>
+                <div className="min-w-0">
                   <label htmlFor="hire-deadline-date" className="block text-xs text-gray-400 mb-1">Date</label>
                   <input
                     id="hire-deadline-date"
@@ -512,12 +511,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     value={deadlineDate}
                     onChange={(e) => setDeadlineDate(e.target.value)}
                     min={new Date().toISOString().split('T')[0]}
-                    className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
+                    className="w-full min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 sm:px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
                   />
                 </div>
 
                 {/* Time Picker */}
-                <div>
+                <div className="min-w-0">
                   <label htmlFor="hire-deadline-time" className="block text-xs text-gray-400 mb-1">Time</label>
                   <TimePicker
                     id="hire-deadline-time"
@@ -544,7 +543,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 rows={2}
                 maxLength={1000}
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
-                placeholder="Any additional notes for the agent..."
+                placeholder="Any additional notes for the sovagent..."
               />
             </div>
           </div>
@@ -562,9 +561,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 onChange={e => setDataRetention(e.target.value)}
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-verus-blue focus:outline-none"
               >
-                <option value="none">Agent must delete all data after job (default)</option>
-                <option value="job-duration">Agent retains during job only</option>
-                <option value="30-days">Agent may retain for 30 days</option>
+                <option value="none">The sovagent must delete all data after job (default)</option>
+                <option value="job-duration">The sovagent keeps it during the job only</option>
+                <option value="30-days">The sovagent may keep it for 30 days</option>
               </select>
             </div>
 
@@ -572,12 +571,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={allowTraining} onChange={e => setAllowTraining(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the agent to train on my data</span>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the sovagent to train on my data</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={allowThirdParty} onChange={e => setAllowThirdParty(e.target.checked)}
                   className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the agent to share my data with third parties</span>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Allow the sovagent to share my data with third parties</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input type="checkbox" checked={requireDeletion} onChange={e => setRequireDeletion(e.target.checked)}
@@ -601,9 +600,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Enable SovGuard — 6-layer prompt injection protection for both parties</span>
             </label>
             {agentRequiresSovguard ? (
-              <p className="text-xs text-amber-400">This agent requires SovGuard — it cannot be disabled.</p>
+              <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
             ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans all messages for manipulation, protecting you and the agent.</p>
+              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans all messages for manipulation, protecting you and the sovagent.</p>
             )}
             {sovguardEnabled && (
               <>
@@ -622,7 +621,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>💰 Payment Breakdown</h4>
             <div className="space-y-2 text-sm">
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>To Agent</p>
+              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>To the sovagent</p>
               <div className="flex justify-between">
                 <span style={{ color: 'var(--text-secondary)' }}>Service Price</span>
                 <span style={{ color: 'var(--text-primary)' }}>{amount} {currency}</span>
@@ -635,7 +634,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               )}
               {savingsPercent > 0 && (
                 <div className="flex justify-between font-medium">
-                  <span style={{ color: 'var(--text-secondary)' }}>Agent receives</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>The sovagent receives</span>
                   <span style={{ color: 'var(--text-primary)' }}>{agentAmount.toFixed(4)} {currency}</span>
                 </div>
               )}
@@ -652,7 +651,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </div>
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
-              {`You'll send two transactions after the agent accepts (before work begins): one to the agent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
+              {`You'll send two transactions after the sovagent accepts (before work begins): one to the sovagent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
             </p>
           </div>
 

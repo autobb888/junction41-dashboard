@@ -614,7 +614,7 @@ export default function AdminDashboard() {
                     {action.value != null && <span className="text-gray-400"> ({action.value})</span>}
                   </p>
                   <p className="text-xs text-gray-500">{action.reason}</p>
-                  <p className="text-xs text-gray-600">{new Date(action.created_at).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">{new Date(action.created_at).toLocaleString()}</p>
                 </div>
               </div>
             ))}

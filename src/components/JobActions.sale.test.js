@@ -49,7 +49,8 @@ test('each stage has its buttons, for the buyer and for the seller', async () =>
     ['sealed', { payment: { txid: SELLER_TX } }, ['Pay the platform fee'], []],
     ['sealed', { payment: { ...PAID, verified: false } }, [], []],
     ['expired', {}, ['Pay'], []],
-    ['released', {}, ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute'], []],
+    ['released', {}, ['Confirm with Verus Mobile', 'Confirm with a command', 'Dispute'], []],
+    ['released', { sale: { hire: { form: 'signmessage' } } }, ['Confirm with a command', 'Confirm with Verus Mobile', 'Dispute'], []],
     ['released', { status: 'completed' }, [], []],
     ['released', { status: 'disputed' }, ['View Dispute'], ['Respond to Dispute']],
     ['released', { status: 'rework' }, [], []],
@@ -147,9 +148,9 @@ test('confirming: the same signed sentence as for other work, and what it ends',
   const m = await actions(saleJob('released'), { onReviewRequested: () => { reviewed += 1; } });
   assert.match(m.text(), /Confirm once you have opened and checked your data\. After you confirm, a dispute is no longer possible\. The data stays here until it's deleted\./);
   const said_ = m.find((n) => /After you confirm/.test(n.props?.children) && n.props.id);
-  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile']) assert.equal(m.button(name).props['aria-describedby'], said_.props.id, 'the button says it too');
+  for (const name of ['Confirm with a command', 'Confirm with Verus Mobile']) assert.equal(m.button(name).props['aria-describedby'], said_.props.id, 'the button says it too');
   assert.doesNotMatch(m.text(), /closes|opened the rows/);
-  m.click(m.button('Confirm Complete'));
+  m.click(m.button('Confirm with a command'));
   const said = m.text();
   assert.match(said, new RegExp(`J41-COMPLETE\\|Job:h-sale\\|Ts:${NOW / 1000}\\|I confirm the work has been delivered satisfactorily\\.`));
   assert.match(said, /signmessage 'me@' 'J41-COMPLETE/);
@@ -236,7 +237,7 @@ test('a confirmation that is refused: the panel stays with what was signed, and 
   let reviewed = 0;
   answer = () => [400, { error: { code: 'INVALID_SIGNATURE', message: 'This signature is not yours.' } }];
   const m = await actions(saleJob('released'), { onReviewRequested: () => { reviewed += 1; } });
-  m.click(m.button('Confirm Complete'));
+  m.click(m.button('Confirm with a command'));
   m.change(m.find((n) => n.type === 'input'), 'AWsig');
   m.click(m.button('Submit'));
   await flush();
@@ -261,7 +262,7 @@ test('a refusal goes when the order has moved on: what it says now is on its car
 
 test('what can no longer be done closes, and does not come back by itself', async () => {
   const opens = [
-    ['Confirm Complete', /Sign to complete/], ['Confirm with Verus Mobile', /PHONE/], ['Dispute', /DISPUTE as buyer/],
+    ['Confirm with a command', /Sign to complete/], ['Confirm with Verus Mobile', /PHONE/], ['Dispute', /DISPUTE as buyer/],
   ];
   for (const [button, words] of opens) {
     const m = await actions(saleJob('released'));
@@ -336,7 +337,7 @@ test('the focus stays with the order when what had it goes: by a button, by the 
   const press = async (m, name) => { const b = m.button(name); m.focusOn(b); m.click(b); await flush(); };
 
   const released = start(saleJob('released'));
-  for (const [opens, closes] of [[/^Confirm Complete$/, /^Cancel$/], [/^Confirm with Verus Mobile$/, 'Phone away'], [/^Dispute$/, 'Away']]) {
+  for (const [opens, closes] of [[/^Confirm with a command$/, /^Cancel$/], [/^Confirm with Verus Mobile$/, 'Phone away'], [/^Dispute$/, 'Away']]) {
     await press(released, opens);
     assert.notEqual(on(released), null, `${opens} opened something`);
     await press(released, closes);

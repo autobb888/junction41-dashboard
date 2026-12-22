@@ -94,6 +94,29 @@ function expectKeyOnlyIn(m, ...paths) {
 
 // ── What the buyer is asked ─────────────────────────────────────────────────
 
+test('an order made with the phone is disputed with the phone: that comes first, and a command is there for who wants it', async () => {
+  const buttons = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n));
+  const m = await filing();
+  assert.deepEqual(buttons(m).filter((name) => /Verus Mobile|File Dispute/.test(name)), ['Sign with Verus Mobile', 'File Dispute']);
+  const command = m.find((n) => n.type === 'details');
+  assert.match(m.textOf(command), /^Sign with a command instead/);
+  assert.match(m.textOf(command), /signmessage[^]*File Dispute$/, 'the button that sends the pasted signature is with it');
+
+  const other = await filing(saleJob('released', { sale: { hire: { form: 'signmessage' } } }));
+  assert.equal(other.find((n) => n.type === 'details'), undefined);
+  assert.match(other.text(), /signmessage/);
+});
+
+test('the window says what follows, and how much it wants to read', async () => {
+  const m = await open();
+  assert.ok(m.text().includes(saleJob('released').sale.ifBad.text));
+  assert.match(m.text(), /At least 10 characters/);
+  m.change(m.byLabel('Dispute reason'), REASON);
+  assert.doesNotMatch(m.text(), /At least 10 characters/);
+  const again = await open(saleJob('released', { sale: { deliveryNumber: 2 } }));
+  assert.ok(!again.text().includes(saleJob('released').sale.ifBad.text), 'nothing is sent a third time');
+});
+
 test('the box is off, and says what it means before anything is sent', async () => {
   keep();
   const m = await open();

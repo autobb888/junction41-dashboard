@@ -12,6 +12,8 @@ import DisputeModal from '../DisputeModal';
 import SignPanel from '../SignPanel';
 import PaySalePanel from './PaySalePanel';
 
+/** The way that the order was made with comes first. */
+const CONFIRM = [{ by: 'phone', label: 'Confirm with Verus Mobile' }, { by: 'command', label: 'Confirm with a command' }];
 const NO_EXTENSIONS = { extensionRequests: 0, extensionsToPay: 0, extensions: [] };
 
 /**
@@ -115,10 +117,9 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
         {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{view.needs === 'Pay for your data' ? 'Pay' : view.needs}</button>}
         {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>Pay, if support says so</button>}
         {choices.includes('cancel') && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={cancel}>Cancel</button>}
-        {canConfirm && !open && (<>
-          <button type="button" className="btn-primary text-sm" disabled={busy} aria-describedby={ends} onClick={signToConfirm}>Confirm Complete</button>
-          <button type="button" className="btn-secondary text-sm" disabled={busy} aria-describedby={ends} onClick={() => setPanel({ type: 'phone' })}>Confirm with Verus Mobile</button>
-        </>)}
+        {canConfirm && !open && (view.openedWith === 'phone' ? CONFIRM : [...CONFIRM].reverse()).map(({ by, label }, i) => (
+          <button key={by} type="button" className={`${i === 0 ? 'btn-primary' : 'btn-secondary'} text-sm`} disabled={busy} aria-describedby={ends} onClick={by === 'phone' ? () => setPanel({ type: 'phone' }) : signToConfirm}>{label}</button>
+        ))}
         {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : job.status === 'defaulted' ? 'Pay the refund' : 'Respond to Dispute'}</button>}
       </div>
       {open?.type === 'pay' && <PaySalePanel job={job} away={away} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}

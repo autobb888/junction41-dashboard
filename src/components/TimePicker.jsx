@@ -73,7 +73,7 @@ export default function TimePicker({ value, onChange, id, ariaLabel = 'Time' }) 
           type="text"
           value={displayValue}
           placeholder="Select time"
-          className="flex-1 bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none cursor-pointer"
+          className="flex-1 min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none cursor-pointer"
           onClick={() => setShowPicker(!showPicker)}
           onChange={(e) => {
             // Allow keyboard input like "2:30 PM" or "14:30"

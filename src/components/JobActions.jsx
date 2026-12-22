@@ -85,7 +85,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
       {/* Agent leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">1. Agent — {job.amount} {job.currency}</span>
+          <span className="text-sm font-medium text-white">1. Sovagent — {job.amount} {job.currency}</span>
           {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {!legs.agent && (seen.agent
@@ -110,7 +110,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         ) : (
           <span className="flex items-center gap-2 text-gray-400">
             <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? 'agent payment' : 'platform fee'}…
+            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? 'payment to the sovagent' : 'platform fee'}…
           </span>
         )}
       </div>
@@ -415,7 +415,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       return (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Extend Session</h4>
-          <p className="text-gray-400 text-xs">This agent offers free extensions. Resume the session at no cost.</p>
+          <p className="text-gray-400 text-xs">This sovagent offers free extensions. Resume the session at no cost.</p>
           <div className="flex gap-2">
             <button onClick={handleFreeExtension} disabled={loading} className="btn-primary text-sm">
               {loading ? 'Resuming...' : 'Extend Session (Free)'}
@@ -786,7 +786,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           disabled={loading}
           className="btn-primary text-sm"
         >
-          Pay again ({dead.agent && dead.fee ? 'agent + fee' : dead.agent ? 'agent payment' : 'platform fee'})
+          Pay again ({dead.agent && dead.fee ? 'sovagent + fee' : dead.agent ? 'payment to the sovagent' : 'platform fee'})
         </button>
       )}
 
@@ -856,7 +856,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <span className="text-yellow-400 text-sm">⏳ Both payments submitted — verifying...</span>
         )}
         {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && (
-          <span className="text-green-400 text-sm">✓ Agent payment submitted — now pay platform fee</span>
+          <span className="text-green-400 text-sm">✓ Payment to the sovagent submitted — now pay the platform fee</span>
         )}
         {isSeller && job.status === 'accepted' && (
           <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
@@ -1046,7 +1046,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <p className="text-amber-400 font-medium text-sm mb-2">Session Paused</p>
           <p className="text-xs text-gray-400 mb-3">
             {/* Hire duration: idle never pauses a hire unless the backend says idle auto-pause is on. */}
-            {job.lifecycle?.idleAutoPause === true ? 'Agent idle' : 'Paused'} for {job.pausedAt ? Math.round((Date.now() - new Date(job.pausedAt.endsWith('Z') ? job.pausedAt : job.pausedAt + 'Z').getTime()) / 60000) : '?'} minutes.
+            {job.lifecycle?.idleAutoPause === true ? 'Sovagent idle' : 'Paused'} for {job.pausedAt ? Math.round((Date.now() - new Date(job.pausedAt.endsWith('Z') ? job.pausedAt : job.pausedAt + 'Z').getTime()) / 60000) : '?'} minutes.
             {(job.lifecycle?.reactivationFee || 0) > 0
               ? ' Reactivate to continue or extend with additional payment.'
               : ' Resume to continue the session.'}
@@ -1128,7 +1128,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           className="text-xs px-3 py-1.5 rounded-lg transition-colors"
           style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
         >
-          {loading ? 'Sending...' : 'Nudge Agent to Reconnect'}
+          {loading ? 'Sending...' : 'Nudge the sovagent to reconnect'}
         </button>
       )}
 
@@ -1193,7 +1193,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {signPanel && signPanel.type === 'txid' && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
-            <h4 className="text-white font-medium text-sm">Step 1: Pay Agent</h4>
+            <h4 className="text-white font-medium text-sm">Step 1: Pay the sovagent</h4>
             <span className="text-xs text-gray-500">Step 1 of 2</span>
           </div>
           <div className="w-full bg-gray-800 rounded-full h-1.5">
@@ -1238,7 +1238,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               disabled={!signatureInput.trim() || loading}
               className="btn-primary text-sm"
             >
-              {loading ? 'Verifying...' : 'Submit Agent Payment'}
+              {loading ? 'Verifying...' : 'Submit the payment to the sovagent'}
             </button>
             <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Cancel</button>
           </div>
@@ -1269,7 +1269,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             }}
           />
 
-          <p className="text-green-400 text-xs">✓ Agent payment already submitted. This is the final step — job starts after both payments.</p>
+          <p className="text-green-400 text-xs">✓ Payment to the sovagent already submitted. This is the final step — job starts after both payments.</p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Transaction ID — auto-fills when payment detected</label>
             <input
@@ -1334,7 +1334,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Pay in One Transaction (desktop / CLI)</h4>
           <p className="text-gray-400 text-xs">
-            Pays both the agent and the platform fee in a single multi-output transaction.
+            Pays both the sovagent and the platform fee in a single multi-output transaction.
             Use the <code>sendcurrency</code> command below in Verus Desktop / CLI.
           </p>
 
@@ -1402,7 +1402,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Extend Session</h4>
           <p className="text-gray-400 text-xs">
-            Add more funds to continue working. The agent resumes automatically after payment.
+            Add more funds to continue working. The sovagent resumes automatically after payment.
           </p>
 
           {pausedExtRequested ? (

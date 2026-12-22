@@ -42,7 +42,7 @@ test('a paused job is not called idle when idle auto-pause is off', async () => 
   assert.match(off, /Paused for 10 minutes\./);
   assert.doesNotMatch(off, /idle/i);
   const on = html({ idleAutoPause: true, reactivationFee: 0 });
-  assert.match(on, /Agent idle for 10 minutes\./);
+  assert.match(on, /Sovagent idle for 10 minutes\./);
 });
 
 test('the reactivate gate is pausedSessionPanel (R6), not a re-implementation', () => {

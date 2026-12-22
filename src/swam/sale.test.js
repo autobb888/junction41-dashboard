@@ -121,7 +121,7 @@ test('a purchase made with a dispatcher does not open its payment: the dispatche
 test('released: open it first, then confirm or dispute; the bar of other work is not there', async () => {
   const m = await show(order('released'));
   assert.match(says(m), /Ready to open Your data is released\. Open and save it: Junction41 keeps it until at least/);
-  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile', 'Dispute']) assert.ok(buttons(m).includes(name), name);
+  for (const name of ['Confirm with a command', 'Confirm with Verus Mobile', 'Dispute']) assert.ok(buttons(m).includes(name), name);
   assert.doesNotMatch(says(m), /Reject Delivery|Nudge|The rows are ready|Work delivered|closes them|Session/);
 });
 
@@ -359,7 +359,7 @@ test('an order that can still be completed is not called ended where you write',
   const m = await show(order('expired'));
   assert.match(says(m), /The hour to pay is over, but you can still get your data\. Pay before .*: both payments must be confirmed by/);
   assert.equal(m.box().props.disabled, true);
-  assert.equal(m.box().props.placeholder, 'This order takes no messages now.');
+  assert.equal(m.box().props.placeholder, 'No messages now.');
   m.unmount();
   assert.equal((await show(order('declined'))).box().props.placeholder, 'This hire has ended.');
 });
@@ -448,7 +448,7 @@ test('the card takes the focus once for each time that it was in the box', async
 test('confirmed: the window of the review has the focus, and gives it to the card when it is closed', async () => {
   rig.answers['POST /v1/jobs/a/complete'] = () => { rig.jobs.a = order('released', { status: 'completed' }); return reply({}); };
   const m = await withKeys(order('released'));
-  m.click(m.button('Confirm Complete'));
+  m.click(m.button('Confirm with a command'));
   m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'AW1B...'), 'AWsig');
   m.focusOn(m.button('Submit'));
   await m.press(m.button('Submit'));

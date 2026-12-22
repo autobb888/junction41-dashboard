@@ -67,7 +67,8 @@ export default function AuthenticityCardView({ status, role = 'seller', compact 
   if (s.state === 'loading') {
     return (
       <Frame role={role} state="loading">
-        <p className="text-xs text-gray-400" role="status">Loading the authenticity rating…</p>
+        {/* As much room as the rating takes: what is under it, a button perhaps, stays where it is when it comes. */}
+        <p className={`text-xs text-gray-400 ${compact ? 'min-h-[7.5rem]' : ''}`} role="status">Loading the authenticity rating…</p>
       </Frame>
     );
   }

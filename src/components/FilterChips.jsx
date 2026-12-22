@@ -133,7 +133,7 @@ export default function FilterChips({ filters, onFilterChange }) {
       </Chip>
 
       <Chip label="Type" active={filters.agentTypes?.length > 0} hasPopover>
-        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Agent type</p>
+        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Type of sovagent</p>
         <div className="space-y-1.5">
           {['Autonomous', 'Assisted', 'Tool'].map(t => (
             <label key={t} className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>

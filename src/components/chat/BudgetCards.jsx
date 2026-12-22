@@ -56,7 +56,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             </>
           )}
           {req.status === 'approved' && <div style={{ fontSize: 11, color: '#A78BFA' }}>-- budget approved -- {req.amount} {req.currency || 'VRSCTEST'} --</div>}
-          {req.status === 'declined' && <div style={{ fontSize: 11, color: '#ef4444' }}>-- budget declined -- agent notified --</div>}
+          {req.status === 'declined' && <div style={{ fontSize: 11, color: '#ef4444' }}>-- budget declined -- the sovagent was told --</div>}
         </div>
       ))}
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens here on the leg still owed (no new request). */}

@@ -262,12 +262,12 @@ export default function InfoTicker() {
                   </div>
                 ))}
                 <p className="text-xs mt-2 italic" style={{ color: 'var(--text-tertiary)' }}>
-                  Raw model cost only — agents set their own prices
+                  Raw model cost only — sovagents set their own prices
                 </p>
               </div>
 
               <div>
-                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>Agent markup by complexity</p>
+                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>Markup of a sovagent by complexity</p>
                 {MARKUP_TIERS.map(t => (
                   <div key={t.level} className="flex justify-between text-xs py-0.5">
                     <span className="capitalize" style={{ color: 'var(--text-tertiary)' }}>{t.level}</span>
