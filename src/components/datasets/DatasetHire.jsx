@@ -10,7 +10,7 @@ import { browserProblem } from '../../sovdata/saleWorker.js';
 import { saleTerms } from '../../sovdata/shared/index.ts';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
 import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
-import { fileSize } from '../../utils/chatMessage';
+import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
@@ -58,6 +58,7 @@ function Price({ price, dataset, came }) {
         {dataset.kind === 'file' ? `The file, ${fileSize(bytes)}` : rowsText(rows, bytes)}: <b>{`${amount} ${currency}`}</b>{`, plus ${fee} fee`}
       </p>
       <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to the seller.</p>
+      {isMuchForPhone(bytes) && <p>That is a lot to open on a phone, and it may stop halfway. Buy it on a computer, with your phone as the wallet.</p>}
       {Number(listed.amount) !== Number(price.price) && <p>{`The seller asks ${price.price} ${currency} ${per} now, not ${listed.amount}.`}</p>}
     </div>
   );

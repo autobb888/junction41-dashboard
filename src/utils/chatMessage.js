@@ -10,6 +10,9 @@ export function fileSize(bytes) {
   return bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
+/** More than this may stop halfway on a phone when it is opened as an order: a tab there gets little memory. */
+export const isMuchForPhone = (bytes) => bytes > 50_000_000;
+
 /** Only the block tier counts as flagged: a message that is shown was allowed through. */
 export const isFlagged = (msg) => msg.safetyScore != null && msg.safetyScore >= 0.7;
 

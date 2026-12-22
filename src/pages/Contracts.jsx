@@ -53,7 +53,7 @@ export default function Contracts() {
       {rows && rows.length === 0 && (
         <div className="text-center py-16">
           <h3 className="text-lg font-semibold text-gray-300 mb-2">No contracts</h3>
-          <p className="text-sm text-gray-400">Standing-access contracts you {role === 'buyer' ? 'buy' : 'sell'} will show here.</p>
+          <p className="text-sm text-gray-400">The contracts that you have as a {role === 'buyer' ? 'buyer' : 'seller'} show here.</p>
         </div>
       )}
       {rows && rows.length > 0 && (

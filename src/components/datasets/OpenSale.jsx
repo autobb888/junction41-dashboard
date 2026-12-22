@@ -5,7 +5,7 @@ import { setSavedHere, useSavedHere } from '../../hooks/useSavedHere';
 import { useStep } from '../../hooks/useStep';
 import { browserProblem, startSaleWorker } from '../../sovdata/saleWorker.js';
 import { formatsFor } from '../../sovdata/saveAs.js';
-import { fileSize } from '../../utils/chatMessage';
+import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { shortTime } from '../../utils/date';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../../utils/fetchWithin';
 import { rowsText } from '../../utils/listing';
@@ -15,7 +15,6 @@ import SaleKeyStep from './SaleKeyStep';
 
 const LOOK_MS = 10_000;
 const MOST_QUIET = 30; // looks without news from the worker. Counted, not read off a clock: while a phone sleeps nobody looks
-const MUCH_FOR_A_PHONE = 50_000_000;
 const RELOAD = 'Nothing was saved. Reload the page, then open it again. If it says this again, use a computer.';
 const OTHER_DEVICE = 'Nothing was saved. Open it again. If it says this again, use a computer: this device may not have the memory for it.';
 const NO_WORKER = ['WORKER_FAILED', 'STOPPED', 'SEAL_LIB']; // it is gone or can't do it, and the parts that were here with it
@@ -231,7 +230,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   const says = problem && (problem.code === 'REFUSED' && problem.message ? `${problem.message} Nothing was saved.` : refusalText(problem.code ?? problem.name, null, problem.code === 'SEAL_LIB' ? OTHER_DEVICE : RELOAD));
   return (
     <div {...step} className={`sale-open${phase === 'done' ? ' dataset-step' : ''}`}>
-      {phase !== 'done' && <p>{`${fileSize(sale.bytes)} to download.${sale.bytes > MUCH_FOR_A_PHONE ? ' That is a lot for a phone, and it may stop halfway. A computer is better for it: scan there again to get your key.' : ''}`}</p>}
+      {phase !== 'done' && <p>{`${fileSize(sale.bytes)} to download.${isMuchForPhone(sale.bytes) ? ' That is a lot for a phone, and it may stop halfway. A computer is better for it: scan there again to get your key.' : ''}`}</p>}
       <div role="status" className="sale-found">
         {phase === 'working' && <Working at={at} />}
         {phase === 'done' && <Found sale={sale} result={result} />}

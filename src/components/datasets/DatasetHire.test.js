@@ -182,6 +182,7 @@ test('every digit is there: no amount is rounded, cut or written another way', a
     await m.press(CHECK);
     assert.match(m.says(), line);
     assert.match(m.says(), total);
+    assert.equal(/a lot to open on a phone/.test(m.says()), over.bytes > 1e6, 'said before anything is ordered');
   }
 });
 
