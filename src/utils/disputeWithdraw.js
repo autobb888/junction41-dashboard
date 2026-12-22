@@ -4,7 +4,7 @@
 // builds exactly those bytes.
 
 export const DISPUTE_WITHDRAW_WARNING =
-  "Withdrawing consumes this job's only dispute cycle — you will not be able to dispute this job again.";
+  "After you withdraw this dispute you can't file another one for this job.";
 
 /** Only the buyer, only on a disputed job, only while the seller has not answered. */
 export function canWithdrawDispute(job, dispute, role) {

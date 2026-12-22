@@ -107,6 +107,15 @@ test('an order made with the phone is disputed with the phone: that comes first,
   assert.match(other.text(), /signmessage/);
 });
 
+test('it is taken back with the phone too, and a command is there for who wants it', async () => {
+  const m = await open(saleJob('released', { status: 'disputed' }), { dispute: PENDING });
+  await m.press('Withdraw dispute');
+  const command = m.find((n) => n.type === 'details');
+  assert.match(m.textOf(command), /^Sign with a command instead[^]*signmessage[^]*Withdraw Dispute$/);
+  const signing = () => m.text().indexOf('Sign with Verus Mobile');
+  assert.ok(signing() > 0 && signing() < m.text().indexOf('Sign with a command instead'));
+});
+
 test('the window says what follows, and how much it wants to read', async () => {
   const m = await open();
   assert.ok(m.text().includes(saleJob('released').sale.ifBad.text));

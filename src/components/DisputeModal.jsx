@@ -54,8 +54,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
-  const canSendKey = mayAskForKey && saleView(job).openedWith === 'phone';
-  const phoneFirst = canSendKey; // the order was made with the phone, so that is what this buyer signs with
+  const phoneFirst = isSale(job) && Boolean(job.sale) && role === 'buyer' && saleView(job).openedWith === 'phone'; // the order was made with it
+  const canSendKey = mayAskForKey && phoneFirst;
   const isKeyNeeded = mayAskForKey && keyIsNeeded(job); // the server files nothing without it
   const isSending = canSendKey && (sendsKey || isKeyNeeded);
   const isFiledElsewhere = isKeyNeeded && !canSendKey;
@@ -254,6 +254,18 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           aria-label="Paste signature"
         />
       </div>
+    );
+  }
+
+  function withdrawButton() {
+    return (
+      <button
+        onClick={handleWithdraw}
+        disabled={loading || !sig.trim()}
+        className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-amber-400 text-black disabled:opacity-50"
+      >
+        {loading ? 'Withdrawing...' : 'Withdraw Dispute'}
+      </button>
     );
   }
 
@@ -595,19 +607,20 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <div className="mt-4">
                   <p className="text-sm text-white font-medium">Withdraw this dispute</p>
                   <p className="text-xs text-amber-400 mt-1">{DISPUTE_WITHDRAW_WARNING}</p>
-                  {signatureSection(withdrawMsg)}
-                  {phoneToggle()}
+                  {!phoneFirst && signatureSection(withdrawMsg)}
+                  {phoneToggle({ first: phoneFirst })}
                   {phoneOpen && (
                     <DisputePhoneSign jobId={job.id} action="withdraw" onLockChange={setPhoneLocked} onDone={() => phoneDone('withdrawn')} />
                   )}
+                  {phoneFirst && (
+                    <details className="mt-4">
+                      <summary className="text-xs text-gray-300 cursor-pointer">Sign with a command instead</summary>
+                      {signatureSection(withdrawMsg)}
+                      <div className="flex mt-4">{withdrawButton()}</div>
+                    </details>
+                  )}
                   <div className="flex gap-3 mt-4">
-                    <button
-                      onClick={handleWithdraw}
-                      disabled={loading || !sig.trim()}
-                      className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-amber-400 text-black disabled:opacity-50"
-                    >
-                      {loading ? 'Withdrawing...' : 'Withdraw Dispute'}
-                    </button>
+                    {!phoneFirst && withdrawButton()}
                     <button
                       onClick={() => { setWithdrawing(false); setPhoneOpen(false); setSig(''); setError(''); }}
                       disabled={phoneLocked}
