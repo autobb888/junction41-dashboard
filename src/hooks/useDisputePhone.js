@@ -9,11 +9,14 @@ import { useState, useRef, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
-  requestDisputePhoneCode, disputePhoneStatus, confirmDisputePhone, disputeRefusedMessage, PHONE_POLL_MS,
+  requestDisputePhoneCode, disputePhoneStatus, confirmDisputePhone, disputeRefusedMessage, KEY_GONE, PHONE_POLL_MS,
 } from '../utils/disputePhone';
 
-/** action: file | rework_accept | withdraw. onDone(data) runs once, when a confirm says the action is in place. */
-export default function useDisputePhone({ jobId, action, onDone }) {
+/**
+ * action: file | rework_accept | withdraw. onDone(data) runs once, when a confirm says the action is in place. keyToSend(), if
+ * given, is asked at the confirm for the key of a sale: undefined if none is to go along, null if it should and isn't there.
+ */
+export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
   const [challenge, setChallenge] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -27,7 +30,8 @@ export default function useDisputePhone({ jobId, action, onDone }) {
   const confirming = useRef(false); // a confirm is in flight: the inputs are locked, and its answer is kept
   const doneOnce = useRef(false);
   const onDoneRef = useRef(onDone);
-  useEffect(() => { onDoneRef.current = onDone; });
+  const keyToSendRef = useRef(keyToSend);
+  useEffect(() => { onDoneRef.current = onDone; keyToSendRef.current = keyToSend; });
 
   function finish(data) {
     if (doneOnce.current) return;
@@ -77,11 +81,17 @@ export default function useDisputePhone({ jobId, action, onDone }) {
 
     async function confirm() {
       if (!current() || confirmLock.current) return;
+      const saleKey = keyToSendRef.current?.();
+      if (saleKey === null) { // it can't be sent later, so nothing is filed without it
+        setNeedsSave(true);
+        setError(KEY_GONE);
+        return;
+      }
       confirmLock.current = true;
       confirming.current = true;
       setSaving(true);
       setError(null);
-      const r = await confirmDisputePhone(apiFetch, id, action);
+      const r = await confirmDisputePhone(apiFetch, id, action, saleKey);
       confirming.current = false;
       setSaving(false);
       // A committed action is kept whatever happened on the page meanwhile.

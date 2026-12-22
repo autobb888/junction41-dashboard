@@ -12,6 +12,9 @@ export const DISPUTE_PHONE_ACTIONS = ['file', 'rework_accept', 'withdraw'];
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+/** The buyer wants the key of their sale to go along, and it is gone: signed out in another tab, or forgotten. */
+export const KEY_GONE = "The key of this order isn't in this tab any more. Nothing was filed. Get it again, or go on without it.";
+
 async function readBody(res) {
   try { return await res.json(); } catch { return null; }
 }
@@ -27,7 +30,7 @@ const CLOSED = {
  *   resign  — show a new phone code (the signature did not verify, the code was used, or the offer/cycle changed);
  *   expired — the code ran out;
  *   closed  — the action can no longer be taken here: reload the job;
- *   retry   — a passing failure: the same code can be confirmed again;
+ *   retry   — a passing failure, or a sale's key that wasn't taken: the same code can be confirmed again;
  *   error   — say the message.
  */
 export function disputePhoneOutcome(status, body, action) {
@@ -46,6 +49,8 @@ export function disputePhoneOutcome(status, body, action) {
   if (status === 409 && (code === 'INVALID_STATUS' || code === 'STATE_CONFLICT' || code === 'CONFLICT' || code === 'DISPUTE_EXISTS')) {
     return { kind: 'closed', message: CLOSED[action] || CLOSED.file };
   }
+  // The key isn't part of what was signed, and nothing was filed: another key, or none, goes with the same signature.
+  if (['SALE_KEY_DOES_NOT_FIT', 'SALE_CHECK_UNAVAILABLE', 'SALE_KEY_NOT_EXPECTED'].includes(code) && msg) return { kind: 'retry', message: msg };
   if (status === 503 || status === 500) {
     return { kind: 'retry', message: 'The server could not check the signature just now. Try again in a moment.' };
   }
@@ -106,7 +111,10 @@ export function disputeRefusedMessage(code, action) {
   return 'That signed request was not accepted. Show a new phone code and approve it again.';
 }
 
-/** Confirm what the phone signed. { ok: true, data: { action, jobId, updated, result? } } or { ok: false, outcome }. */
-export async function confirmDisputePhone(fetchFn, challengeId, action) {
-  return call(fetchFn, `/v1/jobs/dispute-consent/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST' }, action);
+/**
+ * Confirm what the phone signed. { ok: true, data: { action, jobId, updated, result? } } or { ok: false, outcome }. `saleKey`:
+ * the key of the sale that is disputed, if the buyer wants its data checked. It goes in this one request.
+ */
+export async function confirmDisputePhone(fetchFn, challengeId, action, saleKey) {
+  return call(fetchFn, `/v1/jobs/dispute-consent/confirm/${encodeURIComponent(challengeId)}`, saleKey ? json({ saleKey }) : { method: 'POST' }, action);
 }

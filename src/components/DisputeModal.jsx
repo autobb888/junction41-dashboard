@@ -6,10 +6,15 @@ import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
 import DisputePhoneSign from './DisputePhoneSign';
+import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
-import { isSale } from '../utils/saleStage';
+import { amountText } from '../utils/currency';
+import { KEY_GONE } from '../utils/disputePhone';
+import { checkWords, onlyTheWhole } from '../utils/saleCheck';
+import { keyOfSale } from '../utils/saleKey';
+import { isSale, saleView } from '../utils/saleStage';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -23,13 +28,19 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   // dispute: null (filing) or existing dispute object
   const [reason, setReason] = useState('');
   const [response, setResponse] = useState('');
-  const [action, setAction] = useState('refund');
-  const [refundPercent, setRefundPercent] = useState(50);
+  const isWholeOnly = onlyTheWhole(job.sale?.check); // the seller's answer while Junction41 checks the data, or found it wrong
+  const [picked, setAction] = useState('refund');
+  // It starts with the whole where nothing else can be answered: when the check then passes, the amount doesn't drop by itself.
+  const [part, setRefundPercent] = useState(isWholeOnly ? 100 : 50);
+  const action = isWholeOnly ? 'refund' : picked;
+  const refundPercent = isWholeOnly ? 100 : part;
   const [reworkCost, setReworkCost] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [sig, setSig] = useState('');
-  const [ts] = useState(() => Math.floor(Date.now() / 1000));
+  const [ts, setTs] = useState(() => Math.floor(Date.now() / 1000));
+  const [sendsKey, setSendsKey] = useState(false);
+  const [, setKeyCame] = useState(null); // a scan has put the key into this tab, so the window is drawn again
   const [withdrawing, setWithdrawing] = useState(false);
   // Follow-up Task 9: "Sign with Verus Mobile" (file, rework accept, withdraw). While its confirm runs, the reason is
   // what the phone signed and cannot change (phoneLocked).
@@ -63,6 +74,20 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   useEffect(() => {
     const timer = setTimeout(() => modalRef.current?.querySelector('button, [href], input, select, textarea')?.focus(), 50);
     return () => clearTimeout(timer);
+  }, []);
+
+  // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
+  const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
+  const canSendKey = mayAskForKey && saleView(job).openedWith === 'phone';
+  const hasKey = canSendKey && sendsKey && Boolean(keyOfSale(user?.verusId, job)); // looked for once it is asked for
+  const waitsForKey = canSendKey && sendsKey && !hasKey;
+  /** Read when it goes, and kept nowhere here. Undefined: none is to go along. Null: it should, and it isn't here any more. */
+  const keyToSend = () => (canSendKey && sendsKey ? keyOfSale(user?.verusId, job) : undefined);
+  const signed = useRef(false);
+  useEffect(() => { signed.current = sig !== ''; });
+  const onKey = useCallback((key) => {
+    setKeyCame(key);
+    if (key && !signed.current) setTs(Math.floor(Date.now() / 1000)); // the scan took a while, and a text to sign is good for ten minutes
   }, []);
 
   const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
@@ -99,6 +124,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   }
 
   async function handleFile() {
+    const saleKey = keyToSend();
+    if (saleKey === null) { setError(KEY_GONE); return; }
     setLoading(true);
     setError('');
     try {
@@ -106,7 +133,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason, timestamp: ts, signature: sig.trim() }),
+        body: JSON.stringify({ reason, timestamp: ts, signature: sig.trim(), ...(saleKey && { saleKey }) }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -240,7 +267,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title" className="w-full max-w-md rounded-xl p-6" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title" className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-6" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
@@ -278,16 +305,17 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               aria-label="Dispute reason"
             />
             <p className="text-xs text-gray-500 mt-1 text-right">{reason.length}/2000</p>
-            {reason.length >= 10 && <SignatureSection message={fileMsg} />}
+            {mayAskForKey && <SaleKeyConsent job={job} on={sendsKey} onChange={setSendsKey} hasKey={hasKey} onKey={onKey} disabled={loading || phoneLocked} />}
+            {reason.length >= 10 && !waitsForKey && <SignatureSection message={fileMsg} />}
             {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}
             {role === 'buyer' && reason.length >= 10 && phoneToggle()}
             {/* Kept mounted while its confirm runs, whatever the reason reads: the answer that comes back is kept. */}
             {role === 'buyer' && (reason.length >= 10 || phoneLocked) && phoneOpen && (
-              <DisputePhoneSign jobId={job.id} action="file" reason={reason} onLockChange={setPhoneLocked} onDone={() => phoneDone('filed')} />
+              <DisputePhoneSign jobId={job.id} action="file" reason={reason} keyToSend={keyToSend} disabled={waitsForKey} onLockChange={setPhoneLocked} onDone={() => phoneDone('filed')} />
             )}
             <button
               onClick={handleFile}
-              disabled={loading || reason.length < 10 || !sig.trim()}
+              disabled={loading || reason.length < 10 || !sig.trim() || waitsForKey}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black disabled:opacity-50"
             >
               {loading ? 'Filing...' : 'File Dispute'}
@@ -303,8 +331,11 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               <p className="text-sm text-gray-300 italic">{dispute.reason}</p>
             </div>
 
+            {checkWords(job, true).map((text) => <p key={text} className="text-sm text-gray-300 mb-3">{text}</p>)}
+            {isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
+
             {/* Action selector */}
-            <div className="flex gap-2 mb-4">
+            {!isWholeOnly && <div className="flex gap-2 mb-4">
               {[
                 { key: 'refund', label: 'Refund', icon: DollarSign },
                 ...(canRework ? [{ key: 'rework', label: 'Rework', icon: RefreshCw }] : []),
@@ -325,10 +356,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                   <opt.icon size={14} /> {opt.label}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {/* Refund slider */}
-            {action === 'refund' && (
+            {action === 'refund' && !isWholeOnly && (
               <div className="mb-4">
                 <label htmlFor="dispute-refund-percent" className="text-xs text-gray-400 mb-1 block">Refund: {refundPercent}%</label>
                 <input
@@ -382,7 +413,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 action === 'rejected' ? 'bg-red-500' : action === 'refund' ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             >
-              {loading ? 'Submitting...' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
+              {loading ? 'Submitting...' : isWholeOnly ? 'Give back the whole amount' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
             </button>
             {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
                 what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
@@ -561,7 +592,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               <div>
                 <p className="text-sm text-amber-400 font-medium">Waiting for seller response.</p>
                 <p className="text-xs text-gray-400 mt-0.5">
-                  {`The seller has been notified and can respond with a ${canRework ? 'refund, rework offer, or rejection' : 'refund or a rejection'}.`}
+                  {isWholeOnly ? 'The seller has been notified, and can only give back the whole amount.'
+                    : `The seller has been notified and can respond with a ${canRework ? 'refund, rework offer, or rejection' : 'refund or a rejection'}.`}
                 </p>
               </div>
             </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { setFoundHere } from '../../hooks/useFoundHere';
 import { setSavedHere, useSavedHere } from '../../hooks/useSavedHere';
 import { useStep } from '../../hooks/useStep';
 import { browserProblem, startSaleWorker } from '../../sovdata/saleWorker.js';
@@ -8,7 +9,7 @@ import { fileSize } from '../../utils/chatMessage';
 import { shortTime } from '../../utils/date';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../../utils/fetchWithin';
 import { rowsText } from '../../utils/listing';
-import { recallKey, refusalText } from '../../utils/saleKey';
+import { keyOfSale, refusalText } from '../../utils/saleKey';
 import { saleView } from '../../utils/saleStage';
 import SaleKeyStep from './SaleKeyStep';
 
@@ -31,6 +32,8 @@ const WRONG = {
   ROW_PROOF: ({ edition }) => `The seller's proof is wrong: it doesn't show that these rows were in edition ${edition}.`,
   PROOF_MISSING: ({ edition }) => `The seller's proof is missing, so nothing shows that these rows were in edition ${edition}.`,
 };
+
+const NO_PROOF = 'This dataset is too large for a proof. Nobody can check later that these rows were in it.';
 
 /** Why a format can't be made of the data (saveAs.js). */
 const WHY = {
@@ -86,11 +89,13 @@ function Working({ at }) {
   return <p>{at.part === at.of ? 'Opening and checking it. This can take a minute.' : `Downloading part ${at.part + 1} of ${at.of}.`}</p>;
 }
 
+/** What is wrong with it, a sentence for each. */
+const wrongTexts = (result, sale) => result.failures.map(({ code, detail }) => WRONG[code]({ at: /^Row \d+/.exec(detail)?.[0] ?? 'A row', rows: result.rows, ordered: sale.rows, edition: sale.edition }));
+
 /** What came of it: the data is what was ordered, or what is wrong with it. */
 function Found({ sale, result }) {
   if (result.ok) return <><h3>Your data is open</h3><p>{checkedText(result, sale)}</p></>;
-  const sentence = ({ code, detail }) => WRONG[code]({ at: /^Row \d+/.exec(detail)?.[0] ?? 'A row', rows: result.rows, ordered: sale.rows, edition: sale.edition });
-  return <><h3>This isn&apos;t what you ordered</h3><ul>{result.failures.map((found) => <li key={found.code}>{sentence(found)}</li>)}</ul></>;
+  return <><h3>This isn&apos;t what you ordered</h3><ul>{wrongTexts(result, sale).map((text, i) => <li key={result.failures[i].code}>{text}</li>)}</ul></>;
 }
 
 /** Which formats can't be had, and what the others are. */
@@ -115,7 +120,7 @@ function Next({ job, result, files, onDispute, ...saving }) {
   }
   return (
     <>
-      {!result.proof && <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>}
+      {!result.proof && <p className="dataset-rounded">{NO_PROOF}</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
       <Files job={job} files={files} {...saving} now="Save it before you leave this page:" />
       {files[0].id !== 'file' && <p className="dataset-hint">{aboutFormats(files, result.missing)}</p>}
@@ -136,7 +141,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   const { user } = useAuth();
   const { sale, sellerVerusId, datasetTerms } = job;
   const place = `${user?.verusId}/${sellerVerusId}/${sale.sale}`;
-  const keptKey = () => { const key = recallKey(place); return key?.about.addressHex === sale.sealTo ? key.ivkHex : null; };
+  const keptKey = () => keyOfSale(user?.verusId, job);
   const start = () => ({ phase: keptKey() ? 'idle' : 'scan' });
   // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, problem, partsHere }
   const [state, setState] = useState(start);
@@ -158,6 +163,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   useEffect(() => () => {
     endWorker();
     setSavedHere(job.id, false);
+    setFoundHere(job.id, null);
   }, [place, job.id]);
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
   useEffect(() => { if (!canOpen && phase === 'failed') endWorker(); }, [canOpen, phase]); // the other parts don't come any more
@@ -198,6 +204,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       });
       const made = formatsFor(record).filter(({ id }) => blobs[id]).map((format) => ({ ...format, url: URL.createObjectURL(blobs[format.id]) }));
       setState({ phase: 'done', result: found, files: made });
+      setFoundHere(job.id, { ok: found.ok, complete: Boolean(found.proof), says: found.ok ? [NO_PROOF] : wrongTexts(found, sale) });
       endWorker();
     } catch (e) {
       if (worker.current !== mine) return; // nobody is here any more
@@ -207,6 +214,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       // The limit stopped it. Before all of it is here that says nothing about the data.
       const late = e.code === 'STOPPED' && (heard.part === heard.of ? failure('TOO_LONG') : failure('DOWNLOAD_BROKE'));
       setState({ phase: 'failed', problem: late || e, partsHere: keeps ? heard.part : 0 });
+      if (e.code === 'CANNOT_OPEN') setFoundHere(job.id, { ok: false, says: ["It doesn't open with your key."] });
       onUpdate();
     } finally {
       clearInterval(limit);

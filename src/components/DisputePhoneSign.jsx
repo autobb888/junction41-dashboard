@@ -5,7 +5,7 @@
 // capacity, only the deeplink button, which is what a phone-only buyer taps), what the phone will sign, the
 // experimental-deeplinks switch note, and the stale-code and retry notices. The reason (filing) lives in DisputeModal:
 // it passes `reason`, any change to it takes a drawn code down, and `onLockChange(true)` asks it to lock the reason
-// while the confirm runs. The CLI / GUI signing beside it is unchanged.
+// while the confirm runs. The CLI / GUI signing beside it is unchanged. `keyToSend`: see useDisputePhone.
 import { useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
@@ -26,8 +26,8 @@ const STALE = {
   withdraw: 'That code was taken down, so it will not be used. Show a new code and scan again.',
 };
 
-export default function DisputePhoneSign({ jobId, action, reason, onDone, onLockChange, disabled }) {
-  const phone = useDisputePhone({ jobId, action, onDone });
+export default function DisputePhoneSign({ jobId, action, reason, onDone, onLockChange, keyToSend, disabled }) {
+  const phone = useDisputePhone({ jobId, action, onDone, keyToSend });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   // While the browser confirms, the reason is what the phone signed: DisputeModal locks it (an edit before that takes

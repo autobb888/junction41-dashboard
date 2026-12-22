@@ -143,7 +143,9 @@ test('cancelling tells Junction41, and what it says when it refuses is shown', a
 test('confirming: the same signed sentence as for other work, and what it ends', async () => {
   let reviewed = 0;
   const m = await actions(saleJob('released'), { onReviewRequested: () => { reviewed += 1; } });
-  assert.match(m.text(), /Confirm once you have opened and checked your data: after that it can't be disputed\. It stays here until it's deleted\./);
+  assert.match(m.text(), /Confirm once you have opened and checked your data\. After you confirm, a dispute is no longer possible\. The data stays here until it's deleted\./);
+  const said_ = m.find((n) => /After you confirm/.test(n.props?.children) && n.props.id);
+  for (const name of ['Confirm Complete', 'Confirm with Verus Mobile']) assert.equal(m.button(name).props['aria-describedby'], said_.props.id, 'the button says it too');
   assert.doesNotMatch(m.text(), /closes|opened the rows/);
   m.click(m.button('Confirm Complete'));
   const said = m.text();

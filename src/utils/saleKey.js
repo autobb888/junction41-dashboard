@@ -40,7 +40,13 @@ export function recallKey(name) {
   return about === undefined ? null : { ivkHex, about };
 }
 
-/** The same for what has no key of its own. It is only needed after a reload, so a tab with no room goes on without it. */
+/** The key that opens this order, if this tab has it: one for another address is of no use. Read it when it's needed, and don't keep it. */
+export function keyOfSale(buyer, { sellerVerusId, sale }) {
+  const key = recallKey(`${buyer}/${sellerVerusId}/${sale.sale}`);
+  return key?.about.addressHex === sale.sealTo ? key.ivkHex : null;
+}
+
+/** rememberKey for what has no key of its own. It is only needed after a reload, so a tab with no room goes on without it. */
 export function remember(name, about) {
   try { rememberKey(name, null, about); } catch { /* what was kept under this name before stays */ }
 }

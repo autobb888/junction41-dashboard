@@ -199,14 +199,70 @@ test('released: open it, and until when it is surely there', () => {
   assert.equal(view.openedWith, 'phone');
   assert.equal(view.needs, 'Open your data, then confirm or dispute');
   assert.equal(buyer('released', { status: 'completed' }).needs, null, 'confirmed: nothing is asked any more');
-  for (const [status, title] of [['delivered', 'Ready to open'], ['completed', 'Completed'], ['disputed', 'In dispute'], ['rework', 'In dispute'], ['resolved', 'Dispute settled'], ['resolved_rejected', 'Dispute settled'], ['defaulted', 'Refund owed']]) {
+  for (const [status, title] of [['delivered', 'Ready to open'], ['completed', 'Completed'], ['disputed', 'In dispute'], ['rework', 'Being sent again'], ['resolved', 'Dispute settled'], ['resolved_rejected', 'Dispute settled'], ['defaulted', 'Refund owed']]) {
     for (const view of [buyer, seller]) assert.equal(view('released', { status }).title, status === 'delivered' && view === seller ? 'Released' : title, status);
   }
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
   assert.equal(buyer('released', { status: 'completed', payment: { hireDead: true } }).canOpen, true, 'it was released before its payment died');
   assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
-  for (const status of ['disputed', 'rework']) {
-    assert.equal(said(buyer('released', { status })), 'There is a dispute about this order. The data stays here until it is settled.', status);
+  assert.equal(said(buyer('released', { status: 'disputed' })), 'There is a dispute about this order. The data stays here until it is settled.');
+});
+
+const CHECKING = { status: 'pending', codes: [], details: [], checkedAt: null };
+const WRONG = { status: 'failed', codes: ['ROW_COUNT', 'ROW_PROOF'], details: ['The content has 213 rows, and the terms say 214.', 'The rows and their proof do not lead to the root.'], checkedAt: at(-1) };
+const RIGHT = { status: 'passed', codes: [], details: [], checkedAt: at(-1) };
+const NOT_PROVED = { ...RIGHT, codes: ['ROWS_NOT_PROVED'], details: ["Whether they are from this edition can't be shown."] };
+const BROKE = { status: 'error', codes: ['CHECK_TIMED_OUT'], details: ["Junction41 couldn't check the data in time. That says nothing about the data."], checkedAt: at(-1) };
+
+test("a dispute with the sale's key: how the check stands, and what the seller can answer, for both sides", () => {
+  const IS = 'There is a dispute about this order. The data stays here until it is settled. ';
+  const SELLER_IS = 'There is a dispute about this order. The data stays on Junction41 until it is settled. ';
+  const FOUND = 'The content has 213 rows, and the terms say 214. The rows and their proof do not lead to the root.';
+  const table = [
+    [CHECKING, "Junction41 is checking the data with your key. It takes a few minutes. Until that is done the seller can't reject the dispute: they can only give back the whole amount.",
+      "Junction41 is checking the data with the buyer's key. It takes a few minutes. Until that is done you can't reject the dispute. You can give back the whole amount at any time."],
+    [WRONG, `Junction41 checked the data, and it isn't what you ordered. ${FOUND} The seller can't reject the dispute: they can only give back the whole amount.`,
+      `Junction41 checked the data, and it isn't what the buyer ordered. ${FOUND} You can't reject the dispute. Give back the whole amount.`],
+    [RIGHT, 'Junction41 checked the data, and every check passed: it fits the order, and it is what the seller published. This is now a dispute about quality.',
+      'Junction41 checked the data, and every check passed: it fits the order, and it is what the seller published. This is now a dispute about quality.'],
+    [NOT_PROVED, "Junction41 checked the data and found nothing wrong, but it couldn't check everything. Whether they are from this edition can't be shown. This is now a dispute about quality.",
+      "Junction41 checked the data and found nothing wrong, but it couldn't check everything. Whether they are from this edition can't be shown. This is now a dispute about quality."],
+    [BROKE, "Junction41 couldn't check the data. That says nothing about the data, and nobody is blamed for it. This is a dispute like any other now.",
+      "Junction41 couldn't check the data. That says nothing about the data, and nobody is blamed for it. This is a dispute like any other now."],
+  ];
+  for (const [check, toBuyer, toSeller] of table) {
+    const job = { status: 'disputed', sale: { check } };
+    assert.equal(said(buyer('released', job)), IS + toBuyer, check.status);
+    assert.equal(said(seller('released', job)), SELLER_IS + toSeller, check.status);
+  }
+  assert.deepEqual(buyer('released', { status: 'disputed', sale: { check: { ...CHECKING, status: 'running' } } }).words, buyer('released', { status: 'disputed', sale: { check: CHECKING } }).words);
+  assert.equal(said(buyer('released', { status: 'disputed', sale: { check: { ...CHECKING, status: 'thawed' } } })), IS.trim(), 'what this site does not know is not made up');
+});
+
+test('"every check passed" is only said when nothing was left open, also by a code that this site does not know', () => {
+  for (const [codes, details] of [[['ROWS_NOT_PROVED'], []], [['SOMETHING_NEW'], ['Something new.']], [undefined, ['Something new.']]]) {
+    for (const view of [buyer, seller]) assert.doesNotMatch(said(view('released', { status: 'disputed', sale: { check: { ...RIGHT, codes, details } } })), /every check/i);
+  }
+});
+
+test('the seller sends it again: said to both, and no time that Junction41 did not give', () => {
+  for (const check of [null, WRONG]) {
+    const job = { status: 'rework', sale: { check, partsExpireAt: at(9 * DAY) } };
+    assert.match(said(buyer('released', job)), /The seller is sending it again\. You don't have to do anything\.$/);
+    assert.match(said(seller('released', job)), /Your dispatcher is sending it again\.$/);
+    for (const view of [buyer, seller]) assert.doesNotMatch(said(view('released', job)), /\bby\b|until (?!it is settled)|before|hour|whole amount|reject/);
+  }
+});
+
+test('what the check found stays on the card when the dispute is over, and what it meant for it goes', () => {
+  for (const status of ['delivered', 'completed', 'resolved', 'resolved_rejected', 'defaulted']) {
+    for (const [check, found] of [[WRONG, /Junction41 checked the data, and it isn't what you ordered/], [RIGHT, /every check passed/]]) {
+      const words = said(buyer('released', { status, sale: { check } }));
+      assert.match(words, found, status);
+      assert.doesNotMatch(words, /reject|about quality/, status);
+    }
+    const ended = { ...BROKE, codes: ['DISPUTE_ENDED'] };
+    assert.deepEqual(buyer('released', { status, sale: { check: ended } }).words, buyer('released', { status }).words, `${status}: no check, no word of it`);
   }
 });
 

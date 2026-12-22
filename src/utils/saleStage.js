@@ -6,6 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { isTxid, legKey, seenForLeg } from './legPay.js';
+import { checkWords } from './saleCheck.js';
 
 /** An order for a dataset of a seller's catalog. The old listing without a catalog (`default`) isn't one. */
 export const isSale = (job) => Boolean(job?.sale) || job?.datasetTerms?.v === 2;
@@ -29,7 +30,7 @@ const PAID_FOR = ['sealed', 'expired', 'released']; // the stages in which the s
 const OVER = ['declined', 'unanswered', 'cancelled', 'unpaid'];
 const IN_DISPUTE = ['disputed', 'rework'];
 // Once the data is released, the order itself goes on.
-const AFTER_RELEASE = { completed: 'Completed', disputed: 'In dispute', rework: 'In dispute', resolved: 'Dispute settled', resolved_rejected: 'Dispute settled', defaulted: 'Refund owed' };
+const AFTER_RELEASE = { completed: 'Completed', disputed: 'In dispute', rework: 'Being sent again', resolved: 'Dispute settled', resolved_rejected: 'Dispute settled', defaulted: 'Refund owed' };
 
 const LATER = 'Try again later, or look for another seller.';
 const TELL_SUPPORT = 'Order again. If it happens again, tell support.';
@@ -350,7 +351,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   return {
     state, over, openedWith, money,
     title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state][seller ? 1 : 0],
-    words: (seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean),
+    words: [...(seller ? wordsForSeller : wordsForBuyer)(state, facts), ...checkWords(job, seller)].filter(Boolean),
     note: (state === 'declined' && sale.declineNote) || null,
     parts, died,
     part: seller ? null : next,

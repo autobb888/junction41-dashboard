@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useStep } from '../../hooks/useStep';
 import { apiFetch } from '../../utils/api';
@@ -23,6 +23,7 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
   const buyer = job.buyerVerusId === user?.verusId;
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller });
+  const ends = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [panel, setPanel] = useState(null); // { type: 'pay' | 'phone' | 'sign', … }
@@ -108,14 +109,14 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
   return (
     <div {...place} className="space-y-3 outline-none">
       {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
-      {canConfirm && <p className="dataset-first">Confirm once you have opened and checked your data: after that it can&apos;t be disputed. It stays here until it&apos;s deleted.</p>}
+      {canConfirm && <p id={ends} className="dataset-first">Confirm once you have opened and checked your data. After you confirm, a dispute is no longer possible. The data stays here until it&apos;s deleted.</p>}
       <div className="job-choices flex gap-2 flex-wrap">
         {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{view.needs === 'Pay for your data' ? 'Pay' : view.needs}</button>}
         {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>Pay, if support says so</button>}
         {choices.includes('cancel') && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={cancel}>Cancel</button>}
         {canConfirm && !open && (<>
-          <button type="button" className="btn-primary text-sm" disabled={busy} onClick={signToConfirm}>Confirm Complete</button>
-          <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={() => setPanel({ type: 'phone' })}>Confirm with Verus Mobile</button>
+          <button type="button" className="btn-primary text-sm" disabled={busy} aria-describedby={ends} onClick={signToConfirm}>Confirm Complete</button>
+          <button type="button" className="btn-secondary text-sm" disabled={busy} aria-describedby={ends} onClick={() => setPanel({ type: 'phone' })}>Confirm with Verus Mobile</button>
         </>)}
         {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
       </div>

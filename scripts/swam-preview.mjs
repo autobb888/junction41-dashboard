@@ -1,13 +1,14 @@
 // Look at the swam manager without a backend: serves dist/ and answers the few reads the screen makes from made-up
 // projects below. Nothing is sent anywhere, nothing is saved, and no payment code in it can be paid.
 //   VITE_API_URL= VITE_WS_URL= npm run build
-//   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8]
+//   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8] [--dist dist]
 // Then open /swam. /swam/o-<name> is an order for a dataset in one stage (see ORDERS), /jobs/s-<name> the same sold by
 // you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
 // a made-up wallet approves or pays each by itself, --wallet seconds after it was asked, and a confirmation takes as long.
 // --wallet 600 leaves an order as it is. A payment can be reported with any transaction id that does not begin with 00.
 // /swam/o-open and its sisters (see OPENED) have real data behind them, which opens or fails as a seller's would. Every other
-// order that is ready to open was bought with another wallet.
+// order that is ready to open was bought with another wallet. A dispute about any of them can be filed; /swam/o-check-<name> and
+// /jobs/s-check-<name> have one whose data was checked (see CHECKS).
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -24,7 +25,7 @@ const HOST = arg('host', '127.0.0.1');
 const PORT = Number(arg('port', 4199));
 const WALLET_TAKES_MS = Number(arg('wallet', 8)) * 1000;
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const DIST = path.join(ROOT, 'dist');
+const DIST = path.resolve(arg('dist', path.join(ROOT, 'dist')));
 
 // ── Made-up projects ────────────────────────────────────────────────────────
 const ME = 'iPreviewBuyer';
@@ -68,6 +69,12 @@ const DISPATCHER = { hire: { text: 'preview', signature: 'preview', form: 'signm
 const back = (amount, over) => ({ legId: 'preview', amount, status: 'owed', refundTxid: null, paymentConfirmed: true, message: '', ...over });
 const FAILED = { status: 'failed', failureReason: 'PAYMENT_DOUBLE_SPENT' };
 const UNCLEAR = { paymentAmbiguities: [{ txid: OTHER_TX, legs: ['hire:preview'], reason: 'ambiguous' }] };
+const disputeWith = (status, codes = [], details = []) => ({ status: 'disputed', sale: { check: { status, codes, details, checkedAt: status === 'running' ? null : at(-1) } } });
+const CHECKS = {
+  running: disputeWith('running'), passed: disputeWith('passed'), broke: disputeWith('error', ['CHECK_BROKE'], ['Something went wrong at Junction41 when it checked the data. That says nothing about the data.']),
+  wrong: disputeWith('failed', ['ROW_NOT_MATCHING', 'ROW_PROOF'], ['Row 2 does not fit the conditions in the terms.', 'The rows and their proof do not lead to the root that the seller published for this edition.']),
+  unproved: disputeWith('passed', ['ROWS_NOT_PROVED'], ["The rows fit the question. Whether they are from this edition can't be shown, because the seller published nothing to compare them with."]),
+};
 const ORDERS = {
   hired: ['hired'], 'hired-paid': ['hired', { paymentsSeen: [seen('fee'), seen('labour')] }],
   sealed: ['sealed'], 'sealed-whole': ['sealed', { ...WHOLE, payment: { feeAmount: 0.225 } }], 'fee-seen': ['sealed', { paymentsSeen: [seen('fee')] }], 'fee-paid': ['sealed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeVerified: true } }], 'seller-seen': ['sealed', { paymentsSeen: [seen('labour')] }],
@@ -83,7 +90,7 @@ const ORDERS = {
   'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true, part: 'seller' } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true, part: 'seller' } }],
   unclear: ['sealed', UNCLEAR], 'unclear-fee': ['sealed', { ...UNCLEAR, paymentsSeen: [seen('fee')] }], 'unclear-hired': ['hired', UNCLEAR],
   'fee-twice-closed': ['closed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeReturnNote: 'preview', paidTwice: [{ ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }], 'twice-unconfirmed': ['released', { payment: { paidTwice: [{ ...back(0.0824, { paymentConfirmed: false }), part: 'seller', txid: OTHER_TX }] } }],
-  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
+  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], ...Object.fromEntries(Object.entries(CHECKS).map(([name, over]) => [`check-${name}`, ['released', over]])), 'sent-again': ['released', { ...CHECKS.wrong, status: 'rework' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
   declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
   unanswered: ['unanswered'], cancelled: ['cancelled'],
   closed: ['closed'], 'closed-owed': ['closed', { payment: { ...PAID, verified: false, sellerRefund: back(0.0824), platformFeeReturnNote: 'preview' } }], 'closed-returned': ['closed', { payment: { ...PAID, sellerRefund: back(0.0824, { status: 'refunded', refundTxid: OTHER_TX }) } }],
@@ -254,6 +261,28 @@ function purchase(method, p, body) {
   setTimeout(() => { Object.assign(job, { status: 'accepted', sale: { ...job.sale, stage: 'sealed', sealedAt: inMinutes(0), payBy: inMinutes(60) } }); }, WALLET_TAKES_MS);
   return { status: 201, data: hire.job };
 }
+/** A dispute about an order. With the key of its sale the made-up check begins, and is done as fast as the wallet. */
+function fileDispute(order, saleKey) {
+  if (saleKey !== undefined && saleKey !== keyOf(`iPreviewData/${order.sale.sale}`).ivkHex) return refuse(422, 'SALE_KEY_DOES_NOT_FIT', "This key doesn't open the data of this sale, so nothing was filed. Get the key of this sale from your wallet once more. You can also file the dispute without a key: then Junction41 doesn't check the data.");
+  const stands = (check) => Object.assign(order, { status: 'disputed', sale: { ...order.sale, check } });
+  const found = { 'o-open-wrong': 'wrong', 'o-open-locked': 'wrong', 'o-open-unproved': 'unproved' }[order.id] ?? 'passed';
+  if (saleKey) setTimeout(() => stands(CHECKS[found].sale.check), WALLET_TAKES_MS);
+  return { data: asRead(stands(saleKey ? CHECKS.running.sale.check : null)) };
+}
+/** The same by phone: the key comes with the confirm. */
+function disputeByPhone(p, body) {
+  const [, step, id] = /^\/v1\/jobs\/dispute-consent\/(challenge|status|confirm)\/?(.*)$/.exec(p) ?? [];
+  if (step === 'challenge') {
+    const challengeId = randomBytes(8).toString('hex');
+    ASKED.set(challengeId, { at: Date.now(), about: body });
+    return { data: { challengeId, deeplink: link(1400), message: `J41-DISPUTE|Job:${body.jobId}-hash|Reason:${body.reason}|…`, lines: ['A made-up request of the preview.'] } };
+  }
+  const request = ASKED.get(id);
+  if (!request?.about) return null;
+  if (step === 'status') return { data: { status: isApproved(request) ? 'awaiting_confirm' : 'pending' } };
+  const said = fileDispute(JOBS.find((j) => j.id === request.about.jobId), body?.saleKey);
+  return said.error ? said : { data: { action: 'file', jobId: request.about.jobId, updated: true } };
+}
 const CATALOGS = { iPreviewData: 'verified', iPreviewOldData: 'legacy', iPreviewNewData: 'pending' };
 
 const inMinutes = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -328,6 +357,10 @@ function answer(method, url, body) {
   if (asked && method === 'POST') return priceFor(forSale(asked[1], asked[2]), body);
   const bought = purchase(method, p, body);
   if (bought) return bought;
+  const byPhone = disputeByPhone(p, body);
+  if (byPhone) return byPhone;
+  const about = method === 'POST' && JOBS.find((j) => j.sale && p === `/v1/jobs/${j.id}/dispute`);
+  if (about) return fileDispute(about, body?.saleKey);
   const ended = method === 'POST' && /^\/v1\/jobs\/([^/]+)\/cancel$/.exec(p);
   if (ended) {
     const order = JOBS.find((j) => j.id === ended[1] && j.sale);
@@ -344,7 +377,7 @@ function answer(method, url, body) {
     return { data: mine.slice(Number(q.get('offset') || 0)).map(asRead), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
   }
   const disputed = JOBS.find((j) => p === `/v1/jobs/${j.id}/dispute` && j.status === 'disputed');
-  if (disputed) return { dispute: { id: 'd1', action: 'pending', reason: 'Half of the photos are blurred.', raised_by: disputed.buyerVerusId, dispute_cycle: 1, created_at: new Date(Date.now() - 3_600_000).toISOString() } };
+  if (disputed) return { dispute: { id: 'd1', action: 'pending', reason: disputed.sale ? 'Some rows are not what I asked for.' : 'Half of the photos are blurred.', raised_by: disputed.buyerVerusId, dispute_cycle: 1, created_at: new Date(Date.now() - 3_600_000).toISOString() } };
   if (p === '/v1/pricing/confirmation-tiers') return { data: { tiers: [], datasetSales: { tiers: [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }] } } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
   if (p === '/v1/me/notifications') return { data: [{ id: 'n2', type: 'dataset.edition', title: 'New edition of harbour-2026', body: 'Edition 3 of a dataset that you bought is out.', data: { sellerVerusId: 'iPreviewData', datasetId: 'harbour-2026' }, createdAt: ago(0.5) }, { id: 'n1', type: 'job.delivered', title: 'Work delivered', body: 'Rewrite the about page in plain words', jobId: 'p-deliver', createdAt: ago(1) }], meta: { unreadCount: 2 } };

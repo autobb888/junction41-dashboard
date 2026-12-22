@@ -12,13 +12,13 @@ const NOW = { making: 'Making the request…', waiting: 'Waiting for your phone.
  * The first step of a purchase from `seller`: the buyer's wallet makes a key for it. `onKey` gets { sale, sealTo } once this tab
  * has the key and has tried it, also one from before a reload, and null when it is gone. `says`: why a new key is needed.
  *
- * `bought`, { sale, sealTo }, is a purchase that was made already, to get its key into this tab once more.
+ * `bought`, { sale, sealTo }, is a purchase that was made already, to get its key into this tab once more. `ask`: what the
+ * button says that begins it.
  */
-export default function SaleKeyStep({ seller, bought, says, onKey }) {
+export default function SaleKeyStep({ seller, bought, says, ask = bought ? 'Scan again to open' : 'Get your key', onKey }) {
   const { user } = useAuth();
   const { phase, request, answer, problem, outage, start, again, openAgain } = useSaleKey({ seller, ...bought });
   const step = useStep(bought && phase === 'idle' ? null : phase);
-  const ask = bought ? 'Scan again to open' : 'Get your key';
   const title = useId();
   const { sale, addressHex: sealTo } = answer ?? {};
   useEffect(() => {

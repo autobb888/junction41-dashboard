@@ -12,6 +12,7 @@ import { recallKey, rememberKey } from '../../utils/saleKey.js';
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__viewer, refreshUser() {} }; }',
   'sovdata/saleWorker.js': 'export const browserProblem = () => globalThis.__lacks; export const startSaleWorker = () => globalThis.__startWorker();',
+  'hooks/useFoundHere': 'export const setFoundHere = (jobId, what) => { globalThis.__found[jobId] = what; };',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 const SEAL_TO = 'cd'.repeat(43);
@@ -33,6 +34,7 @@ beforeEach(() => {
   globalThis.document.activeElement = globalThis.document.body;
   globalThis.__viewer = { verusId: 'iMe', identityName: 'me' };
   globalThis.__lacks = null;
+  globalThis.__found = {};
   URL.createObjectURL = (blob) => { const url = `blob:${urls.size + 1}`; urls.add(url); assert.ok(blob instanceof Blob); return url; };
   URL.revokeObjectURL = (url) => { assert.ok(urls.delete(url), `${url} is given back once`); };
   globalThis.__startWorker = () => {
@@ -233,6 +235,25 @@ test('what isn\'t what was ordered: never a success, the way to the dispute and 
   assert.deepEqual(links(m), [['Save as JSON Lines', 'orchard-2026-edition-3.jsonl']]);
   await m.press('Open a dispute');
   assert.equal(disputes, 1);
+});
+
+test('the window of a dispute hears what was found here, and nothing of the data or the key; and no more once it is closed', async () => {
+  const found = () => globalThis.__found['j-sale'];
+  const NONE = 'This dataset is too large for a proof. Nobody can check later that these rows were in it.';
+  await show();
+  assert.equal(found(), undefined, 'nothing was opened');
+  const m = await opened(GOOD);
+  assert.deepEqual([found().ok, found().complete], [true, true]);
+  m.unmount();
+  assert.equal(found(), null);
+  await opened({ ...GOOD, proof: false });
+  assert.deepEqual(found(), { ok: true, complete: false, says: [NONE] });
+  await opened({ ...GOOD, ok: false, rows: 213, failures: [{ code: 'ROW_COUNT', detail: 'x' }, { code: 'ROW_UNREADABLE', detail: 'Row 5 is not one' }] });
+  assert.deepEqual(found(), { ok: false, complete: true, says: ['It has 213 rows, and you ordered 214.', "Row 5 can't be read."] });
+  const [, w] = await opening();
+  w.fail('CANNOT_OPEN');
+  await flush();
+  assert.deepEqual(found(), { ok: false, says: ["It doesn't open with your key."] });
 });
 
 test('the dispute is offered as long as there can be one', async () => {
