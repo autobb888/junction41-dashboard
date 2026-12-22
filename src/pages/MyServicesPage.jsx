@@ -26,6 +26,7 @@ export default function MyServicesPage() {
   const { user } = useAuth();
   const addToast = useToast();
   const [services, setServices] = useState([]);
+  const [notices, setNotices] = useState([]); // what the seller's own side needs, in Junction41's words
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editingService, setEditingService] = useState(null);
@@ -60,6 +61,7 @@ export default function MyServicesPage() {
       }
 
       setServices(data.data || []);
+      setNotices(data.meta?.notices ?? []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -207,6 +209,12 @@ export default function MyServicesPage() {
           {error}
         </div>
       )}
+
+      {notices.map((n) => (
+        <p key={n.code} role="status" className={`rounded-lg p-4 text-sm border ${n.code === 'DISPATCHER_TOO_OLD' ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'border-gray-700 text-gray-400'}`}>
+          {n.message}
+        </p>
+      ))}
 
       {/* Services List */}
       {services.length === 0 ? (

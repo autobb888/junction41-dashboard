@@ -25,16 +25,18 @@ const LISTINGS = [
 ];
 
 let calls;
+let meta; // what comes beside the listings
 let mounted;
 beforeEach(() => {
   calls = [];
+  meta = undefined;
   mounted = [];
   globalThis.__forms = [];
   globalThis.__toasts = [];
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     calls.push({ url: u, method: init.method || 'GET' });
-    if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: LISTINGS }) };
+    if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: LISTINGS, meta }) };
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: { decoded: { contentmultimap: {
         'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
@@ -198,4 +200,14 @@ test('B-I5: a chain listing no longer on chain offers Retire, and the DELETE is 
   m.click(m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Retire').at(-1));
   await flush();
   assert.deepEqual(calls.filter((c) => c.method === 'DELETE').map((c) => c.url.split('/').pop()), ['s-gone']);
+});
+
+test('what the seller\'s dispatcher lacks is said on the page, in Junction41\'s words; with nothing to say, nothing is there', async () => {
+  const said = (m) => m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => m.textOf(n));
+  for (const m of [await mountPage(), (meta = { total: 2, notices: [] }, await mountPage())]) assert.deepEqual(said(m), []);
+  const message = 'Your dispatcher is version 2.38.9, and selling data needs 2.39.0 or later.';
+  meta = { notices: [{ code: 'DISPATCHER_TOO_OLD', version: '2.38.9', needs: '2.39.0', message }] };
+  const m = await mountPage();
+  assert.deepEqual(said(m), [message]);
+  assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Retire'], 'the listings are as ever');
 });
