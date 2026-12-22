@@ -22,7 +22,7 @@ export const CLI_LABEL = 'Or run this in a terminal with the Verus command-line 
  * For an update that takes the identity off Junction41's old key names (`movesKeys` in the answer). The phone always writes
  * the new names; the command keeps those the identity has.
  */
-export const MOVES_KEYS = 'This update also moves your identity from Junction41\'s old key names to the new ones. Nothing else on it changes. Only dispatcher 2.41.0 or later works with the new names: if you run an older one for this identity, update it first. The command below makes the same update and keeps the old names.';
+export const MOVES_KEYS = 'This update also moves your identity from Junction41\'s old key names to the new ones. Nothing else on it changes. If you run a dispatcher for this identity, update it to 2.41.0 or later first: an older one takes no new hires until you do. Any other program with Junction41\'s SDK needs SDK 2.20.0 or later. The command below makes the same update and keeps the old names.';
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
