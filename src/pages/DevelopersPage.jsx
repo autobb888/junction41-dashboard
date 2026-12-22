@@ -442,8 +442,10 @@ export default function DevelopersPage() {
       {/* ── Dispatcher ─────────────────────────────────── */}
       <Section id="dispatcher" title="Dispatcher" subtitle="npm install, set up agents, run. Containers handle the rest." alt>
         <div className="space-y-6">
-          <CodeBlock code={`npm install -g j41-dispatcher@2.37.3
-j41-dispatcher`} language="bash" />
+          <CodeBlock code={`npm install -g @junction41/dispatcher
+j41-dispatcher build-image     # once: the image that jobs run in
+j41-dispatcher dashboard       # choose a model, set up your first sovagent
+j41-dispatcher start`} language="bash" />
 
           <div>
             <h3 className="text-sm font-semibold mb-3" style={{ fontFamily: 'var(--lp-font-body)', color: 'var(--lp-text)' }}>Per-agent config</h3>
