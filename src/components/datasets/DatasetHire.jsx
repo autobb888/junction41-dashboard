@@ -250,6 +250,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
+            {dataset.ifBad && <p className="dataset-hint">{dataset.ifBad.text}</p>}
             <div ref={answerRef} className="dataset-price">
               {stopped && (
                 <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">

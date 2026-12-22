@@ -76,6 +76,7 @@ async function filing(job) {
 }
 const box = (m) => m.find((n) => n.type === 'input' && n.props.type === 'checkbox');
 const tick = async (m, checked = true) => { m.act(() => box(m).props.onChange({ target: { checked } })); await flush(); };
+const has = (m, label) => Boolean(m.find((n) => n.props?.['aria-label'] === label));
 const sign = (m) => m.change(m.byLabel('Paste signature'), 'AWsig');
 const bodiesOf = (path) => calls.filter(([call]) => call === `POST ${path}`).map(([, body]) => (body === undefined ? undefined : JSON.parse(body)));
 const filed = () => bodiesOf('/v1/jobs/j-sale/dispute');
@@ -260,6 +261,37 @@ test('an order that a dispatcher made: its key is not here, so there is no box a
   const m = await open(saleJob('released', { sale: { hire: { text: 'o', signature: 's', form: 'signmessage' } } }));
   assert.equal(box(m), undefined);
   assert.match(m.text(), /only that dispatcher has the key.*Junction41 doesn't check the data/);
+});
+
+test('data that was sent again: the key is asked for, without a box, and nothing is filed without it', async () => {
+  const second = saleJob('released', { sale: { deliveryNumber: 2 } });
+  const m = await filing(second);
+  assert.equal(box(m), undefined);
+  assert.match(m.text(), /The first data of this order was wrong, so Junction41 checks this data too/);
+  assert.doesNotMatch(m.text(), /the seller can reject the dispute/);
+  assert.ok(!has(m, 'Paste signature'), 'nothing to sign before the key is here');
+  assert.equal(m.button('File Dispute').props.disabled, true);
+  await m.press('Scan again');
+  assert.match(m.text(), /Your key is in this tab/);
+  sign(m);
+  await m.press('File Dispute');
+  assert.equal(filed()[0].saleKey, NEW_KEY);
+
+  calls = [];
+  keep();
+  const phone = await filing(second);
+  await phone.press('Sign with Verus Mobile');
+  await phone.press('Show phone code');
+  assert.deepEqual(confirmed(), [{ saleKey: KEY }]);
+});
+
+test('data that was sent again is deleted, or was bought with a dispatcher: no key is asked for here', async () => {
+  const gone = await filing(saleJob('released', { sale: { deliveryNumber: 2, partsDeletedAt: '2026-12-16T11:00:00Z' } }));
+  assert.equal(box(gone).props.checked, false);
+  const other = await filing(saleJob('released', { sale: { deliveryNumber: 2, hire: { text: 'o', signature: 's', form: 'signmessage' } } }));
+  assert.match(other.text(), /open the dispute with that dispatcher/);
+  assert.ok(!has(other, 'Paste signature'));
+  assert.ok(!other.text().includes('Sign with Verus Mobile'));
 });
 
 test('other work has no box and no word of a key; neither has the seller of an order', async () => {

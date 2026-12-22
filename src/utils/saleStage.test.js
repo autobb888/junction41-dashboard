@@ -282,12 +282,21 @@ test('the right data never came: the money is owed back, by whom, and what it st
   assert.doesNotMatch(said(buyer('released', { status: 'defaulted' })), /right data/, 'owed for another reason');
 });
 
+test('the seller agreed to give it all back and never did: the money is owed, and the seller can pay it here', () => {
+  const job = { status: 'defaulted', sale: { check: WRONG, disputeAnswer: { action: 'refund', refundPercent: 100 } }, payment: { platformFeeReturnNote: 'a note' } };
+  assert.match(said(buyer('released', job)), /The seller agreed to give back the whole amount and hasn't, so it is owed to you\.$/);
+  assert.match(said(seller('released', job)), /You agreed to give back the whole amount and haven't, so you owe it to the buyer\. You can't sell anything until it is returned\.$/);
+  for (const view of [buyer, seller]) assert.doesNotMatch(said(view('released', job)), /right data|on record yet/);
+  assert.deepEqual([buyer('released', job).choices, seller('released', job).choices], [[], ['dispute']]);
+  // A debt that is in the list of refunds goes through the dispatcher.
+  assert.deepEqual(seller('released', { status: 'defaulted', sale: { check: WRONG } }).choices, []);
+});
+
 test('what the seller has answered to the dispute, for both sides', () => {
   const REFUND = { action: 'refund', refundPercent: 50 };
   const table = [
     ['disputed', REFUND, "agreed to give back 50% of the price. It isn't on record yet."],
     ['disputed', { ...REFUND, refundPercent: 100 }, "agreed to give back the whole amount. It isn't on record yet."],
-    ['defaulted', REFUND, "agreed to give back 50% of the price. It isn't on record yet."],
     ['resolved', REFUND, 'gave back 50% of the price.'],
     ['resolved_rejected', { action: 'rejected', refundPercent: null }, 'rejected the dispute.'],
   ];

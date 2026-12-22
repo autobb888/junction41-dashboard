@@ -71,6 +71,8 @@ export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) 
         <div className="dataset-command"><code>{view.command}</code><CopyButton text={view.command} label="Copy" /></div>
         <p>Replace BUYER with your dispatcher&apos;s name for this identity: <code>j41-dispatcher buyers</code> lists them.</p>
       </>)}
+      {/* Before the data is ready, and before it is paid. Afterwards the words of a dispute count. */}
+      {!view.over && job.sale?.ifBad && job.sale.stage !== 'released' && <p className="dataset-hint">{job.sale.ifBad.text}</p>}
       <details className="sale-order">
         <summary>{orderText(job)}</summary>
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}

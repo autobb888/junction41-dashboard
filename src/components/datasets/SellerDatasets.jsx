@@ -26,6 +26,7 @@ export default function SellerDatasets({ sets, linkedId, expected, onHire }) {
         <p role="status" className="dataset-note"><b>Catalog not yet verified.</b> {NOT_VERIFIED[catalogState]}</p>
       )}
       {state === 'ready' && rows.length === 0 && !NOT_VERIFIED[catalogState] && <p className="dataset-note">This seller has no dataset for sale right now.</p>}
+      {byCatalog && rows[0]?.ifBad && <p className="dataset-hint">{rows[0].ifBad.text}</p>}
       {byCatalog && rows.length > 0 && (
         <div className="dataset-list">
           {rows.map((d) => <DatasetCard key={datasetKey(d)} id={`dataset-${d.datasetId}`} dataset={d} linked={d === linked} showSeller={false} onHire={onHire} />)}

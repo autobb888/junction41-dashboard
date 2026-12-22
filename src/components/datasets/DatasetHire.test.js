@@ -81,6 +81,12 @@ const ORDER = 'Order (optional)';
 const MOST = 'At most this many rows (optional)';
 const PRICED = /214 rows, 61\.0 KB: 0\.214 VRSCTEST, plus 0\.0107 fee/;
 
+test('what happens if the data is bad is said before the price, in the words of the server', async () => {
+  const text = 'If the data is bad, the seller sends it again, or owes the price back.';
+  assert.ok((await hireWindow(orchard({ ifBad: { sendAgainHours: 24, refundPercent: 100, text } }))).says().includes(text));
+  assert.ok(!(await hireWindow()).says().includes('undefined'));
+});
+
 // ── What to buy ─────────────────────────────────────────────────────────────
 test('rows or everything is a choice only where both have a price; everything asks nothing more', async () => {
   for (const { dataset, says } of FOUR_KINDS) {

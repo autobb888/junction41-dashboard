@@ -7,6 +7,9 @@ import { shortTime } from './date.js';
 /** Until it is done, and after it found the data wrong, the seller can only give back the whole amount. The server holds that. */
 export const onlyTheWhole = (check) => ['pending', 'running', 'failed'].includes(check?.status);
 
+/** The data was sent again, because the first was wrong: a dispute without a check of this one would leave the seller free to reject it. */
+export const keyIsNeeded = ({ sale }) => sale?.deliveryNumber > 1 && !sale.partsDeletedAt;
+
 /** What it found, and no more than that: "passed" with a code (ROWS_NOT_PROVED) means that not everything could be compared. */
 function findingText({ status, codes, details }, seller) {
   const found = (details ?? []).join(' ');
@@ -35,6 +38,7 @@ const NEXT = {
 
 /** What the seller has answered. Undefined: a server that doesn't say it. */
 function answerText({ disputeAnswer: answer, check }, status, seller) {
+  if (status === 'defaulted' && answer?.action === 'refund') return null; // that it isn't paid comes with what follows
   if (answer?.action === 'rejected') return `${seller ? 'You' : 'The seller'} rejected the dispute.`;
   if (answer?.action === 'refund') {
     const sum = answer.refundPercent === 100 ? 'the whole amount' : `${answer.refundPercent}% of the price`;
@@ -45,6 +49,7 @@ function answerText({ disputeAnswer: answer, check }, status, seller) {
 }
 
 const NOT_THE_RIGHT_DATA = ["The seller didn't send the right data, so the whole amount is owed back to you.", "The right data didn't come, so you owe the buyer the whole amount."];
+const NEVER_SENT = ["The seller agreed to give back the whole amount and hasn't, so it is owed to you.", "You agreed to give back the whole amount and haven't, so you owe it to the buyer."];
 const NO_SALES = "You can't sell anything until it is returned.";
 
 /** The data was wrong: it is being sent again, it was, or its money is owed back. */
@@ -55,6 +60,7 @@ function againTexts({ status, sale }, seller) {
     return seller ? [`Send the right data by ${until}. Your dispatcher does it by itself: check that it's running. If the right data doesn't come by then, you owe the buyer the whole amount, and can't sell until it is returned.`]
       : [`The seller is sending it again, and has until ${until}. You don't have to do anything. If the right data doesn't come by then, the whole amount is owed back to you.`];
   }
+  if (status === 'defaulted' && sale.disputeAnswer?.action === 'refund') return [NEVER_SENT[seller ? 1 : 0], seller && NO_SALES];
   if (status === 'defaulted') return [sale.check?.status === 'failed' && NOT_THE_RIGHT_DATA[seller ? 1 : 0], seller && NO_SALES];
   if (status !== 'delivered' || !(sale.deliveryNumber > 1) || sale.partsDeletedAt) return [];
   return [seller ? "You have sent the data again. If it's wrong too, you owe the buyer the whole amount."

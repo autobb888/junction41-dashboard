@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
-import { at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, IF_BAD, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { shortTime } from '../../utils/date.js';
 import { rememberKey } from '../../utils/saleKey.js';
 
@@ -50,6 +50,17 @@ test('the words of the stage, to the buyer and to the seller', async () => {
   assert.match((await card(saleJob('hired'))).text(), /Waiting for the seller to get your data ready: you pay after that\. No payment has been seen yet\./);
   globalThis.__viewer = { verusId: 'iSeller' };
   assert.match((await card(saleJob('hired'))).text(), /Your dispatcher checks this order .* There's nothing to press\./);
+});
+
+test('what happens if the data is bad: the server\'s words, to both, until it is released', async () => {
+  const mount = await load();
+  for (const viewer of ['iMe', 'iSeller']) {
+    globalThis.__viewer = { verusId: viewer };
+    for (const [stage, says] of [['hired', true], ['sealed', true], ['expired', true], ['released', false], ['closed', false]]) {
+      assert.equal((await card(saleJob(stage), {}, mount)).text().includes(IF_BAD.text), says, `${viewer} ${stage}`);
+    }
+    assert.ok((await card(saleJob('sealed', { sale: { ifBad: undefined } }), {}, mount)).text(), 'a server that does not say it');
+  }
 });
 
 test('a change of the stage is read out', async () => {

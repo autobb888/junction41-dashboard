@@ -12,7 +12,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { KEY_GONE } from '../utils/disputePhone';
-import { checkWords, onlyTheWhole } from '../utils/saleCheck';
+import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
 
@@ -79,10 +79,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
   const canSendKey = mayAskForKey && saleView(job).openedWith === 'phone';
-  const hasKey = canSendKey && sendsKey && Boolean(keyOfSale(user?.verusId, job)); // looked for once it is asked for
-  const waitsForKey = canSendKey && sendsKey && !hasKey;
+  const isKeyNeeded = mayAskForKey && keyIsNeeded(job); // the server files nothing without it
+  const isSending = canSendKey && (sendsKey || isKeyNeeded);
+  const isFiledElsewhere = isKeyNeeded && !canSendKey;
+  const hasKey = isSending && Boolean(keyOfSale(user?.verusId, job)); // looked for once it is asked for
+  const waitsForKey = (isSending && !hasKey) || isFiledElsewhere;
   /** Read when it goes, and kept nowhere here. Undefined: none is to go along. Null: it should, and it isn't here any more. */
-  const keyToSend = () => (canSendKey && sendsKey ? keyOfSale(user?.verusId, job) : undefined);
+  const keyToSend = () => (isSending ? keyOfSale(user?.verusId, job) : undefined);
   const signed = useRef(false);
   useEffect(() => { signed.current = sig !== ''; });
   const onKey = useCallback((key) => {
@@ -308,7 +311,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             {mayAskForKey && <SaleKeyConsent job={job} on={sendsKey} onChange={setSendsKey} hasKey={hasKey} onKey={onKey} disabled={loading || phoneLocked} />}
             {reason.length >= 10 && !waitsForKey && <SignatureSection message={fileMsg} />}
             {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}
-            {role === 'buyer' && reason.length >= 10 && phoneToggle()}
+            {role === 'buyer' && reason.length >= 10 && !isFiledElsewhere && phoneToggle()}
             {/* Kept mounted while its confirm runs, whatever the reason reads: the answer that comes back is kept. */}
             {role === 'buyer' && (reason.length >= 10 || phoneLocked) && phoneOpen && (
               <DisputePhoneSign jobId={job.id} action="file" reason={reason} keyToSend={keyToSend} disabled={waitsForKey} onLockChange={setPhoneLocked} onDone={() => phoneDone('filed')} />

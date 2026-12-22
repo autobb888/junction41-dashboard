@@ -305,7 +305,8 @@ function needsOf(state, job, part, parts, hold) {
 /** What can be done with the order now, by the one who looks at it: 'pay', 'cancel', 'confirm', 'dispute'. */
 function choicesOf(state, job, part, seller) {
   if (job.status === 'disputed') return ['dispute'];
-  if (seller) return [];
+  // An agreed refund that is a debt now is paid in the same window. Any other debt is in the seller's list of refunds.
+  if (seller) return job.status === 'defaulted' && job.sale?.disputeAnswer?.action === 'refund' ? ['dispute'] : [];
   if (part) return ['pay'];
   if (state === 'hired') return ['cancel'];
   return state === 'released' && job.status === 'delivered' ? ['confirm', 'dispute'] : [];

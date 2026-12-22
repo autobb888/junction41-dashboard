@@ -53,6 +53,8 @@ test('each stage has its buttons, for the buyer and for the seller', async () =>
     ['released', { status: 'completed' }, [], []],
     ['released', { status: 'disputed' }, ['View Dispute'], ['Respond to Dispute']],
     ['released', { status: 'rework' }, [], []],
+    ['released', { status: 'defaulted' }, [], []],
+    ['released', { status: 'defaulted', sale: { disputeAnswer: { action: 'refund', refundPercent: 100 } } }, [], ['Pay the refund']],
     ['released', { sale: { partsDeletedAt: at(-1) } }, [], []],
     ['expired', { sale: { payUntil: null } }, [], []],
     ['declined', {}, [], []],
@@ -287,6 +289,14 @@ test('what can no longer be done closes, and does not come back by itself', asyn
   assert.match(s.text(), /DISPUTE as seller/, 'an answer is typed in it');
   s.rerender({ job: saleJob('released', { status: 'resolved' }), onUpdate() {} });
   assert.doesNotMatch(s.text(), /DISPUTE/);
+
+  // The refund that they agreed to is a debt now: the window with its invoice opens, and stays.
+  const owed = () => saleJob('released', { status: 'defaulted', sale: { disputeAnswer: { action: 'refund', refundPercent: 100 } } });
+  const d = await actions(owed());
+  d.click(d.button('Pay the refund'));
+  await flush();
+  d.rerender({ job: owed(), onUpdate() {} });
+  assert.match(d.text(), /DISPUTE as seller/);
 });
 
 test('a dispute that cannot be read says so, for every kind of work, and no window to file another one opens', async () => {

@@ -13,6 +13,9 @@ export const datasetTerms = (terms = TERMS) => ({
 });
 export const BOUGHT_WHOLE = { amount: 0.5, datasetTerms: datasetTerms(WHOLE), sale: { buy: 'whole', rows: 12400, bytes: 3145728, price: '0.5' } };
 
+/** What happens if the data turns out to be bad: the server's words. */
+export const IF_BAD = { sendAgainHours: 24, refundPercent: 100, text: 'If the check shows that the data is bad, the seller sends it again, or owes the price back.' };
+
 export const SELLER_TX = 'a1'.repeat(32);
 export const FEE_TX = 'f1'.repeat(32);
 export const OTHER_TX = 'c1'.repeat(32);
@@ -49,7 +52,7 @@ export function salesAt(nowMs) {
       sale: {
         stage, sale: 7, sealTo: 'cd'.repeat(43), edition: 3, editionSha256: 'ab'.repeat(32), buy: 'rows', rows: 214, bytes: 62464, price: '0.0001',
         hire: { text: 'the order', signature: 'AgX', form: 'signdata' }, manifestHash: null, answerBy: null, sealedAt: null, payBy: null, payUntil: null, releasedAt: null, partsExpireAt: null, partsDeletedAt: null,
-        declineReason: null, declineNote: null, deliveryNumber: 1, check: null, deliverAgainBy: null, disputeAnswer: null, ...times, ...over.sale,
+        declineReason: null, declineNote: null, deliveryNumber: 1, check: null, deliverAgainBy: null, disputeAnswer: null, ifBad: IF_BAD, ...times, ...over.sale,
       },
     };
   }

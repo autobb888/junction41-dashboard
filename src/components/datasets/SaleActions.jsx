@@ -46,7 +46,8 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
   };
   const open = panel && stillOpen[panel.type] ? panel : null;
   if (panel && !open) setPanel(null);
-  const dispute = disputing && canDispute && Boolean(disputing.known) === (job.status === 'disputed') ? disputing : null;
+  const isFiled = ['disputed', 'defaulted'].includes(job.status);
+  const dispute = disputing && canDispute && Boolean(disputing.known) === isFiled ? disputing : null;
   if (disputing && !dispute) setDisputing(null);
 
   const panelOpen = Boolean(open || dispute);
@@ -59,7 +60,7 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
   }, [autoOpenPayment, toPay, onAutoOpenConsumed]);
 
   async function openDispute() {
-    if (job.status !== 'disputed') { setDisputing({ known: null }); return; }
+    if (!isFiled) { setDisputing({ known: null }); return; }
     setBusy(true);
     setError(null);
     const known = await fetchDispute(job.id);
@@ -118,7 +119,7 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
           <button type="button" className="btn-primary text-sm" disabled={busy} aria-describedby={ends} onClick={signToConfirm}>Confirm Complete</button>
           <button type="button" className="btn-secondary text-sm" disabled={busy} aria-describedby={ends} onClick={() => setPanel({ type: 'phone' })}>Confirm with Verus Mobile</button>
         </>)}
-        {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : 'Respond to Dispute'}</button>}
+        {canDispute && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={openDispute}>{canConfirm ? 'Dispute' : buyer ? 'View Dispute' : job.status === 'defaulted' ? 'Pay the refund' : 'Respond to Dispute'}</button>}
       </div>
       {open?.type === 'pay' && <PaySalePanel job={job} away={away} onUpdate={() => onUpdate?.()} onClose={() => setPanel(null)} />}
       {open?.type === 'sign' && <SignPanel action="complete" command={open.command} message={open.message} busy={busy} onSubmit={confirm} onCancel={() => setPanel(null)} />}
