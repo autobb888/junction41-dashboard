@@ -40,7 +40,7 @@ export function completePhoneOutcome(status, body) {
     return { kind: 'rated', message: 'This job already has a rating. Clear the stars to confirm without a review.' };
   }
   if (status === 503 || status === 500) {
-    return { kind: 'retry', message: 'The server could not check the signature just now. Try again in a moment.' };
+    return { kind: 'retry', message: 'Junction41 could not check this just now. Try again in a moment.' };
   }
   if (status === 429) return { kind: 'error', message: msg || 'Too many requests. Please wait a minute.' };
   return { kind: 'error', message: msg || 'Something went wrong. Try again.' };

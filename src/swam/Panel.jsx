@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { stopsIn } from '../hooks/useDialog';
 
 /**
  * A window over the swam manager. `small` is a pop-up (a sheet from the bottom on a phone), `large` fills the screen on
@@ -26,7 +25,7 @@ export default function Panel({ title, size = 'small', bodyKey, onClose, childre
       if (on && on !== ref.current) return;
       if (e.key === 'Escape') { close.current(); return; }
       if (e.key !== 'Tab' || !ref.current) return;
-      const stops = [...ref.current.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      const stops = stopsIn(ref.current).filter((el) => el.offsetParent !== null);
       const first = stops[0] ?? ref.current;
       const last = stops.at(-1) ?? ref.current;
       const at = document.activeElement;

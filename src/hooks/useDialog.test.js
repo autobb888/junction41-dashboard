@@ -7,7 +7,12 @@ const mount = await loadForMount(null, { source: `
   import { useDialog } from './hooks/useDialog.js';
   export default function Window({ onClose, shown }) {
     const ref = useDialog(onClose, shown);
-    return shown !== false && (
+    return shown === 'folded' ? (
+      <div ref={ref} tabIndex={-1} aria-label="window">
+        <button aria-label="first">1</button>
+        <details><summary aria-label="more">More</summary><button aria-label="inside">2</button></details>
+      </div>
+    ) : shown !== false && (
       <div ref={ref} tabIndex={-1} aria-label="window">
         <p tabIndex={-1} aria-label="above">Above</p>
         <button aria-label="first">1</button>
@@ -39,6 +44,13 @@ test('Tab goes round at both ends, also from something it does not stop at, and 
   assert.deepEqual(forward, { window: null, above: null, first: null, second: 'first', below: 'first' });
   const back = Object.fromEntries(['window', 'above', 'first', 'second', 'below'].map((at) => [at, press(m, at, { shiftKey: true })]));
   assert.deepEqual(back, { window: 'second', above: 'second', first: 'second', second: null, below: null });
+});
+
+test('a fold-out is a stop, and what is folded away in it is none', () => {
+  const m = mount({ onClose() {}, shown: 'folded' }, { focus: true });
+  assert.deepEqual(['first', 'more'].map((at) => press(m, at)), [null, 'first']);
+  assert.equal(press(m, 'first', { shiftKey: true }), 'more');
+  m.unmount();
 });
 
 test('a key pressed in another window over this one is none of its business, but Escape closes it', () => {

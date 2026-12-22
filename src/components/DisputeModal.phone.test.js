@@ -38,6 +38,7 @@ beforeEach(() => {
     addEventListener(t, fn) { docListeners.push([t, fn]); },
     removeEventListener(t, fn) { docListeners = docListeners.filter(([a, b]) => a !== t || b !== fn); },
     visibilityState: 'visible',
+    body: { style: {} },
   };
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
@@ -251,7 +252,7 @@ test('withdraw: a dispute answered meanwhile is refused for good; a passing fail
   routes.push([/dispute-consent\/confirm\/c10$/, () => (++n === 1 ? res(503, { error: { code: 'VERIFICATION_UNAVAILABLE' } }) : ok({ action: 'withdraw', jobId: 'j1', updated: true })())]);
   m.click(m.button('Show phone code'));
   await flush();
-  assert.match(m.text(), /The server could not check the signature just now/);
+  assert.match(m.text(), /Junction41 could not check this just now/);
   assert.ok(qrOf(m), 'the code stays for the retry');
   m.click(m.button('Try the confirm again'));
   await flush();
@@ -343,7 +344,7 @@ test('whoever is typing the reason stays in it while the page reads the job agai
   const m = mount(props(), { focus: true });
   mounted.push(m);
   await sleep(80);
-  assert.equal(m.focused()?.type, 'button', 'it takes the focus when it opens');
+  assert.equal(m.focused()?.props.role, 'dialog', 'the window takes the focus when it opens');
   const reason = m.find((n) => n.type === 'textarea');
   m.focusOn(reason);
   m.rerender(props());

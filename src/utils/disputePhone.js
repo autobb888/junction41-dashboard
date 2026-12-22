@@ -52,7 +52,7 @@ export function disputePhoneOutcome(status, body, action) {
   // The key isn't part of what was signed, and nothing was filed: another key, or none, goes with the same signature.
   if (['SALE_KEY_DOES_NOT_FIT', 'SALE_CHECK_UNAVAILABLE', 'SALE_KEY_NOT_EXPECTED'].includes(code) && msg) return { kind: 'retry', message: msg };
   if (status === 503 || status === 500) {
-    return { kind: 'retry', message: 'The server could not check the signature just now. Try again in a moment.' };
+    return { kind: 'retry', message: 'Junction41 could not check this just now. Try again in a moment.' };
   }
   if (status === 429) return { kind: 'error', message: msg || 'Too many requests. Please wait a minute.' };
   return { kind: 'error', message: msg || 'Something went wrong. Try again.' };

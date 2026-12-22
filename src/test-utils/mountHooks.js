@@ -99,6 +99,11 @@ class Focus {
       contains: (other) => other === el || Boolean(other?.at?.startsWith(`${at}.`)),
       querySelector: (selector) => el.querySelectorAll(selector)[0] ?? null,
       compareDocumentPosition: (other) => (order().indexOf(other.at) > order().indexOf(at) ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING),
+      // Only a fold-out that is closed, as useDialog.js asks for it.
+      closest: (selector) => {
+        if (selector !== 'details:not([open])') throw new Error(`closest() here doesn't know ${selector}`);
+        return [...this.elements.values()].filter((s) => s.contains(el) && s.host.type === 'details' && !s.host.props.open).sort((a, b) => b.at.length - a.at.length)[0] ?? null;
+      },
       // Knows the selectors of useDialog.js: a type, [href] and [tabindex], with or without :enabled.
       querySelectorAll: (selector) => [...this.elements.values()].filter((s) => s !== el && el.contains(s) && selector.split(',').some((one) => {
         const { type, props } = s.host;

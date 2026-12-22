@@ -9,6 +9,7 @@ import DisputePhoneSign from './DisputePhoneSign';
 import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
+import { useDialog } from '../hooks/useDialog';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { KEY_GONE } from '../utils/disputePhone';
@@ -49,34 +50,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
 
-  // A1: dialog semantics — focus trap + Escape + focus-on-open (ported from AuthModal), so
-  // keyboard / screen-reader users can safely operate this money-critical dispute/refund modal
-  // instead of having focus leak to the page behind the overlay.
-  const modalRef = useRef(null);
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') { onClose(); return; }
-    if (e.key !== 'Tab' || !modalRef.current) return;
-    const focusable = modalRef.current.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey) {
-      if (document.activeElement === first) { e.preventDefault(); last.focus(); }
-    } else {
-      if (document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }, [onClose]);
-  useEffect(() => {
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-  // Only when it opens: the page draws again with every read of the job, and somebody may be typing by then.
-  useEffect(() => {
-    const timer = setTimeout(() => modalRef.current?.querySelector('button, [href], input, select, textarea')?.focus(), 50);
-    return () => clearTimeout(timer);
-  }, []);
+  const modalRef = useDialog(onClose);
 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
@@ -285,7 +259,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title" className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-6" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title" className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-6 outline-none" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
