@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { swamView } from './gate';
@@ -33,8 +33,6 @@ export default function SwamGate() {
       </div>
     );
   }
-  // Nothing hired yet: Browse is where the first project starts.
-  if (view === 'browse-full' && pathname.startsWith('/swam')) return <Navigate to="/listings" replace />;
   return <Layout />;
 }
 

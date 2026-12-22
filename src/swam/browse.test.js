@@ -95,6 +95,15 @@ test('hires but no open tabs: says so, with Browse and History', async () => {
   assert.deepEqual(m.hosts(main).filter((n) => n.type === 'a').map((n) => n.props.href), ['/listings', '/swam/history']);
 });
 
+test('never hired: says what this screen is for, with only Browse to go to', async () => {
+  const m = await shell('/swam', []);
+  assert.match(m.text(), /Your SWAM is empty/);
+  assert.doesNotMatch(m.text(), /earlier hires/);
+  const main = m.find((n) => n.type === 'main');
+  assert.deepEqual(m.hosts(main).filter((n) => n.type === 'a').map((n) => n.props.href), ['/listings']);
+  assert.equal(path(), '/swam');
+});
+
 test('History takes the place of the conversation; the projects stay connected behind it', async () => {
   const m = await shell('/swam/p1', many(2));
   await m.go('/swam/history');
