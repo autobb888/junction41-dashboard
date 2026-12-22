@@ -73,6 +73,9 @@ const disputeWith = (status, codes = [], details = []) => ({ status: 'disputed',
 const CHECKS = {
   running: disputeWith('running'), passed: disputeWith('passed'), broke: disputeWith('error', ['CHECK_BROKE'], ['Something went wrong at Junction41 when it checked the data. That says nothing about the data.']),
   wrong: disputeWith('failed', ['ROW_NOT_MATCHING', 'ROW_PROOF'], ['Row 2 does not fit the conditions in the terms.', 'The rows and their proof do not lead to the root that the seller published for this edition.']),
+  again: { status: 'rework', sale: { ...disputeWith('failed', ['ROW_COUNT'], ['The content has 213 rows, and the terms say 214.']).sale, deliverAgainBy: at(22 * 60) } },
+  second: { status: 'delivered', sale: { deliveryNumber: 2 } },
+  owed: { ...disputeWith('failed', ['ROW_COUNT'], ['The content has 213 rows, and the terms say 214.']), status: 'defaulted', payment: { sellerRefund: { amount: 0.0214, status: 'owed', paymentConfirmed: true, refundTxid: null }, platformFeeReturnNote: 'owed' } },
   unproved: disputeWith('passed', ['ROWS_NOT_PROVED'], ["The rows fit the question. Whether they are from this edition can't be shown, because the seller published nothing to compare them with."]),
 };
 const ORDERS = {
@@ -90,7 +93,7 @@ const ORDERS = {
   'failed-released': ['released', { ...FAILED, payment: { txid: null, hireDead: true, part: 'seller' } }], 'failed-completed': ['released', { status: 'completed', payment: { hireDead: true, part: 'seller' } }],
   unclear: ['sealed', UNCLEAR], 'unclear-fee': ['sealed', { ...UNCLEAR, paymentsSeen: [seen('fee')] }], 'unclear-hired': ['hired', UNCLEAR],
   'fee-twice-closed': ['closed', { payment: { platformFeeTxid: PAID.platformFeeTxid, platformFeeReturnNote: 'preview', paidTwice: [{ ...back(0.00412, { legId: null }), part: 'fee', txid: 'd1'.repeat(32) }] } }], 'twice-unconfirmed': ['released', { payment: { paidTwice: [{ ...back(0.0824, { paymentConfirmed: false }), part: 'seller', txid: OTHER_TX }] } }],
-  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], ...Object.fromEntries(Object.entries(CHECKS).map(([name, over]) => [`check-${name}`, ['released', over]])), 'sent-again': ['released', { ...CHECKS.wrong, status: 'rework' }], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
+  completed: ['released', { status: 'completed', timestamps: { completed: at(-1) } }], disputed: ['released', { status: 'disputed' }], ...Object.fromEntries(Object.entries(CHECKS).map(([name, over]) => [`check-${name}`, ['released', over]])), 'sent-again': ['released', CHECKS.again], deleted: ['released', { status: 'completed', sale: { releasedAt: at(-7 * 24 * 60 - 60), partsExpireAt: at(-60), partsDeletedAt: at(-50) } }],
   declined: ['declined', { sale: { declineNote: 'We moved to edition 3 this morning.' } }], 'declined-seen': ['declined', { sale: { declineReason: 'seller_cannot_sell' }, paymentsSeen: [seen('labour')] }],
   unanswered: ['unanswered'], cancelled: ['cancelled'],
   closed: ['closed'], 'closed-owed': ['closed', { payment: { ...PAID, verified: false, sellerRefund: back(0.0824), platformFeeReturnNote: 'preview' } }], 'closed-returned': ['closed', { payment: { ...PAID, sellerRefund: back(0.0824, { status: 'refunded', refundTxid: OTHER_TX }) } }],
@@ -376,8 +379,8 @@ function answer(method, url, body) {
     const mine = listed.filter((j) => (q.get('role') === 'buyer' ? j.buyerVerusId === ME : q.get('role') === 'seller' ? j.sellerVerusId === ME : true));
     return { data: mine.slice(Number(q.get('offset') || 0)).map(asRead), meta: { asBuyer: { in_progress: 2 }, asSeller: { requested: 1 } } };
   }
-  const disputed = JOBS.find((j) => p === `/v1/jobs/${j.id}/dispute` && j.status === 'disputed');
-  if (disputed) return { dispute: { id: 'd1', action: 'pending', reason: disputed.sale ? 'Some rows are not what I asked for.' : 'Half of the photos are blurred.', raised_by: disputed.buyerVerusId, dispute_cycle: 1, created_at: new Date(Date.now() - 3_600_000).toISOString() } };
+  const disputed = JOBS.find((j) => p === `/v1/jobs/${j.id}/dispute` && ['disputed', 'rework'].includes(j.status));
+  if (disputed) return { dispute: { id: 'd1', action: disputed.status === 'rework' ? 'rework' : 'pending', reason: disputed.sale ? 'Some rows are not what I asked for.' : 'Half of the photos are blurred.', raised_by: disputed.buyerVerusId, dispute_cycle: 1, created_at: new Date(Date.now() - 3_600_000).toISOString() } };
   if (p === '/v1/pricing/confirmation-tiers') return { data: { tiers: [], datasetSales: { tiers: [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }] } } };
   if (p === '/v1/chat/token') return { data: { token: 'preview' } };
   if (p === '/v1/me/notifications') return { data: [{ id: 'n2', type: 'dataset.edition', title: 'New edition of harbour-2026', body: 'Edition 3 of a dataset that you bought is out.', data: { sellerVerusId: 'iPreviewData', datasetId: 'harbour-2026' }, createdAt: ago(0.5) }, { id: 'n1', type: 'job.delivered', title: 'Work delivered', body: 'Rewrite the about page in plain words', jobId: 'p-deliver', createdAt: ago(1) }], meta: { unreadCount: 2 } };

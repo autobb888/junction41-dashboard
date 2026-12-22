@@ -1,6 +1,8 @@
 // What Junction41 found in the data of a disputed order: `job.sale.check`, { status, codes, details, checkedAt }, or null when
 // no key came with the dispute. Both sides read the same findings, in Junction41's words, which name a row by its number and
-// never quote it. A status that this site doesn't know says nothing.
+// never quote it. A status that this site doesn't know says nothing. What the seller answered, and until when they have to send
+// the data again, is `job.sale.disputeAnswer` and `job.sale.deliverAgainBy`.
+import { shortTime } from './date.js';
 
 /** Until it is done, and after it found the data wrong, the seller can only give back the whole amount. The server holds that. */
 export const onlyTheWhole = (check) => ['pending', 'running', 'failed'].includes(check?.status);
@@ -31,12 +33,64 @@ const NEXT = {
   error: [BROKE, BROKE],
 };
 
-/** The sentences about the check, for the buyer or the seller. No time is said here: the order has none for a second delivery. */
+/** What the seller has answered. Undefined: a server that doesn't say it. */
+function answerText({ disputeAnswer: answer, check }, status, seller) {
+  if (answer?.action === 'rejected') return `${seller ? 'You' : 'The seller'} rejected the dispute.`;
+  if (answer?.action === 'refund') {
+    const sum = answer.refundPercent === 100 ? 'the whole amount' : `${answer.refundPercent}% of the price`;
+    return status === 'resolved' ? `${seller ? 'You' : 'The seller'} gave back ${sum}.` : `${seller ? 'You' : 'The seller'} agreed to give back ${sum}. It isn't on record yet.`;
+  }
+  if (answer !== null || status !== 'disputed' || check?.status === 'failed') return null; // once it was wrong, what comes next needs no answer
+  return seller ? "You haven't answered the dispute yet." : "The seller hasn't answered the dispute yet.";
+}
+
+const NOT_THE_RIGHT_DATA = ["The seller didn't send the right data, so the whole amount is owed back to you.", "The right data didn't come, so you owe the buyer the whole amount."];
+const NO_SALES = "You can't sell anything until it is returned.";
+
+/** The data was wrong: it is being sent again, it was, or its money is owed back. */
+function againTexts({ status, sale }, seller) {
+  const until = sale.deliverAgainBy && shortTime(sale.deliverAgainBy);
+  if (status === 'rework') {
+    if (!until) return [seller ? 'Your dispatcher is sending it again.' : "The seller is sending it again. You don't have to do anything."];
+    return seller ? [`Send the right data by ${until}. Your dispatcher does it by itself: check that it's running. If the right data doesn't come by then, you owe the buyer the whole amount, and can't sell until it is returned.`]
+      : [`The seller is sending it again, and has until ${until}. You don't have to do anything. If the right data doesn't come by then, the whole amount is owed back to you.`];
+  }
+  if (status === 'defaulted') return [sale.check?.status === 'failed' && NOT_THE_RIGHT_DATA[seller ? 1 : 0], seller && NO_SALES];
+  if (status !== 'delivered' || !(sale.deliveryNumber > 1) || sale.partsDeletedAt) return [];
+  return [seller ? "You have sent the data again. If it's wrong too, you owe the buyer the whole amount."
+    : "The seller has sent it again, because the first data was wrong. If this isn't right either, open a dispute and let Junction41 check it: if the check finds that too, the whole amount is owed back to you."];
+}
+
+/** Without the data nothing can be checked, whether a key came with the dispute or not (the server's SALE_DATA_DELETED). */
+const NOTHING_TO_CHECK = "Junction41 can't check it any more, so this is a dispute like any other.";
+
+/** The sentences about the check and what follows from it, for the buyer or the seller. */
 export function checkWords({ status, sale }, seller) {
-  const check = sale?.check;
+  if (!sale) return [];
+  const { check } = sale;
+  const isOpen = status === 'disputed';
   return [
     check && findingText(check, seller)?.trim(),
-    status === 'disputed' && check && Object.hasOwn(NEXT, check.status) && NEXT[check.status][seller ? 1 : 0],
-    status === 'rework' && sale && (seller ? 'Your dispatcher is sending it again.' : "The seller is sending it again. You don't have to do anything."),
+    isOpen && check && Object.hasOwn(NEXT, check.status) && NEXT[check.status][seller ? 1 : 0],
+    isOpen && !check && sale.partsDeletedAt && `${NOTHING_TO_CHECK}${seller ? '' : " A key that you sent with it wasn't kept."}`,
+    answerText(sale, status, seller),
+    ...againTexts({ status, sale }, seller),
   ].filter(Boolean);
+}
+
+/**
+ * The same in a word or two, for the steps of the dispute: { label, text, waiting }. `dispute`: as the server has it. The one
+ * chance to send the data again is written there as a rework that was offered for nothing and accepted, and nobody did either.
+ */
+export function disputeStep({ status, sale }, dispute, seller) {
+  if (dispute.action === 'rework') {
+    const until = sale.deliverAgainBy && shortTime(sale.deliverAgainBy);
+    if (status === 'rework') return { label: 'Being sent again', text: until ? `The data was wrong. ${seller ? 'You have' : 'The seller has'} until ${until} to send it again.` : 'The data was wrong.' };
+    if (['defaulted', 'resolved'].includes(status)) return { label: 'Not sent again', text: 'The data was wrong, and the right data didn\'t come.' };
+    return { label: 'Sent again', text: 'The data was wrong, and the seller sent it again.' };
+  }
+  if (dispute.action !== 'pending' || status !== 'disputed') return {};
+  if (['pending', 'running'].includes(sale.check?.status)) return { waiting: 'Junction41 is checking the data…' };
+  if (sale.check?.status === 'failed') return { waiting: "The data isn't what was ordered. What comes next follows by itself…" };
+  return { waiting: seller ? 'Waiting for your answer…' : 'Waiting for the seller to answer…' };
 }

@@ -143,14 +143,15 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   const place = `${user?.verusId}/${sellerVerusId}/${sale.sale}`;
   const keptKey = () => keyOfSale(user?.verusId, job);
   const start = () => ({ phase: keptKey() ? 'idle' : 'scan' });
-  // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, problem, partsHere }
+  // { phase: 'idle' | 'scan' | 'working' | 'done' | 'failed', at, result, files, problem, partsHere, delivery }
   const [state, setState] = useState(start);
   const [stateOf, setStateOf] = useState(place);
   if (stateOf !== place) { // somebody else is signed in, or nobody: nothing of the one before may show
     setStateOf(place);
     setState(start());
   }
-  const { phase, at, result, files, problem, partsHere } = state;
+  const { phase, at, result, files, problem, partsHere, delivery } = state;
+  const isOld = phase === 'done' && delivery !== sale.deliveryNumber; // the seller has sent it again since: what is open here is the first one
   const saved = useSavedHere(job.id);
   const worker = useRef(null);
   const step = useStep(['idle', 'scan'].includes(phase) ? null : phase);
@@ -165,6 +166,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
     setSavedHere(job.id, false);
     setFoundHere(job.id, null);
   }, [place, job.id]);
+  useEffect(() => () => setFoundHere(job.id, null), [job.id, sale.deliveryNumber]); // what was found is about the data that was there
   useEffect(() => () => files?.forEach(({ url }) => URL.revokeObjectURL(url)), [files]);
   useEffect(() => { if (!canOpen && phase === 'failed') endWorker(); }, [canOpen, phase]); // the other parts don't come any more
   const unsaved = phase === 'working' || (partsHere > 0 && canOpen) || (phase === 'done' && !saved);
@@ -185,6 +187,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       setState({ phase: 'scan' });
       return;
     }
+    if (isOld) setSavedHere(job.id, false); // that was the first one
     const mine = worker.current ?? startSaleWorker();
     worker.current = mine;
     let heard = { part: partsHere ?? 0 };
@@ -203,7 +206,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
         setState({ phase: 'working', at: news });
       });
       const made = formatsFor(record).filter(({ id }) => blobs[id]).map((format) => ({ ...format, url: URL.createObjectURL(blobs[format.id]) }));
-      setState({ phase: 'done', result: found, files: made });
+      setState({ phase: 'done', result: found, files: made, delivery: sale.deliveryNumber });
       setFoundHere(job.id, { ok: found.ok, complete: Boolean(found.proof), says: found.ok ? [NO_PROOF] : wrongTexts(found, sale) });
       endWorker();
     } catch (e) {
@@ -235,11 +238,12 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       </div>
       {at && at.part < at.of && <progress value={at.done} aria-label="Downloaded" />}
       {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} saved={saved} isLast={!canOpen} />}
+      {isOld && canOpen && <p>The seller has sent the data again. What is open here is what they sent first. If you want to keep it, save it before you open the new data.</p>}
       {says && <p role="alert" className="dataset-problem">{says}</p>}
       {partsHere > 0 && <p>What has come so far stays here until you leave this page: opening it again goes on from there.</p>}
       {problem?.code === 'CANNOT_OPEN' && <DisputeWay job={job} onDispute={onDispute} />}
       {problem?.code === 'TOO_LONG' && <DisputeWay job={job} />}
-      {(phase === 'idle' || phase === 'failed') && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>Open your data</button></div>}
+      {(phase === 'idle' || phase === 'failed' || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{isOld ? 'Open the new data' : 'Open your data'}</button></div>}
       {phase === 'scan' && user && <SaleKeyStep seller={sellerVerusId} bought={{ sale: sale.sale, sealTo: sale.sealTo }} onKey={onKey} />}
     </div>
   );

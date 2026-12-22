@@ -118,7 +118,7 @@ const STEPS = {
     what: <><span className="swam-stars" aria-hidden="true">{'★'.repeat(review.rating)}{'☆'.repeat(Math.max(0, 5 - review.rating))}</span> {review.rating} out of 5</>,
     body: review.message && <StrongLanguage warning={review.contentWarning} kind="review"><p className="swam-said">{review.message}</p></StrongLanguage>,
   }),
-  dispute: ({ job, session }) => ({ verb: 'Dispute', tone: 'wait', body: <DisputeTimeline jobId={job.id} onLoaded={session.onDisputeLoaded} /> }),
+  dispute: ({ job, session }) => ({ verb: 'Dispute', tone: 'wait', body: <DisputeTimeline jobId={job.id} job={job} onLoaded={session.onDisputeLoaded} /> }),
   ended: ({ job }) => ({ verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' }),
 };
 

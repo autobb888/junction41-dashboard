@@ -105,7 +105,7 @@ test('M5: a withdrawn dispute reads "Dispute withdrawn" in a neutral tone; a rej
   const page = src('../pages/JobDetailPage.jsx');
   assert.match(page, /<JobStepper status=\{job\.status\} hasPayment=\{!!job\.payment\?\.txid\} disputeAction=\{disputeAction\} \/>/);
   assert.match(src('../hooks/useJobSession.js'), /const handleDisputeLoaded = useCallback\(\(d\) => setDisputeAction\(d\?\.action \?\? null\), \[\]\);/);
-  assert.match(page, /<DisputeTimeline jobId=\{id\} onLoaded=\{handleDisputeLoaded\} \/>/);
+  assert.match(page, /<DisputeTimeline jobId=\{id\} job=\{job\} onLoaded=\{handleDisputeLoaded\} \/>/);
   const tl = src('../components/DisputeTimeline.jsx');
   assert.match(tl, /withdrawn: \{ icon: [A-Za-z]+, color: '[^']+', label: 'Dispute Withdrawn' \}/);
   assert.match(tl, /onLoaded\?\.\(data\.dispute\)/);

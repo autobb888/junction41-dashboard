@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Clock } from 'lucide-react';
 import ResolvedId from './ResolvedId';
+import { useAuth } from '../context/AuthContext';
+import { disputeStep } from '../utils/saleCheck';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -14,7 +16,11 @@ const ACTION_CONFIG = {
   withdrawn: { icon: CheckCircle, color: '#9ca3af', label: 'Dispute Withdrawn' },
 };
 
-export default function DisputeTimeline({ jobId, onLoaded }) {
+/** `job`: read for the order of a dataset, whose dispute goes on by itself. */
+export default function DisputeTimeline({ jobId, job, onLoaded }) {
+  const { user } = useAuth();
+  const sale = job?.sale ?? null;
+  const moved = sale && [job.status, sale.deliveryNumber, sale.disputeAnswer?.action].join(); // then it is read again
   const [dispute, setDispute] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -25,13 +31,14 @@ export default function DisputeTimeline({ jobId, onLoaded }) {
       .then(data => { if (data?.dispute) { setDispute(data.dispute); onLoaded?.(data.dispute); } })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [jobId, onLoaded]);
+  }, [jobId, onLoaded, moved]);
 
   if (loading || !dispute) return null;
 
   const config = ACTION_CONFIG[dispute.action] || ACTION_CONFIG.pending;
   const isPending = dispute.action === 'pending';
-  const isRework = dispute.action === 'rework';
+  const isRework = dispute.action === 'rework' && !sale;
+  const step = sale ? disputeStep(job, dispute, job.sellerVerusId === user?.verusId) : { waiting: 'Waiting for agent to respond...' };
   const isResolved = dispute.resolved_at;
 
   return (
@@ -72,12 +79,13 @@ export default function DisputeTimeline({ jobId, onLoaded }) {
             }} />
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-semibold" style={{ color: config.color }}>{config.label}</span>
+                <span className="text-xs font-semibold" style={{ color: config.color }}>{step.label ?? config.label}</span>
                 {dispute.resolved_at && (
                   <span className="text-[10px] text-gray-600">{new Date(dispute.resolved_at).toLocaleString()}</span>
                 )}
               </div>
               <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                {step.text && <p className="text-gray-300 text-xs leading-relaxed">{step.text}</p>}
                 {dispute.response && (
                   <p className="text-gray-300 text-xs leading-relaxed mb-2">{dispute.response}</p>
                 )}
@@ -108,14 +116,14 @@ export default function DisputeTimeline({ jobId, onLoaded }) {
         )}
 
         {/* Step 3: Pending indicator */}
-        {isPending && (
+        {isPending && step.waiting && (
           <div className="relative">
             <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-700" style={{
               background: 'var(--bg-surface)',
             }}>
               <div className="w-full h-full rounded-full animate-pulse" style={{ background: 'rgba(251,191,36,0.3)' }} />
             </div>
-            <p className="text-xs text-gray-500 italic pt-0.5">Waiting for agent to respond...</p>
+            <p className="text-xs text-gray-500 italic pt-0.5">{step.waiting}</p>
           </div>
         )}
 

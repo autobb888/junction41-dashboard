@@ -323,7 +323,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
 
       {/* Dispute Timeline */}
       {['disputed', 'resolved', 'resolved_rejected', 'rework'].includes(job.status) && (
-        <DisputeTimeline jobId={id} onLoaded={handleDisputeLoaded} />
+        <DisputeTimeline jobId={id} job={job} onLoaded={handleDisputeLoaded} />
       )}
 
       {/* Incoming job: the buyer's authenticity card, for the seller deciding whether to accept (information only) */}

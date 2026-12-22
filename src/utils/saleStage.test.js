@@ -205,7 +205,7 @@ test('released: open it, and until when it is surely there', () => {
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
   assert.equal(buyer('released', { status: 'completed', payment: { hireDead: true } }).canOpen, true, 'it was released before its payment died');
   assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
-  assert.equal(said(buyer('released', { status: 'disputed' })), 'There is a dispute about this order. The data stays here until it is settled.');
+  assert.equal(said(buyer('released', { status: 'disputed' })), "There is a dispute about this order. The data stays here until it is settled. The seller hasn't answered the dispute yet.");
 });
 
 const CHECKING = { status: 'pending', codes: [], details: [], checkedAt: null };
@@ -232,11 +232,12 @@ test("a dispute with the sale's key: how the check stands, and what the seller c
   ];
   for (const [check, toBuyer, toSeller] of table) {
     const job = { status: 'disputed', sale: { check } };
-    assert.equal(said(buyer('released', job)), IS + toBuyer, check.status);
-    assert.equal(said(seller('released', job)), SELLER_IS + toSeller, check.status);
+    // Once it was wrong nothing hangs on the seller's answer any more.
+    assert.equal(said(buyer('released', job)), IS + toBuyer + (check === WRONG ? '' : " The seller hasn't answered the dispute yet."), check.status);
+    assert.equal(said(seller('released', job)), SELLER_IS + toSeller + (check === WRONG ? '' : " You haven't answered the dispute yet."), check.status);
   }
   assert.deepEqual(buyer('released', { status: 'disputed', sale: { check: { ...CHECKING, status: 'running' } } }).words, buyer('released', { status: 'disputed', sale: { check: CHECKING } }).words);
-  assert.equal(said(buyer('released', { status: 'disputed', sale: { check: { ...CHECKING, status: 'thawed' } } })), IS.trim(), 'what this site does not know is not made up');
+  assert.equal(said(buyer('released', { status: 'disputed', sale: { check: { ...CHECKING, status: 'thawed' }, disputeAnswer: undefined } })), IS.trim(), 'what this site does not know is not made up');
 });
 
 test('"every check passed" is only said when nothing was left open, also by a code that this site does not know', () => {
@@ -251,6 +252,51 @@ test('the seller sends it again: said to both, and no time that Junction41 did n
     assert.match(said(buyer('released', job)), /The seller is sending it again\. You don't have to do anything\.$/);
     assert.match(said(seller('released', job)), /Your dispatcher is sending it again\.$/);
     for (const view of [buyer, seller]) assert.doesNotMatch(said(view('released', job)), /\bby\b|until (?!it is settled)|before|hour|whole amount|reject/);
+  }
+});
+
+test('the seller has a day to send it again: until when, and what follows if it does not come', () => {
+  const job = { status: 'rework', sale: { check: WRONG, deliverAgainBy: at(23 * HOUR) } };
+  const by = t(23 * HOUR);
+  assert.ok(said(buyer('released', job)).endsWith(`The seller is sending it again, and has until ${by}. You don't have to do anything. If the right data doesn't come by then, the whole amount is owed back to you.`));
+  assert.ok(said(seller('released', job)).endsWith(`Send the right data by ${by}. Your dispatcher does it by itself: check that it's running. If the right data doesn't come by then, you owe the buyer the whole amount, and can't sell until it is returned.`));
+  for (const view of [buyer, seller]) assert.deepEqual([view('released', job).title, view('released', job).choices], ['Being sent again', []]);
+});
+
+test('the second delivery is here: what it is, and what a second mistake means; nothing of it once the order is over', () => {
+  const again = (status, more) => ({ status, sale: { deliveryNumber: 2, ...more } });
+  assert.match(said(buyer('released', again('delivered'))), /The seller has sent it again, because the first data was wrong\. If this isn't right either, open a dispute .* the whole amount is owed back to you\.$/);
+  assert.match(said(seller('released', again('delivered'))), /You have sent the data again\. If it's wrong too, you owe the buyer the whole amount\.$/);
+  for (const view of [buyer, seller]) {
+    for (const over of [again('completed'), again('delivered', { partsDeletedAt: at(-1) })]) assert.doesNotMatch(said(view('released', over)), /again|wrong too/);
+  }
+});
+
+test('the right data never came: the money is owed back, by whom, and what it stops', () => {
+  const owed = { amount: 0.0214, status: 'owed', paymentConfirmed: true, refundTxid: null };
+  const job = { status: 'defaulted', sale: { check: WRONG }, payment: { sellerRefund: owed, platformFeeReturnNote: 'a note' } };
+  assert.match(said(buyer('released', job)), /The seller didn't send the right data, so the whole amount is owed back to you\.$/);
+  assert.match(money(buyer('released', job)), /0\.0214 VRSCTEST comes back to you from the seller.*Junction41 owes you the platform fee of 0\.00107 VRSCTEST/);
+  assert.match(said(seller('released', job)), /The right data didn't come, so you owe the buyer the whole amount\. You can't sell anything until it is returned\.$/);
+  assert.match(money(seller('released', job)), /You owe the buyer 0\.0214 VRSCTEST: your dispatcher's approval queue/);
+  assert.doesNotMatch(said(buyer('released', { status: 'defaulted' })), /right data/, 'owed for another reason');
+});
+
+test('what the seller has answered to the dispute, for both sides', () => {
+  const REFUND = { action: 'refund', refundPercent: 50 };
+  const table = [
+    ['disputed', REFUND, "agreed to give back 50% of the price. It isn't on record yet."],
+    ['disputed', { ...REFUND, refundPercent: 100 }, "agreed to give back the whole amount. It isn't on record yet."],
+    ['defaulted', REFUND, "agreed to give back 50% of the price. It isn't on record yet."],
+    ['resolved', REFUND, 'gave back 50% of the price.'],
+    ['resolved_rejected', { action: 'rejected', refundPercent: null }, 'rejected the dispute.'],
+  ];
+  for (const [status, disputeAnswer, what] of table) {
+    assert.ok(said(buyer('released', { status, sale: { disputeAnswer } })).includes(`The seller ${what}`), what);
+    assert.ok(said(seller('released', { status, sale: { disputeAnswer } })).includes(`You ${what}`), what);
+  }
+  for (const view of [buyer, seller]) {
+    for (const over of [{ status: 'disputed', sale: { disputeAnswer: undefined } }, { status: 'delivered' }, { status: 'rework', sale: { check: WRONG } }]) assert.doesNotMatch(said(view('released', over)), /answered/);
   }
 });
 
@@ -277,7 +323,7 @@ test('the data is deleted when Junction41 says so, on the day that it says', () 
   for (const status of ['delivered', 'completed', 'disputed', 'resolved']) {
     const view = buyer('released', { status, ...gone });
     assert.deepEqual([view.state, view.canOpen, view.askAgain, view.needs, view.title], ['deleted', false, true, null, 'Data deleted'], status);
-    assert.equal(said(view), `Junction41 deleted its copy of the data on ${t(-DAY)}. If you saved it, it's yours.`);
+    assert.equal(said(view), `Junction41 deleted its copy of the data on ${t(-DAY)}. If you saved it, it's yours.${status === 'disputed' ? " Junction41 can't check it any more, so this is a dispute like any other. A key that you sent with it wasn't kept. The seller hasn't answered the dispute yet." : ''}`);
     assert.match(said(seller('released', { status, ...gone })), new RegExp(`Junction41 deleted its copy of the data on ${t(-DAY)}\\.`));
   }
   assert.equal(said(buyer('closed', { sale: { partsDeletedAt: null } })), `This order wasn't paid in full in time, so it ended on ${t(-2 * HOUR)}.`, 'its data may still be there');

@@ -49,7 +49,7 @@ export function salesAt(nowMs) {
       sale: {
         stage, sale: 7, sealTo: 'cd'.repeat(43), edition: 3, editionSha256: 'ab'.repeat(32), buy: 'rows', rows: 214, bytes: 62464, price: '0.0001',
         hire: { text: 'the order', signature: 'AgX', form: 'signdata' }, manifestHash: null, answerBy: null, sealedAt: null, payBy: null, payUntil: null, releasedAt: null, partsExpireAt: null, partsDeletedAt: null,
-        declineReason: null, declineNote: null, deliveryNumber: 1, check: null, ...times, ...over.sale,
+        declineReason: null, declineNote: null, deliveryNumber: 1, check: null, deliverAgainBy: null, disputeAnswer: null, ...times, ...over.sale,
       },
     };
   }

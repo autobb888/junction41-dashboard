@@ -507,6 +507,26 @@ test('data that is open stays when Junction41 deletes its copy, right or wrong, 
   }
 });
 
+test('the seller sends it again while the first data is open: that stays until the new data is opened, and nothing counts as saved then', async () => {
+  const bad = wrong([{ code: 'ROW_PROOF', detail: 'x' }]);
+  const m = await opened(bad);
+  const save = m.find((n) => n.type === 'a');
+  m.act(() => save.props.onClick());
+  assert.doesNotMatch(m.text(), /Nothing is saved yet/);
+  const before = links(m);
+  assert.doesNotMatch(m.text(), /sent the data again/);
+  await m.again({ job: saleJob('released', { sale: { deliveryNumber: 2 } }) });
+  assert.deepEqual([links(m), globalThis.__found['j-sale']], [before, null], 'what was found is about the first data');
+  assert.match(m.text(), /The seller has sent the data again\. What is open here is what they sent first\./);
+  await m.press('Open the new data');
+  assert.equal(urls.size, 0);
+  workers.at(-1).resolve(GOOD);
+  await flush();
+  assert.match(m.text(), /Your data is open.*Nothing is saved yet/);
+  assert.doesNotMatch(m.text(), /sent the data again|Open the new data/);
+  assert.equal(globalThis.__found['j-sale'].ok, true);
+});
+
 test('a check that runs when the copy is deleted goes on to its end', async () => {
   const [m, w] = await opening();
   w.tell({ part: 1, of: 1, done: 1 });
