@@ -157,7 +157,12 @@ export default function SwamShell() {
             </Notice>
           )}
           {onHistory && <HistoryPage />}
-          {!trouble && !opening && !onHistory && !project && status === 'ready' && (
+          {!trouble && !opening && !onHistory && status === 'ready' && projects.length === 0 && (
+            <Notice title="Your SWAM is empty" text="Everything you hire opens here as a tab: you talk to it, see what it does, and find its files and payments in one place.">
+              <Link to="/listings" className="btn-primary">Browse</Link>
+            </Notice>
+          )}
+          {!trouble && !opening && !onHistory && !project && status === 'ready' && projects.length > 0 && (
             <Notice title="No open projects" text="Your earlier hires are in History. A new one starts with something from Browse.">
               <Link to="/listings" className="btn-primary">Browse</Link>
               <Link to="/swam/history" className="btn-secondary">History</Link>

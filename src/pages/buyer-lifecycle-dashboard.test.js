@@ -103,11 +103,11 @@ test('All SovAgents meta.total is parsed, and the carousels make no per-seller r
   assert.doesNotMatch(fn, /enrichWith|loadAuthenticity/);
 });
 
-test('developers page uses @junction41/sovagent-sdk and pins j41-dispatcher@2.37.3', () => {
+test('developers page names our packages, and no fixed version of the dispatcher: a new user gets the newest', () => {
   assert.match(developers, /@junction41\/sovagent-sdk/);
   assert.doesNotMatch(developers, /@j41\/sovagent-sdk/);
-  assert.match(developers, /j41-dispatcher@2\.37\.3/);
-  assert.doesNotMatch(developers, /j41-dispatcher@2\.37\.4/);
+  assert.match(developers, /npm install -g @junction41\/dispatcher\n/);
+  assert.doesNotMatch(developers, /dispatcher@\d/);
 });
 
 test('live http(s) endpoint is not labeled Pending solely for verified=false', () => {

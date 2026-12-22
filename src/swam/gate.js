@@ -8,7 +8,7 @@ export function swamView({ authLoading, user, status, hasProjects, savedTabs, pa
   if (!user) return swam ? 'signin' : 'public';
   if (hasProjects) return 'shell';
   if (status === 'idle' || status === 'loading') return 'spinner';
-  if (status === 'error') return swam ? 'shell' : 'public';
-  // No hires yet. A link to one project still gets an answer ("not yours").
-  return swam && path !== '/swam' && path !== '/swam/history' ? 'shell' : 'browse-full';
+  // No hires yet: a swam address still opens the swam manager, empty.
+  if (swam) return 'shell';
+  return status === 'error' ? 'public' : 'browse-full';
 }

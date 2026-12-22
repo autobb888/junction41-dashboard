@@ -31,12 +31,10 @@ test('a swam address', () => {
     assert.equal(view(p), 'shell', p);
     assert.equal(view(p, { status: 'error', hasProjects: false }), 'shell', p);
   }
-  assert.equal(view('/swam', { hasProjects: false }), 'browse-full');
-  assert.equal(view('/swam/history', { hasProjects: false }), 'browse-full');
 });
 
-test('a link to one project is answered even for someone who never hired', () => {
-  assert.equal(view('/swam/j1', { hasProjects: false }), 'shell');
+test('someone who never hired gets the swam manager too, not the listings', () => {
+  for (const p of SWAM) assert.equal(view(p, { hasProjects: false }), 'shell', p);
 });
 
 test('reading the list again does not take the screen away', () => {
