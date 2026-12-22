@@ -4,8 +4,8 @@ import IdentityUpdatePhone from './IdentityUpdatePhone';
 import { PROFILE_FORM_FIELDS as FIELDS, profileUpdateBody } from '../utils/profileUpdate';
 
 // Follow-up Task 10 (audit S2): the profile is published through Junction41's identity-update request, from Verus
-// Mobile or as a CLI command. The server builds both from the identity as it is on chain, under the agentplatform
-// schema keys, keeping every entry this form does not own; the old client-built command used stale keys and replaced
+// Mobile or as a CLI command. The server builds both from the identity as it is on chain, under Junction41's
+// keys, keeping every entry this form does not own; the old client-built command used stale keys and replaced
 // the identity's whole content map. `initial` (profileFormFromDecoded) is the edit flow for a profile that already has
 // content (fix round 1, I-5): the form starts from what is on chain.
 

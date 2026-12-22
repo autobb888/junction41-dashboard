@@ -101,6 +101,62 @@ test('inbox review: asks nothing on mount; the button issues; QR 480, the switch
   assert.equal(done.length, 1, 'onDone once');
 });
 
+const MOVES = "This update also moves your identity from Junction41's old key names to the new ones. Nothing else on it changes. Only dispatcher 2.41.0 or later works with the new names: if you run an older one for this identity, update it first. The command below makes the same update and keeps the old names.";
+const TOO_OLD = {
+  code: 'DISPATCHER_TOO_OLD', version: '2.40.0', needs: '2.41.0',
+  message: "Your dispatcher is version 2.40.0. This update writes Junction41's new key names to your identity, and only 2.41.0 or later can work with those: an older one no longer sees your listing there, and leaves new reviews and receipts in your inbox. Update it first, or use the command, which keeps the old names.",
+};
+const LONG = `${DEEPLINK}/${'a'.repeat(QR_MAX_CHARS)}`;
+
+test('the key names: what the update does to them, and what the dispatcher lacks, stand before the code; an older Junction41 says neither', async () => {
+  const cases = [
+    ['off the old names, dispatcher unknown', { movesKeys: true, notices: [] }, [MOVES]],
+    ['off the old names, dispatcher too old', { movesKeys: true, notices: [TOO_OLD] }, [MOVES, TOO_OLD.message]],
+    ['no names yet, dispatcher too old', { movesKeys: false, notices: [TOO_OLD] }, [TOO_OLD.message]],
+    ['on the new names', { movesKeys: false, notices: [] }, []],
+    ['two of one kind, and one without words', { movesKeys: false, notices: [TOO_OLD, null, { code: 'X' }, { ...TOO_OLD, message: 'Another word.' }] }, [TOO_OLD.message, 'Another word.']],
+    ['an older Junction41', {}, []],
+  ];
+  for (const [what, answer, said] of cases) {
+    for (const deeplink of [DEEPLINK, LONG]) {
+      routes = [[/update-request$/, issued({ ...answer, deeplink })], [/update-request\/iReq1$/, ok({ status: 'pending' })]];
+      const m = await mountPhone({ target: { inboxId: 'in-1' } });
+      m.click(m.button('Update with Verus Mobile'));
+      await flush();
+      const all = m.hosts();
+      const words = all.filter((n) => ['identity-update-moves', 'identity-update-notice'].includes(n.props['data-testid']));
+      assert.deepEqual(words.map((n) => m.textOf(n)), said, what);
+      const way = all.findIndex((n) => n.props['data-qr'] || (n.type === 'a' && n.props.href === deeplink)); // the code or, when it is too long for one, the button
+      assert.ok(way > 0 && words.every((n) => all.indexOf(n) < way), `${what}: before the way to the phone`);
+      assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-cli')), CLI, `${what}: the command is there`);
+      const refuses = m.find((n) => n.props['data-testid'] === 'identity-update-wallet-refuses');
+      assert.equal(!!refuses, !('movesKeys' in answer), `${what}: only the old names are refused by Verus Mobile 1.1.1-1`);
+      m.unmount();
+    }
+  }
+});
+
+test('once the phone has sent it, or when a restore is drawn: the words on the key names go with their code', async () => {
+  let status = 'pending';
+  routes.push([/inbox\/in-1\/update-request$/, issued({ movesKeys: false, notices: [] })]);
+  routes.push([/update-request\/iReq1$/, () => res(200, { data: { requestId: 'iReq1', status: 'refused', code: 'STALE', stale: { reverted: ['the listing.displayname entry'], restoreAvailable: true } } })]);
+  routes.push([/iReq1\/restore$/, ok({ requestId: 'iReq2', deeplink: DEEPLINK, lines: [], cliCommand: CLI, movesKeys: true, notices: [TOO_OLD] })]);
+  routes.push([/update-request\/iReq2$/, () => res(200, { data: { requestId: 'iReq2', status } })]);
+  const m = await mountPhone({ target: { inboxId: 'in-1' } });
+  const words = () => m.hosts().filter((n) => ['identity-update-moves', 'identity-update-notice'].includes(n.props['data-testid'])).map((n) => m.textOf(n));
+  m.click(m.button('Update with Verus Mobile'));
+  await flush();
+  assert.match(m.text(), /the listing\.displayname entry/, 'a new name in the server\'s words is shown as it is');
+  assert.deepEqual(words(), []);
+  m.click(m.find((n) => n.props['data-testid'] === 'identity-update-restore'));
+  await flush();
+  assert.deepEqual(words(), [MOVES, TOO_OLD.message]);
+  status = 'submitted';
+  await sleep(2600); await flush();
+  assert.match(m.text(), /Sent from the phone/);
+  assert.deepEqual(words(), [], 'too late to choose the command');
+});
+
 test(`past ${QR_MAX_CHARS} characters there is no QR, only the deeplink button`, async () => {
   const long = `${DEEPLINK}/${'a'.repeat(QR_MAX_CHARS)}`;
   routes.push([/update-request$/, issued({ deeplink: long })]);
@@ -356,6 +412,20 @@ test('profile edit flow: the form starts from the chain (SDK DataDescriptors and
   const body = posts(/identity\/update-request$/)[0].body;
   assert.deepEqual(body.profile, { description: 'Reviews code fast' }, 'only the edited field is sent (fix round 2, C-2)');
   assert.equal(body.services, undefined, 'unchanged services are not rewritten: the identity keeps them as they are');
+});
+
+test('the form reads the old names and the new ones alike', () => {
+  const field = (key, name, value) => [`${key} (${name})`, value];
+  const values = { displayname: 'Seller bot', description: 'Reviews code', status: 'inactive', 'network.capabilities': ['code', 'review'], services: [{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: 5 }] }] };
+  const NEW = { displayname: 'listing.displayname', description: 'listing.description', status: 'listing.status', 'network.capabilities': 'agent.network.capabilities', services: 'agent.services' };
+  const old = Object.fromEntries(Object.entries(values).map(([k, v]) => field(`agentplatform::agent.${k}`, `agent.${k}`, v)));
+  for (const owner of ['agentplatform.vrsctest', 'junction41.vrsc']) {
+    const now = Object.fromEntries(Object.entries(values).map(([k, v]) => field(`${owner}::${NEW[k]}`, `agent.${k}`, v)));
+    assert.deepEqual(profileFormFromDecoded(now), profileFormFromDecoded(old));
+    assert.equal(profileFormFromDecoded(now).values.name, 'Seller bot');
+    assert.equal(hasProfileContent(now), true);
+    assert.equal(hasProfileContent({ [`${owner}::record.review (review.record)`]: {}, [`${owner}::listing.kind`]: 'data' }), false);
+  }
 });
 
 test('C-2: the reviewer\'s probe: history [active, inactive], [Old Name, New Name], [[Retired], [Current]] prefills the CURRENT values; an untouched form sends nothing', () => {

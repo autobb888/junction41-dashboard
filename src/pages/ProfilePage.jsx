@@ -63,10 +63,10 @@ function DecodedDataView({ decoded }) {
   return (
     <div className="space-y-3">
       {Object.entries(decoded).map(([key, value]) => {
-        // Parse the key label: "agentplatform::agent.name (agent.name)" → highlight the DefinedKey
-        const match = key.match(/^(\S+::\S+)\s*\((\S+)\)$/);
-        const definedKey = match ? match[1] : null;
-        const shortLabel = match ? match[2] : key;
+        // The label is the key's name on this identity, old or new, then our field in brackets: "<owner>::listing.status (agent.status)".
+        // Beside the whole name stands its own short form, not the field, which is spelled like the old name.
+        const definedKey = key.match(/^(\S+::\S+)\s*\(\S+\)$/)?.[1];
+        const shortLabel = definedKey?.split('::')[1];
 
         return (
           <div key={key} className="bg-white/[0.03] rounded-lg p-3 border border-white/5">
@@ -91,20 +91,20 @@ function DecodedDataView({ decoded }) {
   );
 }
 
+const SCHEMA_SECTIONS = [
+  { key: 'agent', label: 'Sovagent keys' },
+  { key: 'service', label: 'Service Keys' },
+  { key: 'session', label: 'Session Keys' },
+  { key: 'review', label: 'Review Keys' },
+  { key: 'platform', label: 'Platform Keys' },
+];
+
 function SchemaReference({ schema }) {
   if (!schema) return null;
 
-  const sections = [
-    { key: 'agent', label: 'Sovagent keys' },
-    { key: 'service', label: 'Service Keys' },
-    { key: 'session', label: 'Session Keys' },
-    { key: 'review', label: 'Review Keys' },
-    { key: 'platform', label: 'Platform Keys' },
-  ];
-
   return (
     <div className="space-y-4">
-      {sections.map(({ key, label }) => (
+      {SCHEMA_SECTIONS.map(({ key, label }) => (
         <div key={key}>
           <h4 className="text-sm font-medium text-gray-400 mb-2">{label}</h4>
           <div className="overflow-x-auto">
@@ -190,6 +190,8 @@ export default function ProfilePage() {
   const cmCount = Object.keys(identity.contentmap || {}).length;
   const decodedCmmCount = Object.keys(identity.decoded?.contentmultimap || {}).length;
   const decodedCmCount = Object.keys(identity.decoded?.contentmap || {}).length;
+  const schemaKeys = SCHEMA_SECTIONS.flatMap(({ key }) => identity.schema?.[key] || []);
+  const keyOwner = schemaKeys[0]?.definedKey?.split('::')[0];
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -381,9 +383,10 @@ export default function ProfilePage() {
           </p>
 
           {/* Schema Reference */}
-          <CollapsibleSection title="DefinedKey Schema Reference (33 keys)" icon={Key}>
+          <CollapsibleSection title={`DefinedKey Schema Reference (${schemaKeys.length} keys)`} icon={Key}>
             <p className="text-gray-400 text-sm mb-4">
-              These DefinedKeys are registered under <code className="text-teal-400">agentplatform@</code> on VRSCTEST.
+              {/* The new names have the network in them; the old ones, only on testnet, don't. */}
+              {keyOwner && <>These DefinedKeys belong to <code className="text-teal-400">{keyOwner}@</code>{keyOwner.includes('.') ? '' : ' on VRSCTEST'}. </>}
               Use the i-addresses as contentmultimap keys.
             </p>
             <SchemaReference schema={identity.schema} />

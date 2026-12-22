@@ -9,6 +9,8 @@
 // is on chain and counts it only when the whole identity is what it planned. A refusal says what differs; a STALE one
 // lists what the update may have reverted and offers a restore request (fix round 1, I-2 / I-3). One identity holding
 // both authorities (TAKEOVER) needs its name typed (I-7). The targets are always shown, never folded away (M-4).
+// Before the code stands what the update does to the key names (movesKeys) and what the server says about the
+// dispatcher (notices, in its words).
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
@@ -16,7 +18,7 @@ import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useIdentityUpdatePhone from '../hooks/useIdentityUpdatePhone';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
-import { QR_MAX_CHARS, QR_SIZE, CLI_LABEL } from '../utils/identityUpdatePhone';
+import { QR_MAX_CHARS, QR_SIZE, CLI_LABEL, MOVES_KEYS } from '../utils/identityUpdatePhone';
 
 const WHY = 'Verus Mobile 1.1 keeps identity updates behind this switch.';
 
@@ -133,6 +135,8 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
           )}
           {phone.phase === 'pending' && (
             <>
+              {u.movesKeys && <p role="alert" className="text-xs text-amber-300" data-testid="identity-update-moves">{MOVES_KEYS}</p>}
+              {u.notices.map((n, i) => <p key={i} role="alert" className="text-xs text-amber-300" data-testid="identity-update-notice">{n.message}</p>)}
               {fitsQr ? (
                 <div className="bg-white p-4 rounded-lg inline-block max-w-full">
                   <QRCode value={link} size={QR_SIZE} level="L" title="Identity update phone code QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
@@ -166,8 +170,9 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
               ? 'Sent from the phone. Waiting for the transaction to be mined and checked (about a minute)…'
               : 'Waiting for the phone…'}
           </p>
-          {/* Verus Mobile v1.1.1-1 takes only keys that carry the network's name (agentplatform.VRSCTEST::…); ours don't. v1.1.1 takes them. */}
-          {phone.phase === 'pending' && (
+          {/* Verus Mobile v1.1.1-1 takes only keys with the network in their name. A Junction41 that doesn't say movesKeys still
+              writes the old names, which have none; v1.1.1 takes those. */}
+          {phone.phase === 'pending' && u.movesKeys === null && (
             <p className="text-xs text-gray-400" data-testid="identity-update-wallet-refuses">
               If Verus Mobile says “Cannot update with a key outside the signer…”, use the command below. Version 1.1.1-1 refuses these updates, 1.1.1 accepts them.
             </p>

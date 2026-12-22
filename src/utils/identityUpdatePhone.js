@@ -18,6 +18,12 @@ export const IDENTITY_UPDATE_KINDS = ['job_record', 'review', 'profile', 'author
 /** The command is quoted for a shell (bash/zsh); Verus Desktop's console does not read shell quoting. */
 export const CLI_LABEL = 'Or run this in a terminal with the Verus command-line tool (verus). It is quoted for a shell, so don\'t paste it into the Verus Desktop console.';
 
+/**
+ * For an update that takes the identity off Junction41's old key names (`movesKeys` in the answer). The phone always writes
+ * the new names; the command keeps those the identity has.
+ */
+export const MOVES_KEYS = 'This update also moves your identity from Junction41\'s old key names to the new ones. Nothing else on it changes. Only dispatcher 2.41.0 or later works with the new names: if you run an older one for this identity, update it first. The command below makes the same update and keeps the old names.';
+
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function readBody(res) {
