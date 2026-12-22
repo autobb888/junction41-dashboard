@@ -1,7 +1,7 @@
 # Base images pinned by digest for supply-chain integrity. Re-pin on upgrades:
 #   docker pull <img> && docker image inspect <img> --format '{{index .RepoDigests 0}}'
-# Digests as of 2026-05-30; node:20-slim (20.20.2) as of 2026-12-16.
-FROM node:20-slim@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0 AS build
+# Digests as of 2026-05-30; node:24-slim (24.24.0) as of 2026-12-22.
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
