@@ -28,6 +28,11 @@ export function datasetQuestionText(terms) {
   return [terms.color, terms.kind, terms.taste].filter((part) => typeof part === 'string' && part.trim()).join(', ');
 }
 
+/** At most this many rows, if the buyer set that. Only the text that they signed has it. */
+function limitOf({ canonical }) {
+  try { return JSON.parse(canonical).limit ?? null; } catch { return null; }
+}
+
 /**
  * What a hire is for, in one line: the buyer's words, or which rows of which dataset. That has the id that the buyer signed,
  * not a title: the seller can change it after the order, and would speak in the buyer's own line.
@@ -38,7 +43,8 @@ export function hireWords(job) {
   if (job.sale?.buy === 'whole') return `All of ${terms.datasetId}`;
   const asked = datasetQuestionText(terms);
   const where = asked === EVERY_ROW ? '' : ` where ${asked}`;
-  if (terms.limit) return `At most ${terms.limit} ${terms.limit === 1 ? 'row' : 'rows'} of ${terms.datasetId}${where}`;
+  const limit = limitOf(terms);
+  if (limit) return `At most ${limit} ${limit === 1 ? 'row' : 'rows'} of ${terms.datasetId}${where}`;
   return where ? `Rows of ${terms.datasetId}${where}` : `Every row of ${terms.datasetId}`;
 }
 

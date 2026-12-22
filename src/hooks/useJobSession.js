@@ -51,6 +51,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const fetchSeqRef = useRef(0);
   const shownSeqRef = useRef(0);
   const idRef = useRef(id);
+  const ownRef = useRef(initialJob?.buyerVerusId ? id : null); // the job that Junction41 named the buyer of
   // Final fix wave (lane C M1): the job status the review was last fetched for (null: not yet).
   // The review is fetched on the first load (of each job) and when the status changes, not on
   // every poll tick.
@@ -189,6 +190,13 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
       const data = await res.json();
       if (!current()) return; // a newer answer is already shown, or the page moved on
       shownSeqRef.current = seq;
+      // Junction41 names the buyer only to the two in a hire. It did before: so the sign-in is over. The page keeps what it
+      // has, and asks for something that needs a sign-in, whose 401 brings the window for it (utils/api.js).
+      if (data.data?.buyerVerusId) ownRef.current = forId;
+      else if (ownRef.current === forId) {
+        apiFetch('/v1/me/jobs?role=buyer&limit=1').catch(() => {});
+        return;
+      }
       setJob(data.data);
       setMisses(0);
       if (activeRef.current) setFresh(true);

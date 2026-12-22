@@ -24,19 +24,27 @@ const LISTINGS = [
   { id: 's-api', name: 'Solo', price: 2, currency: 'VRSCTEST', status: 'active', serviceType: 'agent', turnaround: '1 hour', source: 'api', chainRemoved: false },
 ];
 
+let keys; // what hears a key
 let calls;
+let listings;
+let datasets; // of this seller, for sale
 let meta; // what comes beside the listings
 let mounted;
 beforeEach(() => {
   calls = [];
   meta = undefined;
+  listings = LISTINGS;
+  datasets = [];
   mounted = [];
   globalThis.__forms = [];
   globalThis.__toasts = [];
+  globalThis.document = { activeElement: null, addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); }, removeEventListener(type, fn) { keys = keys.filter((k) => k !== fn); }, body: { style: {} } };
+  keys = [];
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
     calls.push({ url: u, method: init.method || 'GET' });
-    if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: LISTINGS, meta }) };
+    if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: listings, meta }) };
+    if (u.includes('/v1/datasets?')) return { ok: true, status: 200, json: async () => ({ data: datasets, nextCursor: null }) };
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: { decoded: { contentmultimap: {
         'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
@@ -81,7 +89,7 @@ test('a chain listing: "Edit on chain" opens the identity-update rail prefilled 
   const form = globalThis.__forms.at(-1);
   assert.equal(form.initial.values.name, 'Seller bot', 'prefilled from the identity');
   assert.deepEqual(form.initial.services.map((s) => [s.name, s.price, s.status]), [['Review', '5', 'active']]);
-  assert.doesNotMatch(m.text(), /Edit Service/, 'the PUT form is not opened');
+  assert.doesNotMatch(m.text(), /Edit a service/, 'the PUT form is not opened');
   assert.equal(calls.filter((c) => c.method === 'PUT' || c.method === 'DELETE').length, 0);
   assert.ok(calls.some((c) => c.url.endsWith('/v1/me/identity')));
   // Published: the editor closes and the list is read again.
@@ -102,7 +110,7 @@ test('an API listing keeps Edit (the form) and Retire', async () => {
   assert.equal(edit.length, 1);
   m.click(edit[0]);
   await flush();
-  assert.match(m.text(), /Edit Service/);
+  assert.match(m.text(), /Edit a service/);
   assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined);
 });
 
@@ -210,4 +218,32 @@ test('what the seller\'s dispatcher lacks is said on the page, in Junction41\'s 
   const m = await mountPage();
   assert.deepEqual(said(m), [message]);
   assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Retire'], 'the listings are as ever');
+});
+
+test('a listing whose datasets are sold as orders: the rule for bad data, and no word of an hour', async () => {
+  const set = { id: 's-data', name: 'Datasets', price: 1, currency: 'VRSCTEST', status: 'active', serviceType: 'dataset', turnaround: null, source: 'chain', chainRemoved: false };
+  listings = [...LISTINGS, set];
+  const without = await mountPage();
+  assert.match(without.text(), /Hires last 1 hour until you set a length/, 'the listing of before the catalog');
+
+  datasets = [{ seller: 'iSeller', datasetId: 'apples', ifBad: { text: 'If the data is bad, you owe the price back.' } }];
+  const m = await mountPage();
+  assert.doesNotMatch(m.text(), /Hires last/);
+  assert.match(m.text(), /If the data is bad, you owe the price back\./);
+  assert.ok(calls.some((c) => c.url.includes('/v1/datasets?') && c.url.includes('seller=iSeller')));
+});
+
+test('who sells no data asks for no datasets', async () => {
+  await mountPage();
+  assert.ok(!calls.some((c) => c.url.includes('/v1/datasets')));
+});
+
+test('the form is a window: it has a name, and Escape closes it', async () => {
+  const m = await mountPage();
+  m.click(m.button('+ Add Service'));
+  const form = () => m.find((n) => n.props?.role === 'dialog');
+  assert.equal(form().props['aria-label'], 'Add a service');
+  assert.equal(form().props['aria-modal'], 'true');
+  m.act(() => keys.forEach((hear) => hear({ key: 'Escape' })));
+  assert.equal(form(), undefined);
 });

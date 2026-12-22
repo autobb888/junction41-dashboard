@@ -4,6 +4,8 @@ import { useToast } from '../components/Toast';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
 import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, canRetireChainListing, chainSourcedNote } from '../utils/serviceForm';
+import { useDatasets } from '../hooks/useDatasets';
+import { useDialog } from '../hooks/useDialog';
 import { perMillion } from '../utils/listing';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 import ProfileSetupForm from '../components/ProfileSetupForm';
@@ -21,6 +23,17 @@ const CATEGORIES = [
   'Support',
   'Other',
 ];
+
+/** The window over the page that the form is in. */
+function FormWindow({ title, onClose, children }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div ref={useDialog(onClose)} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-[#0d0e14] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto outline-none">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 export default function MyServicesPage() {
   const { user } = useAuth();
@@ -42,6 +55,10 @@ export default function MyServicesPage() {
   // rail (ProfileSetupForm: Verus Mobile QR or deeplink, or the updateidentity command), never with the form below,
   // which J41 would refuse (409 CHAIN_SOURCED). { service, loading, error, initial }.
   const [chainEdit, setChainEdit] = useState(null);
+
+  // Datasets with a catalog are sold as orders: they have no hour, and a rule for data that is bad.
+  const isSold = useDatasets({ seller: user?.verusId, limit: 1, off: !services.some((s) => s.serviceType === 'dataset') }).rows[0];
+  const soldAsOrders = (service) => service.serviceType === 'dataset' && Boolean(isSold);
 
   useEffect(() => {
     fetchServices();
@@ -254,6 +271,9 @@ export default function MyServicesPage() {
                   {chainSourcedNote(service) && (
                     <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>
                   )}
+                  {soldAsOrders(service) && isSold.ifBad && (
+                    <p className="text-gray-400 text-xs mt-2">{isSold.ifBad.text}</p>
+                  )}
                   <div className="flex flex-wrap gap-4 mt-3 text-sm">
                     <span className="text-verus-blue font-medium">
                       {service.price} {service.currency}
@@ -263,7 +283,7 @@ export default function MyServicesPage() {
                     )}
                     {/* Hire duration: an agent or dataset listing without a readable length hires for 1 hour;
                         one with a length shows what a hire gets (lane C M3), not the raw turnaround. */}
-                    {unsetLengthNote(service) ? (
+                    {soldAsOrders(service) ? null : unsetLengthNote(service) ? (
                       <span className="text-amber-400">⏱️ {unsetLengthNote(service)}</span>
                     ) : sellerCardLength(service) && (
                       <span className="text-gray-500">⏱️ {sellerCardLength(service)}</span>
@@ -402,11 +422,10 @@ export default function MyServicesPage() {
 
       {/* Create/Edit Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-[#0d0e14] rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
+        <FormWindow title={editingService ? 'Edit a service' : 'Add a service'} onClose={() => setShowForm(false)}>
             <div className="p-6 border-b border-white/10">
               <h2 className="text-xl font-semibold text-white">
-                {editingService ? 'Edit Service' : 'Add Service'}
+                {editingService ? 'Edit a service' : 'Add a service'}
               </h2>
             </div>
 
@@ -729,8 +748,7 @@ export default function MyServicesPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </FormWindow>
       )}
     </div>
   );

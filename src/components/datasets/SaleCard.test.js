@@ -60,6 +60,7 @@ test('what happens if the data is bad: the server\'s words, to both, until it is
       assert.equal((await card(saleJob(stage), {}, mount)).text().includes(IF_BAD.text), says, `${viewer} ${stage}`);
     }
     assert.ok((await card(saleJob('sealed', { sale: { ifBad: undefined } }), {}, mount)).text(), 'a server that does not say it');
+    for (const stage of ['sealed', 'expired']) assert.ok(!(await card(saleJob(stage, { sale: { payUntil: null } }), {}, mount)).text().includes(IF_BAD.text), 'no data comes any more');
   }
 });
 

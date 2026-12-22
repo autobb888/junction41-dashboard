@@ -241,6 +241,25 @@ test('no news twice in a row: Junction41 is away, until it answers; an older rea
   assert.equal(globalThis.__session.away, false);
 });
 
+// A computer that slept for more than an hour: Junction41 answers as it does a stranger, without the price or the buyer.
+test('the sign-in is over: the job stays as it was, and something is asked that only somebody signed in gets', async () => {
+  server = job({ status: 'delivered', payment: paid });
+  const m = await open({ active: true, initialJob: server });
+  assert.ok(!urls.some((url) => url.startsWith('/v1/me/')));
+  server = { id: 'j1', jobHash: 'h1', status: 'accepted', sellerVerusId: 'iSeller', currency: 'VRSC', timestamps: {} };
+  await clock.advance(5000);
+  await flush();
+  assert.match(m.text(), /status=delivered/);
+  assert.equal(urls.filter((url) => url.startsWith('/v1/me/')).length, 1, 'its 401 opens the sign-in (utils/api.js)');
+});
+
+test('somebody who is not in a hire sees what Junction41 says of it', async () => {
+  server = { id: 'j1', jobHash: 'h1', status: 'accepted', sellerVerusId: 'iSeller', currency: 'VRSC', timestamps: {} };
+  const m = await open({ active: true, initialJob: null });
+  assert.match(m.text(), /status=accepted/);
+  assert.ok(!urls.some((url) => url.startsWith('/v1/me/')));
+});
+
 test('an order in a tab of the swam manager that is not in front is not read', async () => {
   page();
   server = order('sealed');

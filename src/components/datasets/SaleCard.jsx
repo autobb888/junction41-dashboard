@@ -72,7 +72,7 @@ export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) 
         <p>Replace BUYER with your dispatcher&apos;s name for this identity: <code>j41-dispatcher buyers</code> lists them.</p>
       </>)}
       {/* Before the data is ready, and before it is paid. Afterwards the words of a dispute count. */}
-      {!view.over && job.sale?.ifBad && job.sale.stage !== 'released' && <p className="dataset-hint">{job.sale.ifBad.text}</p>}
+      {!view.over && job.sale?.ifBad && job.sale.stage !== 'released' && (view.payable || !['sealed', 'expired'].includes(view.state)) && <p className="dataset-hint">{job.sale.ifBad.text}</p>}
       <details className="sale-order">
         <summary>{orderText(job)}</summary>
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}

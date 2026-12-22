@@ -190,6 +190,7 @@ test('Junction41 gives no invoice any more, or doesn\'t say: nothing to pay, wha
     }
   }
   assert.match(said(buyer('sealed', { sale: { payUntil: null } })), /^Your data is ready and stored\./);
+  assert.equal(buyer('sealed', { sale: { payUntil: null } }).title, 'Not paid in time', 'Junction41 ends it in a moment');
   assert.match(said(buyer('expired', { sale: { payUntil: null } })), /^The time to pay is over\./);
 });
 

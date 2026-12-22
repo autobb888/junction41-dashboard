@@ -350,8 +350,8 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const moneyMoves = [job.payment?.sellerRefund, ...(job.payment?.paidTwice ?? [])].some((m) => m?.status === 'owed') || (over && Boolean(job.paymentsSeen?.length));
   const running = ['hired', 'failed', 'unknown'].includes(state) || (state === 'released' && ['delivered', ...IN_DISPUTE].includes(job.status));
   return {
-    state, over, openedWith, money,
-    title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state][seller ? 1 : 0],
+    state, over, openedWith, money, payable,
+    title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state === 'sealed' && !payable ? 'expired' : state][seller ? 1 : 0],
     words: [...(seller ? wordsForSeller : wordsForBuyer)(state, facts), ...checkWords(job, seller)].filter(Boolean),
     note: (state === 'declined' && sale.declineNote) || null,
     parts, died,

@@ -185,7 +185,7 @@ test('SessionLengthPicker names a legacy value it cannot read until a length is 
 test('MyServicesPage: the picker gets the legacy value; the card says when hires fall back to 1 hour', () => {
   const src = readFileSync(new URL('../pages/MyServicesPage.jsx', import.meta.url), 'utf8');
   assert.match(src, /legacyValue=\{form\.lengthLegacy\}/);
-  assert.match(src, /\{unsetLengthNote\(service\) \? \(/);
+  assert.match(src, /: unsetLengthNote\(service\) \? \(/);
   assert.match(src, /\{unsetLengthNote\(service\)\}/);
 });
 
