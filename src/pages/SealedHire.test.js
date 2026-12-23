@@ -250,6 +250,27 @@ test('an answer that says there is more and brings nothing new is not asked for 
   assert.equal(calls.filter((c) => c.path.endsWith('/frames')).length, 2);
 });
 
+test('an answer that comes late does not end up in the next hire', async () => {
+  let late;
+  Object.assign(answers, sealedRoutes('j2', [frame(1, 'iMe', 'delivery')]), { '/v1/jobs/j1/sealed-files': { data: [sealedFile()] } });
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url, init) => {
+    if (/\/j1\/frames/.test(url)) await new Promise((done) => { late = done; });
+    return fetch(url, init);
+  };
+  answers['/v1/jobs/j1/frames'] = { data: [frame(1, 'iMe'), frame(2, 'iMe')], meta: { next: 2, more: false, last: 2 } };
+  const m = (await loadForMount('components/SealedContents.jsx', { stubs: STUBS }))({ job: sealedJob({}, { last: 2 }), me: 'iMe' });
+  mounted.push(m);
+  await settle();
+  m.rerender({ job: sealedJob({ id: 'j2' }, { last: 1 }), me: 'iMe' });
+  await settle();
+  assert.match(said(m), /1 sealed text(?!s).*Delivery/);
+  late();
+  await settle();
+  assert.match(said(m), /1 sealed text(?!s).*Delivery/);
+  assert.doesNotMatch(said(m), /Message|File/);
+});
+
 test('the files stand among the messages, each at its time', async () => {
   Object.assign(answers, sealedRoutes('j1', [frame(1, 'iMe'), frame(6, 'iSeller', 'delivery'), frame(8, 'iMe')], [sealedFile({ stored: 'f2', at: at(7), bytes: 900 }), sealedFile({ at: at(4) })]));
   const m = await open(sealedJob({}, { last: 8 }));

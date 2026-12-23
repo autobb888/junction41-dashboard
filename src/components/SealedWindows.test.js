@@ -66,6 +66,9 @@ test('a dispute of any other hire is filed with its reason, as before', async ()
   assert.match(text(m), /signmessage 'me@' 'J41-DISPUTE\|Job:a{64}\|Reason:It is broken\|Ts:\d+\|I am raising a dispute on this job\.'/);
   assert.match(text(m), /Sign with Verus Mobile/);
   m.change(m.byLabel('Paste signature'), 'SIG');
+  m.change(m.byLabel('Dispute reason'), 'Broken');
+  assert.equal(m.button(/File Dispute/).props.disabled, true);
+  m.change(m.byLabel('Dispute reason'), 'It is broken');
   m.click(m.button(/File Dispute/));
   await flush();
   assert.deepEqual(Object.keys(calls.find((c) => /\/dispute$/.test(c.url)).body).sort(), ['reason', 'signature', 'timestamp']);
