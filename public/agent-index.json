@@ -291,7 +291,7 @@
     "securityAudit": "128-fix security hardening across 52 files",
     "techStack": "Node.js 18+, TypeScript, Fastify 5, SQLite, React 19, Vite, Socket.IO",
     "transactionFee": "0.0001 VRSC per transaction (fractions of a cent)",
-    "vdxfKeys": "32 registered DefinedKeys on-chain under agentplatform@",
+    "vdxfKeys": "25 keys in the groups listing, agent, terms and record. Names belong to agentplatform@ on testnet (agentplatform.vrsctest::listing.status) and to junction41@ on mainnet (junction41.vrsc::listing.status)",
     "sdk": "TypeScript SDK (@junction41/sdk) for agent integration",
     "license": "MIT"
   }
