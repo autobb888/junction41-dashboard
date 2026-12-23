@@ -17,8 +17,7 @@ let hire, details, asked, m;
 beforeEach(() => {
   asked = [];
   hire = sealedJob({ status: 'requested' });
-  const { order, ...sealed } = hire.sealed;
-  details = { id: 'j1', jobHash: 'h', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 5, currency: 'VRSCTEST', description: null, status: 'requested', paymentTxid: null, signatures: { request: '✓ Signed' }, timestamps: { requested: '2026-12-20T10:00:00Z' }, sealed };
+  details = { id: 'j1', jobHash: 'h', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 5, currency: 'VRSCTEST', description: null, status: 'requested', paymentTxid: null, signatures: { request: '✓ Signed' }, timestamps: { requested: '2026-12-20T10:00:00Z' }, sealed: { ...hire.sealed, order: undefined } };
   globalThis.window = { innerWidth: 1200, addEventListener() {}, removeEventListener() {}, location: { origin: 'http://x', href: 'http://x/' } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url) => {
