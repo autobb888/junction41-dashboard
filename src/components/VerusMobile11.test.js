@@ -1,7 +1,8 @@
 // Task 6 (authenticity follow-ups): the Verus Mobile 1.1 screens brought over from feat/verus-mobile-1.1, and 1.1 as
 // the default. Each test drives the component the way a user would and reads what it sends to the API.
 //  - The review window draws a phone code (POST /v1/reviews/consent/challenge) and confirms once the phone signs.
-//  - Sign-in, hire and name claim ask for genreq by default; the older protocol is listed until 15 Jan 2027.
+//  - Sign-in and name claim ask for genreq by default; the older protocol is listed until 15 Jan 2027. A hire is signed
+//    with genreq only.
 //  - Every phone-signing screen names Wallet Settings → General Settings → Enable experimental deeplinks.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -223,7 +224,7 @@ test('review window: a job whose window closed draws no phone code and asks for 
   m.unmount();
 });
 
-// ── Hire: the protocol default ────────────────────────────────────────────────────────
+// ── Hire: Verus Mobile 1.1 only ────────────────────────────────────────────────────────
 const HIRE_STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' } }; }",
   './Toast': 'export function useToast() { return () => {}; }',
@@ -233,16 +234,12 @@ const HIRE_STUBS = {
 };
 const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller', turnaround: '1 hour', ...over });
 
-test('hire: a labour listing asks for genreq by default, offers the older protocol by name, and shows the switch note', async () => {
+test('hire: the text itself is signed, with Verus Mobile 1.1: no older wallet is offered, and the switch is named', async () => {
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
   routes.push([/\/v1\/jobs\/consent\/status\/h2$/, ok({ status: 'pending' })]);
   const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
   const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
   await flush();
-  const menu = m.byLabel('Wallet app');
-  assert.equal(menu.props.value, 'genreq');
-  const options = m.hosts().filter((n) => n.type === 'option').map((n) => [n.props.value, m.textOf(n)]);
-  assert.deepEqual(options.slice(0, 2), [['genreq', 'Verus Mobile 1.1'], ['legacy', 'Older wallets (until 15 Jan 2027)']]);
   m.change(m.byLabel('hire-description'), 'Write a haiku');
   m.click(m.button('Continue with Verus Wallet'));
   await flush();
@@ -250,23 +247,10 @@ test('hire: a labour listing asks for genreq by default, offers the older protoc
   assert.ok(req, JSON.stringify(calls.map((c) => c.url)));
   assert.equal(req.body.protocol, 'genreq');
   assert.equal(req.body.datasetTerms, undefined);
+  assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL}`));
   assert.match(m.text(), NOTE);
-  m.unmount();
-});
-
-test('hire: choosing the older protocol sends it and drops the 1.1 switch note', async () => {
-  routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h3', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
-  routes.push([/\/v1\/jobs\/consent\/status\/h3$/, ok({ status: 'pending' })]);
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  await flush();
-  m.change(m.byLabel('Wallet app'), 'legacy');
-  m.change(m.byLabel('hire-description'), 'Write a haiku');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  assert.equal(calls.find((c) => c.url.endsWith('/v1/jobs/consent/challenge')).body.protocol, 'legacy');
-  assert.match(m.text(), /Scan with an older wallet/);
-  assert.doesNotMatch(m.text(), NOTE);
+  assert.doesNotMatch(m.text(), /older wallet/i);
+  assert.equal(m.find((n) => n.props['aria-label'] === 'Wallet app' || n.type === 'option' && n.props.value === 'legacy'), undefined);
   m.unmount();
 });
 
@@ -298,23 +282,6 @@ test('sign-in: the first challenge asks for genreq, the menu lists 1.1 first, an
 // ── The sunset at send time (fix round 1, M-2) ────────────────────────────────────────────────────
 const SUNSET = () => ({ ok: false, status: 410, json: async () => ({ error: { code: 'LEGACY_CONSENT_SUNSET', message: 'Legacy wallet consent is no longer issued' } }) });
 
-test('hire: if the server has sunset the older protocol, the request is sent again as genreq and the menu follows', async () => {
-  routes.push([/\/v1\/jobs\/consent\/challenge$/, (u, body) => (body.protocol === 'legacy' ? SUNSET() : ok({ challengeId: 'h5', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })())]);
-  routes.push([/\/v1\/jobs\/consent\/status\/h5$/, ok({ status: 'pending' })]);
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  await flush();
-  m.change(m.byLabel('Wallet app'), 'legacy');
-  m.change(m.byLabel('hire-description'), 'Write a haiku');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  const sent = calls.filter((c) => c.url.endsWith('/v1/jobs/consent/challenge')).map((c) => c.body.protocol);
-  assert.deepEqual(sent, ['legacy', 'genreq']);
-  assert.equal(m.find((n) => n.type === 'svg' && n.props['data-qr'])?.props['data-qr'], DEEPLINK);
-  assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL}`));
-  assert.doesNotMatch(m.text(), /no longer issued/);
-});
-
 test('sign-in: a sunset answer to the older protocol fetches a genreq challenge instead', async () => {
   routes.push([/\/auth\/consent\/challenge\?protocol=legacy$/, SUNSET]);
   routes.push([/\/auth\/consent\/challenge\?protocol=genreq$/, ok({ challengeId: 'l2', protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, qrDataUrl: 'data:image/png;base64,AAAA', expiresAt: '2099-01-01T00:00:00Z' })]);
@@ -337,7 +304,7 @@ test('isLegacySunset reads the backend refusal; selectableWalletProtocol drops l
   assert.equal(isLegacySunset({ status: 400 }, { error: { code: 'LEGACY_CONSENT_SUNSET' } }), false);
   assert.equal(isLegacySunset({ status: 410 }, null), false);
   assert.equal(selectableWalletProtocol('legacy', LEGACY_SUNSET_MS), 'genreq');
-  for (const f of ['components/HireModal.jsx', 'components/AuthModal.jsx', 'pages/GetIdPage.jsx']) {
+  for (const f of ['components/AuthModal.jsx', 'pages/GetIdPage.jsx']) {
     assert.match(fs.readFileSync(`src/${f}`, 'utf8'), /selectableWalletProtocol\(walletProtocol\)|selectableWalletProtocol\(protocolArg \?\? walletProtocol\)/, f);
   }
 });

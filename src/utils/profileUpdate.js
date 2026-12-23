@@ -1,5 +1,5 @@
 // Follow-up Task 10 (audit S2): the body ProfileSetupForm sends to POST /v1/me/identity/update-request. Typed fields
-// only; the server encodes them under the agentplatform schema keys and merges them into the identity as it is on chain.
+// only; the server encodes them under Junction41's keys and merges them into the identity as it is on chain.
 import { profileServiceEntries } from './serviceForm.js';
 import { pickerFromTurnaround } from './sessionLength.js';
 
@@ -94,7 +94,8 @@ function listOf(v) {
   return t.split(',').map((x) => x.trim()).filter(Boolean);
 }
 
-/** The value decoded under `(agent.<field>)` in the profile route's decoded contentmultimap. */
+/** The value decoded under `(agent.<field>)` in the profile route's decoded contentmultimap. The part in brackets is the same
+ *  whether the identity has the old key names or the new ones (`<owner>::listing.status (agent.status)`). */
 function decodedField(decoded, field) {
   const hit = Object.keys(decoded || {}).find((k) => k.endsWith(`(agent.${field})`));
   return hit ? decoded[hit] : undefined;

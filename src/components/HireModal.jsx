@@ -8,7 +8,7 @@ import { signMessageCommand } from '../utils/shellQuote';
 import { parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
@@ -92,10 +92,6 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
-  // Wallet request protocol: 'genreq' (Verus Mobile 1.1, the default) | 'legacy' (older
-  // wallets, until 2027-01-15). Hire includes a data packet, so the phone must have
-  // the experimental-deeplinks switch on (ExperimentalDeeplinksNote).
-  const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
   const [consent, setConsent] = useState(null);        // { challengeId, qrDataUrl, deeplink, expiresAt }
   const [consentPending, setConsentPending] = useState(null); // { verusId, identityName } once the wallet signed
   const [consentError, setConsentError] = useState('');
@@ -173,8 +169,6 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const acceptedCurrencies = service?.acceptedCurrencies || [{ currency: service?.currency || 'VRSCTEST', price: Number(service?.price) || 0 }];
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(0);
   const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
-  // Re-checked on every render, so a page left open across the sunset sends genreq (fix round 1, M-2).
-  const hireProtocol = selectableWalletProtocol(walletProtocol);
   const amount = listedHirePrice(service, selectedPricing);
   const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -206,7 +200,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const paymentTerms = 'prepay';
   const dataTermsStr = `Retain:${effRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${effRequireDeletion ? 'yes' : 'no'}`;
   const paymentCommitment = 'I request this job and agree to pay upfront before work begins.';
-  const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${description}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
+  // The text that is signed is the text that is sent: neither has spaces or line breaks at its ends.
+  const task = description.trim();
+  const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${task}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -277,7 +273,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     return {
       sellerVerusId,
       serviceId: service?.id,
-      description: description.trim(),
+      description: task,
       message: message.trim() || undefined,
       amount: agentAmount,
       currency,
@@ -340,23 +336,16 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     const version = termsVersion.current;
     setConsentLoading(true);
     try {
-      const send = (protocol) => fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
+      const res = await fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
           ...buildJobBody(),
-          protocol,
+          protocol: 'genreq', // the text of the hire is what is signed. An older wallet can't, so the seller could check nothing
         }),
       });
-      let res = await send(hireProtocol);
-      let data = await res.json().catch(() => ({}));
-      // The server sunset the older request while this page was open: ask again as genreq, and the menu follows.
-      if (hireProtocol === 'legacy' && isLegacySunset(res, data)) {
-        setWalletProtocol('genreq');
-        res = await send('genreq');
-        data = await res.json().catch(() => ({}));
-      }
+      const data = await res.json().catch(() => ({}));
       if (termsVersion.current !== version) return;
       if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
       setConsentPending(null);
@@ -676,19 +665,6 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             {/* WALLET (QR) */}
             {signMethod === 'wallet' && (
               <div className="text-center">
-                {/* Request protocol — changing it invalidates any pending QR */}
-                {!consentPending && (
-                  <div className="flex items-center justify-center gap-2 mb-3 text-xs">
-                    <span className="text-gray-500">Wallet app:</span>
-                    <select
-                      value={walletProtocol}
-                      onChange={(e) => { setWalletProtocol(selectableWalletProtocol(e.target.value)); setConsent(null); setConsentError(''); }}
-                      aria-label="Wallet app"
-                      className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-gray-200 text-xs">
-                      {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  </div>
-                )}
                 {consentPending ? (
                   <div className="py-2">
                     <p className="text-gray-300 mb-1">Wallet approved. Confirm your hire as:</p>
@@ -702,9 +678,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 ) : consent && !consentExpired ? (
                   <>
                     <p className="text-gray-300 text-sm mb-3">
-                      Scan with <strong>{hireProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong> and approve the request to sign this hire.
+                      Scan with <strong>{GENREQ_LABEL}</strong> and approve the request to sign this hire.
                     </p>
-                    {hireProtocol === 'genreq' && <ExperimentalDeeplinksNote required className="mb-3" />}
+                    <ExperimentalDeeplinksNote required className="mb-3" />
                     <div className="hidden md:block">
                       {safeConsentDeeplink && (
                         <a href={safeConsentDeeplink} className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-3">

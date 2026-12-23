@@ -127,6 +127,22 @@ test('a change after signing started drops the old request: the code on the scre
   assert.equal(m.find((n) => n.props['data-qr']), undefined, 'an answer for the older text is not shown');
 });
 
+test('the text to sign is the text that is sent, with spaces and line breaks at its ends', async () => {
+  const m = await hireForm();
+  const bodies = [];
+  const before = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (init?.body) bodies.push(JSON.parse(init.body)); return before(url, init); };
+  m.click(m.button('Advanced (CLI)'));
+  m.fill('hire-description', '  Say "hi" | twice.\n\nThen stop. 🙂 \n ');
+  const toSign = m.find((n) => /^J41-JOB\|/.test(n.props.children)).props.children;
+  m.fill('hire-signature', 'AbCd=');
+  m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
+  await waitAll();
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].description, 'Say "hi" | twice.\n\nThen stop. 🙂');
+  assert.ok(toSign.includes(`|Desc:${bodies[0].description}|Amt:`), toSign);
+});
+
 test('closed while the request to sign is being made: its answer starts no status poll', async () => {
   const m = await hireForm({ onClose: () => m.unmount() });
   m.fill('hire-description', 'Write a haiku');

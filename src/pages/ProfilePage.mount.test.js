@@ -5,6 +5,7 @@
 //    from the chain; an empty profile still gets the setup form; a buyer gets neither.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -22,13 +23,13 @@ beforeEach(() => { mounted = []; globalThis.__forms = []; });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-async function mountWith({ decoded, isAgent }) {
+async function mountWith({ decoded, isAgent, schema = {} }) {
   globalThis.fetch = async (url) => {
     const u = String(url);
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: {
         iAddress: 'iSeller', fullyqualifiedname: 'seller.agentplatform.VRSCTEST@', primaryaddresses: ['RA'], revocationauthority: 'iFriend', recoveryauthority: 'iFriend',
-        contentmultimap: { k: ['00'] }, contentmap: {}, decoded: { contentmultimap: decoded, contentmap: {} }, schema: {},
+        contentmultimap: { k: ['00'] }, contentmap: {}, decoded: { contentmultimap: decoded, contentmap: {} }, schema,
         updateHint: "verus -testnet updateidentity '{\"name\":\"seller\",\"contentmultimap\":{\"KEY\":[\"hex_encoded_value\"]}}'",
       } }) };
     }
@@ -65,4 +66,48 @@ test('a sovagent with an empty profile: the setup form; a buyer: neither', async
   m = await mountWith({ isAgent: false, decoded: { 'agentplatform::agent.displayname (agent.displayname)': 'x' } });
   assert.equal(byTestId(m, 'setup-form'), undefined);
   assert.equal(editSection(m), undefined);
+});
+
+const OLD = {
+  label: 'agentplatform::agent.displayname (agent.displayname)', name: 'agentplatform::agent.displayname', short: 'agent.displayname',
+  schema: {
+    agent: [{ field: 'displayname', iAddress: 'iOldName', definedKey: 'agentplatform::agent.displayname' }, { field: 'type', iAddress: 'iOldType', definedKey: 'agentplatform::agent.type' }],
+    session: [{ field: 'params', iAddress: 'iOldSession', definedKey: 'agentplatform::session.params' }],
+  },
+};
+const newNames = (owner) => ({
+  label: `${owner}::listing.displayname (agent.displayname)`, name: `${owner}::listing.displayname`, short: 'listing.displayname',
+  schema: {
+    agent: [{ field: 'displayname', iAddress: 'iNewName', definedKey: `${owner}::listing.displayname` }, { field: 'type', iAddress: 'iNewType', definedKey: `${owner}::agent.type` }],
+    session: [{ field: 'params', iAddress: 'iNewSession', definedKey: `${owner}::terms.session` }],
+  },
+});
+
+test('the key names, their owner and their number are those the API gives: the old names, the new ones, mainnet\'s', async () => {
+  for (const [names, owner] of [
+    [OLD, 'agentplatform@ on VRSCTEST'],
+    [newNames('agentplatform.vrsctest'), 'agentplatform.vrsctest@'],
+    [newNames('junction41.vrsc'), 'junction41.vrsc@'],
+  ]) {
+    const m = await mountWith({ isAgent: true, decoded: { [names.label]: dd('Seller bot'), 'agentplatform.vrsctest::listing.kind': 'data' }, schema: names.schema });
+    assert.ok(m.text().includes(`${names.name} → ${names.short} `), `${names.name}, and its own short name beside it`);
+    assert.ok(m.text().includes('agentplatform.vrsctest::listing.kind'), 'a key without a field here is shown by its name');
+    const section = m.find((n) => n.type === 'button' && /DefinedKey Schema Reference/.test(m.textOf(n)));
+    assert.match(m.textOf(section), /\(3 keys\)/);
+    m.click(section);
+    await flush();
+    assert.ok(m.text().replace(/ ([@.])/g, '$1').includes(`These DefinedKeys belong to ${owner}. Use the i-addresses`));
+    for (const row of Object.values(names.schema).flat()) assert.ok(m.text().includes(`${row.definedKey} ${row.iAddress}`), row.definedKey);
+    if (names !== OLD) assert.doesNotMatch(m.text(), /agentplatform::/);
+    m.click(editSection(m));
+    await flush();
+    assert.equal(globalThis.__forms.filter((p) => p.initial).at(-1).initial.values.name, 'Seller bot', 'the edit form starts from it');
+    m.unmount();
+  }
+});
+
+test('no key name is written down in the website: they come from the API', () => {
+  const files = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|ts)$/.test(f) && !/\.test\.js$/.test(f));
+  assert.ok(files.length > 200);
+  assert.deepEqual(files.filter((f) => /\b(agentplatform|junction41)(\.\w+)?::/i.test(fs.readFileSync(`src/${f}`, 'utf8'))), []);
 });

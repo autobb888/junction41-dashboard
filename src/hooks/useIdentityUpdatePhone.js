@@ -15,7 +15,7 @@ import { requestIdentityUpdate, requestIdentityRestore, identityUpdateStatus, id
  * asks nothing). onDone(data) runs once, when the update is on chain and checked.
  */
 export default function useIdentityUpdatePhone({ target, onDone }) {
-  const [update, setUpdate] = useState(null); // the drawn request: { requestId, deeplink, lines, cliCommand, identity, targets, warnings }
+  const [update, setUpdate] = useState(null); // the drawn request: { requestId, deeplink, lines, cliCommand, identity, targets, warnings, movesKeys, notices }
   const [phase, setPhase] = useState('idle'); // idle | pending | submitted | approved
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -93,6 +93,8 @@ export default function useIdentityUpdatePhone({ target, onDone }) {
       identity: r.data.identity || null,
       targets: Array.isArray(r.data.targets) ? r.data.targets : [],
       warnings: Array.isArray(r.data.warnings) ? r.data.warnings : [],
+      movesKeys: typeof r.data.movesKeys === 'boolean' ? r.data.movesKeys : null, // null: a Junction41 that writes the old key names
+      notices: Array.isArray(r.data.notices) ? r.data.notices.filter((n) => typeof n?.message === 'string') : [],
     });
   }
 
