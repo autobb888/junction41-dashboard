@@ -1,14 +1,37 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { SealedFiles } from '../components/SealedContents';
+import { useSealedContents } from '../hooks/useSealedContents';
 import { apiFetch } from '../utils/api';
 import { fileSize } from '../utils/chatMessage';
 import { formatDateTime } from '../utils/date';
+import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import Panel from './Panel';
 import { useSellerName } from './useSellerName';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+/** Of a sealed hire: which files there are, without their names. They can't be opened here. */
+function SealedFilesPanel({ job, onClose }) {
+  const { user } = useAuth();
+  const { files, isRead, hasFailed, readAgain } = useSealedContents(job, { texts: false });
+  if (job.textsRemovedAt) return <Panel title="Files" onClose={onClose}><p className="swam-pick-note">{TEXTS_REMOVED}</p></Panel>;
+  return (
+    <Panel title="Files" onClose={onClose}>
+      {!isRead && !hasFailed && <p className="swam-pick-note" role="status">Reading the files…</p>}
+      {hasFailed && <p className="swam-pick-note">Couldn&apos;t read the files. <button type="button" className="swam-name" onClick={readAgain}>Try again</button></p>}
+      {isRead && <p className="swam-pick-note">{files.length > 0 ? 'These files are sealed, and so are their names. The program that made this hire opens them.' : 'No files yet.'}</p>}
+      {files.length > 0 && <ol className="sealed-list"><SealedFiles files={files} job={job} me={user?.verusId} /></ol>}
+    </Panel>
+  );
+}
+
 /** Every file either side put into this project. */
-export default function FilesPanel({ project, onClose }) {
+export default function FilesPanel(props) {
+  return props.project.isSealed ? <SealedFilesPanel {...props} /> : <OpenFilesPanel {...props} />;
+}
+
+function OpenFilesPanel({ project, onClose }) {
   const { short } = useSellerName(project.root);
   const [read, setRead] = useState({ state: 'reading', files: [] });
   const [attempt, setAttempt] = useState(0);

@@ -7,6 +7,7 @@ import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
+import { isSealed, readersOf } from '../utils/sealedHire.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -104,6 +105,8 @@ export function projectFromJob(job, extra = {}) {
     ...named,
     id: job.id,
     title: projectTitle(hireWords(job)),
+    isSealed: isSealed(job),
+    readers: readersOf(job),
     state: projectState(job, needs),
     needs,
     review: owedReview(job, extra.reviewed),

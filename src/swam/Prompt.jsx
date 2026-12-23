@@ -27,9 +27,9 @@ function Commands({ id, found, at, onRun }) {
 /**
  * Where you type to the open project: text of several lines, one file, and listings (AttachContext), which need your
  * words because those say what the listing is for. "/" offers `commands`; text that is no command is a message.
- * `children` go at the end of the line under it.
+ * `children` go at the end of the line under it. With a `note` nothing can be written: it stands where the text box would.
  */
-export default function Prompt({ chat, disabled, draft, onDraft, placeholder, commands, onCommand, children }) {
+export default function Prompt({ chat, disabled, draft, onDraft, placeholder, commands, onCommand, note = null, children }) {
   const { jobId, connected, uploading } = chat;
   const { staged, choose, drop, send } = useStagedFile(chat);
   const textRef = useRef(null);
@@ -114,7 +114,7 @@ export default function Prompt({ chat, disabled, draft, onDraft, placeholder, co
           </div>
         )}
         {staged && <StagedFile staged={staged} onDrop={drop} />}
-        <div className="swam-line">
+        {note ? <p className="swam-note">{note}</p> : <div className="swam-line">
           <textarea
             ref={textRef} rows={1} maxLength={4000} value={draft} disabled={disabled} enterKeyHint="send"
             aria-label="Message" placeholder={staged ? `Send ${staged.file.name}` : placeholder}
@@ -123,11 +123,11 @@ export default function Prompt({ chat, disabled, draft, onDraft, placeholder, co
             onKeyDown={onKeyDown}
           />
           <button type="submit" className="swam-send" aria-label="Send" disabled={!canSend}>{uploading ? '…' : '↵'}</button>
-        </div>
+        </div>}
       </div>
       <input ref={fileRef} type="file" accept={ACCEPTED_FILES} onChange={choose} hidden />
       <div className="swam-under">
-        <button type="button" aria-label="Attach" aria-expanded={attach ? attachOpen : undefined} disabled={disabled || uploading} onClick={askAttach}>+ attach</button>
+        {!note && <button type="button" aria-label="Attach" aria-expanded={attach ? attachOpen : undefined} disabled={disabled || uploading} onClick={askAttach}>+ attach</button>}
         <button ref={buttonRef} type="button" aria-haspopup="listbox" aria-expanded={listed} onClick={() => setListed((open) => !open)}>/ commands</button>
         {children}
       </div>

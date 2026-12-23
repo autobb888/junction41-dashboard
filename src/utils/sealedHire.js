@@ -45,7 +45,7 @@ export function readersOf(job) {
 const NOT_HIDDEN = "What isn't hidden: who hired whom, for which listing, how much was paid, when, what kind of messages and files there are, how many and how large.";
 const SENDS = { buyer: 'what the seller sends to the buyer', seller: 'what the buyer sends to the seller', both: 'what the buyer and the seller send each other' };
 const STORED = 'Junction41 stores this hire and can read the order, the messages, the files, the delivery and the reasons in a dispute.';
-const STORED_SALE = 'Junction41 stores this order and can read the question, the messages, the files sent with them and the reasons in a dispute. The data itself is sealed.';
+const STORED_SALE = 'Junction41 stores this order and can read the question, the messages, the files sent with them and the reasons in a dispute. It can\'t open the data without a key of the buyer.';
 const ALSO = {
   'gpu-rental': 'The login to the machine is stored at Junction41 too, locked with a key that Junction41 has.',
   'api-endpoint': 'Calls to the model that go through the address of Junction41 could be read there.',
@@ -187,4 +187,17 @@ export function sealedNote(job, isBuyer) {
       ? "More time, sending a delivery back and a dispute need words, so they aren't done here. Use the program that made this hire." : null;
   }
   return { requested: 'Your dispatcher takes a sealed order by itself, once it has read it.', in_progress: 'Your dispatcher delivers by itself.' }[job.status] ?? null;
+}
+
+/** What stands where a reason or an answer of a dispute stands on another hire. Whether there is one isn't known here. */
+export const SEALED_WORDS = "Anything written here is sealed. The program that has the keys of this hire shows it.";
+
+/** What a review may hold: 'words' as anywhere else, 'public' ones only (a sealed hire), or 'stars' alone (a sealed hire paid in private). */
+export const reviewHolds = (job) => (!isSealed(job) ? 'words' : job.payment?.kind === 'shielded' ? 'stars' : 'public');
+
+/** The seller's answer to a dispute, with words, as a command beside their dispatcher. The parts in capitals are theirs to fill in. */
+export function respondCommand(jobId, action, { refundPercent, reworkCost } = {}) {
+  if (!ID.test(String(jobId ?? ''))) return '';
+  const more = action === 'refund' ? ` --refund-percent ${Number(refundPercent)}` : action === 'rework' ? ` --rework-cost ${Number(reworkCost)}` : '';
+  return `j41-dispatcher respond-dispute ${jobId} --agent "YOUR-SOVAGENT" --action ${action}${more} --message "YOUR WORDS"`;
 }

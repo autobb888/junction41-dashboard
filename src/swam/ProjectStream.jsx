@@ -1,6 +1,9 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import AlertBanner from '../components/AlertBanner';
+import HireReaders from '../components/HireReaders';
 import JobSessionLine from '../components/JobSessionLine';
+import SealedContents from '../components/SealedContents';
+import SovguardAway from '../components/SovguardAway';
 import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
 import { useMessageFiles } from '../hooks/useMessageFiles';
@@ -8,6 +11,7 @@ import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
+import { isSealed } from '../utils/sealedHire';
 import { commandsFor } from './commands';
 import Cost from './Cost';
 import { shouldFollow } from './follow';
@@ -69,6 +73,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const status = chat.jobStatus ?? job.status;
   const closed = !canWrite(status) || chat.endPanel === 'done';
   const isOrder = isSale(job);
+  const sealed = isSealed(job);
   const sale = isOrder ? saleView(job) : null;
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
@@ -107,7 +112,9 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   return (
     <>
       <div className="swam-notices">
+        <HireReaders job={job} />
         <AlertBanner jobId={job.id} />
+        <SovguardAway job={job} />
         {banners.map((b) => <p key={b.text} role="status" data-tone={b.tone}>{b.text}</p>)}
       </div>
 
@@ -122,6 +129,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
           ) : (
             <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} />
           )))}
+          {sealed && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} /></div></Step>}
           {heldMessages.map((h) => <Step key={h.id} verb="Message held" what="for SovGuard review" tone="wait" />)}
         </div>
       </div>
@@ -129,10 +137,10 @@ export default function ProjectStream({ session, chat, job, project, user, draft
       <div className="swam-foot">
         {sessionWarning && <p className="swam-status" data-tone="warn" role="status">{sessionWarning}</p>}
         {children}
-        {!closed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
+        {!closed && !sealed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
-          chat={chat} disabled={closed} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices })} onCommand={onCommand}
+          chat={chat} disabled={closed || sealed} note={sealed ? 'Write to it with the program that made this hire.' : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sealed })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

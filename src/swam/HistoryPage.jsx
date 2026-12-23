@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../utils/api';
+import { ReadersMark } from '../components/HireReaders';
 import { formatDate } from '../utils/date';
 import { historyGroups, kindsIn } from './history';
 import { KIND_LABELS, projectFromJob, stateLabel, waitsOnYou } from './project';
@@ -18,6 +19,7 @@ function Row({ project, inTabs }) {
       <span className="swam-history-main">
         <b>{project.title}</b>
         <small>{[`${KIND_LABELS[project.root.kind]} from ${short}`, formatDate(project.createdAt, '')].filter(Boolean).join(', ')}</small>
+        <small><ReadersMark readers={project.readers} /></small>
       </span>
       <span className="swam-history-state" data-needs={waitsOnYou(project) ? true : undefined}>
         {waitsOnYou(project) ?? stateLabel(project)}

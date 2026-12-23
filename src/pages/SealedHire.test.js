@@ -24,7 +24,8 @@ const STUBS = {
   '/usePageTitle': 'export default function usePageTitle() {}',
 };
 const LINE = "Junction41's SovGuard reads what comes in to the buyer";
-const readable = (over = {}) => { const { sealed, hire, ...job } = sealedJob({ description: 'Write my speech', ...over }); return job; };
+const without = (job, ...keys) => Object.fromEntries(Object.entries(job).filter(([key]) => !keys.includes(key)));
+const readable = (over = {}) => without(sealedJob({ description: 'Write my speech', ...over }), 'sealed', 'hire');
 
 let mounted, clock, server, answers, calls, sockets;
 beforeEach(() => {
@@ -126,7 +127,7 @@ test('the seller of a sealed hire gets the command of their own dispatcher', asy
   assert.match(said(requested), /Your dispatcher takes/);
   const working = await open(sealedJob());
   assert.doesNotMatch(buttons(working), /Mark Delivered|Request Extension/);
-  const { sealed, hire, ...ordinary } = sealedJob({ status: 'requested', payment: {}, description: 'x' });
+  const ordinary = without(sealedJob({ status: 'requested', payment: {}, description: 'x' }), 'sealed', 'hire');
   assert.match(buttons(await open(ordinary)), /Accept Job/);
   // A number that isn't one goes into no command.
   assert.doesNotMatch(said(await open(sealedJob({ id: 'j1; rm -rf ~' }))), /j41-dispatcher sealed show/);
@@ -223,7 +224,7 @@ test('the list of jobs has the short mark, and no empty text', async () => {
 
 test('nobody in the hire: the page does not say who can read it', async () => {
   globalThis.__me = 'iOther';
-  const { sealed, buyerVerusId, amount, ...others } = sealedJob();
+  const others = without(sealedJob(), 'sealed', 'buyerVerusId', 'amount');
   const m = await open(others);
   assert.match(said(m), /This page can't say who can read this hire/);
 });

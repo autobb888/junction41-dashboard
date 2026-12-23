@@ -71,7 +71,7 @@ test('what is hidden and what is not, in words', () => {
 
 test('data sales, rentals and model APIs say what Junction41 reads there', () => {
   const sale = { ...open, serviceType: 'dataset', sale: { stage: 'wait' } };
-  assert.match(readersText(sale).join(' '), /can read the question, the messages.*The data itself is sealed/);
+  assert.match(readersText(sale).join(' '), /can read the question, the messages.*It can't open the data without a key of the buyer/);
   assert.doesNotMatch(readersText(sale).join(' '), /the delivery/);
   assert.match(saleReads(sale), /^Junction41 reads the question and the messages, and in a dispute the data too/);
   assert.equal(saleReads(open), '');

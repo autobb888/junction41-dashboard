@@ -35,9 +35,9 @@ function scrollToNode(node) {
 const NONE = [];
 
 /** Listings on each project's next message, and the open project that takes another one (AttachContext). */
-function useAttachments(project, status, navigate) {
+function useAttachments(project, status, navigate) { // nothing can be sent with a sealed hire
   const [attached, setAttached] = useState({}); // project id → listings
-  const id = project && canWrite(status) ? project.id : null;
+  const id = project && !project.isSealed && canWrite(status) ? project.id : null;
   const title = project?.title;
   return useMemo(() => ({
     to: id && { id, title, full: (attached[id] ?? NONE).length >= MAX_LISTINGS },
@@ -189,7 +189,7 @@ export default function SwamShell() {
         {project && mapOpen && (
           <MapPanel project={project} onNode={(id) => { setMapOpen(false); setInsideId(id); }} onClose={() => setMapOpen(false)} />
         )}
-        {project && filesOpen && <FilesPanel project={project} onClose={() => setFilesOpen(false)} />}
+        {project && filesOpen && <FilesPanel project={project} job={swam.jobsById[project.id]} onClose={() => setFilesOpen(false)} />}
         {inside && <LookInsidePanel node={inside} project={project} onClose={() => setInsideId(null)} />}
       </div>
     </AttachContext.Provider>

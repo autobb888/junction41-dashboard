@@ -18,11 +18,11 @@ export default function HireReaders({ job, note }) {
 
 /** The same before one orders. The website makes no sealed hires. */
 export const OrderReaders = ({ serviceType, isSale }) => (
-  <HireReaders job={{ buyerVerusId: 'you', serviceType, sale: isSale ? {} : undefined }} note="A hire that is made on this website is never sealed." />
+  <HireReaders job={{ buyerVerusId: 'you', serviceType, sale: isSale ? {} : undefined }} note={isSale ? undefined : 'A hire that is made on this website is never sealed.'} />
 );
 
 /** The same in a list, in a few words. */
-export function ReadersMark({ job }) {
-  const { who, says, mark } = readersOf(job);
+export function ReadersMark({ job, readers = readersOf(job) }) {
+  const { who, says, mark } = readers;
   return <span className="readers-mark" data-readers={who} title={says}><span aria-hidden="true">{mark}</span><span className="sr-only">{says}</span></span>;
 }

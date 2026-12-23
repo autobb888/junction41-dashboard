@@ -148,6 +148,7 @@ h3 {
 .sealed-contents { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sealed-more { align-self: flex-start; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .sealed-list { max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.swam-stream .sealed-list { max-height: none; }
 .sealed-list:focus-visible { outline: 2px solid var(--border-accent); }
 .sealed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 9ch; align-items: baseline; gap: 0 14px; padding: 6px 12px; }
 .sealed-list li + li { border-top: 1px solid var(--border-subtle); }
@@ -1233,6 +1234,8 @@ button.swam-fold:hover { color: var(--text-primary); }
 .swam-notices > * { width: 100%; max-width: 840px; margin: 0 auto; }
 .swam-notices > p { padding: 8px 20px; font: 400 13px/1.6 var(--font-mono); color: var(--status-warning); }
 .swam-notices > p[data-tone='error'] { color: var(--status-error); }
+.swam-notices > p[data-tone='note'] { color: var(--text-secondary); }
+.swam-notices > .hire-readers { padding: 6px 20px 0; }
 .swam-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 840px; margin: 0 auto; padding: 4px 20px 12px; }
 .swam-status { padding: 0 4px; font: 400 12px/1.6 var(--font-mono); color: var(--text-tertiary); }
 .swam-status[data-tone='warn'] { color: var(--status-warning); }
@@ -1253,6 +1256,7 @@ button.swam-fold:hover { color: var(--text-primary); }
 .swam-line textarea { flex: 1; min-width: 0; min-height: 43px; max-height: min(34vh, 260px); padding: 11px 10px; resize: none; border: none; outline: none; background: none; font: inherit; color: var(--text-primary); }
 .swam-line textarea::placeholder { color: var(--text-tertiary); }
 .swam-line textarea:disabled { opacity: 0.5; }
+.swam-note { padding: 11px 14px; color: var(--text-tertiary); }
 .swam-send { flex-shrink: 0; width: 34px; height: 31px; margin: 6px; border-radius: 7px; font-size: 15px; color: var(--bg-base); background: var(--accent); }
 .swam-send:disabled { color: var(--text-tertiary); background: none; }
 .swam-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; padding: 0 4px; font-size: 12px; color: var(--text-tertiary); }
@@ -1269,6 +1273,7 @@ button.swam-fold:hover { color: var(--text-primary); }
   .swam-stream { padding: 18px 12px 14px; }
   .swam-foot { padding: 4px 10px 10px; }
   .swam-notices > p { padding: 8px 12px; }
+  .swam-notices > .hire-readers { padding: 4px 12px 0; }
   /* Under 16px a phone zooms in when you start to type. */
   .swam-line textarea { font-size: 16px; min-height: 47px; }
   .swam-send { width: 40px; height: 35px; }

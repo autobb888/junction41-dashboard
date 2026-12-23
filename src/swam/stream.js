@@ -3,6 +3,7 @@
 import { parseDate } from '../utils/date.js';
 import { isReworkExtension } from '../utils/reworkInvoice.js';
 import { isSale } from '../utils/saleStage.js';
+import { isSealed } from '../utils/sealedHire.js';
 
 const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected'];
 const ENDED = ['cancelled', 'failed'];
@@ -26,7 +27,7 @@ export function recordCards(job, { review = null, extensions = [] } = {}) {
   add(job.payment?.txid || job.payment?.platformFeeTxid, 'paid', t.accepted);
   add(job.session?.startedAt, 'started', job.session?.startedAt);
   add(job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status), 'machine', t.accepted);
-  add(job.serviceType !== 'dataset' && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
+  add(job.serviceType !== 'dataset' && !isSealed(job) && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
   // Only the time it was asked for is stored.
   for (const e of extensions) {
     if (['approved', 'paid'].includes(e.status) && !isReworkExtension(e)) cards.push({ id: `more-time-${e.id}`, type: 'more-time', at: e.createdAt ?? null, extension: e });
