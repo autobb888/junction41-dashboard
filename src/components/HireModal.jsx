@@ -206,7 +206,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const paymentTerms = 'prepay';
   const dataTermsStr = `Retain:${effRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${effRequireDeletion ? 'yes' : 'no'}`;
   const paymentCommitment = 'I request this job and agree to pay upfront before work begins.';
-  const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${description}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
+  // The text that is signed is the text that is sent: neither has spaces or line breaks at its ends.
+  const task = description.trim();
+  const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${task}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -277,7 +279,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     return {
       sellerVerusId,
       serviceId: service?.id,
-      description: description.trim(),
+      description: task,
       message: message.trim() || undefined,
       amount: agentAmount,
       currency,
