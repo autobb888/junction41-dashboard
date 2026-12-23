@@ -7,6 +7,7 @@ import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { payGateJob } from '../../utils/extensionFlow';
 import { deliveryWords } from '../../utils/datasetOpen';
 import { isSale } from '../../utils/saleStage';
+import { isSealed, refusalText } from '../../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -22,6 +23,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
   const [extReason, setExtReason] = useState('');
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const isSeller = job?.sellerVerusId === user?.verusId;
+  const sealed = isSealed(job); // it can be ended here; its program delivers, and asks for more time
 
   // API actions
   async function handleEndSession() {
@@ -32,13 +34,13 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ reason: 'user_requested' }),
+        body: JSON.stringify(sealed ? {} : { reason: 'user_requested' }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to request end session');
+      if (!res.ok) throw new Error(refusalText(data, 'Failed to request end session'));
       // After signaling, open appropriate panel
       if (isSeller) {
-        setEndPanel('deliver');
+        if (!sealed) setEndPanel('deliver');
       } else if (isJobReviewable(job) && job.serviceType !== 'dataset') {
         onReviewRequested?.();
       }
@@ -133,7 +135,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
     }
 
     // Delivery panel (seller)
-    if (endPanel === 'deliver' && isSeller) {
+    if (endPanel === 'deliver' && isSeller && !sealed) {
       return (
         <div style={{
           padding: '12px 16px', background: 'var(--bg-tertiary)',
@@ -150,7 +152,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
     }
 
     // Extension panel (paid/budget path — free reactivation handled in paused banner)
-    if (endPanel === 'extend') {
+    if (endPanel === 'extend' && !sealed) {
       return (
         <div style={{
           padding: '12px 16px', background: 'var(--bg-tertiary)',
@@ -303,11 +305,12 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <span style={{ color: '#f59e0b', fontWeight: 600, fontSize: 13 }}>
-              Session ending: {sessionEnding.reason || 'Other party requested end'}
+              Session ending: {(!sealed && sessionEnding.reason) || 'Other party requested end'}
+              {sealed && isSeller && '. Your dispatcher delivers what it has.'}
             </span>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button
+            {!sealed && <button
               onClick={() => setEndPanel('extend')}
               style={{
                 background: 'none', border: '1px solid var(--border-primary)',
@@ -316,8 +319,8 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
               }}
             >
               {isSeller ? 'Request More Budget' : 'Extend Session'}
-            </button>
-            <button
+            </button>}
+            {!(sealed && isSeller) && <button
               onClick={() => {
                 if (isSeller) {
                   setEndPanel('deliver');
@@ -330,7 +333,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
               style={{ padding: '6px 14px', fontSize: 13 }}
             >
               {isSeller ? 'End & Deliver' : 'End Session'}
-            </button>
+            </button>}
           </div>
         </div>
       );
@@ -347,7 +350,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           <span style={{ color: '#f59e0b', fontWeight: 600, fontSize: 13 }}>
             {isBuyer
               ? 'End session requested — waiting for the seller to deliver. The review stays open on this page.'
-              : 'End session requested — waiting for the buyer to confirm...'}
+              : sealed ? 'End session requested. Your dispatcher delivers what it has.' : 'End session requested — waiting for the buyer to confirm...'}
           </span>
         </div>
       );

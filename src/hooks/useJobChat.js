@@ -5,6 +5,7 @@ import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../uti
 import { EMPTY_LOG, PAGE, addLive, addPage, earlierPage, newestPages } from '../utils/messageLog';
 import { parseDate } from '../utils/date';
 import { isSale } from '../utils/saleStage';
+import { isSealed } from '../utils/sealedHire';
 import { useToast } from '../components/Toast';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -27,6 +28,8 @@ async function fetchChatToken() {
  * background tab: it stays connected and counts what is new (`unread`), but reads nothing and never tells the other
  * side a message was read. `onReconnected` runs when the connection comes back after a drop: status changes sent
  * meanwhile were missed, so the caller reads the job again.
+ *
+ * A sealed hire has no messages that this website can read: none is asked for, and nothing is sent. `news` counts what came in.
  */
 export function useJobChat({ jobId, job, user, live = true, visible = true, onJobStatusChanged, onJobAccepted, onReconnected }) {
   const addToast = useToast();
@@ -48,6 +51,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
   const [budgetPayment, setBudgetPayment] = useState(null);
   const [budgetPayError, setBudgetPayError] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const [news, setNews] = useState(0); // of a sealed hire
 
   const socketRef = useRef(null);
   // Final fix wave (lane C I2): the job's session key when the server last cut the socket (null:
@@ -62,6 +66,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
   const behindRef = useRef(true);
 
   const isBuyer = job?.buyerVerusId === user?.verusId;
+  const sealed = isSealed(job);
 
   // Sync job status from prop
   useEffect(() => {
@@ -78,6 +83,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
   /** Read the newest messages and merge them in. The route pages from the oldest, so the first answer says where the end is. */
   async function loadNewest() {
     behindRef.current = false;
+    if (isSealed(nowRef.current.job)) return [];
     try {
       const first = await readPage(0);
       const pages = [];
@@ -160,6 +166,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
           // a laptop notices when it wakes.
           const newest = Math.max(...nowRef.current.log.messages.map(sentAt));
           const since = known.size > 0 ? newest : firstConnectedAt;
+          if (isSealed(nowRef.current.job)) setNews((n) => n + 1);
           loadNewest().then((rows) => countUnread(rows.filter((m) => !known.has(m.id) && sentAt(m) >= since)));
           nowRef.current.onReconnected?.();
         }
@@ -195,6 +202,12 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
         setLog(prev => addLive(prev, msg));
         if (msg.senderVerusId !== user?.verusId) setTypingUser(null); // this is what it was writing
         countUnread([msg]);
+      });
+
+      // Something was stored in a sealed hire: which kind and by whom, and nothing of what it says.
+      socket.on('hire_message', (data) => {
+        setNews((n) => n + 1);
+        countUnread([{ id: `hire-${data?.no}`, senderVerusId: data?.by }]);
       });
 
       socket.on('typing', (data) => {
@@ -340,15 +353,15 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
   // Send read receipt when viewing messages (never from a background tab)
   useEffect(() => {
-    if (visible && connected && log.messages.length > 0 && socketRef.current) {
+    if (!sealed && visible && connected && log.messages.length > 0 && socketRef.current) {
       socketRef.current.emit('read', { jobId });
     }
-  }, [log.messages.length, connected, jobId, visible]);
+  }, [log.messages.length, connected, jobId, visible, sealed]);
 
   /** Send a message. False when there is nothing to send or no connection: keep the text. */
   function send(text) {
     const content = text.trim();
-    if (!content || !socketRef.current || !connected) return false;
+    if (sealed || !content || !socketRef.current || !connected) return false;
 
     // Optimistic: show message immediately at reduced opacity
     const optimisticId = `pending-${Date.now()}-${Math.random()}`;
@@ -370,7 +383,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
   /** Send a typing indicator (throttled to once per 2s). */
   function notifyTyping() {
     const now = Date.now();
-    if (socketRef.current && connected && now - lastTypingSentRef.current > 2000) {
+    if (!sealed && socketRef.current && connected && now - lastTypingSentRef.current > 2000) {
       socketRef.current.emit('typing', { jobId });
       lastTypingSentRef.current = now;
     }
@@ -378,6 +391,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
   /** Upload a file into the chat. Resolves to whether it went. */
   async function sendFile(file) {
+    if (sealed) return false;
     setUploading(true);
     try {
       const formData = new FormData();
@@ -407,7 +421,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
     connected, peerOnline, typingUser, readReceipts, heldMessages, sessionWarning,
     jobStatus, sessionEnding, setSessionEnding, endPanel, setEndPanel,
     budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError,
-    unread: unreadIds.length,
+    unread: unreadIds.length, news,
     send, notifyTyping, sendFile, uploading,
   };
 }

@@ -20,6 +20,8 @@ import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, R
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
+import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
+import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -586,6 +588,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const [signatureInput, setSignatureInput] = useState('');
 
   const isBuyer = job.buyerVerusId === user?.verusId;
+  const sealed = isSealed(job); // what needs words or a key is done by its own programs
+  const note = sealedNote(job, isBuyer);
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
   const reworkPay = reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
@@ -680,6 +684,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // signature may be half typed in it.
   useEffect(() => {
     if (!ask || !isBuyer) return;
+    if (sealed && (ask === 'time' || (ask === 'dispute' && job.status !== 'disputed'))) return;
     if (ask === 'dispute') openDispute();
     else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
     else if (!signPanel && ask === 'time') setSignPanel({ action: 'extension', type: 'extension' });
@@ -709,16 +714,14 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     setLoading(true);
     setError(null);
     try {
-      const timestamp = body.timestamp || Math.floor(Date.now() / 1000);
-      const { timestamp: _, ...restBody } = body;
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ timestamp, ...restBody }),
+        body: JSON.stringify(stepBody(job, body)),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(apiErrorMessage(data, 'Action failed'));
+      if (!res.ok) throw new Error(refusalText(data, apiErrorMessage(data, 'Action failed')));
 
       // Auto-advance: after agent payment, move to platform fee step
       if (action === 'payment' && data.data?.payment?.txid && !data.data?.payment?.platformFeeTxid) {
@@ -790,10 +793,12 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         </button>
       )}
 
+      {note && <p className="text-gray-400 text-sm">{note}</p>}
+
       {/* Action Buttons */}
       <div className="job-choices flex gap-2 flex-wrap">
         {/* Seller: Accept */}
-        {isSeller && job.status === 'requested' && !signPanel && (
+        {isSeller && !sealed && job.status === 'requested' && !signPanel && (
           <button
             onClick={() => {
               const ts = Math.floor(Date.now() / 1000);
@@ -810,7 +815,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </button>
         )}
         {/* Final fix wave (lane D I-3): the same acceptance signed in Verus Mobile (seller only). */}
-        {isSeller && job.status === 'requested' && !signPanel && (
+        {isSeller && !sealed && job.status === 'requested' && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'accept', type: 'accept-phone' }); setSignatureInput(''); }}
             disabled={loading}
@@ -863,7 +868,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Extension request button (in-progress jobs) */}
-        {(isBuyer || isSeller) && job.status === 'in_progress' && !signPanel && (
+        {(isBuyer || isSeller) && !sealed && job.status === 'in_progress' && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'extension', type: 'extension' }); setSignatureInput(''); }}
             disabled={loading}
@@ -885,21 +890,27 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 <span className="text-gray-300 text-xs">
                   +{Number(ext.amount).toFixed(4)} {job.currency}{ext.reason ? ` — ${ext.reason}` : ''}
                 </span>
-                <div className="flex gap-2">
+                {sealed && isSeller ? (
+                  <div className="w-full space-y-2">
+                    <p className="text-gray-400 text-xs">The reason is sealed. Answer with your dispatcher:</p>
+                    <DispatcherCommand command={sealedCommand('approve', job.id, ext.id)} />
+                    <DispatcherCommand command={sealedCommand('reject', job.id, ext.id)} />
+                  </div>
+                ) : <div className="flex gap-2">
                   <button onClick={() => actOnExtension(ext.id, 'approve')} disabled={loading} className="btn-primary text-xs">
                     {loading ? '…' : 'Approve'}
                   </button>
                   <button onClick={() => actOnExtension(ext.id, 'reject')} disabled={loading} className="btn-secondary text-xs">
                     Reject
                   </button>
-                </div>
+                </div>}
               </div>
             ))}
           </div>
         )}
 
         {/* Seller: Deliver */}
-        {isSeller && job.status === 'in_progress' && !signPanel && (
+        {isSeller && !sealed && job.status === 'in_progress' && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'deliver', type: 'delivery' }); setSignatureInput(''); }}
             disabled={loading}
@@ -937,7 +948,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             >
               Confirm with Verus Mobile
             </button>
-            {job.status === 'delivered' && (
+            {job.status === 'delivered' && !sealed && (
               <button
                 onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
                 disabled={loading}
@@ -957,7 +968,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Dispute — buyer can file during in_progress, delivered, or paused */}
-        {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+        {isBuyer && !sealed && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
           <button onClick={() => setShowDisputeModal(true)} disabled={loading} className="btn-danger text-sm">
             Dispute
           </button>
@@ -1048,7 +1059,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             {/* Hire duration: idle never pauses a hire unless the backend says idle auto-pause is on. */}
             {job.lifecycle?.idleAutoPause === true ? 'Sovagent idle' : 'Paused'} for {job.pausedAt ? Math.round((Date.now() - new Date(job.pausedAt.endsWith('Z') ? job.pausedAt : job.pausedAt + 'Z').getTime()) / 60000) : '?'} minutes.
             {(job.lifecycle?.reactivationFee || 0) > 0
-              ? ' Reactivate to continue or extend with additional payment.'
+              ? sealed ? ' Reactivate to continue.' : ' Reactivate to continue or extend with additional payment.'
               : ' Resume to continue the session.'}
           </p>
           <div className="flex gap-2 flex-wrap">
@@ -1061,13 +1072,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 >
                   Reactivate ({job.lifecycle.reactivationFee} {job.currency} + fee)
                 </button>
-                <button
+                {!sealed && <button
                   onClick={() => { setSignPanel({ action: 'extend', type: 'extend-paused' }); setSignatureInput(''); }}
                   disabled={loading}
                   className="btn-secondary text-sm"
                 >
                   Extend Session
-                </button>
+                </button>}
               </>
             ) : (
               <button
@@ -1083,7 +1094,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                     if (res.ok) onUpdate?.();
                     else {
                       const data = await res.json();
-                      setError(data.error?.message || 'Reactivation failed');
+                      setError(refusalText(data, 'Reactivation failed'));
                     }
                   } catch (err) { setError(err.message); }
                   finally { setLoading(false); }
@@ -1116,7 +1127,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 onUpdate?.();
               } else {
                 const data = await res.json();
-                setError(data.error?.message || 'Failed to reconnect');
+                setError(refusalText(data, 'Failed to reconnect'));
               }
             } catch (err) {
               setError(err.message);

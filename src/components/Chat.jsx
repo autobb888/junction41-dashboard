@@ -3,19 +3,26 @@ import { useDisplayName } from '../context/IdentityContext';
 import { useAuth } from '../context/AuthContext';
 import { useJobChat } from '../hooks/useJobChat';
 import { isSale } from '../utils/saleStage';
+import { isSealed } from '../utils/sealedHire';
 import HeldMessageIndicator from './HeldMessageIndicator';
 import ChatMessage from './chat/ChatMessage';
 import BudgetCards from './chat/BudgetCards';
 import ChatActionBar from './chat/ChatActionBar';
 import ChatComposer from './chat/ChatComposer';
+import SealedSession from './SealedSession';
 
 function TypingName({ verusId }) {
   const name = useDisplayName(verusId);
   return <span>{name}</span>;
 }
 
-/** The job page's chat: a framed terminal around the parts the swam manager also uses (useJobChat, ./chat/). */
-export default function Chat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted, onReviewRequested }) {
+/** The job page's chat. In that of a sealed hire nothing can be read or written. */
+export default function Chat(props) {
+  return isSealed(props.job) ? <SealedSession {...props} /> : <OpenChat {...props} />;
+}
+
+/** A framed terminal around the parts the swam manager also uses (useJobChat, ./chat/). */
+function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted, onReviewRequested }) {
   const { user } = useAuth();
   const chat = useJobChat({ jobId, job, user, onJobStatusChanged, onJobAccepted, onReconnected: onJobStatusChanged });
   const { messages, connected, peerOnline, typingUser, readReceipts, heldMessages, sessionWarning, jobStatus, endPanel } = chat;

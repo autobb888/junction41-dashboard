@@ -7,6 +7,8 @@ import { formatDateTime, secondsAgo } from '../utils/date';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import Chat from '../components/Chat';
+import HireReaders from '../components/HireReaders';
+import SovguardAway from '../components/SovguardAway';
 import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
@@ -23,6 +25,7 @@ import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
 import StrongLanguage from '../components/StrongLanguage';
 import { isSale, saleTimes } from '../utils/saleStage';
+import { isSealed } from '../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { Terminal } from 'lucide-react';
 
@@ -80,6 +83,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const isBuyer = job.buyerVerusId === user?.verusId;
   const isSeller = job.sellerVerusId === user?.verusId;
   // An order for a dataset: one card says where it stands, in place of the parts that are about work.
+  const sealed = isSealed(job);
   const sale = isSale(job);
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
@@ -118,6 +122,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {sale && (
         <div className="card space-y-4">
           <h1 className="text-xl font-bold text-white">{hireWords(job)}</h1>
+          <HireReaders job={job} />
           <SaleCard job={job} away={away} onUpdate={fetchJob} />
           {actions}
         </div>
@@ -153,7 +158,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </div>
         );
       })()}
-      {job.serviceType === 'dataset' && !sale && (
+      <SovguardAway job={job} className="card sovguard-away" />
+      {job.serviceType === 'dataset' && !sale && !sealed && (
         <div className="card space-y-3">
           <h3 className="text-lg font-semibold text-white">Seller response</h3>
           <p className="text-gray-300">
@@ -231,7 +237,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         {!sale && (
           <div className="flex justify-between items-start">
             <div>
-              <h1 className="text-xl font-bold text-white">{hireWords(job)}</h1>
+              {/* Of a sealed hire these are words of ours, so they don't look like the buyer's. */}
+              <h1 className={`text-xl font-bold ${sealed ? 'text-gray-400' : 'text-white'}`}>{hireWords(job)}</h1>
             </div>
             <div className="text-right">
               <p className="text-2xl font-bold text-verus-blue">
@@ -240,6 +247,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
             </div>
           </div>
         )}
+
+        {!sale && <HireReaders job={job} />}
 
         <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${sale ? '' : 'pt-4 border-t border-gray-700'}`}>
           <Link to={`/sovagent/${job.buyerVerusId}?as=buyer`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">
@@ -336,7 +345,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {!sale && actions && <div className="card">{actions}</div>}
 
       {/* Workspace Panel — buyer only, active/delivered jobs */}
-      {isBuyer && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+      {isBuyer && !sealed && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
         job.seller?.workspaceCapable ? (
           <WorkspacePanel job={job} />
         ) : (

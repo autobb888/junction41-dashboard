@@ -134,6 +134,33 @@ h3 {
   transform: translateY(-2px);
 }
 
+/* Who can read a hire: one line, and more behind a press */
+.hire-readers { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.hire-readers summary { padding: 4px 0; cursor: pointer; }
+.hire-readers summary:hover { color: var(--text-primary); }
+.hire-readers p { max-width: 75ch; }
+.hire-readers details > p { padding-left: 16px; margin-bottom: 6px; }
+.readers-mark { font-size: 12px; color: var(--text-tertiary); }
+.card.sovguard-away { padding: 12px 24px; font-size: var(--text-base); color: var(--text-secondary); }
+.card.sovguard-away[data-tone='warn'] { color: var(--status-warning); }
+
+/* What lies in a sealed hire, and the command that reads it */
+.sealed-contents { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.sealed-more { align-self: flex-start; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.sealed-list { max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.sealed-list:focus-visible { outline: 2px solid var(--border-accent); }
+.sealed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 9ch; align-items: baseline; gap: 0 14px; padding: 6px 12px; }
+.sealed-list li + li { border-top: 1px solid var(--border-subtle); }
+.sealed-list b { font-weight: 500; color: var(--text-primary); }
+.sealed-list small { font-size: 12px; color: var(--text-tertiary); }
+.sealed-list span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
+.dispatcher-command { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg-inset); }
+.dispatcher-command code { flex: 1; min-width: 0; padding: 0; background: none; font: 400 12px/1.6 var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .sealed-list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .sealed-list small { grid-column: 1 / -1; grid-row: 2; }
+}
+
 /* Marketplace card — standardized, no glassmorphism */
 .marketplace-card {
   background: var(--bg-surface);

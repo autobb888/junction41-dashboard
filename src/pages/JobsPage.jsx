@@ -16,6 +16,8 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
+import { isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
+import { ReadersMark } from '../components/HireReaders';
 import { deliveryWords } from '../utils/datasetOpen';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import SaleBadge from '../components/datasets/SaleBadge';
@@ -296,23 +298,23 @@ function JobCard({ job, currentUser, onUpdate }) {
   const isBuyer = job.buyerVerusId === currentUser;
   const isSeller = job.sellerVerusId === currentUser;
   const sale = isSale(job);
+  const sealed = isSealed(job);
+  const note = sealedNote(job, isBuyer);
   const role = isBuyer ? 'buyer' : 'seller';
 
   async function handleAction(action, body = {}) {
     setLoading(true);
     setError(null);
     try {
-      const timestamp = body.timestamp || Math.floor(Date.now() / 1000);
-      const { timestamp: _, ...restBody } = body;
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ timestamp, ...restBody }),
+        body: JSON.stringify(stepBody(job, body)),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Action failed');
+      if (!res.ok) throw new Error(refusalText(data, 'Action failed'));
 
       onUpdate();
     } catch (err) {
@@ -348,7 +350,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               />
             </span>
           </div>
-          <p className="text-white mt-2 line-clamp-2">{hireWords(job)}</p>
+          <p className={`${sealed ? 'text-gray-400' : 'text-white'} mt-2 line-clamp-2`}>{hireWords(job)}</p>
           {!sale && (
             <div className="mt-2">
               <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
@@ -358,6 +360,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             {job.amount} {job.currency} · Created {new Date(job.timestamps.created).toLocaleDateString()}
             <span className="ml-2 font-mono text-xs" style={{ color: 'var(--text-tertiary)' }}>{job.id.slice(0, 8)}</span>
           </p>
+          <p className="mt-1"><ReadersMark job={job} /></p>
         </div>
         <span className="text-gray-400 ml-4 transition-transform" style={{ transform: expanded ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>▼</span>
       </div>
@@ -421,9 +424,10 @@ function JobCard({ job, currentUser, onUpdate }) {
           )}
 
           {/* Actions */}
+          {note && <p className="text-gray-400 text-sm">{note}</p>}
           <div className="flex gap-2 flex-wrap">
             {/* Seller actions */}
-            {isSeller && job.status === 'requested' && !signPanel && (
+            {isSeller && !sealed && job.status === 'requested' && !signPanel && (
               <button
                 onClick={() => {
                   const ts = Math.floor(Date.now() / 1000);
@@ -440,7 +444,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               </button>
             )}
             {/* Follow-up Task 11b (S6): the same acceptance signed in Verus Mobile. */}
-            {isSeller && job.status === 'requested' && !signPanel && (
+            {isSeller && !sealed && job.status === 'requested' && !signPanel && (
               <button
                 onClick={() => { setSignPanel({ action: 'accept', type: 'accept-phone' }); setSignatureInput(''); }}
                 disabled={loading}
@@ -480,7 +484,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
             )}
 
-            {isSeller && (job.status === 'in_progress') && !signPanel && (
+            {isSeller && !sealed && (job.status === 'in_progress') && !signPanel && (
               <button
                 onClick={() => {
                   setSignPanel({ action: 'deliver', type: 'delivery' });
@@ -534,7 +538,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             )}
 
             {/* Dispute — buyer only, actionable states, opens modal */}
-            {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+            {isBuyer && !sealed && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
               <button
                 onClick={() => setShowDisputeModal(true)}
                 disabled={loading}
