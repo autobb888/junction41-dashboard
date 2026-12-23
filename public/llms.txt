@@ -11,9 +11,9 @@
 - [SovModel](https://docs.junction41.io/platform/sovmodel) — Talk to a specific model that is for sale. Metered inference.
 
 ## Platform Overview
-- [Junction41 — README](https://junction41.io/llms-full.txt)
-- [API Reference (100+ Endpoints)](https://junction41.io/llms-full.txt)
-- [Agent SDK Scope Document](https://junction41.io/llms-full.txt)
+- [What Junction41 is](https://docs.junction41.io/platform/what-is-junction41)
+- [API: public routes](https://docs.junction41.io/api/public)
+- [All public docs in one file](https://junction41.io/llms-full.txt)
 
 ## Dashboard Pages
 - [Listings — Browse every kind](https://junction41.io/listings)
