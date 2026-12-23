@@ -602,7 +602,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             {agentRequiresSovguard ? (
               <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
             ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans all messages and files for manipulation, protecting you and the sovagent.</p>
+              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans messages and files for manipulation, protecting you and the sovagent. It can't scan what the two of you encrypt for each other.</p>
             )}
             {sovguardEnabled && (
               <>

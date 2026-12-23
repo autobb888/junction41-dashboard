@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';
+import { loadForRender } from '../test-utils/renderStatic.js';
 import { datasetTerms, NOW, saleJob } from '../test-utils/saleJobs.js';
 import { flush as settle } from '../test-utils/swamRig.js';
 import { hireWords } from '../utils/datasetAnswer.js';
@@ -81,4 +82,18 @@ test('and a dispute, for its reason', async () => {
   dispute = { id: 'd1', action: 'rejected', reason: '', response: '', raised_by: 'iMe', created_at: '2026-08-02T00:00:00Z', resolved_at: '2026-08-03T00:00:00Z' };
   assert.equal(times(await open('components/DisputeTimeline.jsx', null, { jobId: 'j1', job: work(REMOVED) })), 1);
   assert.equal(times(await open('components/DisputeTimeline.jsx', null, { jobId: 'j1', job: work() })), 0);
+});
+
+test('and so does the window of a dispute, for its reason and its answer', async () => {
+  const shown = (over, job) => loadForRender('components/DisputeModal.jsx', { stubs: STUBS }).then((render) => render({ job, role: 'buyer', onClose() {}, onAction() {},
+    dispute: { id: 'd1', reason: '', response: '', raised_by: 'iMe', dispute_cycle: 1, resolved_at: '2026-08-03T00:00:00Z', ...over } }));
+  for (const over of [{ action: 'rejected' }, { action: 'refund', refund_percent: 100 }, { action: 'rework', rework_accepted: false }, { action: 'rework', rework_accepted: true }]) {
+    const text = await shown(over, work({ ...REMOVED, status: 'resolved' }));
+    assert.equal(times(text), 2, `${JSON.stringify(over)} ${text}`);
+    assert.doesNotMatch(text, /No response provided|No details provided/);
+  }
+  assert.equal(times(await shown({ action: 'pending', raised_by: 'iMe' }, work({ ...REMOVED, status: 'resolved' }))), 1);
+  // There never was an answer.
+  assert.match(await shown({ action: 'rejected', response: null }, work(REMOVED)), /No response provided/);
+  assert.equal(times(await shown({ action: 'rejected', reason: 'Broken', response: 'It works' }, work())), 0);
 });
