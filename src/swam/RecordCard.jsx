@@ -11,6 +11,7 @@ import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
 import { isSale, saleView } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
+import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
 import { useSellerName } from './useSellerName';
@@ -68,6 +69,7 @@ const STEPS = {
     num: `${job.amount} ${job.currency}`,
     body: (
       <>
+        {job.textsRemovedAt && <Result>What you asked for and the conversation: {TEXTS_REMOVED}</Result>}
         {job.bountyId && <Result><Link to={`/bounties/${job.bountyId}`}>From bounty</Link></Result>}
         {job.status === 'requested' && !isSale(job) && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
       </>
@@ -101,7 +103,7 @@ const STEPS = {
     what: 'from the seller',
     body: (
       <>
-        <Result>You asked: {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
+        <Result>You asked: {job.textsRemovedAt ? TEXTS_REMOVED : datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}</Result>
         <p className="swam-said">{session.datasetResult ? datasetAnswerText(session.datasetResult, job.currency, job.payment?.verified === true) : 'Reading the seller’s answer…'}</p>
         {!job.delivery && !clockClosed(job) && <p>Waiting for the seller to mark this hire delivered.</p>}
         <OpenRows job={job} answer={session.datasetResult} />

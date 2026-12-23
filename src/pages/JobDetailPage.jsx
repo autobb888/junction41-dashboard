@@ -13,6 +13,7 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
+import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
@@ -157,7 +158,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           <h3 className="text-lg font-semibold text-white">Seller response</h3>
           <p className="text-gray-300">
             <span className="text-gray-500">{isSeller ? 'The buyer asked: ' : 'You asked: '}</span>
-            {datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}
+            {job.textsRemovedAt ? TEXTS_REMOVED : datasetQuestionText(job.datasetTerms) || 'the rows on this listing'}
           </p>
           <p className="text-white">
             {datasetResult
@@ -353,7 +354,14 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {/* Real-time Chat */}
       {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (
         <div ref={chatRef}>
-          <Chat jobId={id} job={job} datasetAnswer={datasetResult} onJobStatusChanged={() => fetchJob()} onJobAccepted={openPayment} onReviewRequested={requestReview} />
+          {job.textsRemovedAt ? (
+            <div className="card">
+              <h3 className="text-lg font-semibold text-white">Conversation</h3>
+              <p className="text-gray-400 text-sm mt-2">{TEXTS_REMOVED}</p>
+            </div>
+          ) : (
+            <Chat jobId={id} job={job} datasetAnswer={datasetResult} onJobStatusChanged={() => fetchJob()} onJobAccepted={openPayment} onReviewRequested={requestReview} />
+          )}
         </div>
       )}
 

@@ -3,6 +3,7 @@ import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Cl
 import ResolvedId from './ResolvedId';
 import { useAuth } from '../context/AuthContext';
 import { disputeStep } from '../utils/saleCheck';
+import { TEXTS_REMOVED } from '../utils/textsRemoved';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -67,7 +68,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
                 <span className="text-[10px] text-gray-500">by</span>
                 <ResolvedId address={dispute.raised_by} size="xs" />
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{job?.textsRemovedAt ? TEXTS_REMOVED : dispute.reason}</p>
             </div>
           </div>
         </div>

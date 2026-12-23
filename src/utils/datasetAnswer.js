@@ -1,3 +1,4 @@
+import { TEXTS_REMOVED } from './textsRemoved.js';
 import { escaped, shown } from './visibleText.js';
 
 const EVERY_ROW = 'every row';
@@ -35,9 +36,11 @@ function limitOf({ canonical }) {
 
 /**
  * What a hire is for, in one line: the buyer's words, or which rows of which dataset. That has the id that the buyer signed,
- * not a title: the seller can change it after the order, and would speak in the buyer's own line.
+ * not a title: the seller can change it after the order, and would speak in the buyer's own line. Once the texts of the job
+ * are removed nothing of it is left, and it says that.
  */
 export function hireWords(job) {
+  if (job.textsRemovedAt) return TEXTS_REMOVED;
   const terms = job.datasetTerms;
   if (terms?.v !== 2) return job.description;
   if (job.sale?.buy === 'whole') return `All of ${terms.datasetId}`;

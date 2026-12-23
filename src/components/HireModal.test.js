@@ -149,6 +149,11 @@ test('closed while the request to sign is being made: its answer starts no statu
 // One dataset of a catalog has a window of its own: components/datasets/DatasetHire.test.js.
 const GUIDE = 'https://docs.junction41.io/dispatcher/hiring#hiring-a-dataset';
 
+test('where the fee stands it says that a refund does not bring it back', async () => {
+  const m = await hireForm({ service: listing({}) });
+  assert.match(m.text().replace(/\s+/g, ' '), /Platform Fee \(5%\).*Junction41's fee isn't returned if a dispute ends in a refund\./);
+});
+
 test('a hire of anything else does not speak of rows', async () => {
   const m = await hireForm({ service: listing({}) });
   assert.match(m.text(), /Sign Your Request/);
