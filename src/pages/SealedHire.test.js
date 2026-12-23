@@ -91,7 +91,7 @@ test('an order for data says in one line what Junction41 reads of it', async () 
 });
 
 test('a sealed hire: the state, the money, the times, and in place of the words that they are sealed', async () => {
-  Object.assign(answers, sealedRoutes('j1', [frame(1, 'iMe'), frame(2, 'iSeller', 'chat', 2000), event(3, 'iSeller', 'keys_lost'), frame(4, 'iSeller', 'delivery')], [sealedFile(), sealedFile({ stored: 'f2', by: 'iMe', complete: false, have: [0] })]));
+  Object.assign(answers, sealedRoutes('j1', [frame(1, 'iMe'), frame(2, 'iSeller', 'chat', 2048), event(3, 'iSeller', 'keys_lost'), frame(4, 'iSeller', 'delivery')], [sealedFile(), sealedFile({ stored: 'f2', by: 'iMe', complete: false, have: [0] })]));
   const m = await open(sealedJob({}, { last: 4 }));
   const text = said(m);
   assert.match(text, /Sealed hire: Contract review/);
@@ -110,11 +110,11 @@ test('a sealed hire: the state, the money, the times, and in place of the words 
 test('nothing of a sealed hire asks for words, and what works without them stays', async () => {
   const m = await open(sealedJob());
   const all = buttons(m);
-  for (const gone of ['Request Extension', 'Dispute', 'Send', 'Mark Delivered', 'Reject Delivery', 'attach']) assert.doesNotMatch(all, new RegExp(gone), gone);
-  for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Nudge the sovagent']) assert.match(all, new RegExp(stays), stays);
+  for (const gone of ['Request Extension', 'Send', 'Mark Delivered', 'Reject Delivery', 'attach']) assert.doesNotMatch(all, new RegExp(gone), gone);
+  for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Nudge the sovagent', 'Dispute']) assert.match(all, new RegExp(stays), stays);
   assert.ok(!m.find((n) => n.type === 'textarea'));
   assert.doesNotMatch(said(m), /JAILBOX|JailBox/);
-  assert.match(said(m), /need words, so they aren't done here/);
+  assert.match(said(m), /More time and sending a delivery back need words, so they aren't done here/);
   const before = await open(readable());
   for (const there of ['Request Extension', 'Dispute', 'Confirm Complete', 'End Session Early']) assert.match(buttons(before), new RegExp(there), there);
 });
@@ -122,21 +122,22 @@ test('nothing of a sealed hire asks for words, and what works without them stays
 test('delivered: a sealed hire is confirmed here, and not sent back', async () => {
   const m = await open(sealedJob({ status: 'delivered' }));
   assert.match(buttons(m), /Confirm Complete/);
-  assert.doesNotMatch(buttons(m), /Reject|Send back|Dispute/i);
+  assert.match(buttons(m), /Dispute/);
+  assert.doesNotMatch(buttons(m), /Reject|Send back/i);
   assert.match(buttons(await open(readable({ status: 'delivered' }))), /Reject|Send back/i);
 });
 
-test('a command that needs words opens no form of a sealed hire', async () => {
-  const areas = async (job, ask) => {
+test('the command for more time opens nothing of a sealed hire, and the one for a dispute opens a window without a text box', async () => {
+  const opened = async (job, ask) => {
     const m = (await loadForMount('components/JobActions.jsx', { stubs: STUBS }))({ job, ask, onUpdate() {}, onJobStarted() {}, onReviewRequested() {} });
     mounted.push(m);
     await settle();
-    return m.hosts().filter((n) => n.type === 'textarea').length + (/File a Dispute|File Dispute|needs words, and this hire/.test(said(m)) ? 1 : 0);
+    return { boxes: m.hosts().filter((n) => n.type === 'textarea').length, isDispute: /File a Dispute/.test(said(m)) };
   };
-  for (const ask of ['time', 'dispute']) {
-    assert.equal(await areas(sealedJob(), ask), 0, ask);
-    assert.ok(await areas(readable(), ask) > 0, ask);
-  }
+  assert.deepEqual(await opened(sealedJob(), 'time'), { boxes: 0, isDispute: false });
+  assert.deepEqual(await opened(sealedJob(), 'dispute'), { boxes: 0, isDispute: true });
+  assert.deepEqual(await opened(readable(), 'time'), { boxes: 1, isDispute: false });
+  assert.deepEqual(await opened(readable(), 'dispute'), { boxes: 1, isDispute: true });
 });
 
 test('the seller of a sealed hire gets the command of their own dispatcher', async () => {
@@ -191,8 +192,31 @@ test('news about a sealed hire is read, and nothing of it is shown', async () =>
   await new Promise((done) => { setTimeout(done, 1100); });
   await settle();
   assert.match(said(m), /2 sealed texts/);
-  assert.match(calls.filter((c) => c.path.endsWith('/frames')).at(-1).url, /after=1&/);
+  assert.match(calls.filter((c) => c.path.endsWith('/frames')).at(-1).url, /after=1$/);
   assert.ok(!socket.emitted.some(([name]) => ['message', 'read', 'typing'].includes(name)));
+});
+
+test('the list stands at its newest entry, and stays where somebody has scrolled to', async () => {
+  const entries = [frame(1, 'iMe')];
+  Object.assign(answers, sealedRoutes('j1', entries));
+  const m = await open(sealedJob({}, { last: 1 }));
+  const list = () => m.find((n) => n.type === 'ol' && n.props.className === 'sealed-list').props;
+  const place = (list().ref.current = {});
+  const news = async (no) => {
+    entries.push(frame(no, 'iSeller'));
+    place.scrollHeight = no * 100;
+    m.act(() => sockets.at(-1).fire('hire_message', { jobId: 'j1', by: 'iSeller', no, kind: 'chat' }));
+    await new Promise((done) => { setTimeout(done, 1100); });
+    await settle();
+  };
+  await news(2);
+  assert.equal(place.scrollTop, 200);
+  list().onScroll({ currentTarget: { scrollHeight: 200, scrollTop: 10, clientHeight: 50 } });
+  await news(3);
+  assert.equal(place.scrollTop, 200);
+  list().onScroll({ currentTarget: { scrollHeight: 300, scrollTop: 250, clientHeight: 50 } });
+  await news(4);
+  assert.equal(place.scrollTop, 400);
 });
 
 test('a list that can not be read says so and can be asked again', async () => {
@@ -205,18 +229,32 @@ test('a list that can not be read says so and can be asked again', async () => {
   assert.match(said(m), /1 sealed text/);
 });
 
-test('of a long hire the newest hundred are read, and the ones before on a press', async () => {
-  Object.assign(answers, sealedRoutes('j1', Array.from({ length: 250 }, (_, i) => ({ ...frame(i + 1, 'iMe'), at: at(5) }))));
+test('all that is in a hire is asked for at once and without the messages, and a very long one goes on where the answer ended', async () => {
+  const entries = Array.from({ length: 250 }, (_, i) => ({ ...frame(i + 1, 'iMe'), at: at(5) }));
+  const asked = () => calls.filter((c) => c.path.endsWith('/frames')).map((c) => c.url.split('?')[1]);
+  Object.assign(answers, sealedRoutes('j1', entries));
+  assert.match(said(await open(sealedJob({}, { last: 250 }))), /250 sealed texts/);
+  assert.deepEqual(asked(), ['bytes=0&after=0']);
+  calls.length = 0;
+  Object.assign(answers, sealedRoutes('j1', entries, [], 100));
   const m = await open(sealedJob({}, { last: 250 }));
-  assert.match(said(m), /The newest 100 of 250 entries/);
-  assert.match(calls.find((c) => c.path.endsWith('/frames')).url, /after=150&limit=100/);
-  await m.click(m.button(/Earlier/));
-  await settle();
-  assert.match(said(m), /The newest 200 of 250 entries/);
-  await m.click(m.button(/Earlier/));
-  await settle();
   assert.match(said(m), /250 sealed texts/);
+  assert.deepEqual(asked(), ['bytes=0&after=0', 'bytes=0&after=100', 'bytes=0&after=200']);
   assert.doesNotMatch(buttons(m), /Earlier/);
+});
+
+test('an answer that says there is more and brings nothing new is not asked for ever', async () => {
+  answers['/v1/jobs/j1/frames'] = { data: [frame(1, 'iMe')], meta: { next: 1, more: true, last: 9 } };
+  answers['/v1/jobs/j1/sealed-files'] = { data: [] };
+  assert.match(said(await open(sealedJob({}, { last: 9 }))), /1 sealed text(?!s)/);
+  assert.equal(calls.filter((c) => c.path.endsWith('/frames')).length, 2);
+});
+
+test('the files stand among the messages, each at its time', async () => {
+  Object.assign(answers, sealedRoutes('j1', [frame(1, 'iMe'), frame(6, 'iSeller', 'delivery'), frame(8, 'iMe')], [sealedFile({ stored: 'f2', at: at(7), bytes: 900 }), sealedFile({ at: at(4) })]));
+  const m = await open(sealedJob({}, { last: 8 }));
+  const list = m.find((n) => n.type === 'ol' && /What is in this hire/.test(n.props['aria-label']));
+  assert.match(m.textOf(list).replace(/\s+/g, ' '), /^\s*Message.*File.*4\.1 MB.*Delivery.*File.*900 B.*Message/);
 });
 
 test('while SovGuard was away', async () => {
@@ -249,7 +287,8 @@ test('in the list too, nothing of a sealed hire asks for words or for keys', asy
     assert.ok(!/undefined|null/.test(said(m)));
     return buttons(m);
   };
-  assert.doesNotMatch(await list(sealedJob()), /Dispute|Extension/);
+  assert.doesNotMatch(await list(sealedJob()), /Extension/);
+  assert.match(await list(sealedJob()), /Dispute/);
   assert.match(await list(readable()), /Dispute/);
   globalThis.__me = 'iSeller';
   const asked = { status: 'requested', payment: {} };

@@ -16,7 +16,7 @@ import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
-import { isSealed, refusalText, respondCommand, SEALED_WORDS } from '../utils/sealedHire';
+import { isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
 
@@ -54,7 +54,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const [phoneLocked, setPhoneLocked] = useState(false);
 
   const modalRef = useDialog(onClose);
-  const sealed = isSealed(job); // nothing written is shown or sent; what needs only a signature works
+  const sealed = isSealed(job); // nothing written is shown or sent; everything works with a signature alone
 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
@@ -95,7 +95,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
 
   // Sign message templates
-  const fileMsg = `J41-DISPUTE|Job:${job.jobHash}|Reason:${reason}|Ts:${ts}|I am raising a dispute on this job.`;
+  const fileMsg = sealed ? sealedDispute(job, ts) : `J41-DISPUTE|Job:${job.jobHash}|Reason:${reason}|Ts:${ts}|I am raising a dispute on this job.`;
   // Canonical strings the backend verifies verbatim — NO |Msg: field, NO trailing sentence.
   // Job uses the FULL job hash (API serializes jobHash = job.job_hash).
   const respondMsg = `J41-DISPUTE-RESPOND|Job:${job.jobHash}|Action:${action}|Ts:${ts}`;
@@ -119,7 +119,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason, timestamp: ts, signature: sig.trim(), ...(saleKey && { saleKey }) }),
+        body: JSON.stringify(sealed ? { v: 2, text: fileMsg, signature: sig.trim() } : { reason, timestamp: ts, signature: sig.trim(), ...(saleKey && { saleKey }) }),
       });
       if (!res.ok) {
         const data = await res.json();
@@ -230,7 +230,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     return (
       <button
         onClick={handleFile}
-        disabled={loading || reason.length < REASON_MIN || !sig.trim() || waitsForKey}
+        disabled={loading || (!sealed && reason.length < REASON_MIN) || !sig.trim() || waitsForKey}
         className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black disabled:opacity-50"
       >
         {loading ? 'Filing...' : 'File Dispute'}
@@ -300,7 +300,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
 
         {/* Filing phase — buyer */}
-        {isFilingPhase && sealed && <p className="text-sm text-gray-400">A dispute needs words, and this hire is sealed. File it with the program that made this hire.</p>}
+        {isFilingPhase && sealed && (fileMsg ? (
+          <>
+            <p className="text-sm text-gray-400">This hire is sealed, so a dispute that you file here has no reason in it. Use the program that made this hire to tell the seller what is wrong.</p>
+            {signatureSection(fileMsg)}
+            {fileButton()}
+          </>
+        ) : <p className="text-sm text-gray-400">This page can&apos;t file a dispute of this hire. File it with the program that made this hire.</p>)}
         {isFilingPhase && !sealed && (
           <>
             <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? 'the data' : 'the delivered work'}.</p>
@@ -435,12 +441,12 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             </button>
             {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
                 what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
-            {!sealed && (response.length >= 1 || phoneLocked) && phoneToggle()}
-            {!sealed && (response.length >= 1 || phoneLocked) && phoneOpen && (
+            {(sealed || response.length >= 1 || phoneLocked) && phoneToggle()}
+            {(sealed || response.length >= 1 || phoneLocked) && phoneOpen && (
               <ActionPhoneSign
                 action="dispute_respond"
                 payload={{
-                  action: 'dispute_respond', jobId: job.id, respond: action, message: response,
+                  action: 'dispute_respond', jobId: job.id, respond: action, ...(!sealed && { message: response }),
                   ...(action === 'refund' ? { refundPercent } : {}), ...(action === 'rework' ? { reworkCost } : {}),
                 }}
                 changeKey={`${action}\n${refundPercent}\n${reworkCost}\n${response}`}

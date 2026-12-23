@@ -1,7 +1,7 @@
 // Who can read a hire, read from the job's own data. Never a guess: what doesn't fit is said.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awayLine, CAN_READ, CANT_READ, CANT_SAY, entryWords, frameBytes, isSealed, lengthOf, readersOf, readersText, refusalText, saleReads, sealedCommand, sealedTitle, stepBody } from './sealedHire.js';
+import { awayLine, CAN_READ, CANT_READ, CANT_SAY, entryWords, inOrder, isSealed, lengthOf, readersOf, readersText, refusalText, saleReads, sealedCommand, sealedDispute, sealedTitle, stepBody } from './sealedHire.js';
 import { hireWords } from './datasetAnswer.js';
 import { shortTime } from './date.js';
 
@@ -122,26 +122,37 @@ test('while SovGuard is away, and after it', () => {
 });
 
 test('what an entry is, without what it says', () => {
-  const frame = (kind) => ({ no: 1, by: 'iSeller', at: 't', frame: JSON.stringify({ h: { v: 2, kind }, c: 'x' }) });
+  const frame = (kind) => ({ no: 1, by: 'iSeller', at: 't', kind, bytes: 9, hash: 'c' });
   assert.equal(entryWords(frame('chat')).what, 'Message');
   assert.equal(entryWords(frame('delivery')).what, 'Delivery');
   assert.equal(entryWords(frame('file')).what, 'File key');
-  for (const odd of [frame('<b>new</b>'), frame(undefined), { frame: 'no json' }, { frame: 'null' }, {}, { event: 'odd' }, null]) {
+  for (const odd of [frame('<b>new</b>'), frame(undefined), frame('toString'), frame(7), {}, { event: 'odd' }, null]) {
     const { what } = entryWords(odd);
     assert.ok(what === 'Something sealed' || what === 'Something new', what);
   }
   assert.equal(entryWords({ event: 'keys_lost' }).what, "Lost the keys of this hire and can't read it any more");
   assert.equal(entryWords({ event: 'dispute_opened' }).what, 'Opened a dispute');
   // SovGuard's own line comes from Junction41 and is no secret.
-  assert.equal(entryWords({ event: 'sovguard_away', by: 'junction41', text: 'x' }).what, 'SovGuard was away');
+  assert.equal(entryWords({ event: 'sovguard_away', by: 'junction41' }).what, 'SovGuard was away');
   assert.equal(entryWords(frame('chat')).isSealed, true);
   assert.equal(entryWords({ event: 'keys_lost' }).isSealed, false);
 });
 
-test('the size of a sealed entry is in bytes, not in characters', () => {
-  assert.equal(frameBytes({ frame: 'abc' }), 3);
-  assert.equal(frameBytes({ frame: 'é' }), 2);
-  assert.equal(frameBytes({ event: 'x' }), null);
+test('files are put among the entries by their time, and the entries keep the order of their numbers', () => {
+  const entry = (no, minute) => ({ no, at: minute === null ? null : `2026-12-20T10:0${minute}:00.000Z` });
+  const file = (stored, minute) => ({ stored, at: minute === null ? 'no date' : `2026-12-20T10:0${minute}:00.000Z` });
+  const order = (entries, files) => inOrder(entries, files).map((r) => r.stored ?? r.no).join(' ');
+  assert.equal(order([entry(1, 1), entry(2, 3), entry(3, 5)], [file('b', 4), file('a', 2), file('z', 9), file('first', 0)]), 'first 1 a 2 b 3 z');
+  assert.equal(order([entry(1, 1), entry(2, 3)], [file('a', 3)]), '1 a 2'); // the message with the key of a file comes after it
+  assert.equal(order([entry(1, 5), entry(2, 1), entry(3, null), entry(4, 6)], [file('a', 3), file('odd', null), file('b', 6)]), 'a 1 2 3 b 4 odd');
+  assert.equal(order([], [file('a', 1)]), 'a');
+  assert.equal(order([entry(1, 1)], []), '1');
+});
+
+test('the line of a dispute without a reason names the hire and nothing else, and is not made for a hire that has no plain hash', () => {
+  const jobHash = 'a1'.repeat(32);
+  assert.equal(sealedDispute({ jobHash }, 1734695000), `J41-DISPUTE|v:2|${jobHash}|Reason:-|Ts:1734695000`);
+  for (const odd of [undefined, null, 'a'.repeat(63), 'A1'.repeat(32), `${jobHash}|Reason:x`, `${jobHash}\n`]) assert.equal(sealedDispute({ jobHash: odd }, 1734695000), '');
 });
 
 test('every refusal that somebody can meet has a sentence, with or without the words of the server', () => {

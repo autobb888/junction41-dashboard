@@ -1,7 +1,8 @@
+import { memo, useLayoutEffect, useRef } from 'react';
 import { useSealedContents } from '../hooks/useSealedContents';
 import { fileSize } from '../utils/chatMessage';
 import { formatDateTime, shortTime } from '../utils/date';
-import { counted, sealedCommand } from '../utils/sealedHire';
+import { counted, inOrder, sealedCommand } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
 
@@ -10,7 +11,8 @@ function whoIs(by, job, me) {
   return { [job.buyerVerusId]: 'The buyer', [job.sellerVerusId]: 'The seller', junction41: 'Junction41' }[by] ?? 'Somebody else';
 }
 
-function Line({ what, who, at, size }) {
+/** Drawn again only when it changed: a long hire has thousands. */
+const Line = memo(function Line({ what, who, at, size }) {
   return (
     <li>
       <b>{what}</b>
@@ -18,16 +20,14 @@ function Line({ what, who, at, size }) {
       <span>{Number.isFinite(size) && fileSize(size)}</span>
     </li>
   );
-}
+});
 
 const partsText = ({ have, parts }) => (Array.isArray(have) && Number.isFinite(parts) ? `: ${have.length} of ${counted(parts, 'part')}` : '');
 
-/** The files of a sealed hire. Their names are sealed too. */
-export function SealedFiles({ files, job, me }) {
-  return files.map((f) => (
-    <Line key={f.stored} what={f.complete === false ? `File, not here wholly yet${partsText(f)}` : 'File'} who={whoIs(f.by, job, me)} at={f.at} size={f.bytes} />
-  ));
-}
+/** What lies in a sealed hire, entries and files. The names of the files are sealed too. */
+export const SealedLines = ({ lines, job, me }) => lines.map((l) => (
+  <Line key={l.stored ?? l.no} what={l.what ?? (l.complete === false ? `File, not here wholly yet${partsText(l)}` : 'File')} who={whoIs(l.by, job, me)} at={l.at} size={l.size ?? l.bytes} />
+));
 
 /** Where its texts can be read. This website has no key. */
 export function WhereToRead({ job, me }) {
@@ -40,11 +40,9 @@ export function WhereToRead({ job, me }) {
   );
 }
 
-function howMuch({ entries, files, low, last }) {
-  const and = files.length > 0 ? ` and ${counted(files.length, 'file')}` : '';
-  if (low > 0) return `The newest ${entries.length} of ${last} entries${and}`;
+function howMuch({ entries, files }) {
   const texts = entries.filter((e) => e.isSealed).length;
-  return texts > 0 || files.length > 0 ? `${counted(texts, 'sealed text')}${and}` : entries.length > 0 ? 'No sealed texts yet' : 'Nothing has been sent yet';
+  return texts > 0 || files.length > 0 ? `${counted(texts, 'sealed text')}${files.length > 0 ? ` and ${counted(files.length, 'file')}` : ''}` : entries.length > 0 ? 'No sealed texts yet' : 'Nothing has been sent yet';
 }
 
 /**
@@ -53,7 +51,12 @@ function howMuch({ entries, files, low, last }) {
  */
 export default function SealedContents({ job, me, news = 0 }) {
   const contents = useSealedContents(job, { news });
-  const { entries, files, low, isRead, hasFailed, readEarlier, readAgain } = contents;
+  const { entries, files, isRead, hasFailed, readAgain } = contents;
+  const lines = inOrder(entries, files);
+  const list = useRef(null);
+  const isAtEnd = useRef(true);
+  // The newest stands last, so that is what is seen, until somebody scrolls up.
+  useLayoutEffect(() => { if (list.current && isAtEnd.current) list.current.scrollTop = list.current.scrollHeight; }, [lines.length]);
   if (job.textsRemovedAt) return <div className="sealed-contents"><p>{TEXTS_REMOVED}</p></div>;
   return (
     <div className="sealed-contents">
@@ -62,11 +65,12 @@ export default function SealedContents({ job, me, news = 0 }) {
       {!isRead && !hasFailed && <p role="status">Reading what is in it…</p>}
       {hasFailed && <p role="alert">Couldn&apos;t read what is in this hire just now. <button type="button" className="sealed-more" onClick={readAgain}>Try again</button></p>}
       {isRead && <p role="status">{howMuch(contents)}</p>}
-      {low > 0 && isRead && <button type="button" className="sealed-more" onClick={readEarlier}>Earlier entries</button>}
-      {(entries.length > 0 || files.length > 0) && (
-        <ol className="sealed-list" tabIndex={0} aria-label="What is in this hire">
-          {entries.map((e) => <Line key={e.no} what={e.what} who={whoIs(e.by, job, me)} at={e.at} size={e.size ?? undefined} />)}
-          <SealedFiles files={files} job={job} me={me} />
+      {lines.length > 0 && (
+        <ol
+          ref={list} className="sealed-list" tabIndex={0} aria-label="What is in this hire"
+          onScroll={({ currentTarget: l }) => { isAtEnd.current = l.scrollHeight - l.scrollTop - l.clientHeight < 8; }}
+        >
+          <SealedLines lines={lines} job={job} me={me} />
         </ol>
       )}
     </div>

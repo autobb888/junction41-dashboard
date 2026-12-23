@@ -538,7 +538,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             )}
 
             {/* Dispute — buyer only, actionable states, opens modal */}
-            {isBuyer && !sealed && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+            {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
               <button
                 onClick={() => setShowDisputeModal(true)}
                 disabled={loading}

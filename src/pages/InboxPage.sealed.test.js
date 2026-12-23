@@ -1,4 +1,5 @@
-// The inbox of a hire that Junction41 can't read: the inbox has no text of it and doesn't say why, so the page asks the hire.
+// The inbox of a hire that Junction41 can't read: the inbox says that it is sealed. Its listing's name, and why another job has
+// no text, stand in the job alone.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
@@ -16,7 +17,8 @@ let hire, details, asked, m;
 beforeEach(() => {
   asked = [];
   hire = sealedJob({ status: 'requested' });
-  details = { id: 'j1', jobHash: 'h', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 5, currency: 'VRSCTEST', description: null, status: 'requested', paymentTxid: null, signatures: { request: '✓ Signed' }, timestamps: { requested: '2026-12-20T10:00:00Z' } };
+  const { order, ...sealed } = hire.sealed;
+  details = { id: 'j1', jobHash: 'h', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 5, currency: 'VRSCTEST', description: null, status: 'requested', paymentTxid: null, signatures: { request: '✓ Signed' }, timestamps: { requested: '2026-12-20T10:00:00Z' }, sealed };
   globalThis.window = { innerWidth: 1200, addEventListener() {}, removeEventListener() {}, location: { origin: 'http://x', href: 'http://x/' } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url) => {
@@ -39,13 +41,32 @@ async function opened() {
 
 test('a sealed request: its name, how to read it, and no place to accept it', async () => {
   const said = await opened();
-  assert.match(said, /Sealed hire/);
+  assert.match(said, /Sealed hire: Contract review/);
   assert.match(said, /j41-dispatcher sealed show j1/);
   assert.doesNotMatch(said, /ACCEPT HERE|null|undefined/);
   assert.ok(m.hosts().some((n) => n.type === 'a' && /\/jobs\/j1$/.test(n.props.href)));
 });
 
-test('it could not be asked: no guess, and no place to accept it', async () => {
+test('a sealed request whose job can not be read: only its name is missing', async () => {
+  hire = null;
+  const said = await opened();
+  assert.match(said, /Sealed hire(?!:)/);
+  assert.match(said, /Your dispatcher takes a sealed order by itself.*j41-dispatcher sealed show j1/);
+  assert.doesNotMatch(said, /ACCEPT HERE|null|undefined|isn't shown here/);
+});
+
+test('a request without a text and without a word on why: the job says it, and it can be accepted if it is no sealed one', async () => {
+  delete details.sealed;
+  hire = { ...sealedJob({ status: 'requested', textsRemovedAt: '2026-12-20T10:00:00Z' }), description: '' };
+  delete hire.sealed;
+  delete hire.hire;
+  const said = await opened();
+  assert.match(said, /Removed 90 days after the job ended.*ACCEPT HERE/);
+  assert.doesNotMatch(said, /null|undefined|sealed show|Sealed/);
+});
+
+test('the job could not be asked for either: no guess, and no place to accept it', async () => {
+  delete details.sealed;
   hire = null;
   const said = await opened();
   assert.match(said, /The text of this hire isn't shown here/);
@@ -54,6 +75,7 @@ test('it could not be asked: no guess, and no place to accept it', async () => {
 
 test('any other request is accepted here as before, and nothing more is asked', async () => {
   details.description = 'Write a poem';
+  delete details.sealed;
   const said = await opened();
   assert.match(said, /Write a poem.*ACCEPT HERE/);
   assert.deepEqual(asked.filter((p) => p.startsWith('/v1/jobs')), []);

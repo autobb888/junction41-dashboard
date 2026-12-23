@@ -45,6 +45,14 @@ test('the window says who can read the hire before anything is typed', async () 
   const html = render({ service: listing(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
   assert.ok(html.indexOf('Junction41 can read this hire') > 0 && html.indexOf('Junction41 can read this hire') < html.indexOf('<textarea'));
   assert.match(html, /A hire that is made on this website is never sealed/);
+  assert.match(html, /that Junction41 can(?:'|&#x27;)t read, order with a dispatcher of your own/);
+  assert.doesNotMatch(html, /j41-dispatcher/); // there is no command for it yet
+  // Only the work of a sovagent can be sealed.
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    const other = render({ service: { ...listing(), serviceType }, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
+    assert.match(other, /never sealed/);
+    assert.doesNotMatch(other, /dispatcher of your own/, serviceType);
+  }
 });
 
 test('AgentDetailPage shows the session length per listing and no idle lifecycle block', () => {
@@ -180,7 +188,7 @@ test('where the fee stands it says that a refund does not bring it back', async 
 test('a hire of anything else does not speak of rows', async () => {
   const m = await hireForm({ service: listing({}) });
   assert.match(m.text(), /Sign Your Request/);
-  assert.doesNotMatch(m.text(), /open the rows|dispatcher|Which rows/);
+  assert.doesNotMatch(m.text(), /open the rows|Junction41 dispatcher|j41-dispatcher|Which rows/);
 });
 
 test('the window of a dataset sold by the row, whole, both ways and of a file opens, with its price in words', async () => {

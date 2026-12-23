@@ -129,17 +129,27 @@ const EVENTS = {
   sovguard_away: 'SovGuard was away',
 };
 
-function kindOf(frame) {
-  try { return JSON.parse(frame)?.h?.kind; } catch { return undefined; }
-}
-
 /** One entry of a sealed hire: what it is, never what it says. */
 export function entryWords(entry) {
   if (entry?.event) return { what: own(EVENTS, entry.event) ?? 'Something new', isSealed: false };
-  return { what: own(KINDS, kindOf(entry?.frame)) ?? 'Something sealed', isSealed: true };
+  return { what: own(KINDS, entry?.kind) ?? 'Something sealed', isSealed: true };
 }
 
-export const frameBytes = (entry) => (typeof entry?.frame === 'string' ? new TextEncoder().encode(entry.frame).length : null);
+/** The files among the entries by their time. The entries stay in the order of their numbers, whatever their times say. */
+export function inOrder(entries, files) {
+  const time = ({ at }, none) => parseDate(at)?.getTime() ?? none;
+  const waiting = files.map((file) => ({ file, at: time(file, Number.MAX_SAFE_INTEGER) })).sort((a, b) => a.at - b.at);
+  let next = 0;
+  const upTo = (at) => {
+    const from = next;
+    while (next < waiting.length && waiting[next].at <= at) next += 1;
+    return waiting.slice(from, next).map(({ file }) => file);
+  };
+  return [...entries.flatMap((entry) => [...upTo(time(entry, -1)), entry]), ...upTo(Infinity)];
+}
+
+/** What the buyer signs to open a dispute without a reason: this page has no key to seal one. '' when the job has no plain hash. */
+export const sealedDispute = (job, ts) => (/^[0-9a-f]{64}$/.test(job.jobHash) ? `J41-DISPUTE|v:2|${job.jobHash}|Reason:-|Ts:${ts}` : '');
 
 const REFUSALS = {
   SEALED_HIRE_REQUIRED: 'This hire is sealed. That can only be done with the program that has its keys.',
@@ -187,7 +197,7 @@ export function sealedNote(job, isBuyer) {
   if (!isSealed(job)) return null;
   if (isBuyer) {
     return ['in_progress', 'delivered', 'paused'].includes(job.status)
-      ? "More time, sending a delivery back and a dispute need words, so they aren't done here. Use the program that made this hire." : null;
+      ? "More time and sending a delivery back need words, so they aren't done here. Use the program that made this hire." : null;
   }
   return { requested: 'Your dispatcher takes a sealed order by itself, once it has read it.', in_progress: 'Your dispatcher delivers by itself.' }[job.status] ?? null;
 }

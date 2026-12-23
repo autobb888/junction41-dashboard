@@ -23,7 +23,7 @@ function give(id, entries, files) {
 const mine = (over, sealed) => ({ ...sealedJob({ id: 'a', ...over }, sealed) });
 
 test('a sealed hire: who can read it, its steps, what lies in it, and no text box', async () => {
-  give('a', [frame(1, 'iMe'), event(2, 'junction41', 'sovguard_away', 'x'), frame(3, 'iSeller', 'delivery')], [sealedFile()]);
+  give('a', [frame(1, 'iMe'), event(2, 'junction41', 'sovguard_away'), frame(3, 'iSeller', 'delivery')], [sealedFile()]);
   const m = await rig.show([mine({}, { last: 3 })]);
   const text = said(m);
   assert.equal(text.split(LINE).length - 1, 1);
@@ -32,9 +32,9 @@ test('a sealed hire: who can read it, its steps, what lies in it, and no text bo
   assert.match(text, /Message.*You.*SovGuard was away.*Junction41.*Delivery.*The seller/);
   assert.match(text, /with the program that made this hire/);
   assert.ok(!m.box());
-  assert.doesNotMatch(buttons(m), /attach|Request Extension|Dispute|Reject|Extend/);
+  assert.doesNotMatch(buttons(m), /attach|Request Extension|Reject|Extend/);
   assert.match(buttons(m), /commands/);
-  assert.match(buttons(m), /Confirm Complete/);
+  assert.match(buttons(m), /Confirm Complete.*Dispute/);
   assert.ok(!text.includes(SECRET) && !/undefined|null|NaN|Untitled|Tell .* what to do/.test(text), text);
   assert.equal(rig.calls.filter((c) => /\/(messages|files)$/.test(c.path)).length, 0);
 });
@@ -62,7 +62,7 @@ test('the commands of a sealed hire are the ones that need no words', () => {
   const names = (o) => commandsFor({ status: 'in_progress', needs: null, canReview: false, dataset: false, ...o }).map((c) => c.name);
   const all = names({});
   const some = names({ sealed: true });
-  assert.deepEqual(all.filter((n) => !some.includes(n)), ['time', 'dispute', 'attach']);
+  assert.deepEqual(all.filter((n) => !some.includes(n)), ['time', 'attach']);
   assert.ok(names({ sealed: true, status: 'disputed' }).includes('dispute'));
 });
 

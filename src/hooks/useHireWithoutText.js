@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/api';
 
 /**
- * The job itself, for one that the inbox gives without its text: why there is none stands in the job (sealed, or removed),
- * and nowhere in the inbox. Null while it is being read, when it can't be read, and for a job that has its text.
+ * The job itself, for one that the inbox gives without its text: only there stand the listing's name of a sealed hire, and
+ * whether the text of another one was removed. Null while it is being read, when it can't be read, and for a job that has its text.
  */
 export function useHireWithoutText(details) {
   const id = details && !details.description ? details.id : null;

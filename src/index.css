@@ -151,7 +151,7 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .sealed-contents { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sealed-more { align-self: flex-start; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .sealed-list { font-size: var(--text-sm); max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
-.swam-stream .sealed-list { max-height: none; font-size: inherit; }
+.swam-stream .sealed-list { max-height: 70vh; font-size: inherit; }
 .sealed-list:focus-visible { outline: 2px solid var(--border-accent); }
 .sealed-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 9ch; align-items: baseline; gap: 0 14px; padding: 6px 12px; }
 .sealed-list li + li { border-top: 1px solid var(--border-subtle); }

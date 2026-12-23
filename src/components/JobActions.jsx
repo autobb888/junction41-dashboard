@@ -684,7 +684,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // signature may be half typed in it.
   useEffect(() => {
     if (!ask || !isBuyer) return;
-    if (sealed && (ask === 'time' || (ask === 'dispute' && job.status !== 'disputed'))) return;
+    if (sealed && ask === 'time') return;
     if (ask === 'dispute') openDispute();
     else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
     else if (!signPanel && ask === 'time') setSignPanel({ action: 'extension', type: 'extension' });
@@ -968,7 +968,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Dispute — buyer can file during in_progress, delivered, or paused */}
-        {isBuyer && !sealed && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+        {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
           <button onClick={() => setShowDisputeModal(true)} disabled={loading} className="btn-danger text-sm">
             Dispute
           </button>

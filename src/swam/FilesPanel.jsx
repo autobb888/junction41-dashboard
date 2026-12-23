@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { SealedFiles } from '../components/SealedContents';
+import { SealedLines } from '../components/SealedContents';
 import { useSealedContents } from '../hooks/useSealedContents';
 import { apiFetch } from '../utils/api';
 import { fileSize } from '../utils/chatMessage';
@@ -21,7 +21,7 @@ function SealedFilesPanel({ job, onClose }) {
       {!isRead && !hasFailed && <p className="swam-pick-note" role="status">Reading the files…</p>}
       {hasFailed && <p className="swam-pick-note">Couldn&apos;t read the files. <button type="button" className="swam-name" onClick={readAgain}>Try again</button></p>}
       {isRead && <p className="swam-pick-note">{files.length > 0 ? 'These files are sealed, and so are their names. The program that made this hire opens them.' : 'No files yet.'}</p>}
-      {files.length > 0 && <ol className="sealed-list"><SealedFiles files={files} job={job} me={user?.verusId} /></ol>}
+      {files.length > 0 && <ol className="sealed-list"><SealedLines lines={files} job={job} me={user?.verusId} /></ol>}
     </Panel>
   );
 }

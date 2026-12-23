@@ -42,12 +42,39 @@ const text = (m) => m.text().replace(/\s+/g, ' ');
 const areas = (m) => m.hosts().filter((n) => n.type === 'textarea').length;
 const modal = (job, role, over) => open('components/DisputeModal.jsx', { job, role, dispute: over && { ...DISPUTE, ...over }, onClose() {}, onAction() {} });
 
-test('a dispute of a sealed hire is not filed here', async () => {
+test('a dispute of a sealed hire is filed here without its reason, signed with a command', async () => {
   const m = await modal(sealedJob({ status: 'delivered' }), 'buyer', null);
-  assert.match(text(m), /File it with the program that made this hire/);
+  assert.match(text(m), /Use the program that made this hire to tell the seller what is wrong/);
   assert.equal(areas(m), 0);
-  assert.ok(!m.hosts().some((n) => n.type === 'button' && /File Dispute/.test(m.textOf(n))));
-  assert.equal(areas(await modal(plain({ status: 'delivered' }), 'buyer', null)), 1);
+  assert.doesNotMatch(text(m), /At least|\/2000|Sign with Verus Mobile/);
+  const [, line, ts] = /signmessage 'me@' '(J41-DISPUTE\|v:2\|a{64}\|Reason:-\|Ts:(\d+))'/.exec(text(m)) ?? assert.fail(text(m));
+  assert.ok(Math.abs(Number(ts) - Date.now() / 1000) < 60);
+  const file = () => m.button(/File Dispute/);
+  assert.equal(file().props.disabled, true);
+  m.change(m.byLabel('Paste signature'), ' SIG ');
+  assert.equal(file().props.disabled, false);
+  m.click(file());
+  await flush();
+  assert.deepEqual(calls.find((c) => /\/dispute$/.test(c.url)).body, { v: 2, text: line, signature: 'SIG' });
+});
+
+test('a dispute of any other hire is filed with its reason, as before', async () => {
+  const m = await modal(plain({ status: 'delivered' }), 'buyer', null);
+  assert.equal(areas(m), 1);
+  assert.doesNotMatch(text(m), /signmessage|Sign with Verus Mobile|seal|program that made/);
+  m.change(m.byLabel('Dispute reason'), 'It is broken');
+  assert.match(text(m), /signmessage 'me@' 'J41-DISPUTE\|Job:a{64}\|Reason:It is broken\|Ts:\d+\|I am raising a dispute on this job\.'/);
+  assert.match(text(m), /Sign with Verus Mobile/);
+  m.change(m.byLabel('Paste signature'), 'SIG');
+  m.click(m.button(/File Dispute/));
+  await flush();
+  assert.deepEqual(Object.keys(calls.find((c) => /\/dispute$/.test(c.url)).body).sort(), ['reason', 'signature', 'timestamp']);
+});
+
+test('a sealed hire without a plain hash gives nothing to sign', async () => {
+  const m = await modal(sealedJob({ status: 'delivered', jobHash: `${'a'.repeat(64)}|Reason:x` }), 'buyer', null);
+  assert.doesNotMatch(text(m), /signmessage|File Dispute/);
+  assert.match(text(m), /File it with the program that made this hire/);
 });
 
 test('the seller answers with their dispatcher, or here without a word', async () => {
@@ -56,7 +83,6 @@ test('the seller answers with their dispatcher, or here without a word', async (
   assert.match(text(m), SEALED);
   assert.match(text(m), /j41-dispatcher respond-dispute j1 --agent "YOUR-SOVAGENT" --action refund --refund-percent 50 --message "YOUR WORDS"/);
   assert.equal(areas(m), 0);
-  assert.doesNotMatch(text(m), /Sign with Verus Mobile/); // the phone's answer needs a text
   m.click(m.button(/^\s*Rework/));
   assert.match(text(m), /--action rework --rework-cost 0 /);
   m.click(m.button(/^\s*Refund\s*$/));
@@ -67,12 +93,34 @@ test('the seller answers with their dispatcher, or here without a word', async (
   assert.deepEqual(Object.keys(sent).sort(), ['action', 'refundPercent', 'signature', 'timestamp']);
 });
 
+test('the seller of a sealed hire answers with the phone, and no words are sent with it', async () => {
+  globalThis.__me = 'iSeller';
+  const m = await modal(sealedJob({ status: 'disputed' }), 'seller', {});
+  m.click(m.button(/Sign with Verus Mobile/));
+  const asked = async () => {
+    m.click(m.button(/Show phone code/));
+    await flush();
+    return calls.findLast((c) => /action-consent\/challenge/.test(c.url)).body;
+  };
+  assert.deepEqual(await asked(), { action: 'dispute_respond', jobId: 'j1', respond: 'refund', refundPercent: 50 });
+  assert.ok(m.hosts().some((n) => n.props['data-qr']));
+  m.click(m.button(/^\s*Rework/)); // another answer than the one in the code: the code goes
+  assert.ok(!m.hosts().some((n) => n.props['data-qr']));
+  assert.deepEqual(await asked(), { action: 'dispute_respond', jobId: 'j1', respond: 'rework', reworkCost: 0 });
+  m.click(m.button(/^\s*Reject\s*$/));
+  assert.deepEqual(await asked(), { action: 'dispute_respond', jobId: 'j1', respond: 'rejected' });
+});
+
 test('the seller of any other hire still answers with words', async () => {
   globalThis.__me = 'iSeller';
   const m = await modal(plain({ status: 'disputed' }), 'seller', { reason: 'It is broken' });
   assert.match(text(m), /It is broken/);
-  assert.doesNotMatch(text(m), /respond-dispute|sealed/);
+  assert.doesNotMatch(text(m), /respond-dispute|sealed|Sign with Verus Mobile/);
   m.change(m.byLabel('Response to dispute'), 'Sorry');
+  m.click(m.button(/Sign with Verus Mobile/));
+  m.click(m.button(/Show phone code/));
+  await flush();
+  assert.equal(calls.findLast((c) => /action-consent\/challenge/.test(c.url)).body.message, 'Sorry');
   m.change(m.byLabel('Paste signature'), 'SIG');
   m.click(m.button(/Refund 50%/));
   await flush();

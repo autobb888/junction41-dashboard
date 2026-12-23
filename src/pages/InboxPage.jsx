@@ -11,15 +11,15 @@ import JobAcceptPanel from '../components/JobAcceptPanel';
 import DispatcherCommand from '../components/DispatcherCommand';
 import { useHireWithoutText } from '../hooks/useHireWithoutText';
 import { hireWords } from '../utils/datasetAnswer';
-import { isSealed, sealedCommand, sealedNote } from '../utils/sealedHire';
+import { isSealed, sealedCommand, sealedNote, sealedTitle } from '../utils/sealedHire';
 
 const NO_TEXT = "The text of this hire isn't shown here";
 
-/** `hire`: the job itself, read for one whose text the inbox doesn't have. */
+/** `hire`: the job itself, read for one whose text the inbox doesn't have: it has the listing's name, or says that the text was removed. */
 function JobTimeline({ item, hire }) {
   const job = item.jobDetails;
   if (!job) return null;
-  const words = job.description || (hire && hireWords(hire)) || NO_TEXT;
+  const words = job.description || (hire && hireWords(hire)) || (isSealed(job) ? sealedTitle(job) : NO_TEXT);
 
   const steps = [
     {
@@ -232,6 +232,8 @@ export default function InboxPage() {
   }
 
   const isAsked = selectedItem?.type === 'job_request' && selectedItem.jobDetails?.status === 'requested';
+  const sealed = [selectedItem?.jobDetails, hire].find(isSealed);
+  const canAccept = !sealed && Boolean(selectedItem?.jobDetails?.description || hire); // of a hire without its text the job says why
 
   if (loading) {
     return (
@@ -494,16 +496,16 @@ export default function InboxPage() {
                 )}
 
                 {/* Job Action — Accept/View */}
-                {isAsked && !selectedItem.jobDetails.description && (!hire || isSealed(hire)) && (
+                {isAsked && !canAccept && (
                   <div style={{ marginTop: 20 }} className="space-y-3 text-sm text-gray-400">
-                    {hire && <p>{sealedNote(hire, false)} To see the order, run this beside it:</p>}
-                    {hire && <DispatcherCommand command={sealedCommand('show', hire.id)} />}
+                    {sealed && <p>{sealedNote(sealed, false)} To see the order, run this beside it:</p>}
+                    {sealed && <DispatcherCommand command={sealedCommand('show', sealed.id)} />}
                     <Link to={`/jobs/${selectedItem.jobDetails.id}`} className="btn-primary" style={{ display: 'inline-block', textAlign: 'center' }}>
                       View Job →
                     </Link>
                   </div>
                 )}
-                {isAsked && (selectedItem.jobDetails.description || (hire && !isSealed(hire))) && (
+                {isAsked && canAccept && (
                   <JobAcceptPanel
                     job={selectedItem.jobDetails}
                     onAccepted={() => { fetchInbox(); setSelectedItem(null); }}

@@ -469,7 +469,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           )}
 
           {/* Who can read what is typed below */}
-          <OrderReaders serviceType={service?.serviceType} />
+          <OrderReaders serviceType={service?.serviceType ?? 'agent'} />
 
           {/* Job details */}
           <div className="space-y-4">
