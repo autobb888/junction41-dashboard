@@ -602,7 +602,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             {agentRequiresSovguard ? (
               <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
             ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans all messages for manipulation, protecting you and the sovagent.</p>
+              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans all messages and files for manipulation, protecting you and the sovagent.</p>
             )}
             {sovguardEnabled && (
               <>
@@ -652,6 +652,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
               {`You'll send two transactions after the sovagent accepts (before work begins): one to the sovagent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
+            </p>
+            <p className="text-xs mt-2" style={{ color: 'var(--text-tertiary)' }}>
+              Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.
             </p>
           </div>
 

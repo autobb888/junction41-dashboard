@@ -57,7 +57,7 @@ function Price({ price, dataset, came }) {
       <p className="dataset-exact">
         {dataset.kind === 'file' ? `The file, ${fileSize(bytes)}` : rowsText(rows, bytes)}: <b>{`${amount} ${currency}`}</b>{`, plus ${fee} fee`}
       </p>
-      <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to the seller.</p>
+      <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to the seller. If a dispute ends in a refund, the fee comes back only when Junction41&apos;s check found the data wrong.</p>
       {isMuchForPhone(bytes) && <p>That is a lot to open on a phone, and it may stop halfway. Buy it on a computer, with your phone as the wallet.</p>}
       {Number(listed.amount) !== Number(price.price) && <p>{`The seller asks ${price.price} ${currency} ${per} now, not ${listed.amount}.`}</p>}
     </div>

@@ -191,6 +191,7 @@ test('a file has no rows to count', async () => {
   const m = await hireWindow(FOUR_KINDS[3].dataset);
   await m.press(CHECK);
   assert.match(m.says(), /The file, 1\.2 MB: 2 VRSCTEST, plus 0\.1 fee/);
+  assert.match(m.says(), /The fee goes to Junction41, the rest to the seller\. If a dispute ends in a refund, the fee comes back only when Junction41's check found the data wrong\./);
   assert.doesNotMatch(m.says(), /0 rows|has no rows|too large for a proof/);
 });
 
