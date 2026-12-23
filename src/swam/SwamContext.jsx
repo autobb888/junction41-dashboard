@@ -197,7 +197,8 @@ export function SwamProvider({ children }) {
   useEffect(() => {
     if (!me || state.status !== 'ready' || jobs.length === 0) return;
     if (JSON.stringify(sync.tabs) === JSON.stringify(state.tabs)) saveTabs(me, state.tabs, browserStorage());
-    else commit((s) => (s.me === me ? { ...s, tabs: sync.tabs } : s));
+    // From the newest state, not from what was drawn: a project opened since then would lose its tab again.
+    else commit((s) => (s.me === me ? { ...s, tabs: syncTabs(projectsOf(s), s.tabs).tabs } : s));
   }, [me, state.status, state.tabs, sync, jobs.length, commit]);
 
   const value = {

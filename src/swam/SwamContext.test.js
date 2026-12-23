@@ -136,6 +136,28 @@ test('opening one already in the list asks for nothing', async () => {
   assert.deepEqual(urls, [LIST]);
 });
 
+// As SwamShell does it: the project in the address is opened from an effect, in the same turn in which the list arrives and
+// the hires still running get their tabs.
+test('a link to a finished hire opens it, though the hires still running get their tabs in the same turn', async () => {
+  list = [job('a'), job('old', { status: 'completed' })];
+  const LINK = `
+    import { createElement, useEffect } from 'react';
+    import { SwamProvider, useSwam } from './swam/SwamContext';
+    function Shell() {
+      const s = useSwam(); globalThis.__swam = s; const ready = s.status === 'ready';
+      useEffect(() => { s.ensureLoaded(); }, [s.ensureLoaded]);
+      useEffect(() => { if (ready) s.open('old'); }, [ready, s.open]);
+      return s.status + ' ' + s.ids.join(',');
+    }
+    export default function Probe() { return createElement(SwamProvider, null, createElement(Shell)); }`;
+  const m = (await loadForMount(null, { source: LINK, stubs: STUBS }))({});
+  mounted.push(m);
+  await flush();
+  assert.deepEqual([...swam().ids].sort(), ['a', 'old']);
+  assert.equal(swam().activeId, 'old');
+  assert.deepEqual(JSON.parse(stored['j41.swam.tabs.v1:iMe']).opened.sort(), ['a', 'old']);
+});
+
 test('closing the open project moves to its neighbour; closing another leaves it', async () => {
   list = many(3);
   const m = await open();
