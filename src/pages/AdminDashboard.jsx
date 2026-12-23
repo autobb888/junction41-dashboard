@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { useToast } from '../components/Toast';
+import SovguardAdmin from '../components/SovguardAdmin';
 import { tierLabel, tierStyle } from '../utils/authenticity';
 import {
   ShieldCheck, Users, Briefcase, Star, Wrench, Activity,
@@ -304,6 +305,8 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+
+      <SovguardAdmin sovguard={data.sovguard} />
 
       {/* Stuck Reviews — dispatcher claims to have written these, but they've never landed on-chain */}
       <div className="rounded-xl border p-5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
