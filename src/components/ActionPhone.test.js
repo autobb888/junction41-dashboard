@@ -242,9 +242,11 @@ test('award: the code carries the selected application ids; the boxes are locked
   routes.push([/action-consent\/confirm\/w1$/, () => new Promise((r) => { release = () => r(ok({ action: 'bounty_award', subjectId: 'b1', updated: true, result: { data: { status: 'awarded', jobsCreated: ['j1', 'j2'] } } })()); })]);
   const m = await mount('pages/BountyDetailPage.jsx', {});
   const boxes = () => m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox');
+  assert.doesNotMatch(m.text(), /can read this hire/);
   m.change(boxes()[1]);
   m.change(boxes()[0]);
   await flush();
+  assert.match(m.text(), /Junction41 can read this hire/);
   m.click(m.button('Sign with Verus Mobile'));
   m.click(m.button('Show phone code'));
   await flush();

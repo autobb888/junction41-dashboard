@@ -3,6 +3,7 @@ import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Cl
 import ResolvedId from './ResolvedId';
 import { useAuth } from '../context/AuthContext';
 import { disputeStep } from '../utils/saleCheck';
+import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -68,7 +69,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
                 <span className="text-[10px] text-gray-500">by</span>
                 <ResolvedId address={dispute.raised_by} size="xs" />
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{job?.textsRemovedAt ? TEXTS_REMOVED : dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) ? SEALED_WORDS : dispute.reason}</p>
             </div>
           </div>
         </div>
@@ -89,7 +90,8 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
               </div>
               <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
                 {step.text && <p className="text-gray-300 text-xs leading-relaxed">{step.text}</p>}
-                {dispute.response && (
+                {isSealed(job) && !job.textsRemovedAt && <p className="text-gray-300 text-xs leading-relaxed mb-2">{SEALED_WORDS}</p>}
+                {!isSealed(job) && dispute.response && (
                   <p className="text-gray-300 text-xs leading-relaxed mb-2">{dispute.response}</p>
                 )}
                 <div className="flex flex-wrap gap-3 text-[11px]">

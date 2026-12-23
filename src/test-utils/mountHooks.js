@@ -133,7 +133,11 @@ class Focus {
 
   /** What Tab goes to, in order. */
   stops() {
-    return [...this.elements.values()].filter(({ at, host: { type, props } }) => (['button', 'input', 'select', 'textarea'].includes(type) || props.href || props.tabIndex >= 0) && !this.isDisabled(at));
+    const isFolded = (el) => { const fold = el.closest('details:not([open])'); return Boolean(fold) && !(el.host.type === 'summary' && el.at.startsWith(`${fold.at}.`)); };
+    return [...this.elements.values()].filter((el) => {
+      const { type, props } = el.host;
+      return (['button', 'input', 'select', 'textarea', 'summary'].includes(type) || props.href || props.tabIndex >= 0) && !this.isDisabled(el.at) && !isFolded(el);
+    });
   }
 
   /** After a drawing, before its effects. */

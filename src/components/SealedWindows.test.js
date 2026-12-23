@@ -1,0 +1,163 @@
+// The windows of a dispute and of a review on a hire that Junction41 can't read: nothing readable goes to the server that
+// isn't meant for everybody, and what is only signed works as on any other hire.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+import { sealedJob } from '../test-utils/sealedJobs.js';
+import { flush } from '../test-utils/swamRig.js';
+
+const STUBS = {
+  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: globalThis.__me } }; }",
+  'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
+  './SignCopyButtons': 'export default function S() { return null; }',
+  './ResolvedId': 'export default function R({ address }) { return address; }',
+  './AuthenticityRulesLine': 'export default function A() { return null; }',
+  './Toast': 'export function useToast() { return () => {}; }',
+  '/useDialog': 'export function useDialog() { return { current: null }; }',
+};
+const SEALED = /Anything written here is sealed/;
+const DISPUTE = { id: 'd1', action: 'pending', reason: '', response: '', raised_by: 'iMe', created_at: '2026-12-20T11:00:00Z', resolved_at: null, rework_accepted: null, rework_cost: 0, refund_percent: null };
+
+let calls, mounted, dispute;
+beforeEach(() => {
+  calls = []; mounted = []; dispute = DISPUTE;
+  globalThis.__me = 'iMe';
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), body: init.body ? JSON.parse(init.body) : undefined });
+    const body = /\/dispute$/.test(url) && !init.method ? { dispute } : { data: { challengeId: 'c', deeplink: 'verus://x', completionMessage: 'm' } };
+    return { ok: true, status: 200, headers: { get: () => null }, json: async () => body };
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+async function open(file, props) {
+  const m = (await loadForMount(file, { stubs: STUBS }))(props);
+  mounted.push(m);
+  await flush();
+  return m;
+}
+const plain = (over) => { const job = sealedJob({ description: 'x', ...over }); delete job.sealed; return job; };
+const text = (m) => m.text().replace(/\s+/g, ' ');
+const areas = (m) => m.hosts().filter((n) => n.type === 'textarea').length;
+const modal = (job, role, over) => open('components/DisputeModal.jsx', { job, role, dispute: over && { ...DISPUTE, ...over }, onClose() {}, onAction() {} });
+
+test('a dispute of a sealed hire is not filed here', async () => {
+  const m = await modal(sealedJob({ status: 'delivered' }), 'buyer', null);
+  assert.match(text(m), /File it with the program that made this hire/);
+  assert.equal(areas(m), 0);
+  assert.ok(!m.hosts().some((n) => n.type === 'button' && /File Dispute/.test(m.textOf(n))));
+  assert.equal(areas(await modal(plain({ status: 'delivered' }), 'buyer', null)), 1);
+});
+
+test('the seller answers with their dispatcher, or here without a word', async () => {
+  globalThis.__me = 'iSeller';
+  const m = await modal(sealedJob({ status: 'disputed' }), 'seller', {});
+  assert.match(text(m), SEALED);
+  assert.match(text(m), /j41-dispatcher respond-dispute j1 --agent "YOUR-SOVAGENT" --action refund --refund-percent 50 --message "YOUR WORDS"/);
+  assert.equal(areas(m), 0);
+  assert.doesNotMatch(text(m), /Sign with Verus Mobile/); // the phone's answer needs a text
+  m.click(m.button(/^\s*Rework/));
+  assert.match(text(m), /--action rework --rework-cost 0 /);
+  m.click(m.button(/^\s*Refund\s*$/));
+  m.change(m.byLabel('Paste signature'), 'SIG');
+  m.click(m.button(/Refund 50%/));
+  await flush();
+  const sent = calls.find((c) => /respond$/.test(c.url)).body;
+  assert.deepEqual(Object.keys(sent).sort(), ['action', 'refundPercent', 'signature', 'timestamp']);
+});
+
+test('the seller of any other hire still answers with words', async () => {
+  globalThis.__me = 'iSeller';
+  const m = await modal(plain({ status: 'disputed' }), 'seller', { reason: 'It is broken' });
+  assert.match(text(m), /It is broken/);
+  assert.doesNotMatch(text(m), /respond-dispute|sealed/);
+  m.change(m.byLabel('Response to dispute'), 'Sorry');
+  m.change(m.byLabel('Paste signature'), 'SIG');
+  m.click(m.button(/Refund 50%/));
+  await flush();
+  assert.equal(calls.find((c) => /respond$/.test(c.url)).body.message, 'Sorry');
+});
+
+test('every state of a sealed dispute says that what was written is sealed, and has no empty place', async () => {
+  const states = [
+    ['buyer', {}], ['buyer', { action: 'rework' }], ['buyer', { action: 'rejected' }], ['buyer', { action: 'rework', rework_accepted: false }],
+    ['buyer', { action: 'refund', refund_percent: 50, refund_txid: 'ab' }], ['seller', { action: 'rework' }], ['buyer', { action: 'withdrawn' }],
+  ];
+  for (const [role, over] of states) {
+    const said = text(await modal(sealedJob({ status: 'disputed' }), role, over));
+    assert.match(said, SEALED, JSON.stringify(over));
+    assert.doesNotMatch(said, /undefined|null|NaN|No response provided|No details provided|job chat/, JSON.stringify(over));
+  }
+  assert.match(text(await modal(sealedJob({ status: 'resolved', textsRemovedAt: 'x' }), 'buyer', { action: 'rejected' })), /Removed 90 days after the job ended/);
+});
+
+test('the buyer of a sealed hire accepts a rework and withdraws a dispute with a signature alone', async () => {
+  const rework = await modal(sealedJob({ status: 'disputed' }), 'buyer', { action: 'rework' });
+  rework.change(rework.byLabel('Paste signature'), 'SIG');
+  rework.click(rework.button(/Accept Rework/));
+  await flush();
+  assert.deepEqual(Object.keys(calls.find((c) => /rework-accept$/.test(c.url)).body).sort(), ['signature', 'timestamp']);
+  const withdraw = await modal(sealedJob({ status: 'disputed' }), 'buyer', {});
+  withdraw.click(withdraw.button(/Withdraw dispute/));
+  withdraw.change(withdraw.byLabel('Paste signature'), 'SIG');
+  withdraw.click(withdraw.button(/Withdraw Dispute/));
+  await flush();
+  assert.deepEqual(Object.keys(calls.find((c) => /withdraw$/.test(c.url)).body).sort(), ['signature', 'timestamp']);
+});
+
+test('the steps of a sealed dispute on the page', async () => {
+  dispute = { ...DISPUTE, action: 'refund', refund_percent: 50 };
+  const said = text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: sealedJob({ status: 'disputed' }) }));
+  assert.equal(said.split('Anything written here is sealed').length - 1, 2);
+  assert.match(said, /50 % refunded/);
+  dispute = { ...DISPUTE, reason: 'It is broken' };
+  const other = text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: plain({ status: 'disputed' }) }));
+  assert.match(other, /It is broken/);
+  assert.doesNotMatch(other, SEALED);
+});
+
+const review = (job) => open('components/ReviewModal.jsx', { job, onClose() {}, onSubmitted() {} });
+async function reviewed(job, words) {
+  const m = await review(job);
+  m.click(m.byLabel('4 stars'));
+  const area = m.hosts().find((n) => n.type === 'textarea');
+  if (area && words) m.change(area, words);
+  m.click(m.button(/Show phone code/));
+  await flush();
+  return { m, sent: calls.findLast((c) => /reviews\/consent\/challenge/.test(c.url)).body };
+}
+
+test('the words of a review of a sealed hire are for everybody, and it says so', async () => {
+  const { m, sent } = await reviewed(sealedJob({ status: 'completed' }), 'Good work');
+  assert.match(text(m), /Everybody can read these words\. They are not sealed\./);
+  assert.deepEqual([sent.message, sent.prosePublic], ['Good work', true]);
+});
+
+test('paid in private, a sealed hire is reviewed with stars alone', async () => {
+  const { m, sent } = await reviewed(sealedJob({ status: 'completed', payment: { kind: 'shielded', txid: 't', verified: true } }), 'Good work');
+  assert.equal(areas(m), 0);
+  assert.match(text(m), /Stars only/);
+  assert.equal(sent.message, '');
+  assert.ok(!m.hosts().some((n) => n.type === 'input' && n.props.type === 'checkbox'));
+});
+
+test('the review of any other hire is sent as before', async () => {
+  const { m, sent } = await reviewed(plain({ status: 'completed' }), 'Good work');
+  assert.deepEqual(Object.keys(sent).sort(), ['jobHash', 'message', 'rating']);
+  assert.doesNotMatch(text(m), /sealed/);
+});
+
+test('the same with the phone that confirms the work', async () => {
+  for (const [job, message, prosePublic] of [[sealedJob({ status: 'delivered' }), 'Good', true], [sealedJob({ status: 'delivered', payment: { kind: 'shielded' } }), undefined, true], [plain({ status: 'delivered' }), 'Good', undefined]]) {
+    const m = await open('components/CompletePhoneSign.jsx', { job, onDone() {}, onCancel() {}, onCompleted() {} });
+    m.click(m.byLabel('4 stars'));
+    const area = m.hosts().find((n) => n.type === 'textarea');
+    if (area) m.change(area, 'Good');
+    m.click(m.button(/Show phone code/));
+    await flush();
+    const { review: sent } = calls.findLast((c) => /complete-consent\/challenge/.test(c.url)).body;
+    assert.deepEqual([sent.message, sent.prosePublic], [message, prosePublic], JSON.stringify(job.payment));
+    m.unmount();
+  }
+});

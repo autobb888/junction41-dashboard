@@ -6,6 +6,7 @@ import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
 import BountyListingPicker from '../components/BountyListingPicker';
+import { OrderReaders } from '../components/HireReaders';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import { signMessageCommand } from '../utils/shellQuote';
@@ -435,6 +436,7 @@ export default function BountyDetailPage() {
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>
+            <OrderReaders />
             <CliSignBlock
               idName={idName}
               message={awardSignMessage}

@@ -87,6 +87,12 @@ test('what happens if the data is bad is said before the price, in the words of 
   assert.ok(!(await hireWindow()).says().includes('undefined'));
 });
 
+test('who reads the question and the data stands in the window, before the price', async () => {
+  const says = (await hireWindow()).says();
+  assert.match(says, /Junction41 can read this hire/);
+  assert.match(says, /Junction41 reads the question and the messages, and in a dispute the data too/);
+});
+
 // ── What to buy ─────────────────────────────────────────────────────────────
 test('rows or everything is a choice only where both have a price; everything asks nothing more', async () => {
   for (const { dataset, says } of FOUR_KINDS) {

@@ -12,6 +12,7 @@ import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
+import { OrderReaders } from './HireReaders';
 import AuthenticityCard from './AuthenticityCard';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { listedHirePrice } from '../utils/hirePrice';
@@ -466,6 +467,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </div>
             </div>
           )}
+
+          {/* Who can read what is typed below */}
+          <OrderReaders serviceType={service?.serviceType} />
 
           {/* Job details */}
           <div className="space-y-4">

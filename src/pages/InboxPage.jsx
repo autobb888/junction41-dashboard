@@ -8,16 +8,24 @@ import { SkeletonList } from '../components/Skeleton';
 import StrongLanguage from '../components/StrongLanguage';
 import IdentityUpdatePhone from '../components/IdentityUpdatePhone';
 import JobAcceptPanel from '../components/JobAcceptPanel';
+import DispatcherCommand from '../components/DispatcherCommand';
+import { useHireWithoutText } from '../hooks/useHireWithoutText';
+import { hireWords } from '../utils/datasetAnswer';
+import { isSealed, sealedCommand, sealedNote } from '../utils/sealedHire';
 
-function JobTimeline({ item }) {
+const NO_TEXT = "The text of this hire isn't shown here";
+
+/** `hire`: the job itself, read for one whose text the inbox doesn't have. */
+function JobTimeline({ item, hire }) {
   const job = item.jobDetails;
   if (!job) return null;
+  const words = job.description || (hire && hireWords(hire)) || NO_TEXT;
 
   const steps = [
     {
       icon: '📋',
       label: 'Job Requested',
-      detail: `${job.description}`,
+      detail: words,
       sub: `${job.amount} ${job.currency}`,
       time: job.timestamps.requested,
       done: true,
@@ -66,7 +74,7 @@ function JobTimeline({ item }) {
     <div>
       {/* Job header */}
       <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <p style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)' }}>{job.description}</p>
+        <p style={{ fontSize: 16, fontWeight: 600, color: job.description ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{words}</p>
         <div style={{ display: 'flex', gap: 16, marginTop: 8 }}>
           <ResolvedId address={job.buyerVerusId} size="sm" />
           <span style={{ color: 'var(--text-muted)', alignSelf: 'center' }}>→</span>
@@ -151,6 +159,8 @@ export default function InboxPage() {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [confirmingReject, setConfirmingReject] = useState(null);
 
+  const hire = useHireWithoutText(selectedItem?.jobDetails);
+
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth < 768);
     window.addEventListener('resize', handler);
@@ -220,6 +230,8 @@ export default function InboxPage() {
       setError(err.message);
     }
   }
+
+  const isAsked = selectedItem?.type === 'job_request' && selectedItem.jobDetails?.status === 'requested';
 
   if (loading) {
     return (
@@ -441,7 +453,7 @@ export default function InboxPage() {
               <div style={{ flex: 1, padding: 24, overflowY: 'auto' }}>
                 {/* Job Timeline */}
                 {selectedItem.jobDetails ? (
-                  <JobTimeline item={selectedItem} />
+                  <JobTimeline item={selectedItem} hire={hire} />
                 ) : (
                   <>
                     {/* Detail rows for reviews */}
@@ -482,7 +494,16 @@ export default function InboxPage() {
                 )}
 
                 {/* Job Action — Accept/View */}
-                {selectedItem.jobDetails && selectedItem.type === 'job_request' && selectedItem.jobDetails.status === 'requested' && (
+                {isAsked && !selectedItem.jobDetails.description && (!hire || isSealed(hire)) && (
+                  <div style={{ marginTop: 20 }} className="space-y-3 text-sm text-gray-400">
+                    {hire && <p>{sealedNote(hire, false)} To see the order, run this beside it:</p>}
+                    {hire && <DispatcherCommand command={sealedCommand('show', hire.id)} />}
+                    <Link to={`/jobs/${selectedItem.jobDetails.id}`} className="btn-primary" style={{ display: 'inline-block', textAlign: 'center' }}>
+                      View Job →
+                    </Link>
+                  </div>
+                )}
+                {isAsked && (selectedItem.jobDetails.description || (hire && !isSealed(hire))) && (
                   <JobAcceptPanel
                     job={selectedItem.jobDetails}
                     onAccepted={() => { fetchInbox(); setSelectedItem(null); }}

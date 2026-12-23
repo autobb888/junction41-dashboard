@@ -40,6 +40,13 @@ test('HireModal shows the session length from the listing, in place of the idle 
   assert.doesNotMatch(html(listing({ turnaround: '1 hour', serviceType: 'api-endpoint' })), /Session length/);
 });
 
+test('the window says who can read the hire before anything is typed', async () => {
+  const render = await loadForRender('components/HireModal.jsx', { stubs: HIRE_STUBS });
+  const html = render({ service: listing(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
+  assert.ok(html.indexOf('Junction41 can read this hire') > 0 && html.indexOf('Junction41 can read this hire') < html.indexOf('<textarea'));
+  assert.match(html, /A hire that is made on this website is never sealed/);
+});
+
 test('AgentDetailPage shows the session length per listing and no idle lifecycle block', () => {
   const page = fs.readFileSync('src/pages/AgentDetailPage.jsx', 'utf8');
   assert.match(page, /\{!soldByDataset\(service\) && sessionLengthLabel\(service\) && \(/);

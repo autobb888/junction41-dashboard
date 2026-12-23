@@ -16,7 +16,9 @@ import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
+import { isSealed, refusalText, respondCommand, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
+import DispatcherCommand from './DispatcherCommand';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -52,6 +54,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const [phoneLocked, setPhoneLocked] = useState(false);
 
   const modalRef = useDialog(onClose);
+  const sealed = isSealed(job); // nothing written is shown or sent; what needs only a signature works
 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
   const mayAskForKey = isSale(job) && Boolean(job.sale) && role === 'buyer' && !dispute;
@@ -74,7 +77,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
   const isFilingPhase = !dispute;
   // A text that was removed comes as '', one that was never written as null.
-  const words = (text) => (job.textsRemovedAt && text === '' ? TEXTS_REMOVED : text);
+  const words = (text) => (job.textsRemovedAt && (sealed || text === '') ? TEXTS_REMOVED : sealed ? SEALED_WORDS : text);
   const isRespondPhase = dispute?.action === 'pending' && role === 'seller';
   const isReworkAcceptPhase = canRework && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
   const isRejectedPhase = dispute?.action === 'rejected';
@@ -120,7 +123,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
       });
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error?.message || 'Failed to file dispute');
+        throw new Error(refusalText(data, 'Failed to file dispute'));
       }
       onAction?.('filed');
       onClose();
@@ -137,7 +140,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     try {
       const body = {
         action,
-        message: response,
+        ...(!sealed && { message: response }),
         timestamp: ts,
         signature: sig.trim(),
       };
@@ -152,7 +155,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
       });
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error?.message || 'Failed to respond');
+        throw new Error(refusalText(data, 'Failed to respond'));
       }
       onAction?.('responded');
       onClose();
@@ -190,7 +193,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
       });
       if (!res.ok) {
         const data = await res.json();
-        throw new Error(data.error?.message || 'Failed to withdraw the dispute');
+        throw new Error(refusalText(data, 'Failed to withdraw the dispute'));
       }
       onAction?.('withdrawn');
       onClose();
@@ -297,7 +300,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
         {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
 
         {/* Filing phase — buyer */}
-        {isFilingPhase && (
+        {isFilingPhase && sealed && <p className="text-sm text-gray-400">A dispute needs words, and this hire is sealed. File it with the program that made this hire.</p>}
+        {isFilingPhase && !sealed && (
           <>
             <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? 'the data' : 'the delivered work'}.</p>
             <textarea
@@ -402,7 +406,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               </div>
             )}
 
-            <textarea
+            {sealed ? (
+              <div className="text-sm text-gray-400 space-y-2">
+                <p>To say something with it, answer with your dispatcher:</p>
+                <DispatcherCommand command={respondCommand(job.id, action, { refundPercent, reworkCost })} />
+                <p>Or answer here, without words:</p>
+              </div>
+            ) : <textarea
               value={response}
               disabled={phoneLocked}
               onChange={e => setResponse(e.target.value)}
@@ -412,11 +422,11 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               placeholder={action === 'rejected' ? 'Explain your side...' : 'Add a note (optional)'}
               maxLength={2000}
               aria-label="Response to dispute"
-            />
-            {response.length >= 1 && signatureSection(respondMsg)}
+            />}
+            {(sealed || response.length >= 1) && signatureSection(respondMsg)}
             <button
               onClick={handleRespond}
-              disabled={loading || response.length < 1 || !sig.trim()}
+              disabled={loading || (!sealed && response.length < 1) || !sig.trim()}
               className={`w-full mt-4 py-2.5 rounded-lg text-sm font-semibold text-black disabled:opacity-50 ${
                 action === 'rejected' ? 'bg-red-500' : action === 'refund' ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
@@ -425,8 +435,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
             </button>
             {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
                 what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
-            {(response.length >= 1 || phoneLocked) && phoneToggle()}
-            {(response.length >= 1 || phoneLocked) && phoneOpen && (
+            {!sealed && (response.length >= 1 || phoneLocked) && phoneToggle()}
+            {!sealed && (response.length >= 1 || phoneLocked) && phoneOpen && (
               <ActionPhoneSign
                 action="dispute_respond"
                 payload={{
@@ -532,7 +542,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               <p className="text-sm text-amber-400 font-medium mb-1">Rework was declined.</p>
               <p className="text-xs text-gray-400">
                 The dispute remains open for resolution. Both parties may negotiate further
-                through the job chat, or escalate through external arbitration.
+                {sealed ? ' with their own programs' : ' through the job chat'}, or escalate through external arbitration.
               </p>
             </div>
             <button

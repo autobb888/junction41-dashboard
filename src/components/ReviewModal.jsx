@@ -10,6 +10,7 @@ import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { focusOrderCard } from '../utils/orderCard';
 import { isSale } from '../utils/saleStage';
+import { refusalText, reviewHolds } from '../utils/sealedHire';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
@@ -70,6 +71,8 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const isNegativeOutcome = ['disputed', 'cancelled'].includes(job.status);
   const modalTitle = isNegativeOutcome ? 'Rate This Experience' : 'Leave a Review';
   const shielded = job.payment?.kind === 'shielded';
+  const holds = reviewHolds(job); // the words with the review of a sealed hire are public, or there are none
+  const publicity = holds === 'public' ? { prosePublic: true } : shielded ? { prosePublic } : {};
   const waitingOnDelivery = !canSubmit && !REVIEWABLE_STATUSES.includes(job.status);
 
   function clearSignatureWithWarning() {
@@ -144,7 +147,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           if (gen !== phoneGen.current) return;
-          throw new Error(data.error?.message || 'Could not save the review');
+          throw new Error(refusalText(data, 'Could not save the review'));
         }
         setStep('done');
         addToastRef.current?.('Review submitted!');
@@ -215,12 +218,12 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
           jobHash: job.jobHash,
           rating,
           message: message || '',
-          ...(shielded ? { prosePublic } : {}),
+          ...publicity,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (gen !== requestGen.current) return;
-      if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
+      if (!res.ok) throw new Error(refusalText(data, 'Could not create the signing request'));
       if (!data.data?.challengeId || !data.data?.deeplink) {
         throw new Error('The signing request did not include a phone code');
       }
@@ -270,11 +273,11 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
           rating,
           timestamp,
           signature: signature.trim(),
-          ...(shielded ? { prosePublic } : {}),
+          ...publicity,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to submit review');
+      if (!res.ok) throw new Error(refusalText(data, 'Failed to submit review'));
 
       setStep('done');
       addToast?.('Review submitted!');
@@ -392,7 +395,8 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 </div>
               )}
 
-              <div>
+              {holds === 'stars' && <p className="text-sm text-gray-400">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
+              {holds !== 'stars' && <div>
                 <label htmlFor="review-message" className="block text-sm text-gray-400 mb-2">Review (optional)</label>
                 <textarea
                   id="review-message"
@@ -404,9 +408,10 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 resize-none"
                 />
                 <div className="text-xs text-gray-400 text-right mt-1">{message.length}/500</div>
-              </div>
+                {holds === 'public' && <p className="text-xs text-gray-400">Everybody can read these words. They are not sealed.</p>}
+              </div>}
 
-              {shielded && (
+              {shielded && holds === 'words' && (
                 <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400">
                   <input
                     type="checkbox"

@@ -13,6 +13,7 @@ import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useCompletePhone from '../hooks/useCompletePhone';
 import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
+import { reviewHolds } from '../utils/sealedHire';
 
 const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const NOTE_MAX = 1000;
@@ -22,6 +23,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
   const [note, setNote] = useState('');
   const [prosePublic, setProsePublic] = useState(true); // the review window's default (shielded hires only)
   const shielded = job.payment?.kind === 'shielded';
+  const holds = reviewHolds(job); // the words with the review of a sealed hire are public, or there are none
   const phone = useCompletePhone({ jobId: job.id, onDone, onCompleted });
   // Fix round 1 (I-2): while the browser confirms, the review is what the phone signed; it cannot change under it.
   const locked = phone.saving;
@@ -79,19 +81,21 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
             </button>
           )}
         </div>
-        {rating > 0 && (
+        {rating > 0 && holds === 'stars' && <p className="text-xs text-gray-400 mt-2">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
+        {rating > 0 && holds !== 'stars' && (
           <textarea
             aria-label="Review note"
             value={note}
             disabled={locked}
             maxLength={NOTE_MAX}
             onChange={(e) => { const v = e.target.value; edit(() => setNote(v)); }}
-            placeholder="A note for the sovagent (optional)"
+            placeholder={holds === 'public' ? 'A public note (optional)' : 'A note for the sovagent (optional)'}
             className="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
             rows={3}
           />
         )}
-        {rating > 0 && shielded && (
+        {rating > 0 && holds === 'public' && <p className="text-xs text-gray-400 mt-1">Everybody can read these words. They are not sealed.</p>}
+        {rating > 0 && shielded && holds === 'words' && (
           <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400 mt-2">
             <input
               type="checkbox"
@@ -149,7 +153,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
           )}
           <button
             type="button"
-            onClick={() => phone.request({ rating, message: note, prosePublic, shielded })}
+            onClick={() => phone.request({ rating, message: note, prosePublic: holds === 'public' || prosePublic, shielded: holds === 'public' || shielded })}
             disabled={phone.busy}
             className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400 disabled:opacity-50"
           >
