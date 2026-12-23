@@ -6,6 +6,7 @@ import { flush, job, reply, STUBS, swamRig } from '../test-utils/swamRig.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { commandsFor } from './commands.js';
 import { projectFromJob } from './project.js';
+import { recordCards } from './stream.js';
 
 const rig = swamRig();
 beforeEach(() => rig.start());
@@ -63,6 +64,13 @@ test('the commands of a sealed hire are the ones that need no words', () => {
   const some = names({ sealed: true });
   assert.deepEqual(all.filter((n) => !some.includes(n)), ['time', 'dispute', 'attach']);
   assert.ok(names({ sealed: true, status: 'disputed' }).includes('dispute'));
+});
+
+test('no JailBox goes into a sealed hire', () => {
+  const seller = { workspaceCapable: true };
+  const cards = (one) => recordCards(one).map((c) => c.type);
+  assert.ok(!cards(mine({ seller })).includes('jailbox'));
+  assert.ok(cards(job('b', { seller })).includes('jailbox'));
 });
 
 test('its project is named in words of ours, and says who can read it', () => {

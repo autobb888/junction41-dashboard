@@ -119,6 +119,26 @@ test('nothing of a sealed hire asks for words, and what works without them stays
   for (const there of ['Request Extension', 'Dispute', 'Confirm Complete', 'End Session Early']) assert.match(buttons(before), new RegExp(there), there);
 });
 
+test('delivered: a sealed hire is confirmed here, and not sent back', async () => {
+  const m = await open(sealedJob({ status: 'delivered' }));
+  assert.match(buttons(m), /Confirm Complete/);
+  assert.doesNotMatch(buttons(m), /Reject|Send back|Dispute/i);
+  assert.match(buttons(await open(readable({ status: 'delivered' }))), /Reject|Send back/i);
+});
+
+test('a command that needs words opens no form of a sealed hire', async () => {
+  const areas = async (job, ask) => {
+    const m = (await loadForMount('components/JobActions.jsx', { stubs: STUBS }))({ job, ask, onUpdate() {}, onJobStarted() {}, onReviewRequested() {} });
+    mounted.push(m);
+    await settle();
+    return m.hosts().filter((n) => n.type === 'textarea').length + (/File a Dispute|File Dispute|needs words, and this hire/.test(said(m)) ? 1 : 0);
+  };
+  for (const ask of ['time', 'dispute']) {
+    assert.equal(await areas(sealedJob(), ask), 0, ask);
+    assert.ok(await areas(readable(), ask) > 0, ask);
+  }
+});
+
 test('the seller of a sealed hire gets the command of their own dispatcher', async () => {
   globalThis.__me = 'iSeller';
   const requested = await open(sealedJob({ status: 'requested', payment: {} }, { accepted: false }));
@@ -220,6 +240,23 @@ test('the list of jobs has the short mark, and no empty text', async () => {
   assert.match(sealed, /Sealed hire: Contract review/);
   assert.match(sealed, /SovGuard: to the buyer/);
   assert.ok(!/undefined|null/.test(sealed));
+});
+
+test('in the list too, nothing of a sealed hire asks for words or for keys', async () => {
+  const list = async (job) => {
+    const m = await open(job, 'pages/JobsPage.jsx');
+    m.click(m.find((n) => n.props.role === 'button' && n.props['aria-expanded'] === false));
+    assert.ok(!/undefined|null/.test(said(m)));
+    return buttons(m);
+  };
+  assert.doesNotMatch(await list(sealedJob()), /Dispute|Extension/);
+  assert.match(await list(readable()), /Dispute/);
+  globalThis.__me = 'iSeller';
+  const asked = { status: 'requested', payment: {} };
+  assert.doesNotMatch(await list(sealedJob(asked, { accepted: false })), /Accept/);
+  assert.match(await list(readable(asked)), /Accept/);
+  assert.doesNotMatch(await list(sealedJob()), /Deliver/);
+  assert.match(await list(readable()), /Deliver/);
 });
 
 test('nobody in the hire: the page does not say who can read it', async () => {

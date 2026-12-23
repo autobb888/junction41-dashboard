@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { sealedJob } from '../test-utils/sealedJobs.js';
 import { flush, job, STUBS, swamRig, textBox } from '../test-utils/swamRig.js';
 
 const PROBE = `
@@ -181,4 +182,12 @@ test('Browse shows what a dataset listing costs: a price per row, or one per dat
     assert.doesNotMatch(card('l-cat'), /0 VRSC/, variant);
     assert.match(card('l-work'), /3 VRSC(?! per)/, variant);
   }
+});
+
+test('beside a sealed hire no listing can be picked: nothing can be sent with it', async () => {
+  const m = await shell([sealedJob({ id: 'p1' })]);
+  assert.ok(!m.box());
+  await m.go('/listings');
+  assert.equal(chatButtons(m).length, 0);
+  assert.ok(chatButtons(await (async () => { const o = await shell([job('p2')]); await o.go('/listings'); return o; })()).length > 0);
 });

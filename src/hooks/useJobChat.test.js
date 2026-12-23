@@ -270,3 +270,18 @@ test('a background tab whose messages were never read: only what came after it c
   await fire(m, s, 'connect');
   assert.match(m.text(), /unread=1/);
 });
+
+test('a sealed hire: nothing that is typed or attached leaves the page, whoever asks for it', async () => {
+  const tries = async (one) => {
+    urls = [];
+    await open({ jobs: [one] });
+    const s = sockets.at(-1);
+    mounted.at(-1).act(() => s.fire('connect'));
+    const chat = globalThis.__chats[one.id];
+    let went;
+    mounted.at(-1).act(() => { went = chat.send('my secret'); chat.notifyTyping(); });
+    return { went, file: await chat.sendFile(new Blob(['x'])), told: s.emitted.map(([name]) => name).filter((n) => n !== 'join_job'), files: urls.filter((u) => u.endsWith('/files')).length };
+  };
+  assert.deepEqual(await tries(job({ sealed: null })), { went: false, file: false, told: [], files: 0 });
+  assert.deepEqual(await tries(job()), { went: true, file: false, told: ['message', 'typing', 'read'], files: 1 });
+});
