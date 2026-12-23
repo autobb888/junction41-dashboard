@@ -67,6 +67,7 @@ test('what is hidden and what is not, in words', () => {
   assert.match(plain, /can read the order, the messages, the files, the delivery/);
   assert.doesNotMatch(plain, /sealed/i);
   assert.match(readersText({}).join(' '), /doesn't have/);
+  assert.match(readersText({ buyerVerusId: 'iMe', sealed: { v: 3 } }).join(' '), /is sealed, but .* doesn't fit together/); // to its own buyer or seller too
 });
 
 test('data sales, rentals and model APIs say what Junction41 reads there', () => {

@@ -238,7 +238,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           <div className="flex justify-between items-start">
             <div>
               {/* Of a sealed hire these are words of ours, so they don't look like the buyer's. */}
-              <h1 className={`text-xl font-bold ${sealed ? 'text-gray-400' : 'text-white'}`}>{hireWords(job)}</h1>
+              <h1 className={`text-xl font-bold ${sealed ? 'sealed-title' : 'text-white'}`}>{hireWords(job)}</h1>
             </div>
             <div className="text-right">
               <p className="text-2xl font-bold text-verus-blue">

@@ -9,11 +9,11 @@ const LAST_DAYS = 3;
 
 /** In one line whether it is there, and its color. */
 function stateOf(s) {
-  if (!s) return ["The server couldn't read how it is. Look at its log.", RED];
+  if (!s) return ["Junction41 couldn't read how it is. Look at its log.", RED];
   if (!s.isSet) return ["Not set up. No sealed hire can have Junction41's SovGuard.", s.settingsProblem ? RED : 'var(--status-neutral)'];
-  if (s.awaySince) return [`Away since ${formatDateTime(s.awaySince)}. The times of the hires that have it on stand still.`, RED];
-  if (!s.lookedAt) return ['Not looked at yet.', AMBER];
-  return ['There.', GREEN];
+  if (s.awaySince) return [`It has been away since ${formatDateTime(s.awaySince)}. The times of the hires that have it on stand still.`, RED];
+  if (!s.lookedAt) return ['Nobody looked at it yet.', AMBER];
+  return ['It is there.', GREEN];
 }
 
 function Fact({ name, children, color }) {

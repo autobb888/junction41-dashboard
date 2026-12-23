@@ -14,7 +14,7 @@ const PAGE = 100;
 function Row({ project, inTabs }) {
   const { short } = useSellerName(project.root);
   return (
-    <Link to={`/swam/${project.id}`} className="swam-history-row">
+    <Link to={`/swam/${project.id}`} className="swam-history-row" data-sealed={project.isSealed || undefined}>
       <span className="swam-dot" data-state={project.state} aria-hidden="true" />
       <span className="swam-history-main">
         <b>{project.title}</b>

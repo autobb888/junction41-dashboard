@@ -57,7 +57,10 @@ export const saleReads = (job) => (!isSealed(job) && isSale(job) ? 'Junction41 r
 /** What is said on a click: what is hidden, and what isn't. */
 export function readersText(job) {
   const { who } = readersOf(job);
-  if (who === 'unknown') return ["This page doesn't have what it needs to say it. Only the buyer and the seller of a hire get that from Junction41."];
+  if (who === 'unknown') {
+    return [isSealed(job) ? "This hire is sealed, but what Junction41 gives about it doesn't fit together. So this page doesn't guess."
+      : "This page doesn't have what it needs to say it. Only the buyer and the seller of a hire get that from Junction41."];
+  }
   if (who === 'junction41') return isSale(job) ? [STORED_SALE] : [STORED, own(ALSO, job.serviceType)].filter(Boolean);
   const hidden = 'The order, the messages, the files with their names, the delivery and the reasons in a dispute are sealed. Only the buyer and the seller have the keys.';
   if (who === 'nobody') return [hidden, NOT_HIDDEN];

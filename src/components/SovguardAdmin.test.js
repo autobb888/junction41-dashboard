@@ -15,7 +15,7 @@ const isRed = (html, part) => new RegExp(`status-error\\)[^<]*>[^<]*${part}`).te
 
 test('there, and not away in 30 days', () => {
   const text = said(GUARD);
-  assert.match(text, /There\..*guard\.example.*Last looked at.*ok.*Signing key.*in 68 days.*10 min.*Not away in the last 30 days/);
+  assert.match(text, /It is there\..*guard\.example.*Last looked at.*ok.*Signing key.*in 68 days.*10 min.*Not away in the last 30 days/);
   assert.doesNotMatch(text, /undefined|null|NaN|Invalid/);
 });
 
@@ -25,7 +25,7 @@ test('away: since when, and each outage with how long, why and how many hires mo
     { from: '2026-12-20T09:00:00.000Z', to: '2026-12-20T09:01:35.000Z', seconds: 95, length: '1 min 35 s', reason: 'GUARD_KEYS', hiresMoved: 4, isMoved: true },
   ];
   const html = render({ sovguard: { ...GUARD, awaySince: outages[0].from, outages } });
-  assert.ok(isRed(html, 'Away since'));
+  assert.ok(isRed(html, 'It has been away since'));
   assert.match(said({ ...GUARD, awaySince: outages[0].from, outages }), /Still away 1 h GUARD_TIMEOUT Not yet.*1 min 35 s GUARD_KEYS 4/);
 });
 
