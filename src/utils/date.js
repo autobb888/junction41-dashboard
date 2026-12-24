@@ -83,3 +83,9 @@ export function shortTime(value) {
 
 /** Whether that time has come. One that can't be read has not. */
 export const hasPassed = (value, now = Date.now()) => parseDate(value)?.getTime() <= now;
+
+/** Whether a day ("2026-12-25") or a day and time ("2026-12-25T14:30") of this clock is over. '' is no time, so it isn't. */
+export function localPassed(value, now = new Date()) {
+  if (!value) return false;
+  return value.includes('T') ? new Date(value) <= now : value < localDay(now);
+}

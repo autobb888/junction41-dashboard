@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPassed, parseDate } from './date.js';
+import { hasPassed, localPassed, parseDate } from './date.js';
 
 const iso = (v) => parseDate(v)?.toISOString() ?? null;
 
@@ -30,4 +30,12 @@ test('hasPassed: a time that has come, by this clock or another; one that cannot
   for (const v of [null, undefined, 'soon']) assert.equal(hasPassed(v, now), false);
   assert.equal(hasPassed('2000-01-01'), true);
   assert.equal(hasPassed('2999-01-01'), false);
+});
+
+test('localPassed: a day is over when the next one has begun here, a time when it has come here; no time is never over', () => {
+  const now = new Date(2026, 11, 24, 23, 30); // by this clock, whatever its zone
+  for (const [value, over] of [
+    ['2026-12-23', true], ['2026-12-24', false], ['2026-12-25', false],
+    ['2026-12-24T23:29', true], ['2026-12-24T23:30', true], ['2026-12-24T23:31', false], ['2026-12-25T00:10', false], ['', false],
+  ]) assert.equal(localPassed(value, now), over, value);
 });

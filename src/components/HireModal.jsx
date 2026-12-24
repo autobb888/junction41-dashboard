@@ -5,7 +5,7 @@ import TimePicker from './TimePicker';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
-import { localDay, parseLocalDate } from '../utils/date';
+import { localDay, localPassed, parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -13,6 +13,7 @@ import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import AuthenticityCard from './AuthenticityCard';
+import PaidDirectly from './PaidDirectly';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { listedHirePrice } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
@@ -23,17 +24,7 @@ import PricedByMatches from './datasets/PricedByMatches';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-// Compute default deadline: today's date and current time + 1 hour (rounded to nearest 5 min)
-function getDefaultDeadline() {
-  const now = new Date();
-  now.setHours(now.getHours() + 1);
-  // Round minutes to nearest 5
-  const mins = Math.ceil(now.getMinutes() / 5) * 5;
-  now.setMinutes(mins, 0, 0);
-  const date = localDay(now);
-  const time = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-  return { date, time };
-}
+const DEADLINE_PASSED = 'This deadline has passed. Pick a later one, or clear the date.';
 
 const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
 
@@ -63,10 +54,10 @@ function BrokenWindow({ onClose }) {
 function HireForm({ service, agent, onClose, onSuccess }) {
   const { user } = useAuth();
   const addToast = useToast();
-  const defaultDeadline = useMemo(() => getDefaultDeadline(), []);
-  const [description, setDescription] = useState(service?.description || '');
-  const [deadlineDate, setDeadlineDate] = useState(defaultDeadline.date);
-  const [deadlineTime, setDeadlineTime] = useState(defaultDeadline.time);
+  // Both are signed, so both start empty: the task is in the buyer's own words, and there is a deadline only if one is picked.
+  const [description, setDescription] = useState('');
+  const [deadlineDate, setDeadlineDate] = useState('');
+  const [deadlineTime, setDeadlineTime] = useState('');
   const [message, setMessage] = useState('');
   const [signature, setSignature] = useState('');
   const [loading, setLoading] = useState(false);
@@ -107,12 +98,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       if (draft) {
         const d = JSON.parse(draft);
         if (d.serviceId === service?.id) {
-          if (d.description) setDescription(d.description);
+          // This page used to start with the seller's advertisement, and kept it as if somebody had typed it.
+          if (d.description && d.description !== service?.description) setDescription(d.description);
           if (d.message) setMessage(d.message);
         }
       }
     } catch { /* ignore corrupt drafts */ }
-  }, [service?.id]);
+  }, [service?.id, service?.description]);
 
   // Save draft to sessionStorage as form changes
   useEffect(() => {
@@ -138,6 +130,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     }
     return deadlineDate;
   }, [deadlineDate, deadlineTime]);
+
+  const deadlinePassed = localPassed(deadline);
 
   // Format deadline for display
   const deadlineDisplay = useMemo(() => {
@@ -190,6 +184,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     setSignature('');
     dropRequest();
     setConsentError('');
+    setError(null);
   }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
@@ -220,6 +215,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
     if (!description.trim()) {
       setError('Job description is required.');
+      return;
+    }
+
+    if (localPassed(deadline)) {
+      setError(DEADLINE_PASSED);
       return;
     }
 
@@ -332,6 +332,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     if (!hasListing) { setConsentError('Pick a service to hire. Every job needs a listing.'); return; }
     if (!sellerVerusId) { setConsentError('Seller identity is missing. Reload and reopen this service.'); return; }
     if (!description.trim()) { setConsentError('Job description is required.'); return; }
+    if (localPassed(deadline)) { setConsentError(DEADLINE_PASSED); return; }
     if (!(agentAmount > 0)) { setConsentError('This is a free service and cannot be hired. Connect via its API instead.'); return; }
     const version = termsVersion.current;
     setConsentLoading(true);
@@ -480,7 +481,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 rows={3}
                 maxLength={2000}
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
-                placeholder="Describe what you need..."
+                placeholder={service?.serviceType === 'gpu-rental' ? 'Say what you want to use it for.' : 'Say what you want done, in your own words: what you send, what you want back, and what it has to look like.'}
                 required
               />
             </div>
@@ -498,7 +499,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     id="hire-deadline-date"
                     type="date"
                     value={deadlineDate}
-                    onChange={(e) => setDeadlineDate(e.target.value)}
+                    onChange={(e) => { setDeadlineDate(e.target.value); if (!e.target.value) setDeadlineTime(''); }}
                     min={localDay()}
                     className="w-full min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 sm:px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
                   />
@@ -510,7 +511,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   <TimePicker
                     id="hire-deadline-time"
                     value={deadlineTime}
-                    onChange={setDeadlineTime}
+                    onChange={(time) => { setDeadlineTime(time); if (!deadlineDate) setDeadlineDate(localDay()); }}
                   />
                 </div>
               </div>
@@ -519,6 +520,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   📅 {deadlineDisplay}
                 </p>
               )}
+              {deadlinePassed && <p role="alert" className="text-sm text-amber-400 mt-1">{DEADLINE_PASSED}</p>}
             </div>
 
             <div>
@@ -646,6 +648,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.
             </p>
           </div>
+
+          <PaidDirectly className="text-sm text-gray-300" />
 
           {/* Sign Your Request — scan in Verus Mobile (default) or paste a CLI signature */}
           <div className="bg-gray-900 rounded-lg p-4 space-y-4">

@@ -75,6 +75,7 @@ test('AgentDetailPage: no raw turnaround chip beside the Session length; the on-
 import { beforeEach, afterEach } from 'node:test';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { datasetListing } from '../utils/listing.js';
+import { localDay } from '../utils/date.js';
 import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 
 const nothing = 'export default function Stub() { return null; }';
@@ -264,4 +265,103 @@ test('each window takes the focus when it opens and gives it back when it closes
     m.unmount();
     assert.equal(doc.activeElement, opener, name);
   }
+});
+
+// ── What the buyer starts with ───────────────────────────────────────────────
+// The task used to start as the seller's own advertisement, and the deadline as "in an hour": who just went on signed both.
+const ADVERT = 'I write haikus about anything.';
+const advertised = (extra) => listing({ verusId: 'iSeller', description: ADVERT, ...extra });
+const typed = (m, id) => m.byLabel(id).props.value;
+const lineToSign = (m) => m.find((n) => /^J41-JOB\|/.test(n.props.children)).props.children;
+/** The bodies that are posted from now on. */
+function posted() {
+  const bodies = [], before = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (init?.body) bodies.push(JSON.parse(init.body)); return before(url, init); };
+  return bodies;
+}
+const inMinutes = (n) => { const d = new Date(Date.now() + n * 60_000); return [localDay(d), [d.getHours(), d.getMinutes()].map((x) => String(x).padStart(2, '0')).join(':')]; };
+
+test('the task starts empty, with a hint of what to write: the words that are signed are the buyer\'s own', async () => {
+  const m = await hireForm({ service: advertised() });
+  assert.equal(typed(m, 'hire-description'), '');
+  assert.match(m.byLabel('hire-description').props.placeholder, /what you want done/i);
+  assert.ok(m.text().includes(ADVERT), 'what the seller offers still stands above');
+  assert.equal(m.button('Continue with Verus Wallet').props.disabled, true, 'nothing to sign yet');
+  m.fill('hire-description', 'A haiku about rain');
+  m.click(m.button('Advanced (CLI)'));
+  assert.ok(lineToSign(m).includes('|Desc:A haiku about rain|'));
+});
+
+test('a draft that an older page kept is not put back if it is only the advertisement; a buyer\'s own is', async () => {
+  for (const [description, comesBack] of [[ADVERT, ''], ['A haiku about rain', 'A haiku about rain']]) {
+    globalThis.sessionStorage = { getItem: () => JSON.stringify({ serviceId: 's1', description, message: 'Thanks' }), setItem() {}, removeItem() {} };
+    const m = await hireForm({ service: advertised() });
+    assert.equal(typed(m, 'hire-description'), comesBack);
+    assert.equal(typed(m, 'hire-message'), 'Thanks');
+  }
+});
+
+test('there is no deadline until one is picked, and it can be taken out again', async () => {
+  const m = await hireForm({ service: advertised() });
+  const bodies = posted();
+  assert.deepEqual([typed(m, 'hire-deadline-date'), typed(m, 'hire-deadline-time')], ['', '']);
+  m.fill('hire-description', 'A haiku');
+  await m.go();
+  assert.equal('deadline' in bodies[0], false);
+  m.click(m.button('Advanced (CLI)'));
+  assert.ok(lineToSign(m).includes('|Deadline:None|'));
+  const [day, time] = inMinutes(3 * 24 * 60);
+  m.fill('hire-deadline-date', day);
+  m.fill('hire-deadline-time', time);
+  assert.ok(lineToSign(m).includes(`|Deadline:${day}T${time}|`));
+  m.fill('hire-deadline-date', '');
+  assert.ok(lineToSign(m).includes('|Deadline:None|'));
+  assert.equal(typed(m, 'hire-deadline-time'), '', 'no time stays without its day');
+  m.fill('hire-deadline-time', '23:59');
+  assert.ok(lineToSign(m).includes(`|Deadline:${localDay()}T23:59|`), 'a time alone is today');
+});
+
+test('a deadline that has passed is not signed, by phone or by command', async () => {
+  const m = await hireForm({ service: advertised() });
+  const bodies = posted();
+  m.fill('hire-description', 'A haiku');
+  const [day, time] = inMinutes(-10);
+  for (const [d, t] of [[day, time], [localDay(new Date(Date.now() - 48 * 3600_000)), '']]) {
+    m.fill('hire-deadline-date', '');
+    m.fill('hire-deadline-date', d);
+    if (t) m.fill('hire-deadline-time', t);
+    assert.match(m.text(), /This deadline has passed/);
+    await m.go();
+    m.click(m.button('Advanced (CLI)'));
+    m.fill('hire-signature', 'AbCd=');
+    m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
+    await waitAll();
+    assert.deepEqual(bodies, [], `${d} ${t}`);
+    m.click(m.button('📱 Verus Wallet'));
+  }
+  const [later, at] = inMinutes(30);
+  m.fill('hire-deadline-date', later);
+  m.fill('hire-deadline-time', at);
+  assert.doesNotMatch(m.text(), /This deadline has passed/);
+  await m.go();
+  assert.equal(bodies[0].deadline, `${later}T${at}`);
+});
+
+test('the line to sign is the one that the backend builds (generateJobRequestMessage), to the byte', async () => {
+  const m = await hireForm({ service: advertised() });
+  m.fill('hire-description', 'A haiku');
+  m.click(m.button('Advanced (CLI)'));
+  const line = (deadline) => new RegExp(`^J41-JOB\\|To:iSeller\\|Desc:A haiku\\|Amt:5\\.0000 VRSCTEST\\|Fee:0\\.2500 VRSCTEST\\|Pay:prepay\\|SovGuard:yes\\|Retain:none\\|Train:no\\|3rdParty:no\\|DelAttest:yes\\|Deadline:${deadline}\\|Ts:\\d{10}\\|I request this job and agree to pay upfront before work begins\\.$`);
+  assert.match(lineToSign(m), line('None'));
+  m.fill('hire-deadline-date', '2099-12-31');
+  assert.match(lineToSign(m), line('2099-12-31'));
+  m.fill('hire-deadline-time', '14:30');
+  assert.match(lineToSign(m), line('2099-12-31T14:30'));
+});
+
+test('above the place to sign it says who gets the money, and who alone can send it back', async () => {
+  const m = await hireForm({ service: advertised() });
+  const text = m.text().replace(/\s+/g, ' ');
+  const said = text.indexOf('You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.');
+  assert.ok(said > 0 && said < text.indexOf('Sign Your Request'), text);
 });
