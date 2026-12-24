@@ -26,10 +26,12 @@ export const SealedLines = ({ lines, job, me }) => lines.map((l) => (
 
 /** Where its texts can be read. This website has no key. */
 export function WhereToRead({ job, me }) {
-  if (job.sellerVerusId !== me) return <p>This page can&apos;t open them. Read and answer them with the program that made this hire.</p>;
   return (
     <>
-      <p>This page can&apos;t open them. Your dispatcher reads and answers them. To see them yourself, run this beside it:</p>
+      <p>
+        This page can&apos;t open them. {job.sellerVerusId === me ? 'Your dispatcher reads and answers them. To see them yourself, run this beside it:'
+          : 'Read and answer them with the program that made this hire. With a dispatcher, this shows them:'}
+      </p>
       <DispatcherCommand command={sealedCommand('show', job.id)} />
     </>
   );

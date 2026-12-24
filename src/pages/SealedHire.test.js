@@ -102,7 +102,7 @@ test('a sealed hire: the state, the money, the times, and in place of the words 
   assert.match(text, /4\.1 MB/);
   assert.match(text, /File, not here wholly yet: 1 of 2 parts/);
   assert.match(text, /with the program that made this hire/);
-  assert.doesNotMatch(text, /j41-dispatcher/); // the buyer's program has no command for it yet
+  assert.match(text, /this shows them:.*j41-dispatcher sealed show j1/);
   assert.ok(!text.includes(SECRET) && !/undefined|null|NaN|Invalid Date/.test(text), text);
   assert.equal(calls.filter((c) => c.path === '/v1/jobs/j1/messages').length, 0);
 });
