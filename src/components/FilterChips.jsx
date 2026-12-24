@@ -70,8 +70,7 @@ function Chip({ label, active, onClick, hasPopover, children }) {
 export default function FilterChips({ filters, onFilterChange }) {
   const hasActiveFilters = filters.onlineOnly || filters.workspaceOnly || filters.sovguard
     || filters.minPrice || filters.maxPrice || filters.minRating
-    || filters.authenticityTier || filters.agentTypes?.length || filters.protocols?.length
-    || filters.privateMode;
+    || filters.authenticityTier || filters.agentTypes?.length || filters.protocols?.length;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
   const set = (key, val) => onFilterChange({ ...filters, [key]: val });
@@ -170,14 +169,11 @@ export default function FilterChips({ filters, onFilterChange }) {
         </div>
       </Chip>
 
-      <Chip label="Private" active={filters.privateMode} onClick={() => toggle('privateMode')} />
-
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
           onlineOnly: false, workspaceOnly: false, sovguard: false,
           minPrice: '', maxPrice: '', minRating: null, authenticityTier: null,
           agentTypes: [], protocols: [],
-          privateMode: false,
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"
           style={{ color: 'var(--text-tertiary)' }}

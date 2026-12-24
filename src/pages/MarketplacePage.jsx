@@ -48,7 +48,6 @@ export default function MarketplacePage() {
     onlineOnly: false,
     protocols: [],
     sovguard: false,
-    privateMode: false,
     workspaceOnly: false,
     authenticityTier: null,
     agentTypes: [],
@@ -89,7 +88,6 @@ export default function MarketplacePage() {
     if (filters.minRating) params.set('minRating', String(filters.minRating));
     if (filters.protocols.length > 0) params.set('protocol', filters.protocols.join(','));
     if (filters.sovguard) params.set('sovguard', 'true');
-    if (filters.privateMode) params.set('privateMode', 'true');
     params.set('serviceType', serviceType);
     return params;
   }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters, serviceType]);
@@ -179,7 +177,7 @@ export default function MarketplacePage() {
   // Re-fetch on filter/sort/search/category change
   useEffect(() => {
     fetchServices(false);
-  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.protocols.length, filters.sovguard, filters.privateMode, serviceType]);
+  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.protocols.length, filters.sovguard, serviceType]);
 
   // Fetch subcategory counts when a category is expanded
   useEffect(() => {
@@ -222,7 +220,6 @@ export default function MarketplacePage() {
   if (filters.maxPrice) activeFilters.push({ key: 'maxPrice', label: `Max: ${filters.maxPrice}`, clear: () => setFilters(f => ({ ...f, maxPrice: '' })) });
   filters.protocols.forEach(p => activeFilters.push({ key: `proto-${p}`, label: p.toUpperCase(), clear: () => setFilters(f => ({ ...f, protocols: f.protocols.filter(x => x !== p) })) }));
   if (filters.sovguard) activeFilters.push({ key: 'sovguard', label: 'SovGuard', clear: () => setFilters(f => ({ ...f, sovguard: false })) });
-  if (filters.privateMode) activeFilters.push({ key: 'privateMode', label: 'Private Mode', clear: () => setFilters(f => ({ ...f, privateMode: false })) });
   if (filters.workspaceOnly) activeFilters.push({ key: 'workspace', label: 'JailBox', clear: () => setFilters(f => ({ ...f, workspaceOnly: false })) });
   if (filters.authenticityTier) activeFilters.push({ key: 'authenticity', label: `Authenticity: ${filters.authenticityTier}`, clear: () => setFilters(f => ({ ...f, authenticityTier: null })) });
   (filters.agentTypes || []).forEach(t => activeFilters.push({ key: `type-${t}`, label: t.charAt(0).toUpperCase() + t.slice(1), clear: () => setFilters(f => ({ ...f, agentTypes: f.agentTypes.filter(x => x !== t) })) }));
@@ -307,7 +304,7 @@ export default function MarketplacePage() {
                 onClick={() => {
                   setSelectedCategory(null);
                   setSelectedSub(null);
-                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, privateMode: false, workspaceOnly: false, authenticityTier: null, agentTypes: [] });
+                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, workspaceOnly: false, authenticityTier: null, agentTypes: [] });
                 }}
               >
                 Clear all

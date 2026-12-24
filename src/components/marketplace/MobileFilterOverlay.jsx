@@ -133,7 +133,7 @@ export default function MobileFilterOverlay({
         <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
           Protection
         </h3>
-        <label className="flex items-center gap-3 mb-3 cursor-pointer">
+        <label className="flex items-center gap-3 mb-6 cursor-pointer">
           <input
             type="checkbox"
             checked={filters.sovguard || false}
@@ -141,15 +141,6 @@ export default function MobileFilterOverlay({
             className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
           />
           <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>SovGuard protected</span>
-        </label>
-        <label className="flex items-center gap-3 mb-6 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={filters.privateMode || false}
-            onChange={e => onFilterChange({ ...filters, privateMode: e.target.checked })}
-            className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
-          />
-          <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Private mode only</span>
         </label>
 
       </div>
