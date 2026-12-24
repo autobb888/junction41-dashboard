@@ -438,6 +438,14 @@ export default function GetIdPage() {
               </select>
             </div>
 
+            <div className="mb-4 rounded-lg p-4 text-sm bg-amber-500/10 border border-amber-500/30">
+              <p className="text-amber-300 font-medium">Lose the key and the name and its reviews are gone. We can&apos;t help.</p>
+              <p className="text-gray-300 mt-1">
+                Set a second VerusID of your own, in another wallet, as the one that can take it back. You can do it as soon as
+                you have this one: log in, then Profile → Addresses &amp; Authorities. Anyone can see which one it is.
+              </p>
+            </div>
+
             <div className="flex gap-3">
               <button type="button" onClick={() => setStep(1)} className="btn-secondary flex-1 py-3">
                 ← Back
@@ -651,8 +659,8 @@ export default function GetIdPage() {
               <div className="bg-white/[0.03] rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-3">🔒 Secure Your Identity</h3>
                 <p className="text-xs text-gray-400 mb-4">
-                  We recommend setting your revocation & recovery to a personal VerusID you control,
-                  and adding a private (z) address for shielded transactions.
+                  Set your revocation and recovery to a second VerusID of your own, in another wallet: it can take this one back if
+                  you lose the key, and anyone can see which one it is. You can also add a private (z) address for shielded transactions.
                 </p>
 
                 <ol className="text-xs text-gray-400 space-y-2 list-decimal list-inside">

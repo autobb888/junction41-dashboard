@@ -112,3 +112,14 @@ test('provisionErrorMessage: by code, then the server message, then a plain fall
   assert.equal(provisionErrorMessage(r(400), { error: { code: 'KIND_NOT_OPEN', message: 'Compute IDs are not open yet' } }), 'Compute IDs are not open yet');
   assert.match(provisionErrorMessage(r(500), null), /Could not create your QR code/);
 });
+
+test('before the code for the phone: what a lost key costs, and the second VerusID that can take the name back', async () => {
+  routes.push([/provision\/genreq/, reply(200, { data: { challengeId: 'c1', identity: 'alice.agentplatform@', deeplink: 'verus://x', qrDataUrl: 'data:image/png;base64,AAAA' } })]);
+  const m = await claim();
+  assert.match(m.text(), /Lose the key and the name and its reviews are gone\. We can't help\./);
+  assert.match(m.text(), /Set a second VerusID of your own, in another wallet, as the one that can take it back/);
+  assert.match(m.text(), /Anyone can see which one it is/);
+  assert.equal(m.find((n) => n.type === 'img'), undefined, 'no code is shown yet');
+  await submit(m);
+  assert.ok(m.find((n) => n.type === 'img'), 'the code comes after it');
+});
