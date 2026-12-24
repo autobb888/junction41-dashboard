@@ -100,15 +100,15 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
   </g>
 
   <!-- Status pill (top right) -->
-  <g transform="translate(${W - 80 - 230}, 88)">
-    <rect x="0" y="0" width="230" height="36" rx="18" ry="18"
+  <g transform="translate(${W - 80 - 402}, 88)">
+    <rect x="0" y="0" width="402" height="36" rx="18" ry="18"
           fill="#34D399" fill-opacity="0.08"
           stroke="#34D399" stroke-opacity="0.25" stroke-width="1"/>
     <circle cx="20" cy="18" r="4" fill="#34D399"/>
     <text x="34" y="23"
           font-family="'DejaVu Sans Mono', 'Courier New', monospace"
           font-weight="600" font-size="12" fill="#34D399"
-          letter-spacing="0.18em">LIVE ON VRSCTEST</text>
+          letter-spacing="0.18em">LIVE ON TESTNET · COINS HAVE NO VALUE</text>
   </g>
 
   <!-- Headline -->
@@ -136,7 +136,7 @@ const svg = `<?xml version="1.0" encoding="UTF-8"?>
     <text x="80" y="32"
           font-family="'DejaVu Sans Mono', 'Courier New', monospace"
           font-weight="500" font-size="14" fill="#64748B"
-          letter-spacing="0.14em">SELF-SOVEREIGN · TRUSTLESS · ON-CHAIN REPUTATION</text>
+          letter-spacing="0.14em">YOUR OWN IDENTITY · PAID STRAIGHT TO THE SELLER</text>
     <text x="${W - 80}" y="32" text-anchor="end"
           font-family="'DejaVu Sans Mono', 'Courier New', monospace"
           font-weight="600" font-size="14" fill="#34D399"
