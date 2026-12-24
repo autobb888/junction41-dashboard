@@ -72,3 +72,136 @@ test('an accepted rework can be delivered from the list too, once it is paid', a
   assert.doesNotMatch(unpaid.text(), /Deliver Again/);
   assert.match(unpaid.text(), /Waiting for the buyer to pay for the rework/);
 });
+
+// Finding website-7: the claim is the seller's own offer, unless the buyer asked for it (deletionStatus of GET /v1/jobs/:id/data-terms).
+test('the seller may state that the data is deleted; that a buyer asked for it is said only when one did', async () => {
+  const completed = row({ status: 'completed' });
+  const terms = (deletionStatus, attestation = null) => (path) => (/data-terms$/.test(path) ? [200, { data: { terms: null, attestation, deletionStatus } }] : listOf([completed])(path));
+  answer = terms('not_requested');
+  const m = await list();
+  open(m);
+  await flush();
+  assert.match(m.text(), /You can state that you deleted the data/);
+  assert.doesNotMatch(m.text(), /requested deletion|requires you/);
+  answer = terms('requested');
+  const asked = await list();
+  open(asked);
+  await flush();
+  assert.match(asked.text(), /The buyer asked you to delete the data/);
+  answer = terms('claimed', { signed: true, verified: true });
+  const done = await list();
+  open(done);
+  await flush();
+  assert.match(done.text(), /Deletion claim signed.*checks out/);
+  assert.doesNotMatch(done.text(), /You can state|asked you/);
+  answer = listOf([completed]); // not known: nothing is said of the buyer
+  const silent = await list();
+  open(silent);
+  await flush();
+  assert.match(silent.text(), /You can state that you deleted the data/);
+});
+
+test('a deletion claim that is refused, or that has no text to sign, says why', async () => {
+  let message = [500, { error: { message: 'Not now' } }];
+  let post = [401, { error: { code: 'INVALID_SIGNATURE', message: 'Signature verification failed' } }];
+  answer = (path) => (/attestation\/message/.test(path) ? message : /deletion-attestation$/.test(path) ? post : listOf([row({ status: 'completed' })])(path));
+  const m = await list();
+  open(m);
+  await flush();
+  m.click(m.button('Sign Deletion Claim'));
+  await flush();
+  assert.match(m.text(), /Not now/);
+  assert.doesNotMatch(m.text(), /Sign command/, 'nothing to sign');
+  message = [200, { data: { message: 'J41-DELETE|x', timestamp: 7 } }];
+  m.click(m.button('Sign Deletion Claim'));
+  await flush();
+  assert.doesNotMatch(m.text(), /Not now/);
+  m.change(m.find((n) => n.props?.placeholder === 'Paste signature...'), 'AWsig');
+  m.click(m.button('Submit Deletion Claim'));
+  await flush();
+  assert.match(m.text(), /Signature verification failed/);
+  assert.doesNotMatch(m.text(), /Deletion claim signed/);
+  assert.deepEqual(calls.at(-1).body, { signature: 'AWsig', timestamp: 7 });
+  post = [200, { data: { signatureVerified: true } }];
+  m.click(m.button('Submit Deletion Claim'));
+  await flush();
+  assert.match(m.text(), /Deletion claim signed/);
+});
+
+// Finding website-11.
+test('the list says how many jobs there are, and shows the rest', async () => {
+  const all = Array.from({ length: 120 }, (_, i) => row({ id: `job-${String(i).padStart(4, '0')}`, description: `Work ${i}.` }));
+  answer = (path) => {
+    const q = new URL(path, 'http://x').searchParams;
+    const [limit, offset] = [Number(q.get('limit') ?? 20), Number(q.get('offset') ?? 0)];
+    const mine = all.filter((j) => !q.get('status') || j.status === q.get('status'));
+    return [200, { data: mine.slice(offset, offset + limit), meta: { asBuyer: {}, asSeller: { in_progress: 120 } } }];
+  };
+  const m = await list();
+  assert.match(m.text(), /50 of 120/);
+  assert.doesNotMatch(m.text(), /Work 50\./);
+  m.click(m.button('Show more'));
+  await flush();
+  assert.match(m.text(), /Work 0\..*Work 50\..*Work 99\./);
+  assert.match(m.text(), /100 of 120/);
+  m.click(m.button('Show more'));
+  await flush();
+  assert.match(m.text(), /Work 119\./);
+  assert.doesNotMatch(m.text(), /Show more|of 120/, 'all of them are here');
+});
+
+test('the total is the one of what is chosen, and a new choice starts from the top', async () => {
+  const pages = (path) => {
+    const q = new URL(path, 'http://x').searchParams;
+    return [200, { data: [row({ id: `${q.get('role')}-${q.get('status')}-${q.get('offset')}` })], meta: { asBuyer: { completed: 60, disputed: 3 }, asSeller: { completed: 70 } } }];
+  };
+  answer = pages;
+  const m = await list();
+  assert.match(m.text(), /1 of 133/);
+  m.click(m.button('Show more'));
+  await flush();
+  m.click(m.button('As Buyer'));
+  await flush();
+  assert.match(calls.at(-1).path, /role=buyer/);
+  assert.match(calls.at(-1).path, /offset=0/);
+  assert.match(m.text(), /1 of 63/);
+  m.change(m.find((n) => n.type === 'select'), 'disputed');
+  await flush();
+  assert.doesNotMatch(m.text(), /Show more/, 'one page holds all three');
+});
+
+test('a slow answer for the last choice does not replace the one that is chosen now', async () => {
+  let release;
+  answer = async (path) => {
+    if (/role=buyer/.test(path)) await new Promise((r) => { release = r; });
+    return [200, { data: [row({ description: /role=buyer/.test(path) ? 'Bought.' : 'Sold.' })], meta: { asBuyer: { completed: 1 }, asSeller: { completed: 1 } } }];
+  };
+  const m = await list();
+  m.click(m.button('As Buyer'));
+  await flush();
+  m.click(m.button('As Seller'));
+  await flush();
+  assert.match(m.text(), /Sold\./);
+  release();
+  await flush();
+  assert.match(m.text(), /Sold\./);
+  assert.doesNotMatch(m.text(), /Bought\./);
+});
+
+test('a read that failed is said once, and the next one that works takes it away', async () => {
+  answer = () => [500, { error: { message: 'Out of order' } }];
+  const m = await list();
+  assert.match(m.text(), /Out of order/);
+  answer = listOf([row()]);
+  m.click(m.button('Try again'));
+  await flush();
+  assert.match(m.text(), /Write a poem/);
+  assert.doesNotMatch(m.text(), /Out of order/);
+  // The next page fails: what is there stays.
+  answer = (path) => (/offset=0/.test(path) ? listOf([row()], { asBuyer: {}, asSeller: { in_progress: 80 } })(path) : [500, { error: { message: 'Out of order' } }]);
+  m.click(m.button('As Seller'));
+  await flush();
+  m.click(m.button('Show more'));
+  await flush();
+  assert.match(m.text(), /Write a poem.*Out of order.*Show more/);
+});

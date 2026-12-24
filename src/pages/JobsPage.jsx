@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DeletionAttestationView from '../components/DeletionAttestationView';
@@ -30,42 +30,55 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   const [sig, setSig] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
+  const [asked, setAsked] = useState(false); // did the buyer ask for it?
+  const [error, setError] = useState(null);
   const [ts, setTs] = useState(Math.floor(Date.now() / 1000));
   // Follow-up Task 11b (S11): the same claim signed in Verus Mobile (the server builds the J41-DELETE string).
   const [phone, setPhone] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation`, { credentials: 'include' })
+    fetch(`${API_BASE}/v1/jobs/${jobId}/data-terms`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d?.data) setAttestation(d.data); })
+      .then(d => {
+        setAsked(d?.data?.deletionStatus === 'requested');
+        if (d?.data?.attestation) setAttestation({ signed: true, signatureVerified: d.data.attestation.verified });
+      })
       .catch(() => {});
   }, [jobId]);
 
+  /** The answer of the server, or its refusal as an error to show. */
+  const ask = async (path, init) => {
+    const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation${path}`, { credentials: 'include', ...init });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.data) throw new Error(body?.error?.message || 'That did not work. Try again.');
+    return body.data;
+  };
+
   const fetchMessage = async () => {
-    const newTs = Math.floor(Date.now() / 1000);
-    setTs(newTs);
+    setError(null);
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation/message?timestamp=${newTs}`, { credentials: 'include' });
-      if (res.ok) {
-        const data = await res.json();
-        setMsg(data.data.message);
-        setTs(data.data.timestamp);
-      }
-    } catch {}
-    setShowSign(true);
+      const data = await ask(`/message?timestamp=${Math.floor(Date.now() / 1000)}`);
+      setMsg(data.message);
+      setTs(data.timestamp);
+      setShowSign(true);
+    } catch (err) {
+      setError(err.message);
+    }
   };
 
   const handleSubmit = async () => {
     setSubmitting(true);
+    setError(null);
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/deletion-attestation`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      const data = await ask('', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ signature: sig.trim(), timestamp: ts }),
       });
-      const data = await res.json();
-      if (res.ok) setAttestation({ signed: true, signatureVerified: data.data.signatureVerified });
-    } catch {}
+      setAttestation({ signed: true, signatureVerified: data.signatureVerified });
+    } catch (err) {
+      setError(err.message);
+    }
     setSubmitting(false);
   };
 
@@ -82,8 +95,8 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
 
   return (
     <div className="rounded-lg border p-3 space-y-2" style={{ borderColor: '#f59e0b33', backgroundColor: '#f59e0b10' }}>
-      <p className="text-sm text-amber-400">⚠️ Buyer requested deletion</p>
-      <p className="text-xs text-gray-400">The buyer requires you to attest that job data has been deleted.</p>
+      <p className="text-sm text-amber-400">{asked ? 'The buyer asked you to delete the data' : 'You can state that you deleted the data'}</p>
+      <p className="text-xs text-gray-400">Sign it only once everything of this job is deleted: the statement binds you, and the buyer sees it.</p>
       {phone ? (
         <div>
           <ActionPhoneSign
@@ -122,6 +135,7 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
           </button>
         </div>
       )}
+      {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
     </div>
   );
 }
@@ -145,6 +159,9 @@ function OrderDetails({ job, isSeller }) {
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
+const PAGE = 50;
+const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
+
 /** Every job, bought or sold. With `buyerInSwam`, someone who has never sold goes to History in the swam manager. */
 export default function JobsPage({ buyerInSwam = false }) {
   usePageTitle('Jobs');
@@ -156,31 +173,47 @@ export default function JobsPage({ buyerInSwam = false }) {
   const [statusFilter, setStatusFilter] = useState('');
   const [counts, setCounts] = useState({ asBuyer: {}, asSeller: {} });
   const [counted, setCounted] = useState(false);
+  const [pages, setPages] = useState(1); // how many are shown
+  const [readingMore, setReadingMore] = useState(false);
+  const asked = useRef(0); // the last read: an earlier one that comes in after it counts for nothing
 
   useEffect(() => {
-    fetchJobs();
+    fetchJobs({ to: 1 });
   }, [filter, statusFilter]);
 
-  async function fetchJobs() {
-    setLoading(true);
+  async function readPage(page) {
+    let url = `${API_BASE}/v1/me/jobs?`;
+    if (filter !== 'all') url += `role=${filter}&`;
+    if (statusFilter) url += `status=${statusFilter}&`;
+    const res = await fetch(`${url}limit=${PAGE}&offset=${page * PAGE}`, { credentials: 'include' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch jobs');
+    return data;
+  }
+
+  /** Reads the pages that are shown again, or with `from` the ones after them. */
+  async function fetchJobs({ from = 0, to = pages } = {}) {
+    const mine = ++asked.current;
+    const more = from > 0;
+    setLoading(!more);
+    setReadingMore(more);
+    setError(null);
     try {
-      let url = `${API_BASE}/v1/me/jobs?`;
-      if (filter !== 'all') url += `role=${filter}&`;
-      if (statusFilter) url += `status=${statusFilter}&`;
-
-      const res = await fetch(url, { credentials: 'include' });
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch jobs');
-
-      setJobs(data.data || []);
-      setCounts(data.meta || { asBuyer: {}, asSeller: {} });
-      setCounted(Boolean(data.meta));
+      const answers = await Promise.all(Array.from({ length: to - from }, (_, i) => readPage(from + i)));
+      if (mine !== asked.current) return;
+      // A job that was added meanwhile moves the others down, so one can come twice.
+      setJobs((shown) => [...new Map([...(more ? shown : []), ...answers.flatMap((a) => a.data || [])].map((job) => [job.id, job])).values()]);
+      setPages(to);
+      const { meta } = answers.at(-1);
+      setCounts(meta || { asBuyer: {}, asSeller: {} });
+      setCounted(Boolean(meta));
     } catch (err) {
+      if (mine !== asked.current) return;
+      if (!more) setJobs([]);
       setError(err.message);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
+    setReadingMore(false);
   }
 
   function formatDate(dateStr) {
@@ -193,8 +226,10 @@ export default function JobsPage({ buyerInSwam = false }) {
     });
   }
 
-  const totalAsBuyer = Object.values(counts.asBuyer).reduce((a, b) => a + b, 0);
-  const totalAsSeller = Object.values(counts.asSeller).reduce((a, b) => a + b, 0);
+  const totalAsBuyer = sum(counts.asBuyer);
+  const totalAsSeller = sum(counts.asSeller);
+  const chosen = { all: [counts.asBuyer, counts.asSeller], buyer: [counts.asBuyer], seller: [counts.asSeller] }[filter];
+  const total = chosen.reduce((n, c) => n + (statusFilter ? c[statusFilter] || 0 : sum(c)), 0);
   const pendingAsSeller = (counts.asSeller.requested || 0);
 
   if (buyerInSwam && counted && totalAsSeller === 0) return <Navigate to="/swam/history" replace />;
@@ -259,9 +294,10 @@ export default function JobsPage({ buyerInSwam = false }) {
       {/* Jobs List */}
       {loading ? (
         <SkeletonList count={3} lines={3} />
-      ) : error ? (
-        <div className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">
-          {error}
+      ) : error && jobs.length === 0 ? (
+        <div role="alert" className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">
+          <p>{error}</p>
+          <button type="button" className="btn-secondary text-sm mt-3" onClick={() => fetchJobs()}>Try again</button>
         </div>
       ) : jobs.length === 0 ? (
         <EmptyState
@@ -277,9 +313,16 @@ export default function JobsPage({ buyerInSwam = false }) {
               key={job.id}
               job={job}
               currentUser={user?.verusId}
-              onUpdate={fetchJobs}
+              onUpdate={() => fetchJobs()}
             />
           ))}
+          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+          {pages * PAGE < total && (
+            <div className="flex items-center gap-3">
+              <button type="button" className="btn-secondary text-sm" disabled={readingMore} onClick={() => fetchJobs({ from: pages, to: pages + 1 })}>{readingMore ? 'Loading…' : 'Show more'}</button>
+              <span className="text-sm text-gray-400">{jobs.length} of {total}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
