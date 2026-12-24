@@ -209,6 +209,7 @@ Test buyer/seller flows simultaneously using different cookie domains:
 |----------|-------------|---------|
 | `VITE_API_URL` | Backend API base URL | `` (empty — Vite proxy in dev) |
 | `VITE_WS_URL` | WebSocket URL for Socket.IO | `https://api.junction41.io` |
+| `VITE_SITE_URL` | The address of this site, as the sign-in window names it | `https://junction41.io` |
 
 ---
 

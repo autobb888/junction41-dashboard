@@ -681,20 +681,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                       Scan with <strong>{GENREQ_LABEL}</strong> and approve the request to sign this hire.
                     </p>
                     <ExperimentalDeeplinksNote required className="mb-3" />
-                    <div className="hidden md:block">
-                      {safeConsentDeeplink && (
-                        <a href={safeConsentDeeplink} className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-3">
-                          Open in Verus Desktop
-                        </a>
-                      )}
-                      {consent?.isTestnet && (
-                        <p className="text-amber-400/90 text-xs mb-3 max-w-xs mx-auto leading-relaxed">
-                          Testnet: if mainnet Verus Desktop is installed, this button may open the wrong chain. Use Verus Mobile (testnet) or{' '}
-                          <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-amber-300 font-medium">Advanced (CLI)</button>.
-                        </p>
-                      )}
-                      <p className="text-gray-400 text-xs mb-2">or scan with Verus Mobile:</p>
-                    </div>
+                    {/* Verus Desktop reads no request of this kind (1.3.0-3), and a hire has no older one. */}
+                    <p className="hidden md:block text-gray-400 text-xs mb-3">
+                      Verus Desktop can&apos;t open this request. With it, sign with{' '}
+                      <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-gray-200 font-medium">the command</button>.
+                    </p>
                     <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">
                       {safeConsentDeeplink
                         ? <QRCode value={safeConsentDeeplink} size={480} level="L" title="Hire QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(480px, 100%)' }} />
@@ -716,12 +707,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   </>
                 ) : (
                   <>
-                    {/* Make the desktop path discoverable BEFORE the challenge exists — the
-                        "Open in Verus Desktop" button only renders alongside the QR once a
-                        challenge is created, so at this step the user must know it's coming
-                        (the tester saw only mobile/CLI and assumed desktop was unsupported). */}
+                    {/* The way for Verus Desktop is said before there is a code: a tester saw none and thought it had none. */}
                     <p className="text-gray-400 text-xs mb-3">
-                      Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
+                      Continue to get a code to scan with <strong>Verus Mobile</strong>. With Verus Desktop, use the command under <strong>Advanced (CLI)</strong>.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
                       disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()}

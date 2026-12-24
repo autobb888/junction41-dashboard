@@ -5,6 +5,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import { SITE_HOST } from '../config/site';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -184,6 +185,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       }
       if (!res.ok) throw new Error(data.error?.message || 'Failed to get challenge');
       setChallenge(data.data);
+      return gen === fetchGenRef.current ? data.data : null;
     } catch (err) {
       if (gen !== fetchGenRef.current || !openRef.current) return;
       const reason = controller.signal.reason;
@@ -199,6 +201,16 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       setLoading(false);
       fetchingRef.current = false;
     }
+  }
+
+  /** Verus Desktop (1.3.0-3) reads only the older request: ask for that one, and open it. The code for the phone changes with it. */
+  async function openInDesktop() {
+    setWalletProtocol('legacy');
+    setChallenge(null);
+    setPendingConfirm(null);
+    const given = await doFetchChallenge('legacy');
+    const link = given?.protocol === 'legacy' ? safeWalletDeeplink(given.deeplink) : null;
+    if (link) window.location.href = link;
   }
 
   async function handleLogin(e) {
@@ -407,6 +419,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
             const safeQrDataUrl = typeof challenge.qrDataUrl === 'string'
               && (challenge.qrDataUrl.startsWith('data:image/png;base64,') || challenge.qrDataUrl.startsWith('data:image/webp;base64,'))
               ? challenge.qrDataUrl : null;
+            const desktopCan = selectableWalletProtocol('legacy') === 'legacy';
+            const desktopButton = 'inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-4';
             return (
             <div className="text-center">
               {pendingConfirm ? (
@@ -445,15 +459,17 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                   {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-4" />}
                   {/* Desktop: open the local Verus Desktop app + scan-with-mobile QR */}
                   <div className="hidden md:block">
-                    {safeDeeplink && (
-                      <a
-                        href={safeDeeplink}
-                        className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-4"
-                      >
-                        Open in Verus Desktop
-                      </a>
+                    {!desktopCan ? (
+                      <p className="text-gray-400 text-xs mb-4">
+                        With Verus Desktop, sign in with the command under{' '}
+                        <button type="button" onClick={() => setTab('cli')} className="underline hover:text-gray-200 font-medium">Advanced (CLI)</button>.
+                      </p>
+                    ) : walletProtocol === 'legacy' ? safeDeeplink && (
+                      <a href={safeDeeplink} className={desktopButton}>Open in Verus Desktop</a>
+                    ) : (
+                      <button type="button" onClick={openInDesktop} className={desktopButton}>Open in Verus Desktop</button>
                     )}
-                    {challenge.isTestnet && (
+                    {desktopCan && challenge.isTestnet && (
                       <p className="text-amber-400/90 text-xs mb-4 max-w-xs mx-auto leading-relaxed">
                         Testnet: if mainnet Verus Desktop is installed, this button may open the wrong chain. Use Verus Mobile (testnet) or{' '}
                         <button
@@ -490,6 +506,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                       <div className="text-red-400 text-sm mb-4">Deep link unavailable</div>
                     )}
                   </div>
+                  <p className="text-sm text-gray-200 mb-3">Approve only if this page&apos;s address is <strong>{SITE_HOST}</strong>.</p>
                   <p className="text-xs text-gray-400 mb-3">
                     Expires: {new Date(challenge.expiresAt).toLocaleTimeString()}
                   </p>
