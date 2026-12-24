@@ -37,7 +37,7 @@ export default function SaleKeyStep({ seller, bought, says, ask = bought ? 'Scan
       {phase === 'failed' && <p role="alert" className="dataset-problem">{note}</p>}
       {phase === 'idle' && <p>{bought ? "Your key isn't in this tab. The wallet that you bought with makes the same one again, and the data opens with it." : 'Your wallet makes a key for this one purchase. The data opens with it.'}</p>}
       <div role="status">{NOW[phase] && <p>{NOW[phase]}</p>}</div>
-      {phase === 'waiting' && <WalletRequest deeplink={request.deeplink} note={note} name={name} advice={problem !== 'NO_ANSWER' || Boolean(outage)} />}
+      {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={problem !== 'NO_ANSWER' || Boolean(outage)} />}
       {phase === 'ready' && <p className="dataset-hint">This tab keeps it until you sign out, and your wallet can make the same one again.</p>}
       {label && <div className="dataset-check"><button type="button" className="btn-primary" aria-disabled={!press} onClick={press}>{label}</button></div>}
     </section>

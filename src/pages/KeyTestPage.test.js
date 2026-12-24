@@ -321,7 +321,7 @@ test('a minute with no answer names what to look at in the wallet, and the page 
   let m = await open();
   await press(m, SHOW);
   const said = (words) => m.text().split(words).length - 1;
-  assert.match(m.text(), /First open the wallet profile that holds mia@, on testnet\. Otherwise the wallet's approve button stays off\./);
+  assert.match(m.text(), /First open the wallet profile that holds mia@, on testnet\. Otherwise the wallet's approve button stays off\. Your wallet needs a Z seed\. A testnet profile imported with 24 words has one\./);
   await poll(57_500);
   assert.doesNotMatch(m.text(), /No usable answer/);
   assert.equal(said('Enable experimental deeplinks'), 1);
