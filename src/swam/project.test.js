@@ -2,7 +2,8 @@
 // step 2 the backend returns it, so nothing outside this file may read a job to decide what a project is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle } from './project.js';
+import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel } from './project.js';
+import { isDone } from './tabs.js';
 
 const job = (over = {}) => ({
   id: 'j1', jobHash: 'h1', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller',
@@ -145,4 +146,16 @@ test('a dataset hire is named by its rows, and its node carries the dataset', ()
   assert.equal(projectFromJob(job({ ...rowsHire, sale: { buy: 'rows', rows: 214 } })).root.dataset.rows, 214, "the seller's count, never worked out from the amount");
   assert.equal(projectFromJob(job({ ...rowsHire, datasetTerms: { v: 1, q: 'red shoes' } })).root.dataset.asked, 'red shoes');
   assert.equal(projectFromJob(job()).root.dataset, null);
+});
+
+test('a hire whose refund is owed is not at work, and stays open until the money is back', () => {
+  for (const status of ['defaulted', 'attach_failed']) {
+    const p = projectFromJob(job({ status }));
+    assert.equal(p.state, 'disputed', status);
+    assert.equal(stateLabel(p), 'Refund owed', status);
+    assert.equal(p.root.state, 'failed', status);
+    assert.equal(stateLabel(p.root), 'Refund owed', status);
+    assert.equal(isDone(p), false, status);
+  }
+  assert.equal(stateLabel(projectFromJob(job({ status: 'resolved' }))), 'Finished');
 });

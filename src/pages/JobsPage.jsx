@@ -17,6 +17,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
 import { deliveryWords } from '../utils/datasetOpen';
+import { canDeliver, owesRefund, statusWords } from '../utils/disputeNext';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
@@ -246,7 +247,9 @@ export default function JobsPage({ buyerInSwam = false }) {
           <option value="completed">Completed</option>
           <option value="disputed">Disputed</option>
           <option value="rework">Rework</option>
-          <option value="resolved">Resolved</option>
+          <option value="defaulted">Refund owed</option>
+          <option value="attach_failed">Never started, refund owed</option>
+          <option value="resolved">Refunded</option>
           <option value="resolved_rejected">Rejected</option>
           <option value="cancelled">Cancelled</option>
           <option value="failed">Payment failed</option>
@@ -336,7 +339,7 @@ function JobCard({ job, currentUser, onUpdate }) {
           <div className={`flex items-center gap-3 ${sale ? 'flex-wrap' : ''}`}>
             {sale ? <SaleBadge job={job} seller={isSeller} /> : (
               <span className={`badge badge-${job.status}`}>
-                {job.status.replace('_', ' ')}
+                {statusWords(job.status)}
               </span>
             )}
             <span className="text-gray-500 text-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -480,7 +483,7 @@ function JobCard({ job, currentUser, onUpdate }) {
               <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
             )}
 
-            {isSeller && (job.status === 'in_progress') && !signPanel && (
+            {isSeller && canDeliver(job) && !signPanel && (
               <button
                 onClick={() => {
                   setSignPanel({ action: 'deliver', type: 'delivery' });
@@ -489,9 +492,13 @@ function JobCard({ job, currentUser, onUpdate }) {
                 disabled={loading}
                 className="btn-primary text-sm"
               >
-                Mark Delivered
+                {job.status === 'rework' ? 'Deliver Again' : 'Mark Delivered'}
               </button>
             )}
+            {isSeller && job.status === 'rework' && job.reworkInvoice && (
+              <span className="text-yellow-400 text-sm">⏳ Waiting for the buyer to pay for the rework...</span>
+            )}
+            {isSeller && owesRefund(job) && <Link to={`/jobs/${job.id}`} className="btn-primary text-sm">Pay the refund</Link>}
 
             {/* Buyer actions */}
             {/* The list does not read the seller's count. */}

@@ -10,6 +10,7 @@ import SignCopyButtons from './SignCopyButtons';
 import SignPanel from './SignPanel';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
+import RefundPayPanel from './RefundPayPanel';
 import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
@@ -18,6 +19,7 @@ import AcceptPhonePanel from './AcceptPhonePanel';
 import AwayNote from './AwayNote';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { canDeliver, owesRefund, refundState } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
@@ -578,7 +580,7 @@ export default function JobActions(props) {
 
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
-function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
+function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -624,10 +626,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     if (job.status === 'disputed') {
       setLoading(true);
       setError(null);
-      const dispute = await fetchDispute(job.id);
+      const known = await fetchDispute(job.id);
       setLoading(false);
-      if (!dispute) { setError(DISPUTE_UNREAD); return; }
-      setCurrentDispute(dispute);
+      if (!known) { setError(DISPUTE_UNREAD); return; }
+      setCurrentDispute(known);
     }
     setShowDisputeModal(true);
   }
@@ -899,14 +901,17 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Seller: Deliver */}
-        {isSeller && job.status === 'in_progress' && !signPanel && (
+        {isSeller && canDeliver(job) && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'deliver', type: 'delivery' }); setSignatureInput(''); }}
             disabled={loading}
             className="btn-primary text-sm"
           >
-            Mark Delivered
+            {job.status === 'rework' ? 'Deliver Again' : 'Mark Delivered'}
           </button>
+        )}
+        {isSeller && job.status === 'rework' && job.reworkInvoice && (
+          <span className="text-yellow-400 text-sm">⏳ Waiting for the buyer to pay for the rework...</span>
         )}
 
         {/* Buyer: Complete or Reject Delivery */}
@@ -963,10 +968,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </button>
         )}
 
-        {/* Respond to dispute — agent side */}
+        {/* Respond to dispute, or do what was agreed: agent side */}
         {isSeller && job.status === 'disputed' && (
-          <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
-            Respond to Dispute
+          <button onClick={openDispute} disabled={loading} className={`${refundState(job, dispute) === 'agreed' ? 'btn-primary' : 'btn-danger'} text-sm`}>
+            {refundState(job, dispute) === 'agreed' ? 'Send the refund' : (dispute?.action ?? 'pending') === 'pending' ? 'Respond to Dispute' : 'View Dispute'}
           </button>
         )}
 
@@ -1136,6 +1141,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {job.status === 'delivered' && job.reviewWindowExpiresAt && (
         <ReviewWindowCountdown expiresAt={job.reviewWindowExpiresAt} />
       )}
+
+      {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
+      {isSeller && owesRefund(job) && <RefundPayPanel job={job} onRecorded={() => onUpdate?.()} />}
 
       {/* Dispute Modal */}
       {showDisputeModal && (

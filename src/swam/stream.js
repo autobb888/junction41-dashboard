@@ -4,7 +4,7 @@ import { parseDate } from '../utils/date.js';
 import { isReworkExtension } from '../utils/reworkInvoice.js';
 import { isSale } from '../utils/saleStage.js';
 
-const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected'];
+const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected', 'defaulted', 'attach_failed'];
 const ENDED = ['cancelled', 'failed'];
 const JAILBOX_OPEN = ['in_progress', 'delivered', 'paused'];
 

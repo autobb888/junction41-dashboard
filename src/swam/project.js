@@ -5,6 +5,7 @@ import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
+import { owesRefund } from '../utils/disputeNext.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 
@@ -66,7 +67,7 @@ const isCancelled = (job) => (isSale(job) ? saleView(job).over : CANCELLED.inclu
 
 function projectState(job, needs) {
   if (needs) return 'needs-you';
-  if (job.status === 'disputed') return 'disputed';
+  if (job.status === 'disputed' || owesRefund(job)) return 'disputed'; // not over: the money isn't back
   if (FINISHED.includes(job.status)) return 'finished';
   if (isCancelled(job)) return 'cancelled';
   return 'working';
@@ -84,7 +85,7 @@ function owedReview(job, reviewed) {
 
 function nodeState(job) {
   if (FINISHED.includes(job.status)) return 'finished';
-  if (isCancelled(job)) return 'failed';
+  if (isCancelled(job) || owesRefund(job)) return 'failed';
   return 'working';
 }
 
@@ -99,7 +100,7 @@ export function projectFromJob(job, extra = {}) {
   const needs = needsYou(job, extra);
   const cost = { amount: job.amount, currency: job.currency };
   const kind = nodeKind(job.serviceType);
-  const named = isSale(job) && { stateName: saleView(job).title };
+  const named = isSale(job) ? { stateName: saleView(job).title } : owesRefund(job) && { stateName: 'Refund owed' };
   return {
     ...named,
     id: job.id,

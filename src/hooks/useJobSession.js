@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetQuestionText } from '../utils/datasetAnswer';
+import { owesRefund, refundState } from '../utils/disputeNext';
 import { isSale, saleView } from '../utils/saleStage';
 
 const READ_LIMIT_MS = 15_000;
@@ -33,10 +34,11 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const [autoOpenPayment, setAutoOpenPayment] = useState(false);
   const openPayment = useCallback(() => setAutoOpenPayment(true), []);
   const paymentOpened = useCallback(() => setAutoOpenPayment(false), []);
-  // Final fix wave (lane C M5): the dispute row's action (from DisputeTimeline), so the stepper
-  // can say "Dispute withdrawn" instead of "Rejected".
-  const [disputeAction, setDisputeAction] = useState(null);
-  const handleDisputeLoaded = useCallback((d) => setDisputeAction(d?.action ?? null), []);
+  // Final fix wave (lane C M5): the dispute row (from DisputeTimeline), so the stepper can say "Dispute withdrawn"
+  // instead of "Rejected", and the seller's button "Send the refund".
+  const [dispute, setDispute] = useState(null);
+  const disputeAction = dispute?.action ?? null;
+  const handleDisputeLoaded = useCallback((d) => setDispute(d ?? null), []);
   const [datasetResult, setDatasetResult] = useState(null);
   const [unsavedData, setUnsavedData] = useState(false); // of an order: on its way here, or open
   // True once the job has been fetched since it came to the front. The payment opens only on such a job: a copy taken
@@ -69,6 +71,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     setExistingReview(null);
     setReviewChecked(false);
     setDatasetResult(null);
+    setDispute(null);
     reviewDismissedRef.current = false;
   }, [id]);
 
@@ -82,13 +85,15 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   // Task 4b item 11: also while an extension payment is awaiting confirmations, so its notice
   // clears (or turns late) without a reload.
   const extensionsAwaiting = (job?.extensionsAwaitingConfirmation?.length || 0) > 0;
+  // Also while a refund is to be sent: Junction41 finds the payment by itself, and the code to pay it must go then.
+  const refundAwaited = ['agreed', 'owed'].includes(refundState(job, dispute)) || owesRefund(job);
   useEffect(() => {
     if (!active || !job || loading || isSale(job)) return;
     const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];
-    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting) return;
+    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting && !refundAwaited) return;
     const interval = setInterval(fetchJob, 5000);
     return () => clearInterval(interval);
-  }, [job?.status, job?.id, loading, extensionsAwaiting, active]);
+  }, [job?.status, job?.id, loading, extensionsAwaiting, refundAwaited, active]);
 
   // An order for a dataset says how often it can change. Nobody reads a page that is hidden: what it missed is read when
   // it is looked at again.
@@ -253,6 +258,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     datasetResult,
     unsavedData,
     setUnsavedData,
+    dispute,
     disputeAction,
     onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment: autoOpenPayment && fresh,

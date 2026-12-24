@@ -465,6 +465,13 @@ h3 {
   border: 1px solid rgba(239, 68, 68, 0.2);
 }
 
+.badge-defaulted,
+.badge-attach_failed {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
 .badge-rework {
   background: rgba(251, 191, 36, 0.12);
   color: #fbbf24;

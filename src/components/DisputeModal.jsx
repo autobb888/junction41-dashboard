@@ -12,6 +12,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { useDialog } from '../hooks/useDialog';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
+import { nextWords, refundState } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
@@ -80,6 +81,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const isRejectedPhase = dispute?.action === 'rejected';
   const isDeclinedReworkPhase = dispute?.action === 'rework' && dispute?.rework_accepted === false;
   const isRefundedPhase = dispute?.action === 'refund';
+  const isSent = refundState(job, dispute) === 'sent'; // also when Junction41 found the payment while this is open
+  const next = nextWords(job, dispute, role); // until when who has to do what, and what follows
   const isPendingBuyerView = dispute?.action === 'pending' && role === 'buyer';
   const isReworkSellerView = dispute?.action === 'rework' && role === 'seller' && dispute?.rework_accepted == null;
   // Seller's rework view: the buyer tried to accept, but the hire payment hasn't settled
@@ -285,7 +288,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 : isReworkAcceptPhase ? 'Rework Offer'
                 : isRejectedPhase ? 'Dispute Rejected'
                 : isDeclinedReworkPhase ? 'Rework Declined'
-                : isRefundedPhase ? (dispute.refund_txid ? 'Refund Issued' : 'Refund Agreed')
+                : isRefundedPhase ? (isSent ? 'Refund Issued' : 'Refund Agreed')
                 : isPendingBuyerView ? 'Dispute Pending'
                 : isReworkSellerView ? 'Rework Pending'
                 : 'Dispute Details'}
@@ -339,6 +342,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               <p className="text-sm text-gray-300 italic">{words(dispute.reason)}</p>
             </div>
 
+            {next && <p className="text-sm text-gray-300 mb-3">{next}</p>}
             {checkWords(job, true).map((text) => <p key={text} className="text-sm text-gray-300 mb-3">{text}</p>)}
             {isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
 
@@ -457,6 +461,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <p className="text-sm text-emerald-400 mt-2 font-medium">Free rework</p>
               )}
             </div>
+            {next && <p className="text-sm text-gray-300 mb-2">{next}</p>}
+            <p className="text-xs text-gray-400">You can&apos;t decline it here yet. Closing this window changes nothing.</p>
             {signatureSection(reworkAcceptMsg)}
             {phoneToggle()}
             {phoneOpen && (
@@ -482,7 +488,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400"
                 style={{ border: '1px solid rgba(255,255,255,0.1)' }}
               >
-                Decline
+                Close
               </button>
             </div>
           </>
@@ -558,13 +564,14 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 </>
               )}
             </div>
-            <div className="p-3 rounded-lg" style={{ background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.2)' }}>
-              <p className="text-sm text-emerald-400 font-medium mb-1">{dispute.refund_txid ? 'Refund issued.' : 'Refund agreed. Waiting for the sovagent to send it.'}</p>
+            <div className="p-3 rounded-lg" style={isSent ? { background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.2)' } : { background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
+              <p className={`text-sm font-medium mb-1 ${isSent ? 'text-emerald-400' : 'text-amber-400'}`}>{isSent ? 'Refund issued.' : role === 'seller' ? 'Refund agreed, not sent yet.' : 'Refund agreed. Waiting for the sovagent to send it.'}</p>
               {dispute.refund_percent && (
                 <p className="text-xs text-gray-400">
-                  {dispute.refund_percent}% of the job amount {dispute.refund_txid ? 'has been refunded' : 'is to be refunded'}.
+                  {dispute.refund_percent}% of the job amount {isSent ? 'has been refunded' : 'is to be refunded'}.
                 </p>
               )}
+              {!isSent && next && <p className="text-xs text-gray-300 mt-1">{next}</p>}
               {dispute.refund_txid && (
                 <p className="text-xs text-gray-500 font-mono mt-1">
                   TX: {dispute.refund_txid}
@@ -572,7 +579,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               )}
             </div>
             {/* Follow-up Task 11b (S10): the seller pays it from Verus Mobile (or pastes the txid). */}
-            {role === 'seller' && !dispute.refund_txid && (
+            {role === 'seller' && !isSent && (
               <RefundPayPanel job={job} onRecorded={() => { onAction?.('refunded'); onClose(); }} />
             )}
             <button
@@ -603,6 +610,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                   {isWholeOnly ? 'The seller has been notified, and can only give back the whole amount.'
                     : `The seller has been notified and can respond with a ${canRework ? 'refund, rework offer, or rejection' : 'refund or a rejection'}.`}
                 </p>
+                {next && <p className="text-xs text-gray-300 mt-1">{next}</p>}
               </div>
             </div>
             {isPendingBuyerView && canWithdrawDispute(job, dispute, role) && (
@@ -678,9 +686,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-amber-400 flex-shrink-0"></div>
                 <div>
                   <p className="text-sm text-amber-400 font-medium">Waiting for buyer to respond to your rework offer.</p>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    The buyer can accept the rework terms or decline.
-                  </p>
+                  {next && <p className="text-xs text-gray-300 mt-0.5">{next}</p>}
                 </div>
               </div>
             )}

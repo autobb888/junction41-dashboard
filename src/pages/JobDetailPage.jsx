@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
 import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -13,6 +13,7 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
+import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
@@ -35,11 +36,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { user } = useAuth();
   const {
     job, loading, error, away, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
-    review: existingReview, reviewChecked, datasetResult, disputeAction, onDisputeLoaded: handleDisputeLoaded,
+    review: existingReview, reviewChecked, datasetResult, dispute, disputeAction, onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment, openPayment, paymentOpened,
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
+  const [acted, setActed] = useState(0); // how often something was done here: an answer to a dispute changes nothing on the job
   const toSwam = buyerInSwam && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
 
   // Handle ?action=pay URL param
@@ -51,6 +53,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       setSearchParams(searchParams, { replace: true });
     }
   }, [job, loading, searchParams, setSearchParams, openPayment, toSwam]);
+
+  function handleAction() {
+    setActed((n) => n + 1);
+    fetchJob();
+  }
 
   function handleJobStarted() {
     fetchJob();
@@ -84,7 +91,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
   const actions = (isBuyer || isSeller) && (
-    <JobActions job={job} away={away} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
   );
 
   return (
@@ -99,7 +106,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </Link>
         {sale ? <SaleBadge job={job} seller={isSeller} /> : (
           <span className={`badge badge-${job.status}`}>
-            {job.status.replace('_', ' ')}
+            {statusWords(job.status)}
           </span>
         )}
         <span className="font-mono text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg-inset)', color: 'var(--text-tertiary)' }}>
@@ -323,8 +330,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       </div>
 
       {/* Dispute Timeline */}
-      {['disputed', 'resolved', 'resolved_rejected', 'rework'].includes(job.status) && (
-        <DisputeTimeline jobId={id} job={job} onLoaded={handleDisputeLoaded} />
+      {['disputed', 'resolved', 'resolved_rejected', 'rework', 'defaulted', 'attach_failed'].includes(job.status) && (
+        <DisputeTimeline jobId={id} job={job} onLoaded={handleDisputeLoaded} version={acted} />
       )}
 
       {/* Incoming job: the buyer's authenticity card, for the seller deciding whether to accept (information only) */}
