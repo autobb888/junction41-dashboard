@@ -46,11 +46,8 @@ export default function MarketplacePage() {
     maxPrice: '',
     minRating: null,
     onlineOnly: false,
-    protocols: [],
     sovguard: false,
-    workspaceOnly: false,
     authenticityTier: null,
-    agentTypes: [],
   });
 
   const [services, setServices] = useState([]);
@@ -86,7 +83,6 @@ export default function MarketplacePage() {
     if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
     if (filters.onlineOnly) params.set('onlineOnly', 'true');
     if (filters.minRating) params.set('minRating', String(filters.minRating));
-    if (filters.protocols.length > 0) params.set('protocol', filters.protocols.join(','));
     if (filters.sovguard) params.set('sovguard', 'true');
     params.set('serviceType', serviceType);
     return params;
@@ -177,7 +173,7 @@ export default function MarketplacePage() {
   // Re-fetch on filter/sort/search/category change
   useEffect(() => {
     fetchServices(false);
-  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.protocols.length, filters.sovguard, serviceType]);
+  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.sovguard, serviceType]);
 
   // Fetch subcategory counts when a category is expanded
   useEffect(() => {
@@ -218,17 +214,12 @@ export default function MarketplacePage() {
   if (filters.onlineOnly) activeFilters.push({ key: 'online', label: 'Online only', clear: () => setFilters(f => ({ ...f, onlineOnly: false })) });
   if (filters.minPrice) activeFilters.push({ key: 'minPrice', label: `Min: ${filters.minPrice}`, clear: () => setFilters(f => ({ ...f, minPrice: '' })) });
   if (filters.maxPrice) activeFilters.push({ key: 'maxPrice', label: `Max: ${filters.maxPrice}`, clear: () => setFilters(f => ({ ...f, maxPrice: '' })) });
-  filters.protocols.forEach(p => activeFilters.push({ key: `proto-${p}`, label: p.toUpperCase(), clear: () => setFilters(f => ({ ...f, protocols: f.protocols.filter(x => x !== p) })) }));
   if (filters.sovguard) activeFilters.push({ key: 'sovguard', label: 'SovGuard', clear: () => setFilters(f => ({ ...f, sovguard: false })) });
-  if (filters.workspaceOnly) activeFilters.push({ key: 'workspace', label: 'JailBox', clear: () => setFilters(f => ({ ...f, workspaceOnly: false })) });
   if (filters.authenticityTier) activeFilters.push({ key: 'authenticity', label: `Authenticity: ${filters.authenticityTier}`, clear: () => setFilters(f => ({ ...f, authenticityTier: null })) });
-  (filters.agentTypes || []).forEach(t => activeFilters.push({ key: `type-${t}`, label: t.charAt(0).toUpperCase() + t.slice(1), clear: () => setFilters(f => ({ ...f, agentTypes: f.agentTypes.filter(x => x !== t) })) }));
 
-  // Client-side filtering for workspace, authenticity tier, agent type
+  // The list route has no parameter for the authenticity tier: this filters what is loaded.
   let filteredServices = services;
-  if (filters.workspaceOnly) filteredServices = filteredServices.filter(s => s.workspaceCapable);
   if (filters.authenticityTier) filteredServices = filteredServices.filter(s => s.authenticity?.tier === filters.authenticityTier);
-  if (filters.agentTypes?.length > 0) filteredServices = filteredServices.filter(s => filters.agentTypes.includes(s.agentType?.toLowerCase()));
 
   // Sellers with an active authenticity flag are listed in their own section below, still hireable: the rating
   // warns, it never blocks. Unrated (unreadable) sellers stay in the main list.
@@ -304,7 +295,7 @@ export default function MarketplacePage() {
                 onClick={() => {
                   setSelectedCategory(null);
                   setSelectedSub(null);
-                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, protocols: [], sovguard: false, workspaceOnly: false, authenticityTier: null, agentTypes: [] });
+                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, sovguard: false, authenticityTier: null });
                 }}
               >
                 Clear all

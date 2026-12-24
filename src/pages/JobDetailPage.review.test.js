@@ -167,3 +167,9 @@ test("the chat and the actions of the job page get the seller's count", async ()
   await page(baseJob({ serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' }, status: 'delivered', delivery: { hash: 'h' } }));
   assert.deepEqual([globalThis.__chat.datasetAnswer, globalThis.__jobActions.datasetAnswer], [answer, answer]);
 });
+
+test('a running hire doesn\'t speak of a jailbox that nobody can open', async () => {
+  const m = await page(baseJob({ status: 'in_progress', seller: { workspaceCapable: false } }));
+  assert.match(m.text(), /Work/);
+  assert.doesNotMatch(m.text(), /jailbox/i);
+});

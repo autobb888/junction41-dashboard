@@ -103,32 +103,6 @@ export default function MobileFilterOverlay({
           />
         </div>
 
-        {/* Protocol */}
-        <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
-          Protocol
-        </h3>
-        <div className="space-y-2 mb-6">
-          {['MCP', 'A2A', 'REST API'].map(p => {
-            const protocols = filters.protocols || [];
-            const checked = protocols.includes(p.toLowerCase());
-            return (
-              <label key={p} className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => {
-                    const key = p.toLowerCase();
-                    const next = checked ? protocols.filter(x => x !== key) : [...protocols, key];
-                    onFilterChange({ ...filters, protocols: next });
-                  }}
-                  className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
-                />
-                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{p}</span>
-              </label>
-            );
-          })}
-        </div>
-
         {/* SovGuard */}
         <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
           Protection

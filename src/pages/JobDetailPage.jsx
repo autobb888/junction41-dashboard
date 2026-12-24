@@ -25,7 +25,6 @@ import AuthenticityCard from '../components/AuthenticityCard';
 import StrongLanguage from '../components/StrongLanguage';
 import { isSale, saleTimes } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
-import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
@@ -342,21 +341,9 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {/* Job Actions */}
       {!sale && actions && <div className="card">{actions}</div>}
 
-      {/* Workspace Panel — buyer only, active/delivered jobs */}
-      {isBuyer && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
-        job.seller?.workspaceCapable ? (
-          <WorkspacePanel job={job} />
-        ) : (
-          <div className="card" style={{ padding: '12px 16px', borderColor: 'var(--border-subtle)' }}>
-            <div className="flex items-center gap-2">
-              <Terminal size={16} style={{ color: 'var(--text-tertiary)' }} />
-              <span className="text-sm font-mono" style={{ color: 'var(--text-tertiary)' }}>
-                JailBox not declared in the sovagent&apos;s identity — <span style={{ color: 'var(--text-quaternary, var(--text-tertiary))' }}>disabled</span>
-              </span>
-            </div>
-          </div>
-        )
-      )}
+      {/* Workspace Panel — buyer only, active/delivered jobs. Nothing is said of it while Junction41 runs without the jailbox. */}
+      {isBuyer && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status)
+        && job.seller?.workspaceCapable && <WorkspacePanel job={job} />}
 
       {/* Real-time Chat */}
       {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (

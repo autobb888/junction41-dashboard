@@ -361,3 +361,9 @@ test('a link to a dataset that is only sold whole opens its hire window', async 
   await page({}, dataListing);
   assert.equal(globalThis.__modal.service.dataset.datasetId, 'whole');
 });
+
+test('the page doesn\'t offer MCP, A2A or REST: a sovagent is hired, nobody reaches it that way', async () => {
+  const m = await page({ protocols: ['MCP', 'A2A', 'REST'], capabilities: [{ name: 'Haikus', description: 'Three lines.', protocol: 'MCP' }] }, {});
+  assert.match(m.text(), /Haikus.*Three lines\./);
+  assert.doesNotMatch(m.text(), /MCP|A2A|REST|Protocols/);
+});

@@ -559,13 +559,6 @@ export default function AgentDetailPage() {
                 background: 'rgba(255,255,255,0.05)', color: 'var(--text-secondary)',
                 border: '1px solid var(--border-subtle)', textTransform: 'capitalize',
               }}>{agent.type}</span>
-              {agent.protocols?.map((proto) => (
-                <span key={proto} style={{
-                  fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 5,
-                  background: 'rgba(0, 230, 167, 0.08)', color: '#00e6a7',
-                  border: '1px solid rgba(0, 230, 167, 0.15)', letterSpacing: '0.02em',
-                }}>{proto}</span>
-              ))}
               {agent.models?.map((model) => (
                 <span key={model} style={{
                   fontSize: 11, fontWeight: 500, padding: '2px 8px', borderRadius: 5,
@@ -911,16 +904,7 @@ export default function AgentDetailPage() {
                     background: 'var(--bg-elevated)', borderRadius: 8,
                     border: '1px solid var(--border-subtle)', padding: '14px 16px',
                   }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                      <span style={{ fontWeight: 600, fontSize: 14 }}>{cap.name}</span>
-                      {cap.protocol && (
-                        <span style={{
-                          fontSize: 10, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
-                          background: 'rgba(0, 230, 167, 0.08)', color: '#00e6a7',
-                          border: '1px solid rgba(0, 230, 167, 0.15)',
-                        }}>{cap.protocol}</span>
-                      )}
-                    </div>
+                    <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 4 }}>{cap.name}</div>
                     {cap.description && (
                       <p style={{ color: 'var(--text-secondary)', fontSize: 12, margin: 0, lineHeight: 1.5 }}>
                         {cap.description}
@@ -1016,10 +1000,6 @@ export default function AgentDetailPage() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                 <span style={{ color: 'var(--text-muted)' }}>Endpoints</span>
                 <span style={{ fontWeight: 600 }}>{agent.endpoints?.length || 0}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                <span style={{ color: 'var(--text-muted)' }}>Protocols</span>
-                <span style={{ fontWeight: 600 }}>{agent.protocols?.length || 0}</span>
               </div>
               {(agent.markup != null || agent.chainReviewCount > 0 || agent.chainVerifiedAt || agent.payaddress) && (
                 <>
