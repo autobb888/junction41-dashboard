@@ -2,6 +2,7 @@ import { useState } from 'react';
 import SignCopyButtons from '../SignCopyButtons';
 import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
+import PaidDirectly from '../PaidDirectly';
 import { apiFetch } from '../../utils/api';
 import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice } from '../../utils/legPay';
 import { apiErrorMessage } from '../../utils/paymentState';
@@ -92,6 +93,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
           <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>payment</div>
           {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
           <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetPayError(null); }}>
+            {missingLeg(budgetPayment.legsRecorded) !== 'fee' && <PaidDirectly className="text-xs text-gray-300 mb-2" />}
             {missingLeg(budgetPayment.legsRecorded) ? (
               // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
               <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>

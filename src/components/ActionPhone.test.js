@@ -328,3 +328,27 @@ test('one rail: the screens ask through ActionPhoneSign only; none builds a J41 
   assert.doesNotMatch(util.replace(/^\/\/.*$/gm, ''), /J41-(BOUNTY|STATUS)\|/, 'the util sends no message of its own');
   assert.doesNotMatch(fs.readFileSync('src/components/LiveAvailabilityToggle.jsx', 'utf8'), /TODO\(plan Task 11/);
 });
+
+// ── Who gets the money ───────────────────────────────────────────────────────
+const PAID_DIRECTLY = 'You pay the winner directly. Junction41 never holds that money, so only the winner can send it back.';
+
+test('a bounty: before posting and before awarding it says who gets the money', async () => {
+  const { m } = await postModal();
+  assert.ok(m.text().includes(PAID_DIRECTLY));
+  assert.ok(m.text().indexOf(PAID_DIRECTLY) < m.text().indexOf('Sign funding commitment'));
+
+  routes.push([/\/v1\/bounties\/b1$/, ok(BOUNTY({ applications: [{ id: 'app-1', applicant_verus_id: 'iA', created_at: '2026-12-10T00:00:00Z' }] }))]);
+  const page = await mount('pages/BountyDetailPage.jsx', {});
+  assert.ok(!page.text().includes(PAID_DIRECTLY), 'nobody is chosen yet');
+  const box = page.find((n) => n.type === 'input' && n.props.type === 'checkbox');
+  page.act(() => box.props.onChange({ target: { checked: true } }));
+  await flush();
+  assert.ok(page.text().includes(PAID_DIRECTLY));
+  assert.ok(page.text().indexOf(PAID_DIRECTLY) < page.text().indexOf('Sign with Verus Mobile'));
+});
+
+test('a bounty is offered only in a coin that Junction41 takes for one', async () => {
+  const { m } = await postModal();
+  const coins = m.hosts().filter((n) => n.type === 'option' && n.props.value && m.textOf(n) === n.props.value && /^(VRSC|VRSCTEST|tBTC|vETH|DAI)/.test(n.props.value)).map((n) => n.props.value);
+  assert.deepEqual(coins, ['VRSCTEST', 'VRSC']);
+});

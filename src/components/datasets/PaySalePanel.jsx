@@ -9,6 +9,7 @@ import { hasPassed, shortTime } from '../../utils/date';
 import { payBefore, saleView } from '../../utils/saleStage';
 import AwayNote from '../AwayNote';
 import OtherWallet from '../OtherWallet';
+import PaidDirectly from '../PaidDirectly';
 import WalletRequest from '../WalletRequest';
 
 const PAYMENT = { fee: 'of the platform fee', agent: 'to the seller' };
@@ -55,6 +56,7 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
       {gone && !died.includes(part) && !news && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Another order of yours at the same price may have it: if that one shows it, pay this one too. If not, look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
       {went && !away && (!refusal || refusal.kind === 'trouble') && <p className="sale-warning">{WAIT}</p>}
     </div>
+    <PaidDirectly className="" />
     {away && <AwayNote />}
     {late && !over && <p className="sale-warning">{`${late.message} Pay before ${shortTime(job.sale.payUntil)}.`}</p>}
     {!late && !over && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}

@@ -8,6 +8,7 @@ import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, 
 import BountyListingPicker from '../components/BountyListingPicker';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
+import PaidDirectly from '../components/PaidDirectly';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 
@@ -435,6 +436,7 @@ export default function BountyDetailPage() {
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>
+            <PaidDirectly who="the winner" />
             <CliSignBlock
               idName={idName}
               message={awardSignMessage}

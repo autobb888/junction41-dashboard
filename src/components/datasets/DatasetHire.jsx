@@ -14,6 +14,7 @@ import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
+import PaidDirectly from '../PaidDirectly';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
 import SaleHireStep from './SaleHireStep';
@@ -275,6 +276,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                 )}
               {user && price && (<>
                 <p>You pay once the seller has your data ready: first the fee, then the seller. You open the data with the same phone wallet you buy it with.</p>
+                <PaidDirectly className="" />
                 <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
                 {key && !order && (<>
                   <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>

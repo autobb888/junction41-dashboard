@@ -983,3 +983,11 @@ test('the seller is never shown a way to pay', async () => {
     assert.deepEqual(shop.types, []);
   }
 });
+
+test('above the code of each part it says who gets the money, and who alone can send it back', async () => {
+  shop.set('sealed');
+  const m = await page();
+  if (!panel(m)) { m.click(m.button('Pay')); await flush(); }
+  assert.match(says(m), /^1 of 2: the platform fee.* You pay the seller directly\. Junction41 never holds that money, so only the seller can send it back\./);
+  assert.ok(m.hosts().findIndex((n) => /^You pay the seller directly/.test(m.textOf(n).trim()) && n.type === 'p') < m.hosts().findIndex((n) => n.props['data-qr']));
+});

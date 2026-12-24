@@ -459,3 +459,78 @@ test('D-I4: the link to the wallet is offered at every screen width, for every p
     }
   }
 });
+
+// ── Who gets the money ───────────────────────────────────────────────────────
+// Said before the code or the command, wherever a buyer pays a seller. A payment of the fee alone goes to Junction41.
+const PAID_DIRECTLY = 'You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.';
+/** It stands once, and before the first code, command or box of the panel. */
+function saysFirst(m, name) {
+  const all = m.hosts();
+  const at = all.findIndex((n) => n.type === 'p' && m.textOf(n).trim() === PAID_DIRECTLY);
+  const pays = all.findIndex((n) => n.props['data-qr'] || (n.type === 'code' && m.textOf(n) !== 'sendcurrency') || n.type === 'pre' || (n.type === 'input' && n.props.type === 'text'));
+  assert.ok(at >= 0, `${name}: not said`);
+  assert.ok(pays > at, `${name}: said after the place to pay (${at}, ${pays})`);
+  assert.equal(all.filter((n) => n.type === 'p' && m.textOf(n).trim() === PAID_DIRECTLY).length, 1, `${name}: said once`);
+}
+
+test('a hire: both codes, one transaction, or step by step, it is said first who gets the money', async () => {
+  route(/\/payment-qr\?type=combined/, ok({ sendcurrencyParams: [], totalAmount: 5.25, agentPayment: { amount: 5, address: 'iSeller' }, feePayment: { amount: 0.25, address: 'RFee' }, cliCommand: 'cmd' }));
+  route(/\/payment-qr\?/, QR);
+  const unpaid = job({ status: 'accepted', payment: { feeAmount: 0.25 } });
+  const both = await mountActions({ job: unpaid });
+  both.click(both.button('Scan QR to Pay'));
+  await flush();
+  saysFirst(both, 'both codes');
+  both.click(both.button(/Enter txids manually/));
+  await flush();
+  saysFirst(both, 'step 1 of 2');
+  const one = await mountActions({ job: unpaid });
+  one.click(one.button('Pay All in One TX'));
+  await flush();
+  saysFirst(one, 'one transaction');
+});
+
+test('the 5% goes to Junction41, and that is what step 2 says', async () => {
+  route(/\/payment-qr\?/, QR);
+  const m = await mountActions({ job: job({ status: 'accepted', payment: { txid: T1, feeAmount: 0.25 } }) });
+  m.click(m.button('Pay Platform Fee'));
+  await flush();
+  const text = m.text().replace(/\s+/g, ' ');
+  assert.match(text, /Send 0\.2500 VRSCTEST to Junction41\. That is its fee, 5% of the price\./);
+  assert.doesNotMatch(text, /SovGuard address/);
+  assert.ok(!text.includes(PAID_DIRECTLY), 'this part is not the seller\'s');
+});
+
+test('more time, a rework, a restart and a top-up in the chat: the same is said first', async () => {
+  saysFirst(await openExtension(), 'extension');
+
+  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: 'cmd' }), 'POST');
+  const paused = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }) });
+  paused.click(paused.button(/Reactivate \(/));
+  await flush();
+  saysFirst(paused, 'restart');
+
+  const more = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }) });
+  more.click(more.button('Extend Session'));
+  more.change(more.find((n) => n.type === 'input' && n.props.placeholder === 'Enter amount...'), '2');
+  more.click(more.button('Get Payment Details'));
+  await flush();
+  saysFirst(more, 'more time for a paused hire');
+
+  const chat = (await loadForMount('components/chat/BudgetCards.jsx', { stubs: { '../SignCopyButtons': none, '../ExtensionPayGate': GATE, 'react-qr-code': QR_STUB } }))({
+    chat: { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], setBudgetRequests() {}, setBudgetPayment() {}, budgetPayError: null, setBudgetPayError() {}, budgetPayment: { extensionId: 'e3', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', cliCommand: 'cmd' } },
+    job: job(), user: { verusId: 'iBuyer' },
+  });
+  mounted.push(chat);
+  await flush();
+  saysFirst(chat, 'top-up in the chat');
+});
+
+test('where only the fee is still to be paid, nothing is said of paying the seller', async () => {
+  route(/\/payment-qr\?/, QR);
+  route(/\/extension-invoice\?amount=3/, ok(INVOICE));
+  const m = await mountActions({ job: job({ status: 'rework', reworkInvoice: { extensionId: 'rw1', amount: 3, fee: 0.15, status: 'approved', legsRecorded: { agent: true, fee: false } } }) });
+  await flush();
+  assert.deepEqual(qrCalls(), ['type=fee&leg=rework&legId=rw1']);
+  assert.ok(!m.text().includes(PAID_DIRECTLY));
+});
