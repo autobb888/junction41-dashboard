@@ -1,13 +1,14 @@
 import { useCallback, useEffect } from 'react';
 import { useConfirmations } from '../../hooks/useConfirmations';
 import { useInvoice } from '../../hooks/useInvoice';
+import { usePayLink } from '../../hooks/usePayLink';
 import { setPaymentMark, usePaymentMark } from '../../hooks/usePaymentMark';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
 import { hasPassed, shortTime } from '../../utils/date';
 import { payBefore, saleView } from '../../utils/saleStage';
-import { safeWalletDeeplink } from '../../utils/walletDeeplink';
 import AwayNote from '../AwayNote';
+import OtherWallet from '../OtherWallet';
 import WalletRequest from '../WalletRequest';
 
 const PAYMENT = { fee: 'of the platform fee', agent: 'to the seller' };
@@ -34,7 +35,7 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
   const { late } = invoice ?? {};
   // While Junction41 is silent nobody but this computer's clock says that an order may be over, and then its code goes.
   const over = away && hasPassed(job.sale.payUntil);
-  const deeplink = over ? null : safeWalletDeeplink(invoice?.deeplink);
+  const { link: deeplink, other: otherCode } = usePayLink(over ? null : invoice);
   useEffect(() => {
     if (!deeplink) return undefined;
     const look = () => { if (document.visibilityState === 'hidden') goes(); };
@@ -62,7 +63,8 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
     {invoice && !over && !deeplink && <p role="alert">This code can&apos;t be shown. Reload the page.</p>}
     {deeplink && (<>
-      <WalletRequest deeplink={deeplink} advice={false} size={240} onOpen={goes} />
+      <WalletRequest deeplink={deeplink} advice={false} onOpen={goes} />
+      <OtherWallet other={otherCode} />
       {!went && !away && <p>{WAIT}</p>}
       <p>{`The code asks for ${coins(invoice.amount)}, to `}<code>{invoice.address}</code>. Pay with the wallet that approved this order, and only once.</p>
     </>)}

@@ -33,3 +33,31 @@ test('the amount to pay has all its digits', async () => {
     assert.ok((await code(res(200, { data: { ...INVOICE, amount } }))).text().includes(`to pay ${words} .`), words);
   }
 });
+
+const OLDER = INVOICE.deeplink, SIGNED = 'verus://1/abc';
+const drawn = () => m.hosts().filter((n) => n.props['data-qr']).map((n) => n.props['data-qr']);
+const links = () => m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href);
+
+test('the signed code comes first, and the older one takes its place for another wallet: one code for one payment', async () => {
+  await code(res(200, { data: { ...INVOICE, genericRequestDeeplink: SIGNED } }));
+  assert.deepEqual([drawn(), links()], [[SIGNED], [SIGNED]]);
+  assert.match(m.text(), /It works with the experimental deeplink switch left off\./);
+  assert.doesNotMatch(m.text(), /not checked/);
+  m.click(m.button('Other wallet?'));
+  assert.deepEqual([drawn(), links()], [[OLDER], [OLDER]]);
+  assert.match(m.text(), /It asks for the same payment\. Pay only once\./);
+  assert.match(m.text(), /to pay 0\.1000 VRSCTEST/);
+  m.click(m.button('Back to the first code'));
+  assert.deepEqual(drawn(), [SIGNED]);
+});
+
+test('without a signed code, or with one that no wallet opens, the older one is the code', async () => {
+  for (const genericRequestDeeplink of [null, undefined, 'javascript:alert(1)']) {
+    await code(res(200, { data: { ...INVOICE, genericRequestDeeplink } }));
+    assert.deepEqual([drawn(), links()], [[OLDER], [OLDER]]);
+    assert.doesNotMatch(m.text(), /Other wallet/);
+  }
+  await code(res(200, { data: { ...INVOICE, deeplink: null } }));
+  assert.deepEqual([drawn(), links()], [[], []]);
+  assert.match(m.text(), /Payment link unavailable/);
+});

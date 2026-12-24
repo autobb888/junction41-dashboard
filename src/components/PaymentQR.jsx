@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
+import OtherWallet from './OtherWallet';
 import SignCopyButtons from './SignCopyButtons';
-import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { usePayLink } from '../hooks/usePayLink';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
@@ -27,6 +28,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
   const intervalRef = useRef(null);
   const seenTxidsRef = useRef(new Set());
   const paused = usePausedRef();
+  const { link, other } = usePayLink(qrData);
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
@@ -143,70 +145,35 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
     );
   }
 
-  // The pay scan is the standalone invoice deeplink. The bare qrString is only an
-  // address to Verus Mobile. genericRequestDeeplink is the same invoice inside a
-  // signed VerusPay V4 request, shown beside the pay scan when the API could sign it.
-  const payDeeplink = safeWalletDeeplink(qrData.deeplink);
-  const v4Deeplink = safeWalletDeeplink(qrData.genericRequestDeeplink);
   // Four decimals, unless that would round it: the fee of a small order has more.
   const asked = qrData.amount ?? amount;
   const rounded = asked?.toFixed?.(4);
   const amountLabel = `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className={`flex flex-col items-center gap-4 ${v4Deeplink ? 'sm:flex-row sm:items-start sm:justify-center' : ''}`}>
-        <div className="flex flex-col items-center gap-2">
-          <div className="bg-white p-3 rounded-lg">
-            {payDeeplink ? (
-              <QRCode value={payDeeplink} size={200} level="M" />
-            ) : (
-              <div className="w-[200px] h-[200px] flex items-center justify-center text-red-600 text-xs text-center px-2">
-                Payment link unavailable — paste the txid manually below
-              </div>
-            )}
-          </div>
-          <p className="text-xs text-center max-w-[220px]" style={{ color: 'var(--text-tertiary)' }}>Pay scan</p>
-        </div>
-        {v4Deeplink && (
-          <div className="flex flex-col items-center gap-2">
-            <div className="bg-white p-3 rounded-lg">
-              <QRCode value={v4Deeplink} size={200} level="L" />
-            </div>
-            <p className="text-xs text-center max-w-[220px]" style={{ color: 'var(--text-tertiary)' }}>
-              VerusPay V4 request. Same amount and address.
-            </p>
+      <div className="bg-white p-3 rounded-lg max-w-full">
+        {link ? (
+          <QRCode value={link} size={300} level="L" title="Payment QR" style={{ height: 'auto', maxWidth: '100%' }} />
+        ) : (
+          <div className="w-[200px] h-[200px] flex items-center justify-center text-red-600 text-xs text-center px-2">
+            Payment link unavailable — paste the txid manually below
           </div>
         )}
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-        Scan the pay code with Verus Mobile 1.1 to pay <span className="text-white font-medium">{amountLabel}</span>.
+        Scan the code with Verus Mobile to pay <span className="text-white font-medium">{amountLabel}</span>.
         {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
-        The pay scan works with the experimental deeplink switch left off.
-        {/* Fix round 1 (M-7): the V4 request is a GenericRequest; whether Verus Mobile 1.1 needs the switch for it is
-            an owner phone check in the deploy notes, so the page claims nothing about it. */}
-        {v4Deeplink && ' Whether the V4 request needs the switch is not checked yet.'}
+        It works with the experimental deeplink switch left off.
       </p>
       <div className="w-full bg-gray-950 rounded p-2 text-center">
         <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.address}</p>
       </div>
-      {/* Final fix wave (lane D I-4): the links show at every width. A phone in landscape, a foldable or a tablet is
+      {/* Final fix wave (lane D I-4): the link shows at every width. A phone in landscape, a foldable or a tablet is
           768 px or wider and cannot scan its own screen; hiding the link there left no way to pay.
-          Verus Desktop ("testgui") rejects VerusPay-invoice deeplinks with
-          "Unsupported url path" — it handles login/sign-request deeplinks (so login + the
-          hire button work) but has no handler for payment invoices. So there is no
-          desktop-wallet pay button: on desktop you scan this QR with Verus Mobile, or use
-          the combined sendcurrency CLI. Revisit if/when Verus Desktop adds VerusPay-invoice
-          deeplink support (tracked with the multi-output VerusPay upstream note). */}
-      {payDeeplink && (
-        <a href={payDeeplink} className="text-xs text-verus-blue hover:underline">
-          Open the pay scan in Verus Mobile →
-        </a>
-      )}
-      {v4Deeplink && (
-        <a href={v4Deeplink} className="text-xs text-verus-blue hover:underline">
-          Open the VerusPay V4 request →
-        </a>
-      )}
+          Verus Desktop has no handler for a payment request ("Unsupported url path"), so there is no button for it: on a
+          desktop you scan this code with the phone, or use the command of the combined payment. */}
+      {link && <a href={link} className="text-xs text-verus-blue hover:underline">Open in Verus Mobile →</a>}
+      <OtherWallet other={other} />
       {!leg && polling && !detectedTxid && (
         <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>
           <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>

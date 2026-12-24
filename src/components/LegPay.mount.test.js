@@ -443,16 +443,19 @@ test('A-I3 chat: an extension approved from the session-ending bar shows the inv
 });
 
 // ── Final fix wave (lane D I-4): the tappable pay links show at every width ─────────────────────
-test('D-I4: the pay scan link (and the V4 link) is offered at every screen width, for every pay leg', async () => {
+test('D-I4: the link to the wallet is offered at every screen width, for every pay leg, with either code', async () => {
   route(/\/payment-qr\?/, ok({ deeplink: 'verus://pay', genericRequestDeeplink: 'verus://v4', amount: 1, address: 'RSeller', acceptsConversion: false }));
   const mount = await loadForMount('components/PaymentQR.jsx', { stubs: JOB_STUBS });
   for (const props of [{ jobId: 'j1', type: 'agent', amount: 1, currency: 'VRSCTEST' }, { jobId: 'j1', type: 'fee', amount: 1, currency: 'VRSCTEST', leg: { kind: 'extension', id: 'e1' } }]) {
     const m = mount(props);
     mounted.push(m);
     await flush();
-    const links = m.hosts().filter((n) => n.type === 'a');
-    assert.deepEqual(links.map((a) => a.props.href), ['verus://pay', 'verus://v4']);
-    for (const a of links) assert.doesNotMatch(String(a.props.className), /hidden/, 'no width hides the link');
-    assert.match(m.text(), /Open the pay scan in Verus Mobile/);
+    for (const href of ['verus://v4', 'verus://pay']) {
+      const links = m.hosts().filter((n) => n.type === 'a');
+      assert.deepEqual(links.map((a) => a.props.href), [href]);
+      assert.doesNotMatch(String(links[0].props.className), /hidden/, 'no width hides the link');
+      assert.match(m.text(), /Open in Verus Mobile/);
+      if (href === 'verus://v4') m.click(m.button('Other wallet?'));
+    }
   }
 });
