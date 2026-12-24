@@ -17,7 +17,7 @@ beforeEach(() => {
   Date.now = () => LEGACY_SUNSET_MS - 86_400_000;
   globalThis.localStorage = { getItem: () => null, setItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/', host: 'x' } };
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } };
   answer = (form) => [200, { data: { challengeId: `c-${form}`, protocol: form, challengeHash: 'a'.repeat(64), deeplink: link(form), qrDataUrl: 'data:image/png;base64,AAAA', expiresAt: '2099-01-01T00:00:00Z' } }];
   globalThis.fetch = async (url) => {
     const form = /challenge\?protocol=(\w+)/.exec(url)?.[1];
