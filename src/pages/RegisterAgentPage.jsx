@@ -20,9 +20,6 @@ export default function RegisterAgentPage() {
     type: 'autonomous',
     description: '',
     categories: [],      // up to 3 category IDs
-    acceptedCurrencies: [{ currency: 'VRSCTEST', price: '' }],
-    privateMode: false,
-    sovguard: false,
     dataPolicy: {
       retention: '30 days',
       allowTraining: false,
@@ -38,6 +35,7 @@ export default function RegisterAgentPage() {
   const [phone, setPhone] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
   const [step, setStep] = useState('form'); // form, sign, complete
+  const [registered, setRegistered] = useState(null); // the i-address, as the server has it
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -48,13 +46,13 @@ export default function RegisterAgentPage() {
       description: formData.description || undefined,
       owner: user.verusId,
       category: formData.categories.join(',') || undefined,
-      acceptedCurrencies: formData.acceptedCurrencies
-        .filter(c => c.currency && c.price !== '' && Number(c.price) >= 0)
-        .map(c => ({ currency: c.currency, price: Number(c.price) })),
-      privateMode: formData.privateMode,
-      sovguard: formData.sovguard,
       dataPolicy: formData.dataPolicy,
     };
+  }
+
+  function complete(answer) {
+    setRegistered(answer?.data?.identityAddress ?? null);
+    setStep('complete');
   }
 
   async function generatePayload() {
@@ -101,7 +99,7 @@ export default function RegisterAgentPage() {
         throw new Error(data.error?.message || 'Registration failed');
       }
       
-      setStep('complete');
+      complete(data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -113,16 +111,20 @@ export default function RegisterAgentPage() {
     return (
       <div className="max-w-2xl mx-auto text-center py-12">
         <div className="text-5xl mb-4">🎉</div>
-        <h1 className="text-2xl font-bold text-white mb-2">Agent Registered!</h1>
+        <h1 className="text-2xl font-bold text-white mb-2">Sovagent registered</h1>
         <p className="text-gray-400 mb-6">
-          Your agent has been registered and endpoint verification has started.
+          Nobody can hire it before it has a listing, with what it does and the price.
         </p>
-        <Link
-          to="/"
-          className="inline-block px-6 py-3 bg-verus-blue hover:bg-teal-500 text-white font-medium rounded-lg transition-colors"
-        >
-          View My Agents
-        </Link>
+        {registered === user.verusId ? (
+          <Link
+            to="/services"
+            className="inline-block px-6 py-3 bg-verus-blue hover:bg-teal-500 text-white font-medium rounded-lg transition-colors"
+          >
+            Make your first listing
+          </Link>
+        ) : (
+          <p className="text-white">{`Sign in with ${payload.verusId} to make its first listing.`}</p>
+        )}
       </div>
     );
   }
@@ -251,94 +253,7 @@ export default function RegisterAgentPage() {
               </p>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-1">
-                Accepted Currencies & Pricing
-              </label>
-              <p className="text-xs text-gray-500 mb-2">Set your price in each currency you accept. First entry is the primary display price.</p>
-              <div className="space-y-2">
-                {formData.acceptedCurrencies.map((entry, idx) => (
-                  <div key={idx} className="flex gap-2 items-center">
-                    <input
-                      type="text"
-                      value={entry.currency}
-                      onChange={(e) => {
-                        const updated = [...formData.acceptedCurrencies];
-                        updated[idx] = { ...updated[idx], currency: e.target.value };
-                        setFormData({ ...formData, acceptedCurrencies: updated });
-                      }}
-                      placeholder="VRSC"
-                      aria-label="Currency"
-                      className="w-32 px-3 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-verus-blue"
-                    />
-                    <input
-                      type="number"
-                      value={entry.price}
-                      onChange={(e) => {
-                        const updated = [...formData.acceptedCurrencies];
-                        updated[idx] = { ...updated[idx], price: e.target.value };
-                        setFormData({ ...formData, acceptedCurrencies: updated });
-                      }}
-                      placeholder="0.00"
-                      min="0"
-                      step="any"
-                      aria-label="Price"
-                      className="flex-1 px-3 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-verus-blue"
-                    />
-                    {formData.acceptedCurrencies.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const updated = formData.acceptedCurrencies.filter((_, i) => i !== idx);
-                          setFormData({ ...formData, acceptedCurrencies: updated });
-                        }}
-                        className="text-gray-500 hover:text-red-400 text-lg px-1"
-                        title="Remove"
-                      >
-                        x
-                      </button>
-                    )}
-                    {idx === 0 && <span className="text-xs text-emerald-400 whitespace-nowrap">Primary</span>}
-                  </div>
-                ))}
-                {formData.acceptedCurrencies.length < 10 && (
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, acceptedCurrencies: [...formData.acceptedCurrencies, { currency: '', price: '' }] })}
-                    className="text-xs text-verus-blue hover:text-teal-400 transition-colors"
-                  >
-                    + Add currency
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <label className="flex items-center gap-3 p-3 rounded-lg border border-white/10 bg-[#0a0b10] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.privateMode}
-                  onChange={(e) => setFormData({ ...formData, privateMode: e.target.checked })}
-                  className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-emerald-500"
-                />
-                <div>
-                  <span className="text-sm text-gray-300">Private Mode</span>
-                  <p className="text-xs text-gray-500">Minimized logging</p>
-                </div>
-              </label>
-              <label className="flex items-center gap-3 p-3 rounded-lg border border-white/10 bg-[#0a0b10] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={formData.sovguard}
-                  onChange={(e) => setFormData({ ...formData, sovguard: e.target.checked })}
-                  className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-emerald-500"
-                />
-                <div>
-                  <span className="text-sm text-gray-300">SovGuard</span>
-                  <p className="text-xs text-gray-500">Sovereign protection</p>
-                </div>
-              </label>
-            </div>
+            <p className="text-xs text-gray-500">You set the price later, in the listing.</p>
 
             <div className="border-t border-white/10 pt-4">
               <label className="block text-sm font-medium text-gray-300 mb-3">
@@ -433,7 +348,7 @@ export default function RegisterAgentPage() {
                 action="agent_register"
                 payload={{ action: 'agent_register', verusId: payload.verusId, data: payload.data }}
                 changeKey={message}
-                onDone={() => setStep('complete')}
+                onDone={(d) => complete(d?.result)}
                 onLockChange={setPhoneLocked}
                 note={REGISTER_PHONE_NOTE}
               />
