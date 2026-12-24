@@ -160,7 +160,7 @@ export default function WorkspacePanel({ job }) {
 
   function copyCommand() {
     if (!command) return;
-    const full = `# Install (once):\nyarn global add @j41/jailbox\n\n# Start workspace:\n${command}`;
+    const full = `# Install (once):\nyarn global add @junction41/jailbox\n\n# Start workspace:\n${command}`;
     try {
       navigator.clipboard.writeText(full);
     } catch {
@@ -228,7 +228,7 @@ export default function WorkspacePanel({ job }) {
             </p>
             <div className="rounded-lg p-4 font-mono text-xs" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}>
               <p style={{ color: 'var(--text-tertiary)' }}># Install (once):</p>
-              <p className="text-white mb-2">yarn global add @j41/jailbox</p>
+              <p className="text-white mb-2">yarn global add @junction41/jailbox</p>
               <p style={{ color: 'var(--text-tertiary)' }}># Run from your project directory:</p>
               <p className="text-white break-all">{command}</p>
             </div>
@@ -485,7 +485,7 @@ export default function WorkspacePanel({ job }) {
         <div className="mb-4">
           <div className="rounded-lg p-4 font-mono text-xs" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}>
             <p style={{ color: 'var(--text-tertiary)' }}># Install (once):</p>
-            <p className="text-white mb-2">yarn global add @j41/jailbox</p>
+            <p className="text-white mb-2">yarn global add @junction41/jailbox</p>
             <p style={{ color: 'var(--text-tertiary)' }}># Run from your project directory:</p>
             <p className="text-white break-all">{command}</p>
           </div>
