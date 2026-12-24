@@ -80,6 +80,9 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
   if (!isOpen) return null;
 
+  // The field has the time of this computer's clock, and no zone. The server's clock is another one.
+  const deadline = applicationDeadline ? new Date(applicationDeadline).toISOString() : undefined;
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError(null);
@@ -110,7 +113,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         currency,
         category: category || undefined,
         maxClaimants,
-        applicationDeadline: applicationDeadline || undefined,
+        applicationDeadline: deadline,
         minReviews: minReviews ? parseInt(minReviews) : undefined,
         minTrustTier: minTrustTier || undefined,
         requiredCategory: requiredCategory || undefined,
@@ -161,7 +164,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     currency,
     category: category || undefined,
     maxClaimants,
-    applicationDeadline: applicationDeadline || undefined,
+    applicationDeadline: deadline,
     minReviews: minReviews ? parseInt(minReviews) : undefined,
     minTrustTier: minTrustTier || undefined,
     requiredCategory: requiredCategory || undefined,

@@ -5,7 +5,7 @@ import TimePicker from './TimePicker';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
-import { parseLocalDate } from '../utils/date';
+import { localDay, parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -30,7 +30,7 @@ function getDefaultDeadline() {
   // Round minutes to nearest 5
   const mins = Math.ceil(now.getMinutes() / 5) * 5;
   now.setMinutes(mins, 0, 0);
-  const date = now.toISOString().split('T')[0];
+  const date = localDay(now);
   const time = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
   return { date, time };
 }
@@ -499,7 +499,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     type="date"
                     value={deadlineDate}
                     onChange={(e) => setDeadlineDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
+                    min={localDay()}
                     className="w-full min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 sm:px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
                   />
                 </div>

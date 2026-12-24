@@ -71,6 +71,11 @@ export function parseLocalDate(value) {
   return parseDate(value);
 }
 
+/** The day a clock on the wall shows here, as a date field has it: "2026-12-25". toISOString() gives the day in UTC. */
+export function localDay(date = new Date()) {
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+}
+
 /** Short enough to sit at the end of a line on a phone: "Dec 1, 14:05". Empty when it cannot be read. */
 export function shortTime(value) {
   return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
