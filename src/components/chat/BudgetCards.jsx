@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import SignCopyButtons from '../SignCopyButtons';
 import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
@@ -6,10 +7,28 @@ import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, open
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
 
+const NOT_SENT = "Your answer wasn't sent. Try again.";
+
 /** Budget requests waiting for an answer, half-paid top-ups, and the payment one of them opened. */
 export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
   const { jobId, jobStatus, budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError } = chat;
   const isBuyer = job?.buyerVerusId === user?.verusId;
+  const [failed, setFailed] = useState(null); // { id, text }: the answer that wasn't taken
+
+  /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
+  async function answer(req, yes) {
+    setFailed(null);
+    try {
+      const res = yes ? await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/approve`, { method: 'POST' })
+        : await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/decline`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) { setFailed({ id: req.id, text: apiErrorMessage(data, NOT_SENT) }); return; }
+      setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: yes ? 'approved' : 'declined' } : r));
+      if (!yes) return;
+      if (data?.data && !data.data.free) setBudgetPayment({ reqId: req.id, ...data.data });
+      onJobStatusChanged?.();
+    } catch { setFailed({ id: req.id, text: NOT_SENT }); }
+  }
   return (
     <>
       {/* Budget request action cards */}
@@ -30,29 +49,15 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #4b5563)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
-                  onClick={async () => {
-                    try {
-                      const res = await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/approve`, { method: 'POST' });
-                      const data = await res.json();
-                      if (res.ok && data.data) {
-                        setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'approved' } : r));
-                        if (!data.data.free) setBudgetPayment({ reqId: req.id, ...data.data });
-                        onJobStatusChanged?.();
-                      }
-                    } catch { /* the request stays, to try again */ }
-                  }}
+                  onClick={() => answer(req, true)}
                   style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(167,139,250,0.1)', color: '#A78BFA', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 3 }}
                 >approve</button>
                 <button
-                  onClick={async () => {
-                    try {
-                      await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/decline`, { method: 'POST' });
-                      setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'declined' } : r));
-                    } catch { /* the request stays, to try again */ }
-                  }}
+                  onClick={() => answer(req, false)}
                   style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(239,68,68,0.06)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 3 }}
                 >decline</button>
               </div>
+              {failed?.id === req.id && <div role="alert" style={{ fontSize: 11, color: '#ef4444', marginTop: 6 }}>{failed.text}</div>}
             </>
           )}
           {req.status === 'approved' && <div style={{ fontSize: 11, color: '#A78BFA' }}>-- budget approved -- {req.amount} {req.currency || 'VRSCTEST'} --</div>}
