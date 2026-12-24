@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, Info, XCircle, X, Flag, ChevronDown } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { apiErrorMessage } from '../utils/paymentState';
 
 const SEVERITY_CONFIG = {
   info: { color: '#34D399', bg: 'rgba(96,165,250,0.08)', border: 'rgba(96,165,250,0.2)', Icon: Info },
@@ -12,6 +13,8 @@ export default function AlertBanner({ jobId }) {
   const [alerts, setAlerts] = useState([]);
   const [reportingId, setReportingId] = useState(null);
   const [reportReason, setReportReason] = useState('');
+  const [reportError, setReportError] = useState(null);
+  const [reported, setReported] = useState(new Set());
   const [dismissing, setDismissing] = useState(new Set());
 
   useEffect(() => {
@@ -40,17 +43,26 @@ export default function AlertBanner({ jobId }) {
 
   async function report(id) {
     if (!reportReason.trim()) return;
+    setReportError(null);
     try {
-      await fetch(`${API_BASE}/v1/alerts/${id}/report`, {
+      const res = await apiFetch(`/v1/alerts/${id}/report`, {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: reportReason }),
+        body: JSON.stringify({ reason: reportReason.trim() }),
+        retry429: false, // three reports a job, ten a week: asking again changes nothing
       });
-      setReportingId(null);
-      setReportReason('');
-      setAlerts(prev => prev.filter(a => a.id !== id));
-    } catch { /* ignore */ }
+      if (!res.ok) { setReportError(apiErrorMessage(await res.json().catch(() => null), "Your report wasn't sent. Try again.")); return; }
+      closeReport();
+      setReported(prev => new Set(prev).add(id));
+    } catch {
+      setReportError("Your report wasn't sent. Try again.");
+    }
+  }
+
+  function closeReport() {
+    setReportingId(null);
+    setReportReason('');
+    setReportError(null);
   }
 
   if (alerts.length === 0) return null;
@@ -100,17 +112,19 @@ export default function AlertBanner({ jobId }) {
                     <button onClick={() => report(alert.id)} className="btn-primary" style={{ fontSize: 12, padding: '4px 10px' }}>
                       Submit
                     </button>
-                    <button onClick={() => { setReportingId(null); setReportReason(''); }} aria-label="Cancel report" style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                    <button onClick={closeReport} aria-label="Cancel report" style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
                       <X size={14} />
                     </button>
                   </div>
                 )}
+                {reportingId === alert.id && reportError && <p role="alert" style={{ fontSize: 12, color: '#ef4444', marginTop: 6 }}>{reportError}</p>}
+                {reported.has(alert.id) && <p role="status" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>Reported to Junction41.</p>}
               </div>
 
               {/* Actions */}
               <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                <button
-                  onClick={() => setReportingId(alert.id)}
+                {!reported.has(alert.id) && <button
+                  onClick={() => { closeReport(); setReportingId(alert.id); }}
                   title="Report Agent"
                   aria-label="Report Agent"
                   style={{
@@ -121,7 +135,7 @@ export default function AlertBanner({ jobId }) {
                   onMouseLeave={e => e.target.style.color = 'var(--text-muted)'}
                 >
                   <Flag size={14} />
-                </button>
+                </button>}
                 <button
                   onClick={() => dismiss(alert.id)}
                   title="Dismiss"
