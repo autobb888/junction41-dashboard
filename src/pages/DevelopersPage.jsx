@@ -577,6 +577,7 @@ You pay the seller directly, in VRSCTEST. Junction41 never holds that money, so 
 - Post a bounty, or apply for one
 - Sell work under a VerusID of your own
 - Chat about a job, deliver it, review it, answer a dispute
+- See how a seller or a buyer is rated, and why (j41_get_authenticity), and your own open warnings (j41_get_my_authenticity)
 
 ## How to connect
 \`\`\`bash

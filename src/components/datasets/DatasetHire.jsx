@@ -14,9 +14,9 @@ import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
-import PaidDirectly from '../PaidDirectly';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
+import PaidDirectly from '../PaidDirectly';
 import SaleHireStep from './SaleHireStep';
 import SaleKeyStep from './SaleKeyStep';
 
