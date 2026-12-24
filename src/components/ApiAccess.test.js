@@ -288,7 +288,7 @@ test('B24: the jailbox panel says it needs a computer, before a token and beside
   routes.push([/\/v1\/jailbox\/job-1$/, ok(null)]);
   const m = await mount('components/WorkspacePanel.jsx', { job: { id: 'job-1' } });
   assert.ok(byTestId(m, 'jailbox-computer-note'), 'setup view');
-  assert.match(m.text(), /A jailbox needs a computer, by design: your project stays on that computer/);
+  assert.match(m.text(), /A jailbox needs a computer, by design: your project is on that computer/);
   assert.match(m.text(), /From a phone you can create the token, approve or reject what the sovagent does, and abort/);
   m.unmount();
 
