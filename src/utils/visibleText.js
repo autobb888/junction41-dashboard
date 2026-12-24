@@ -26,5 +26,10 @@ export function shown(text) {
     .replace(/^ | $/g, '[space]');
 }
 
+/** A longer text: its lines and its spaces stay, and every other character that cannot be seen is named in brackets. */
+export const linesShown = (text) => String(text ?? '').replace(/\r\n?/g, '\n')
+  .replace(LOOSE, (char) => `[hidden ${code(char)}]`)
+  .replace(HIDDEN, (char) => (char === '\n' || char === '\t' ? char : `[hidden ${code(char)}]`));
+
 /** For text between quote marks: no quote mark in it can pass for the one that ends it. */
 export const escaped = (text) => text.replace(/["'`\\´ʹ-ʽ‘-‟‹›«»′-‷＂＇]/g, '\\$&');

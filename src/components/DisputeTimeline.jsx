@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Clock } from 'lucide-react';
 import ResolvedId from './ResolvedId';
+import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
 import { disputeStep } from '../utils/saleCheck';
 import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+
+const LOOK_MS = 30_000;
 
 const ACTION_CONFIG = {
   pending: { icon: Clock, color: '#fbbf24', label: 'Awaiting Response' },
@@ -18,22 +21,31 @@ const ACTION_CONFIG = {
   withdrawn: { icon: CheckCircle, color: '#9ca3af', label: 'Dispute Withdrawn' },
 };
 
-/** `job`: read for the order of a dataset, whose dispute goes on by itself. */
+/** `job`: read for the order of a dataset, whose dispute goes on by itself, and for a sealed hire, whose sides show lines in it. */
 export default function DisputeTimeline({ titled = true, jobId, job, onLoaded }) {
   const { user } = useAuth();
   const sale = job?.sale ?? null;
-  const moved = sale && [job.status, sale.deliveryNumber, sale.disputeAnswer?.action].join(); // then it is read again
+  const moved = sale ? [job.status, sale.deliveryNumber, sale.disputeAnswer?.action].join() : isSealed(job) && [job.status, job.sealed?.last].join(); // then it is read again
   const [dispute, setDispute] = useState(null);
+  const [shown, setShown] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [look, setLook] = useState(0);
+  const isLive = isSealed(job) && job.status === 'disputed'; // the other side may show a line at any time
+
+  useEffect(() => {
+    if (!isLive) return;
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') setLook((n) => n + 1); }, LOOK_MS);
+    return () => clearInterval(timer);
+  }, [isLive]);
 
   useEffect(() => {
     if (!jobId) return;
     fetch(`${API_BASE}/v1/jobs/${jobId}/dispute`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data?.dispute) { setDispute(data.dispute); onLoaded?.(data.dispute); } })
+      .then(data => { if (data?.dispute) { setDispute(data.dispute); setShown(data.shown ?? null); onLoaded?.(data.dispute); } })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [jobId, onLoaded, moved]);
+  }, [jobId, onLoaded, moved, look]);
 
   if (loading || !dispute) return null;
 
@@ -148,6 +160,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
           </div>
         )}
       </div>
+      {isSealed(job) && !job.textsRemovedAt && <ShownLines shown={shown} job={job} me={user?.verusId} isOpen={job.status === 'disputed'} />}
     </div>
   );
 }

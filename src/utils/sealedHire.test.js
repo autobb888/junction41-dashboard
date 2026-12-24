@@ -1,7 +1,7 @@
 // Who can read a hire, read from the job's own data. Never a guess: what doesn't fit is said.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awayLine, CAN_READ, CANT_READ, CANT_SAY, entryWords, inOrder, isSealed, lengthOf, readersOf, readersText, refusalText, saleReads, sealedCommand, sealedDispute, sealedTitle, stepBody } from './sealedHire.js';
+import { awayLine, CAN_READ, CANT_READ, CANT_SAY, entryWords, inOrder, isSealed, lengthOf, readersOf, readersText, refusalText, saleReads, sealedCommand, sealedDispute, sealedTitle, showLinesCommand, stepBody, whoIs } from './sealedHire.js';
 import { hireWords } from './datasetAnswer.js';
 import { shortTime } from './date.js';
 
@@ -58,14 +58,16 @@ test('what is hidden and what is not, in words', () => {
   const none = readersText(sealed(null, null)).join(' ');
   for (const word of ['messages', 'files', 'delivery', 'who', 'how much', 'when', 'how large']) assert.match(none, new RegExp(word));
   assert.doesNotMatch(none, /SovGuard/);
+  assert.match(none, /In a dispute each of the two can show single messages or the order.*Junction41 can read those from then on/);
   const guard = readersText(sealed('j41', null)).join(' ');
+  assert.match(guard, /In a dispute each of the two can show/);
   assert.match(guard, /SovGuard.*what the seller sends to the buyer/);
   assert.doesNotMatch(guard, /what the buyer sends to the seller/);
   const both = readersText(sealed('j41', 'j41')).join(' ');
   assert.match(both, /what the buyer and the seller send each other/);
   const plain = readersText(open).join(' ');
   assert.match(plain, /can read the order, the messages, the files, the delivery/);
-  assert.doesNotMatch(plain, /sealed/i);
+  assert.doesNotMatch(plain, /sealed|In a dispute each/i);
   assert.match(readersText({}).join(' '), /doesn't have/);
   assert.match(readersText({ buyerVerusId: 'iMe', sealed: { v: 3 } }).join(' '), /is sealed, but .* doesn't fit together/); // to its own buyer or seller too
 });
@@ -172,7 +174,11 @@ test('every refusal that somebody can meet has a sentence, with or without the w
 test('a command has only plain numbers in it', () => {
   assert.equal(sealedCommand('show', '0b1f-22'), 'j41-dispatcher sealed show 0b1f-22');
   assert.equal(sealedCommand('approve', 'a1', 'b2'), 'j41-dispatcher sealed approve a1 b2');
-  for (const bad of [undefined, null, '', 'a b', 'a;b', '$(x)', 'a\nb', '../x', 'a'.repeat(65)]) assert.equal(sealedCommand('approve', 'a1', bad), '', String(bad));
+  for (const bad of [undefined, null, '', 'a b', 'a;b', '$(x)', 'a\nb', '../x', 'a'.repeat(65)]) {
+    assert.equal(sealedCommand('approve', 'a1', bad), '', String(bad));
+    assert.equal(showLinesCommand(bad), '', String(bad));
+  }
+  assert.equal(showLinesCommand('0b1f-22'), 'j41-dispatcher dispute show 0b1f-22');
 });
 
 test('what goes with a step of a hire', () => {
@@ -181,4 +187,12 @@ test('what goes with a step of a hire', () => {
   assert.deepEqual(stepBody(sealed(null, null), { signature: 's', timestamp: 5 }), { timestamp: 5, signature: 's' });
   assert.deepEqual(stepBody(open, { txid: 't', timestamp: 5 }), { timestamp: 5, txid: 't' });
   assert.equal(typeof stepBody(open).timestamp, 'number');
+});
+
+test('who somebody is, for the one who looks', () => {
+  assert.equal(whoIs('iBuyer', open, 'iBuyer'), 'You');
+  assert.equal(whoIs('iBuyer', open, 'iSeller'), 'The buyer');
+  assert.equal(whoIs('iSeller', open, 'iBuyer'), 'The seller');
+  assert.equal(whoIs('junction41', open, 'iBuyer'), 'Junction41');
+  for (const other of ['iOther', 'constructor', '', null, undefined, 7]) assert.equal(whoIs(other, open, 'iBuyer'), 'Somebody else', String(other));
 });

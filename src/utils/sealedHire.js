@@ -13,7 +13,7 @@ const TITLE = 'Sealed hire';
 const NAME_MAX = 80;
 
 const isThing = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
+export const own = (table, key) => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined);
 
 /** Also with something wrong in it: then nothing readable is sent or asked for either. */
 export const isSealed = (job) => isThing(job) && 'sealed' in job;
@@ -43,6 +43,7 @@ export function readersOf(job) {
 }
 
 const NOT_HIDDEN = "What isn't hidden: who hired whom, for which listing, how much was paid, when, what kind of messages and files there are, how many and how large.";
+const SHOWABLE = 'In a dispute each of the two can show single messages or the order, with the proof of who wrote them. Junction41 can read those from then on. Nothing else becomes readable by it.';
 const SENDS = { buyer: 'what the seller sends to the buyer', seller: 'what the buyer sends to the seller', both: 'what the buyer and the seller send each other' };
 const STORED = 'Junction41 stores this hire and can read the order, the messages, the files, the delivery and the reasons in a dispute.';
 const STORED_SALE = 'Junction41 stores this order and can read the question, the messages, the files sent with them and the reasons in a dispute. It can\'t open the data without a key of the buyer.';
@@ -63,8 +64,8 @@ export function readersText(job) {
   }
   if (who === 'junction41') return isSale(job) ? [STORED_SALE] : [STORED, own(ALSO, job.serviceType)].filter(Boolean);
   const hidden = 'The order, the messages, the files with their names, the delivery and the reasons in a dispute are sealed. Only the buyer and the seller have the keys.';
-  if (who === 'nobody') return [hidden, NOT_HIDDEN];
-  return [hidden, `SovGuard checks for attacks, so it gets and can read ${SENDS[guarded(job)]}. The other servers of Junction41 can't.`, NOT_HIDDEN];
+  if (who === 'nobody') return [hidden, SHOWABLE, NOT_HIDDEN];
+  return [hidden, `SovGuard checks for attacks, so it gets and can read ${SENDS[guarded(job)]}. The other servers of Junction41 can't.`, SHOWABLE, NOT_HIDDEN];
 }
 
 /** The listing's name, out of the line that the buyer signed. '' when it can't be read. */
@@ -125,9 +126,19 @@ const EVENTS = {
   rework_accepted: 'Accepted the rework',
   dispute_withdrawn: 'Withdrew the dispute',
   delivery_rejected: 'Rejected the delivery',
+  line_shown: 'Showed a line in the dispute',
   keys_lost: "Lost the keys of this hire and can't read it any more",
   sovguard_away: 'SovGuard was away',
 };
+
+/** What a message of this kind is called; undefined for one that isn't known, or that nobody ever shows. */
+export const ownKind = (kind) => (kind === 'file' || kind === 'review_note' ? undefined : own(KINDS, kind));
+
+/** Who that is, for somebody who looks at the job. */
+export function whoIs(by, job, me) {
+  if (by === me) return 'You';
+  return own({ [job.buyerVerusId]: 'The buyer', [job.sellerVerusId]: 'The seller', junction41: 'Junction41' }, by) ?? 'Somebody else';
+}
 
 /** One entry of a sealed hire: what it is, never what it says. */
 export function entryWords(entry) {
@@ -156,6 +167,7 @@ const REFUSALS = {
   NOT_A_SEALED_HIRE: "This hire isn't sealed, so that can't be done with it.",
   ACCEPT_PENDING: "The sovagent hasn't accepted this hire yet. Try again when it has.",
   STATE_CONFLICT: 'This hire changed in the meantime. Look at it again, and try once more if it is still needed.',
+  NO_OPEN_DISPUTE: 'Lines are shown only while a dispute is open.',
   TEXTS_REMOVED: 'The texts of this job were removed 90 days after it ended.',
   SEALED_HIRES_OFF: "Junction41 doesn't take new sealed hires now.",
   SOVGUARD_NOT_THERE: "Junction41's SovGuard is away, so this can't be done now. Try again later.",
@@ -182,6 +194,9 @@ const ID = /^[0-9a-zA-Z-]{1,64}$/;
 
 /** A command of the dispatcher about this hire: `sealedCommand('show', job.id)`. '' when a part of it isn't a plain number of ours. */
 export const sealedCommand = (action, ...ids) => (ids.every((id) => ID.test(String(id ?? ''))) ? `j41-dispatcher sealed ${action} ${ids.join(' ')}` : '');
+
+/** The command that shows single lines of this hire in its dispute, and says which were shown. '' as above. */
+export const showLinesCommand = (jobId) => (ID.test(String(jobId ?? '')) ? `j41-dispatcher dispute show ${jobId}` : '');
 
 /** What a list shows of `n` things: "1 file", "3 files". */
 export const counted = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;

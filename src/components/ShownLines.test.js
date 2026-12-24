@@ -1,0 +1,109 @@
+// The dispute of a sealed hire: what its two sides showed of it, as text and nothing else, and how to show a line.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+import { event, sealedJob } from '../test-utils/sealedJobs.js';
+import { flush } from '../test-utils/swamRig.js';
+import { entryWords } from '../utils/sealedHire.js';
+
+const STUBS = {
+  'context/AuthContext': 'export function useAuth() { return { user: { verusId: globalThis.__me } }; }',
+  './ResolvedId': 'export default function R({ address }) { return address; }',
+  './Toast': 'export function useToast() { return () => {}; }',
+};
+const DISPUTE = { id: 'd1', action: 'pending', reason: '', raised_by: 'iMe', created_at: '2026-12-20T11:00:00Z', resolved_at: null, rework_accepted: null };
+const says = (no, sender, content, { by = 'iMe', kind = 'chat' } = {}) => ({
+  hash: `${no}`.repeat(64).slice(0, 64), no, storedAt: `2026-12-20T0${no}:00:00.000Z`, shownBy: by, shownAt: '2026-12-21T10:00:00.000Z', line: { frame: JSON.stringify({ h: { sender, kind } }), kf: 'k', content },
+});
+const ORDER = { hash: null, no: null, storedAt: '2026-12-20T01:00:00.000Z', shownBy: 'iSeller', shownAt: '2026-12-21T09:00:00.000Z', order: { text: 'Translate this.', kd: 'k' } };
+
+let answer, mounted, reads;
+beforeEach(() => {
+  mounted = []; reads = 0; answer = { dispute: DISPUTE, shown: [] };
+  globalThis.__me = 'iMe';
+  globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  globalThis.fetch = async () => { reads += 1; return { ok: true, json: async () => answer }; };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); delete globalThis.fetch; delete globalThis.document; });
+async function open(job = sealedJob({ status: 'disputed' })) {
+  const m = (await loadForMount('components/DisputeTimeline.jsx', { stubs: STUBS }))({ jobId: job.id, job });
+  mounted.push(m);
+  await flush();
+  return m;
+}
+const text = (m) => m.text().replace(/\s+/g, ' ');
+
+test('nothing was shown: who can read the hire, and how to show a line', async () => {
+  const none = { sovguard: { toBuyer: null, toSeller: null } };
+  assert.match(text(await open(sealedJob({ status: 'disputed' }, none))), /Only the buyer and the seller can read this hire\. Neither of them has shown a line of it in this dispute\. To show single lines.*for good\. *j41-dispatcher dispute show j1/);
+  const over = text(await open(sealedJob({ status: 'resolved' }, none)));
+  assert.match(over, /Neither of them has shown/);
+  assert.doesNotMatch(over, /dispute show/);
+});
+
+test('where SovGuard reads along, or the data doesn\'t fit together, it doesn\'t say that only the two can read', async () => {
+  const guarded = text(await open(sealedJob({ status: 'disputed' }, { sovguard: { toBuyer: 'j41', toSeller: null } })));
+  assert.match(guarded, /Only the buyer and the seller have the keys of this hire\. Junction41's SovGuard reads what comes in to the buyer\. Neither/);
+  assert.doesNotMatch(guarded, /Only the buyer and the seller can read/);
+  assert.doesNotMatch(text(await open(sealedJob({ status: 'disputed' }, { v: 3 }))), /Only the buyer and the seller/);
+});
+
+test('the lines in the order of the hire: who wrote it, who showed it, when it came, and that Junction41 says so', async () => {
+  answer.shown = [ORDER, says(2, 'seller', 'Friday is fine.'), says(3, 'buyer', 'You said Friday.', { by: 'iSeller' })];
+  const said = text(await open());
+  assert.match(said, /You wrote Order.*Translate this\..*Shown by the seller.*The seller wrote Message.*Friday is fine\..*Shown by you.*You wrote Message.*You said Friday\..*Shown by the seller/);
+  assert.equal(said.match(/Junction41 says that the proof holds/g).length, 3);
+  assert.match(said, /That command also checks each proof with your own keys\. This page only says what Junction41 says\./);
+  globalThis.__me = 'iSeller';
+  assert.match(text(await open()), /The buyer wrote Order.*Shown by you.*You wrote Message.*Friday is fine\..*Shown by the buyer/);
+});
+
+test('it is text only: no HTML, no link, nothing hidden', async () => {
+  answer.shown = [says(2, 'seller', '<img src=x onerror=alert(1)> https://evil.example/ javascript:alert(1)\u202E')];
+  const m = await open();
+  assert.match(m.text(), /<img src=x onerror=alert\(1\)> https:\/\/evil\.example\/ javascript:alert\(1\)\[hidden U\+202E\]/);
+  assert.deepEqual(m.hosts().filter((n) => ['a', 'img', 'iframe', 'script'].includes(n.type) || n.props.dangerouslySetInnerHTML), []);
+});
+
+test('a long one is folded, and one that nobody can open says so', async () => {
+  answer.shown = [says(2, 'seller', `Begin ${'word '.repeat(400)}END`), { ...says(3, 'buyer', ''), line: null }];
+  const m = await open();
+  assert.doesNotMatch(m.text(), /END/);
+  m.click(m.button(/Show all of it/));
+  assert.match(m.text(), /END/);
+  m.click(m.button(/Show less/));
+  assert.doesNotMatch(m.text(), /END/);
+  assert.match(text(m), /A line that can't be read here.*Junction41 can't open it now/);
+});
+
+test('no word of it on another hire, on one whose texts are gone, or from a Junction41 that doesn\'t know it', async () => {
+  answer.shown = [ORDER];
+  const plain = sealedJob({ status: 'disputed' });
+  delete plain.sealed;
+  assert.doesNotMatch(text(await open(plain)), /Translate|dispute show/);
+  assert.doesNotMatch(text(await open(sealedJob({ status: 'resolved', textsRemovedAt: '2027-03-20T10:00:00Z' }))), /Translate|has shown a line/);
+  answer = { dispute: DISPUTE };
+  assert.doesNotMatch(text(await open()), /has shown a line|dispute show/);
+});
+
+test('it is read again when something new is in the hire, and by itself while the dispute is open', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const m = await open();
+  assert.equal(reads, 1);
+  answer = { dispute: DISPUTE, shown: [ORDER] };
+  m.rerender({ jobId: 'j1', job: sealedJob({ status: 'disputed' }, { last: 9 }) });
+  await flush();
+  assert.equal(reads, 2);
+  assert.match(m.text(), /Translate this/);
+  t.mock.timers.tick(30_000);
+  await flush();
+  assert.equal(reads, 3);
+  document.visibilityState = 'hidden';
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(reads, 3, 'nobody looks at it');
+});
+
+test('its entry in the hire says that a line was shown, and not which', () => {
+  assert.deepEqual(entryWords(event(9, 'iMe', 'line_shown')), { what: 'Showed a line in the dispute', isSealed: false });
+});

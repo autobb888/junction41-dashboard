@@ -158,6 +158,13 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .sealed-list b { font-weight: 500; color: var(--text-primary); }
 .sealed-list small { font-size: 12px; color: var(--text-tertiary); }
 .sealed-list span { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-tertiary); }
+.shown-lines { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.shown-lines ol { display: flex; flex-direction: column; gap: 10px; }
+.shown-lines li { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px; min-width: 0; }
+.shown-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.shown-lines b { font-weight: 500; color: var(--text-primary); }
+.shown-lines small { font-size: 12px; color: var(--text-tertiary); }
+.shown-words { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-primary); }
 .dispatcher-command { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg-inset); }
 .dispatcher-command code { flex: 1; min-width: 0; padding: 0; background: none; font: 400 12px/1.6 var(--font-mono); color: var(--text-primary); overflow-wrap: anywhere; }
 @media (max-width: 760px) {

@@ -2,14 +2,9 @@ import { memo, useLayoutEffect, useRef } from 'react';
 import { useSealedContents } from '../hooks/useSealedContents';
 import { fileSize } from '../utils/chatMessage';
 import { formatDateTime, shortTime } from '../utils/date';
-import { counted, inOrder, sealedCommand } from '../utils/sealedHire';
+import { counted, inOrder, sealedCommand, whoIs } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
-
-function whoIs(by, job, me) {
-  if (by === me) return 'You';
-  return { [job.buyerVerusId]: 'The buyer', [job.sellerVerusId]: 'The seller', junction41: 'Junction41' }[by] ?? 'Somebody else';
-}
 
 /** Drawn again only when it changed: a long hire has thousands. */
 const Line = memo(function Line({ what, who, at, size }) {
