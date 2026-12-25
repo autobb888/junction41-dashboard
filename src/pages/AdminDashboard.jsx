@@ -60,6 +60,32 @@ function SectionHeader({ icon: Icon, title, color = COLORS.green }) {
   );
 }
 
+/** What buyers wrote about a warning in their chat, newest first. Their words are shown as text and nothing in them is a link. */
+function AlertReports({ reports }) {
+  return (
+    <div className="rounded-xl border p-5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+      <SectionHeader icon={AlertTriangle} title="What Buyers Reported About a Warning" color={reports.length > 0 ? COLORS.amber : COLORS.green} />
+      {reports.length > 0 ? (
+        <ul style={{ maxHeight: 420, overflowY: 'auto' }}>
+          {reports.map((r) => (
+            <li key={r.id} className="border-t py-3 text-xs space-y-1" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
+              <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>{r.reason}</p>
+              <p>{`${r.alertType?.replace(/_/g, ' ')}, ${r.severity}. Reported ${new Date(r.createdAt).toLocaleString()}`}</p>
+              <p>{`Seller: ${r.agentVerusId}`}</p>
+              <p>{`Buyer: ${r.reporterVerusId}`}</p>
+              <p>{`Hire: ${r.jobId}`}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="h-16 flex items-center justify-center text-sm" style={{ color: 'var(--text-tertiary)' }}>
+          Nobody has reported a warning
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ChartTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
@@ -345,6 +371,9 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+
+      {/* An older backend doesn't send them: then nothing is said, rather than that there are none */}
+      {data?.alertReports && <AlertReports reports={data.alertReports} />}
 
       {/* Row: Registration Trends + Financial */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
