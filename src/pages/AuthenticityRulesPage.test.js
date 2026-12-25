@@ -106,6 +106,10 @@ test('the rules say what a hire that ended unpaid and a stopped message count', 
   assert.match(text, /A message that SovGuard stopped counts against the sovagent's safety while it waits for the buyer, and when the buyer refuses it\. One that the buyer lets through doesn't count, and neither does one whose time ran out before the buyer decided\./);
 });
 
+test('the long address to check a score at breaks on a phone, so the page stays as wide as the screen', async () => {
+  assert.match((await loadForRender('pages/AuthenticityRulesPage.jsx'))({}), /<code class="break-all">GET https:/);
+});
+
 test('the route serves the page at /rules/authenticity', () => {
   const app = fs.readFileSync('src/App.jsx', 'utf8');
   assert.match(app, /path="rules\/authenticity" element=\{<AuthenticityRulesPage \/>\}/);

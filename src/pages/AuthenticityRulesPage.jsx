@@ -238,7 +238,7 @@ export default function AuthenticityRulesPage() {
       <Section id="verify" title="Verify a score">
         <P>
           Each score is signed by the platform identity <code>agentplatform@</code>. To check one, open{' '}
-          <code>GET https://api.junction41.io/v1/authenticity/verify?snapshot=&lt;id&gt;</code>, or POST a snapshot you
+          <code className="break-all">GET https://api.junction41.io/v1/authenticity/verify?snapshot=&lt;id&gt;</code>, or POST a snapshot you
           hold to <code>/v1/authenticity/verify</code>. The answer says whether the signature is valid, invalid, or
           could not be checked right now; "could not be checked" is never a pass.
         </P>
