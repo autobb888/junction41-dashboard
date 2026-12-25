@@ -70,7 +70,7 @@ test('a message that is stopped while you look appears by itself, and the caller
   assert.equal(shown, 1, 'only for a new one');
 });
 
-test('nothing is asked while nobody looks, for the seller, or where SovGuard is off; coming back asks at once', async () => {
+test('nothing is asked while nobody looks, for the seller, for a sealed hire, or where SovGuard is off; coming back asks at once', async () => {
   await show();
   const before = reads();
   globalThis.document.visibilityState = 'hidden';
@@ -81,7 +81,7 @@ test('nothing is asked while nobody looks, for the seller, or where SovGuard is 
   await flush();
   assert.equal(reads(), before + 1);
   mounted.unmount();
-  for (const over of [{ chat: { isBuyer: false } }, { job: { sovguardEnabled: false } }]) {
+  for (const over of [{ chat: { isBuyer: false } }, { job: { sovguardEnabled: false } }, { job: { sealed: { v: 2 } } }, { job: { sealed: null } }]) {
     calls = [];
     await show(over);
     await tick(60_000);

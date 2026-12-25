@@ -36,7 +36,7 @@ test('a sealed hire: who can read it, its steps, what lies in it, and no text bo
   assert.match(buttons(m), /commands/);
   assert.match(buttons(m), /Confirm Complete.*Dispute/);
   assert.ok(!text.includes(SECRET) && !/undefined|null|NaN|Untitled|Tell .* what to do/.test(text), text);
-  assert.equal(rig.calls.filter((c) => /\/(messages|files)$/.test(c.path)).length, 0);
+  assert.equal(rig.calls.filter((c) => /\/(messages|held-messages|files)$/.test(c.path)).length, 0);
 });
 
 test('another hire says that Junction41 can read it, and has its text box', async () => {

@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { PausedContext } from '../context/PausedContext';
 import { chatIsLive } from '../utils/chatReconnect';
 import { fetchBody, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
+import { isSealed } from '../utils/sealedHire';
 
 const EVERY_MS = 10_000;
 const NOTE_MS = 30_000;
@@ -20,6 +21,7 @@ function troubleWords({ code, status }) {
  * The messages of the sovagent that SovGuard stopped and that wait for the buyer's yes or no. Junction41 sends the buyer's
  * page no word when one is stopped, decided in another window or run out, so it is asked: while the hire goes on, or a
  * message waits, and somebody looks. `chat.reread` reads the conversation again, where a message that was let through stands.
+ * Of a sealed hire Junction41 stops and holds nothing: the buyer's own program asks SovGuard and decides.
  */
 export function useHeldMessages({ chat, job, status }) {
   const { jobId, isBuyer, connected } = chat;
@@ -53,7 +55,7 @@ export function useHeldMessages({ chat, job, status }) {
     draw(rest);
   }
 
-  const asks = isBuyer && job.sovguardEnabled !== false && !paused;
+  const asks = isBuyer && !isSealed(job) && job.sovguardEnabled !== false && !paused;
   const goesOn = chatIsLive(status) || held.length > 0;
   useEffect(() => { if (asks) read(); }, [jobId, asks, connected]);
   useEffect(() => {
