@@ -238,6 +238,22 @@ test('a file: sent as a form, true when it went, the reason said when it did not
   assert.deepEqual(globalThis.__events, ['toast:Too big']);
 });
 
+test('what Junction41 did not take is said in its own words: no room, too many files, a message it could not check', async () => {
+  const said = {
+    STORAGE_FULL: [503, 'Junction41 has no room for files just now. Nothing was stored: send it again in 5 minutes.'],
+    FILE_LIMIT: [400, 'Each side of a hire can send 50 files, and yours are used up. Delete one of them to make room.'],
+    STORAGE_LIMIT: [400, 'Until the hire is accepted, you can send 25 MB. Send the rest after that.'],
+  };
+  const m = await open();
+  for (const [code, [status, message]] of Object.entries(said)) {
+    globalThis.__other = () => ({ ok: false, status, json: async () => ({ error: { code, message } }) });
+    assert.equal(await globalThis.__chats.j1.sendFile(new Blob(['x'])), false);
+  }
+  const unchecked = 'Your message could not be checked just now, and was not delivered. Send it again.';
+  await fire(m, sockets[0], 'error', { code: 'MESSAGE_NOT_CHECKED', message: unchecked });
+  assert.deepEqual(globalThis.__events, [...Object.values(said).map(([, message]) => message), unchecked].map((words) => `toast:${words}`));
+});
+
 test("a status change tells the page, with the callbacks of the newest render, and acceptance opens the buyer's payment", async () => {
   const m = await open({ jobs: [job({ status: 'requested' })] });
   await fire(m, sockets[0], 'connect');
