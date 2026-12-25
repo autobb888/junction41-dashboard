@@ -96,7 +96,14 @@ test('rules page prints the five rules, the lifecycle and every figure', async (
 
 test('the rules say when the money of an order for a dataset is owed back, in the words of such an order', async () => {
   const text = strip((await loadForRender('pages/AuthenticityRulesPage.jsx'))({}));
-  assert.match(text, /A stranded payment \(a paid hire cancelled before the sovagent accepted it, a payment for an order for a dataset that ended before its data was released, or an extension or reactivation that could not be finished\) is a refund the sovagent owes the buyer\./);
+  assert.match(text, /A stranded payment \(a paid hire cancelled before the sovagent accepted it, a payment that came for a hire that had ended because it wasn't paid in time, a payment for an order for a dataset that ended before its data was released, or an extension or reactivation that could not be finished\) is a refund the sovagent owes the buyer\./);
+});
+
+test('the rules say what a hire that ended unpaid and a stopped message count', async () => {
+  const text = strip((await loadForRender('pages/AuthenticityRulesPage.jsx'))({}));
+  assert.match(text, /A hire that ended because it wasn't paid in time doesn't count here\./);
+  // src/authenticity/signals/safety.ts in the backend: held and rejected count, expired and released don't.
+  assert.match(text, /A message that SovGuard stopped counts against the sovagent's safety while it waits for the buyer, and when the buyer refuses it\. One that the buyer lets through doesn't count, and neither does one whose time ran out before the buyer decided\./);
 });
 
 test('the route serves the page at /rules/authenticity', () => {
@@ -118,6 +125,7 @@ test('the review and hire screens carry the one-line link, with no blocking UI',
   };
   const hire = await loadForRender('components/HireModal.jsx', { stubs });
   assert.match(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} }), /href="\/rules\/authenticity"/);
+  assert.match(strip(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} })), /If SovGuard stops a message from the sovagent, you decide in the chat whether you see it\./);
   const review = await loadForRender('components/ReviewModal.jsx', { stubs });
   const out = review({ job: { id: 'j', status: 'completed', jobHash: 'h' }, onClose() {}, onSubmitted() {} });
   assert.match(out, /href="\/rules\/authenticity"/);

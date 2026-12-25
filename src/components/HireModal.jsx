@@ -603,7 +603,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
                   <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Opt-in data protection — uses existing PII/secrets/financial scanners on seller replies (default off)</span>
                 </label>
-                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>Not a separate DLP product. Injection / act-DENY / canary stay on when SovGuard is enabled.</p>
+                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>If SovGuard stops a message from the sovagent, you decide in the chat whether you see it.</p>
               </>
             )}
           </div>
