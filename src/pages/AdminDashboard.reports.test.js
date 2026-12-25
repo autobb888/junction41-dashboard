@@ -28,7 +28,7 @@ async function admin(stats) {
 test('each report: the buyer\'s own words, the warning, both sides, the hire and when', async () => {
   await admin({ alertReports: [report(), report({ id: 'r2', reason: 'Second one', severity: 'warning', alertType: 'pii_detected' })] });
   assert.match(m.text(), /What Buyers Reported About a Warning/);
-  assert.match(m.text(), /It wanted me to open a page\nand type my key there\./);
+  assert.ok(m.find((n) => n.type === 'p' && n.props.children === 'It wanted me to open a page\nand type my key there.'));
   assert.match(m.text(), /suspicious url, critical.*Seller: iSeller.*Buyer: iBuyer.*Hire: job-1234567890/);
   assert.match(m.text(), /pii detected, warning.*Second one|Second one.*pii detected, warning/);
 });
