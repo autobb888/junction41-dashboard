@@ -19,7 +19,8 @@ function Words({ text }) {
 }
 
 function Shown({ line: { words, storedAt, shownBy, shownAt }, job, me }) {
-  const side = words && whoIs(words.by === 'buyer' ? job.buyerVerusId : job.sellerVerusId, job, me);
+  const writer = words && (words.by === 'buyer' ? job.buyerVerusId : job.sellerVerusId);
+  const side = words && whoIs(writer, job, me);
   const by = whoIs(shownBy, job, me);
   return (
     <li>
@@ -29,6 +30,8 @@ function Shown({ line: { words, storedAt, shownBy, shownAt }, job, me }) {
       {words ? <Words text={words.text} /> : <p>Junction41 can&apos;t open it now. The program that has the keys of this hire still can.</p>}
       <small>
         Shown by {by === 'You' ? 'you' : by.replace(/^The /, 'the ')}, <Time at={shownAt} />.{words && <> Junction41 says that the proof holds: {side === 'You' ? 'you' : side.replace(/^The /, 'the ')} wrote this.</>}
+        {/* A proof says who wrote a line, and not who read it. */}
+        {words && shownBy === writer && ' Nobody has checked whether the other side could read it.'}
       </small>
     </li>
   );

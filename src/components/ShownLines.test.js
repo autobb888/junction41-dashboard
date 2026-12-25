@@ -58,6 +58,18 @@ test('the lines in the order of the hire: who wrote it, who showed it, when it c
   assert.match(text(await open()), /The buyer wrote Order.*Shown by you.*You wrote Message.*Friday is fine\..*Shown by the buyer/);
 });
 
+test('under a line that its own writer shows stands that nobody checked whether the other side could read it', async () => {
+  const OWN = /Nobody has checked whether the other side could read it\./g;
+  const times = async (...shown) => { answer.shown = shown; return (text(await open()).match(OWN) ?? []).length; };
+  for (const me of ['iMe', 'iSeller']) {
+    globalThis.__me = me;
+    assert.equal(await times(says(2, 'seller', 'Friday.', { by: 'iSeller' })), 1);
+    assert.equal(await times(says(3, 'buyer', 'You said Friday.', { by: 'iMe' }), { ...ORDER, shownBy: 'iMe' }), 2);
+    assert.equal(await times(ORDER, says(2, 'seller', 'Friday.', { by: 'iMe' }), says(3, 'buyer', 'You said Friday.', { by: 'iSeller' })), 0, 'the other side has it');
+    assert.equal(await times({ ...says(2, 'seller', 'x', { by: 'iSeller' }), line: null }), 0, 'nobody here knows who wrote it');
+  }
+});
+
 test('it is text only: no HTML, no link, nothing hidden', async () => {
   answer.shown = [says(2, 'seller', '<img src=x onerror=alert(1)> https://evil.example/ javascript:alert(1)\u202E')];
   const m = await open();
