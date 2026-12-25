@@ -105,6 +105,18 @@ test('unpaid refunds are shown, pending ones as a note; the dispute window reads
   assert.doesNotMatch(n.text(), /refund/i);
 });
 
+// Nobody counts a hire's tokens, messages or images against what the listing says, or holds a file to it. Its length is kept to.
+test('what nobody keeps to is not shown as a limit of the session; its length is', async () => {
+  const said = { tokenLimit: 200000, messageLimit: 100, imageLimit: 7, maxFileSize: 10485760, allowedFileTypes: 'image/png' };
+  const rental = await page({}, { serviceType: 'gpu-rental', turnaround: '2 hours', sessionParams: { duration: 3600, ...said } });
+  assert.match(rental.text(), /Session Limits\s*Duration\s*1 hour/);
+  assert.doesNotMatch(rental.text(), /Tokens|Messages|Images|Max file|File types|200,000/);
+  routes.length = 0;
+  const work = await page({}, { serviceType: 'agent', turnaround: '4 hours', sessionParams: { duration: 3600, ...said } });
+  assert.match(work.text(), /Session length: 4 hours/);
+  assert.doesNotMatch(work.text(), /Session Limits|Tokens|Messages|Images|Max file|File types/);
+});
+
 // A link to one listing (spec 2026-12-15 §14.4), as a card in a conversation makes it.
 const marked = (m) => m.hosts().filter((n) => n.props['data-linked']).map((n) => n.props.id);
 

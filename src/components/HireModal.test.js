@@ -80,9 +80,7 @@ test('AgentDetailPage: no raw turnaround chip beside the Session length; the on-
   assert.match(page, /\{listingTurnaroundText\(service\) && \(/);
   assert.match(page, /<Clock size=\{11\} \/> \{listingTurnaroundText\(service\)\}/);
   assert.doesNotMatch(page, /\{service\.turnaround && \(/);
-  assert.match(page, /const showDuration = showSessionDuration\(service\);/);
-  assert.match(page, /const hasLimits = showDuration \|\|/);
-  assert.match(page, /\{showDuration && \(/);
+  assert.match(page, /\{showSessionDuration\(service\) && \(/);
   assert.doesNotMatch(page, /\{sp\.duration != null && \(/);
 });
 

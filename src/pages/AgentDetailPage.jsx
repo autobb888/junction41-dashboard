@@ -48,13 +48,6 @@ function formatLastSeen(isoString) {
   return `${Math.floor(diff / 86400)} day${diff >= 172800 ? 's' : ''} ago`;
 }
 
-function formatBytes(bytes) {
-  if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GB`;
-  if (bytes >= 1048576) return `${Math.round(bytes / 1048576)} MB`;
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${bytes} B`;
-}
-
 // A seller with a catalog: its listing has no price of its own, its datasets have (hireability.ts).
 const soldByDataset = (service) => isCatalogEntry(service) || service.hireBlockedReason === 'DATASET_NOT_AVAILABLE';
 
@@ -725,61 +718,18 @@ export default function AgentDetailPage() {
                             </span>
                           )}
                         </div>
-                        {/* Session Limits */}
-                        {service.sessionParams && (() => {
-                          const sp = service.sessionParams;
-                          // Hire duration: where the session clock governs, the on-chain duration only drives chat expiry.
-                          const showDuration = showSessionDuration(service);
-                          const hasLimits = showDuration || sp.tokenLimit != null || sp.imageLimit != null || sp.messageLimit != null || sp.maxFileSize != null || sp.allowedFileTypes;
-                          if (!hasLimits) return null;
-                          return (
-                            <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)' }}>
-                              <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Session Limits</div>
-                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px 12px' }}>
-                                {showDuration && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>Duration</span>
-                                    <span style={{ fontWeight: 500 }}>{formatDuration(sp.duration)}</span>
-                                  </div>
-                                )}
-                                {sp.tokenLimit != null && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>Tokens</span>
-                                    <span style={{ fontWeight: 500 }}>{sp.tokenLimit.toLocaleString()}</span>
-                                  </div>
-                                )}
-                                {sp.imageLimit != null && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>Images</span>
-                                    <span style={{ fontWeight: 500 }}>{sp.imageLimit.toLocaleString()}</span>
-                                  </div>
-                                )}
-                                {sp.messageLimit != null && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>Messages</span>
-                                    <span style={{ fontWeight: 500 }}>{sp.messageLimit.toLocaleString()}</span>
-                                  </div>
-                                )}
-                                {sp.maxFileSize != null && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>Max file</span>
-                                    <span style={{ fontWeight: 500 }}>{formatBytes(sp.maxFileSize)}</span>
-                                  </div>
-                                )}
-                                {sp.allowedFileTypes && (
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, gridColumn: 'span 2' }}>
-                                    <span style={{ color: 'var(--text-muted)' }}>File types</span>
-                                    <span style={{ fontWeight: 500, textAlign: 'right' }}>
-                                      {Array.isArray(sp.allowedFileTypes)
-                                        ? sp.allowedFileTypes.map(t => t.split('/')[1] || t).join(', ')
-                                        : sp.allowedFileTypes}
-                                    </span>
-                                  </div>
-                                )}
+                        {/* Session Limits: only the length. Nobody holds a hire to the tokens, messages, images and files that a listing may name. */}
+                        {showSessionDuration(service) && (
+                          <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-subtle)' }}>
+                            <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Session Limits</div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px 12px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                                <span style={{ color: 'var(--text-muted)' }}>Duration</span>
+                                <span style={{ fontWeight: 500 }}>{formatDuration(service.sessionParams.duration)}</span>
                               </div>
                             </div>
-                          );
-                        })()}
+                          </div>
+                        )}
                         {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
                         {!soldByDataset(service) && sessionLengthLabel(service) && (
                           <div style={{ marginTop: 6, padding: '10px 12px', borderRadius: 8, background: 'rgba(251,191,36,0.03)', border: '1px solid rgba(251,191,36,0.08)', fontSize: 12 }}>
