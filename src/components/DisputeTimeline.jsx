@@ -4,7 +4,7 @@ import ResolvedId from './ResolvedId';
 import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
 import { amountText } from '../utils/currency';
-import { closedWords, nextWords, refundState } from '../utils/disputeNext';
+import { byJunction41, closedWords, NEVER_STARTED, nextWords, refundState } from '../utils/disputeNext';
 import { disputeStep } from '../utils/saleCheck';
 import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -24,9 +24,6 @@ const ACTION_CONFIG = {
 };
 
 const NOT_SENT = { agreed: 'Refund agreed, not sent yet', owed: 'Refund owed, not sent yet' };
-// How the server marks a dispute that Junction41 opened itself, in the name of the buyer (backend dispute/system-signatures.ts).
-const NEVER_STARTED = 'system:attach-failed';
-const BY_JUNCTION41 = ['platform-auto', NEVER_STARTED];
 
 /**
  * `job`: read for the order of a dataset, whose dispute goes on by itself, and for a sealed hire, whose sides show lines in it.
@@ -98,9 +95,9 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
             <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span className="text-[10px] text-gray-500">by</span>
-                {BY_JUNCTION41.includes(dispute.reason_signature) ? <span className="text-[10px] text-gray-300">Junction41</span> : <ResolvedId address={dispute.raised_by} size="xs" />}
+                {byJunction41(dispute) ? <span className="text-[10px] text-gray-300">Junction41</span> : <ResolvedId address={dispute.raised_by} size="xs" />}
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) ? SEALED_WORDS : dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) && !byJunction41(dispute) ? SEALED_WORDS : dispute.reason}</p>
             </div>
           </div>
         </div>

@@ -3,6 +3,7 @@
 // also depends on what it agreed to on chain, so that is "can". An order for a dataset has its own words (saleCheck.js).
 import { amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
+import { awayLine } from './sealedHire.js';
 
 /** Junction41 closed the job and wrote down what the sovagent owes for it. Once that is sent, the job reads `resolved`. */
 const REFUND_OWED = ['defaulted', 'attach_failed'];
@@ -10,6 +11,11 @@ export const owesRefund = (job) => REFUND_OWED.includes(job?.status);
 
 /** Can the seller of this job deliver now? After a rework that was accepted, once the buyer has paid for it (else 402 REWORK_UNPAID). */
 export const canDeliver = (job) => job.status === 'in_progress' || (job.status === 'rework' && !job.reworkInvoice);
+
+/** How the server marks a dispute that Junction41 opened itself, in the name of the buyer (backend dispute/system-signatures.ts). */
+export const NEVER_STARTED = 'system:attach-failed';
+/** Did Junction41 open it? Then it wrote the reason too, and that is sealed in no hire. */
+export const byJunction41 = (dispute) => ['platform-auto', NEVER_STARTED].includes(dispute?.reason_signature);
 
 const STATUS_WORDS = { defaulted: 'refund owed', attach_failed: 'never started, refund owed', resolved: 'refunded' };
 /** The state of a job as its badge says it. */
@@ -74,6 +80,8 @@ const ELSE = {
   }),
 };
 
+const STANDS_STILL = "Junction41's SovGuard is away, so the times of this hire stand still. They go on once it is back.";
+
 /** Who has until when to do what in this dispute, and what follows if they don't. Null when nobody has to do anything. */
 export function nextWords(job, dispute, role) {
   if (!job || !dispute || job.sale) return null;
@@ -83,6 +91,7 @@ export function nextWords(job, dispute, role) {
       : `The sovagent owes you ${sum}. It can't be hired until it has sent it.`;
   }
   const what = waitsFor(job, dispute);
+  if (what && awayLine(job)?.isNow) return STANDS_STILL; // of a sealed hire: its deadline moves once SovGuard is back
   const until = shortTime(dispute.deadline_at);
   if (!what || !until) return null;
   if (hasPassed(dispute.deadline_at)) {

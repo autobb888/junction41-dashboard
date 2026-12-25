@@ -12,7 +12,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { useDialog } from '../hooks/useDialog';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
-import { nextWords, refundState } from '../utils/disputeNext';
+import { byJunction41, nextWords, refundState } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
@@ -78,7 +78,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
   const isFilingPhase = !dispute;
   // A text that was removed comes as '', one that was never written as null.
-  const words = (text) => (job.textsRemovedAt && (sealed || text === '') ? TEXTS_REMOVED : sealed ? SEALED_WORDS : text);
+  const words = (text, hidden = sealed) => (job.textsRemovedAt && (hidden || text === '') ? TEXTS_REMOVED : hidden ? SEALED_WORDS : text);
+  const reasonWords = dispute && words(dispute.reason, sealed && !byJunction41(dispute));
   const isRespondPhase = dispute?.action === 'pending' && role === 'seller';
   const isReworkAcceptPhase = canRework && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
   const isRejectedPhase = dispute?.action === 'rejected';
@@ -349,7 +350,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Buyer says:</p>
-              <p className="text-sm text-gray-300 italic">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic">{reasonWords}</p>
             </div>
 
             {next && <p className="text-sm text-gray-300 mb-3">{next}</p>}
@@ -515,7 +516,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
               <p className="text-xs text-gray-500 mb-1">Your dispute reason:</p>
-              <p className="text-sm text-gray-300 italic mb-3">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic mb-3">{reasonWords}</p>
               <p className="text-xs text-gray-500 mb-1">Seller response:</p>
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No response provided.'}</p>
             </div>
@@ -541,7 +542,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Dispute reason:</p>
-              <p className="text-sm text-gray-300 italic mb-3">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic mb-3">{reasonWords}</p>
               <p className="text-xs text-gray-500 mb-1">Rework offer from seller:</p>
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No details provided.'}</p>
               {dispute.rework_cost > 0 && (
@@ -572,7 +573,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Dispute reason:</p>
-              <p className="text-sm text-gray-300 italic mb-3">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic mb-3">{reasonWords}</p>
               {words(dispute.response) && (
                 <>
                   <p className="text-xs text-gray-500 mb-1">Seller response:</p>
@@ -613,7 +614,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Your dispute reason:</p>
-              <p className="text-sm text-gray-300 italic">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic">{reasonWords}</p>
               <p className="text-xs text-gray-500 mt-2">
                 Filed: {new Date(dispute.created_at).toLocaleString()}
               </p>
@@ -683,7 +684,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Buyer dispute:</p>
-              <p className="text-sm text-gray-300 italic mb-3">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic mb-3">{reasonWords}</p>
               <p className="text-xs text-gray-500 mb-1">Your rework offer:</p>
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No details provided.'}</p>
               {dispute.rework_cost > 0 && (
@@ -721,7 +722,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Dispute reason:</p>
-              <p className="text-sm text-gray-300 italic">{words(dispute.reason)}</p>
+              <p className="text-sm text-gray-300 italic">{reasonWords}</p>
               {words(dispute.response) && (
                 <>
                   <p className="text-xs text-gray-500 mt-2 mb-1">Response:</p>

@@ -168,6 +168,36 @@ test('the steps of a sealed dispute on the page', async () => {
   assert.doesNotMatch(other, SEALED);
 });
 
+test('what Junction41 itself wrote as the reason of a dispute is not sealed, and is shown', async () => {
+  const REASON = 'Session expired without delivery (ended). Auto-opened by the platform to protect the paid buyer.';
+  const auto = { ...DISPUTE, reason: REASON, reason_signature: 'platform-auto' };
+  dispute = auto;
+  const page = async (over) => text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: sealedJob({ status: 'disputed', ...over }) }));
+  const steps = await page();
+  assert.match(steps, /by Junction41 Session expired without delivery/);
+  assert.doesNotMatch(steps, SEALED);
+  assert.doesNotMatch(await page({ status: 'resolved', textsRemovedAt: 'x' }), /Session expired/);
+  for (const [who, role] of [['iSeller', 'seller'], ['iMe', 'buyer']]) {
+    globalThis.__me = who;
+    assert.match(text(await modal(sealedJob({ status: 'disputed' }), role, auto)), /Session expired without delivery/);
+  }
+  dispute = { ...DISPUTE, reason: REASON, reason_signature: 'a signature of the buyer' };
+  assert.doesNotMatch(await page(), /Session expired/);
+  dispute = { ...DISPUTE, reason: 'x', reason_signature: 'system:attach-failed', outcome: 'attach_failed', resolved_at: '2026-12-20T12:00:00Z', refund_owed: 2 };
+  assert.match(await page({ status: 'attach_failed' }), /This job was paid, and the sovagent never started on it\./);
+});
+
+test('while SovGuard is away no deadline of a sealed dispute is given, because it moves; else it is', async () => {
+  dispute = { ...DISPUTE, deadline_at: '2036-12-23T11:00:00Z' };
+  const away = (since) => sealedJob({ status: 'disputed' }, { sovguardAway: { since, last: null, movedSeconds: 0 } });
+  const page = async (since) => text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: away(since) }));
+  assert.match(await page(null), /The sovagent has until Dec 23, .* to answer\./);
+  for (const said of [await page('2026-12-20T12:00:00Z'), text(await modal(away('2026-12-20T12:00:00Z'), 'buyer', dispute))]) {
+    assert.match(said, /SovGuard is away, so the times of this hire stand still/);
+    assert.doesNotMatch(said, /has until|will be closed/);
+  }
+});
+
 const review = (job) => open('components/ReviewModal.jsx', { job, onClose() {}, onSubmitted() {} });
 async function reviewed(job, words) {
   const m = await review(job);
