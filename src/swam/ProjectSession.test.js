@@ -118,6 +118,22 @@ test('a message that SovGuard stopped waits in the conversation for your yes; le
   assert.doesNotMatch(m.text(), /SovGuard stopped/);
 });
 
+test('a hire that wasn\'t paid in time: why it ended, and a late payment is reported right there', async () => {
+  rig.keepTabs('a');
+  const over = { status: 'cancelled', payment: {}, signatures: { request: 's', acceptance: 's' }, timestamps: { created: T(1), requested: T(1), accepted: null } };
+  const m = await show([job('a', over)]);
+  assert.match(m.textOf(m.log()), /Ended this hire: it wasn't paid in time .*Don't pay for it any more.*Did you pay for it\?/);
+  assert.doesNotMatch(m.text(), /Cancelled/);
+  const txid = 'ab'.repeat(32);
+  const late = job('a', { ...over, payment: { txid, platformFeeTxid: txid, sellerRefund: { status: 'owed', message: 'The money comes back.' } } });
+  rig.answers['POST /v1/jobs/a/payment-combined'] = () => { rig.jobs.a = late; return reply(late, { refundOwed: true }); };
+  m.change(m.byLabel('Transaction number'), txid);
+  m.act(() => m.find((n) => n.type === 'form' && m.textOf(n).includes('Transaction number')).props.onSubmit({ preventDefault() {} }));
+  await flush();
+  assert.deepEqual(rig.sent('/v1/jobs/a/payment-combined').map((c) => c.body), [{ txid }]);
+  assert.match(m.textOf(m.log()), /has your payment on record\. It came too late for this hire\. The money comes back\./);
+});
+
 test('a project out of sight isn\'t asked for stopped messages', async () => {
   const m = await show([job('a'), job('b')], 'a');
   const asked = (id) => rig.sent(`/v1/jobs/${id}/held-messages`, 'GET').length;

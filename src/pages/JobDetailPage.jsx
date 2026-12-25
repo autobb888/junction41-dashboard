@@ -19,6 +19,7 @@ import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
 import WorkspacePanel from '../components/WorkspacePanel';
+import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -272,11 +273,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                   {job.payment?.txid ? (
                     <span className="text-green-400">✓ Paid ({job.payment.txid.slice(0, 16)}...)</span>
                   ) : (
-                    <span className="text-yellow-400">Pending</span>
+                    <span className="text-yellow-400">{job.status === 'cancelled' ? 'Not paid' : 'Pending'}</span>
                   )}
                 </p>
               </div>
-              {job.payment?.address && (
+              {job.payment?.address && job.status !== 'cancelled' && (
                 <div className="text-right">
                   <p className="text-gray-400 text-sm">Pay to</p>
                   <p className="text-white font-mono text-xs">{job.payment.address}</p>
@@ -339,6 +340,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       )}
 
       {/* Job Actions */}
+      {!sale && actions && job.status === 'cancelled' && <EndedHire className="card" job={job} buyer={isBuyer} onUpdate={fetchJob} />}
       {!sale && actions && <div className="card">{actions}</div>}
 
       {/* Workspace Panel — buyer only, active/delivered jobs. Nothing is said of it while Junction41 runs without the jailbox. */}

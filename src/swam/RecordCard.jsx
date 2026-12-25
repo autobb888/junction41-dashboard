@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
+import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
+import { endedUnpaid } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -121,7 +123,10 @@ const STEPS = {
     body: review.message && <StrongLanguage warning={review.contentWarning} kind="review"><p className="swam-said">{review.message}</p></StrongLanguage>,
   }),
   dispute: ({ job, session }) => ({ verb: 'Dispute', tone: 'wait', body: <DisputeTimeline titled={false} jobId={job.id} job={job} onLoaded={session.onDisputeLoaded} /> }),
-  ended: ({ job }) => ({ verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' }),
+  ended: ({ job, session }) => ({
+    ...(endedUnpaid(job) ? { verb: 'Ended', what: "this hire: it wasn't paid in time", tone: 'wait' } : { verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' }),
+    body: job.status === 'cancelled' && <EndedHire job={job} buyer onUpdate={session.refresh} />,
+  }),
 };
 
 /**

@@ -100,3 +100,13 @@ test('while nothing is owed, a disputed job is not asked for again and again', a
   await flush();
   assert.equal(calls.length, before);
 });
+
+test('a hire that ended unpaid: the page says why, asks for no payment', async () => {
+  shown = job({ status: 'cancelled', payment: { address: 'iPay' }, signatures: { acceptance: 's' }, timestamps: { requested: '2026-12-16T10:00:00Z', accepted: null } });
+  const seller = await page('iSeller');
+  assert.match(seller.text(), /the buyer didn't pay for it in time\. So it has ended\. There is nothing left for you to do\./);
+  assert.match(seller.text(), /Payment Status Not paid/);
+  assert.doesNotMatch(seller.text(), /Pay to|Pending/);
+  const buyer = await page('iBuyer');
+  assert.match(buyer.text(), /Did you pay for it\?.*Transaction number/);
+});
