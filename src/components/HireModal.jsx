@@ -16,7 +16,7 @@ import { OrderReaders } from './HireReaders';
 import AuthenticityCard from './AuthenticityCard';
 import PaidDirectly from './PaidDirectly';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
-import { listedHirePrice } from '../utils/hirePrice';
+import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
 import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
@@ -160,12 +160,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Generate message to sign — must match backend's generateJobRequestMessage exactly
   // Use explicit verusId resolution to avoid signing payloads with To:undefined.
   const sellerVerusId = sellerOf(service, agent);
-  // Multi-currency support: let buyer pick from accepted currencies
-  const acceptedCurrencies = service?.acceptedCurrencies || [{ currency: service?.currency || 'VRSCTEST', price: Number(service?.price) || 0 }];
-  const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(0);
-  const selectedPricing = acceptedCurrencies[selectedCurrencyIdx] || acceptedCurrencies[0];
-  const amount = listedHirePrice(service, selectedPricing);
-  const currency = selectedPricing?.currency || service?.currency || 'VRSCTEST';
+  // The buyer picks one of the currencies that have a price of their own. If none has one, there is nothing to hire in.
+  const currencies = hireCurrencies(service);
+  const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(() => Math.max(currencies.findIndex((c) => c.ok), 0));
+  const selected = currencies[selectedCurrencyIdx] || currencies[0];
+  const { currency } = selected;
+  const amount = selected.ok ? selected.price : 0;
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
   const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
@@ -424,7 +424,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </div>
               <div className="text-right">
                 <p className="text-xl font-bold text-verus-blue">
-                  {amount} {currency}
+                  {selected.ok ? `${amount} ${currency}` : 'No price'}
                 </p>
                 <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
                   Pay upfront
@@ -444,30 +444,33 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           )}
 
           {/* Currency selection */}
-          {acceptedCurrencies.length > 1 && (
+          {currencies.length > 1 && (
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-2">
                 Pay with
               </label>
               <div className="flex flex-wrap gap-2">
-                {acceptedCurrencies.map((ac, idx) => (
+                {currencies.map((c, idx) => (
                   <button
-                    key={ac.currency}
+                    key={c.currency}
                     type="button"
+                    disabled={!c.ok}
                     onClick={() => setSelectedCurrencyIdx(idx)}
-                    className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
                     style={{
                       border: idx === selectedCurrencyIdx ? '1px solid rgba(52, 211, 153, 0.5)' : '1px solid rgba(255,255,255,0.1)',
                       background: idx === selectedCurrencyIdx ? 'rgba(52, 211, 153, 0.1)' : 'transparent',
                       color: idx === selectedCurrencyIdx ? 'var(--accent)' : 'var(--text-secondary)',
                     }}
                   >
-                    {ac.price} {ac.currency}
+                    {c.ok ? `${c.price} ${c.currency}` : `${c.currency}: no price`}
                   </button>
                 ))}
               </div>
             </div>
           )}
+
+          {currencies.filter((c) => !c.ok).map((c) => <p key={c.currency} className="text-xs text-amber-400">{noPriceText(c)}</p>)}
 
           {/* Who can read what is typed below */}
           <OrderReaders serviceType={service?.serviceType ?? 'agent'} />
@@ -612,6 +615,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             )}
           </div>
 
+          {/* What it costs and the place to sign: only with a price to sign */}
+          {selected.ok && (<>
           {/* Payment Breakdown */}
           <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>💰 Payment Breakdown</h4>
@@ -780,6 +785,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </>
             )}
           </div>
+          </>)}
 
           {error && (
             <div id="hire-form-error" role="alert" className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">

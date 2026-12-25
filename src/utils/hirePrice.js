@@ -4,14 +4,59 @@ const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
 
 const QUESTION_RULE = 'letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number, and ends with a letter, a number, ? or !, not a full stop.';
 
-/** Currency-list price, then the listing price. A stored 0 does not hide a priced service. */
-export function listedHirePrice(service, selected) {
-  const chosen = Number(selected && selected.price);
-  if (Number.isFinite(chosen) && chosen > 0) return chosen;
-  const listed = Number(service && service.price);
-  if (Number.isFinite(listed) && listed > 0) return listed;
-  return 0;
+const COIN = 'VRSCTEST';
+/** One currency has one key: VRSC and VRSCTEST are the coin of the chain, and a name has no upper or lower case. */
+const keyOf = (currency) => { const name = String(currency || COIN).trim().toLowerCase(); return name === 'vrsc' ? 'vrsctest' : name; };
+
+/** A price that stands in a list: a plain decimal. Nothing there is 0, as nobody filled it in; anything else is no price: null. */
+function readPrice(raw) {
+  if (raw === undefined || raw === null) return 0;
+  if (typeof raw === 'string' ? !/^[0-9]+(\.[0-9]+)?$/.test(raw) : typeof raw !== 'number') return null;
+  const price = Number(raw);
+  return Number.isFinite(price) && price >= 0 ? price : null;
 }
+
+/** Every price that a listing names. No list: its single price. 0 in the list never hides the single price in the same currency. */
+function statedPrices(service) {
+  const own = { currency: service?.currency || COIN, price: readPrice(service?.price) };
+  const list = (Array.isArray(service?.acceptedCurrencies) ? service.acceptedCurrencies : [])
+    .filter((e) => e && typeof e.currency === 'string' && e.currency)
+    .map((e) => ({ currency: e.currency, price: readPrice(e.price) }));
+  if (list.length === 0) return [own];
+  return list.map((e) => (e.price === 0 && keyOf(e.currency) === keyOf(own.currency) ? { ...e, price: own.price } : e));
+}
+
+/**
+ * What a listing asks in one currency: { ok: true, price }, or why it has no price there. `price` of a listing is only the
+ * first entry of its list and says nothing about another currency. The backend refuses a hire without a price here
+ * (CURRENCY_NOT_ACCEPTED); its listingPriceIn (src/marketplace/hire-currency.ts) is tested with the same cases.
+ *
+ *   not-named  the listing doesn't name this currency
+ *   unclear    it names it with several different prices, or with something that is no price
+ *   unset      0 in this currency, and a price in another: nobody filled it in. 0 is an answer only where all is 0
+ */
+export function listingPriceIn(service, currency) {
+  const stated = statedPrices(service);
+  const here = stated.filter((e) => keyOf(e.currency) === keyOf(currency));
+  if (here.length === 0) return { ok: false, why: 'not-named' };
+  const { price } = here[0];
+  if (price === null || here.some((e) => e.price !== price)) return { ok: false, why: 'unclear' };
+  if (price === 0 && (stated.some((e) => e.price !== 0) || readPrice(service?.price) !== 0)) return { ok: false, why: 'unset' };
+  return { ok: true, price };
+}
+
+/** The currencies that a listing names, each once, with its price or why it has none. */
+export function hireCurrencies(service) {
+  const byKey = new Map();
+  for (const { currency } of statedPrices(service)) {
+    if (!byKey.has(keyOf(currency))) byKey.set(keyOf(currency), { currency, ...listingPriceIn(service, currency) });
+  }
+  return [...byKey.values()];
+}
+
+/** Why a listing can't be hired in one of its currencies, in words. */
+export const noPriceText = ({ currency, why }) =>
+  `This listing has ${why === 'unclear' ? 'more than one price' : 'no price'} in ${currency}, so it can't be hired in it.`;
 
 // ── A question on a dataset, as it is typed ─────────────────────────────────
 // What a question may hold is the shared rules' (src/sovdata/shared/question.ts), and datasetForm.js asks them. This says

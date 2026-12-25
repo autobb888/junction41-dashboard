@@ -380,3 +380,60 @@ test('above the place to sign it says who gets the money, and who alone can send
   const said = text.indexOf('You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.');
   assert.ok(said > 0 && said < text.indexOf('Sign Your Request'), text);
 });
+
+// ── The price in the chosen currency (the backend refuses a hire in one without a price of its own: CURRENCY_NOT_ACCEPTED) ──
+const priced = (...pairs) => listing({ verusId: 'iSeller', price: pairs[0][1], currency: pairs[0][0], acceptedCurrencies: pairs.map(([currency, price]) => ({ currency, price })) });
+const words = (m) => m.text().replace(/\s+/g, ' ');
+
+test('a currency without a price of its own shows no number of another one, and is not offered', async () => {
+  const m = await hireForm({ service: priced(['USDT', 5], ['VRSC', 0]) });
+  assert.match(words(m), /Service Price 5 USDT/);
+  const none = m.button('VRSC: no price');
+  assert.equal(none.props.disabled, true);
+  assert.match(words(m), /This listing has no price in VRSC, so it can't be hired in it\./);
+  assert.doesNotMatch(words(m), /5 VRSC|0 VRSC/);
+});
+
+test('the form starts with the first currency that has a price', async () => {
+  const m = await hireForm({ service: priced(['VRSC', 0], ['USDT', 5]) });
+  const bodies = posted();
+  assert.match(words(m), /Service Price 5 USDT/);
+  assert.doesNotMatch(words(m), /5 VRSC|0 VRSC/);
+  m.fill('hire-description', 'A haiku');
+  await m.go();
+  assert.deepEqual([bodies[0].amount, bodies[0].currency], [5, 'USDT']);
+});
+
+test('each currency has its own price, on the screen and in what is sent', async () => {
+  const m = await hireForm({ service: priced(['USDT', 5], ['VRSC', 100]) });
+  const bodies = posted();
+  m.fill('hire-description', 'A haiku');
+  m.click(m.button('100 VRSC'));
+  assert.match(words(m), /Service Price 100 VRSC .*Total 105\.0000 VRSC/);
+  assert.doesNotMatch(words(m), /no price/);
+  await m.go();
+  assert.deepEqual([bodies[0].amount, bodies[0].currency, bodies[0].fee], [100, 'VRSC', 5]);
+});
+
+test('a listing with two prices in its only currency: the form says so, shows none of them and gives nothing to sign', async () => {
+  const m = await hireForm({ service: priced(['VRSCTEST', 5], ['VRSCTEST', 7]) });
+  assert.match(words(m), /This listing has more than one price in VRSCTEST, so it can't be hired in it\./);
+  assert.doesNotMatch(words(m), /[057] VRSCTEST|Sign Your Request|Payment Breakdown|Continue with Verus Wallet/);
+  const bodies = posted();
+  m.fill('hire-description', 'A haiku');
+  m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
+  await waitAll();
+  assert.deepEqual(bodies, []);
+});
+
+test('the same price twice is one price, and a listing that asks nothing stays free', async () => {
+  const twice = await hireForm({ service: priced(['VRSCTEST', 0.5], ['VRSCTEST', 0.5]) });
+  assert.match(words(twice), /Service Price 0\.5 VRSCTEST/);
+  assert.doesNotMatch(words(twice), /Pay with|no price/);
+  const free = await hireForm({ service: priced(['VRSCTEST', 0], ['USDT', 0]) });
+  assert.match(words(free), /Service Price 0 VRSCTEST/);
+  assert.doesNotMatch(words(free), /no price/);
+  free.fill('hire-description', 'A haiku');
+  await free.go();
+  assert.match(words(free), /This is a free service and cannot be hired/);
+});

@@ -1,15 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conditionFromText, listedHirePrice, roundedNumbers, searchText } from './hirePrice.js';
+import { conditionFromText, hireCurrencies, listingPriceIn, roundedNumbers, searchText } from './hirePrice.js';
 
 // Byte-identical copy of the SDK's test/fixtures/dataset-terms-goldens.json (the backend and the dispatcher keep the same one).
 const goldens = JSON.parse(readFileSync(new URL('../test-fixtures/dataset-terms-goldens.json', import.meta.url), 'utf8'));
 
-test('a currency price of 0 uses the listing price', () => {
-  assert.equal(listedHirePrice({ price: 0.0001 }, { price: 0 }), 0.0001);
-  assert.equal(listedHirePrice({ price: 0.001 }, { price: 0.01 }), 0.01);
-  assert.equal(listedHirePrice({ price: 0 }, { price: 0 }), 0);
+// Byte-identical copy of the backend's test/fixtures/listing-price-vectors.json (the dispatcher keeps the same one).
+const prices = JSON.parse(readFileSync(new URL('../test-fixtures/listing-price-vectors.json', import.meta.url), 'utf8'));
+
+test('what a listing asks in one currency: the same rule as the backend, case by case', () => {
+  assert.equal(prices.cases.length, 26);
+  for (const { what, listing, currency, expect } of prices.cases) {
+    const got = listingPriceIn({ price: listing.price, currency: listing.currency, acceptedCurrencies: listing.list }, currency);
+    assert.deepEqual(got, typeof expect === 'number' ? { ok: true, price: expect } : { ok: false, why: expect }, what);
+  }
+});
+
+test('the currencies of the form: each once, with its own price or why it has none', () => {
+  const list = (...pairs) => pairs.map(([currency, price]) => ({ currency, price }));
+  assert.deepEqual(hireCurrencies({ price: 5, currency: 'USDT', acceptedCurrencies: list(['USDT', 5], ['VRSC', 0], ['VRSCTEST', 0]) }),
+    [{ currency: 'USDT', ok: true, price: 5 }, { currency: 'VRSC', ok: false, why: 'unset' }]);
+  assert.deepEqual(hireCurrencies({ price: 0.5, currency: 'VRSCTEST', acceptedCurrencies: list(['VRSCTEST', 0.5], ['VRSCTEST', 0.5]) }), [{ currency: 'VRSCTEST', ok: true, price: 0.5 }]);
+  assert.deepEqual(hireCurrencies({ price: 0, currency: 'VRSCTEST' }), [{ currency: 'VRSCTEST', ok: true, price: 0 }]);
+  assert.deepEqual(hireCurrencies(undefined), [{ currency: 'VRSCTEST', ok: true, price: 0 }]);
 });
 
 test('what you type becomes a value of the type the column has', () => {
