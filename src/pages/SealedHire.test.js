@@ -108,14 +108,17 @@ test('a sealed hire: the state, the money, the times, and in place of the words 
 });
 
 test('nothing of a sealed hire asks for words, and what works without them stays', async () => {
-  const m = await open(sealedJob());
+  const seller = { workspaceCapable: true };
+  const m = await open(sealedJob({ seller }));
   const all = buttons(m);
   for (const gone of ['Request Extension', 'Send', 'Mark Delivered', 'Reject Delivery', 'attach']) assert.doesNotMatch(all, new RegExp(gone), gone);
   for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Nudge the sovagent', 'Dispute']) assert.match(all, new RegExp(stays), stays);
   assert.ok(!m.find((n) => n.type === 'textarea'));
   assert.doesNotMatch(said(m), /JAILBOX|JailBox/);
   assert.match(said(m), /More time and sending a delivery back need words, so they aren't done here/);
-  const before = await open(readable());
+  assert.equal(calls.filter((c) => c.path.endsWith('/held-messages')).length, 0);
+  const before = await open(readable({ seller }));
+  assert.match(said(before), /JAILBOX/);
   for (const there of ['Request Extension', 'Dispute', 'Confirm Complete', 'End Session Early']) assert.match(buttons(before), new RegExp(there), there);
 });
 
@@ -152,6 +155,27 @@ test('the seller of a sealed hire gets the command of their own dispatcher', asy
   assert.match(buttons(await open(ordinary)), /Accept Job/);
   // A number that isn't one goes into no command.
   assert.doesNotMatch(said(await open(sealedJob({ id: 'j1; rm -rf ~' }))), /j41-dispatcher sealed show/);
+});
+
+test('after a rework that was agreed to, the dispatcher of the seller delivers again, and not this page', async () => {
+  globalThis.__me = 'iSeller';
+  const m = await open(sealedJob({ status: 'rework' }));
+  assert.doesNotMatch(buttons(m), /Deliver/);
+  assert.match(said(m), /Your dispatcher does the work again, and delivers it by itself/);
+  assert.match(buttons(await open(readable({ status: 'rework' }))), /Deliver Again/);
+  const unpaid = said(await open(sealedJob({ status: 'rework', reworkInvoice: { status: 'pending' } })));
+  assert.match(unpaid, /Waiting for the buyer to pay for the rework/);
+  assert.match(unpaid, /Once the rework is paid, your dispatcher does the work again/);
+});
+
+test('a sealed hire that was not paid in time takes the report of a late payment, and nothing beside its number', async () => {
+  const m = await open(sealedJob({ status: 'cancelled', payment: {}, signatures: { request: 's', acceptance: 's' }, timestamps: { created: at(0), requested: at(0) } }));
+  assert.match(said(m), /no confirmed payment for it came in time/);
+  const txid = 'e'.repeat(64);
+  m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'From your wallet'), txid);
+  await m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
+  await settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'POST').map(({ path, body }) => [path, body]), [['/v1/jobs/j1/payment-combined', { txid }]]);
 });
 
 test('a request for more time in a sealed hire is answered by the program that can read why', async () => {
@@ -316,6 +340,7 @@ test('in the list too, nothing of a sealed hire asks for words or for keys', asy
   assert.doesNotMatch(await list(sealedJob(asked, { accepted: false })), /Accept/);
   assert.match(await list(readable(asked)), /Accept/);
   assert.doesNotMatch(await list(sealedJob()), /Deliver/);
+  assert.doesNotMatch(await list(sealedJob({ status: 'rework' })), /Deliver/);
   assert.match(await list(readable()), /Deliver/);
 });
 

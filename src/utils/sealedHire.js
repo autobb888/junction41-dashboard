@@ -214,7 +214,11 @@ export function sealedNote(job, isBuyer) {
     return ['in_progress', 'delivered', 'paused'].includes(job.status)
       ? "More time and sending a delivery back need words, so they aren't done here. Use the program that made this hire." : null;
   }
-  return { requested: 'Your dispatcher takes a sealed order by itself, once it has read it.', in_progress: 'Your dispatcher delivers by itself.' }[job.status] ?? null;
+  return {
+    requested: 'Your dispatcher takes a sealed order by itself, once it has read it.',
+    in_progress: 'Your dispatcher delivers by itself.',
+    rework: job.reworkInvoice ? 'Once the rework is paid, your dispatcher does the work again, and delivers it by itself.' : 'Your dispatcher does the work again, and delivers it by itself.',
+  }[job.status] ?? null;
 }
 
 /** What stands where a reason or an answer of a dispute stands on another hire. Whether there is one isn't known here. */
