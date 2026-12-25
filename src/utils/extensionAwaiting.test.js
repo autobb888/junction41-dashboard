@@ -78,8 +78,8 @@ test('wiring: JobDetailPage renders the notice from the job and polls while it s
   const hook = readFileSync(new URL('../hooks/useJobSession.js', import.meta.url), 'utf8');
   const poll = hook.slice(hook.indexOf('// Poll for status changes'), hook.indexOf('// Auto-open payment when job is accepted'));
   assert.match(poll, /const extensionsAwaiting = \(job\?\.extensionsAwaitingConfirmation\?\.length \|\| 0\) > 0;/);
-  assert.match(poll, /if \(!waitingStatuses\.includes\(job\.status\) && !extensionsAwaiting\) return;/);
-  assert.match(poll, /\[job\?\.status, job\?\.id, loading, extensionsAwaiting, active\]/);
+  assert.match(poll, /if \(!waitingStatuses\.includes\(job\.status\) && !extensionsAwaiting && !refundAwaited\) return;/);
+  assert.match(poll, /\[job\?\.status, job\?\.id, loading, extensionsAwaiting, refundAwaited, active\]/);
 });
 
 test('wiring: JobActions no longer shows a transient awaiting-confirmations toast', () => {

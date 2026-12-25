@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
+import { statusWords } from '../utils/disputeNext';
 import ResolvedId from '../components/ResolvedId';
 import CopyButton from '../components/CopyButton';
 import { SkeletonList } from '../components/Skeleton';
@@ -91,7 +92,7 @@ function JobTimeline({ item, hire }) {
             background: job.status === 'completed' ? 'rgba(34,197,94,0.15)' : job.status === 'in_progress' ? 'rgba(56,189,248,0.15)' : 'rgba(52,211,153,0.15)',
             color: job.status === 'completed' ? '#4ade80' : job.status === 'in_progress' ? '#38BDF8' : '#34D399',
           }}>
-            {job.status.replace('_', ' ')}
+            {statusWords(job.status)}
           </span>
         </div>
       </div>

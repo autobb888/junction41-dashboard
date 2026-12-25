@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForRender } from '../test-utils/renderStatic.js';
 import { saleJob } from '../test-utils/saleJobs.js';
+import { shortTime } from '../utils/date.js';
 import { reworkAcceptRefused, hirePaymentUnsettled, reworkRefusalNote, REWORK_ACCEPT_REFUSED_NOTE } from '../utils/reworkAccept.js';
 
 // J41 Task 5b item 9: the seller is told (notification job.dispute.rework_accept_refused) when
@@ -103,4 +104,38 @@ test('filing asks about what was bought: the data of a dataset, or the work', as
   const asks = (job) => /Describe the issue with [^.<]*\./.exec(render({ job, dispute: null, role: 'buyer', onClose() {}, onAction() {} }))[0];
   assert.equal(asks(saleJob('released')), 'Describe the issue with the data.');
   assert.equal(asks({ ...jobWith(null), status: 'delivered' }), 'Describe the issue with the delivered work.');
+});
+
+// Findings website-1 and website-2: what the window says of an offer, of the time there is, and of a refund that isn't sent.
+test('a rework offer: the button closes the window and says so, and the buyer reads until when, and what follows', async () => {
+  const render = await loadForRender('components/DisputeModal.jsx', {
+    stubs: { 'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: 'iMe' } }; }" },
+  });
+  const plain = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
+  const deadline_at = new Date(Date.now() + 20 * 3600_000).toISOString();
+  const until = shortTime(deadline_at);
+  const show = (job, dispute, role) => plain(render({ job: { ...jobWith(null), amount: 10, ...job }, dispute: { reason: 'Broken', ...dispute }, role, onClose() {}, onAction() {} }));
+  const free = { action: 'rework', rework_cost: 0, rework_accepted: null, response: 'Again', deadline_at };
+
+  const buyer = show({}, free, 'buyer');
+  assert.match(buyer, /Accept Rework/);
+  assert.match(buyer, /Close/);
+  assert.doesNotMatch(buyer, /Decline /);
+  assert.ok(buyer.includes(`You can accept until ${until}. If you don't, the dispute closes then: nothing is owed back to you`), buyer);
+  assert.match(buyer, /You can't decline it here yet\. Closing this window changes nothing\./);
+
+  const seller = show({}, free, 'seller');
+  assert.ok(seller.includes(`The buyer can accept until ${until}. If they don't, the dispute closes then, and you owe nothing.`), seller);
+  assert.doesNotMatch(seller, /or decline/);
+
+  assert.ok(show({}, { action: 'pending', deadline_at, created_at: deadline_at }, 'buyer').includes(`The sovagent has until ${until} to answer.`));
+  assert.ok(show({}, { action: 'pending', deadline_at }, 'seller').includes(`Answer by ${until}.`));
+
+  const agreed = { action: 'refund', refund_percent: 50, resolved_at: deadline_at, deadline_at, refund_txid: null };
+  assert.match(show({}, agreed, 'seller'), new RegExp(`Refund agreed, not sent yet\\. 50% of the job amount is to be refunded\\. Send it by ${until}\\..*Send the refund`));
+  assert.match(show({}, agreed, 'buyer'), new RegExp(`Waiting for the sovagent to send it\\..*The sovagent has until ${until} to send it\\.`));
+  // Found by Junction41 while the window was open: the job has moved on, and nobody pays twice.
+  const found = show({ status: 'resolved' }, agreed, 'seller');
+  assert.match(found, /Refund issued/);
+  assert.doesNotMatch(found, /Send the refund|not sent|transaction ID/);
 });

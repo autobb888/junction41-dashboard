@@ -120,6 +120,15 @@ test('about something you hired it opens that project directly; anything else op
   assert.deepEqual(m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href), ['/swam/j1', '/jobs/j2']);
 });
 
+test('a message that ran out and a refund that is still unpaid open their hire', async () => {
+  rows = [row(1, { type: 'job.message_expired' }), row(2, { type: 'job.dispute.refund_unpaid', data: { cycle: 1 } })];
+  globalThis.__bellSwam.jobsById = { j1: {} };
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 2 unread'));
+  await flush();
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href), ['/swam/j1', '/jobs/j2']);
+});
+
 test('something new also reads your hires again, once', async () => {
   let read = 0;
   globalThis.__bellSwam.refresh = () => { read += 1; };

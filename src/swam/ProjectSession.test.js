@@ -101,10 +101,48 @@ test('the jailbox', async () => {
   assert.match(await one({ seller: { workspaceCapable: true } }, { '/v1/jailbox/a': null }), /Generate JailBox Token/);
 });
 
-test('a message held for checking says so in the conversation', async () => {
+test('a message that SovGuard stopped waits in the conversation for your yes; let through, it stands there', async () => {
   const m = await show([job('a')]);
-  m.act(() => rig.socket(m, 'a').fire('message_held', { id: 'h1' }));
-  assert.match(m.textOf(m.log()), /Message held for SovGuard review/);
+  assert.doesNotMatch(m.text(), /SovGuard stopped/);
+  const list = '/v1/jobs/a/held-messages';
+  rig.answers[list] = [{ id: 'h1', jobId: 'a', status: 'held', holdReason: 'Suspicious URL detected in agent response', heldAt: T(12), expiresAt: '2026-12-02T12:00:00Z' }];
+  rig.clock.advance(10_000);
+  await flush();
+  assert.match(m.textOf(m.log()), /SovGuard stopped a message from the sovagent .*a link that looks dangerous.*Let it through Refuse it/);
+  rig.answers[`POST ${list}/h1/release`] = { status: 'released', messageId: 'm1' };
+  rig.answers[list] = [];
+  rig.answers['/v1/jobs/a/messages'] = () => reply([{ id: 'm1', senderVerusId: 'iSeller', content: 'the stopped text', createdAt: T(13) }], { total: 1 });
+  await m.press(m.button('Let it through'));
+  assert.equal(rig.sent(`${list}/h1/release`).length, 1);
+  assert.match(m.textOf(m.log()), /the stopped text .*You let the message through/);
+  assert.doesNotMatch(m.text(), /SovGuard stopped/);
+});
+
+test('a hire that wasn\'t paid in time: why it ended, and a late payment is reported right there', async () => {
+  rig.keepTabs('a');
+  const over = { status: 'cancelled', payment: {}, signatures: { request: 's', acceptance: 's' }, timestamps: { created: T(1), requested: T(1), accepted: null } };
+  const m = await show([job('a', over)]);
+  assert.match(m.textOf(m.log()), /Ended this hire: it wasn't paid in time .*Don't pay for it any more.*Did you pay for it\?/);
+  assert.doesNotMatch(m.text(), /Cancelled/);
+  const txid = 'ab'.repeat(32);
+  const late = job('a', { ...over, payment: { txid, platformFeeTxid: txid, sellerRefund: { status: 'owed', message: 'The money comes back.' } } });
+  rig.answers['POST /v1/jobs/a/payment-combined'] = () => { rig.jobs.a = late; return reply(late, { refundOwed: true }); };
+  m.change(m.byLabel('Transaction number'), txid);
+  m.act(() => m.find((n) => n.type === 'form' && m.textOf(n).includes('Transaction number')).props.onSubmit({ preventDefault() {} }));
+  await flush();
+  assert.deepEqual(rig.sent('/v1/jobs/a/payment-combined').map((c) => c.body), [{ txid }]);
+  assert.match(m.textOf(m.log()), /has your payment on record\. It came too late for this hire\. The money comes back\./);
+});
+
+test('a project out of sight isn\'t asked for stopped messages', async () => {
+  const m = await show([job('a'), job('b')], 'a');
+  const asked = (id) => rig.sent(`/v1/jobs/${id}/held-messages`, 'GET').length;
+  const before = asked('a');
+  await m.show('b');
+  rig.clock.advance(30_000);
+  await flush();
+  assert.equal(asked('a'), before);
+  assert.equal(asked('b') > 2, true);
 });
 
 test('a message that arrives while you are looking is not counted as new', async () => {

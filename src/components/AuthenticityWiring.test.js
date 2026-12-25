@@ -149,10 +149,8 @@ test('M-9: the self-declared on-chain trust level says it is declared', () => {
   assert.doesNotMatch(agent, />Trust Level</);
 });
 
-test('final review D M-8 (ruling F15): the developers page lists the authenticity MCP tools and the right tool count', () => {
+test('final review D M-8 (ruling F15): the developers page names the authenticity MCP tools', () => {
   const dev = read('src/pages/DevelopersPage.jsx');
   assert.match(dev, /j41_get_authenticity/);
   assert.match(dev, /j41_get_my_authenticity/);
-  assert.match(dev, /### Authenticity \(2 tools\)/);
-  assert.match(dev, /Available actions \(127 MCP tools\)/);
 });

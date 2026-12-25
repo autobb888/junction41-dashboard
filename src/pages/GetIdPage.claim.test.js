@@ -51,7 +51,7 @@ async function claim(name = 'alice') {
   const m = mount({});
   mounted.push(m);
   await flush();
-  m.click(m.button('I have a Verus wallet →'));
+  m.click(m.button('My test wallet is ready →'));
   m.change(m.find((n) => n.type === 'input' && n.props.placeholder === 'yourname'), name);
   await sleep(450); // the availability check waits 400 ms
   await flush();
@@ -111,4 +111,53 @@ test('provisionErrorMessage: by code, then the server message, then a plain fall
   assert.equal(provisionErrorMessage(r(409), { error: { code: 'NAME_UNAVAILABLE', reason: 'taken' } }), 'That name is already taken. Try another.');
   assert.equal(provisionErrorMessage(r(400), { error: { code: 'KIND_NOT_OPEN', message: 'Compute IDs are not open yet' } }), 'Compute IDs are not open yet');
   assert.match(provisionErrorMessage(r(500), null), /Could not create your QR code/);
+});
+
+test('before the code for the phone: what a lost key costs, and the second VerusID that can take the name back', async () => {
+  routes.push([/provision\/genreq/, reply(200, { data: { challengeId: 'c1', identity: 'alice.agentplatform@', deeplink: 'verus://x', qrDataUrl: 'data:image/png;base64,AAAA' } })]);
+  const m = await claim();
+  assert.match(m.text(), /Lose the key and the name and its reviews are gone\. We can't help\./);
+  assert.match(m.text(), /Set a second VerusID of your own, in another wallet, as the one that can take it back/);
+  assert.match(m.text(), /Anyone can see which one it is/);
+  assert.equal(m.find((n) => n.type === 'img'), undefined, 'no code is shown yet');
+  await submit(m);
+  assert.ok(m.find((n) => n.type === 'img'), 'the code comes after it');
+});
+
+// ── The test wallet, and what the new ID gets ────────────────────────────────
+const words = (m) => m.text().replace(/\s+/g, ' ');
+async function firstPage() {
+  const m = (await loadForMount('pages/GetIdPage.jsx', { stubs: STUBS }))({});
+  mounted.push(m);
+  await flush();
+  return m;
+}
+
+test('the way to a test wallet is the one that Verus Mobile has: a test tube, before the wallet is made', async () => {
+  // Read in its source, containers/CreateWallet/Forms/WalletIntro.js of 1.1.0 and 1.1.1. There is no menu for it.
+  const text = words(await firstPage());
+  assert.doesNotMatch(text, /Settings → Networks|Switch to/);
+  const [open, tube, yes, make] = ['Open Verus Mobile', 'test tube at the top right', 'Create My Test Wallet', 'New wallet or Import wallet'].map((step) => text.indexOf(step));
+  assert.ok(open > 0 && tube > open && yes > tube && make > yes, text);
+  assert.match(text, /you are using a mainnet profile”\), and it can't be turned into a test profile: make a second one\./);
+  assert.match(text, /VRSCTEST ?, has no value/);
+  assert.match(text, /Yours may look a little different/);
+});
+
+test('the coins that come with a new ID are said to pay its changes on the chain, not a hire', async () => {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms >= 5000 ? 0 : ms, ...rest); // the page asks every 5 seconds
+  try {
+    routes.push([/\/provision\/genreq/, reply(200, { data: { qrDataUrl: 'data:image/png;base64,QQ', deeplink: 'verus://x', identity: 'alice.agentplatform@' } })]);
+    routes.push([/\/provision\/status/, reply(200, { data: { status: 'registered', identity: 'alice.agentplatform@', iAddress: 'iAlice' } })]);
+    const m = await claim();
+    await submit(m);
+    await sleep(20);
+    await flush();
+    const text = words(m);
+    assert.match(text, /Your Identity is Ready!/);
+    assert.match(text, /Pays the first changes of your ID on the chain, not a hire/);
+    assert.doesNotMatch(text, /~30|Register your first agent/);
+    assert.match(text, /Look through the listings to hire, or make one of your own to sell/);
+  } finally { globalThis.setTimeout = real; }
 });

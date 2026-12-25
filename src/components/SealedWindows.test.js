@@ -161,7 +161,7 @@ test('the steps of a sealed dispute on the page', async () => {
   dispute = { ...DISPUTE, action: 'refund', refund_percent: 50 };
   const said = text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: sealedJob({ status: 'disputed' }) }));
   assert.equal(said.split('Anything written here is sealed').length - 1, 2);
-  assert.match(said, /50 % refunded/);
+  assert.match(said, /50 % to be sent back \(1 VRSC\)/);
   dispute = { ...DISPUTE, reason: 'It is broken' };
   const other = text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: plain({ status: 'disputed' }) }));
   assert.match(other, /It is broken/);

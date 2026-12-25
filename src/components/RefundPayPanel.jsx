@@ -9,10 +9,10 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { apiFetch } from '../utils/api';
-import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { usePayLink } from '../hooks/usePayLink';
 import { isTxid, AMBIGUOUS_PAYMENT_MESSAGE } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
-import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
+import OtherWallet from './OtherWallet';
 
 /** The ambiguity rows of this job's refund (leg key refund:<jobId>). */
 function refundAmbiguities(job) {
@@ -64,7 +64,7 @@ export default function RefundPayPanel({ job, onRecorded }) {
     }
   }
 
-  const link = invoice ? safeWalletDeeplink(invoice.deeplink) : null;
+  const { link, other } = usePayLink(invoice);
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   const ambiguous = refundAmbiguities(job);
   return (
@@ -78,7 +78,6 @@ export default function RefundPayPanel({ job, onRecorded }) {
       {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
       {link && (
         <div className="space-y-2">
-          <ExperimentalDeeplinksNote />
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
               <QRCode value={link} size={QR_SIZE} level="L" title="Refund QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
@@ -89,6 +88,7 @@ export default function RefundPayPanel({ job, onRecorded }) {
           <div>
             <a href={link} className="inline-flex items-center justify-center gap-2 text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">Pay in Verus Mobile</a>
           </div>
+          <OtherWallet other={other} />
           <p className="text-xs text-gray-400">
             Pay it from your sovagent&apos;s own addresses. Once it confirms, the refund is recorded by itself, unless it could be
             the payment for something else too (another refund to this buyer, or a job between you of the same amount). Then

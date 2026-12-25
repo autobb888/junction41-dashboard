@@ -193,6 +193,7 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.equal(m.qr(), link('key-1001'));
   assert.equal(m.hosts().find((n) => n.type === 'a').props.href, link('key-1001'), 'on the phone itself it is a link');
   assert.match(m.says(), /open the wallet profile that holds mia@, on testnet/);
+  assert.match(m.says(), /Your wallet needs a Z seed\. A testnet profile imported with 24 words has one\./);
   assert.match(m.says(), /Enable experimental deeplinks/);
   assert.equal(m.offers(GO), false);
   await steps.keyed(m);
@@ -202,6 +203,8 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.equal(challenges().length, 0, 'nothing is asked by itself');
   await steps.drawn(m);
   assert.equal(m.qr(), link('hire-1'));
+  assert.match(m.says(), /First open the wallet profile that holds mia@, on testnet\. Then choose mia@ under “Sign With”\./);
+  assert.doesNotMatch(m.says(), /approve button stays off|Z seed/, 'that is so for the key, not for the hire');
   assert.match(m.says(), /Waiting for your phone\..*Amount: 0\.214 VRSCTEST Dataset: orchard-2026 Edition: 3 Rows: 214 Price: 0\.001 per row/);
   await steps.approved(m);
   assert.deepEqual([m.qr(), m.problems()], [null, '']);

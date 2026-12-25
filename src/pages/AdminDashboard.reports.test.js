@@ -1,0 +1,42 @@
+// What buyers wrote to Junction41 about a warning in their chat, on the admin's page.
+import { test, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const none = (names) => names.map((n) => `export const ${n} = () => null;`).join(' ');
+const STUBS = {
+  recharts: none(['AreaChart', 'Area', 'BarChart', 'Bar', 'PieChart', 'Pie', 'Cell', 'XAxis', 'YAxis', 'CartesianGrid', 'Tooltip', 'ResponsiveContainer', 'LineChart', 'Line', 'Legend']),
+  'utils/api': 'export async function apiFetch(url, init) { return globalThis.__api(url, init); }',
+  '/Toast': 'const add = () => {}; export function useToast() { return add; }',
+  'context/AuthContext': "const user = { verusId: 'iMe' }; export function useAuth() { return { user }; }",
+  'react-router-dom': "import { createElement } from 'react'; export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); } export function useNavigate() { return () => {}; }",
+};
+const report = (over = {}) => ({ id: 'r1', alertId: 'a1', jobId: 'job-1234567890', reporterVerusId: 'iBuyer', agentVerusId: 'iSeller', alertType: 'suspicious_url', severity: 'critical', reason: 'It wanted me to open a page\nand type my key there.', createdAt: '2026-12-25T09:30:00.000Z', ...over });
+
+let m;
+afterEach(() => { if (m?.mounted) m.unmount(); });
+async function admin(stats) {
+  const answer = async (url) => { const data = String(url).includes('admin-stats') ? { overview: {}, ...stats } : { data: [] }; return { ok: true, status: 200, json: async () => data }; };
+  globalThis.__api = answer; globalThis.fetch = answer;
+  globalThis.window = { location: { origin: 'http://x' }, addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  m = (await loadForMount('pages/AdminDashboard.jsx', { stubs: STUBS }))({});
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  return m;
+}
+
+test('each report: the buyer\'s own words, the warning, both sides, the hire and when', async () => {
+  await admin({ alertReports: [report(), report({ id: 'r2', reason: 'Second one', severity: 'warning', alertType: 'pii_detected' })] });
+  assert.match(m.text(), /What Buyers Reported About a Warning/);
+  assert.ok(m.find((n) => n.type === 'p' && n.props.children === 'It wanted me to open a page\nand type my key there.'));
+  assert.match(m.text(), /suspicious url, critical.*Seller: iSeller.*Buyer: iBuyer.*Hire: job-1234567890/);
+  assert.match(m.text(), /pii detected, warning.*Second one|Second one.*pii detected, warning/);
+});
+
+test('none, and a server that doesn\'t tell', async () => {
+  await admin({ alertReports: [] });
+  assert.match(m.text(), /Nobody has reported a warning/);
+  m.unmount();
+  await admin({});
+  assert.doesNotMatch(m.text(), /Reported About a Warning|Nobody has reported/);
+});

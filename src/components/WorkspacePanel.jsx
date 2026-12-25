@@ -11,7 +11,7 @@ const WS_URL = import.meta.env.VITE_WS_URL || window.location.origin;
  * approve or reject operations and abort; the connect command runs on the computer. Shown wherever the CLI steps are,
  * so a phone-only user is told why instead of being left with commands they can't run.
  */
-export const JAILBOX_COMPUTER_NOTE = 'A jailbox needs a computer, by design: your project stays on that computer and the jailbox program runs beside it, so there is no phone version. From a phone you can create the token, approve or reject what the sovagent does, and abort; run the command below on the computer that has the project.';
+export const JAILBOX_COMPUTER_NOTE = 'A jailbox needs a computer, by design: your project is on that computer and the jailbox program runs beside it, so there is no phone version. From a phone you can create the token, approve or reject what the sovagent does, and abort; run the command below on the computer that has the project.';
 
 function ComputerNote() {
   return (
@@ -160,7 +160,7 @@ export default function WorkspacePanel({ job }) {
 
   function copyCommand() {
     if (!command) return;
-    const full = `# Install (once):\nyarn global add @j41/jailbox\n\n# Start workspace:\n${command}`;
+    const full = `# Install (once):\nyarn global add @junction41/jailbox\n\n# Start workspace:\n${command}`;
     try {
       navigator.clipboard.writeText(full);
     } catch {
@@ -228,7 +228,7 @@ export default function WorkspacePanel({ job }) {
             </p>
             <div className="rounded-lg p-4 font-mono text-xs" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}>
               <p style={{ color: 'var(--text-tertiary)' }}># Install (once):</p>
-              <p className="text-white mb-2">yarn global add @j41/jailbox</p>
+              <p className="text-white mb-2">yarn global add @junction41/jailbox</p>
               <p style={{ color: 'var(--text-tertiary)' }}># Run from your project directory:</p>
               <p className="text-white break-all">{command}</p>
             </div>
@@ -418,7 +418,8 @@ export default function WorkspacePanel({ job }) {
       </div>
 
       <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-        Give the agent sandboxed access to your local files. SovGuard scans everything locally — file contents never leave your machine.
+        Give the sovagent access to a folder on your computer. It gets the content of every file it reads, through Junction41.
+        With a SovGuard key of yours, SovGuard&apos;s server gets it too, and checks it. Leave out what it must not see.
       </p>
       <ComputerNote />
 
@@ -484,7 +485,7 @@ export default function WorkspacePanel({ job }) {
         <div className="mb-4">
           <div className="rounded-lg p-4 font-mono text-xs" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}>
             <p style={{ color: 'var(--text-tertiary)' }}># Install (once):</p>
-            <p className="text-white mb-2">yarn global add @j41/jailbox</p>
+            <p className="text-white mb-2">yarn global add @junction41/jailbox</p>
             <p style={{ color: 'var(--text-tertiary)' }}># Run from your project directory:</p>
             <p className="text-white break-all">{command}</p>
           </div>

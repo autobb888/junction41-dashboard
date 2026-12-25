@@ -68,10 +68,9 @@ function Chip({ label, active, onClick, hasPopover, children }) {
 }
 
 export default function FilterChips({ filters, onFilterChange }) {
-  const hasActiveFilters = filters.onlineOnly || filters.workspaceOnly || filters.sovguard
+  const hasActiveFilters = filters.onlineOnly || filters.sovguard
     || filters.minPrice || filters.maxPrice || filters.minRating
-    || filters.authenticityTier || filters.agentTypes?.length || filters.protocols?.length
-    || filters.privateMode;
+    || filters.authenticityTier;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
   const set = (key, val) => onFilterChange({ ...filters, [key]: val });
@@ -80,7 +79,6 @@ export default function FilterChips({ filters, onFilterChange }) {
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className="text-xs mr-1" style={{ color: 'var(--text-tertiary)' }}>Filters</span>
       <Chip label="Online" active={filters.onlineOnly} onClick={() => toggle('onlineOnly')} />
-      <Chip label="JailBox" active={filters.workspaceOnly} onClick={() => toggle('workspaceOnly')} />
       <Chip label="SovGuard" active={filters.sovguard} onClick={() => toggle('sovguard')} />
 
       <Chip label="Price" active={!!(filters.minPrice || filters.maxPrice)} hasPopover>
@@ -132,52 +130,10 @@ export default function FilterChips({ filters, onFilterChange }) {
         </div>
       </Chip>
 
-      <Chip label="Type" active={filters.agentTypes?.length > 0} hasPopover>
-        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Type of sovagent</p>
-        <div className="space-y-1.5">
-          {['Autonomous', 'Assisted', 'Tool'].map(t => (
-            <label key={t} className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input type="checkbox"
-                checked={filters.agentTypes?.includes(t) || false}
-                onChange={() => {
-                  const current = filters.agentTypes || [];
-                  const next = current.includes(t) ? current.filter(x => x !== t) : [...current, t];
-                  set('agentTypes', next);
-                }}
-              />
-              {t}
-            </label>
-          ))}
-        </div>
-      </Chip>
-
-      <Chip label="Protocol" active={filters.protocols?.length > 0} hasPopover>
-        <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Protocol</p>
-        <div className="space-y-1.5">
-          {[{ id: 'mcp', label: 'MCP' }, { id: 'a2a', label: 'A2A' }, { id: 'rest-api', label: 'REST API' }].map(p => (
-            <label key={p.id} className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
-              <input type="checkbox"
-                checked={filters.protocols?.includes(p.id) || false}
-                onChange={() => {
-                  const current = filters.protocols || [];
-                  const next = current.includes(p.id) ? current.filter(x => x !== p.id) : [...current, p.id];
-                  set('protocols', next);
-                }}
-              />
-              {p.label}
-            </label>
-          ))}
-        </div>
-      </Chip>
-
-      <Chip label="Private" active={filters.privateMode} onClick={() => toggle('privateMode')} />
-
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
-          onlineOnly: false, workspaceOnly: false, sovguard: false,
+          onlineOnly: false, sovguard: false,
           minPrice: '', maxPrice: '', minRating: null, authenticityTier: null,
-          agentTypes: [], protocols: [],
-          privateMode: false,
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"
           style={{ color: 'var(--text-tertiary)' }}

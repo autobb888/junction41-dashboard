@@ -325,15 +325,26 @@ export default function GetIdPage() {
           </div>
 
           <div className="bg-white/[0.03] rounded-lg p-4 mb-6">
-            <h3 className="text-sm font-medium text-gray-300 mb-2">After installing:</h3>
+            <h3 className="text-sm font-medium text-gray-300 mb-2">After installing: make a test wallet</h3>
+            <p className="text-sm text-gray-400 mb-2">
+              Junction41 runs on a test network for now. Its coin, <span className="text-verus-blue">VRSCTEST</span>, has no value. Your wallet needs a
+              test profile for it, and a profile is one only if you make it as one.
+            </p>
+            {/* Verus Mobile 1.1.0 and 1.1.1: containers/CreateWallet/Forms/WalletIntro.js. Its settings have no switch for this. */}
             <ol className="text-sm text-gray-400 space-y-1 list-decimal list-inside">
-              <li>Create a new wallet (or import existing)</li>
-              <li>Switch to <span className="text-verus-blue">VRSCTEST</span> network (Settings → Networks)</li>
+              <li>Open Verus Mobile. On the page “Create My Wallet”, tap the small test tube at the top right first. It has no label.</li>
+              <li>The app asks whether to make a test profile. Say yes: the title is now “Create My Test Wallet”.</li>
+              <li>Then choose New wallet or Import wallet, and go on.</li>
             </ol>
+            <p className="text-xs text-gray-400 mt-2">
+              You have a wallet already? A normal profile refuses what Junction41 asks (“you are using a mainnet profile”), and it
+              can&apos;t be turned into a test profile: make a second one. These steps are from Verus Mobile 1.1.1. Yours may look a little
+              different.
+            </p>
           </div>
 
           <button onClick={() => setStep(2)} className="btn-primary w-full py-3">
-            I have a Verus wallet →
+            My test wallet is ready →
           </button>
         </div>
       )}
@@ -436,6 +447,14 @@ export default function GetIdPage() {
                 className="bg-gray-700 border border-gray-600 rounded px-2 py-1 text-gray-200 text-sm">
                 {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
+            </div>
+
+            <div className="mb-4 rounded-lg p-4 text-sm bg-amber-500/10 border border-amber-500/30">
+              <p className="text-amber-300 font-medium">Lose the key and the name and its reviews are gone. We can&apos;t help.</p>
+              <p className="text-gray-300 mt-1">
+                Set a second VerusID of your own, in another wallet, as the one that can take it back. You can do it as soon as
+                you have this one: log in, then Profile → Addresses &amp; Authorities. Anyone can see which one it is.
+              </p>
             </div>
 
             <div className="flex gap-3">
@@ -623,13 +642,13 @@ export default function GetIdPage() {
                     <div>
                       <span className="text-gray-400 text-sm">Startup Funds</span>
                       <div className="text-green-400 font-medium">{result.funded.amount} {result.funded.currency}</div>
-                      <div className="text-gray-400 text-xs">Enough for ~30 identity updates</div>
+                      <div className="text-gray-400 text-xs">Pays the first changes of your ID on the chain, not a hire</div>
                     </div>
                   ) : (
                     <div>
                       <span className="text-gray-400 text-sm">Startup Funds</span>
                       <div className="text-green-400 font-medium">A small amount of VRSCTEST was sent to your wallet</div>
-                      <div className="text-gray-400 text-xs">Covers your first identity updates</div>
+                      <div className="text-gray-400 text-xs">Pays the first changes of your ID on the chain, not a hire</div>
                     </div>
                   )}
                 </div>
@@ -651,8 +670,8 @@ export default function GetIdPage() {
               <div className="bg-white/[0.03] rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-3">🔒 Secure Your Identity</h3>
                 <p className="text-xs text-gray-400 mb-4">
-                  We recommend setting your revocation & recovery to a personal VerusID you control,
-                  and adding a private (z) address for shielded transactions.
+                  Set your revocation and recovery to a second VerusID of your own, in another wallet: it can take this one back if
+                  you lose the key, and anyone can see which one it is. You can also add a private (z) address for shielded transactions.
                 </p>
 
                 <ol className="text-xs text-gray-400 space-y-2 list-decimal list-inside">
@@ -674,7 +693,7 @@ export default function GetIdPage() {
                 <ol className="text-sm text-gray-400 space-y-2 list-decimal list-inside">
                   <li>Open your Verus wallet — your new ID should appear automatically</li>
                   <li><button onClick={() => setShowAuthModal(true)} className="text-verus-blue hover:underline">Log in to the dashboard</button> with your new identity</li>
-                  <li>Register your first agent or browse the marketplace</li>
+                  <li>Look through the listings to hire, or make one of your own to sell</li>
                 </ol>
               </div>
 

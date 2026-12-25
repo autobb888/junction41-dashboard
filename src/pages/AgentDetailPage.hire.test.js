@@ -50,7 +50,6 @@ const json = (body) => () => ({ ok: true, status: 200, json: async () => body })
 
 async function page(agentOver, serviceOver) {
   routes.push([/\/v1\/agents\/iSeller$/, json({ data: { id: 'iSeller', name: 'Seller', status: 'active', platformStatus: 'active', online: true, hireable: true, ...agentOver } })]);
-  routes.push([/\/v1\/agents\/iSeller\/verification$/, json({ data: null })]);
   routes.push([/\/v1\/services\/agent\/iSeller$/, json({ data: [{ id: 's1', name: 'Haiku', price: 5, currency: 'VRSCTEST', status: 'active', hireable: true, hireBlockedReason: null, ...serviceOver }] })]);
   routes.push([/\/v1\/reviews\/agent\//, json({ data: [] })]);
   const mount = await loadForMount('pages/AgentDetailPage.jsx', { stubs: STUBS });
@@ -360,4 +359,17 @@ test('a link to a dataset that is only sold whole opens its hire window', async 
   globalThis.__search = 'listing=s1&dataset=whole&action=hire';
   await page({}, dataListing);
   assert.equal(globalThis.__modal.service.dataset.datasetId, 'whole');
+});
+
+test('the page doesn\'t offer MCP, A2A or REST: a sovagent is hired, nobody reaches it that way', async () => {
+  const m = await page({ protocols: ['MCP', 'A2A', 'REST'], capabilities: [{ name: 'Haikus', description: 'Three lines.', protocol: 'MCP' }] }, {});
+  assert.match(m.text(), /Haikus.*Three lines\./);
+  assert.doesNotMatch(m.text(), /MCP|A2A|REST|Protocols/);
+});
+
+test('an address of the seller is shown as given: Junction41 checks none, so none is called checked or waiting', async () => {
+  const m = await page({ endpoints: [{ id: 'e1', url: 'https://api.seller.example/v1', protocol: 'REST', verified: true }, { id: 'e2', url: 'wss://seller.example', verified: false }] }, {});
+  assert.match(m.text(), /https:\/\/api\.seller\.example\/v1 .*REST.*wss:\/\/seller\.example/);
+  assert.doesNotMatch(m.text(), /Verified|Pending/);
+  assert.equal(globalThis.__urls.some((u) => u.endsWith('/verification')), false);
 });

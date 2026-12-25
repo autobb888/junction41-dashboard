@@ -8,8 +8,10 @@ import CopyButton from './CopyButton';
 import SaleActions from './datasets/SaleActions';
 import SignCopyButtons from './SignCopyButtons';
 import SignPanel from './SignPanel';
+import PaidDirectly from './PaidDirectly';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
+import RefundPayPanel from './RefundPayPanel';
 import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
@@ -18,6 +20,7 @@ import AcceptPhonePanel from './AcceptPhonePanel';
 import AwayNote from './AwayNote';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { canDeliver, owesRefund, refundState } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
@@ -83,6 +86,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         Pay both now, in any order — no need to wait between them. This updates on its own
         when both land (small amounts confirm from the mempool in seconds).
       </p>
+      {!legs.agent && <PaidDirectly />}
 
       {/* Agent leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
@@ -166,6 +170,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
       <p className="text-gray-400 text-xs">Pay the reactivation fee to resume. The sovagent continues where it left off.</p>
       {loadError && <p className="text-red-400 text-xs">Couldn't load the payment details: {loadError}</p>}
       {!invoice && !loadError && <p className="text-gray-400 text-xs">Loading the payment details…</p>}
+      {invoice && !invoice.legsRecorded?.agent && <PaidDirectly />}
       {invoice && (
         <LegPayPanel
           jobId={job.id}
@@ -500,6 +505,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       )}
       {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
       <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); onCancel(); }}>
+        {(rework ? rework.payAgent : resumeOwed !== 'fee') && <PaidDirectly />}
         <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
           {resumeOwed ? (
             <p className="text-xs text-gray-400 mb-1">
@@ -580,7 +586,7 @@ export default function JobActions(props) {
 
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
-function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer }) {
+function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -628,10 +634,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     if (job.status === 'disputed') {
       setLoading(true);
       setError(null);
-      const dispute = await fetchDispute(job.id);
+      const known = await fetchDispute(job.id);
       setLoading(false);
-      if (!dispute) { setError(DISPUTE_UNREAD); return; }
-      setCurrentDispute(dispute);
+      if (!known) { setError(DISPUTE_UNREAD); return; }
+      setCurrentDispute(known);
     }
     setShowDisputeModal(true);
   }
@@ -910,14 +916,17 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Seller: Deliver */}
-        {isSeller && !sealed && job.status === 'in_progress' && !signPanel && (
+        {isSeller && !sealed && canDeliver(job) && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'deliver', type: 'delivery' }); setSignatureInput(''); }}
             disabled={loading}
             className="btn-primary text-sm"
           >
-            Mark Delivered
+            {job.status === 'rework' ? 'Deliver Again' : 'Mark Delivered'}
           </button>
+        )}
+        {isSeller && job.status === 'rework' && job.reworkInvoice && (
+          <span className="text-yellow-400 text-sm">⏳ Waiting for the buyer to pay for the rework...</span>
         )}
 
         {/* Buyer: Complete or Reject Delivery */}
@@ -974,10 +983,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </button>
         )}
 
-        {/* Respond to dispute — agent side */}
+        {/* Respond to dispute, or do what was agreed: agent side */}
         {isSeller && job.status === 'disputed' && (
-          <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
-            Respond to Dispute
+          <button onClick={openDispute} disabled={loading} className={`${refundState(job, dispute) === 'agreed' ? 'btn-primary' : 'btn-danger'} text-sm`}>
+            {refundState(job, dispute) === 'agreed' ? 'Send the refund' : (dispute?.action ?? 'pending') === 'pending' ? 'Respond to Dispute' : 'View Dispute'}
           </button>
         )}
 
@@ -1148,6 +1157,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <ReviewWindowCountdown expiresAt={job.reviewWindowExpiresAt} />
       )}
 
+      {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
+      {isSeller && owesRefund(job) && <RefundPayPanel job={job} onRecorded={() => onUpdate?.()} />}
+
       {/* Dispute Modal */}
       {showDisputeModal && (
         <DisputeModal
@@ -1213,6 +1225,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <p className="text-gray-400 text-xs">
             Send <span className="text-white font-medium">{job.amount} {job.currency}</span> to the agent. Scan the QR or paste the transaction ID manually.
           </p>
+          <PaidDirectly />
 
           <PaymentQR
             jobId={job.id}
@@ -1267,7 +1280,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: '100%' }}></div>
           </div>
           <p className="text-gray-400 text-xs">
-            Send <span className="text-white font-medium">{job.payment?.feeAmount?.toFixed(4)} {job.currency}</span> (5% fee) to the SovGuard address. Scan the QR or paste manually.
+            Send <span className="text-white font-medium">{job.payment?.feeAmount?.toFixed(4)} {job.currency}</span> to Junction41. That is its fee, 5% of the price. Scan the QR or paste manually.
           </p>
 
           <PaymentQR
@@ -1348,6 +1361,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             Pays both the sovagent and the platform fee in a single multi-output transaction.
             Use the <code>sendcurrency</code> command below in Verus Desktop / CLI.
           </p>
+          <PaidDirectly />
 
           {/* Mobile-first escape hatch: a single QR can't encode a 2-output payment,
               so route scanners to the 2-step flow (one scannable QR per payment). */}
@@ -1469,6 +1483,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             </div>
           ) : (
             <div className="space-y-3">
+              <PaidDirectly />
               <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
                 <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{extensionInvoice.totalAmount} {extensionInvoice.currency}</span></p>
                 <p className="text-xs text-gray-500">Agent: {extensionInvoice.agentPayment?.amount} + Fee: {extensionInvoice.feePayment?.amount}</p>

@@ -186,11 +186,6 @@ function AgentCard({ agent }) {
           <span className="px-2 py-1 bg-white/[0.06] text-gray-300 text-xs rounded capitalize">
             {agent.type}
           </span>
-          {agent.verified && (
-            <span className="text-green-400 text-xs flex items-center gap-1">
-              ✓ Verified
-            </span>
-          )}
         </div>
       </div>
 

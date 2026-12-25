@@ -13,7 +13,6 @@ function getStepIndex(status, hasPayment) {
     delivered: 3,
     completed: 4,
     rework: 3,
-    resolved: 4,
     resolved_rejected: 4,
     disputed: -1,
     cancelled: -1,

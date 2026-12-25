@@ -230,7 +230,7 @@ test('refund: the seller gets the one-output invoice QR to the buyer, a txid pas
     job: job({ paymentAmbiguities: [{ txid: 'cd'.repeat(32), legs: ['refund:j1'], reason: 'ambiguous' }, { txid: 'ef'.repeat(32), legs: ['ext:x'], reason: 'ambiguous' }] }),
     dispute: { action: 'refund', refund_percent: 50, reason: 'x', refund_txid: null }, role: 'seller', onClose() {}, onAction(a) { actions.push(a); },
   });
-  assert.match(m.text(), /Refund agreed\. Waiting for the sovagent to send it\./);
+  assert.match(m.text(), /Refund agreed, not sent yet\./);
   assert.match(m.text(), /5 VRSCTEST to the buyer \( ?iBuyer ?\)/);
   assert.match(m.text(), /50 ?% of the job amount is to be refunded/);
   assert.equal(qrOf(m)?.props['data-qr'], DEEPLINK);

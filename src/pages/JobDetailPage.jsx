@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
 import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -15,11 +15,13 @@ import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
+import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
 import WorkspacePanel from '../components/WorkspacePanel';
+import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -27,7 +29,6 @@ import StrongLanguage from '../components/StrongLanguage';
 import { isSale, saleTimes } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
-import { Terminal } from 'lucide-react';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
@@ -38,11 +39,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { user } = useAuth();
   const {
     job, loading, error, away, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
-    review: existingReview, reviewChecked, datasetResult, disputeAction, onDisputeLoaded: handleDisputeLoaded,
+    review: existingReview, reviewChecked, datasetResult, dispute, disputeAction, onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment, openPayment, paymentOpened,
     reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
+  const [acted, setActed] = useState(0); // how often something was done here: an answer to a dispute changes nothing on the job
   const toSwam = buyerInSwam && Boolean(user) && job?.id === id && job.buyerVerusId === user.verusId;
 
   // Handle ?action=pay URL param
@@ -54,6 +56,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       setSearchParams(searchParams, { replace: true });
     }
   }, [job, loading, searchParams, setSearchParams, openPayment, toSwam]);
+
+  function handleAction() {
+    setActed((n) => n + 1);
+    fetchJob();
+  }
 
   function handleJobStarted() {
     fetchJob();
@@ -88,7 +95,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
   const actions = (isBuyer || isSeller) && (
-    <JobActions job={job} away={away} datasetAnswer={datasetResult} onUpdate={fetchJob} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
   );
 
   return (
@@ -103,7 +110,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </Link>
         {sale ? <SaleBadge job={job} seller={isSeller} /> : (
           <span className={`badge badge-${job.status}`}>
-            {job.status.replace('_', ' ')}
+            {statusWords(job.status)}
           </span>
         )}
         <span className="font-mono text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg-inset)', color: 'var(--text-tertiary)' }}>
@@ -275,11 +282,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                   {job.payment?.txid ? (
                     <span className="text-green-400">✓ Paid ({job.payment.txid.slice(0, 16)}...)</span>
                   ) : (
-                    <span className="text-yellow-400">Pending</span>
+                    <span className="text-yellow-400">{job.status === 'cancelled' ? 'Not paid' : 'Pending'}</span>
                   )}
                 </p>
               </div>
-              {job.payment?.address && (
+              {job.payment?.address && job.status !== 'cancelled' && (
                 <div className="text-right">
                   <p className="text-gray-400 text-sm">Pay to</p>
                   <p className="text-white font-mono text-xs">{job.payment.address}</p>
@@ -332,8 +339,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       </div>
 
       {/* Dispute Timeline */}
-      {['disputed', 'resolved', 'resolved_rejected', 'rework'].includes(job.status) && (
-        <DisputeTimeline jobId={id} job={job} onLoaded={handleDisputeLoaded} />
+      {['disputed', 'resolved', 'resolved_rejected', 'rework', 'defaulted', 'attach_failed'].includes(job.status) && (
+        <DisputeTimeline jobId={id} job={job} onLoaded={handleDisputeLoaded} version={acted} />
       )}
 
       {/* Incoming job: the buyer's authenticity card, for the seller deciding whether to accept (information only) */}
@@ -342,23 +349,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       )}
 
       {/* Job Actions */}
+      {!sale && actions && job.status === 'cancelled' && <EndedHire className="card" job={job} buyer={isBuyer} onUpdate={fetchJob} />}
       {!sale && actions && <div className="card">{actions}</div>}
 
-      {/* Workspace Panel — buyer only, active/delivered jobs */}
-      {isBuyer && !sealed && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
-        job.seller?.workspaceCapable ? (
-          <WorkspacePanel job={job} />
-        ) : (
-          <div className="card" style={{ padding: '12px 16px', borderColor: 'var(--border-subtle)' }}>
-            <div className="flex items-center gap-2">
-              <Terminal size={16} style={{ color: 'var(--text-tertiary)' }} />
-              <span className="text-sm font-mono" style={{ color: 'var(--text-tertiary)' }}>
-                JailBox not declared in the sovagent&apos;s identity — <span style={{ color: 'var(--text-quaternary, var(--text-tertiary))' }}>disabled</span>
-              </span>
-            </div>
-          </div>
-        )
-      )}
+      {/* Workspace Panel — buyer only, active/delivered jobs. Nothing is said of it while Junction41 runs without the jailbox. */}
+      {isBuyer && !sealed && job.serviceType !== 'dataset' && ['in_progress', 'delivered', 'paused'].includes(job.status)
+        && job.seller?.workspaceCapable && <WorkspacePanel job={job} />}
 
       {/* Real-time Chat */}
       {(isBuyer || isSeller) && job.status !== 'cancelled' && job.status !== 'failed' && (

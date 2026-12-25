@@ -5,7 +5,7 @@ import TimePicker from './TimePicker';
 import CopyButton from './CopyButton';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
-import { parseLocalDate } from '../utils/date';
+import { localDay, localPassed, parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -14,6 +14,7 @@ import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } fr
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { OrderReaders } from './HireReaders';
 import AuthenticityCard from './AuthenticityCard';
+import PaidDirectly from './PaidDirectly';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { listedHirePrice } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
@@ -24,17 +25,7 @@ import PricedByMatches from './datasets/PricedByMatches';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-// Compute default deadline: today's date and current time + 1 hour (rounded to nearest 5 min)
-function getDefaultDeadline() {
-  const now = new Date();
-  now.setHours(now.getHours() + 1);
-  // Round minutes to nearest 5
-  const mins = Math.ceil(now.getMinutes() / 5) * 5;
-  now.setMinutes(mins, 0, 0);
-  const date = now.toISOString().split('T')[0];
-  const time = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-  return { date, time };
-}
+const DEADLINE_PASSED = 'This deadline has passed. Pick a later one, or clear the date.';
 
 const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
 
@@ -64,10 +55,10 @@ function BrokenWindow({ onClose }) {
 function HireForm({ service, agent, onClose, onSuccess }) {
   const { user } = useAuth();
   const addToast = useToast();
-  const defaultDeadline = useMemo(() => getDefaultDeadline(), []);
-  const [description, setDescription] = useState(service?.description || '');
-  const [deadlineDate, setDeadlineDate] = useState(defaultDeadline.date);
-  const [deadlineTime, setDeadlineTime] = useState(defaultDeadline.time);
+  // Both are signed, so both start empty: the task is in the buyer's own words, and there is a deadline only if one is picked.
+  const [description, setDescription] = useState('');
+  const [deadlineDate, setDeadlineDate] = useState('');
+  const [deadlineTime, setDeadlineTime] = useState('');
   const [message, setMessage] = useState('');
   const [signature, setSignature] = useState('');
   const [loading, setLoading] = useState(false);
@@ -108,12 +99,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       if (draft) {
         const d = JSON.parse(draft);
         if (d.serviceId === service?.id) {
-          if (d.description) setDescription(d.description);
+          // This page used to start with the seller's advertisement, and kept it as if somebody had typed it.
+          if (d.description && d.description !== service?.description) setDescription(d.description);
           if (d.message) setMessage(d.message);
         }
       }
     } catch { /* ignore corrupt drafts */ }
-  }, [service?.id]);
+  }, [service?.id, service?.description]);
 
   // Save draft to sessionStorage as form changes
   useEffect(() => {
@@ -139,6 +131,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     }
     return deadlineDate;
   }, [deadlineDate, deadlineTime]);
+
+  const deadlinePassed = localPassed(deadline);
 
   // Format deadline for display
   const deadlineDisplay = useMemo(() => {
@@ -191,6 +185,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     setSignature('');
     dropRequest();
     setConsentError('');
+    setError(null);
   }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
@@ -221,6 +216,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
     if (!description.trim()) {
       setError('Job description is required.');
+      return;
+    }
+
+    if (localPassed(deadline)) {
+      setError(DEADLINE_PASSED);
       return;
     }
 
@@ -333,6 +333,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     if (!hasListing) { setConsentError('Pick a service to hire. Every job needs a listing.'); return; }
     if (!sellerVerusId) { setConsentError('Seller identity is missing. Reload and reopen this service.'); return; }
     if (!description.trim()) { setConsentError('Job description is required.'); return; }
+    if (localPassed(deadline)) { setConsentError(DEADLINE_PASSED); return; }
     if (!(agentAmount > 0)) { setConsentError('This is a free service and cannot be hired. Connect via its API instead.'); return; }
     const version = termsVersion.current;
     setConsentLoading(true);
@@ -484,7 +485,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 rows={3}
                 maxLength={2000}
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
-                placeholder="Describe what you need..."
+                placeholder={service?.serviceType === 'gpu-rental' ? 'Say what you want to use it for.' : 'Say what you want done, in your own words: what you send, what you want back, and what it has to look like.'}
                 required
               />
             </div>
@@ -502,8 +503,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     id="hire-deadline-date"
                     type="date"
                     value={deadlineDate}
-                    onChange={(e) => setDeadlineDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
+                    onChange={(e) => { setDeadlineDate(e.target.value); if (!e.target.value) setDeadlineTime(''); }}
+                    min={localDay()}
                     className="w-full min-w-0 bg-gray-900 border border-gray-700 rounded-lg px-2 sm:px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
                   />
                 </div>
@@ -514,7 +515,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   <TimePicker
                     id="hire-deadline-time"
                     value={deadlineTime}
-                    onChange={setDeadlineTime}
+                    onChange={(time) => { setDeadlineTime(time); if (!deadlineDate) setDeadlineDate(localDay()); }}
                   />
                 </div>
               </div>
@@ -523,6 +524,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   📅 {deadlineDisplay}
                 </p>
               )}
+              {deadlinePassed && <p role="alert" className="text-sm text-amber-400 mt-1">{DEADLINE_PASSED}</p>}
             </div>
 
             <div>
@@ -605,7 +607,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
                   <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Opt-in data protection — uses existing PII/secrets/financial scanners on seller replies (default off)</span>
                 </label>
-                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>Not a separate DLP product. Injection / act-DENY / canary stay on when SovGuard is enabled.</p>
+                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>If SovGuard stops a message from the sovagent, you decide in the chat whether you see it.</p>
               </>
             )}
           </div>
@@ -651,6 +653,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             </p>
           </div>
 
+          <PaidDirectly className="text-sm text-gray-300" />
+
           {/* Sign Your Request — scan in Verus Mobile (default) or paste a CLI signature */}
           <div className="bg-gray-900 rounded-lg p-4 space-y-4">
             <h3 className="text-white font-medium">Sign Your Request</h3>
@@ -685,20 +689,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                       Scan with <strong>{GENREQ_LABEL}</strong> and approve the request to sign this hire.
                     </p>
                     <ExperimentalDeeplinksNote required className="mb-3" />
-                    <div className="hidden md:block">
-                      {safeConsentDeeplink && (
-                        <a href={safeConsentDeeplink} className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-3">
-                          Open in Verus Desktop
-                        </a>
-                      )}
-                      {consent?.isTestnet && (
-                        <p className="text-amber-400/90 text-xs mb-3 max-w-xs mx-auto leading-relaxed">
-                          Testnet: if mainnet Verus Desktop is installed, this button may open the wrong chain. Use Verus Mobile (testnet) or{' '}
-                          <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-amber-300 font-medium">Advanced (CLI)</button>.
-                        </p>
-                      )}
-                      <p className="text-gray-400 text-xs mb-2">or scan with Verus Mobile:</p>
-                    </div>
+                    {/* Verus Desktop reads no request of this kind (1.3.0-3), and a hire has no older one. */}
+                    <p className="hidden md:block text-gray-400 text-xs mb-3">
+                      Verus Desktop can&apos;t open this request. With it, sign with{' '}
+                      <button type="button" onClick={() => setSignMethod('cli')} className="underline hover:text-gray-200 font-medium">the command</button>.
+                    </p>
                     <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">
                       {safeConsentDeeplink
                         ? <QRCode value={safeConsentDeeplink} size={480} level="L" title="Hire QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(480px, 100%)' }} />
@@ -720,12 +715,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   </>
                 ) : (
                   <>
-                    {/* Make the desktop path discoverable BEFORE the challenge exists — the
-                        "Open in Verus Desktop" button only renders alongside the QR once a
-                        challenge is created, so at this step the user must know it's coming
-                        (the tester saw only mobile/CLI and assumed desktop was unsupported). */}
+                    {/* The way for Verus Desktop is said before there is a code: a tester saw none and thought it had none. */}
                     <p className="text-gray-400 text-xs mb-3">
-                      Continue to get a QR to scan with <strong>Verus Mobile</strong> — or, on desktop, an <strong>Open in Verus Desktop</strong> button.
+                      Continue to get a code to scan with <strong>Verus Mobile</strong>. With Verus Desktop, use the command under <strong>Advanced (CLI)</strong>.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
                       disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()}

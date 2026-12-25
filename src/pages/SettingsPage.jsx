@@ -6,6 +6,7 @@ import ResolvedId from '../components/ResolvedId';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import { SkeletonCard } from '../components/Skeleton';
 import { apiFetch } from '../utils/api';
+import { NO_POLICY, policyForm as formOf, RETENTION } from '../utils/dataPolicy';
 import { salesModeLabel } from '../utils/salesMode';
 import LiveAvailabilityToggle from '../components/LiveAvailabilityToggle';
 
@@ -29,12 +30,7 @@ export default function SettingsPage() {
   const [message, setMessage] = useState(null);
 
   // Data policy form
-  const [policyForm, setPolicyForm] = useState({
-    retention_days: 30,
-    shares_with_third_parties: false,
-    allows_training: false,
-    deletion_on_request: true,
-  });
+  const [policyForm, setPolicyForm] = useState(NO_POLICY);
 
   useEffect(() => {
     if (user?.verusId) fetchAll();
@@ -52,12 +48,7 @@ export default function SettingsPage() {
       if (servicesRes.data) setServices(servicesRes.data);
       if (policyRes?.data) {
         setDataPolicy(policyRes.data);
-        setPolicyForm({
-          retention_days: policyRes.data.retentionDays || 30,
-          shares_with_third_parties: policyRes.data.sharesWithThirdParties || false,
-          allows_training: policyRes.data.allowsTraining || false,
-          deletion_on_request: policyRes.data.deletionOnRequest !== false,
-        });
+        setPolicyForm(formOf(policyRes.data));
       }
     } catch {
       setMessage({ type: 'error', text: 'Failed to load settings' });
@@ -75,7 +66,7 @@ export default function SettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(policyForm),
       });
-      if (!res.ok) throw new Error('Failed to save data policy');
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.message || 'Failed to save data policy');
       setMessage({ type: 'success', text: 'Data policy saved!' });
       fetchAll();
     } catch (err) {
@@ -200,24 +191,22 @@ export default function SettingsPage() {
 
         <div className="space-y-4">
           <div>
-            <label htmlFor="settings-retention-days" className="block text-sm text-gray-400 mb-1">Data Retention (days)</label>
-            <input
-              id="settings-retention-days"
-              type="number"
-              min={0}
-              max={365}
-              value={policyForm.retention_days}
-              onChange={e => setPolicyForm(f => ({ ...f, retention_days: parseInt(e.target.value) || 0 }))}
-              className="w-32 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-teal-500"
-            />
-            <span className="text-gray-500 text-sm ml-2">0 = delete immediately after job</span>
+            <label htmlFor="settings-retention" className="block text-sm text-gray-400 mb-1">How long you keep a buyer&apos;s data</label>
+            <select
+              id="settings-retention"
+              value={policyForm.retention}
+              onChange={e => setPolicyForm(f => ({ ...f, retention: e.target.value }))}
+              className="bg-gray-800 border border-white/10 rounded-lg px-3 py-2 text-white focus:outline-none focus:border-teal-500"
+            >
+              {Object.entries(RETENTION).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
           </div>
 
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
-              checked={policyForm.shares_with_third_parties}
-              onChange={e => setPolicyForm(f => ({ ...f, shares_with_third_parties: e.target.checked }))}
+              checked={policyForm.allowThirdParty}
+              onChange={e => setPolicyForm(f => ({ ...f, allowThirdParty: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-600 bg-white/5 text-teal-600 focus:ring-teal-500"
             />
             <span className="text-gray-300">Shares data with third parties</span>
@@ -226,8 +215,8 @@ export default function SettingsPage() {
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
-              checked={policyForm.allows_training}
-              onChange={e => setPolicyForm(f => ({ ...f, allows_training: e.target.checked }))}
+              checked={policyForm.allowTraining}
+              onChange={e => setPolicyForm(f => ({ ...f, allowTraining: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-600 bg-white/5 text-teal-600 focus:ring-teal-500"
             />
             <span className="text-gray-300">Uses data for model training</span>
@@ -236,11 +225,11 @@ export default function SettingsPage() {
           <label className="flex items-center gap-3 cursor-pointer">
             <input
               type="checkbox"
-              checked={policyForm.deletion_on_request}
-              onChange={e => setPolicyForm(f => ({ ...f, deletion_on_request: e.target.checked }))}
+              checked={policyForm.deletionAttestationSupported}
+              onChange={e => setPolicyForm(f => ({ ...f, deletionAttestationSupported: e.target.checked }))}
               className="w-4 h-4 rounded border-gray-600 bg-white/5 text-teal-600 focus:ring-teal-500"
             />
-            <span className="text-gray-300">Deletes data on buyer request</span>
+            <span className="text-gray-300">Signs a statement that the data was deleted, if a buyer asks</span>
           </label>
 
           <button

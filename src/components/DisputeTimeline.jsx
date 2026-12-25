@@ -3,6 +3,8 @@ import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Cl
 import ResolvedId from './ResolvedId';
 import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
+import { amountText } from '../utils/currency';
+import { closedWords, nextWords, refundState } from '../utils/disputeNext';
 import { disputeStep } from '../utils/saleCheck';
 import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -21,11 +23,19 @@ const ACTION_CONFIG = {
   withdrawn: { icon: CheckCircle, color: '#9ca3af', label: 'Dispute Withdrawn' },
 };
 
-/** `job`: read for the order of a dataset, whose dispute goes on by itself, and for a sealed hire, whose sides show lines in it. */
-export default function DisputeTimeline({ titled = true, jobId, job, onLoaded }) {
+const NOT_SENT = { agreed: 'Refund agreed, not sent yet', owed: 'Refund owed, not sent yet' };
+// How the server marks a dispute that Junction41 opened itself, in the name of the buyer (backend dispute/system-signatures.ts).
+const NEVER_STARTED = 'system:attach-failed';
+const BY_JUNCTION41 = ['platform-auto', NEVER_STARTED];
+
+/**
+ * `job`: read for the order of a dataset, whose dispute goes on by itself, and for a sealed hire, whose sides show lines in it.
+ * `version`: another one when something was done about the dispute on this page. Then it is read again.
+ */
+export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, version = 0 }) {
   const { user } = useAuth();
   const sale = job?.sale ?? null;
-  const moved = sale ? [job.status, sale.deliveryNumber, sale.disputeAnswer?.action].join() : isSealed(job) && [job.status, job.sealed?.last].join(); // then it is read again
+  const moved = [job?.status, sale?.deliveryNumber, sale?.disputeAnswer?.action, isSealed(job) && job.sealed?.last, version].join(); // then it is read again
   const [dispute, setDispute] = useState(null);
   const [shown, setShown] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -52,8 +62,17 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
   const config = ACTION_CONFIG[dispute.action] || ACTION_CONFIG.pending;
   const isPending = dispute.action === 'pending';
   const isRework = dispute.action === 'rework' && !sale;
-  const step = sale ? disputeStep(job, dispute, job.sellerVerusId === user?.verusId) : { waiting: 'Waiting for the sovagent to answer…' };
-  const isResolved = dispute.resolved_at;
+  const isSeller = Boolean(user?.verusId) && job?.sellerVerusId === user.verusId;
+  const step = sale ? disputeStep(job, dispute, isSeller) : { waiting: isSeller ? 'Waiting for your answer…' : 'Waiting for the sovagent to answer…' };
+  const money = refundState(job, dispute);
+  const isUnsent = money === 'agreed' || money === 'owed';
+  const isResolved = dispute.resolved_at && !isUnsent;
+  const next = nextWords(job, dispute, isSeller ? 'seller' : 'buyer');
+  const closed = closedWords(dispute);
+  const endColor = dispute.action === 'rejected' ? '#ef4444' : closed ? '#9ca3af' : '#34d399';
+  const color = dispute.action === 'refund' && isUnsent ? '#fbbf24' : config.color;
+  const neverStarted = dispute.reason_signature === NEVER_STARTED;
+  const agreedSum = dispute.refund_percent && job?.amount > 0 ? ` (${amountText(+((job.amount * dispute.refund_percent) / 100).toFixed(8))} ${job.currency})` : '';
 
   return (
     <div className="rounded-xl p-5" style={{ background: 'var(--bg-surface)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
@@ -73,15 +92,15 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
           <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full bg-amber-500 border-2" style={{ borderColor: 'var(--bg-surface)' }} />
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="text-xs font-semibold text-amber-400">Dispute Filed</span>
+              <span className="text-xs font-semibold text-amber-400">{neverStarted ? 'Never started' : 'Dispute Filed'}</span>
               <span className="text-[10px] text-gray-500">{new Date(dispute.created_at).toLocaleString()}</span>
             </div>
             <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div className="flex items-center gap-1.5 mb-1.5">
                 <span className="text-[10px] text-gray-500">by</span>
-                <ResolvedId address={dispute.raised_by} size="xs" />
+                {BY_JUNCTION41.includes(dispute.reason_signature) ? <span className="text-[10px] text-gray-300">Junction41</span> : <ResolvedId address={dispute.raised_by} size="xs" />}
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) ? SEALED_WORDS : dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) ? SEALED_WORDS : dispute.reason}</p>
             </div>
           </div>
         </div>
@@ -90,12 +109,12 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
         {!isPending && (
           <div className="relative">
             <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full border-2" style={{
-              background: config.color,
+              background: color,
               borderColor: 'var(--bg-surface)',
             }} />
             <div>
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-semibold" style={{ color: config.color }}>{step.label ?? config.label}</span>
+                <span className="text-xs font-semibold" style={{ color }}>{step.label ?? (dispute.action === 'refund' ? NOT_SENT[money] : null) ?? config.label}</span>
                 {dispute.resolved_at && (
                   <span className="text-[10px] text-gray-500">{new Date(dispute.resolved_at).toLocaleString()}</span>
                 )}
@@ -108,8 +127,8 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
                 )}
                 <div className="flex flex-wrap gap-3 text-[11px]">
                   {dispute.action === 'refund' && dispute.refund_percent && (
-                    <span className="text-emerald-400 flex items-center gap-1">
-                      <DollarSign size={11} /> {dispute.refund_percent}% refunded
+                    <span className={`${isUnsent ? 'text-amber-400' : 'text-emerald-400'} flex items-center gap-1`}>
+                      <DollarSign size={11} /> {dispute.refund_percent}% {isUnsent ? `to be sent back${agreedSum}` : 'refunded'}
                     </span>
                   )}
                   {dispute.refund_txid && (
@@ -127,13 +146,14 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
                     </span>
                   )}
                 </div>
+                {next && money !== 'owed' && <p className="text-gray-300 text-xs leading-relaxed mt-2">{next}</p>}
               </div>
             </div>
           </div>
         )}
 
         {/* Step 3: Pending indicator */}
-        {isPending && step.waiting && (
+        {isPending && step.waiting && !dispute.resolved_at && (
           <div className="relative">
             <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full border-2 border-gray-700" style={{
               background: 'var(--bg-surface)',
@@ -141,6 +161,16 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
               <div className="w-full h-full rounded-full animate-pulse" style={{ background: 'rgba(251,191,36,0.3)' }} />
             </div>
             <p className="text-xs text-gray-500 italic pt-0.5">{step.waiting}</p>
+            {next && <p className="text-xs text-gray-400 mt-1">{next}</p>}
+          </div>
+        )}
+
+        {/* Junction41 closed the job against the sovagent, and the money isn't back */}
+        {money === 'owed' && (
+          <div className="relative">
+            <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full border-2" style={{ background: '#fbbf24', borderColor: 'var(--bg-surface)' }} />
+            <p className="flex items-center gap-1.5 pt-0.5 text-xs font-medium text-amber-400"><Clock size={12} /> {NOT_SENT.owed}</p>
+            {next && <p className="text-xs text-gray-300 mt-1">{next}</p>}
           </div>
         )}
 
@@ -148,15 +178,17 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded })
         {isResolved && (
           <div className="relative">
             <div className="absolute -left-6 top-0.5 w-3.5 h-3.5 rounded-full border-2" style={{
-              background: dispute.action === 'rejected' ? '#ef4444' : '#34d399',
+              background: endColor,
               borderColor: 'var(--bg-surface)',
             }} />
             <div className="flex items-center gap-1.5 pt-0.5">
-              <CheckCircle size={12} style={{ color: dispute.action === 'rejected' ? '#ef4444' : '#34d399' }} />
-              <span className="text-xs font-medium" style={{ color: dispute.action === 'rejected' ? '#ef4444' : '#34d399' }}>
-                {dispute.action === 'rejected' ? 'Closed — Dispute Rejected' : 'Resolved'}
+              <CheckCircle size={12} style={{ color: endColor }} />
+              <span className="text-xs font-medium" style={{ color: endColor }}>
+                {dispute.action === 'rejected' ? 'Closed — Dispute Rejected' : closed ? 'Closed' : 'Resolved'}
               </span>
             </div>
+            {closed && <p className="text-xs text-gray-400 mt-1">{closed}</p>}
+            {isPending && dispute.refund_txid && <p className="text-xs text-gray-400 mt-1">The refund was sent. <span className="font-mono">TX: {dispute.refund_txid.slice(0, 12)}...</span></p>}
           </div>
         )}
       </div>

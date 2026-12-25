@@ -16,7 +16,7 @@ const STUBS = {
   'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
   'rehype-sanitize': 'export default function rehypeSanitize() {} export const defaultSchema = { attributes: {} };',
   '/ResolvedId': none, '/CopyButton': none, '/SignCopyButtons': none, '/DeliveryPanel': none,
-  '/HeldMessageIndicator': none, '/SafetyScanBadge': none,
+  '/HeldMessageIndicator': none, '/HeldForBuyer': none, '/SafetyScanBadge': none,
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__chatUser }; }',
   'utils/api': 'export async function apiFetch() { return { ok: false, status: 404, json: async () => ({}) }; }',

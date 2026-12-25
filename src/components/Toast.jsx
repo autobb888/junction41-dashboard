@@ -14,7 +14,7 @@ export function ToastProvider({ children }) {
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
+    }, Math.max(4000, String(message).length * 75)); // long enough to read it
   }, []);
 
   return (

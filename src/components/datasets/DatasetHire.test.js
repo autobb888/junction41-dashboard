@@ -949,3 +949,10 @@ test("an empty value in the seller's list is not offered, and a condition left o
   m.fill('Comparison for condition 1', 'in');
   assert.equal(m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox').length, 1);
 });
+
+test('before the buyer signs it says who gets the money, and who alone can send it back', async () => {
+  const m = await hireWindow();
+  await m.press(CHECK);
+  const said = m.says().indexOf('You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.');
+  assert.ok(said > m.says().indexOf('Total:') && said < m.says().indexOf('1. '), m.says());
+});

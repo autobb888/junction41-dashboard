@@ -9,6 +9,7 @@ import ChatMessage from './chat/ChatMessage';
 import BudgetCards from './chat/BudgetCards';
 import ChatActionBar from './chat/ChatActionBar';
 import ChatComposer from './chat/ChatComposer';
+import HeldForBuyer from './chat/HeldForBuyer';
 import SealedSession from './SealedSession';
 
 function TypingName({ verusId }) {
@@ -38,6 +39,10 @@ function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted
     if (!sale) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     else if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [sale]);
+
+  // A stopped message moves only the log, not the page.
+  const logToEnd = useCallback(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, []);
+  useEffect(() => { if (heldMessages.length > 0) logToEnd(); }, [heldMessages.length, logToEnd]);
 
   const lastMessageId = messages.at(-1)?.id;
   useEffect(() => {
@@ -112,8 +117,9 @@ function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted
           ))
         )}
         {heldMessages.map(h => (
-          <HeldMessageIndicator key={h.id} />
+          <HeldMessageIndicator key={h.id} why={h.why} />
         ))}
+        <HeldForBuyer key={jobId} chat={chat} job={job} status={jobStatus} onShown={logToEnd} />
         <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={onJobStatusChanged} />
         <div ref={messagesEndRef} />
       </div>

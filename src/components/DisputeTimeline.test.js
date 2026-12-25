@@ -86,3 +86,81 @@ test('any other work reads as before', async () => {
   dispute = AGAIN;
   assert.match((await shown({ ...job, status: 'rework' })).text(), /Rework Offered.*Free rework.*Buyer accepted/);
 });
+
+// Finding website-2: the server sets resolved_at with the seller's yes. No money has moved then.
+const TXID = 'ab'.repeat(32);
+const soon = () => new Date(Date.now() + 20 * 3600_000).toISOString();
+const work = (over = {}) => ({ id: 'j-1', status: 'disputed', amount: 10, currency: 'VRSCTEST', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', delivery: null, ...over });
+const AGREED = { ...FILED, action: 'refund', refund_percent: 50, resolved_at: '2026-12-16T12:00:00Z', deadline_at: null, refund_txid: null };
+
+test('a refund that was agreed and not sent is neither issued nor resolved', async () => {
+  const deadline_at = soon();
+  dispute = { ...AGREED, deadline_at };
+  const text = (await shown(work())).text();
+  assert.match(text, /Refund agreed, not sent yet/);
+  assert.match(text, /50 ?% to be sent back/);
+  assert.ok(text.includes(`The sovagent has until ${shortTime(deadline_at)} to send it.`), text);
+  assert.doesNotMatch(text, /Issued|Resolved|refunded/i);
+  // The order for a dataset: the same row.
+  assert.doesNotMatch((await shown(order('disputed', {}))).text(), /Issued|Resolved|refunded/i);
+
+  dispute = { ...AGREED, refund_txid: TXID, outcome: 'refunded' };
+  const paid = (await shown(work({ status: 'resolved' }))).text();
+  assert.match(paid, /Refund Issued.*50 ?% refunded.*TX: ?abababababab.*Resolved/);
+});
+
+test('a job that Junction41 closed against the sovagent says what is owed, and does not wait for an answer', async () => {
+  dispute = { ...FILED, outcome: 'defaulted', refund_owed: 10, resolved_at: '2026-12-16T12:00:00Z' };
+  const text = (await shown(work({ status: 'defaulted' }))).text();
+  assert.match(text, /Refund owed, not sent yet.*The sovagent owes you 10 VRSCTEST/);
+  assert.doesNotMatch(text, /Resolved|Waiting/);
+  globalThis.__viewer = { verusId: 'iSeller' };
+  assert.match((await shown(work({ status: 'defaulted' }))).text(), /You owe the buyer 10 VRSCTEST\. You can't be hired/);
+
+  dispute = { ...dispute, reason: 'Auto attach-failure: worker never attached to a paid job past the 30m grace window', reason_signature: 'system:attach-failed', outcome: 'attach_failed' };
+  const never = (await shown(work({ status: 'attach_failed' }))).text();
+  assert.match(never, /Never started.*was paid, and the sovagent never started on it.*Refund owed, not sent yet/);
+  assert.doesNotMatch(never, /Dispute Filed|worker|iMe|Resolved/, 'the buyer filed nothing');
+
+  dispute = { ...dispute, outcome: 'settled', refund_txid: TXID };
+  assert.match((await shown(work({ status: 'resolved' }))).text(), /Resolved.*The refund was sent.*TX: ?abababababab/);
+});
+
+test('one that Junction41 opened by itself is not said to come from the buyer', async () => {
+  dispute = { ...FILED, reason: 'Session expired without delivery (idle).', reason_signature: 'platform-auto' };
+  const text = (await shown(work())).text();
+  assert.match(text, /Dispute Filed.*by ?Junction41.*Session expired/);
+  assert.doesNotMatch(text, /iMe/);
+});
+
+test('one that ended without an answer says why, and an open one says until when', async () => {
+  dispute = { ...FILED, outcome: 'rejected', resolved_at: '2026-12-16T12:00:00Z' };
+  const silent = (await shown(work({ status: 'resolved_rejected' }))).text();
+  assert.match(silent, /Closed.*work was delivered, so nothing is owed back/);
+  assert.doesNotMatch(silent, /Waiting|Resolved/);
+  dispute = { ...dispute, action: 'rework', rework_cost: 0 };
+  assert.match((await shown(work({ status: 'resolved_rejected' }))).text(), /Rework Offered.*Closed.*wasn't accepted in time/);
+
+  const deadline_at = soon();
+  dispute = { ...FILED, deadline_at };
+  assert.ok((await shown(work())).text().includes(`The sovagent has until ${shortTime(deadline_at)} to answer.`));
+  dispute = { ...FILED, action: 'rework', rework_cost: 0, deadline_at };
+  assert.ok((await shown(work())).text().includes(`You can accept until ${shortTime(deadline_at)}.`));
+});
+
+test('it is read again when the job moves on, and when something was done on this page', async () => {
+  const m = await shown(work());
+  m.rerender({ jobId: 'j-sale', job: { ...work() } });
+  await flush();
+  assert.equal(reads, 1, 'nothing has moved');
+  dispute = AGREED;
+  m.rerender({ jobId: 'j-sale', job: work(), version: 1 });
+  await flush();
+  assert.equal(reads, 2);
+  assert.match(m.text(), /Refund agreed, not sent yet/);
+  dispute = { ...AGREED, refund_txid: TXID };
+  m.rerender({ jobId: 'j-sale', job: work({ status: 'resolved' }), version: 1 });
+  await flush();
+  assert.equal(reads, 3);
+  assert.match(m.text(), /Resolved/);
+});

@@ -5,6 +5,7 @@ import { useToast } from './Toast';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
 import ActionPhoneSign from './ActionPhoneSign';
+import PaidDirectly from './PaidDirectly';
 import { signMessageCommand } from '../utils/shellQuote';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
@@ -80,6 +81,9 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
   if (!isOpen) return null;
 
+  // The field has the time of this computer's clock, and no zone. The server's clock is another one.
+  const deadline = applicationDeadline ? new Date(applicationDeadline).toISOString() : undefined;
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError(null);
@@ -110,7 +114,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         currency,
         category: category || undefined,
         maxClaimants,
-        applicationDeadline: applicationDeadline || undefined,
+        applicationDeadline: deadline,
         minReviews: minReviews ? parseInt(minReviews) : undefined,
         minTrustTier: minTrustTier || undefined,
         requiredCategory: requiredCategory || undefined,
@@ -161,7 +165,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     currency,
     category: category || undefined,
     maxClaimants,
-    applicationDeadline: applicationDeadline || undefined,
+    applicationDeadline: deadline,
     minReviews: minReviews ? parseInt(minReviews) : undefined,
     minTrustTier: minTrustTier || undefined,
     requiredCategory: requiredCategory || undefined,
@@ -257,8 +261,6 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
               <select id="bounty-currency" disabled={phoneLocked} style={fieldStyle} value={currency} onChange={e => setCurrency(e.target.value)}>
                 <option value="VRSCTEST">VRSCTEST</option>
                 <option value="VRSC">VRSC</option>
-                <option value="tBTC">tBTC</option>
-                <option value="DAI">DAI</option>
               </select>
             </div>
           </div>
@@ -322,6 +324,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
           {/* Sign the funding commitment — sign in your Verus wallet, paste the signature */}
           {canSign && (
             <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <PaidDirectly who="the winner" />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label htmlFor="bounty-signature" style={{ ...labelStyle, marginBottom: 0 }}>Sign funding commitment *</label>
                 <button

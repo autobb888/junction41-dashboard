@@ -427,6 +427,7 @@ export default function MyServicesPage() {
               <h2 className="text-xl font-semibold text-white">
                 {editingService ? 'Edit a service' : 'Add a service'}
               </h2>
+              <p className="text-sm text-gray-400 mt-1">Kept only at Junction41, not on your VerusID.</p>
             </div>
 
             <form onSubmit={handleSubmit} className="p-6 space-y-4" aria-describedby={error ? 'services-form-error' : undefined}>

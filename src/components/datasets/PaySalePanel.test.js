@@ -90,7 +90,7 @@ function open(order) {
       if (type === 'agent' && !paid.fee && !is.fee) return refuse({ code: 'FEE_FIRST' });
       const late = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
       const amount = type === 'fee' ? payment.feeAmount : self.order.amount;
-      return [200, { data: { type, address: ADDRESS[type], amount, currency: 'VRSCTEST', deeplink: code(type), genericRequestDeeplink: code(`v4-${type}`), ...(late && { late: { completeBy: new Date(end).toISOString(), message: 'The hour to pay is over, but you can still complete this order.' } }) } }];
+      return [200, { data: { type, address: ADDRESS[type], amount, currency: 'VRSCTEST', deeplink: code(`older-${type}`), genericRequestDeeplink: code(type), ...(late && { late: { completeBy: new Date(end).toISOString(), message: 'The hour to pay is over, but you can still complete this order.' } }) } }];
     },
     async reply(path, { method = 'GET', body, signal } = {}) {
       const type = /\/payment-qr\?type=(\w+)$/.exec(path)?.[1];
@@ -792,6 +792,22 @@ test('what the wallet will show is on the page too, and that it is paid once', a
   assert.equal(codes(m).length, 1, 'the other form of the same request would be a second code for one payment');
 });
 
+test('for a wallet that cannot read the signed code the older one takes its place, for the same payment; without a signed one it is the code', async () => {
+  const m = await page();
+  shows(m, 'fee', 'the signed one first');
+  m.click(m.button('Other wallet?'));
+  shows(m, 'older-fee', 'instead of it, never beside it');
+  assert.match(says(m), /It asks for the same payment\. Pay only once\./);
+  assert.match(says(m), /The code asks for 0\.00107 VRSCTEST, to RPlatform/);
+  m.click(m.button('Back to the first code'));
+  shows(m, 'fee', 'and back');
+
+  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'RPlatform', amount: 0.00107, deeplink: code('older-fee'), genericRequestDeeplink: null } }] : null);
+  const bare = await page();
+  shows(bare, 'older-fee', 'Junction41 could not sign one');
+  assert.doesNotMatch(says(bare), /Other wallet\?/);
+});
+
 test('the amount that is named is the one in the code', async () => {
   shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'RPlatform', amount: 0.00108, deeplink: code('fee') } }] : null);
   assert.match(says(await page()), /The code asks for 0\.00108 VRSCTEST, to RPlatform/);
@@ -966,4 +982,12 @@ test('the seller is never shown a way to pay', async () => {
     assert.equal(panel(await page()), undefined);
     assert.deepEqual(shop.types, []);
   }
+});
+
+test('above the code of each part it says who gets the money, and who alone can send it back', async () => {
+  shop.set('sealed');
+  const m = await page();
+  if (!panel(m)) { m.click(m.button('Pay')); await flush(); }
+  assert.match(says(m), /^1 of 2: the platform fee.* You pay the seller directly\. Junction41 never holds that money, so only the seller can send it back\./);
+  assert.ok(m.hosts().findIndex((n) => /^You pay the seller directly/.test(m.textOf(n).trim()) && n.type === 'p') < m.hosts().findIndex((n) => n.props['data-qr']));
 });

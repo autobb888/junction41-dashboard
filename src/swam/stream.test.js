@@ -42,6 +42,7 @@ test('a dispute or an end has no stored time: last', () => {
   for (const status of ['disputed', 'rework', 'resolved', 'resolved_rejected']) assert.equal(card(job({ status }), 'dispute').at, null, status);
   for (const status of ['cancelled', 'failed']) assert.equal(card(job({ status }), 'ended').at, null, status);
   assert.deepEqual(types(job({ status: 'delivered' })), ['hired']);
+  for (const status of ['defaulted', 'attach_failed']) assert.equal(card(job({ status }), 'dispute')?.at, null, status);
 });
 
 const keys = (messages, cards) => streamItems(messages, cards).map((i) => i.key);

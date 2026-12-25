@@ -167,3 +167,12 @@ export function extensionAwaitingBanner(job, isBuyer = true) {
   }
   return { tone: 'info', text: isBuyer ? EXTENSION_COPY.awaiting : EXTENSION_COPY.sellerAwaiting };
 }
+
+/** The seller accepted it, and it ended because it wasn't paid in time. A buyer can only cancel before the seller accepts. */
+export const endedUnpaid = (job) => job?.status === 'cancelled' && !isSale(job) && Boolean(job.signatures?.acceptance || (job.timestamps?.accepted && !job.payment?.verified));
+
+/**
+ * Does Junction41 take the report of a payment that came too late? (takesLateHireTxid in the backend.) A hire that ended
+ * before December 2026 keeps the time it was accepted, and takes none.
+ */
+export const takesLatePayment = (job) => job?.status === 'cancelled' && !isSale(job) && !job.timestamps?.accepted && !job.payment?.txid;

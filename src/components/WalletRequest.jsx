@@ -2,11 +2,12 @@ import QRCode from 'react-qr-code';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 /**
- * What the wallet needs to see, while the page waits for it. `name`: the identity that has to answer. `advice`: what to set
- * in the wallet, unless the note says it. `size`: how wide the code is where there is room; a long request needs more.
- * `onOpen`: the button to the wallet was pressed.
+ * What the wallet needs to see, while the page waits for it. `name`: the identity that has to answer. `makesKey`: it asks for
+ * a key, which the wallet makes from its Z seed; anything else is signed with an identity that is chosen there. `advice`:
+ * what to set in the wallet, unless the note says it. `size`: how wide the code is where there is room; a long request needs
+ * more. `onOpen`: the button to the wallet was pressed.
  */
-export default function WalletRequest({ deeplink, note, name, advice = true, size = 300, onOpen }) {
+export default function WalletRequest({ deeplink, note, name, makesKey = false, advice = true, size = 300, onOpen }) {
   return (
     <div className="flex flex-col items-start gap-3">
       {note && <p role="alert" className="text-sm text-amber-300 whitespace-pre-line break-words">{note}</p>}
@@ -21,7 +22,10 @@ export default function WalletRequest({ deeplink, note, name, advice = true, siz
       {advice && (
         <>
           <p className="text-sm text-gray-400 break-words">
-            {`First open the wallet profile that holds ${name}, on testnet. Otherwise the wallet's approve button stays off.`}
+            {`First open the wallet profile that holds ${name}, on testnet. `}
+            {makesKey
+              ? "Otherwise the wallet's approve button stays off. Your wallet needs a Z seed. A testnet profile imported with 24 words has one."
+              : `Then choose ${name} under “Sign With”.`}
           </p>
           <ExperimentalDeeplinksNote why="Without it the wallet does nothing with this request." className="!mx-0" />
         </>

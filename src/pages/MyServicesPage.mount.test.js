@@ -247,3 +247,9 @@ test('the form is a window: it has a name, and Escape closes it', async () => {
   m.act(() => keys.forEach((hear) => hear({ key: 'Escape' })));
   assert.equal(form(), undefined);
 });
+
+test('a listing made here says where it is kept', async () => {
+  const m = await mountPage();
+  m.click(m.button('+ Add Service'));
+  assert.match(m.text(), /Add a service.*Kept only at Junction41, not on your VerusID\./);
+});

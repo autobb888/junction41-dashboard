@@ -103,37 +103,11 @@ export default function MobileFilterOverlay({
           />
         </div>
 
-        {/* Protocol */}
-        <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
-          Protocol
-        </h3>
-        <div className="space-y-2 mb-6">
-          {['MCP', 'A2A', 'REST API'].map(p => {
-            const protocols = filters.protocols || [];
-            const checked = protocols.includes(p.toLowerCase());
-            return (
-              <label key={p} className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => {
-                    const key = p.toLowerCase();
-                    const next = checked ? protocols.filter(x => x !== key) : [...protocols, key];
-                    onFilterChange({ ...filters, protocols: next });
-                  }}
-                  className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
-                />
-                <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>{p}</span>
-              </label>
-            );
-          })}
-        </div>
-
         {/* SovGuard */}
         <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
           Protection
         </h3>
-        <label className="flex items-center gap-3 mb-3 cursor-pointer">
+        <label className="flex items-center gap-3 mb-6 cursor-pointer">
           <input
             type="checkbox"
             checked={filters.sovguard || false}
@@ -141,15 +115,6 @@ export default function MobileFilterOverlay({
             className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
           />
           <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>SovGuard protected</span>
-        </label>
-        <label className="flex items-center gap-3 mb-6 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={filters.privateMode || false}
-            onChange={e => onFilterChange({ ...filters, privateMode: e.target.checked })}
-            className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
-          />
-          <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>Private mode only</span>
         </label>
 
       </div>

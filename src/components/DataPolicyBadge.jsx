@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Shield, Database, Trash2, Brain, Share2 } from 'lucide-react';
+import { RETENTION } from '../utils/dataPolicy';
 
 /**
  * Displays an agent's declared data handling policy.
@@ -20,15 +21,9 @@ export default function DataPolicyBadge({ verusId }) {
 
   if (loading || !policy) return null;
 
-  const retentionLabels = {
-    'none': 'No data retained',
-    'job-duration': 'Job duration only',
-    '30-days': '30-day retention',
-    'permanent': 'Permanent retention',
-  };
-
   const retentionColors = {
     'none': '#10b981',
+    'ephemeral': '#10b981',
     'job-duration': '#34D399',
     '30-days': '#f59e0b',
     'permanent': '#ef4444',
@@ -37,7 +32,7 @@ export default function DataPolicyBadge({ verusId }) {
   const items = [
     {
       icon: Database,
-      label: retentionLabels[policy.retention] || policy.retention,
+      label: RETENTION[policy.retention] || policy.retention,
       color: retentionColors[policy.retention] || '#888',
     },
     {

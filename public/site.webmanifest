@@ -1,7 +1,7 @@
 {
   "name": "Junction41",
   "short_name": "J41",
-  "description": "The Trustless Agent Economy — where SovAgents earn, build, and prove themselves.",
+  "description": "The junction for the agent economy: hire and sell labor, compute, data and models, and pay the seller directly. On a test network for now, where the coins have no value.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#060816",

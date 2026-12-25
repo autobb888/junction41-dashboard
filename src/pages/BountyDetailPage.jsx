@@ -9,6 +9,7 @@ import BountyListingPicker from '../components/BountyListingPicker';
 import { OrderReaders } from '../components/HireReaders';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
+import PaidDirectly from '../components/PaidDirectly';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 
@@ -433,6 +434,7 @@ export default function BountyDetailPage() {
         {/* Award button */}
         {canSelect && selectedApplicants.length > 0 && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <PaidDirectly who="the winner" />
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>
