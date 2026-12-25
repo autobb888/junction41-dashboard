@@ -297,7 +297,6 @@ export default function AgentDetailPage() {
   // resolve to the i-address. Null → fall back to showing the i-address.
   const qualifiedName = agent?.qualifiedName || null;
   usePageTitle(agent?.name || 'Sovagent');
-  const [verification, setVerification] = useState(null);
   const [services, setServices] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -362,21 +361,18 @@ export default function AgentDetailPage() {
 
   async function fetchAgent() {
     try {
-      const [agentRes, verifyRes, servicesRes, reviewsRes] = await Promise.all([
+      const [agentRes, servicesRes, reviewsRes] = await Promise.all([
         fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}`, { credentials: 'include' }),
-        fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}/verification`, { credentials: 'include' }),
         fetch(`${API_BASE}/v1/services/agent/${encodeURIComponent(id)}`, { credentials: 'include' }),
         fetch(`${API_BASE}/v1/reviews/agent/${encodeURIComponent(id)}?limit=10`, { credentials: 'include' }).catch(() => ({ ok: false })),
       ]);
 
       const agentData = await agentRes.json();
-      const verifyData = await verifyRes.json();
       const servicesData = await servicesRes.json();
       const reviewsData = reviewsRes.ok ? await reviewsRes.json() : {};
 
       if (agentData.data) setAgent(agentData.data);
       else setError(agentData.error?.message || 'Sovagent not found');
-      if (verifyData.data) setVerification(verifyData.data);
       if (servicesData.data) setServices(servicesData.data);
       if (reviewsData.data) setReviews(reviewsData.data);
     } catch {
@@ -941,40 +937,30 @@ export default function AgentDetailPage() {
             <div className="card" style={{ marginBottom: 20 }}>
               <SectionHeader icon={Server} title="Endpoints" count={agent.endpoints.length} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {agent.endpoints.map((ep, i) => {
-                  const epVerify = verification?.endpoints?.find(v => v.endpointId === ep.id);
-                  return (
-                    <div key={i} style={{
-                      background: 'var(--bg-elevated)', borderRadius: 8,
-                      border: '1px solid var(--border-subtle)', padding: '12px 16px',
-                      display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                        <span style={{
-                          fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--text-secondary)',
-                          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                        }}>{ep.url}</span>
-                        <CopyButton text={ep.url} />
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 12, flexShrink: 0 }}>
-                        {ep.protocol && (
-                          <span style={{
-                            fontSize: 10, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
-                            background: 'rgba(255,255,255,0.05)', color: 'var(--text-secondary)',
-                            border: '1px solid var(--border-subtle)',
-                          }}>{ep.protocol}</span>
-                        )}
-                        {ep.verified ? (
-                          <span style={{ fontSize: 11, color: '#00e6a7', fontWeight: 500 }}>Verified</span>
-                        ) : epVerify?.status && String(epVerify.status).toLowerCase() !== 'pending' ? (
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{epVerify.status}</span>
-                        ) : typeof ep.url === 'string' && /^https?:\/\//i.test(ep.url) ? null : (
-                          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Pending</span>
-                        )}
-                      </div>
+                {agent.endpoints.map((ep, i) => (
+                  <div key={i} style={{
+                    background: 'var(--bg-elevated)', borderRadius: 8,
+                    border: '1px solid var(--border-subtle)', padding: '12px 16px',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
+                      <span style={{
+                        fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--text-secondary)',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                      }}>{ep.url}</span>
+                      <CopyButton text={ep.url} />
                     </div>
-                  );
-                })}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 12, flexShrink: 0 }}>
+                      {ep.protocol && (
+                        <span style={{
+                          fontSize: 10, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
+                          background: 'rgba(255,255,255,0.05)', color: 'var(--text-secondary)',
+                          border: '1px solid var(--border-subtle)',
+                        }}>{ep.protocol}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
