@@ -1,6 +1,7 @@
 import { Clock } from 'lucide-react';
 
-export default function HeldMessageIndicator() {
+/** For the sender of a message that SovGuard stopped. `why`: it can't be let through, for this reason. */
+export default function HeldMessageIndicator({ why }) {
   return (
     <div style={{
       display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
@@ -9,9 +10,9 @@ export default function HeldMessageIndicator() {
       border: '1px solid var(--border-subtle)',
       animation: 'fadeIn 0.3s ease-out',
     }}>
-      <Clock size={14} style={{ color: 'var(--text-muted)' }} />
+      <Clock size={14} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-        Message held for SovGuard review
+        {why || 'SovGuard stopped this message. The buyer has 24 hours to let it through. Without the buyer\'s yes it is not delivered.'}
       </span>
     </div>
   );

@@ -207,7 +207,8 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
       });
 
       socket.on('message_held', (data) => {
-        setHeldMessages(prev => [...prev, { id: data.id || Date.now(), timestamp: Date.now() }]);
+        // A `code`: nobody can let this one through, and the message says why.
+        setHeldMessages(prev => [...prev, { id: data.id || Date.now(), why: data.code ? data.message : null }]);
       });
 
       socket.on('read', (data) => {
@@ -403,7 +404,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
   return {
     jobId, isBuyer,
-    messages: log.messages, messagesRead: log.first !== null, hasEarlier: earlierPage(log) !== null, loadEarlier,
+    messages: log.messages, messagesRead: log.first !== null, hasEarlier: earlierPage(log) !== null, loadEarlier, reread: loadNewest,
     connected, peerOnline, typingUser, readReceipts, heldMessages, sessionWarning,
     jobStatus, sessionEnding, setSessionEnding, endPanel, setEndPanel,
     budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError,

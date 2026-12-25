@@ -1,5 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import AlertBanner from '../components/AlertBanner';
+import HeldForBuyer from '../components/chat/HeldForBuyer';
 import JobSessionLine from '../components/JobSessionLine';
 import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
@@ -28,6 +29,8 @@ function composerHint(status, name, attached, sale) {
 }
 
 const ROOM = 12;
+
+const StoppedStep = ({ title, children }) => <Step verb={title} tone="wait"><div className="swam-step-body">{children}</div></Step>;
 
 /**
  * Where a step begins in which data is opened. Or further on, for what matters in it to be whole in view, if the view is tall
@@ -58,7 +61,7 @@ function toEnd(el, place, isOrder) {
  */
 export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, extensions, canReview, onCommand, children }) {
   const { short } = useSellerName(project.root);
-  const { messages, heldMessages, typingUser, readReceipts, sessionWarning, hasEarlier, loadEarlier } = chat;
+  const { messages, typingUser, readReceipts, sessionWarning, hasEarlier, loadEarlier } = chat;
   const logRef = useRef(null);
   const place = useRef({ following: true, top: 0 });
   // How far from the end you were when you asked for earlier messages, so they do not push you away from your place.
@@ -78,7 +81,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
 
   const last = messages.at(-1);
   const mineJustSent = Boolean(last?.pending);
-  const contents = `${items.at(-1)?.key}|${items.length}|${last?.id}|${heldMessages.length}`;
+  const contents = `${items.at(-1)?.key}|${items.length}|${last?.id}`;
   useLayoutEffect(() => {
     const el = logRef.current;
     if (!el) return;
@@ -122,7 +125,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
           ) : (
             <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} />
           )))}
-          {heldMessages.map((h) => <Step key={h.id} verb="Message held" what="for SovGuard review" tone="wait" />)}
+          <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />
         </div>
       </div>
 

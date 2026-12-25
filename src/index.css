@@ -260,6 +260,14 @@ h3 {
 .sale-report fieldset > div { display: flex; gap: 8px; padding: 4px 0; }
 .sale-report p { font-size: var(--text-sm); }
 .sale-report [role='alert'] { color: var(--status-warning); }
+.held-card { padding: 12px 14px; border: 1px solid var(--border-default); border-left: 3px solid var(--status-warning); border-radius: 6px; background: var(--bg-inset); }
+.held-card h3 { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); }
+.held-body { display: flex; flex-direction: column; gap: 8px; max-width: 70ch; padding-top: 6px; font: 400 var(--text-sm)/1.55 var(--font-sans); color: var(--text-secondary); }
+.held-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.held-buttons [aria-disabled] { opacity: 0.6; cursor: default; }
+.held-body [role='alert'] { color: var(--status-warning); }
+.held-note { font: 400 var(--text-sm)/1.55 var(--font-sans); color: var(--text-secondary); }
+.swam-stream .held-note { padding-left: var(--swam-gutter); }
 .sale-pay { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .sale-pay h3 { color: var(--text-primary); }
 .sale-pay svg { width: clamp(200px, calc(100dvh - 160px), 240px); } /* the whole code, also on a phone that is held sideways */

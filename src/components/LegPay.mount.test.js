@@ -283,7 +283,7 @@ const CHAT_STUBS = {
   'react-markdown': 'export default function Markdown(p) { return p.children ?? null; }',
   'rehype-sanitize': 'export default function rehypeSanitize() {} export const defaultSchema = { attributes: {} };',
   '/ResolvedId': none, '/CopyButton': none, '/SignCopyButtons': none, '/DeliveryPanel': none,
-  '/HeldMessageIndicator': none, '/SafetyScanBadge': none, 'react-qr-code': QR_STUB,
+  '/HeldMessageIndicator': none, '/HeldForBuyer': none, '/SafetyScanBadge': none, 'react-qr-code': QR_STUB,
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AuthContext': "export function useAuth() { return { user: { verusId: 'iBuyer', identityName: 'buyer' } }; }",
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }',
