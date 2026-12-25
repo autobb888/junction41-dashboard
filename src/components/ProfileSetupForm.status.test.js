@@ -97,3 +97,31 @@ test('m-1 (Task 2 fix round 2): a free API endpoint beside a labour service: rep
   assert.ok(post, 'sent, not refused');
   assert.deepEqual(post.body.services.map((s) => [s.name, s.price]), [['Labour', '8'], ['Endpoint', '0']]);
 });
+
+test('the form names only what Junction41 acts on: active or inactive, and a description of 1,000 characters', async () => {
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: { 'react-qr-code': QR_STUB } });
+  const m = mount({});
+  mounted.push(m);
+  await flush();
+  assert.doesNotMatch(m.text(), /maintenance/);
+  assert.match(m.text(), /active or inactive/);
+  assert.match(m.text(), /1,000 characters/);
+});
+
+test('a description that is too long is said while it is typed, and nothing is sent', async () => {
+  const mount = await loadForMount('components/ProfileSetupForm.jsx', { stubs: { 'react-qr-code': QR_STUB } });
+  const m = mount({ initial: profileFormFromDecoded(decoded) });
+  mounted.push(m);
+  await flush();
+  const field = () => m.hosts().find((n) => n.type === 'textarea' && n.props['aria-label'] === 'Description');
+  m.change(field(), 'd'.repeat(1001));
+  assert.match(m.text(), /Description can have at most 1,000 characters \(it has 1,001\)\./);
+  m.change(field(), ` ${'d'.repeat(1000)} `);
+  assert.doesNotMatch(m.text(), /at most 1,000 characters \(it has/);
+});
+
+test('a status "maintenance" that is on chain stays as it is while something else is changed', () => {
+  const init = profileFormFromDecoded({ ...decoded, 'agentplatform::agent.status (agent.status)': dd('maintenance') });
+  assert.equal(init.values.status, 'maintenance');
+  assert.deepEqual(profileUpdateBody({ ...init.values, description: 'New words' }, init.services, init).body, { kind: 'profile', profile: { description: 'New words' } });
+});

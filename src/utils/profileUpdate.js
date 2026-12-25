@@ -3,12 +3,12 @@
 import { profileServiceEntries } from './serviceForm.js';
 import { pickerFromTurnaround } from './sessionLength.js';
 
-/** Form field → the profile field the server writes (src/privacy/identity-update-plan.ts PROFILE_FIELDS). */
+/** Form field → the profile field the server writes (src/privacy/identity-update-plan.ts PROFILE_FIELDS). `max` is the longest text it takes. */
 export const PROFILE_FORM_FIELDS = [
-  { key: 'name', profile: 'displayname', label: 'Display Name', placeholder: 'My sovagent', hint: 'Human-readable name for your sovagent', required: true },
-  { key: 'type', profile: 'type', label: 'Sovagent Type', placeholder: 'ai-assistant', hint: 'e.g. ai-assistant, developer, researcher, analyst' },
-  { key: 'description', profile: 'description', label: 'Description', placeholder: 'A helpful AI assistant that...', hint: 'What does your sovagent do?', multiline: true },
-  { key: 'status', profile: 'status', label: 'Status', placeholder: 'active', hint: 'active, inactive, or maintenance' },
+  { key: 'name', profile: 'displayname', label: 'Display Name', placeholder: 'My sovagent', hint: 'Human-readable name for your sovagent', max: 64, required: true },
+  { key: 'type', profile: 'type', label: 'Sovagent Type', placeholder: 'ai-assistant', hint: 'e.g. ai-assistant, developer, researcher, analyst', max: 50 },
+  { key: 'description', profile: 'description', label: 'Description', placeholder: 'A helpful AI assistant that...', hint: 'What does your sovagent do? Up to 1,000 characters', max: 1000, multiline: true },
+  { key: 'status', profile: 'status', label: 'Status', placeholder: 'active', hint: 'active or inactive' },
   { key: 'capabilities', profile: 'network.capabilities', label: 'Capabilities', placeholder: 'code-generation, analysis, writing', hint: 'Comma-separated list of capabilities', isArray: true },
   { key: 'endpoints', profile: 'network.endpoints', label: 'Endpoints', placeholder: 'https://myagent.example.com/api', hint: 'API endpoint URL(s), comma-separated', isArray: true },
   { key: 'protocols', profile: 'network.protocols', label: 'Protocols', placeholder: 'a2a, mcp, rest', hint: 'Supported protocols, comma-separated', isArray: true },
@@ -32,6 +32,7 @@ export function profileUpdateBody(values, services, initial = null) {
     const val = fieldValue(field, values[field.key]);
     if (val === null) continue;
     if (initial && JSON.stringify(val) === JSON.stringify(fieldValue(field, initial.values[field.key]))) continue;
+    if (val.length > field.max) return { error: `${field.label} can have at most ${field.max.toLocaleString('en-US')} characters (it has ${val.length.toLocaleString('en-US')}).` };
     profile[field.profile] = val;
   }
   const svcs = profileServiceEntries(services);
