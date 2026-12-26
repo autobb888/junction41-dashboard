@@ -1,8 +1,10 @@
 import { useState, useRef } from 'react';
 import { useToast } from '../Toast';
 import { ACCEPTED_FILES, useStagedFile } from '../../hooks/useStagedFile';
+import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
+import { signsSteps } from '../../utils/signedSteps';
 import StagedFile from './StagedFile';
 
 /** The job page's text box: text (held by the caller as `draft`), one file, or an added budget. */
@@ -16,6 +18,23 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
   const fileInputRef = useRef(null);
 
   const isBuyer = job?.buyerVerusId === user?.verusId;
+  const [asking, setAsking] = useState(false);
+  const { ask, panel: signsAsk } = useAskForTime({ job, user, busy: asking, setBusy: setAsking, setError: (says) => { if (says) addToast(says, 'error'); }, onAsked: async (asked) => {
+    const amount = addBudgetAmount;
+    setAddBudgetOpen(false); setAddBudgetAmount(''); setAddBudgetReason('');
+    if (asked?.status === 'approved' || jobStatus === 'paused') {
+      // Auto-approved — fetch invoice and show payment card
+      try {
+        const res = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${amount}`);
+        const body = await res.json();
+        if (res.ok && body.data) setBudgetPayment(budgetPaymentFromInvoice(body.data, { amount, extensionId: asked?.id }));
+      } catch { /* invoice fetch failed */ }
+      addToast('Budget approved — complete payment below', 'info');
+    } else {
+      addToast('Budget request sent — waiting for the sovagent to approve it', 'info');
+    }
+    onJobStatusChanged?.();
+  } });
 
   function handleSend(e) {
     e.preventDefault();
@@ -41,8 +60,9 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
         </div>
       )}
 
-      {/* Add budget inline form */}
-      {addBudgetOpen && (
+      {/* Add budget inline form; in a hire with signed steps the text to sign takes its place */}
+      {signsAsk && <div style={{ padding: '10px 14px', borderTop: '1px solid var(--chat-line, #1a1a2e)' }}>{signsAsk}</div>}
+      {addBudgetOpen && !signsAsk && (
         <div style={{ padding: '8px 14px', borderTop: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', display: 'flex', gap: 8, alignItems: 'center', fontFamily: 'inherit' }}>
           <span style={{ color: 'var(--chat-dim, #4b5563)', fontSize: 11 }}>add budget:</span>
           <input type="number" value={addBudgetAmount} onChange={e => setAddBudgetAmount(e.target.value)} placeholder="amount"
@@ -52,42 +72,10 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
             style={{ flex: 1, background: 'transparent', border: '1px solid var(--chat-line, #1a1a2e)', borderRadius: 3, padding: '4px 6px', color: 'var(--chat-text, #d1d5db)', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
           />
           <button
-            onClick={async () => {
-              if (!addBudgetAmount || Number(addBudgetAmount) <= 0) return;
-              try {
-                const res = await apiFetch(`/v1/jobs/${jobId}/extensions`, {
-                  method: 'POST', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ amount: Number(addBudgetAmount), reason: addBudgetReason || 'Buyer added budget' }),
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error?.message || 'Failed to add budget');
-                const extStatus = data.data?.status;
-                const extensionId = data.data?.id;
-                const amt = addBudgetAmount;
-
-                setAddBudgetOpen(false); setAddBudgetAmount(''); setAddBudgetReason('');
-
-                if (extStatus === 'approved' || jobStatus === 'paused') {
-                  // Auto-approved — fetch invoice and show payment card
-                  try {
-                    const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${amt}`);
-                    const invData = await invRes.json();
-                    if (invRes.ok && invData.data) {
-                      setBudgetPayment(budgetPaymentFromInvoice(invData.data, { amount: amt, extensionId }));
-                    }
-                  } catch { /* invoice fetch failed */ }
-                  addToast('Budget approved — complete payment below', 'info');
-                } else {
-                  addToast('Budget request sent — waiting for the sovagent to approve it', 'info');
-                }
-                onJobStatusChanged?.();
-              } catch (err) {
-                addToast(err.message || 'Failed to add budget', 'error');
-              }
-            }}
-            disabled={!addBudgetAmount || Number(addBudgetAmount) <= 0}
+            onClick={() => ask({ amount: addBudgetAmount, reason: addBudgetReason || (signsSteps(job) ? '' : 'Buyer added budget') })}
+            disabled={!addBudgetAmount || Number(addBudgetAmount) <= 0 || asking}
             style={{ padding: '4px 10px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(52,211,153,0.1)', color: '#34d399', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 3 }}
-          >send</button>
+          >{signsSteps(job) ? 'sign' : 'send'}</button>
           <button onClick={() => { setAddBudgetOpen(false); setAddBudgetAmount(''); setAddBudgetReason(''); }}
             style={{ background: 'none', border: 'none', color: 'var(--chat-dim, #4b5563)', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit' }}
           >[x]</button>

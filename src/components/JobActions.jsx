@@ -30,7 +30,8 @@ import { isSale } from '../utils/saleStage';
 import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
-import { ASK_ANEW, askForTime, signsSteps, timeToSign, yesToAsk } from '../utils/signedSteps';
+import { signsSteps, yesToAsk } from '../utils/signedSteps';
+import { signer, useAskForTime } from '../hooks/useAskForTime';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -39,46 +40,6 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  */
 function buildSignCmd(idName, message) {
   return signMessageCommand(idName, message);
-}
-
-const signer = (user) => (user?.identityName ? `${user.identityName}@` : 'yourID@');
-
-/**
- * Asks for more time. In a hire with signed steps the text comes first, with what it says, and the request goes once it is signed.
- * `onAsked` gets the request as Junction41 stored it. `useAskForTime` gives { ask, panel }: `panel` stands in place of the form.
- */
-function useAskForTime({ job, user, busy, setBusy, setError, onAsked }) {
-  const [toSign, setToSign] = useState(null); // { text, says, amount, reason }
-  const isBuyer = job.buyerVerusId === user?.verusId;
-
-  async function run(work) {
-    setBusy(true);
-    setError(null);
-    try { await work(); } catch (err) { setError(err.message); } finally { setBusy(false); }
-  }
-  const write = async ({ amount, reason, minutes }) => setToSign({ ...await timeToSign(job, { amount, reason, isBuyer, minutes }), amount, reason });
-
-  const ask = ({ amount, reason }) => run(async () => {
-    if (signsSteps(job)) await write({ amount, reason });
-    else await onAsked(await askForTime(job, { amount, reason }));
-  });
-  const send = (signature) => run(async () => {
-    const { text, amount, reason } = toSign;
-    try {
-      await onAsked(await askForTime(job, { amount, reason, signed: { text, signature } }));
-      setToSign(null);
-    } catch (err) {
-      if (ASK_ANEW.includes(err.code)) await write({ amount, reason, minutes: err.minutes });
-      throw err;
-    }
-  });
-  const panel = toSign && (
-    <SignPanel
-      action="ask for more time" says={toSign.says} message={toSign.text} command={buildSignCmd(signer(user), toSign.text)}
-      busy={busy} onSubmit={send} onCancel={() => { setToSign(null); setError(null); }}
-    />
-  );
-  return { ask, panel };
 }
 
 /**

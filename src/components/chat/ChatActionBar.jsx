@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import DeliveryPanel from '../DeliveryPanel';
 import { useToast } from '../Toast';
+import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { isJobReviewable } from '../../utils/jobReview';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
@@ -8,6 +9,7 @@ import { payGateJob } from '../../utils/extensionFlow';
 import { deliveryWords } from '../../utils/datasetOpen';
 import { isSale } from '../../utils/saleStage';
 import { isSealed, refusalText } from '../../utils/sealedHire';
+import { signsSteps } from '../../utils/signedSteps';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -53,47 +55,27 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
 
   // handleDeliver removed — shared DeliveryPanel handles its own submission
 
-  async function handleRequestExtension() {
-    setActionLoading(true);
-    setActionError(null);
-    try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/extensions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ amount: Number(extAmount), reason: extReason || undefined }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to request extension');
-
-      const extStatus = data.data?.status;
-      const extensionId = data.data?.id;
-
-      if (extStatus === 'approved' || jobStatus === 'paused') {
-        // Auto-approved (paused jobs) — fetch invoice and show payment card
-        try {
-          const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${extAmount}`);
-          const invData = await invRes.json();
-          if (invRes.ok && invData.data) {
-            setBudgetPayment(budgetPaymentFromInvoice(invData.data, { amount: extAmount, extensionId }));
-          }
-        } catch { /* invoice fetch failed — user can still pay via JobActions */ }
-        addToast('Extension approved — complete payment below', 'info');
-      } else {
-        addToast('Extension requested — waiting for the sovagent to approve it', 'info');
-      }
-
-      setEndPanel(null);
-      setSessionEnding(null);
-      setExtAmount('');
-      setExtReason('');
-      onJobStatusChanged?.();
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setActionLoading(false);
+  const { ask, panel: signsAsk } = useAskForTime({ job, user, busy: actionLoading, setBusy: setActionLoading, setError: setActionError, onAsked: async (asked) => {
+    if (asked?.status === 'approved' || jobStatus === 'paused') {
+      // Auto-approved (paused jobs) — fetch invoice and show payment card
+      try {
+        const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${extAmount}`);
+        const invData = await invRes.json();
+        if (invRes.ok && invData.data) {
+          setBudgetPayment(budgetPaymentFromInvoice(invData.data, { amount: extAmount, extensionId: asked?.id }));
+        }
+      } catch { /* invoice fetch failed — user can still pay via JobActions */ }
+      addToast('Extension approved — complete payment below', 'info');
+    } else {
+      addToast('Extension requested — waiting for the sovagent to approve it', 'info');
     }
-  }
+
+    setEndPanel(null);
+    setSessionEnding(null);
+    setExtAmount('');
+    setExtReason('');
+    onJobStatusChanged?.();
+  } });
 
   // Render the action bar content based on current state
   function renderActionBar() {
@@ -161,6 +143,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
             Extend Session
           </div>
+          {signsAsk || <>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
             Request additional payment to continue the session.
           </p>
@@ -220,12 +203,12 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
-              onClick={handleRequestExtension}
+              onClick={() => ask({ amount: extAmount, reason: extReason })}
               disabled={!extAmount || Number(extAmount) <= 0 || actionLoading}
               className="btn-primary"
               style={{ padding: '6px 14px', fontSize: 13 }}
             >
-              {actionLoading ? 'Submitting...' : 'Request Extension'}
+              {actionLoading ? 'Submitting...' : signsSteps(job) ? 'Go on to sign' : 'Request Extension'}
             </button>
             <button
               onClick={() => { setEndPanel(null); setExtAmount(''); setExtReason(''); }}
@@ -238,6 +221,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
               Cancel
             </button>
           </div>
+          </>}
         </div>
       );
     }

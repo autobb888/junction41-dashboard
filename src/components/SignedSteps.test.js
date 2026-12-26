@@ -7,10 +7,10 @@ import { answer, BUYER, SELLER, steps, texts } from '../test-utils/orders.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
-  'context/AuthContext': 'export function useAuth() { return { user: globalThis.testUser }; }', 'react-qr-code': none, './LegPay': none, '../LegPay': none, './PaymentQR': none,
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.testUser }; }', 'react-qr-code': none, '/Toast': 'export const useToast = () => (says) => globalThis.testToast(says);', './LegPay': none, '../LegPay': none, './PaymentQR': none,
   'react-router-dom': 'export function Link(p) { return null; } export function useNavigate() { return () => {}; }',
 };
-const [actions, dispute, cards, delivery] = await Promise.all(['JobActions', 'DisputeModal', 'chat/BudgetCards', 'DeliveryPanel'].map((name) => loadForMount(`components/${name}.jsx`, { stubs: STUBS })));
+const [actions, dispute, cards, delivery, bar, composer] = await Promise.all(['JobActions', 'DisputeModal', 'chat/BudgetCards', 'DeliveryPanel', 'chat/ChatActionBar', 'chat/ChatComposer'].map((name) => loadForMount(`components/${name}.jsx`, { stubs: STUBS })));
 
 const REF = 'ab'.repeat(32);
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -23,6 +23,7 @@ const said = (more) => ({ signature: 's', text: steps.buildMoreV1({ ref: REF, wh
 let routes, sent, open, told;
 beforeEach(() => {
   routes = {}; sent = []; open = []; told = [];
+  globalThis.testToast = (says) => told.push(says);
   Object.assign(globalThis, {
     testUser: { verusId: BUYER, identityName: 'mia' }, window: { location: { href: 'http://x/', origin: 'http://x' }, addEventListener() {}, removeEventListener() {}, dispatchEvent() {} },
     document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible', body: { style: {} } },
@@ -96,6 +97,46 @@ test('a paused hire: the request is signed, and what was agreed at once goes on 
   assert.equal(sent.length, 1);
   assert.match(m.text(), /Total: 1\.575 VRSCTEST/);
 });
+
+/** The two places in the chat where one asks for more: the bar, once the other side ends the session, and the text box. */
+const inChat = (over) => ({ ...chat([], () => {}), connected: true, uploading: false, endPanel: 'extend', setEndPanel: (p) => told.push(['panel', p]), sessionEnding: null, setSessionEnding() {}, send() {}, notifyTyping() {}, ...over });
+const FROM_CHAT = {
+  bar: async (job) => {
+    const m = await show(bar, { chat: inChat(), user: globalThis.testUser, ...work(job) });
+    m.change(m.find((n) => n.type === 'input' && n.props.type === 'number'), '1.5');
+    m.change(m.find((n) => n.type === 'textarea'), 'Two more pages');
+    return [m, signsButton(job, 'Go on to sign', 'Request Extension')];
+  },
+  composer: async (job) => {
+    const m = await show(composer, { chat: inChat(), user: globalThis.testUser, draft: '', onDraft() {}, ...work(job) });
+    await press(m, '$');
+    m.change(m.find((n) => n.props.placeholder === 'amount'), '1.5');
+    m.change(m.find((n) => n.props.placeholder === 'reason (optional)'), 'Two more pages');
+    return [m, signsButton(job, 'sign', 'send')];
+  },
+};
+const signsButton = (job, signed, older) => (job?.signedSteps === undefined && job ? older : signed);
+
+for (const [place, start] of Object.entries(FROM_CHAT)) {
+  test(`more is asked for from the chat's ${place} too: signed where the hire has signed steps, and as ever in an older one`, async () => {
+    routes = { 'GET /extension-invoice?amount=1.5': () => answer({ minutes: 45, currency: 'VRSCTEST' }), 'POST /extensions': () => answer({ id: 'e1', status: 'approved' }) };
+    const [m, button] = await start();
+    await press(m, button);
+    assert.deepEqual(sent, []);
+    const text = textOf(m);
+    assert.deepEqual([steps.readMoreV1(text).amount, steps.readMoreV1(text).minutes], ['1.5', 45]);
+    paste(m);
+    await press(m, 'Submit');
+    assert.deepEqual(sent, [['POST /extensions', { text, signature: 'AbCd=', reason: 'Two more pages' }, undefined]]);
+    assert.equal(told.find((t) => t.extensionId)?.amount, 1.5, 'agreed at once: on to the payment');
+
+    sent = [];
+    const [older, send] = await start({ signedSteps: undefined });
+    await press(older, send);
+    assert.deepEqual(sent, [['POST /extensions', { amount: 1.5, reason: 'Two more pages' }, undefined]]);
+    assert.equal(commandOf(older), null);
+  });
+}
 
 test('a yes to more time is signed, and names what the other side signed', async () => {
   const ask = { id: 'e1', requester: BUYER, amount: 1.5, reason: 'Two more pages', status: 'pending', minutes: 45, signed: said() };
