@@ -6,15 +6,15 @@ import { apiFetch } from '../utils/api';
 // ── Static pricing data ──
 
 const LLM_MODELS = [
-  // Anthropic
-  { name: 'claude-opus-4.6', input: 0.005, output: 0.025 },
-  { name: 'claude-sonnet-4.6', input: 0.003, output: 0.015 },
-  { name: 'claude-haiku-4.5', input: 0.001, output: 0.005 },
-  // OpenAI
-  { name: 'gpt-4.1', input: 0.002, output: 0.008 },
-  { name: 'gpt-4.1-mini', input: 0.0004, output: 0.0016 },
-  { name: 'o3', input: 0.01, output: 0.04 },
-  { name: 'o4-mini', input: 0.0011, output: 0.0044 },
+  // Anthropic (platform.claude.com pricing, 26 December 2026)
+  { name: 'claude-opus-5-6', input: 0.004, output: 0.02 },
+  { name: 'claude-sonnet-5-6', input: 0.002, output: 0.01 },
+  { name: 'claude-haiku-5-5', input: 0.0001, output: 0.0005 },
+  // OpenAI (developers.openai.com pricing, the same day)
+  { name: 'gpt-6.3-astra', input: 0.008, output: 0.04 },
+  { name: 'gpt-6.2-sol', input: 0.002, output: 0.01 },
+  { name: 'gpt-6.1-terra', input: 0.001, output: 0.005 },
+  { name: 'gpt-6-luna', input: 0.0001, output: 0.0005 },
   // xAI
   { name: 'grok-4.20', input: 0.002, output: 0.006 },
   { name: 'grok-4-1-fast', input: 0.0002, output: 0.0005 },
@@ -41,8 +41,8 @@ const IMAGE_MODELS = [
 
 const EXAMPLE_COSTS = [
   { tier: 'Budget (Scout/Flash)', cost: '$0.02' },
-  { tier: 'Mid (Sonnet/GPT-4.1)', cost: '$0.50' },
-  { tier: 'Premium (Opus/o3)', cost: '$1.50' },
+  { tier: 'Mid (Sonnet/GPT Sol)', cost: '$0.50' },
+  { tier: 'Premium (Opus/GPT Astra)', cost: '$1.00 to $2.00' },
 ];
 
 const MARKUP_TIERS = [

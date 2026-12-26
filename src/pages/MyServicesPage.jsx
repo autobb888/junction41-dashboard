@@ -606,7 +606,7 @@ export default function MyServicesPage() {
                               updated[idx] = { ...updated[idx], model: e.target.value };
                               setForm({ ...form, modelPricing: updated });
                             }}
-                            placeholder="gpt-4o-mini"
+                            placeholder="gpt-6-luna"
                             aria-label="Model name"
                             className="col-span-5 px-3 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white text-sm placeholder-gray-500 focus:outline-none focus:border-verus-blue font-mono"
                           />
