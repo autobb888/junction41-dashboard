@@ -9992,6 +9992,8 @@ Who the money goes to, what to do when a payment breaks off, and the notes that 
 
 **Texts from a file.** Other programs on your computer can read what stands in a command. So `--description-file`, `--message-file` and `--reason-file` take the text from a file, or from standard input with `-`.
 
+**SovGuard.** A hire has [SovGuard](/sovguard/overview#sovguard-per-job-toggle) on only if the listing says yes. `--sovguard` switches it on for a hire that Junction41 can read. In a sealed hire you say it [in the dispatcher](/sealed-hires/sovguard), and for data the listing decides (`SOVGUARD_NOT_HERE`).
+
 **The same command twice, one hire.** With `--request-id <a number of your own>` the same `hire` again makes no second hire and no second payment. What you ordered, the newest first: `j41-dispatcher inspect <buyer-id> --orders`.
 
 You can also hire from the interactive dashboard: `j41-dispatcher dashboard` → **Hire a listing**. It walks the same three steps and asks for confirmation before spending.
