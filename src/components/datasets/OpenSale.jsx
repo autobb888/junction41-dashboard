@@ -48,9 +48,11 @@ const NOT_THERE = ['EDITION_NOT_FOUND', 'DATASET_NOT_FOUND', 'SKILL_NOT_FOUND'];
 
 /** The dataset or the skill as it was in the edition that was bought: what comes is checked with it. An order doesn't say which of the two it is. */
 async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
-  const read = (what) => fetchWithin(`/v1/${what}/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
   try {
-    return await read('datasets').catch((e) => { if (e.code === 'EDITION_NOT_FOUND') return read('skills'); throw e; });
+    return await fetchWithin(`/v1/datasets/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS }).catch((e) => {
+      if (e.code !== 'EDITION_NOT_FOUND') throw e;
+      return fetchWithin(`/v1/skills/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
+    });
   } catch (e) {
     throw NOT_THERE.includes(e.code) || e.status === 404 ? failure('NO_RECORD') : e;
   }

@@ -12,7 +12,10 @@ export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
  */
 export async function readDataset(seller, datasetId, skill = false) {
   try {
-    const res = await fetch(`${API_BASE}/v1/${skill ? 'skills' : 'datasets'}/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    // Both addresses in full: the map of what calls what reads them here.
+    const res = await (skill
+      ? fetch(`${API_BASE}/v1/skills/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
+      : fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) }));
     if (res.status === 404) return { gone: true };
     const dataset = res.ok ? (await res.json()).data : null;
     return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice || dataset.free) ? { dataset } : { failed: true };
@@ -33,7 +36,7 @@ async function withNextPage({ q, seller, limit, until, skills }, { rows, next, c
       if (q) params.set('q', q);
       if (seller) params.set('seller', seller);
       if (next) params.set('cursor', next);
-      const res = await fetch(`${API_BASE}/v1/${skills ? 'skills' : 'datasets'}?${params}`);
+      const res = await (skills ? fetch(`${API_BASE}/v1/skills?${params}`) : fetch(`${API_BASE}/v1/datasets?${params}`));
       if (!res.ok) throw new Error(`datasets: ${res.status}`);
       const page = await res.json();
       const known = new Set(rows.map(datasetKey));
