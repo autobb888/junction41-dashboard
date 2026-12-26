@@ -364,12 +364,29 @@ test('the line to sign is the one that the backend builds (generateJobRequestMes
   const m = await hireForm({ service: advertised() });
   m.fill('hire-description', 'A haiku');
   m.click(m.button('Advanced (CLI)'));
-  const line = (deadline) => new RegExp(`^J41-JOB\\|To:iSeller\\|Desc:A haiku\\|Amt:5\\.0000 VRSCTEST\\|Fee:0\\.2500 VRSCTEST\\|Pay:prepay\\|SovGuard:yes\\|Retain:none\\|Train:no\\|3rdParty:no\\|DelAttest:yes\\|Deadline:${deadline}\\|Ts:\\d{10}\\|I request this job and agree to pay upfront before work begins\\.$`);
+  const line = (deadline) => new RegExp(`^J41-JOB\\|To:iSeller\\|Desc:A haiku\\|Amt:5\\.0000 VRSCTEST\\|Fee:0\\.2500 VRSCTEST\\|Pay:prepay\\|SovGuard:no\\|Retain:none\\|Train:no\\|3rdParty:no\\|DelAttest:yes\\|Deadline:${deadline}\\|Ts:\\d{10}\\|I request this job and agree to pay upfront before work begins\\.$`);
   assert.match(lineToSign(m), line('None'));
   m.fill('hire-deadline-date', '2099-12-31');
   assert.match(lineToSign(m), line('2099-12-31'));
   m.fill('hire-deadline-time', '14:30');
   assert.match(lineToSign(m), line('2099-12-31T14:30'));
+});
+
+test('SovGuard is off until the buyer switches it on, and on for a listing that says yes', async () => {
+  const box = (m) => m.byLabel('SovGuard for this hire').props;
+  const guard = (m) => /\|SovGuard:(yes|no)\|/.exec(lineToSign(m))[1];
+  for (const [sovguard, starts] of [[undefined, false], [false, false], [true, true]]) {
+    const m = await hireForm({ service: advertised({ sovguard }) });
+    m.fill('hire-description', 'A haiku');
+    m.click(m.button('Advanced (CLI)'));
+    assert.deepEqual([box(m).checked, box(m).disabled, guard(m)], [starts, starts, starts ? 'yes' : 'no'], String(sovguard));
+    if (starts) continue;
+    assert.doesNotMatch(m.text(), /Opt-in data protection/);
+    box(m).onChange({ target: { checked: true } });
+    await waitAll();
+    assert.deepEqual([box(m).checked, guard(m)], [true, 'yes']);
+    assert.match(m.text(), /Opt-in data protection/);
+  }
 });
 
 test('above the place to sign it says who gets the money, and who alone can send it back', async () => {

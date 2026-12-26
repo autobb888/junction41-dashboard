@@ -78,7 +78,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const agentRequiresSovguard = Boolean(service?.sovguard);
   // Every job names a listing; the backend refuses a hire without serviceId.
   const hasListing = Boolean(service?.id);
-  const [sovguardEnabled, setSovguardEnabled] = useState(true);
+  // Off until the buyer switches it on. A listing that says yes has it on in every hire.
+  const [wantsSovguard, setWantsSovguard] = useState(false);
+  const sovguardEnabled = agentRequiresSovguard || wantsSovguard;
   const [dataProtectionEnabled, setDataProtectionEnabled] = useState(false);
   const modalRef = useDialog(onClose);
 
@@ -281,7 +283,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       deadline: deadline || undefined,
       paymentTerms,
       sovguardEnabled,
-      dataProtectionEnabled,
+      dataProtectionEnabled: sovguardEnabled && dataProtectionEnabled,
       dataTerms: {
         retention: effRetention,
         allowTraining: consentOptionsShown && allowTraining,
@@ -593,7 +595,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             <label className={`flex items-center gap-2 ${agentRequiresSovguard ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}>
               <input type="checkbox" checked={sovguardEnabled}
                 disabled={agentRequiresSovguard}
-                onChange={e => setSovguardEnabled(e.target.checked)}
+                aria-label="SovGuard for this hire"
+                onChange={e => setWantsSovguard(e.target.checked)}
                 className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue disabled:opacity-50" />
               <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Enable SovGuard — 6-layer prompt injection protection for both parties</span>
             </label>
