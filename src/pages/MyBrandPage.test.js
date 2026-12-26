@@ -145,6 +145,9 @@ test('it says no to an offer, and the offer is gone', async () => {
   routes['POST /v1/me/inbox/o1/reject'] = () => { routes['GET /v1/me/brand/links'] = () => ok(links(), { nextCursor: null }); return ok({ success: true }); };
   const m = await show();
   assert.ok(m.text().includes(HARBOUR), 'without a name its i-address');
+  routes[`GET /v1/me/brand/links/${HARBOUR}/effect`] = () => ok(effect());
+  await m.press('Look at it');
+  assert.match(m.text(), /harbour@ wants to link your account/, 'its name, once the answer says it');
   await m.press('Say no');
   assert.equal(sent('POST /v1/me/inbox/o1/reject').length, 1);
   assert.doesNotMatch(m.text(), /wants to link/);

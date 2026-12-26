@@ -144,8 +144,8 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .brand-page > .card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; transform: none; font-size: var(--text-base); line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
 .brand-page > .card > * { max-width: 100%; }
 .brand-page h2 { font-size: var(--text-md); }
-.brand-page .card a:not(.btn-primary, .btn-secondary) { color: var(--accent); }
-.brand-page .card a:not(.btn-primary, .btn-secondary):hover { text-decoration: underline; text-underline-offset: 3px; }
+.brand-page .card a:not(.btn-primary, .btn-secondary, .text-black) { color: var(--accent); }
+.brand-page .card a:not(.btn-primary, .btn-secondary, .text-black):hover { text-decoration: underline; text-underline-offset: 3px; }
 .brand-id { font-weight: 500; color: var(--accent); }
 .brand-tagline { font-size: var(--text-md); color: var(--text-primary); }
 .brand-facts { display: grid; gap: 6px; font-size: var(--text-sm); }
@@ -164,6 +164,7 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .brand-page > section > .dataset-list { width: 100%; }
 .brand-page .wanted-filters { margin: 0; }
 .brand-page .dataset-form { width: 100%; max-width: 680px; }
+.brand-page [data-testid='experimental-deeplinks-note'], .brand-offer [data-testid='experimental-deeplinks-note'] { margin-inline: 0; }
 .brand-says { padding: 12px 16px; border: 1px solid var(--border-accent); border-radius: 8px; font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; color: var(--text-primary); }
 .brand-says > ul, .brand-lines { list-style: disc; margin: 6px 0 8px 18px; }
 .brand-says > ul li + li { margin-top: 5px; }
@@ -173,6 +174,10 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .brand-end { display: grid; gap: 8px; justify-items: start; flex: 1 0 100%; min-width: 0; }
 .brand-accounts li > button { margin-left: auto; }
 .brand-link-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 34px; gap: 6px; width: 100%; }
+@media (max-width: 480px) {
+  .brand-link-row { grid-template-columns: minmax(0, 1fr) 34px; }
+  .brand-link-row > input + input { grid-area: 2 / 1 / 3 / -1; }
+}
 .brand-take-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); }
 .brand-take-back .dataset-field { flex: 1 1 200px; width: auto; }
 .pack-rows { width: 100%; }
@@ -180,7 +185,7 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .pack-rows > li > * { max-width: 100%; min-width: 0; }
 
 /* The warnings about a seller: the mark on a card, the lines, and the seller's own list. */
-.warning-mark { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--status-warning); background: rgba(251, 191, 36, 0.09); border: 1px solid rgba(251, 191, 36, 0.28); }
+.warning-mark { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--status-warning); background: rgba(251, 191, 36, 0.09); border: 1px solid rgba(251, 191, 36, 0.28); }
 .part-of-brand { display: block; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--text-secondary); }
 .part-of-brand a { color: var(--accent); }
 .part-of-brand a:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -484,7 +489,7 @@ section.seller-promises { padding: 12px 16px; border: 1px solid var(--border-def
 .wanted-reasons { display: grid; gap: 10px; }
 .wanted-reasons > div { display: flex; align-items: center; gap: 9px; }
 .wanted-reports { max-height: 420px; overflow-y: auto; }
-.wanted-reports li { display: grid; gap: 4px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.wanted-reports > li { display: grid; gap: 4px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
 .wanted-reports b { color: var(--text-primary); }
 .wanted-column { display: grid; grid-template-columns: minmax(0, 1fr) 124px 34px; gap: 6px; width: 100%; }
 .wanted-column .dataset-remove:disabled { opacity: 0.3; }

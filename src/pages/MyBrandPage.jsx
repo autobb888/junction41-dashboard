@@ -14,7 +14,7 @@ import { formatDate, formatDateTime } from '../utils/date';
 /** Where a link stands: it counts, it is still too fresh, or its main account holds it up. */
 function standing({ state, since, waitsFor, countsFromBlock, endsAtBlock }) {
   if (endsAtBlock) return `ended in block ${endsAtBlock.toLocaleString('en-US')}, and is over about half an hour later`;
-  if (state === 'counting') return `since ${formatDate(since)}`;
+  if (state === 'counting') return `linked since ${formatDate(since)}`;
   if (waitsFor === 'main_account') return 'waits: the main account is revoked, or belongs to a brand itself';
   return countsFromBlock ? `written, counts from block ${countsFromBlock.toLocaleString('en-US')}, about half an hour after it was written` : 'written, and counts soon';
 }
@@ -68,8 +68,8 @@ function Mine({ me }) {
       {brand && (
         <section className="card" aria-label="The brand you belong to">
           <h2>{'Your account belongs to the brand of '}<Link to={brandPath(brand.id)}>{accountText(brand)}</Link></h2>
-          <p>{`Your link: ${standing(brand)}.`}</p>
-          <p>While it does, it has no brand of its own. {AFTER_IT}</p>
+          <p>{`${standing(brand).replace(/^./, (c) => c.toUpperCase())}. While it belongs to this one, it has no brand of its own.`}</p>
+          <p>{AFTER_IT}</p>
           <EndLink open="Leave this brand" title={`Leave the brand of ${accountText(brand)}`} press="Leave the brand" target={{ kind: 'brand_leave' }} onDone={wrote} />
         </section>
       )}
@@ -80,14 +80,14 @@ function Mine({ me }) {
             {list.rows.map((m) => (
               <li key={m.id}>
                 <Link to={`/sovagent/${encodeURIComponent(m.id)}`}>{accountText(m)}</Link> <span>{standing(m)}</span>
-                <EndLink open={`End the link with ${accountText(m)}`} title={`End the link with ${accountText(m)}`} press="End this link" target={{ kind: 'brand_ended', members: [m.id] }} onDone={wrote} />
+                <EndLink open={`End the link with ${accountText(m)}`} title={`End the link with ${accountText(m)}`} press="End this link" note={AFTER_IT} target={{ kind: 'brand_ended', members: [m.id] }} onDone={wrote} />
               </li>
             ))}
             {offersByYou.map((o) => <li key={o.id}><b>{accountText({ id: o.member, name: o.name })}</b> <span>{`has your offer, and can take it until ${formatDateTime(o.expiresAt)}`}</span></li>)}
           </ul>
           {list.rows.length + offersByYou.length === 0 && <p>No other account is linked to yours.</p>}
           {list.next && <button type="button" className="btn-secondary" disabled={list.state === 'reading'} onClick={list.more}>Show more accounts</button>}
-          {list.rows.length > 1 && <EndLink open="End all links" title="End the link with every account" press="End them all" target={{ kind: 'brand_ended', all: true }} onDone={wrote} />}
+          {list.rows.length > 1 && <EndLink open="End all links" title="End the link with every account" press="End them all" note={AFTER_IT} target={{ kind: 'brand_ended', all: true }} onDone={wrote} />}
           {!brand && <><h3>Add an account</h3><LinkAccount onOffered={list.again} /></>}
         </section>
       )}
