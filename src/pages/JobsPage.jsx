@@ -6,7 +6,7 @@ import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
-import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
+import { signMessageCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
 import DeliveryPanel from '../components/DeliveryPanel';
 import CompletePhoneSign from '../components/CompletePhoneSign';
@@ -644,7 +644,7 @@ function JobCard({ job, currentUser, onUpdate }) {
           )}
 
           {/* Sign Panel */}
-          {signPanel && signPanel.type !== 'txid' && signPanel.type !== 'delivery' && signPanel.type !== 'complete-phone' && signPanel.type !== 'accept-phone' && (
+          {signPanel && signPanel.type !== 'delivery' && signPanel.type !== 'complete-phone' && signPanel.type !== 'accept-phone' && (
             <div className="mt-4 bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
               <h4 className="text-white font-medium text-sm">Sign to {signPanel.action}</h4>
               <p className="text-gray-400 text-xs">
@@ -685,60 +685,6 @@ function JobCard({ job, currentUser, onUpdate }) {
                   className="btn-primary text-sm"
                 >
                   {loading ? 'Submitting...' : 'Submit'}
-                </button>
-                <button
-                  onClick={() => { setSignPanel(null); setSignatureInput(''); }}
-                  className="btn-secondary text-sm"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Payment Panel */}
-          {signPanel && signPanel.type === 'txid' && (
-            <div className="mt-4 bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
-              <h4 className="text-white font-medium text-sm">Submit Payment</h4>
-              <p className="text-gray-400 text-xs">
-                Send <span className="text-white font-medium">{job.amount} {job.currency}</span> to the seller, then paste the transaction ID below.
-              </p>
-              <div className="bg-gray-950 rounded p-3">
-                <span className="text-xs text-gray-400">Payment address:</span>
-                <p className="text-verus-blue font-mono text-sm mt-1 break-all">{job.payment?.address || job.sellerVerusId}</p>
-              </div>
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">Transaction ID</label>
-                <input
-                  type="text"
-                  value={signatureInput}
-                  onChange={(e) => setSignatureInput(e.target.value)}
-                  className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white font-mono text-sm focus:border-verus-blue focus:outline-none"
-                  placeholder="Paste txid..."
-                />
-                {signatureInput.trim().startsWith('opid-') && (
-                  <div className="mt-2 p-2.5 rounded-lg" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.25)' }}>
-                    <p className="text-xs text-amber-400 mb-1.5">That's an operation ID. Run this in your wallet to get the txid:</p>
-                    <div className="flex items-center gap-2">
-                      <code className="text-xs font-mono text-white flex-1 break-all">{opResultCommand(signatureInput)}</code>
-                    </div>
-                    <p className="text-xs text-amber-400/70 mt-1">Copy the <code>txid</code> from the result and paste it above.</p>
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    if (signatureInput.trim()) {
-                      handleAction('payment', { txid: signatureInput.trim() });
-                      setSignPanel(null);
-                      setSignatureInput('');
-                    }
-                  }}
-                  disabled={!signatureInput.trim() || loading}
-                  className="btn-primary text-sm"
-                >
-                  {loading ? 'Verifying...' : 'Submit Payment'}
                 </button>
                 <button
                   onClick={() => { setSignPanel(null); setSignatureInput(''); }}
