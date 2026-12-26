@@ -10,7 +10,9 @@ import StrongLanguage from '../components/StrongLanguage';
 import IdentityUpdatePhone from '../components/IdentityUpdatePhone';
 import JobAcceptPanel from '../components/JobAcceptPanel';
 import DispatcherCommand from '../components/DispatcherCommand';
+import BrandOffer from '../components/brands/BrandOffer';
 import { useHireWithoutText } from '../hooks/useHireWithoutText';
+import { useSeller } from '../hooks/useSeller';
 import { hireWords } from '../utils/datasetAnswer';
 import { isSealed, sealedCommand, sealedNote, sealedTitle } from '../utils/sealedHire';
 
@@ -345,7 +347,7 @@ export default function InboxPage() {
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 16 }}>
-                            {item.type === 'review' ? '⭐' : item.type === 'job_record' ? '🧾' : item.type === 'job_request' ? '📋' : item.type === 'job_accepted' ? '✅' : item.type === 'job_delivered' ? '📦' : item.type === 'job_completed' ? '🎉' : '💬'}
+                            {item.type === 'review' ? '⭐' : item.type === 'job_record' ? '🧾' : item.type === 'job_request' ? '📋' : item.type === 'job_accepted' ? '✅' : item.type === 'job_delivered' ? '📦' : item.type === 'job_completed' ? '🎉' : item.type === 'brand_link' ? '🔗' : '💬'}
                           </span>
                           <span style={{ fontWeight: 500, color: 'var(--text-primary)', fontSize: 14 }}>
                             {item.type === 'review' ? 'Review' 
@@ -354,6 +356,7 @@ export default function InboxPage() {
                               : item.type === 'job_accepted' ? 'Job Accepted'
                               : item.type === 'job_delivered' ? 'Delivery Ready'
                               : item.type === 'job_completed' ? 'Job Complete'
+                              : item.type === 'brand_link' ? 'Link to a Brand'
                               : 'Message'}
                           </span>
                           {item.rating && (
@@ -441,6 +444,7 @@ export default function InboxPage() {
               {selectedItem
                 ? (selectedItem.type === 'review' ? 'Review Details'
                   : selectedItem.type === 'job_record' ? 'Job Receipt'
+                  : selectedItem.type === 'brand_link' ? 'Link to a Brand'
                   : selectedItem.jobDetails ? 'Job Progress'
                   : 'Message Details')
                 : 'Details'}
@@ -457,6 +461,8 @@ export default function InboxPage() {
                 {/* Job Timeline */}
                 {selectedItem.jobDetails ? (
                   <JobTimeline item={selectedItem} hire={hire} />
+                ) : selectedItem.type === 'brand_link' ? (
+                  <OfferedLink key={selectedItem.id} item={selectedItem} onWritten={() => { fetchInbox(); fetchItemDetails(selectedItem.id); }} onRefused={() => { fetchInbox(); setSelectedItem(null); }} />
                 ) : (
                   <>
                     {/* Detail rows for reviews */}
@@ -610,12 +616,14 @@ export default function InboxPage() {
                     Go to Job
                   </Link>
                 )}
-                <button
-                  onClick={() => rejectItem(selectedItem.id)}
-                  className="btn-danger"
-                >
-                  {confirmingReject === selectedItem.id ? 'Click again to confirm' : 'Dismiss'}
-                </button>
+                {selectedItem.type === 'brand_link' ? <Link to="/my-brand" className="btn-secondary">Your brand</Link> : (
+                  <button
+                    onClick={() => rejectItem(selectedItem.id)}
+                    className="btn-danger"
+                  >
+                    {confirmingReject === selectedItem.id ? 'Click again to confirm' : 'Dismiss'}
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -624,6 +632,13 @@ export default function InboxPage() {
       </div>
     </div>
   );
+}
+
+/** The offer of a main account to link this one. Once it was answered there is nothing to press. */
+function OfferedLink({ item, onWritten, onRefused }) {
+  const { qualifiedName } = useSeller({ seller: item.senderVerusId });
+  if (item.status !== 'pending') return <p className="dataset-note">{item.status === 'accepted' ? 'You said yes to this offer.' : 'This offer is no longer open.'}</p>;
+  return <BrandOffer offer={{ id: item.id, brand: item.senderVerusId, name: qualifiedName, expiresAt: item.expiresAt }} onWritten={onWritten} onRefused={onRefused} />;
 }
 
 /** Inbox items written to your own identity (follow-up Task 10). */

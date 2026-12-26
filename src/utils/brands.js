@@ -24,3 +24,14 @@ async function asked(call) {
 const at = encodeURIComponent;
 export const readBrand = (id, params) => asked(apiFetch(`/v1/brands/${at(id)}?${params}`, { retry429: false }));
 export const readBrandListings = (id, params) => asked(apiFetch(`/v1/brands/${at(id)}/listings?${params}`, { retry429: false }));
+
+// One's own brand. `other`: the VerusID on the other side; `side`: 'main' for the one that offers, 'member' for the one that takes it.
+export const readMyLinks = (params) => asked(apiFetch(`/v1/me/brand/links?${params}`, { retry429: false }));
+export const readLinkEffect = (other, side) => asked(apiFetch(`/v1/me/brand/links/${at(other)}/effect?as=${side}`, { retry429: false }));
+const headers = { 'Content-Type': 'application/json' };
+/** { member, signature, form } */
+export const offerLink = (offer) => asked(apiFetch('/v1/me/brand/links', { method: 'POST', retry429: false, headers, body: JSON.stringify(offer) }));
+/** An offer lies in the inbox of whom it is for. */
+export const refuseOffer = (id) => said(apiFetch(`/v1/me/inbox/${at(id)}/reject`, { method: 'POST', retry429: false }));
+export const readMyCheck = () => asked(apiFetch('/v1/me/brand/check', { retry429: false }));
+export const askForCheck = (website) => asked(apiFetch('/v1/me/brand/check', { method: 'POST', retry429: false, headers, body: JSON.stringify(website ? { website } : {}) }));

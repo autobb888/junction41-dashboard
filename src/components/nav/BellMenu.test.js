@@ -161,3 +161,11 @@ test('a notice about a dataset goes to the dataset, one about an order for it to
   await flush();
   assert.deepEqual(posts().map((c) => c.body), [{ ids: [U(1)] }]);
 });
+
+test('a notice about a brand goes to one\'s own brand', async () => {
+  rows = [row(1, { type: 'brand.link_offered', jobId: null, data: { brand: 'iHarbour', offerId: 'o1' } })];
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 1 unread'));
+  await flush();
+  assert.equal(m.find((n) => n.type === 'a').props.href, '/my-brand');
+});

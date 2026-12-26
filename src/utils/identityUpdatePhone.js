@@ -7,13 +7,13 @@
 // I-2); a worker does this even when no page is open (I-4). Nothing here builds content or sees a key.
 //
 //   POST /v1/me/inbox/:id/update-request              the buyer receipt (job_record) or a review on the sovagent's identity
-//   POST /v1/me/identity/update-request               { kind: 'profile' | 'authorities' | 'private_address', … }
+//   POST /v1/me/identity/update-request               { kind: 'profile' | 'authorities' | 'private_address' | 'brand_link' | …, … }
 //   GET  /v1/me/identity/update-request/:id           pending | submitted | approved | refused (code, differences, stale) | expired
 //   POST /v1/me/identity/update-request/:id/restore   after a STALE refusal: a request that puts back what it reverted
 
 export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js';
 
-export const IDENTITY_UPDATE_KINDS = ['job_record', 'review', 'profile', 'authorities', 'private_address', 'restore'];
+export const IDENTITY_UPDATE_KINDS = ['job_record', 'review', 'profile', 'authorities', 'private_address', 'restore', 'brand_link', 'brand_leave', 'brand_profile', 'brand_ended', 'brand_checked'];
 
 /** The command is quoted for a shell (bash/zsh); Verus Desktop's console does not read shell quoting. */
 export const CLI_LABEL = 'Or run this in a terminal with the Verus command-line tool (verus). It is quoted for a shell, so don\'t paste it into the Verus Desktop console.';

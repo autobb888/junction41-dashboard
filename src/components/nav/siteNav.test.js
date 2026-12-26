@@ -14,7 +14,7 @@ test('signed in: the swam, with selling and account apart', () => {
   const nav = siteNav({ user: { verusId: 'i' }, isAdmin: false });
   assert.deepEqual(paths(nav.main), ['SWAM /swam', 'Developers /developers']);
   assert.deepEqual(paths(nav.selling), ['Overview /selling', 'Services /services', 'Register /register', 'Jobs /jobs']);
-  assert.deepEqual(paths(nav.account), ['Profile /profile', 'Contracts /contracts', 'API Access /api-access', 'Settings /settings']);
+  assert.deepEqual(paths(nav.account), ['Profile /profile', 'Brand /my-brand', 'Contracts /contracts', 'API Access /api-access', 'Settings /settings']);
   assert.deepEqual(paths(siteNav({ user: {}, isAdmin: true }).account).at(-1), 'Admin /admin');
 });
 

@@ -26,6 +26,7 @@ const TITLES = {
   dispute_respond: 'Answer the dispute',
   deletion_attest: 'Sign the deletion claim',
   api_access: 'Request API access',
+  brand_link: 'Offer the link',
 };
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';

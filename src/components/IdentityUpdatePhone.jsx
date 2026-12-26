@@ -100,14 +100,19 @@ function Target({ t }) {
 /**
  * target: { inboxId } or { kind, … }, or a function returning one when asked (a form's current values). title names the
  * write; note is shown under it (e.g. "Anyone can see a private address"). version: change it when what would be
- * written changes, and a drawn code is taken down.
+ * written changes, and a drawn code is taken down. showLines: what the phone will ask stands there at once, not behind a press.
  */
-export default function IdentityUpdatePhone({ target, title, note, onDone, disabled, version, buttonLabel = 'Update with Verus Mobile', testId = 'identity-update-phone' }) {
+export default function IdentityUpdatePhone({ target, title, note, onDone, disabled, version, buttonLabel = 'Update with Verus Mobile', showLines = false, testId = 'identity-update-phone' }) {
   const phone = useIdentityUpdatePhone({ target, onDone });
   const u = phone.update;
   const link = u ? safeWalletDeeplink(u.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   const ask = (extra) => phone.request(extra);
+  const lines = u && (
+    <ul className={`mt-2 list-disc pl-5 text-gray-200 space-y-0.5 ${showLines ? 'text-xs' : 'text-[11px]'}`} data-testid="identity-update-lines">
+      {u.lines.map((l, i) => <li key={i}>{l}</li>)}
+    </ul>
+  );
   const lastVersion = useRef(version);
   useEffect(() => {
     if (lastVersion.current === version) return;
@@ -159,12 +164,12 @@ export default function IdentityUpdatePhone({ target, title, note, onDone, disab
               <ul className="space-y-1" data-testid="identity-update-drawn-targets">{u.targets.map((t) => <Target key={t.role} t={t} />)}</ul>
             </div>
           )}
-          <details>
-            <summary className="text-xs text-gray-300 cursor-pointer">What the phone will ask you to do</summary>
-            <ul className="mt-2 list-disc pl-5 text-[11px] text-gray-200 space-y-0.5" data-testid="identity-update-lines">
-              {u.lines.map((l, i) => <li key={i}>{l}</li>)}
-            </ul>
-          </details>
+          {showLines ? lines : (
+            <details>
+              <summary className="text-xs text-gray-300 cursor-pointer">What the phone will ask you to do</summary>
+              {lines}
+            </details>
+          )}
           <p className="text-xs text-gray-400" role="status" data-testid="identity-update-status">
             {phone.phase === 'submitted'
               ? 'Sent from the phone. Waiting for the transaction to be mined and checked (about a minute)…'

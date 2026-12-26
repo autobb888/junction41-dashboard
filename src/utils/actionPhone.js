@@ -14,7 +14,7 @@ export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js
 export const ACTION_PHONE_ACTIONS = [
   'bounty_post', 'bounty_apply', 'bounty_award', 'agent_status',
   'agent_register', 'job_accept', 'job_deliver', 'dispute_respond', 'deletion_attest',
-  'api_access',
+  'api_access', 'brand_link',
 ];
 
 /**
@@ -42,6 +42,7 @@ const CLOSED = {
   dispute_respond: 'This dispute is no longer waiting for your answer: it was answered, settled or changed meanwhile. Reload the job.',
   deletion_attest: 'A deletion claim is already signed for this job.',
   api_access: 'This request was already used. Show a new phone code.',
+  brand_link: 'This offer can no longer be made this way. Reload the page.',
 };
 
 /**

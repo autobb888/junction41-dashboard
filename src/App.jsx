@@ -36,6 +36,7 @@ import BountiesPage from './pages/BountiesPage';
 import BountyDetailPage from './pages/BountyDetailPage';
 import WantedPage from './pages/WantedPage';
 import BrandPage from './pages/BrandPage';
+import MyBrandPage from './pages/MyBrandPage';
 import SkillPage from './pages/SkillPage';
 import { isLive } from './config/verticals';
 import SignDemoPage from './pages/SignDemoPage';
@@ -142,6 +143,7 @@ export function AppRoutes() {
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
         <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwam /></ProtectedRoute>} />
         <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute>} />
+        <Route path="my-brand" element={<ProtectedRoute><MyBrandPage /></ProtectedRoute>} />
         <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
         <Route path="contracts/:id" element={<ProtectedRoute><ContractDetail /></ProtectedRoute>} />
         <Route path="api-access" element={<ProtectedRoute><ApiAccessPage /></ProtectedRoute>} />

@@ -70,9 +70,10 @@ export default function BellMenu() {
   // Your own hire opens inside the swam manager. Going round by /jobs/:id would close it, and everything open in it.
   const jobLink = (id) => (jobsById[id] ? `/swam/${id}` : `/jobs/${id}`);
 
-  /** Where a notice goes: to its job, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
-  function noticeLink({ jobId, data }) {
+  /** Where a notice goes: to its job, to one's own brand, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
+  function noticeLink({ type, jobId, data }) {
     if (jobId) return jobLink(jobId);
+    if (type?.startsWith('brand.')) return '/my-brand';
     if (data?.cardId) return `/wanted/${encodeURIComponent(data.cardId)}`;
     if (!data?.sellerVerusId || !data.datasetId) return null;
     return `/sovagent/${encodeURIComponent(data.sellerVerusId)}?dataset=${encodeURIComponent(data.datasetId)}`;

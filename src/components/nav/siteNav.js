@@ -1,4 +1,4 @@
-import { Briefcase, Code2, Cpu, FileText, LayoutDashboard, Network, Plus, Settings, ShieldCheck, Store, UserCircle, Wrench } from 'lucide-react';
+import { Briefcase, Code2, Cpu, FileText, LayoutDashboard, Link2, Network, Plus, Settings, ShieldCheck, Store, UserCircle, Wrench } from 'lucide-react';
 import { MARKETPLACE_MATCH } from '../../config/verticals.js';
 
 /** The site's menus, shared by the normal top bar and the swam manager's. */
@@ -25,6 +25,7 @@ export function siteNav({ user, isAdmin }) {
     ],
     account: [
       { path: '/profile', label: 'Profile', icon: UserCircle },
+      { path: '/my-brand', label: 'Brand', icon: Link2 },
       { path: '/contracts', label: 'Contracts', icon: FileText, match: ['/contracts'] },
       { path: '/api-access', label: 'API Access', icon: Cpu },
       { path: '/settings', label: 'Settings', icon: Settings },
