@@ -188,7 +188,7 @@ test('a report: one of four reasons, about the card or about one answer, and nob
   const m = await open('pages/WantedPage.jsx');
   await press(m, 'Report this card');
   assert.match(m.text(), /Nobody else learns that it was you/);
-  assert.equal(m.hosts().filter((n) => n.props.name === 'wanted-reason').length, WANTED_REPORTS.length);
+  assert.equal(m.hosts().filter((n) => n.props.name === 'report-reason').length, WANTED_REPORTS.length);
   calls = [];
   await press(m, 'Send the report');
   assert.deepEqual(calls, [], 'without a reason nothing is sent');

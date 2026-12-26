@@ -11,6 +11,7 @@ import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import { profileFormFromDecoded } from '../utils/profileUpdate';
 import Readers from '../components/Readers';
+import { REASONS } from '../utils/wanted';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -268,6 +269,9 @@ export default function MyServicesPage() {
                   )}
                   {chainRemovedNote(service, services) && (
                     <p className="text-amber-400 text-sm mt-2">{chainRemovedNote(service, services)}</p>
+                  )}
+                  {service.hidden && (
+                    <p className="text-amber-400 text-sm mt-2">{`Junction41 hid this listing. The reason: ${REASONS.find(([reason]) => reason === service.hidden)?.[1] ?? service.hidden}. Nobody can find it or hire it any more. Hires that have begun go on.`}</p>
                   )}
                   {chainSourcedNote(service) && (
                     <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>

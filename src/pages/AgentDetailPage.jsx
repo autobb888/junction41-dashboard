@@ -12,6 +12,7 @@ import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
 import { refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
+import Report from '../components/Report';
 import { ListingPromises } from '../components/SellerPromises';
 import Warnings from '../components/Warnings';
 import ResolvedId from '../components/ResolvedId';
@@ -814,6 +815,7 @@ export default function AgentDetailPage() {
                       </div>
                     </div>
                     <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
+                    <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>
                     {service.serviceType === 'api-endpoint' && (
                       <ApiEndpointPanel service={service} sellerVerusId={agent.id} />
                     )}

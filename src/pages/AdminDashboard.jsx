@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { useToast } from '../components/Toast';
 import SovguardAdmin from '../components/SovguardAdmin';
+import ThingReports from '../components/ThingReports';
 import WantedReports from '../components/wanted/WantedReports';
 import { tierLabel, tierStyle } from '../utils/authenticity';
 import {
@@ -378,6 +379,12 @@ export default function AdminDashboard() {
 
       {/* An older backend doesn't send them: then nothing is said, rather than that there are none */}
       {data?.alertReports && <AlertReports reports={data.alertReports} />}
+      {data?.reports && (
+        <div className="rounded-xl border p-5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
+          <SectionHeader icon={AlertTriangle} title="What People Reported About Listings, Skills And Brands" color={data.reports.length > 0 ? COLORS.amber : COLORS.green} />
+          <ThingReports reports={data.reports} onChanged={fetchData} />
+        </div>
+      )}
       {data?.wantedReports && (
         <div className="rounded-xl border p-5" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
           <SectionHeader icon={AlertTriangle} title="What People Reported About Wanted Data" color={data.wantedReports.length > 0 ? COLORS.amber : COLORS.green} />

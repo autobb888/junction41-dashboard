@@ -35,7 +35,7 @@ beforeEach(() => {
   globalThis.__auth = undefined;
   globalThis.__attach = null;
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo() {} };
-  globalThis.document = { addEventListener() {}, removeEventListener() {}, title: '' };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, title: '', activeElement: null, body: { style: {} } };
   globalThis.sessionStorage = fakeStorage();
   globalThis.__modal = null;
   globalThis.__urls = [];
@@ -407,4 +407,12 @@ test('an address of the seller is shown as given: Junction41 checks none, so non
   assert.match(m.text(), /https:\/\/api\.seller\.example\/v1 .*REST.*wss:\/\/seller\.example/);
   assert.doesNotMatch(m.text(), /Verified|Pending/);
   assert.equal(globalThis.__urls.some((u) => u.endsWith('/verification')), false);
+});
+
+test('each listing of a seller can be reported, where Junction41 takes reports', async () => {
+  assert.doesNotMatch((await page({}, {})).text(), /Report this listing/);
+  routes.push([/\/v1\/version$/, () => new Response(JSON.stringify({ version: '1', features: ['reports-v1'] }))]);
+  const m = await page({}, {});
+  m.click(m.byLabel('Report this listing: Haiku'));
+  assert.match(m.text(), /What is wrong with “Haiku”\?/);
 });

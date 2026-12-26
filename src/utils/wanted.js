@@ -31,9 +31,13 @@ export const leaveCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}/me-too`, { 
 export const answerCard = (id, datasetId) => said(apiFetch(`/v1/wanted/${at(id)}/answers`, { method: 'POST', retry429: false, headers, body: JSON.stringify({ datasetId }) }));
 export const takeBack = (id, datasetId) => said(apiFetch(`/v1/wanted/${at(id)}/answers/${at(datasetId)}`, { method: 'DELETE', retry429: false }));
 export const reportCard = (id, report) => said(apiFetch(`/v1/wanted/${at(id)}/report`, { method: 'POST', retry429: false, headers, body: JSON.stringify(report) }));
+/** A listing or a skill: { kind, id, reason }. */
+export const reportThing = (report) => said(apiFetch('/v1/reports', { method: 'POST', retry429: false, headers, body: JSON.stringify(report) }));
 // For the operator.
 export const hideCard = (id) => said(apiFetch(`/v1/admin/wanted/${at(id)}/hide`, { method: 'POST' }));
 export const showCard = (id) => said(apiFetch(`/v1/admin/wanted/${at(id)}/hide`, { method: 'DELETE' }));
+/** { kind, id, reason }; without a reason (null) it is shown again. */
+export const hideThing = (what) => said(apiFetch('/v1/admin/hidden', { method: 'POST', headers, body: JSON.stringify(what) }));
 
 /** [reason, words] for a report. The reasons are the rules' (WANTED_REPORTS). */
 export const REASONS = [

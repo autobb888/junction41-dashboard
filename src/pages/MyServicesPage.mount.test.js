@@ -253,3 +253,9 @@ test('a listing made here says where it is kept', async () => {
   m.click(m.button('+ Add Service'));
   assert.match(m.text(), /Add a service.*Kept only at Junction41, not on your VerusID\./);
 });
+
+test('a listing that Junction41 hid says so, and why', async () => {
+  listings = [{ ...LISTINGS[1], hidden: 'dishonest' }, { ...LISTINGS[0], hidden: null }];
+  const m = await mountPage();
+  assert.equal(m.text().match(/Junction41 hid this listing\. The reason: It isn’t honest\. Nobody can find it or hire it any more\. Hires that have begun go on\./g)?.length, 1);
+});
