@@ -33,8 +33,8 @@ function CliSignBlock({ idName, message, signature, onSignature }) {
   }
   return (
     <div style={{ border: '1px solid var(--border-subtle)', borderRadius: 10, padding: 14, background: 'var(--bg-elevated)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Sign in the Verus CLI or Desktop console, then paste the signature</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <span style={{ fontSize: 12, flex: '1 1 220px', color: 'var(--text-tertiary)' }}>Sign in the Verus CLI or Desktop console, then paste the signature</span>
         <SignCopyButtons command={cmd} message={message} />
       </div>
       <code style={{ display: 'block', background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)', borderRadius: 8, padding: 10, fontSize: 11, color: 'var(--accent-primary)', wordBreak: 'break-all', fontFamily: 'monospace' }}>
