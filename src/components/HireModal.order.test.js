@@ -2,6 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
+import { testId } from '../test-utils/payCodes.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
 
 const nothing = 'export default function Stub() { return null; }';
@@ -13,9 +14,9 @@ const stubs = {
 const waitAll = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const mount = await loadForMount('components/HireModal.jsx', { stubs });
 
-let order, found, take, asked, posts, open, hired;
+let warning, order, found, take, asked, posts, open, hired;
 beforeEach(() => {
-  asked = []; posts = []; open = []; hired = [];
+  warning = null; asked = []; posts = []; open = []; hired = [];
   found = () => answer(listed(ENTRY));
   order = () => answer(orderFacts());
   take = (body) => answer({ id: 'j1', jobHash: body.line ? texts.hireRef(body.line) : 'aa' });
@@ -24,10 +25,11 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url, init) => {
-    if (url !== '/v1/version') asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (url !== '/v1/version' && !String(url).startsWith('/v1/agents/')) asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (String(url).endsWith('/order')) { assert.equal(init?.headers?.['X-J41-Reads'], undefined); return order(); }
     if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
     if (url === '/v1/services/s1') return found();
+    if (String(url).startsWith('/v1/agents/')) return answer({ id: url.split('/').at(-1), warning });
     if (init?.method === 'POST' && url === '/v1/jobs') { const body = JSON.parse(init.body); posts.push({ body, headers: init.headers }); return take(body); }
     if (String(url).includes('/consent/status/')) return answer({ status: 'awaiting_confirm', verusId: BUYER, identityName: 'buyer' });
     return answer({ challengeId: 'c1', deeplink: 'x', expiresAt: '2099-01-01T00:00:00Z' });
@@ -341,4 +343,16 @@ test('the phone: an offer that changed meanwhile stands here before anybody sign
   await o.go();
   assert.equal(wrote().length, 3);
   assert.match(o.text(), /can't say whether this listing is still the same, so nothing was ordered/);
+});
+
+test('a warning about the seller stands above the place to sign and stops nothing', async () => {
+  warning = [{ kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer complained and got no answer, on 2 January', sellerSays: null }];
+  const seller = testId('a seller with a warning');
+  order = () => answer(orderFacts(ENTRY, { seller, payTo: seller }));
+  const m = await byCommand({ service: listing({ verusId: seller }) });
+  const all = m.hosts();
+  const box = all.findIndex((n) => n.props['aria-label'] === 'Warning about this seller');
+  assert.ok(box > 0 && box < all.findIndex((n) => m.textOf(n) === 'Sign Your Request'));
+  await m.send();
+  assert.equal(hired.length, 1);
 });

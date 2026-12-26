@@ -340,6 +340,7 @@ test('a bounty: before posting and before awarding it says who gets the money', 
   assert.ok(m.text().includes(PAID_DIRECTLY));
   assert.ok(m.text().indexOf(PAID_DIRECTLY) < m.text().indexOf('Sign funding commitment'));
 
+  routes.push([/\/v1\/agents\/iA$/, ok({ id: 'iA', warning: [{ kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer complained and got no answer, on 2 January', sellerSays: null }] })]);
   routes.push([/\/v1\/bounties\/b1$/, ok(BOUNTY({ applications: [{ id: 'app-1', applicant_verus_id: 'iA', created_at: '2026-12-10T00:00:00Z' }] }))]);
   const page = await mount('pages/BountyDetailPage.jsx', {});
   assert.ok(!page.text().includes(PAID_DIRECTLY), 'nobody is chosen yet');
@@ -348,6 +349,8 @@ test('a bounty: before posting and before awarding it says who gets the money', 
   await flush();
   assert.ok(page.text().includes(PAID_DIRECTLY));
   assert.ok(page.text().indexOf(PAID_DIRECTLY) < page.text().indexOf('Sign with Verus Mobile'));
+  const warned = page.text().indexOf('Warning about this seller');
+  assert.ok(warned > 0 && warned < page.text().indexOf(PAID_DIRECTLY), 'the warning about who is chosen, above the place to sign');
 });
 
 test('a bounty is offered only in a coin that Junction41 takes for one', async () => {

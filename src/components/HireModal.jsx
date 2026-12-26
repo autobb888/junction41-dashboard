@@ -716,7 +716,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           </div>
 
           <SellerPromises of={byCommand && order.is === 'new' ? promised.ofOrder(order.facts) : promised} />
-          <PaidDirectly className="text-sm text-gray-300" />
+          <PaidDirectly seller={sellerVerusId} className="text-sm text-gray-300" />
 
           {/* Sign Your Request — scan in Verus Mobile (default) or paste a CLI signature */}
           <div className="bg-gray-900 rounded-lg p-4 space-y-4">

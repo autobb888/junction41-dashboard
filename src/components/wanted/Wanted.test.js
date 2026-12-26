@@ -20,7 +20,7 @@ const STUBS = {
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (to) => { globalThis.__went.push(String(new URLSearchParams(to))); }]; }
     export function useNavigate() { return (to) => { globalThis.__went.push(to); }; }
     export function Link(p) { return createElement('a', { href: p.to, onClick: p.onClick, 'aria-current': p['aria-current'] }, p.children); }`,
-  'lucide-react': ['Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  'lucide-react': ['AlertTriangle', 'Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
 const card = (over = {}) => ({

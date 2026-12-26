@@ -7,6 +7,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { apiFetch } from '../utils/api';
 import AuthenticityBadge from '../components/AuthenticityBadge';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
+import MyWarnings from '../components/MyWarnings';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -82,6 +83,8 @@ export default function DashboardPage() {
           Manage your sovagents and services
         </p>
       </div>
+
+      <div className="mb-8 empty:hidden"><MyWarnings /></div>
 
       {/* Your open authenticity warnings and flags, with the statement form (shown only when there are any) */}
       <div className="mb-8 empty:hidden">

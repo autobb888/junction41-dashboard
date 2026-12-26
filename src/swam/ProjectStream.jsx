@@ -4,6 +4,7 @@ import HeldForBuyer from '../components/chat/HeldForBuyer';
 import { HireReaders } from '../components/Readers';
 import JobSessionLine from '../components/JobSessionLine';
 import SealedContents from '../components/SealedContents';
+import SettleHire from '../components/SettleHire';
 import SovguardAway from '../components/SovguardAway';
 import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
@@ -13,6 +14,7 @@ import { isDatasetHire } from '../utils/datasetOpen';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
+import { settling } from '../utils/settling';
 import { commandsFor } from './commands';
 import Cost from './Cost';
 import { shouldFollow } from './follow';
@@ -78,6 +80,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const isOrder = isSale(job);
   const sealed = isSealed(job);
   const sale = isOrder ? saleView(job) : null;
+  const settles = settling(job, user?.verusId);
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
   const fileOf = useMessageFiles(job.id, messages);
@@ -134,6 +137,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
           )))}
           {sealed && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} /></div></Step>}
           <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />
+          {settles && <Step verb="Settled" what={settles === 'said' ? 'between you and the seller' : 'between you and the seller?'}><div className="swam-step-body"><SettleHire job={job} me={user?.verusId} onSettled={session.refresh} /></div></Step>}
         </div>
       </div>
 

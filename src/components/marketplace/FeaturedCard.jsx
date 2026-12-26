@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import { Shield, Terminal } from 'lucide-react';
 import AuthenticityBadge from '../AuthenticityBadge';
+import { WarningMark } from '../Warnings';
 import PublicRating from './PublicRating';
 import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
@@ -44,8 +45,9 @@ export default function FeaturedCard({ agent }) {
           {desc}
         </p>
 
-        {/* Badges: SovGuard + JailBox */}
+        {/* Badges: a warning, SovGuard, JailBox */}
         <div className="flex items-center gap-2 mb-2">
+          <WarningMark warning={agent.warning} />
           {agent.sovguard && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
               style={{ background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)' }}>

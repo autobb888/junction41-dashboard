@@ -103,6 +103,7 @@ async function respond(url, method, body) {
   if ((at = is('GET /v1/jobs/consent/status/(.*)'))) { polls.push(at[1]); return typeof server.status === 'object' ? reply(200, { data: server.status }) : server.status(); }
   if ((at = is('GET /v1/jobs/(.*)'))) return server.job ? server.job(at[1]) : reply(200, { data: jobOf(at[1], server.sale) });
   if ((at = is('GET /v1/services/([\\w-]+)'))) return server.listing?.() ?? reply(200, { data: { id: at[1], serviceType: 'dataset', offer: null } });
+  if (is('GET /v1/agents/iSeller')) return reply(200, { data: { id: 'iSeller', warning: null } });
   if (is('GET /v1/version')) return reply(200, { version: '1', rules: '0', features: [] });
   sent.push([`${method} ${url}`, body]);
   if ((at = is('POST /v1/datasets/iSeller/([\\w-]+)/price'))) {

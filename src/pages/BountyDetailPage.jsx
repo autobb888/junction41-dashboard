@@ -10,6 +10,9 @@ import Readers from '../components/Readers';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import PaidDirectly from '../components/PaidDirectly';
+import SellerPromises from '../components/SellerPromises';
+import { SellerWarnings } from '../components/Warnings';
+import { usePromises } from '../hooks/usePromises';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -66,6 +69,18 @@ const STATUS_COLORS = {
   expired: { bg: 'rgba(148,163,184,0.12)', color: '#94A3B8', border: 'rgba(148,163,184,0.2)' },
   cancelled: { bg: 'rgba(248,113,113,0.12)', color: '#F87171', border: 'rgba(248,113,113,0.2)' },
 };
+
+/** What the poster of a bounty hires with it: the applicant's own listing. */
+function Winner({ application }) {
+  const promised = usePromises(application.service_id ? { id: application.service_id } : null);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <p style={{ fontSize: 13, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{application.applicant_verus_id}</p>
+      <SellerWarnings seller={application.applicant_verus_id} />
+      {application.service_id && <SellerPromises of={promised} />}
+    </div>
+  );
+}
 
 export default function BountyDetailPage() {
   const { id } = useParams();
@@ -468,6 +483,7 @@ export default function BountyDetailPage() {
         {/* Award button */}
         {canSelect && selectedApplicants.length > 0 && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {bounty.applications.filter((app) => selectedApplicants.includes(app.id)).map((app) => <Winner key={app.id} application={app} />)}
             <PaidDirectly who="the winner" />
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}

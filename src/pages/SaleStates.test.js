@@ -24,7 +24,7 @@ const STUBS = {
   '/ReviewModal': none, '/DisputeTimeline': none, '/Chat': none, '/AuthenticityCard': none, '/DeletionAttestationView': none, '/ResolvedId': none,
   '/WorkspacePanel': none, '/GpuRentalAccess': none, '/AlertBanner': none, '/StrongLanguage': none, '/DisputeModal': none, '/DeliveryPanel': none,
   '/CompletePhoneSign': none, './CopyButton': none, './ExtensionPayGate': none, './SignCopyButtons': none,
-  'lucide-react': ['Terminal', 'Lock', 'LockOpen'].map((n) => none.replace('default function Stub', `function ${n}`)).join('\n'),
+  'lucide-react': ['AlertTriangle', 'Terminal', 'Lock', 'LockOpen'].map((n) => none.replace('default function Stub', `function ${n}`)).join('\n'),
 };
 
 let server, mounted, clock, load;

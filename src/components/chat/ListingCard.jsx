@@ -4,6 +4,7 @@ import { KIND_LABELS } from '../../swam/project';
 import { useSellerName } from '../../swam/useSellerName';
 import { isSellerOffline } from '../../utils/hireGate';
 import ListingBoundary from '../ListingBoundary';
+import { WarningMark } from '../Warnings';
 import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '../../utils/listing';
 
 function Listing({ service }) {
@@ -15,6 +16,7 @@ function Listing({ service }) {
       <div className="listing-card-what">
         <b>{service.name}</b>
         <small>{`${KIND_LABELS[listingKind(service)]} from ${full}`}</small>
+        <WarningMark warning={service.warning} />
       </div>
       <div className="listing-card-price">
         {listingPrice(service)}

@@ -4,6 +4,7 @@ import AgentAvatar from './AgentAvatar';
 import HorizontalScroll from './marketplace/HorizontalScroll';
 import { Shield, Terminal, ArrowRight } from 'lucide-react';
 import AuthenticityBadge from './AuthenticityBadge';
+import { WarningMark } from './Warnings';
 import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
 
@@ -77,8 +78,9 @@ function AgentCard({ agent }) {
       )}
 
       {/* Authenticity: score and tier only */}
-      <div className="mb-3">
+      <div className="flex items-center gap-2 mb-3">
         <AuthenticityBadge summary={listingSummary(agent)} />
+        <WarningMark warning={agent.warning} />
       </div>
 
       {/* Footer: price + block */}

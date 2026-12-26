@@ -134,6 +134,20 @@ test('a hire that wasn\'t paid in time: why it ended, and a late payment is repo
   assert.match(m.textOf(m.log()), /has your payment on record\. It came too late for this hire\. The money comes back\./);
 });
 
+test('a hire that is over with nothing delivered: the buyer can say that it is settled, at the end of the conversation', async () => {
+  rig.keepTabs('a');
+  const m = await show([job('a', { status: 'resolved', settledAt: null })]);
+  assert.match(m.textOf(m.log()), /Settled between you and the seller\? .*It changes no payment and no dispute/);
+  rig.answers['POST /v1/jobs/a/settled'] = () => { rig.jobs.a = { ...rig.jobs.a, settledAt: T(9) }; return reply({ jobId: 'a', settledAt: T(9) }); };
+  const before = jobReads('a');
+  m.click(m.button('It is settled'));
+  m.click(m.button('Yes, it is settled'));
+  await flush();
+  assert.equal(rig.sent('/v1/jobs/a/settled').length, 1);
+  assert.ok(jobReads('a') > before);
+  assert.match(m.textOf(m.log()), /You said on .* that this is settled/);
+});
+
 test('a project out of sight isn\'t asked for stopped messages', async () => {
   const m = await show([job('a'), job('b')], 'a');
   const asked = (id) => rig.sent(`/v1/jobs/${id}/held-messages`, 'GET').length;

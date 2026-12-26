@@ -103,6 +103,12 @@ test('unpaid refunds are shown, pending ones as a note', async () => {
   assert.doesNotMatch(n.text(), /refunds? (pending|unpaid)|unpaid refund/i);
 });
 
+test('a warning about a seller stands on their page, and the Hire button stays', async () => {
+  const m = await page({ warning: [{ kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer complained and got no answer, on 2 January', sellerSays: 'I was ill.' }] }, {});
+  assert.match(m.text(), /Warning about this seller\s+1 buyer complained and got no answer, on 2 January\.\s+The seller says: I was ill\./);
+  assert.ok(hireButton(m) && !hireButton(m).props.disabled);
+});
+
 test("a listing says what its seller promises, from the offer itself; with many listings it is read when somebody opens it", async () => {
   const offer = { ...OFFER, terms: { refundPercent: 0 } };
   const reads = () => globalThis.__urls.filter((u) => /\/v1\/services\/s\d$/.test(u));

@@ -109,7 +109,7 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url) => {
-    if (!/^\/v1\/(version|services\/s1)$/.test(url)) asked.push(String(url).replace('/v1/', ''));
+    if (!/^\/v1\/(version|services\/s1|agents\/iSeller)$/.test(url)) asked.push(String(url).replace('/v1/', ''));
     if (String(url).endsWith('/consent/challenge')) return challenge();
     if (String(url) === '/v1/services/s1') return { ok: true, status: 200, json: async () => ({ data: { id: 's1' } }) };
     // The server of these tests is an older one, so every hire here has the older order. The new one: HireModal.order.test.js.

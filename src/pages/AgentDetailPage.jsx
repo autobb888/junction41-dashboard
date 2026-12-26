@@ -13,6 +13,7 @@ import UseInChat from '../components/marketplace/UseInChat';
 import { refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import { ListingPromises } from '../components/SellerPromises';
+import Warnings from '../components/Warnings';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
 import AuthenticityBadge from '../components/AuthenticityBadge';
@@ -531,6 +532,8 @@ export default function AgentDetailPage() {
               );
             })()}
 
+            {agent.warning && <div style={{ marginTop: 12 }}><Warnings warning={agent.warning} /></div>}
+
             {agent.description && (
               <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginTop: 10, lineHeight: 1.6 }}>
                 {agent.description}
@@ -739,7 +742,6 @@ export default function AgentDetailPage() {
                             <span style={{ fontWeight: 500 }}>{sessionLengthLabel(service)}</span>
                           </div>
                         )}
-                        <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, marginLeft: 16 }}>
                         {service.serviceType === 'api-endpoint' ? (
@@ -811,6 +813,7 @@ export default function AgentDetailPage() {
                         <UseInChat service={withSeller(service)} />
                       </div>
                     </div>
+                    <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                     {service.serviceType === 'api-endpoint' && (
                       <ApiEndpointPanel service={service} sellerVerusId={agent.id} />
                     )}

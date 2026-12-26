@@ -27,7 +27,7 @@ const STUBS = {
   '/DisputeTimeline': none, '/WorkspacePanel': none, '/GpuRentalAccess': none, '/JobSessionLine': none,
   '/AuthenticityCard': none, '/AlertBanner': none, '/JobStepper': none, '/ResolvedId': none,
   '/StrongLanguage': 'export default function StrongLanguage(p) { return p.children ?? p.text ?? null; }',
-  'lucide-react': ['Terminal', 'Lock', 'LockOpen'].map((n) => none.replace('default function Stub', `function ${n}`)).join('\n'),
+  'lucide-react': ['AlertTriangle', 'Terminal', 'Lock', 'LockOpen'].map((n) => none.replace('default function Stub', `function ${n}`)).join('\n'),
 };
 
 const BUYER = { verusId: 'iBuyer', identityName: 'buyer' };

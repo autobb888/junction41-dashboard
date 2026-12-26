@@ -138,6 +138,24 @@ h3 {
 
 /* Who can read a hire: one line, and more behind a press */
 h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buyer's */
+/* The warnings about a seller: the mark on a card, the lines, and the seller's own list. */
+.warning-mark { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--status-warning); background: rgba(251, 191, 36, 0.09); border: 1px solid rgba(251, 191, 36, 0.28); }
+.seller-warnings { padding: 12px 16px; border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 8px; background: rgba(251, 191, 36, 0.06); font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
+.seller-warnings h2, .seller-warnings h4 { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; font-weight: 600; color: var(--status-warning); }
+.seller-warnings li { color: var(--text-primary); }
+.seller-warnings li + li { margin-top: 4px; }
+.seller-warnings li > span { color: var(--text-secondary); }
+.seller-warnings-unread { font-size: var(--text-sm); color: var(--text-secondary); }
+.seller-warnings-unread button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.my-warning { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(251, 191, 36, 0.2); }
+.my-warning p { max-width: 75ch; color: var(--text-secondary); }
+.my-warning b { font-weight: 600; color: var(--text-primary); }
+.my-warning a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.my-warning-says, .my-warning-pay { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; max-width: 640px; }
+.my-warning-pay code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.settle-hire { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.settle-hire p { max-width: 75ch; }
+
 /* What the seller of a listing promises. */
 .seller-promises { font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
 section.seller-promises { padding: 12px 16px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-inset); }
