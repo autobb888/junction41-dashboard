@@ -15,7 +15,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deliver, editionOf, keyOf, orderOf, sellFile, sellRows, shared, verus } from '../src/test-utils/saleDelivery.js';
-import { codeOf, FEE_R, SELLER_R } from '../src/test-utils/payCodes.js';
+import { codeOf, FEE_R, payCommandOf, SELLER_R } from '../src/test-utils/payCodes.js';
 import { BOUGHT_WHOLE, datasetTerms, OTHER_TX, PAID, salesAt, seen } from '../src/test-utils/saleJobs.js';
 
 const { checkQuestion, fromHex, priceText, questionHash, toHex, units } = shared;
@@ -421,6 +421,7 @@ function answer(method, url, body) {
   const delivery = DELIVERED.get(id);
   if (rest === '/sealed' && delivery) return delivery.gone ? refuse(410, 'SALE_PARTS_DELETED', "The data isn't here any more. Junction41 keeps it for 7 days after it was released.") : { data: { deliveryNumber: 1, manifest: delivery.manifest } };
   if (rest === '/payment-qr' && found.sale) return saleInvoice(found, q.get('type'));
+  if (rest === '/payment-qr' && q.get('type') === 'combined') return { data: { cliCommand: payCommandOf('you@', found.amount, { fee: found.payment.feeAmount }) } };
   if (rest === '/payment-qr') return { data: codeFor(found, `/?${q}`) };
   if (rest === '/rental-access') return { data: { ssh: { host: 'preview.invalid', port: 2222, user: 'renter', password: 'preview-only' } } };
   if (rest === '/dataset-result' && found.serviceType === 'dataset') {
