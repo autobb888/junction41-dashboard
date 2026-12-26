@@ -2,7 +2,10 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { kindOfDataset } from '../../test-utils/datasetKinds.js';
+import { loadModule } from '../../test-utils/loadModule.js';
 import { loadForMount } from '../../test-utils/mountHooks.js';
+
+const { WANTED, WANTED_REPORTS } = await loadModule('sovdata/shared/index.ts');
 
 const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, loading: false, requireAuth() { globalThis.__asked++; } }; }",
@@ -17,7 +20,7 @@ const STUBS = {
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (to) => { globalThis.__went.push(String(new URLSearchParams(to))); }]; }
     export function useNavigate() { return (to) => { globalThis.__went.push(to); }; }
     export function Link(p) { return createElement('a', { href: p.to, onClick: p.onClick, 'aria-current': p['aria-current'] }, p.children); }`,
-  'lucide-react': ['Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  'lucide-react': ['Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
 const card = (over = {}) => ({
@@ -76,8 +79,11 @@ test('the list: search, country, order, the next page, and your own cards', asyn
   m.change(m.byLabel('Order'), 'asked');
   await flush();
   assert.equal(calls.at(-1)[1], '/v1/wanted?sort=asked&limit=20&q=bikes&country=DE');
+  assert.match(m.text(), /Other people don’t see that it is you who asks; Junction41 does/);
+  answer = () => res(200, { data: [], nextCursor: null });
   await press(m, 'Yours');
   assert.equal(calls.at(-1)[1], '/v1/me/wanted?limit=50');
+  assert.ok(m.text().includes(`until ${WANTED.keptDays} days after they are over`));
 });
 
 test('a list that can’t be read says so, and an older server has no cards', async () => {
@@ -97,6 +103,12 @@ test('the form: cards like yours while you type, what is wrong at its field, and
   let closed = 0;
   const m = await open('components/wanted/PostWanted.jsx', { onClose: () => { closed++; } });
   assert.equal(calls.length, 0);
+  // Who reads it: an open lock, and one press says the rest.
+  const [readers] = m.hosts().filter((n) => n.type === 'details');
+  assert.equal(readers.props['data-readers'], 'server');
+  assert.match(m.text(), /Everybody can read this card, Junction41’s server too\..*keeps your VerusID with the card.*sees who buys/);
+  assert.match(m.text(), /They don’t see who\. Only Junction41 knows that/);
+  assert.match(m.text(), /from the next full hour/);
   m.change(m.byLabel('Which data?'), 'e-bikes');
   await flush();
   assert.equal(calls.at(-1)[1], '/v1/wanted?q=e-bikes&limit=3');
@@ -112,6 +124,7 @@ test('the form: cards like yours while you type, what is wrong at its field, and
   m.change(m.byLabel('Type of column 2'), 'number');
   m.change(m.byLabel('Place (optional)'), 'Berlin');
   assert.equal(m.byLabel('wanted-place-hidden').props.checked, true);
+  assert.match(m.text(), /Hide the place until 5 people ask who have bought here before\..*can still find it out.*leave it out/);
   m.change(m.byLabel('Country'), 'DE');
   m.change(m.byLabel('The most you would pay for one row, in VRSCTEST'), '0.010');
   m.change(m.byLabel('How many rows you want'), '1000');
@@ -151,16 +164,64 @@ test('"I want this too" and back, and the last one who leaves ends the card', as
   await press(m, 'I want this too');
   assert.deepEqual(calls.at(-1).slice(0, 2), ['POST', '/v1/wanted/c1/me-too']);
   assert.match(m.text(), /by 4 people/);
-  assert.match(m.text(), /You ask for this\. Nobody else sees that/);
+  assert.match(m.text(), /You ask for this\. Other people don’t see that, only Junction41 does/);
   assert.throws(() => m.button('I have this data'), 'who asks does not answer');
   await press(m, 'Take me off');
   assert.deepEqual(calls.at(-2).slice(0, 2), ['DELETE', '/v1/wanted/c1/me-too']);
   assert.match(m.text(), /by 3 people/);
+  assert.match(m.text(), /You are off it\. Others see that from the next full hour/);
 
   await press(m, 'I want this too');
   answer = (method) => (method === 'DELETE' ? res(200, { data: { left: true } }) : res(404, { error: { code: 'CARD_NOT_FOUND', message: 'There is no such card, or it is over.' } }));
   await press(m, 'Take me off');
   assert.match(m.text(), /There is no such card, or it is over/);
+});
+
+test('a report: one of four reasons, about the card or about one answer, and nobody signed out sends one', async () => {
+  const dataset = kindOfDataset('bikes', { pricing: { currency: 'VRSCTEST', amount: '0.001' } });
+  answer = (method) => (method === 'POST' ? res(200, { data: { reported: true } }) : res(200, { data: page({ answers: 1, offers: [{ fit: FITS, dataset }] }) }));
+  const out = await open('pages/WantedPage.jsx');
+  await press(out, 'Report this card');
+  assert.deepEqual([globalThis.__asked, calls.length], [1, 1]);
+
+  globalThis.__user = me;
+  const m = await open('pages/WantedPage.jsx');
+  await press(m, 'Report this card');
+  assert.match(m.text(), /Nobody else learns that it was you/);
+  assert.equal(m.hosts().filter((n) => n.props.name === 'wanted-reason').length, WANTED_REPORTS.length);
+  calls = [];
+  await press(m, 'Send the report');
+  assert.deepEqual(calls, [], 'without a reason nothing is sent');
+  assert.match(m.text(), /Choose a reason/);
+  m.byLabel('It is about a private person').props.onChange({ target: { checked: true } });
+  await flush();
+  await press(m, 'Send the report');
+  assert.deepEqual(calls, [['POST', '/v1/wanted/c1/report', { reason: 'private_person' }]]);
+  assert.match(m.text(), /Junction41 has your report/);
+  m.click(m.byLabel('Close'));
+  await flush();
+  m.click(m.byLabel('Report this answer: Set bikes'));
+  await flush();
+  m.byLabel('It isn’t honest').props.onChange({ target: { checked: true } });
+  await flush();
+  answer = () => res(429, { error: { code: 'REPORTS_TODAY', message: 'You can report 10 times a day.' } });
+  await press(m, 'Send the report');
+  assert.deepEqual(calls.at(-1), ['POST', '/v1/wanted/c1/report', { reason: 'dishonest', seller: dataset.seller, datasetId: 'bikes' }]);
+  assert.match(m.text(), /You can report 10 times a day/);
+});
+
+test('the operator reads what was reported, and hides a card or shows it again', async () => {
+  const row = (over) => ({ cardId: 'c1', topic: 'Prices of e-bikes', place: 'Hidden Lane 5', columns: ['model', 'price'], hidden: false, seller: null, datasetId: null, reason: 'private_person', reports: 3, lastOn: '2026-12-26', ...over });
+  answer = (method) => res(200, { data: { id: 'c1', hidden: method === 'POST' } });
+  let read = 0;
+  const m = await open('components/wanted/WantedReports.jsx', { reports: [row(), row({ cardId: 'c2', hidden: true, reason: 'dishonest', reports: 1, seller: 'iSeller', datasetId: 'bikes' })], onChanged: () => { read++; } });
+  assert.match(m.text(), /Prices of e-bikes.*It is about a private person.*3 reports.*Hidden Lane 5.*model, price/);
+  assert.match(m.text(), /It isn’t honest.*1 report\b.*iSeller.*bikes/);
+  await press(m, 'Hide the card');
+  await press(m, 'Show it again');
+  assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['POST', '/v1/admin/wanted/c1/hide'], ['DELETE', '/v1/admin/wanted/c2/hide']]);
+  assert.equal(read, 2);
+  assert.match((await open('components/wanted/WantedReports.jsx', { reports: [] })).text(), /Nobody has reported a card/);
 });
 
 test('a seller answers: their datasets of rows, the best fit first, and can take one back', async () => {

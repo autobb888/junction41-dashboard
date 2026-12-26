@@ -6,8 +6,8 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { loadModule } from '../test-utils/loadModule.js';
 
 const EXAMPLES = JSON.parse(readFileSync(new URL('../test-fixtures/wanted-cards.json', import.meta.url), 'utf8'));
-const { cardHash, checkWantedCard, fitOf } = await loadModule('sovdata/shared/index.ts');
-const { cardFacts, countryName, emptyCard, fitLines, readCard } = await loadModule('utils/wanted.js');
+const { cardHash, checkWantedCard, fitOf, WANTED_REPORTS } = await loadModule('sovdata/shared/index.ts');
+const { cardFacts, countryName, emptyCard, fitLines, readCard, REASONS } = await loadModule('utils/wanted.js');
 
 test('a card has the same verdict, hash and fit here as in the SDK', () => {
   for (const { name, card, read, hash } of EXAMPLES.right) {
@@ -46,6 +46,10 @@ test('what is wrong is said in words for people, with its field', () => {
     assert.match(read.message, says);
     assert.doesNotMatch(read.message, /maxPrice|freshDays|placeFrom5/);
   }
+});
+
+test('every reason for a report has its words, in the order of the rules', () => {
+  assert.deepEqual(REASONS.map(([reason]) => reason), [...WANTED_REPORTS]);
 });
 
 const card = { country: 'DE', place: null, placeHidden: true, maxPrice: '0.01', currency: 'VRSCTEST', rows: 1000, freshDays: 90, asked: 12, askedBought: 4, columns: [{ name: 'a', type: 'string' }, { name: 'b', type: 'number' }] };

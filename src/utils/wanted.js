@@ -30,6 +30,15 @@ export const joinCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}/me-too`, { m
 export const leaveCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}/me-too`, { method: 'DELETE', retry429: false }));
 export const answerCard = (id, datasetId) => said(apiFetch(`/v1/wanted/${at(id)}/answers`, { method: 'POST', retry429: false, headers, body: JSON.stringify({ datasetId }) }));
 export const takeBack = (id, datasetId) => said(apiFetch(`/v1/wanted/${at(id)}/answers/${at(datasetId)}`, { method: 'DELETE', retry429: false }));
+export const reportCard = (id, report) => said(apiFetch(`/v1/wanted/${at(id)}/report`, { method: 'POST', retry429: false, headers, body: JSON.stringify(report) }));
+// For the operator.
+export const hideCard = (id) => said(apiFetch(`/v1/admin/wanted/${at(id)}/hide`, { method: 'POST' }));
+export const showCard = (id) => said(apiFetch(`/v1/admin/wanted/${at(id)}/hide`, { method: 'DELETE' }));
+
+/** [reason, words] for a report. The reasons are the rules' (WANTED_REPORTS). */
+export const REASONS = [
+  ['unlawful', 'It is against the law'], ['private_person', 'It is about a private person'], ['advertising', 'It is advertising'], ['dishonest', 'It isn’t honest'],
+];
 
 const count = (n) => n.toLocaleString('en-US');
 const dayText = (date) => parseLocalDate(date)?.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) ?? date;

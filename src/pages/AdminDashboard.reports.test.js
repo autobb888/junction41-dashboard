@@ -40,3 +40,19 @@ test('none, and a server that doesn\'t tell', async () => {
   await admin({});
   assert.doesNotMatch(m.text(), /Reported About a Warning|Nobody has reported/);
 });
+
+test('what people reported about wanted data, and the list is read again once a card is hidden', async () => {
+  const row = { cardId: 'c1', topic: 'Prices of e-bikes', place: '', columns: ['model'], hidden: false, seller: null, datasetId: null, reason: 'advertising', reports: 2, lastOn: '2026-12-26' };
+  const asked = [];
+  await admin({ wantedReports: [row] });
+  const before = globalThis.__api;
+  globalThis.fetch = globalThis.__api = (url, init) => { asked.push([init?.method ?? 'GET', String(url)]); return before(url, init); };
+  assert.match(m.text(), /What People Reported About Wanted Data.*Prices of e-bikes.*It is advertising\. 2 reports/);
+  m.click(m.button('Hide the card'));
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked[0], ['POST', '/v1/admin/wanted/c1/hide']);
+  assert.ok(asked.slice(1).some(([method, url]) => method === 'GET' && url.includes('admin-stats')));
+  m.unmount();
+  await admin({});
+  assert.doesNotMatch(m.text(), /Wanted Data/);
+});

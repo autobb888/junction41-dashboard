@@ -148,7 +148,7 @@ test('a notice about a dataset goes to the dataset, one about an order for it to
     row(2, { title: 'Deleted soon', data: { sellerVerusId: 'iSeller', datasetId: 'orchard-2026' } }),
     row(3, { jobId: null, title: 'Half a notice', data: { sellerVerusId: 'iSeller' } }),
     row(4, { jobId: null, title: 'Odd names', data: { sellerVerusId: 'i/x?', datasetId: 'a&b' } }),
-    row(5, { jobId: null, type: 'wanted.answered', title: 'An answer', data: { cardId: 'c1', topic: 'Tides', seller: 'iSeller', datasetId: 'tides' } }),
+    row(5, { jobId: null, type: 'wanted.answered', title: 'An answer', data: { cardId: 'c1', topic: 'Tides', seller: 'iSeller', answers: 2 } }),
   ];
   const m = await bell();
   m.click(m.byLabel('Notifications, 5 unread'));

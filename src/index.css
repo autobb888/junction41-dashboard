@@ -365,6 +365,15 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .wanted-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; align-items: end; }
 .wanted-tick { display: flex; align-items: flex-start; gap: 9px; margin-top: -10px; line-height: 1.5; }
 .wanted-tick input { margin-top: 3px; }
+.wanted-tick + .dataset-hint { margin-top: 5px; padding-left: 22px; }
+.wanted-lock { display: inline; vertical-align: -2px; margin-right: 3px; }
+.wanted-report { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+.wanted-report:hover { color: var(--text-primary); }
+.wanted-reasons { display: grid; gap: 10px; }
+.wanted-reasons > div { display: flex; align-items: center; gap: 9px; }
+.wanted-reports { max-height: 420px; overflow-y: auto; }
+.wanted-reports li { display: grid; gap: 4px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.wanted-reports b { color: var(--text-primary); }
 .wanted-column { display: grid; grid-template-columns: minmax(0, 1fr) 124px 34px; gap: 6px; width: 100%; }
 .wanted-column .dataset-remove:disabled { opacity: 0.3; }
 @media (min-width: 640px) { .wanted-window { border-radius: 16px; } }

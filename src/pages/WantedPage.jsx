@@ -5,6 +5,7 @@ import DatasetCard from '../components/datasets/DatasetCard';
 import AnswerWanted from '../components/wanted/AnswerWanted';
 import CardFacts from '../components/wanted/CardFacts';
 import FitLines from '../components/wanted/FitLines';
+import ReportWanted from '../components/wanted/ReportWanted';
 import { useAuth } from '../context/AuthContext';
 import { datasetKey } from '../hooks/useDatasets';
 import { WANTED } from '../sovdata/shared/index.ts';
@@ -23,7 +24,7 @@ function Yours({ card, busy, onJoin, onLeave, onAnswer, onTakeBack }) {
   if (ask) {
     return (
       <div className="wanted-yours">
-        <p>{`You ask for this. Nobody else sees that. We tell you when a seller answers.${card.asked === 1 ? ' You are the only one: if you take yourself off, the card is over.' : ''}`}</p>
+        <p>{`You ask for this. Other people don’t see that, only Junction41 does. We tell you when a seller answers.${card.asked === 1 ? ' If you take yourself off and nobody else asks, the card is over.' : ''}`}</p>
         <button type="button" className="btn-secondary" disabled={busy} onClick={onLeave}>Take me off</button>
       </div>
     );
@@ -54,6 +55,8 @@ function WantedCardPage({ id, waiting }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   const [answering, setAnswering] = useState(false);
+  const [reporting, setReporting] = useState(null); // the answer that is reported, or {} for the card
+  const [left, setLeft] = useState(false);
 
   const take = ({ data, error }) => setRead({ card: data, error });
   useEffect(() => { if (!waiting) readOneCard(id).then(take); }, [id, waiting]);
@@ -63,11 +66,13 @@ function WantedCardPage({ id, waiting }) {
     if (!user) { requireAuth(); return; }
     setBusy(true);
     setProblem(null);
+    setLeft(false);
     const answer = await request();
     if (answer.error) setProblem(answer.error.message);
     else { take(answer.data.left ? await readOneCard(id) : answer); after(); }
     setBusy(false);
   }
+  const report = (what) => { if (user) setReporting(what); else requireAuth(); };
 
   const back = <Link to="/sovbounties?kind=data" className="wanted-back"><ArrowLeft size={14} aria-hidden="true" /> Data wanted</Link>;
   if (error) {
@@ -93,10 +98,12 @@ function WantedCardPage({ id, waiting }) {
         {card.state === 'open' && <p className="dataset-hint">{`Open until ${openUntil(card)}, and longer if somebody joins.`}</p>}
         <Yours
           card={card} busy={busy}
-          onJoin={() => change(() => joinCard(id))} onLeave={() => change(() => leaveCard(id))}
+          onJoin={() => change(() => joinCard(id))} onLeave={() => change(() => leaveCard(id), () => setLeft(true))}
           onTakeBack={(datasetId) => change(() => takeBack(id, datasetId))} onAnswer={() => (user ? setAnswering(true) : requireAuth())}
         />
+        {left && <p role="status" className="dataset-hint">You are off it. Others see that from the next full hour.</p>}
         {problem && !answering && <p role="alert" className="dataset-problem">{problem}</p>}
+        {card.state === 'open' && <p className="dataset-hint"><button type="button" className="wanted-report" onClick={() => report({})}>Report this card</button></p>}
       </article>
 
       <h2>Datasets that answer it</h2>
@@ -105,9 +112,11 @@ function WantedCardPage({ id, waiting }) {
         {card.offers.map(({ fit, dataset }) => (
           <DatasetCard key={datasetKey(dataset)} dataset={dataset} onHire={() => navigate(`/sovagent/${encodeURIComponent(dataset.seller)}?dataset=${encodeURIComponent(dataset.datasetId)}`)}>
             <FitLines fit={fit} card={card} />
+            <p className="dataset-hint"><button type="button" className="wanted-report" aria-label={`Report this answer: ${shown(dataset.title)}`} onClick={() => report(dataset)}>Report this answer</button></p>
           </DatasetCard>
         ))}
       </div>
+      {reporting && <ReportWanted cardId={id} answer={reporting.datasetId && { ...reporting, title: shown(reporting.title) }} onClose={() => setReporting(null)} />}
       {answering && (
         <AnswerWanted
           card={card} seller={user.verusId} busy={busy} error={problem} onClose={() => { setAnswering(false); setProblem(null); }}

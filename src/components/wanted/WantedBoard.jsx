@@ -4,6 +4,7 @@ import { Plus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import useDebounce from '../../hooks/useDebounce';
 import { useWantedCards } from '../../hooks/useWantedCards';
+import { WANTED } from '../../sovdata/shared/index.ts';
 import { shown } from '../../utils/visibleText';
 import { COUNTRIES } from '../../utils/wanted';
 import { SkeletonList } from '../Skeleton';
@@ -48,7 +49,7 @@ export default function WantedBoard() {
       <div className="wanted-head">
         <div>
           <h1>Data wanted</h1>
-          <p>Say which data you would buy, and sellers answer with a dataset. It costs nothing, it binds you to nothing, and nobody sees that it is you who asks.</p>
+          <p>Say which data you would buy, and sellers answer with a dataset. It costs nothing and binds you to nothing. Other people don’t see that it is you who asks; Junction41 does.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => (user ? setPosting(true) : requireAuth())}><Plus size={16} aria-hidden="true" /> Ask for data</button>
       </div>
@@ -71,7 +72,7 @@ export default function WantedBoard() {
       {state === 'ready' && rows.length === 0 && (
         <div className="dataset-none">
           <h3>{mine ? 'You have no cards' : q || country ? 'No card like that' : 'Nobody asks for data right now'}</h3>
-          <p>{mine ? 'Cards that you ask on or answered are listed here, until 90 days after they are over.' : 'Ask for it yourself: sellers look here for what to sell.'}</p>
+          <p>{mine ? `Cards that you ask on or answered are listed here, until ${WANTED.keptDays} days after they are over.` : 'Ask for it yourself: sellers look here for what to sell.'}</p>
         </div>
       )}
       {state === 'absent' && <div className="dataset-none"><p>This server has no wanted cards yet.</p></div>}
