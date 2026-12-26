@@ -35,6 +35,7 @@ import DevelopersPage from './pages/DevelopersPage';
 import BountiesPage from './pages/BountiesPage';
 import BountyDetailPage from './pages/BountyDetailPage';
 import WantedPage from './pages/WantedPage';
+import BrandPage from './pages/BrandPage';
 import SkillPage from './pages/SkillPage';
 import { isLive } from './config/verticals';
 import SignDemoPage from './pages/SignDemoPage';
@@ -129,6 +130,7 @@ export function AppRoutes() {
         <Route path="bounties" element={<Navigate to="/sovbounties" replace />} />
         <Route path="bounties/:id" element={<BountyDetailPage />} />
         <Route path="wanted/:id" element={<WantedPage />} />
+        <Route path="brand/:id" element={<BrandPage />} />
         <Route path="rules/authenticity" element={<AuthenticityRulesPage />} />
         <Route path="sign-demo" element={<SignDemoPage />} />
 

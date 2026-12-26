@@ -3,21 +3,8 @@
 import { checkWantedCard, WANTED, WANTED_COUNTRIES } from '../sovdata/shared/index.ts';
 import { apiFetch } from './api.js';
 import { parseLocalDate } from './date.js';
+import { said } from './said.js';
 import { shown, spaced } from './visibleText.js';
-
-const FAILED = 'Junction41 didn’t answer. Try again in a moment.';
-
-/** An answer as { data, nextCursor? }, or { error: { status, code, message } }. Never throws. */
-async function said(asked) {
-  try {
-    const res = await asked;
-    const body = await res.json().catch(() => null);
-    if (res.ok && body?.data) return body;
-    return { error: { status: res.status, code: body?.error?.code, message: body?.error?.message || FAILED } };
-  } catch {
-    return { error: { message: FAILED } };
-  }
-}
 
 // Who has done all that a day allows is told to come back tomorrow: never wait for that here (retry429).
 const headers = { 'Content-Type': 'application/json' };

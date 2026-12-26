@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useSellerWarnings } from '../hooks/useSellerWarnings';
 
 /** The lines as Junction41 has them. They are printed as they are: no words are made here. */
-const linesOf = (warning) => (Array.isArray(warning) ? warning.filter((w) => typeof w?.text === 'string') : []);
+export const linesOf = (warning) => (Array.isArray(warning) ? warning.filter((w) => typeof w?.text === 'string') : []);
 
 /** On a card: that there is one. The lines stand on the seller's page, and here for whoever points at it or hears it. */
 export function WarningMark({ warning, className = '' }) {

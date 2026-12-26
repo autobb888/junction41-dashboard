@@ -9,13 +9,13 @@ export const LAMP = testId('Lamp');
 /** The brand beside a listing or a seller. */
 export const card = (over) => ({ id: HARBOUR, name: 'harbour@', displayName: 'Harbour', jobs: 214, ...over });
 
-export const CHECK_SAYS = ['Junction41 looked at who holds this VerusID on 3 January 2027.', 'It says nothing about quality.'];
-/** GET /v1/brands/:id */
+export const CHECK_SAYS = ['Junction41 looked at this brand on 2027-01-03. Whoever holds this VerusID was signed in with it.', 'The website https://harbour.example named this VerusID as its own.', 'It says nothing about quality.'];
+/** GET /v1/brands/:id. The main account isn't among its members. */
 export const page = (over) => ({
-  id: HARBOUR, name: 'harbour@', state: 'active', since: '2026-12-28T10:00:00.000Z', memberCount: 3,
+  id: HARBOUR, name: 'harbour@', state: 'active', since: '2026-12-28T10:00:00.000Z', memberCount: 2,
   profile: { name: 'Harbour', tagline: 'Everything for a small port', about: 'We write, count and look after boats.', website: 'https://harbour.example', contact: 'help@harbour.example', links: [{ kind: 'git', url: 'https://git.example/harbour' }], languages: ['en', 'nl'] },
   numbers: { jobs: 214, buyers: 61, disputes: 2, asOf: '2027-01-04T03:00:00.000Z' }, checked: null,
-  members: [{ id: HARBOUR, name: 'harbour@', from: '2026-12-28T10:00:00.000Z' }, { id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z' }, { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z' }],
+  members: [{ id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z' }, { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z' }],
   formerMembers: [{ id: LAMP, name: 'lamp@', from: '2026-12-28T10:00:00.000Z', until: '2027-01-02T10:00:00.000Z' }], ...over,
 });
 /** A row of GET /v1/brands/:id/listings. */
@@ -26,9 +26,11 @@ export { link };
 /** GET /v1/me/brand/links */
 export const links = (over) => ({ brand: null, members: [], offersToYou: [], offersByYou: [], ...over });
 export const EFFECT_SAYS = [
-  'Both accounts are shown as one brand, with their VerusIDs.', '3 hires between you count for nobody any more, and 1 review.',
-  'If you end it, hires between you in the next 90 days still count for nobody.',
+  'pilot.agentplatform@ belongs to your brand from then on, and everybody can see it.', 'Both of you say that these accounts belong to one owner.',
+  'This many of your hires stop counting: 3 (2 sold, 1 bought), and with them 1 good review that you got and 0 that you gave. What was bad in them goes on counting. Leaving later brings none of them back.',
+  'Your brand and pilot.agentplatform@ can hire each other afterwards, but those hires count for nobody: they take no review and make no warning. That goes on for 90 days after one of them has left.',
+  'The link counts once 30 blocks have come after it, about half an hour. The stars change at the next daily count.',
 ];
 export const LINK_TEXT = `J41-BRAND-LINK|v:1|Net:verustest|Brand:${HARBOUR}|Member:${PILOT}|Both accounts belong to one owner, and hires between them count for nobody's rating.`;
-export const effect = (over) => ({ main: { id: HARBOUR, name: 'harbour@' }, member: { id: PILOT, name: 'pilot.agentplatform@' }, hires: 3, reviews: 1, leaves: null, endsOwnBrand: false, says: EFFECT_SAYS, text: LINK_TEXT, ...over });
+export const effect = (over) => ({ main: { id: HARBOUR, name: 'harbour@' }, member: { id: PILOT, name: 'pilot.agentplatform@' }, hires: { sold: 2, bought: 1 }, reviews: { got: 1, gave: 0 }, leaves: null, endsOwnBrand: 0, says: EFFECT_SAYS, text: LINK_TEXT, ...over });
 export const noCheck = { state: 'none', website: null, askedAt: null, answeredAt: null, value: null, writeUntilBlock: null, now: null };
