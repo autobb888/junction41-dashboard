@@ -7,6 +7,7 @@ import { payConversionText } from '../utils/paymentQrCopy';
 import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
 import { toSats, WRONG_CODE } from '../utils/payCode';
+import { payCommand } from '../utils/payCommand';
 import { apiErrorMessage } from '../utils/paymentState';
 import { usePausedRef } from '../context/PausedContext';
 
@@ -22,8 +23,10 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * An order for a dataset is paid in a panel of its own (datasets/PaySalePanel.jsx).
  *
  * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown.
+ * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
+ * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  */
-export default function PaymentQR({ jobId, type, address, amount, currency, onTxDetected, leg, watch = true }) {
+export default function PaymentQR({ jobId, type, address, amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
   const [answer, setAnswer] = useState(null);
   const [polling, setPolling] = useState(true);
   const [detectedTxid, setDetectedTxid] = useState(null);
@@ -114,31 +117,40 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
     );
   }
 
+  // Four decimals, unless that would round it: the fee of a small order has more. The server asks for whole satoshis.
+  const shown = (coins) => {
+    const asked = toSats(coins) / 1e8;
+    const rounded = asked.toFixed(4);
+    return `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
+  };
+
   // Combined type: no QR (multi-output TX), show CLI command and addresses
-  if (type === 'combined' && qrData.sendcurrencyParams) {
+  if (type === 'combined') {
+    const command = payCommand(qrData.cliCommand, { buyer, payTo: { agent: address, fee: fee?.address }, amount, fee: fee?.amount });
+    if (!command) return <p role="alert" className="text-sm text-red-400">{WRONG_CODE}</p>;
     return (
       <div className="flex flex-col items-center gap-3">
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          Send a single transaction paying both agent and platform fee ({qrData.totalAmount?.toFixed?.(4)} {currency} total)
+          Send a single transaction paying both agent and platform fee ({shown(Number(amount) + Number(fee.amount))} total)
         </p>
         <div className="w-full space-y-2">
           <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Agent: {qrData.agentPayment?.amount?.toFixed?.(4)} {currency}</p>
-            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.agentPayment?.address}</p>
+            <p className="text-xs text-gray-400 mb-1">Agent: {shown(amount)}</p>
+            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
           </div>
           <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Platform fee: {qrData.feePayment?.amount?.toFixed?.(4)} {currency}</p>
-            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.feePayment?.address}</p>
+            <p className="text-xs text-gray-400 mb-1">Platform fee: {shown(fee.amount)}</p>
+            <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{fee.address}</p>
           </div>
         </div>
         <div className="w-full">
           <div className="flex items-center justify-between mb-1">
             <p className="text-xs text-gray-400">Verus command:</p>
-            <SignCopyButtons command={qrData.cliCommand} />
+            <SignCopyButtons command={command} />
           </div>
-          <div className="bg-gray-950 rounded p-3 font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">
-            {qrData.cliCommand}
-          </div>
+          <code className="block bg-gray-950 rounded p-3 font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all">
+            {command}
+          </code>
         </div>
         {!leg && polling && !detectedTxid && (
           <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-tertiary)' }}>
@@ -157,10 +169,6 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
 
   if (wrong) return <p role="alert" className="text-sm text-red-400">{WRONG_CODE}</p>;
 
-  // Four decimals, unless that would round it: the fee of a small order has more. The code asks for whole satoshis.
-  const asked = amountSats / 1e8;
-  const rounded = asked.toFixed(4);
-  const amountLabel = `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="bg-white p-3 rounded-lg max-w-full">
@@ -173,7 +181,7 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
         )}
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-        Scan the code with Verus Mobile to pay <span className="text-white font-medium">{amountLabel}</span>.
+        Scan the code with Verus Mobile to pay <span className="text-white font-medium">{shown(amount)}</span>.
         {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
         It works with the experimental deeplink switch left off.
       </p>

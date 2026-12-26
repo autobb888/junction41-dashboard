@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { reworkPayment, reworkLegCommand, isReworkExtension } from './reworkInvoice.js';
+import { reworkPayment, isReworkExtension } from './reworkInvoice.js';
 import * as reworkInvoice from './reworkInvoice.js';
 
 // WS5: a priced rework is paid before it starts.
@@ -48,22 +48,6 @@ test('I5: an invoice from an older backend (no legsRecorded) is treated as nothi
   assert.deepEqual(reworkPayment({ status: 'rework', reworkInvoice: old }, true).payAgent, true);
 });
 
-const extInvoice = {
-  agentPayment: { address: 'iSeller', amount: 2 },
-  feePayment: { address: 'iFee', amount: 0.1 },
-  currency: 'VRSCTEST',
-  sendcurrencyParams: [{ address: 'iSeller', amount: 2, currency: 'VRSCTEST' }, { address: 'iFee', amount: 0.1, currency: 'VRSCTEST' }],
-  cliCommand: `sendcurrency "buyer@" '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"},{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`,
-};
-
-test('I5: the command pays only the legs still missing', () => {
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: true }), extInvoice.cliCommand);
-  // Re-quoted with shellQuote (Task 2 fix round 1, I-2), from the older double-quoted form as well.
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: true }), `sendcurrency 'buyer@' '[{"address":"iFee","amount":0.1,"currency":"VRSCTEST"}]'`);
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: true, payFee: false }), `sendcurrency 'buyer@' '[{"address":"iSeller","amount":2,"currency":"VRSCTEST"}]'`);
-  assert.equal(reworkLegCommand(extInvoice, { payAgent: false, payFee: false }), null);
-});
-
 // Task 8 fix round 1 (M6): reworkPayBody sent one txid as both legs; the pay body is utils/legPay.legPayBody now.
 test('M6: reworkPayBody is gone (one txid is never sent as both legs)', () => {
   assert.equal(reworkInvoice.reworkPayBody, undefined);
@@ -88,7 +72,4 @@ test('minor: both JobActions fallbacks and the rework pay body are wired', () =>
   assert.match(src, /open=\{rework \? \{ agent: rework\.payAgent, fee: rework\.payFee \} : resume \? openFromRecorded\(resume\.legsRecorded\) : \{ agent: true, fee: true \}\}/);
   assert.match(src, /const submitLegPayment = async \(body\) => \{[\s\S]*?body: JSON\.stringify\(body\),/);
   assert.match(src, /if \(rework\?\.confirming\) \{/);
-  assert.match(src, /const payCommand = rework \? reworkLegCommand\(invoice, rework\) : \(invoice\?\.cliCommand \|\| null\);/);
-  // Task 6: the pay panel shows payCommand, or PAY_COMMAND_MISSING when it is null.
-  assert.match(src, /\{resumeOwed \? null : payCommand \? \([\s\S]*?<SignCopyButtons command=\{payCommand\} \/>[\s\S]*?\{PAY_COMMAND_MISSING\}/);
 });

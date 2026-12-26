@@ -27,6 +27,9 @@ export const EXTRA_PAYMENT_MESSAGE = 'We saw an extra payment for a part that wa
 /** The platform fee of a leg, as the server's code asks for it (backend: wallet-requests/hire-invoice.ts). Other answers round it their own way. */
 export const legFee = (amount) => +(Number(amount) * 0.05).toFixed(8);
 
+/** What a leg costs with its fee. */
+export const legTotal = (amount) => +(Number(amount) + legFee(amount)).toFixed(8);
+
 /** A 64-hex transaction id (an opid- or anything else is not). */
 export function isTxid(value) {
   return /^[a-fA-F0-9]{64}$/.test(String(value ?? '').trim());
@@ -161,18 +164,14 @@ export function strandedNotices(job) {
 }
 
 /**
- * Final fix wave (lane A I-3): the chat top-up card's payment, from GET /v1/jobs/:id/extension-invoice. The invoice
- * names its amounts agentPayment.amount, feePayment.amount and totalAmount; the card and the pay panel read amount,
- * fee and total. Spreading the invoice into the card (the old code, in two places) showed "undefined" for all three.
- * `amount` is what the buyer asked for: the payment codes are held against it, and not against the invoice.
+ * The chat top-up card's payment, from GET /v1/jobs/:id/extension-invoice. `amount` is what the buyer asked for: the card
+ * counts its fee and total from it (legFee, legTotal), and the payment codes and the wallet command are held against it.
  */
 export function budgetPaymentFromInvoice(invoice, { amount, ...extra }) {
   const inv = invoice || {};
   return {
     ...extra,
     amount: Number(amount),
-    fee: inv.feePayment?.amount,
-    total: inv.totalAmount,
     currency: inv.currency,
     cliCommand: inv.cliCommand,
   };

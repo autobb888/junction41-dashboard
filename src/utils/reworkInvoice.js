@@ -5,7 +5,6 @@
 // Fix round 1 (I5): never invite a second on-chain payment. A late payment ('unpaid') or a
 // payment whose legs are both recorded is "confirming"; with one leg recorded, only the
 // missing leg is offered.
-import { firstQuotedArg, sendCurrencyCommand } from './shellQuote.js';
 
 // Final fix wave (lane C M4): what the confirming panel says. A late payment (the invoice is
 // 'unpaid', or a recorded leg reads late: reworkInvoice.paymentLate) is not "received".
@@ -14,12 +13,6 @@ export const REWORK_COPY = {
   late: "Rework payment not mined in time. The rework is on hold until it confirms. Don't send it again.",
   partLate: 'The leg already sent is not mined yet. The rework starts once both legs confirm.',
 };
-
-/**
- * Task 6 (T2 parked minor): the pay panel's line when no wallet command can be built (the invoice lacks the leg's
- * address or the sender name could not be read). It replaced an empty code block and a `./verus -testnet null` copy.
- */
-export const PAY_COMMAND_MISSING = "The wallet command couldn't be built from this invoice. Reload the page. If it stays missing, send the amounts above from your wallet and paste the txid below.";
 
 /** The confirming panel's text for a reworkPayment() result. */
 export function reworkStatusText(rework) {
@@ -51,20 +44,6 @@ export function reworkPayment(job, isBuyer) {
     confirming: !payAgent && !payFee,
     late: late || inv.paymentLate === true,
   };
-}
-
-/** The sendcurrency command for only the legs still missing (null when none are). */
-export function reworkLegCommand(invoice, { payAgent, payFee }) {
-  if (!invoice) return null;
-  if (payAgent && payFee) return invoice.cliCommand;
-  if (!payAgent && !payFee) return null;
-  const want = payAgent ? invoice.agentPayment?.address : invoice.feePayment?.address;
-  const param = (invoice.sendcurrencyParams || []).find((p) => p && p.address === want);
-  // The backend quotes the sender with shellQuote (Task 2 fix round 1, I-2); firstQuotedArg also reads an older
-  // backend's plain double-quoted name, and the leg command is re-quoted either way.
-  const sender = firstQuotedArg(invoice.cliCommand, 'sendcurrency');
-  if (!param || !sender) return null;
-  return sendCurrencyCommand(sender, [param]);
 }
 
 /** A rework invoice row (GET /extensions `kind`) is not an extension to pay from the extension flow. */

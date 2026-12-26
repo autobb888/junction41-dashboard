@@ -3,6 +3,8 @@ import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
 import { legFee, legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { WRONG_CODE } from '../utils/payCode';
+import { payCommand } from '../utils/payCommand';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -19,7 +21,8 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
  *   amount, payTo              what the buyer agreed to pay, and to whom (utils/payCode.js payTo): the codes are held against both
  *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
- *   cliCommand                 the sendcurrency command for both outputs (shown only while both are open)
+ *   cliCommand, buyer          the server's sendcurrency command for both outputs (shown only while both are open, and only if
+ *                              it is the one for this amount and payTo), and who is signed in (utils/payCommand.js)
  *   readState()                async → { agent, fee, done } from the server
  *   onSubmit(body)             posts a pasted txid body ({ txid } | { agentTxid?, feeTxid? }); returns true when taken
  *   onDone()                   the leg is paid (or the job resumed)
@@ -27,7 +30,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open, cliCommand, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
+export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
   const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
@@ -99,6 +102,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
     }
   };
   const stillNeeded = missingLegText(legs);
+  const command = payCommand(cliCommand, { buyer, payTo, amount });
 
   const txidBox = (label, value, set, testId) => (
     <div>
@@ -142,15 +146,15 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
           : <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
       </div>
 
-      {bothOpen && cliCommand && (
+      {bothOpen && cliCommand !== undefined && (command ? (
         <div>
           <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
           <div className="bg-gray-950 p-2 rounded mb-2">
-            <code className="text-xs font-mono text-white break-all">{cliCommand}</code>
+            <code className="text-xs font-mono text-white break-all">{command}</code>
           </div>
-          <SignCopyButtons command={cliCommand} />
+          <SignCopyButtons command={command} />
         </div>
-      )}
+      ) : <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>)}
 
       {legCount > 0 && (
         <div className="space-y-2 border-t border-gray-800 pt-3">

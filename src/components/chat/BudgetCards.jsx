@@ -4,8 +4,10 @@ import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
 import PaidDirectly from '../PaidDirectly';
 import { apiFetch } from '../../utils/api';
-import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice } from '../../utils/legPay';
-import { payTo } from '../../utils/payCode';
+import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice, legFee, legTotal } from '../../utils/legPay';
+import { amountText } from '../../utils/currency';
+import { payTo, WRONG_CODE } from '../../utils/payCode';
+import { payCommand } from '../../utils/payCommand';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
 
@@ -16,6 +18,8 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
   const { jobId, jobStatus, budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError } = chat;
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const [failed, setFailed] = useState(null); // { id, text }: the answer that wasn't taken
+  const { amount: toPay, cliCommand } = budgetPayment ?? {};
+  const command = payCommand(cliCommand, { buyer: user, payTo: payTo(job), amount: toPay });
 
   /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
   async function answer(req, yes) {
@@ -98,19 +102,19 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             {missingLeg(budgetPayment.legsRecorded) ? (
               // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
               <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                {missingLegText(budgetPayment.legsRecorded)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${budgetPayment.fee} (platform fee)` : `${budgetPayment.amount} (sovagent)`} {budgetPayment.currency}
+                {missingLegText(budgetPayment.legsRecorded)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (platform fee)` : `${amountText(toPay)} (sovagent)`} {job?.currency}
               </div>
             ) : (
               <>
                 <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                  Send {budgetPayment.total} {budgetPayment.currency} ({budgetPayment.amount} + {budgetPayment.fee} fee)
+                  Send {amountText(legTotal(toPay))} {job?.currency} ({amountText(toPay)} + {amountText(legFee(toPay))} fee)
                 </div>
-                <div style={{ position: 'relative', marginBottom: 8 }}>
+                {command ? <div style={{ position: 'relative', marginBottom: 8 }}>
                   <pre style={{ background: 'var(--chat-bg, #0a0a0a)', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid var(--chat-line, #1a1a2e)' }}>
-                    {budgetPayment.cliCommand}
+                    {command}
                   </pre>
-                  <SignCopyButtons command={budgetPayment.cliCommand} className="absolute top-1 right-1" />
-                </div>
+                  <SignCopyButtons command={command} className="absolute top-1 right-1" />
+                </div> : <div role="alert" style={{ fontSize: 12, color: '#ef4444', marginBottom: 8 }}>{WRONG_CODE}</div>}
               </>
             )}
             {/* Follow-up Task 8: a budget top-up is an extension; Verus Mobile pays it in two one-output scans, and a
@@ -118,9 +122,9 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             <LegPayPanel
               jobId={jobId}
               leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
-              amount={budgetPayment.amount}
+              amount={toPay}
               payTo={payTo(job)}
-              currency={budgetPayment.currency}
+              currency={job?.currency}
               open={budgetPayment.legsRecorded ? openFromRecorded(budgetPayment.legsRecorded) : { agent: true, fee: true }}
               closeWhenRecorded
               readState={async () => {

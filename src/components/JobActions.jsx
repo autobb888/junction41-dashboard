@@ -18,9 +18,11 @@ import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import AwayNote from './AwayNote';
-import { payTo } from '../utils/payCode';
-import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { payTo, WRONG_CODE } from '../utils/payCode';
+import { payCommand } from '../utils/payCommand';
+import { amountText } from '../utils/currency';
+import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
+import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, owesRefund, refundState } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
@@ -136,6 +138,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
  * and pasted txids, each saying which leg it paid. The job resumes once both legs are recorded and confirmed.
  */
 function ReactivationPayPanel({ job, setError, onDone, onClose }) {
+  const { user } = useAuth();
   const [invoice, setInvoice] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -181,6 +184,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
           currency={invoice.currency || job.currency}
           open={{ agent: !invoice.legsRecorded?.agent, fee: !invoice.legsRecorded?.fee }}
           cliCommand={invoice.cliCommand}
+          buyer={user}
           readState={async () => {
             const r = await fetch(`${API_BASE}/v1/jobs/${job.id}`, { credentials: 'include' });
             if (!r.ok) return null;
@@ -206,6 +210,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
 function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel, rework, resume }) {
   // Final fix wave (lane C I1): a payment hold is not an idle pause; no free resume there.
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
+  const { user } = useAuth();
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
@@ -495,7 +500,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   // Fix round 1 (I4): a half-paid extension owes one leg; the CLI's command for both outputs would pay the other again.
   const resumeOwed = resume && !rework ? missingLeg(resume.legsRecorded) : null;
   const asked = rework?.amount ?? resume?.amount ?? Number(extAmount); // the invoice was made for it
-  const payCommand = rework ? reworkLegCommand(invoice, rework) : (invoice?.cliCommand || null);
+  const command = payCommand(invoice.cliCommand, { buyer: user, payTo: payTo(job), amount: asked, open: rework ? { agent: rework.payAgent, fee: rework.payFee } : undefined });
+  const [agentText, feeText, totalText] = [asked, legFee(asked), legTotal(asked)].map(amountText);
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
       <h4 className="text-white font-medium text-sm">{rework ? 'Rework Payment' : 'Extension Payment'}</h4>
@@ -512,33 +518,32 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           {resumeOwed ? (
             <p className="text-xs text-gray-400 mb-1">
               {missingLegText(resume.legsRecorded)} Still to pay: <span className="text-white font-mono">
-                {resumeOwed === 'agent' ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
+                {resumeOwed === 'agent' ? `${agentText} (sovagent)` : `${feeText} (platform fee)`} {job.currency}
               </span>
             </p>
           ) : rework && !(rework.payAgent && rework.payFee) ? (
             <p className="text-xs text-gray-400 mb-1">
               One leg is already received. Still to pay: <span className="text-white font-mono">
-                {rework.payAgent ? `${invoice.agentPayment?.amount} (sovagent)` : `${invoice.feePayment?.amount} (platform fee)`} {invoice.currency}
+                {rework.payAgent ? `${agentText} (sovagent)` : `${feeText} (platform fee)`} {job.currency}
               </span>
             </p>
           ) : (
             <>
-              <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{invoice.totalAmount} {invoice.currency}</span></p>
-              <p className="text-xs text-gray-500">Agent: {invoice.agentPayment?.amount} + Fee: {invoice.feePayment?.amount}</p>
+              <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{totalText} {job.currency}</span></p>
+              <p className="text-xs text-gray-500">Agent: {agentText} + Fee: {feeText}</p>
             </>
           )}
         </div>
-        {/* Task 6 (T2 parked minor): a command that cannot be built shows a line, not an empty block and `./verus -testnet null`. */}
-        {resumeOwed ? null : payCommand ? (
+        {resumeOwed ? null : command ? (
           <div>
             <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
             <div className="bg-gray-950 p-2 rounded mb-2">
-              <code className="text-xs font-mono text-white break-all">{payCommand}</code>
+              <code className="text-xs font-mono text-white break-all">{command}</code>
             </div>
-            <SignCopyButtons command={payCommand} />
+            <SignCopyButtons command={command} />
           </div>
         ) : (
-          <p className="text-xs text-amber-400" role="status">{PAY_COMMAND_MISSING}</p>
+          <p className="text-xs text-red-400" role="alert">{WRONG_CODE}</p>
         )}
         {/* Follow-up Task 8: Verus Mobile pays one output per scan; each leg gets its own invoice. */}
         {extId ? (
@@ -610,6 +615,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const [currentDispute, setCurrentDispute] = useState(null);
   const [extensionAmount, setExtensionAmount] = useState('');
   const [extensionInvoice, setExtensionInvoice] = useState(null);
+  const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
   const [extensions, setExtensions] = useState([]);
@@ -1380,7 +1386,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <PaymentQR
             jobId={job.id}
             type="combined"
+            address={payTo(job).agent}
             amount={job.amount}
+            fee={{ address: payTo(job).fee, amount: job.payment?.feeAmount }}
+            buyer={user}
             currency={job.currency}
             onTxDetected={(txid) => setSignatureInput(txid)}
           />
@@ -1489,16 +1498,16 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             <div className="space-y-3">
               <PaidDirectly />
               <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-                <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{extensionInvoice.totalAmount} {extensionInvoice.currency}</span></p>
-                <p className="text-xs text-gray-500">Agent: {extensionInvoice.agentPayment?.amount} + Fee: {extensionInvoice.feePayment?.amount}</p>
+                <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{amountText(legTotal(extensionAmount))} {job.currency}</span></p>
+                <p className="text-xs text-gray-500">Agent: {amountText(Number(extensionAmount))} + Fee: {amountText(legFee(extensionAmount))}</p>
               </div>
-              <div>
+              {extensionCommand ? <div>
                 <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
                 <div className="flex items-center gap-2 mb-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all bg-gray-950 p-2 rounded">{extensionInvoice.cliCommand}</code>
+                  <code className="text-xs font-mono text-white flex-1 break-all bg-gray-950 p-2 rounded">{extensionCommand}</code>
                 </div>
-                <SignCopyButtons command={extensionInvoice.cliCommand} />
-              </div>
+                <SignCopyButtons command={extensionCommand} />
+              </div> : <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}
 
               {/* Follow-up Task 8: two one-output scans (Verus Mobile), or a pasted txid per leg. */}
               <LegPayPanel

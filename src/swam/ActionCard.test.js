@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { codeOf } from '../test-utils/payCodes.js';
+import { codeOf, payCommandOf } from '../test-utils/payCodes.js';
 import { flush, job, reply, swamRig, T } from '../test-utils/swamRig.js';
 
 const rig = swamRig();
@@ -11,7 +11,7 @@ beforeEach(rig.start);
 afterEach(rig.stop);
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
-const INVOICE = { agentPayment: { amount: 1, address: 'RSeller' }, feePayment: { amount: 0.05, address: 'RFee' }, totalAmount: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+const APPROVED = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: payCommandOf('iMe', 1, { coin: null }) };
 const toggle = (m) => m.find((n) => n.type === 'button' && n.props['aria-controls']?.startsWith('actions-'));
 const head = (m) => m.textOf(toggle(m)).replace(/\s+/g, ' ').trim();
 const body = (m) => m.find((n) => n.props.id === toggle(m).props['aria-controls']);
@@ -52,7 +52,7 @@ test('ask for more time', async () => {
 });
 
 test('answer a budget request: approve it, then pay it', async () => {
-  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = APPROVED;
   const m = await rig.show([job('a')]);
   assert.equal(open(m), false);
   m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
@@ -64,6 +64,7 @@ test('answer a budget request: approve it, then pay it', async () => {
   assert.equal(open(m), true, 'the payment it opened is still to do');
   assert.match(head(m), /Pay for the extra budget/);
   assert.match(m.textOf(body(m)), /Send\s+1.05/);
+  assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), APPROVED.cliCommand);
 });
 
 test('answer a request for more time from the sovagent: the card opens by itself', async () => {
@@ -144,10 +145,11 @@ test('answer a rework offer', async () => {
 
 test('pay for a rework', async () => {
   payable();
-  rig.answers['/v1/jobs/a/extension-invoice'] = INVOICE;
+  rig.answers['/v1/jobs/a/extension-invoice'] = { cliCommand: payCommandOf('me@', 1) };
   const m = await rig.show([job('a', { status: 'rework', reworkInvoice: { extensionId: 'rw1', amount: 1, fee: 0.05, status: 'approved', legsRecorded: {} } })]);
   assert.equal(head(m), 'Pay for the rework');
   assert.deepEqual(invoices(), ['agent', 'fee']);
+  assert.ok(m.text().includes(payCommandOf('me@', 1)));
 });
 
 test('review: the window opens by itself, and a button brings it back', async () => {
@@ -255,7 +257,7 @@ test('a payment you closed stays closed when its first part arrives', async () =
 });
 
 test('a half-typed payment for extra budget survives looking at another project', async () => {
-  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = APPROVED;
   const m = await rig.show([job('a'), job('b')], 'a');
   m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
   await m.press(m.button('approve'));
@@ -371,7 +373,7 @@ test('with one part left to pay, the open code asks nothing out of sight', async
 });
 
 test('an open payment for extra budget asks nothing out of sight', async () => {
-  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = APPROVED;
   const m = await rig.show([job('a'), job('b')], 'a');
   m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
   await m.press(m.button('approve'));
@@ -386,13 +388,14 @@ const AGREED = (over = {}) => ({ id: 'e1', status: 'approved', requester: 'iMe',
 test('more time that was agreed but not paid: the card opens by itself and leads to the payment', async () => {
   payable();
   rig.answers['/v1/jobs/a/extensions'] = [AGREED()];
-  rig.answers['/v1/jobs/a/extension-invoice'] = { ...INVOICE, agentPayment: { amount: 2, address: 'RSeller' }, feePayment: { amount: 0.1, address: 'RFee' }, totalAmount: 2.1 };
+  rig.answers['/v1/jobs/a/extension-invoice'] = { cliCommand: payCommandOf('me@', 2) };
   const m = await rig.show([job('a')]);
   assert.equal(head(m), 'Pay for more time');
   assert.equal(open(m), true);
   assert.equal(globalThis.__swam.projects[0].state, 'needs-you');
   await m.press(m.button('Pay 2 VRSC'));
   assert.match(m.textOf(body(m)), /Total:\s+2.1/);
+  assert.ok(m.text().includes(payCommandOf('me@', 2)));
   assert.doesNotMatch(m.textOf(body(m)), /Sign to|Paste Signature/, 'nothing to sign here');
   const legs = rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams);
   assert.deepEqual(legs.map((q) => [q.get('type'), q.get('leg'), q.get('legId')]).sort(), [['agent', 'extension', 'e1'], ['fee', 'extension', 'e1']]);
@@ -440,7 +443,7 @@ test('agreed time is not asked for twice, nor when it cannot be paid', async () 
 });
 
 test('a budget request you just approved is paid in one place', async () => {
-  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ amount: 1 })]; return reply({ extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' }); };
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ amount: 1 })]; return reply(APPROVED); };
   const m = await rig.show([job('a', { status: 'paused' }), job('b')], 'a');
   m.act(() => rig.socket(m, 'a').fire('budget_request', { id: 'b1', requester: 'agent', amount: 1, currency: 'VRSC', reason: 'More pages' }));
   await m.press(m.button('approve'));
@@ -478,7 +481,7 @@ test('asking for more time is followed from then on', async () => {
 
 test('finishing a half-paid extension shows its payment and no empty signature form', async () => {
   payable();
-  rig.answers['/v1/jobs/a/extension-invoice'] = INVOICE;
+  rig.answers['/v1/jobs/a/extension-invoice'] = { cliCommand: payCommandOf('me@', 1) };
   const half = { extensionId: 'e1', amount: 1, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: {}, paymentLate: false };
   const m = await rig.show([job('a', { extensionsAwaitingConfirmation: [half] })]);
   await m.press(lastButton(m, 'Pay the platform fee'));

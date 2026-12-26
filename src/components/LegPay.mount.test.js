@@ -10,7 +10,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { codeOf, FEE_R, payCode, SELLER_R } from '../test-utils/payCodes.js';
+import { codeOf, FEE_R, payCode, payCommandOf, SELLER_R } from '../test-utils/payCodes.js';
 
 const T1 = 'a'.repeat(64);
 const T2 = 'b'.repeat(64);
@@ -66,7 +66,8 @@ async function mountActions(props) {
 const input = (m, testId) => m.find((n) => n.type === 'input' && n.props['data-testid'] === testId);
 const lastButton = (m, re) => { const bs = m.hosts().filter((n) => n.type === 'button' && re.test(m.textOf(n))); assert.ok(bs.length, `no button ${re}`); return bs[bs.length - 1]; };
 
-const INVOICE = { agentPayment: { amount: 2, address: 'RSeller' }, feePayment: { amount: 0.1, address: 'RFee' }, totalAmount: 2.1, currency: 'VRSCTEST', cliCommand: "./verus -testnet sendcurrency 'buyer@' '[...]'" };
+const INVOICE = { agentPayment: { amount: 2, address: SELLER_R }, feePayment: { amount: 0.1, address: FEE_R }, totalAmount: 2.1, currency: 'VRSCTEST', cliCommand: payCommandOf('buyer@', 2) };
+const APPROVED = { extensionId: 'e3', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', cliCommand: payCommandOf('iBuyer', 2, { coin: null }) };
 
 async function openExtension() {
   route(/\/v1\/jobs\/j1\/extensions$/, ok({ id: 'e1', status: 'approved' }), 'POST');
@@ -127,7 +128,7 @@ test('extension: a malformed txid is refused in the browser; nothing is sent', a
 });
 
 test('rework: only the leg still missing gets a scan and a box; the body carries only that leg', async () => {
-  route(/\/extension-invoice\?amount=3/, ok({ ...INVOICE, agentPayment: { amount: 3, address: 'RSeller' }, feePayment: { amount: 0.15, address: 'RFee' } }));
+  route(/\/extension-invoice\?amount=3/, ok({ ...INVOICE, agentPayment: { amount: 3, address: SELLER_R }, feePayment: { amount: 0.15, address: FEE_R }, cliCommand: payCommandOf('buyer@', 3) }));
   route(/\/payment-qr\?/, QR);
   route(/\/extensions\/rw1\/payment$/, ok({ status: 'approved' }), 'POST');
   const m = await mountActions({ job: job({ status: 'rework', reworkInvoice: { extensionId: 'rw1', amount: 3, fee: 0.15, status: 'approved', legsRecorded: { agent: true, fee: false } } }) });
@@ -142,7 +143,7 @@ test('rework: only the leg still missing gets a scan and a box; the body carries
 
 test('paid reactivation: opens the invoice, scans both legs by its id, sends two txids as two legs', async () => {
   let updated = 0;
-  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: 'cmd' }), 'POST');
+  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: payCommandOf('buyer@', 2) }), 'POST');
   route(/\/payment-qr\?/, QR);
   route(/\/v1\/jobs\/j1\/reactivate$/, ok({ status: 'paused', reactivationId: 'r1', awaitingConfirmations: true }), 'POST');
   const m = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }), onUpdate() { updated += 1; } });
@@ -161,7 +162,7 @@ test('paid reactivation: opens the invoice, scans both legs by its id, sends two
 });
 
 test('paid reactivation: a leg already recorded on the invoice is not offered again', async () => {
-  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, currency: 'VRSCTEST', legsRecorded: { agent: true, fee: false }, cliCommand: 'cmd' }), 'POST');
+  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, currency: 'VRSCTEST', legsRecorded: { agent: true, fee: false }, cliCommand: payCommandOf('buyer@', 2) }), 'POST');
   route(/\/payment-qr\?/, QR);
   const m = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }) });
   m.click(m.button(/Reactivate \(/));
@@ -295,7 +296,7 @@ const CHAT_STUBS = {
 test('chat budget card: an approved top-up is paid in two scans by its extension id; a pasted labour txid is the labour leg only', async () => {
   globalThis.__sock = undefined;
   route(/\/budget-requests$/, ok([{ id: 'b1', status: 'pending', amount: 2, currency: 'VRSCTEST', reason: 'more' }]));
-  route(/\/budget-request\/b1\/approve$/, ok({ extensionId: 'e3', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', cliCommand: 'cmd' }), 'POST');
+  route(/\/budget-request\/b1\/approve$/, ok(APPROVED), 'POST');
   route(/\/payment-qr\?/, QR);
   route(/\/extensions\/e3\/payment$/, ok({ status: 'approved' }), 'POST');
   route(/\/v1\/chat\/token/, ok({ token: 't' }));
@@ -308,6 +309,7 @@ test('chat budget card: an approved top-up is paid in two scans by its extension
   await flush();
   m.click(m.button('approve'));
   await flush();
+  assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), APPROVED.cliCommand);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e3', 'type=fee&leg=extension&legId=e3'].sort());
   m.change(input(m, 'txid-agent'), T1);
   m.click(m.button('submit'));
@@ -369,6 +371,7 @@ test('A-I3 chat: an approved budget top-up shows the invoice amounts on the card
   const text = m.text();
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
+  assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
   assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e7', 'type=fee&leg=extension&legId=e7'].sort());
@@ -440,6 +443,7 @@ test('A-I3 chat: an extension approved from the session-ending bar shows the inv
   const text = m.text();
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
+  assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
   assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e8', 'type=fee&leg=extension&legId=e8'].sort());
@@ -479,7 +483,7 @@ function saysFirst(m, name) {
 }
 
 test('a hire: both codes, one transaction, or step by step, it is said first who gets the money', async () => {
-  route(/\/payment-qr\?type=combined/, ok({ sendcurrencyParams: [], totalAmount: 5.25, agentPayment: { amount: 5, address: 'iSeller' }, feePayment: { amount: 0.25, address: 'RFee' }, cliCommand: 'cmd' }));
+  route(/\/payment-qr\?type=combined/, ok({ cliCommand: payCommandOf('buyer@', 5) }));
   route(/\/payment-qr\?/, QR);
   const unpaid = job({ status: 'accepted', payment: { feeAmount: 0.25 } });
   const both = await mountActions({ job: unpaid });
@@ -509,7 +513,7 @@ test('the 5% goes to Junction41, and that is what step 2 says', async () => {
 test('more time, a rework, a restart and a top-up in the chat: the same is said first', async () => {
   saysFirst(await openExtension(), 'extension');
 
-  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: 'cmd' }), 'POST');
+  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, fee: 0.1, currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: payCommandOf('buyer@', 2) }), 'POST');
   const paused = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }) });
   paused.click(paused.button(/Reactivate \(/));
   await flush();
@@ -523,7 +527,7 @@ test('more time, a rework, a restart and a top-up in the chat: the same is said 
   saysFirst(more, 'more time for a paused hire');
 
   const chat = (await loadForMount('components/chat/BudgetCards.jsx', { stubs: { '../SignCopyButtons': none, '../ExtensionPayGate': GATE, 'react-qr-code': QR_STUB } }))({
-    chat: { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], setBudgetRequests() {}, setBudgetPayment() {}, budgetPayError: null, setBudgetPayError() {}, budgetPayment: { extensionId: 'e3', amount: 2, fee: 0.1, total: 2.1, currency: 'VRSCTEST', cliCommand: 'cmd' } },
+    chat: { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], setBudgetRequests() {}, setBudgetPayment() {}, budgetPayError: null, setBudgetPayError() {}, budgetPayment: APPROVED },
     job: job(), user: { verusId: 'iBuyer' },
   });
   mounted.push(chat);

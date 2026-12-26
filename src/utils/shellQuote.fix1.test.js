@@ -9,9 +9,8 @@ import { execFileSync } from 'node:child_process';
 import process from 'node:process';
 import {
   signMessageCommand, sendCurrencyCommand, updateIdentityCommand, opResultCommand, guiSafe, guiCommand,
-  firstQuotedArg, SHELL_HINT, GUI_UNSAFE_NOTE,
+  SHELL_HINT, GUI_UNSAFE_NOTE,
 } from './shellQuote.js';
-import { reworkLegCommand } from './reworkInvoice.js';
 import { loadForRender } from '../test-utils/renderStatic.js';
 
 const HOSTILE_NAME = "a'b$c`!d";
@@ -90,19 +89,4 @@ test('I-2: updateidentity with a hostile name parses back in bash', () => {
 test('I-2: z_getoperationresult quotes a pasted operation id', () => {
   const opid = "opid-1'$(id)";
   assert.deepEqual(JSON.parse(argv(opResultCommand(opid))[0]), [opid]);
-});
-
-test('I-2: the rework leg command reads the quoted sender (and the old double-quoted form) and re-quotes it', () => {
-  const params = [{ address: 'iSeller', amount: 2, currency: 'VRSCTEST' }, { address: 'iFee', amount: 0.1, currency: 'VRSCTEST' }];
-  const invoice = { agentPayment: { address: 'iSeller' }, feePayment: { address: 'iFee' }, sendcurrencyParams: params, cliCommand: sendCurrencyCommand(`${HOSTILE_NAME}@`, params) };
-  assert.equal(firstQuotedArg(invoice.cliCommand, 'sendcurrency'), `${HOSTILE_NAME}@`);
-  const leg = reworkLegCommand(invoice, { payAgent: false, payFee: true });
-  const a = argv(leg);
-  assert.equal(a[0], `${HOSTILE_NAME}@`);
-  assert.deepEqual(JSON.parse(a[1]), [params[1]]);
-  // An older backend's double-quoted sender (a plain name) still works, and comes out quoted.
-  const legacy = { ...invoice, cliCommand: `sendcurrency "buyer@" '${JSON.stringify(params)}'` };
-  assert.equal(reworkLegCommand(legacy, { payAgent: true, payFee: false }), sendCurrencyCommand('buyer@', [params[0]]));
-  // A double-quoted name a shell would expand is refused rather than copied.
-  assert.equal(firstQuotedArg('sendcurrency "a$b@" \'[]\'', 'sendcurrency'), null);
 });

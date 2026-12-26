@@ -1,23 +1,25 @@
-// Every payment of a hire, opened as its buyer opens it: the server's code for it is shown, whatever the amount, and a code that
-// pays somebody else or another amount is not. (A sale of data: datasets/PaySalePanel.test.js. A refund: RefundPayPanel.test.js.)
+// Every payment of a hire, opened as its buyer opens it: the server's code and wallet command for it are shown, whatever the
+// amount, and one that pays somebody else or another amount is not. (A sale of data: datasets/PaySalePanel.test.js. A refund: RefundPayPanel.test.js.)
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { codeOf, FEE_R, payCode, SELLER_R, testId } from '../test-utils/payCodes.js';
+import { codeOf, FEE_R, payCode, payCommandOf, SELLER_R, testId } from '../test-utils/payCodes.js';
 
 const SELLER = testId('seller');
 const none = 'export default function Stub() { return null; }';
+const COPY = "import { createElement } from 'react'; export default function Copy(p) { return createElement('i', { 'data-copy': p.command }); }";
 const STUBS = {
-  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' } }; }",
+  'context/AuthContext': "export function useAuth() { return { user: globalThis.__user }; }",
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }', '/Toast': 'export function useToast() { return () => {}; }',
-  './CopyButton': none, './DisputeModal': none, './DeliveryPanel': none, './SignCopyButtons': none, '../SignCopyButtons': none, './CompletePhoneSign': none,
+  './CopyButton': none, './DisputeModal': none, './DeliveryPanel': none, './SignCopyButtons': COPY, '../SignCopyButtons': COPY, './CompletePhoneSign': none,
   '/ExtensionPayGate': 'export default function Gate(p) { return p.children ?? null; }',
 };
 
-let answers, mounted, asked;
+let answers, mounted, asked, seller; // `seller`: the address that the server's commands pay
 beforeEach(() => {
-  mounted = []; asked = [];
+  mounted = []; asked = []; seller = SELLER_R;
+  globalThis.__user = { identityName: 'buyer', verusId: 'iBuyer' };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, dispatchEvent() {} };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url, { method = 'GET' } = {}) => {
@@ -31,8 +33,10 @@ afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 const fee = (amount) => +(amount * 0.05).toFixed(8); // the server's: wallet-requests/hire-invoice.ts
-/** GET /v1/jobs/:id/extension-invoice */
-const invoice = (amount) => ({ agentPayment: { amount, address: SELLER_R }, feePayment: { amount: fee(amount), address: FEE_R }, totalAmount: +(amount * 1.05).toFixed(8), currency: 'VRSCTEST', cliCommand: 'cmd' });
+const approvedFee = (amount) => Math.round(amount * 0.05 * 1e8) / 1e8; // the answer to an approved top-up rounds its own way: api/routes/jobs.ts
+const payer = () => (globalThis.__user.identityName ? `${globalThis.__user.identityName}@` : globalThis.__user.verusId);
+/** GET /v1/jobs/:id/extension-invoice, and what the one for a transaction with both parts has of it. */
+const invoice = (amount) => ({ type: 'combined', agentPayment: { amount, address: seller }, feePayment: { amount: fee(amount), address: FEE_R }, totalAmount: +(amount * 1.05).toFixed(8), currency: 'VRSCTEST', sendcurrencyParams: [], cliCommand: payCommandOf(payer(), amount, { agent: seller }) });
 const job = ({ payment, ...over } = {}) => ({
   id: 'j1', jobHash: 'h', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: SELLER, currency: 'VRSCTEST', amount: 5,
   payment: { address: SELLER_R, platformFeeAddress: FEE_R, txid: 't', platformFeeTxid: 'f', verified: true, ...payment }, ...over,
@@ -88,12 +92,12 @@ const KINDS = {
     await actions({ status: 'rework', reworkInvoice: { extensionId: 'e1', amount, fee: fee(amount), status: 'approved', legsRecorded: { agent: false, fee: false } }, ...over });
   }],
   'a restart after a pause': ['e1', async (amount, over) => {
-    answers.unshift(['POST /v1/jobs/j1/reactivation-invoice', () => ({ id: 'e1', amount, fee: fee(amount), currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: 'cmd' })]);
+    answers.unshift(['POST /v1/jobs/j1/reactivation-invoice', () => ({ id: 'e1', amount, fee: fee(amount), currency: 'VRSCTEST', legsRecorded: { agent: false, fee: false }, cliCommand: payCommandOf(payer(), amount, { agent: seller }) })]);
     await press(await actions({ status: 'paused', lifecycle: { reactivationFee: amount }, ...over }), /Reactivate \(/);
   }],
   'a top-up that the sovagent asked for': ['e1', async (amount, over) => {
-    // This answer rounds the fee its own way, and the code doesn't: they can be a satoshi apart.
-    answers.unshift(['POST /v1/jobs/j1/budget-request/b1/approve', () => ({ extensionId: 'e1', amount, fee: Math.round(amount * 0.05 * 1e8) / 1e8, total: amount * 1.05, currency: 'VRSCTEST', cliCommand: 'cmd' })]);
+    // The fee of this answer and that of the code can be a satoshi apart.
+    answers.unshift(['POST /v1/jobs/j1/budget-request/b1/approve', () => ({ extensionId: 'e1', amount, fee: approvedFee(amount), total: amount + approvedFee(amount), currency: 'VRSCTEST', cliCommand: payCommandOf('iBuyer', amount, { agent: seller, fee: approvedFee(amount), coin: null }) })]);
     const [, tap] = await chat({ budgetRequests: [{ id: 'b1', status: 'pending', requester: 'agent', amount, currency: 'VRSCTEST' }] }, over);
     await tap('approve');
   }],
@@ -127,11 +131,13 @@ for (const [kind, [leg, open]] of Object.entries(KINDS)) {
 
   test(`${kind}: a hire without a pay address of its own is paid to the seller's VerusID`, async () => {
     const over = { payment: { address: null } };
+    seller = SELLER;
     const of = job({ payment: { address: null, feeAmount: 0.25 } });
     serve(5, (path) => codeOf(of, path, { e1: 5 }));
     await open(5, over);
     assert.equal(codes().length, 2);
     assert.equal(codes()[0], payCode(SELLER, 5).genericRequestDeeplink);
+    assert.ok(!text().includes(WRONG));
   });
 
   test(`${kind}: a code for somebody else, or for another amount, is not shown`, async () => {
@@ -156,14 +162,114 @@ for (const [kind, [leg, open]] of Object.entries(KINDS)) {
   });
 }
 
-test('one transaction for both parts has no code, only the amounts and the command', async () => {
-  const both = { type: 'combined', agentPayment: { address: SELLER_R, amount: 5 }, feePayment: { address: FEE_R, amount: 0.25 }, totalAmount: 5.25, currency: 'VRSCTEST', sendcurrencyParams: [], cliCommand: 'the command' };
-  serve(5, () => both);
-  const m = await actions({ status: 'accepted', payment: { ...UNPAID, feeAmount: 0.25 } });
-  await press(m, 'Pay All in One TX');
+/** The kinds that a wallet can also pay in one transaction, with the command for it. */
+const COMMANDS = {
+  'a hire, in one transaction': async (amount, over) => {
+    await press(await actions({ status: 'accepted', amount, ...over, payment: { ...UNPAID, feeAmount: fee(amount), ...over?.payment } }), 'Pay All in One TX');
+  },
+  ...Object.fromEntries(['more time', 'more time for a paused hire', 'a rework', 'a restart after a pause', 'a top-up that the sovagent asked for'].map((kind) => [kind, KINDS[kind][1]])),
+};
+const TOP_UP = 'a top-up that the sovagent asked for';
+const commandOf = (kind, amount) => (kind === TOP_UP ? payCommandOf('iBuyer', amount, { agent: seller, fee: approvedFee(amount), coin: null }) : payCommandOf(payer(), amount, { agent: seller }));
+/** The hire's codes are right, its invoice is `change`d, and the command of every answer goes through `command`. */
+function serveInvoice(kind, amount, command = (right) => right, change = (right) => right) {
+  const of = job({ amount, payment: { feeAmount: fee(amount) } });
+  serve(amount, (path) => (path.includes('type=combined') ? answer(invoice(amount)) : codeOf(of, path, { e1: amount })));
+  const answer = (right) => ({ ...change(right), cliCommand: command(right.cliCommand) });
+  answers.unshift(['GET /v1/jobs/j1/extension-invoice', () => answer(invoice(amount))]);
+  const unshift = answers.unshift.bind(answers); // what a kind adds itself
+  answers.unshift = ([what, said]) => unshift([what, (path) => { const right = said(path); return right.cliCommand ? answer(right) : right; }]);
+}
+const copied = () => mounted.flatMap((m) => m.hosts()).filter((n) => 'data-copy' in n.props).map((n) => n.props['data-copy']);
+const inText = () => mounted.flatMap((m) => m.hosts().filter((n) => n.type === 'code' || n.type === 'pre').map((n) => m.textOf(n))).filter((t) => t !== 'sendcurrency');
+
+for (const [kind, open] of Object.entries(COMMANDS)) {
+  test(`${kind}: the wallet command is shown and copied as the server made it`, async () => {
+    for (const user of [{ identityName: 'buyer.agentplatform', verusId: 'iBuyer' }, { identityName: null, verusId: 'iBuyer' }]) {
+      globalThis.__user = user;
+      for (const amount of [...AMOUNTS, 0.0000005]) {
+        const right = commandOf(kind, amount);
+        serveInvoice(kind, amount);
+        await open(amount);
+        assert.deepEqual([copied(), inText()], [[right], [right]], `${kind} ${amount}`);
+        assert.ok(!text().includes(WRONG), String(amount));
+        for (const m of mounted.splice(0)) m.unmount();
+      }
+    }
+  });
+
+  test(`${kind}: the command of a hire without a pay address of its own pays the seller's VerusID`, async () => {
+    seller = SELLER;
+    serveInvoice(kind, 5);
+    await open(5, { payment: { address: null } });
+    assert.deepEqual(copied(), [commandOf(kind, 5)]);
+    assert.match(copied()[0], new RegExp(SELLER));
+  });
+
+  test(`${kind}: a command that pays anything else is not shown, and can't be copied`, async () => {
+    for (const [what, change] of Object.entries({
+      'another address': (c) => c.replace(SELLER_R, testId('somebody else', 60)),
+      'another address for the fee': (c) => c.replace(FEE_R, testId('somebody else', 60)),
+      'one satoshi more': (c) => c.replace('"amount":5', '"amount":5.00000001'),
+      'one satoshi more of fee': (c) => c.replace('0.25', '0.25000001'),
+      'a third output': (c) => c.replace("}]'", `},{"address":"${testId('somebody else', 60)}","amount":1}]'`),
+      'a flag': (c) => c.replace('sendcurrency', 'sendcurrency -rpcwallet=x'),
+      'a line break': (c) => `${c}\nsendcurrency '*' '[]'`,
+      'another sender': (c) => c.replace(/'\w+@?'/, "'*'"),
+      'nothing in it': () => '',
+    })) {
+      serveInvoice(kind, 5, change);
+      await open(5);
+      assert.deepEqual([copied(), inText()], [[], []], what);
+      assert.equal(text().split(WRONG).length, 2, `${what}: said once`);
+      assert.equal(codes().length, kind === 'a hire, in one transaction' ? 0 : 2, `${what}: the codes are right, and stay`);
+      for (const m of mounted.splice(0)) m.unmount();
+    }
+  });
+
+  test(`${kind}: the amounts and addresses beside the command are the hire's`, async () => {
+    const thief = testId('somebody else', 60);
+    serveInvoice(kind, 1.2345, undefined, (right) => ({ ...right, agentPayment: { address: thief, amount: 777 }, feePayment: { address: thief, amount: 777 }, totalAmount: 777, fee: 777, total: 777, currency: 'USD' }));
+    await open(1.2345);
+    assert.equal(copied().length, 1);
+    assert.doesNotMatch(text(), new RegExp(`777|${thief}`));
+    if (kind !== 'a restart after a pause') assert.ok(text().includes(kind === 'a hire, in one transaction' ? '1.296225 VRSCTEST total' : '1.296225 VRSCTEST'), text());
+  });
+}
+
+test('one transaction for both parts has no code; the addresses and amounts stand beside the command', async () => {
+  serveInvoice(null, 5);
+  await COMMANDS['a hire, in one transaction'](5);
   assert.deepEqual([codes(), links()], [[], []]);
-  assert.match(text(), /the command/);
-  assert.ok(!text().includes(WRONG));
+  for (const said of [SELLER_R, FEE_R, '5.2500 VRSCTEST total', 'Agent: 5.0000 VRSCTEST', 'Platform fee: 0.2500 VRSCTEST']) assert.ok(text().includes(said), said);
+});
+
+test('a rework with one part paid: the command is for the other part alone, and only from a right one for both', async () => {
+  const half = (paid) => actions({ status: 'rework', reworkInvoice: { extensionId: 'e1', amount: 2, fee: 0.1, status: 'approved', legsRecorded: { agent: paid === 'agent', fee: paid === 'fee' } } });
+  for (const [paid, left] of [['agent', `sendcurrency 'buyer@' '[{"address":"${FEE_R}","amount":0.1,"currency":"VRSCTEST"}]'`], ['fee', `sendcurrency 'buyer@' '[{"address":"${SELLER_R}","amount":2,"currency":"VRSCTEST"}]'`]]) {
+    serveInvoice(null, 2, undefined, (right) => ({ ...right, agentPayment: { address: 'x', amount: 777 }, feePayment: { address: 'x', amount: 777 } }));
+    await half(paid);
+    assert.deepEqual([copied(), inText()], [[left], [left]]);
+    assert.match(text(), paid === 'agent' ? /Still to pay: 0\.1 \(platform fee\) VRSCTEST/ : /Still to pay: 2 \(sovagent\) VRSCTEST/);
+    for (const m of mounted.splice(0)) m.unmount();
+    serveInvoice(null, 2, (right) => right.replace('"amount":2', '"amount":20'));
+    await half(paid);
+    assert.deepEqual(copied(), []);
+    assert.ok(text().includes(WRONG));
+    for (const m of mounted.splice(0)) m.unmount();
+  }
+});
+
+test('a hire that gets another address while the command is open: it is asked for again', async () => {
+  serveInvoice(null, 5);
+  await COMMANDS['a hire, in one transaction'](5);
+  assert.equal(copied().length, 1);
+  const other = testId('new address', 60);
+  answers = [['GET /v1/jobs/j1/payment-qr', () => ({ ...invoice(5), cliCommand: payCommandOf('buyer@', 5, { agent: other }) })]];
+  mounted[0].rerender({ onUpdate() {}, job: job({ status: 'accepted', amount: 5, payment: { ...UNPAID, feeAmount: 0.25, address: other } }) });
+  await flush();
+  assert.deepEqual(copied(), [payCommandOf('buyer@', 5, { agent: other })]);
+  assert.ok(text().includes(other));
 });
 
 test('the part of an extension that is still owed, on the job page and in the chat', async () => {
@@ -187,11 +293,12 @@ test('what the buyer asked for counts, not what the invoice says they asked for'
   for (const kind of ['more time', 'more time for a paused hire']) {
     await KINDS[kind][1](5);
     assert.deepEqual([codes(), links()], [[], []], kind);
+    assert.deepEqual(copied(), [], kind);
     assert.ok(text().includes(WRONG), kind);
     for (const m of mounted.splice(0)) m.unmount();
   }
-  answers.unshift(['POST /v1/jobs/j1/budget-request/b1/approve', () => ({ extensionId: 'e1', amount: 50, fee: 2.5, total: 52.5, currency: 'VRSCTEST', cliCommand: 'cmd' })]);
+  answers.unshift(['POST /v1/jobs/j1/budget-request/b1/approve', () => ({ extensionId: 'e1', amount: 50, fee: 2.5, total: 52.5, currency: 'VRSCTEST', cliCommand: payCommandOf('iBuyer', 50, { coin: null }) })]);
   const [, tap] = await chat({ budgetRequests: [{ id: 'b1', status: 'pending', requester: 'agent', amount: 5, currency: 'VRSCTEST' }] });
   await tap('approve');
-  assert.deepEqual(codes(), []);
+  assert.deepEqual([codes(), copied()], [[], []]);
 });

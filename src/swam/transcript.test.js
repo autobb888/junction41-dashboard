@@ -128,7 +128,7 @@ test('waiting for it: since when, that it read your message, and that it is writ
 
 test('a budget you agreed to and have not paid waits on you', async () => {
   said({ ...ME, content: 'hello' });
-  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC', cliCommand: './verus sendcurrency' };
+  rig.answers['POST /v1/jobs/a/budget-request/b1/approve'] = { extensionId: 'e1', amount: 1, fee: 0.05, total: 1.05, currency: 'VRSC' };
   const m = await rig.show([job('a')]);
   const s = rig.socket(m, 'a');
   await flush();

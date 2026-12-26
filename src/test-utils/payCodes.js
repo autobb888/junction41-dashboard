@@ -95,3 +95,9 @@ export function codeOf(job, url, legs = {}) {
   if (query.get('type') !== 'fee') return payCode(job.payment.address || job.sellerVerusId, amount);
   return payCode(job.payment.platformFeeAddress, leg ? +(amount * 0.05).toFixed(8) : job.payment.feeAmount);
 }
+
+/** The wallet command in the server's answers: both parts of a payment at once. The answer to an approved top-up names no coin (`coin: null`). */
+export function payCommandOf(from, amount, { agent = SELLER_R, junction41 = FEE_R, fee = +(amount * 0.05).toFixed(8), coin = 'VRSCTEST' } = {}) {
+  const outputs = [{ address: agent, amount, ...(coin && { currency: coin }) }, { address: junction41, amount: fee, ...(coin && { currency: coin }) }];
+  return `sendcurrency '${from}' '${JSON.stringify(outputs)}'`;
+}

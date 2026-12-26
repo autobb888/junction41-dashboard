@@ -50,20 +50,6 @@ export function guiCommand(command) {
   return guiSafe(command) ? `run ${command}` : null;
 }
 
-/**
- * The first argument of `verb '…' …` (shellQuote form), unquoted; or of an older backend's `verb "…"` form when the
- * name holds nothing a shell would expand. null otherwise.
- */
-export function firstQuotedArg(command, verb) {
-  const s = String(command ?? '');
-  if (!s.startsWith(`${verb} `)) return null;
-  const rest = s.slice(verb.length + 1);
-  const single = /^'((?:[^']|'\\'')*)'(?=\s|$)/.exec(rest);
-  if (single) return single[1].replace(/'\\''/g, "'");
-  const legacy = /^"([^"\\$`!]*)"(?=\s|$)/.exec(rest);
-  return legacy ? legacy[1] : null;
-}
-
 /** Shown beside every signing command. */
 export const SHELL_HINT = "CLI: quoted for bash/zsh. GUI: the Verus Desktop console. On Windows, or when GUI is missing, use Copy message + your wallet's sign dialog.";
 
