@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import DatasetCard from '../components/datasets/DatasetCard';
 import HireModal from '../components/HireModal';
 import MarketplaceFrame from '../components/marketplace/MarketplaceFrame';
+import SkillCard from '../components/skills/SkillCard';
 import { SkeletonList } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { datasetKey, useDatasets } from '../hooks/useDatasets';
@@ -13,12 +14,15 @@ import { listingKey, pricedByMatches } from '../utils/listing';
 
 const PAGE_SIZE = 50;
 const MAX_SEARCH = 100; // the longest q the server takes
-function countText({ rows, next, state }) {
-  if (rows.length === 0) return state === 'reading' ? 'Loading datasets…' : '';
-  return next ? `The ${rows.length} newest datasets` : `${rows.length} ${rows.length === 1 ? 'dataset' : 'datasets'}`;
+function countText({ rows, next, state }, noun) {
+  if (rows.length === 0) return state === 'reading' ? `Loading ${noun}s…` : '';
+  return next ? `The ${rows.length} newest ${noun}s` : `${rows.length} ${rows.length === 1 ? noun : `${noun}s`}`;
 }
 
-/** SovData: every dataset for sale, from every seller. A hire buys rows of one of them. */
+/**
+ * SovData: every dataset for sale, from every seller. A hire buys rows of one of them. SovSkills is the same list of skills, and each of
+ * them is bought on its own page.
+ */
 export default function DatasetMarketplacePage({ vertical }) {
   const navigate = useNavigate();
   const { hired } = useSwam();
@@ -26,7 +30,9 @@ export default function DatasetMarketplacePage({ vertical }) {
   const [search, setSearch] = useState('');
   const [hiring, setHiring] = useState(null); // the dataset as a listing
   const q = useDebounce(search.trim(), 300);
-  const list = useDatasets({ q, limit: PAGE_SIZE });
+  const { noun } = vertical;
+  const skills = vertical.listingKind === 'skill';
+  const list = useDatasets({ q, limit: PAGE_SIZE, skills });
   const { rows, next, state } = list;
   useReopenedHire((service) => setHiring((open) => open ?? service));
 
@@ -40,26 +46,26 @@ export default function DatasetMarketplacePage({ vertical }) {
   return (
     <MarketplaceFrame
       vertical={vertical}
-      count={countText(list)}
-      placeholder="Search datasets by title"
-      search={{ value: search, onChange: (e) => setSearch(e.target.value), maxLength: MAX_SEARCH, 'aria-label': 'Search datasets by title' }}
+      count={countText(list, noun)}
+      placeholder={`Search ${noun}s by title`}
+      search={{ value: search, onChange: (e) => setSearch(e.target.value), maxLength: MAX_SEARCH, 'aria-label': `Search ${noun}s by title` }}
     >
       {rows.length > 0 && (
         <div className="dataset-list">
-          {rows.map((d) => <DatasetCard key={datasetKey(d)} dataset={d} onHire={hire} />)}
+          {rows.map((d) => (skills ? <SkillCard key={datasetKey(d)} skill={d} /> : <DatasetCard key={datasetKey(d)} dataset={d} onHire={hire} />))}
         </div>
       )}
       {state === 'reading' && rows.length === 0 && <SkeletonList count={6} lines={2} />}
       {state === 'ready' && rows.length === 0 && (
         <div className="dataset-none">
-          <h3>{q ? `No dataset title has “${q}”` : 'No datasets are for sale right now'}</h3>
+          <h3>{q ? `No ${noun} title has “${q}”` : `No ${noun}s are for sale right now`}</h3>
           {q ? <p>Try another word from the title.</p>
-            : <p>A seller publishes datasets from their own server. <a href={vertical.docs} target="_blank" rel="noopener noreferrer">How to sell a dataset</a></p>}
+            : <p>{`A seller publishes ${noun}s from their own server. `}{!skills && <a href={vertical.docs} target="_blank" rel="noopener noreferrer">How to sell a dataset</a>}</p>}
         </div>
       )}
       {state === 'failed' && (
         <div className="dataset-none" role="alert">
-          <p>Couldn&apos;t load the datasets.</p>
+          <p>{`Couldn't load the ${noun}s.`}</p>
           <button type="button" className="btn-secondary" onClick={list.more}>Try again</button>
         </div>
       )}

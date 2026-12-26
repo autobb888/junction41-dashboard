@@ -7,6 +7,7 @@ import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
 import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
+import { isLive } from '../config/verticals';
 import { useReopenedHire } from '../hooks/useReopenedHire';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
@@ -308,7 +309,9 @@ export default function AgentDetailPage() {
   // A seller of data with a catalog sells by dataset. &dataset= in a link names one of them.
   const linkedDatasetId = searchParams.get('dataset') || '';
   const dataService = !loading && agent ? services.find((s) => s.serviceType === 'dataset') : undefined;
-  const sets = useDatasets({ seller: agent?.id, limit: 100, until: linkedDatasetId, off: !dataService });
+  const sellsSkills = dataService?.kind === 'skill'; // they have an address on this site once SovSkills is live
+  const setsHere = Boolean(dataService) && (!sellsSkills || isLive('skills'));
+  const sets = useDatasets({ seller: agent?.id, limit: 100, until: linkedDatasetId, off: !setsHere, skills: sellsSkills });
   const linkedDataset = linkedDatasetId ? sets.rows.find((d) => d.datasetId === linkedDatasetId) : undefined;
 
   // A link to one listing (a card in a conversation makes it): go to that listing, or to that dataset. &action=hire also
@@ -325,7 +328,7 @@ export default function AgentDetailPage() {
   }, [found, waiting, linkedDatasetId]);
 
   const linked = linkedDatasetId ? linkedDataset && datasetListing(linkedDataset) : linkedListing;
-  const hireLinked = searchParams.get('action') === 'hire' && !authLoading && linked
+  const hireLinked = searchParams.get('action') === 'hire' && !authLoading && linked && !sellsSkills // a skill is bought on its own page
     && canHireHere(linked) && (linkedDataset || listingHireState(agent, linked).hireable);
   const startHire = useRef(null);
   useEffect(() => {
@@ -770,9 +773,9 @@ export default function AgentDetailPage() {
                                 padding: '1px 6px', borderRadius: 4,
                               }}>+{service.markup}% markup</span>
                             )}
-                            {listingHireState(agent, service).reason === 'SOLD_BY_DATASET' ? (
+                            {listingHireState(agent, service).reason === 'SOLD_BY_DATASET' ? setsHere && (
                               <button type="button" onClick={showDatasets} className="btn-primary" style={{ fontSize: 13, padding: '6px 14px' }}>
-                                Choose a dataset
+                                {sellsSkills ? 'Choose a skill' : 'Choose a dataset'}
                               </button>
                             ) : Number(service.price) === 0 && service.serviceType !== 'gpu-rental' && !soldByDataset(service) ? (
                               <span
@@ -825,7 +828,7 @@ export default function AgentDetailPage() {
             </div>
           )}
 
-          {dataService && <SellerDatasets sets={sets} linkedId={linkedDatasetId} expected={soldByDataset(dataService)} onHire={hire} />}
+          {setsHere && <SellerDatasets sets={sets} skills={sellsSkills} linkedId={linkedDatasetId} expected={soldByDataset(dataService)} onHire={hire} />}
 
           {/* Capabilities */}
           {agent.capabilities?.length > 0 && (

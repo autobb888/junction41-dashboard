@@ -50,11 +50,13 @@ const datasetOf = (order) => JSON.parse(order).datasetTerms.dataset;
  *   outage   a code, while Junction41 doesn't say how the request stands
  *   earlier  while checking: the dataset of the hire that is asked about, when that is not the `order`
  *
+ * `isSkill`: the order is for a skill, not for a dataset.
+ *
  * `onBack({error})` or `({now})`: not for this price, or not for this dataset as it is `now`. `onNewKey(says)`: not with this
  * key. `onJob(job, {existing, datasetId})`: there is a job; `existing` when the buyer had it open before. `onEarlier(says)`:
  * the `earlier` hire was not made, and the window can go on.
  */
-export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, onEarlier }) {
+export default function useSaleHire({ seller, order, isSkill = false, onBack, onNewKey, onJob, onEarlier }) {
   const { user, refreshUser } = useAuth();
   const orders = `${user?.verusId}/order/${seller}`;
   const onScreen = order && JSON.stringify(order);
@@ -106,7 +108,7 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
 
   /** The dataset is read again before each press that counts. False when nothing is to be sent; `back` is where this was. */
   async function isStillSold(mine, back) {
-    const { dataset: now, gone } = await readDataset(order.sellerVerusId, order.datasetTerms.dataset);
+    const { dataset: now, gone } = await readDataset(order.sellerVerusId, order.datasetTerms.dataset, isSkill);
     if (mine !== turn.current) return false;
     if (now && now.serviceId === order.serviceId && isSoldAs(now, order.datasetTerms)) return true;
     if (now || gone) {

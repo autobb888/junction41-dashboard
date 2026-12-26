@@ -3,18 +3,11 @@ import ListingBoundary from '../ListingBoundary';
 import { WarningMark } from '../Warnings';
 import UseInChat from '../marketplace/UseInChat';
 import usePassesSold from '../../hooks/usePassesSold';
-import { useDisplayName } from '../../context/IdentityContext';
+import { useSeller } from '../../hooks/useSeller';
 import { shown } from '../../utils/visibleText';
 import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
 
 const COLUMNS_SHOWN = 8;
-
-/** The seller's whole name once it is read, else the name the seller goes by. */
-function useSeller(dataset) {
-  const looked = useDisplayName(dataset.seller);
-  const known = looked && !looked.includes('...');
-  return { name: known ? looked : dataset.sellerName || looked, qualifiedName: known ? looked : undefined };
-}
 
 /** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. `children` stand above its price. */
 export default function DatasetCard(props) {

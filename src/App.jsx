@@ -35,6 +35,8 @@ import DevelopersPage from './pages/DevelopersPage';
 import BountiesPage from './pages/BountiesPage';
 import BountyDetailPage from './pages/BountyDetailPage';
 import WantedPage from './pages/WantedPage';
+import SkillPage from './pages/SkillPage';
+import { isLive } from './config/verticals';
 import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
@@ -105,6 +107,8 @@ export function AppRoutes() {
         <Route path="sovcompute" element={<ComputeMarketplacePage />} />
         <Route path="sovdata" element={<KindMarketplacePage verticalKey="data" />} />
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
+        {isLive('skills') && <Route path="sovskills" element={<KindMarketplacePage verticalKey="skills" />} />}
+        {isLive('skills') && <Route path="sovskills/:seller/:id" element={<SkillPage />} />}
         <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="swam" element={<SwamSignedOut />} />
         <Route path="swam/history" element={<SwamSignedOut />} />

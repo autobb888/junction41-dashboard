@@ -29,11 +29,25 @@ export function datasetListing(dataset) {
   const price = dataset.pricing ?? dataset.wholePrice; // a seller offers one row, everything, or both
   return {
     id: dataset.serviceId, verusId: dataset.seller, agentName: dataset.sellerName, name: dataset.title, description: dataset.description,
-    serviceType: 'dataset', kind: 'data', price: price?.amount, currency: price?.currency, hireable: Boolean(price), dataset,
+    serviceType: 'dataset', kind: isSkill(dataset) ? 'skill' : 'data', price: isSkill(dataset) && dataset.free ? 0 : price?.amount, currency: price?.currency, hireable: Boolean(price), dataset,
   };
 }
 
-function datasetPrice({ pricing, wholePrice }) {
+/** A skill is a dataset of a kind of its own: one package, sold whole or free (GET /v1/skills). */
+export const isSkill = (dataset) => dataset.kind === 'package';
+/** A sentence about a dataset, for a skill where it is one. */
+export const saidOf = (dataset, text) => (text && isSkill(dataset) ? text.replace(/\bdataset\b/g, 'skill').replace(/\bDataset\b/g, 'Skill') : text);
+/** How many looked inside a skill, and what they said. Nobody's word is a promise. */
+export function foundText({ nothing, warnings }) {
+  const people = (n) => (n === 1 ? '1 person' : `${n} people`);
+  const says = [warnings > 0 && `${people(warnings)} ${warnings === 1 ? 'warns' : 'warn'} about it`, nothing > 0 && `${people(nothing)} looked at it and found nothing`].filter(Boolean);
+  return says.length > 0 ? `${says.join('. ')}.` : 'Nobody has said yet what they found in it.';
+}
+/** This skill on its page. */
+export const skillPath = (skill) => `/sovskills/${encodeURIComponent(skill.seller)}/${encodeURIComponent(skill.datasetId)}`;
+
+function datasetPrice({ kind, pricing, wholePrice }) {
+  if (kind === 'package') return `${wholePrice.amount} ${wholePrice.currency}`;
   const prices = [pricing && `${pricing.amount} ${pricing.currency} per row`, wholePrice && `${wholePrice.amount} ${wholePrice.currency} for everything`];
   return prices.filter(Boolean).join(', or ') || 'no price';
 }
@@ -51,6 +65,7 @@ export const rowsText = (rows, bytes) => `${rows.toLocaleString('en-US')} ${rows
 
 /** How much a dataset holds. null for a listing without a catalog: it does not say how many rows it has. */
 export function contentsText(dataset) {
+  if (isSkill(dataset)) return `${shown(dataset.fileName)}, ${fileSize(dataset.bytes)}`;
   if (dataset.kind === 'file') return `${shown(dataset.fileName)}, ${FILE_TYPES[dataset.mediaType] ?? shown(dataset.mediaType)}, ${fileSize(dataset.bytes)}`;
   return pricedByMatches({ serviceType: 'dataset', dataset }) ? null : rowsText(dataset.rows, dataset.bytes);
 }

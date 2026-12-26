@@ -2,7 +2,9 @@
 // the addresses they live at, and must not show here (spec 2026-12-15 §9.4).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { skillForSale } from '../test-utils/skills.js';
 
 const ENTRY = `
   import { createElement } from 'react';
@@ -43,6 +45,7 @@ beforeEach(() => {
     const data = path === '/auth/session' ? { authenticated: false }
       : path === '/v1/services' || path === '/v1/services/agent/iSeller' ? [service]
       : path === '/v1/agents/iSeller' ? { id: 'iSeller', name: 'Harbour', status: 'active', platformStatus: 'active', online: true, hireable: true }
+      : path === '/v1/skills' ? [skillForSale()] : path === '/v1/skills/iSeller/tides' ? skillForSale({ page: true })
       : path === '/v1/bounties' ? [bounty] : path === '/v1/bounties/b1' ? bounty
       : undefined;
     const r = { ok: data !== undefined, status: data === undefined ? 404 : 200, headers: { get: () => null }, json: async () => (data === undefined ? {} : { data, meta: { total: 1 } }) };
@@ -53,9 +56,9 @@ beforeEach(() => {
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); Object.assign(globalThis, saved); });
 
 let mount;
-async function visit(path) {
+async function visit(path, site) {
   mount ||= await loadForMount(null, { source: ENTRY, stubs: STUBS });
-  const m = mount({ path });
+  const m = (site ?? mount)({ path });
   mounted.push(m);
   for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
   return m;
@@ -84,6 +87,18 @@ for (const [path, ends, words] of PAGES) {
     assert.equal(calls.includes('/v1/me/jobs'), false, 'nobody is signed in, so no projects are asked for');
   });
 }
+
+test('SovSkills has no address while it is announced, and both of its pages once it is live', async () => {
+  const announced = readFileSync(new URL('../config/verticals.js', import.meta.url), 'utf8')
+    .replace(/import \{([^}]*)\} from 'lucide-react';/, (_, icons) => `const [${icons}] = Array(20).fill(() => null);`);
+  const live = await loadForMount(null, { source: ENTRY, stubs: { ...STUBS, 'config/verticals': announced.replace("status: 'soon'", "status: 'live'") } });
+  for (const [path, words] of [['/sovskills', /1 skill .*Tide tables/], ['/sovskills/iSeller/tides', /Tide tables.*Buy this skill.*What it needs/]]) {
+    assert.match((await visit(path)).text(), /Page not found/, path);
+    assert.ok(!calls.some((call) => call.startsWith('/v1/skills')), 'and nothing is asked');
+    assert.match((await visit(path, live)).text(), words, path);
+    calls = [];
+  }
+});
 
 test('signed out, a swam address asks you to sign in', async () => {
   const m = await visit('/swam/p1');

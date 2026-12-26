@@ -1,4 +1,4 @@
-import { Store, Award, Zap, Database, Cpu, User } from 'lucide-react';
+import { Store, Award, Zap, Database, Cpu, User, BookOpen } from 'lucide-react';
 
 /**
  * Marketplace verticals — single source of truth, and the app's ONLY status
@@ -78,7 +78,22 @@ export const VERTICALS = [
     docs: 'https://docs.junction41.io/platform/sovmodel',
     idKind: 'model',
   },
+  {
+    key: 'skills',
+    label: 'SovSkills',
+    route: '/sovskills',
+    icon: BookOpen,
+    status: 'soon', // its list and its pages have an address only once this is 'live' (App.jsx)
+    listingKind: 'skill',
+    noun: 'skill',
+    blurb: 'Skills for AI programs: texts and scripts that teach one a task. See every file and what it needs before you buy.',
+    contract: 'One price for one edition, or free. You get a file, and this site checks it in your browser before you save it.',
+    docs: 'https://docs.junction41.io/platform/listings#status',
+  },
 ];
+
+/** Is this kind here for everybody? */
+export const isLive = (key) => VERTICALS.find((v) => v.key === key)?.status === 'live';
 
 // Purchaser identity — not a marketplace vertical (must not appear in the lineup/switcher).
 export const GENERAL_ID_KIND = {
@@ -96,5 +111,5 @@ export const ID_KINDS = [...VERTICALS.filter((v) => v.idKind), GENERAL_ID_KIND];
 // Routes that should keep the single "Listings" nav entry highlighted.
 // (/sovagents + /marketplace kept for the brief redirect hop / stale links.)
 export const MARKETPLACE_MATCH = [
-  '/listings', '/sovagents', '/sovbounties', '/bounties', '/wanted', '/sovcompute', '/sovdata', '/sovmodel', '/marketplace',
+  '/listings', '/sovagents', '/sovbounties', '/bounties', '/wanted', '/sovcompute', '/sovdata', '/sovmodel', '/sovskills', '/marketplace',
 ];

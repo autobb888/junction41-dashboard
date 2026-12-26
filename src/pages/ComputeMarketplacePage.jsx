@@ -25,11 +25,11 @@ function asMarketplaceCard(row) {
   return { ...row, website: row.website || null };
 }
 
-/** The marketplace page of one kind. SovData is sold by dataset; the other kinds by listing. */
+/** The marketplace page of one kind. SovData is sold by dataset and SovSkills by skill; the other kinds by listing. */
 export function KindMarketplacePage({ verticalKey }) {
   const vertical = VERTICALS.find((v) => v.key === verticalKey) || VERTICALS.find((v) => v.key === 'compute');
   usePageTitle(vertical?.label || 'Listings');
-  return vertical?.listingKind === 'data' ? <DatasetMarketplacePage vertical={vertical} /> : <ListingMarketplace vertical={vertical} />;
+  return ['data', 'skill'].includes(vertical?.listingKind) ? <DatasetMarketplacePage vertical={vertical} /> : <ListingMarketplace vertical={vertical} />;
 }
 
 function ListingMarketplace({ vertical }) {

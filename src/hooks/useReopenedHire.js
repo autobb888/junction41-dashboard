@@ -19,7 +19,7 @@ export function useReopenedHire(open, ready = true) {
     const hire = ready && buyer && recall(`${buyer}/hire`);
     if (!hire || hire.at !== here()) return undefined;
     let left = false;
-    readDataset(hire.seller, hire.datasetId).then(({ dataset }) => { if (dataset && !left) open(datasetListing(dataset)); });
+    readDataset(hire.seller, hire.datasetId, hire.isSkill).then(({ dataset }) => { if (dataset && !left) open(datasetListing(dataset)); });
     return () => { left = true; };
   }, [buyer, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 }

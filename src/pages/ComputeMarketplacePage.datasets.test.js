@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
+import { skillForSale } from '../test-utils/skills.js';
 
 const SOURCE = `
   import { createElement } from 'react';
   import { KindMarketplacePage } from './pages/ComputeMarketplacePage';
   import { AttachContext } from './context/AttachContext';
-  export default function Page() { return createElement(AttachContext.Provider, { value: globalThis.__attach }, createElement(KindMarketplacePage, { verticalKey: 'data' })); }`;
+  export default function Page() { return createElement(AttachContext.Provider, { value: globalThis.__attach }, createElement(KindMarketplacePage, { verticalKey: globalThis.__kind })); }`;
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'react-router-dom': `
@@ -37,7 +38,7 @@ let modes; // what GET /v1/config says; null: it can't be read
 let mounted;
 beforeEach(() => {
   calls = []; mounted = []; modes = { contractModes: [] };
-  Object.assign(globalThis, { __went: [], __asked: 0, __hired: [], __modal: null, __user: { verusId: 'iMe' }, __authLoading: false, __attach: null });
+  Object.assign(globalThis, { __went: [], __asked: 0, __hired: [], __modal: null, __user: { verusId: 'iMe' }, __authLoading: false, __attach: null, __kind: 'data' });
   globalThis.window = { location: { origin: 'http://localhost', pathname: '/sovdata' }, history: { state: { key: 'k1' } } };
   globalThis.sessionStorage = fakeStorage();
   globalThis.fetch = async (url) => {
@@ -293,4 +294,19 @@ test('columns whose names look the same are told apart on the card', async () =>
   answer = () => ({ data: [view('a', { fields: ['price', 'price​', 'price '].map((name) => ({ name, type: 'number' })) })], nextCursor: null });
   const m = await page();
   assert.deepEqual(m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n)), ['price', 'price[hidden U+200B]', 'price[space]']);
+});
+
+test('SovSkills lists skills: what each is, what others found, and the way to its page, with nothing to buy here', async () => {
+  globalThis.__kind = 'skills';
+  const warned = skillForSale({ datasetId: 'moon', title: 'Moon', free: true, wholePrice: null, found: { nothing: 1, warnings: 2 } });
+  answer = () => ({ data: [skillForSale({ seller: 'iTea' }), warned], nextCursor: null });
+  const m = await page();
+  assert.deepEqual(calls.map((c) => [c.path, [...c.params]]), [['/v1/skills', [['limit', '50']]]]);
+  const [tides, moon] = m.hosts().filter((n) => n.props['data-skill']).map((n) => m.textOf(n).replace(/\s+/g, ' '));
+  assert.match(tides, /Tide tables by harbour\.agentplatform@ .*tides\.zip, \d+ B Edition 2 \(.*\) Nobody has said yet what they found in it\. 0\.5 VRSCTEST Look at it/);
+  assert.match(moon, /2 people warn about it\. 1 person looked at it and found nothing\. Free Look at it/);
+  assert.ok(m.hosts().some((n) => n.type === 'a' && n.props.href === '/sovskills/iTea/tides'));
+  assert.ok(!m.hosts().some((n) => n.type === 'button' && /Hire|Buy/.test(m.textOf(n))));
+  assert.match(m.text(), /2 skills/);
+  assert.doesNotMatch(m.text(), /\bdatasets?\b|\bsafe\b/i);
 });

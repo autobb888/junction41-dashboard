@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useStep } from '../../hooks/useStep';
 import { saleLines } from '../../sovdata/shared/index.ts';
+import { saidOf } from '../../utils/listing';
 import { outageText } from '../../utils/saleKey';
 import SellerPromises from '../SellerPromises';
 import WalletRequest from '../WalletRequest';
@@ -16,9 +17,9 @@ const NOW = {
 
 /**
  * The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's, `promised`
- * usePromises' of its listing. Without an order this is about the hire that was confirmed earlier.
+ * usePromises' of its listing, `dataset` what is bought. Without an order this is about the hire that was confirmed earlier.
  */
-export default function SaleHireStep({ order, hire, promised }) {
+export default function SaleHireStep({ order, hire, promised, dataset }) {
   const { user } = useAuth();
   const { phase, request, says, unpaid, outage, earlier, start, confirm } = hire;
   const step = useStep(phase);
@@ -43,7 +44,7 @@ export default function SaleHireStep({ order, hire, promised }) {
       <h3 id={title}>{earlier ? `Your hire of ${earlier}` : '2. Approve the hire'}</h3>
       {says && (
         <div role="alert" className="dataset-problem">
-          <p>{says}</p>
+          <p>{saidOf(dataset, says)}</p>
           {unpaid && <p>That is the most at one time. <Link to="/swam" className="dataset-again">Go to your open jobs</Link></p>}
         </div>
       )}
@@ -55,11 +56,11 @@ export default function SaleHireStep({ order, hire, promised }) {
       {phase === 'waiting' && (<>
         <div className="dataset-asks">
           <p>Your phone shows these lines, among others:</p>
-          <ul>{[`Amount: ${order.amount} ${order.currency}`, ...saleLines(order.datasetTerms)].map((line, i) => <li key={i}>{line}</li>)}</ul>
+          <ul>{[`Amount: ${order.amount} ${order.currency}`, ...saleLines(order.datasetTerms, dataset.kind)].map((line, i) => <li key={i}>{line}</li>)}</ul>
         </div>
         <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} />
       </>)}
-      {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} />}
+      {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} dataset={dataset} />}
       {(label || isCommand) && (
         <div className="dataset-check">
           {label && <button type="button" className="btn-primary" aria-disabled={!press} onClick={press}>{label}</button>}

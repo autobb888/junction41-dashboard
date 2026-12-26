@@ -2,6 +2,7 @@
 // shows "Seller offline" and no button opens the hire window.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { skillForSale } from '../test-utils/skills.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
 import { OFFER, onChain } from '../test-utils/orders.js';
@@ -49,11 +50,12 @@ afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 const json = (body) => () => ({ ok: true, status: 200, json: async () => body });
 
-async function page(agentOver, serviceOver) {
+const live = { 'config/verticals': "export const isLive = () => true;" };
+async function page(agentOver, serviceOver, stubs = {}) {
   routes.push([/\/v1\/agents\/iSeller$/, json({ data: { id: 'iSeller', name: 'Seller', status: 'active', platformStatus: 'active', online: true, hireable: true, ...agentOver } })]);
   routes.push([/\/v1\/services\/agent\/iSeller$/, json({ data: [{ id: 's1', name: 'Haiku', price: 5, currency: 'VRSCTEST', status: 'active', hireable: true, hireBlockedReason: null, ...serviceOver }] })]);
   routes.push([/\/v1\/reviews\/agent\//, json({ data: [] })]);
-  const mount = await loadForMount('pages/AgentDetailPage.jsx', { stubs: STUBS });
+  const mount = await loadForMount('pages/AgentDetailPage.jsx', { stubs: { ...STUBS, ...stubs } });
   const m = mount({});
   mounted.push(m);
   await flush();
@@ -231,6 +233,21 @@ test('a seller that sells by dataset shows its datasets, and the listing leads t
   assert.match(m.text(), /HIRE-WINDOW-OPEN/);
   assert.equal(globalThis.__modal.service.dataset.datasetId, 'b');
   assert.deepEqual(globalThis.__modal.datasets.map((d) => d.datasetId), ['a', 'b'], 'the others can be picked there');
+});
+
+test('a seller of skills has them on this site once SovSkills is live, and each leads to its own page', async () => {
+  const listing = { ...dataListing, kind: 'skill' };
+  routes.push([/\/v1\/skills\?/, json({ data: [skillForSale()], nextCursor: null })]);
+  globalThis.__search = 'dataset=tides&action=hire';
+  let m = await page({}, listing);
+  assert.ok(!globalThis.__urls.some((u) => u.includes('/v1/skills')));
+  assert.throws(() => m.button('Choose a skill'));
+  assert.doesNotMatch(m.text(), /Tide tables|dataset/i);
+  m = await page({}, listing, live);
+  assert.ok(m.button('Choose a skill'));
+  assert.match(m.text(), /Skills\s+Tide tables/);
+  assert.ok(m.hosts().some((n) => n.type === 'a' && n.props.href === '/sovskills/iSeller/tides'));
+  assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/, 'and a link opens no window over a page that says nothing of its files');
 });
 
 test('AgentDetailPage.jsx names "catalog not yet verified" and why, and offers no hire', async () => {

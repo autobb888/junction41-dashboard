@@ -25,7 +25,7 @@ test('Listings switcher: compute, data, and model are live', () => {
   const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
   assert.match(data, /status: 'live'/);
   assert.doesNotMatch(data, /status: 'soon'/);
-  const model = src.slice(src.indexOf("key: 'model'"));
+  const model = src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'"));
   assert.match(model, /status: 'live'/);
   assert.doesNotMatch(model, /status: 'soon'/);
 });
@@ -49,7 +49,7 @@ test('SovData says how a dataset is hired, and says apart from it what a pass is
 test('SovModel tab is api-endpoint (includes old Cat-2); compute stays gpu-rental', () => {
   const compute = src.slice(src.indexOf("key: 'compute'"), src.indexOf("key: 'data'"));
   assert.match(compute, /serviceType: 'gpu-rental'/);
-  const model = src.slice(src.indexOf("key: 'model'"));
+  const model = src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'"));
   assert.match(model, /serviceType: 'api-endpoint'/);
   assert.doesNotMatch(model, /listingKind: 'model'/);
 });
@@ -72,4 +72,13 @@ test('public/llms.txt SovCompute copy is Cat-1, not per-token', () => {
 test('SovData says the three ways to buy a dataset: by the row, as a whole, as a file', () => {
   const contract = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'")).match(/contract: '([^']*)'/)[1];
   assert.match(contract, /^Buy a dataset by the row \(you pay per matching row\), as a whole, or as a file\./);
+});
+
+test('SovSkills is announced, and has no address before it is live', () => {
+  const skills = src.slice(src.indexOf("key: 'skills'"), src.indexOf('export const isLive'));
+  assert.match(skills, /status: 'soon'/);
+  assert.doesNotMatch(skills, /idKind|\bsafe\b|\bverified\b/, 'nobody makes such an ID here, and nothing is promised of what is in one');
+  const routes = fs.readFileSync('src/App.jsx', 'utf8').split('\n').filter((line) => /path="sovskills/.test(line));
+  assert.equal(routes.length, 2);
+  for (const line of routes) assert.match(line, /isLive\('skills'\) && </);
 });

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { FOUR_KINDS, kindOfDataset } from '../../test-utils/datasetKinds.js';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { loadModule } from '../../test-utils/loadModule.js';
+import { skillForSale } from '../../test-utils/skills.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { datasetListing } from '../../utils/listing.js';
 import { idHex, recallKey } from '../../utils/saleKey.js';
@@ -95,7 +96,7 @@ const jobOf = (id, sale) => ({ id, status: 'requested', sale: { sale, stage: 'hi
 async function respond(url, method, body) {
   const is = (pattern) => new RegExp(`^${pattern}$`).exec(`${method} ${url}`);
   let at;
-  if (is('GET /v1/datasets/iSeller/[\\w-]+')) return typeof server.sold === 'object' ? reply(200, { data: server.sold }) : server.sold();
+  if (is(`GET /v1/${server.sold.kind === 'package' ? 'skills' : 'datasets'}/iSeller/[\\w-]+`)) return typeof server.sold === 'object' ? reply(200, { data: server.sold }) : server.sold();
   if ((at = is('GET /v1/datasets/sales/iSeller/\\d+/keyreq/(\\w+)'))) {
     if (server.keyreq) return server.keyreq();
     return reply(200, { data: { status: server.keyAnswered ? 'answered' : 'pending', lastError: null, answer: server.keyAnswered ? { epk: 'e', objectdata: 'd' } : null } });
@@ -110,7 +111,7 @@ async function respond(url, method, body) {
     const { edition, ...question } = body;
     const whole = question.buy === 'whole';
     return server.priced({
-      edition, editionSha256: 'ab'.repeat(32), buy: question.buy, rows: whole ? 48000 : 214, bytes: 62464, price: whole ? '4' : '0.001', amount: whole ? '4' : '0.214',
+      edition, editionSha256: 'ab'.repeat(32), buy: question.buy, rows: whole ? server.sold.rows ?? 48000 : 214, bytes: 62464, price: whole ? '4' : '0.001', amount: whole ? '4' : '0.214',
       fee: whole ? '0.2' : '0.0107', currency: 'VRSCTEST', questionHash: questionHash(at[1], edition, question, { sha256 }),
     });
   }
@@ -218,6 +219,21 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.deepEqual(keptNames(), ['iBuyer/iSeller/1001'], 'only the key, which opens the data later');
   assert.equal(globalThis.__toasts.length, 1);
   assert.doesNotMatch(globalThis.__toasts[0], /already/);
+});
+
+test('a skill is bought as a whole dataset is, and every word says that it is a skill', async () => {
+  const m = await hireWindow(skillForSale({ wholePrice: price('4'), edition: { number: 2, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: null } }));
+  assert.match(m.says(), /^Buy a skill.*Tide tables Skill: tides .*tides\.zip, .*Edition 2/);
+  await until('drawn', m);
+  assert.match(m.says(), /The skill, 61\.0 KB: 4 VRSCTEST, plus 0\.2 fee.*found the skill wrong\..*You pay once the seller has your skill ready.*You open the skill with the same phone wallet/);
+  assert.match(m.says(), /Amount: 4 VRSCTEST Skill: tides Edition: 2 Buy: this edition Price: 4/);
+  assert.doesNotMatch(m.says(), /\bdataset|\brows?\b|your data\b/i);
+  const { datasetTerms } = challenges()[0];
+  assert.deepEqual([datasetTerms.dataset, datasetTerms.buy, datasetTerms.edition], ['tides', 'whole', 2]);
+  await steps.approved(m);
+  await m.press(CONFIRM);
+  assert.deepEqual(confirms(), ['hire-1'], 'it was read again as a skill before each press');
+  assert.match(globalThis.__toasts[0], /once your skill is ready/);
 });
 
 test('the window says nothing of a session or a deadline, and promises nothing of its own, at any step', async () => {

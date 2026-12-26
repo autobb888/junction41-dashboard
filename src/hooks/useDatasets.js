@@ -7,15 +7,15 @@ const NOTHING = { rows: [], next: null, catalogState: null, state: 'reading' }; 
 export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
 
 /**
- * One dataset as it is for sale now, never from a cache: { dataset }, { gone: true } when it is not for sale, { failed: true }
- * when that could not be read.
+ * One dataset, or one `skill`, as it is for sale now, never from a cache: { dataset }, { gone: true } when it is not for sale,
+ * { failed: true } when that could not be read.
  */
-export async function readDataset(seller, datasetId) {
+export async function readDataset(seller, datasetId, skill = false) {
   try {
-    const res = await fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`${API_BASE}/v1/${skill ? 'skills' : 'datasets'}/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (res.status === 404) return { gone: true };
     const dataset = res.ok ? (await res.json()).data : null;
-    return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice) ? { dataset } : { failed: true };
+    return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice || dataset.free) ? { dataset } : { failed: true };
   } catch {
     return { failed: true };
   }
@@ -25,7 +25,7 @@ export async function readDataset(seller, datasetId) {
  * The list with its next page on it, and further pages until the dataset `until` is there. Never throws: a page that could not
  * be read leaves what there is, 'failed'.
  */
-async function withNextPage({ q, seller, limit, until }, { rows, next, catalogState }) {
+async function withNextPage({ q, seller, limit, until, skills }, { rows, next, catalogState }) {
   let found;
   try {
     do {
@@ -33,7 +33,7 @@ async function withNextPage({ q, seller, limit, until }, { rows, next, catalogSt
       if (q) params.set('q', q);
       if (seller) params.set('seller', seller);
       if (next) params.set('cursor', next);
-      const res = await fetch(`${API_BASE}/v1/datasets?${params}`);
+      const res = await fetch(`${API_BASE}/v1/${skills ? 'skills' : 'datasets'}?${params}`);
       if (!res.ok) throw new Error(`datasets: ${res.status}`);
       const page = await res.json();
       const known = new Set(rows.map(datasetKey));
@@ -51,17 +51,18 @@ async function withNextPage({ q, seller, limit, until }, { rows, next, catalogSt
 /**
  * Datasets for sale (GET /v1/datasets), newest first, `limit` at a time: those with `q` in the title, or one `seller`'s (then
  * `catalogState` says how its catalog is). `more` reads the next page, or the failed one again. With `off`, nothing is read.
+ * With `skills`, those instead (GET /v1/skills).
  */
-export function useDatasets({ q = '', seller = '', limit, until = '', off = false }) {
-  const question = JSON.stringify([q, seller, limit, until]);
+export function useDatasets({ q = '', seller = '', limit, until = '', off = false, skills = false }) {
+  const question = JSON.stringify([q, seller, limit, until, skills]);
   const [read, setRead] = useState({ ...NOTHING, question }); // what was read, for which question
   const asked = useRef(0); // an answer to an older question is dropped
   const list = read.question === question ? read : NOTHING;
 
   const readNext = useCallback((from) => {
     const mine = ++asked.current;
-    withNextPage({ q, seller, limit, until }, from).then((answer) => { if (asked.current === mine) setRead({ ...answer, question }); });
-  }, [q, seller, limit, until, question]);
+    withNextPage({ q, seller, limit, until, skills }, from).then((answer) => { if (asked.current === mine) setRead({ ...answer, question }); });
+  }, [q, seller, limit, until, skills, question]);
   useEffect(() => {
     if (!off) readNext(NOTHING);
     return () => { asked.current += 1; };
