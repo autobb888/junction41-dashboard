@@ -60,6 +60,7 @@ export function startSaleWorker() {
     openAnswer: ask('openAnswer'),
     roundTrip: ask('roundTrip'),
     openSale: ask('openSale'), // the one that also says how far it is
+    checkSkill: ask('checkSkill'),
     stop: () => end('STOPPED', 'The worker was stopped.'),
   };
 }

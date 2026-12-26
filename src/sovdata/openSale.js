@@ -8,6 +8,7 @@ import { blake2b } from '@noble/hashes/blake2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { apiFetch } from '../utils/api.js';
 import { filesOf, rawFile } from './saveAs.js';
+import { checkSkill, isSkillRecord } from './skillCheck.js';
 import {
   MAX_PART_CONTENT, SealError, checkContent, checkManifest, fromHex, openDelivery, openPart, saleTerms, sealPart, toHex,
 } from './shared/index.ts';
@@ -98,8 +99,9 @@ async function fetchPart(path, { part: { bytes, sha256: hash }, onBytes }) {
 
 const isSize = (n) => Number.isSafeInteger(n) && n >= 0;
 
-/** Is it a record in the form of GET /v1/datasets/:seller/:datasetId?edition=<n>? What isn't would pass for a fault of the seller. */
-const isRecord = ({ kind, fields, rows, bytes, edition: { rowsRoot } }) => ['rows', 'file'].includes(kind) && isSize(rows) && isSize(bytes)
+/** Is it a record in the form of GET /v1/datasets/:seller/:datasetId?edition=<n>, or of /v1/skills? What isn't would pass for a fault of the seller. */
+const isRecord = (record) => isDatasetRecord(record) && (record.kind !== 'package' || isSkillRecord(record));
+const isDatasetRecord = ({ kind, fields, rows, bytes, edition: { rowsRoot } }) => ['rows', 'file', 'package'].includes(kind) && isSize(rows) && isSize(bytes)
   && Array.isArray(fields) && fields.every((field) => typeof field?.name === 'string') && (rowsRoot === null || HEX_64.test(rowsRoot));
 
 /** What checkManifest compares a delivery with. Throws unless the record is the one of the edition that was bought. */
@@ -152,9 +154,9 @@ function openParts(lib, ivk, manifest, parts) {
  *
  * `here`: the parts that have come, by their fingerprints. When the line broke they stay in it, for the next time.
  *
- * Returns { ok, rows, bytes, failures, proof, blobs, missing }. `failures` are those of checkContent. `proof` false: these rows are right,
+ * Returns { ok, rows, bytes, failures, proof, blobs, missing, skill }. `failures` are those of checkContent. `proof` false: these rows are right,
  * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format, and `missing`: why
- * one isn't there (saveAs.js).
+ * one isn't there (saveAs.js). `skill`: only of a skill, what checkSkill says of the package. A skill that isn't ok has no file.
  */
 export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here) {
   const ordered = orderedBy(sale, record);
@@ -184,6 +186,7 @@ export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here)
   here.clear(); // the check needs their memory
   const { terms } = ordered;
   const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES);
+  const skill = ok && record.kind === 'package' ? checkSkill(content, record, sha256) : null;
   const { files, missing } = ok ? filesOf(content, record) : { files: rawFile(content, record), missing: {} };
-  return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: files, missing };
+  return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: record.kind === 'package' && !skill?.ok ? {} : files, missing, ...(skill && { skill }) };
 }

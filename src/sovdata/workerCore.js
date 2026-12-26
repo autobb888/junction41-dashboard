@@ -4,7 +4,9 @@
 import {
   SealError, equalBytes, fromHex, openPart, openWalletAnswer, sealPart, toHex, wrapRawLib,
 } from './shared/index.ts';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { openSale } from './openSale.js';
+import { checkSkill, isSkillRecord } from './skillCheck.js';
 import { runGlue } from './verusGlue.js';
 
 // This catches a damaged or half-updated file. It can't protect from whoever serves the site: they serve this line too.
@@ -78,6 +80,14 @@ export function createCore({ loadRaw }) {
       start = performance.now();
       const opened = openPart(lib, fromHex(ivkHex), part);
       return { ok: equalBytes(opened, content), sealMs, openMs: since(start) };
+    },
+
+    /** The package of a skill that somebody has as a `file`, held against its `record`. It needs no key and no library. */
+    async checkSkill({ file, record }) {
+      if (!isSkillRecord(record)) throw new SealError('NO_RECORD', 'This is not the record of a skill.');
+      if (file.size === record.bytes) return checkSkill(new Uint8Array(await file.arrayBuffer()), record, sha256);
+      const wrong = `This isn't the package that the seller published as edition ${record.edition.number}. It has ${file.size} bytes, and theirs has ${record.bytes}.`;
+      return { ok: false, wrong: [wrong], files: 0, notSaid: [], acts: [], more: false };
     },
 
     openSale: async (message, tell) => openSale(await library(), message, tell, partsHere),

@@ -1,0 +1,18 @@
+{
+  "from": "j41-sovagent-sdk/src/sovskills",
+  "files": {
+    "content.ts": "9fb031c62aa722d7e2e0d56f5b9c82b1d393d00e522d2401b2919d14c1f0dab0",
+    "hidden.ts": "254224b19309db62b4ba671a55b33f41e727324f1bb2b031d41fcafc46201aca",
+    "index.ts": "5dda5cc56ea22a517ede3085d402a3813e5b59235a8a7684044dd7d66b1f27e9",
+    "inflate.ts": "3809ba35a1e850b1d70fda7aefb7ebf4546bd4e50c35a50d1f1cf593c70b19c4",
+    "lines.ts": "0456cfd90dba19e019c2e90df06507ecd778a1c30ddf2306c4b71e6a2432dce4",
+    "names.ts": "15d4fa79f8e5edaae52ac436d1a5efb87caabbbf97fd54ac2a45aaef4e2c8d51",
+    "needs.ts": "559ee3b7c5b3f5d8632a5b068fd49a1451defd202e3dfab7f6ea763a848a3949",
+    "orders.ts": "3f5a8197f6cec2dc0b4fd53dd7933a08973d07b406cef345e2e0120e883dee57",
+    "package.ts": "40937787d55cd2155852b52ad0801a2eff54ff63587a50e6889f141d0132482c",
+    "shell.ts": "ec011526aa0f3268bf4cca9831c2a7d56043cc01b9ba2157a11f857ac36ff646",
+    "signed.ts": "15898b035fe3f963837a73bb3afc4a2563f3c6ec8fcd062978591e8c7d06d959",
+    "words.ts": "a05ceeb82830b8fa5820d493865f56fe78ee8cbe5a7fc6eb58b570923ba28df6",
+    "zip.ts": "b5bf23cd2f4dbe44cd72613955a475903e4b3c6d05600c579402a61cdfed21bc"
+  }
+}

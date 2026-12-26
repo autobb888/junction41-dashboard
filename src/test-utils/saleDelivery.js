@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { blake2b } from '@noble/hashes/blake2.js';
 import { loadModule } from './loadModule.js';
 import { saleJob } from './saleJobs.js';
+import { skillRecord, zipOf } from './skills.js';
 
 export const shared = await loadModule('sovdata/shared/index.ts');
 const { runGlue } = await loadModule('sovdata/verusGlue.js');
@@ -72,6 +73,12 @@ export function sellRows(edition, fields, question, { datasetId = 'orchard-2026'
 export function sellFile(content, { fileName = 'Harbour guide.pdf', mediaType = 'application/pdf', datasetId = 'harbour-guide', sealTo, sale = 7 }) {
   const dataset = { datasetId, kind: 'file', fields: [], rows: 0, bytes: content.length, fileName, mediaType };
   return { ...termsOf(dataset, { number: 1, sha256: hashOf(content) }, { buy: 'whole' }, { sealTo, sale }), content, rows: 0 };
+}
+
+/** A skill of these files. `over` changes what Junction41 says of its edition. */
+export function sellSkill(files, { sealTo, sale = 7, zip = zipOf(files), ...over }) {
+  const { sellerVerusId, edition, ...dataset } = skillRecord(files, { zip, ...over }); // eslint-disable-line no-unused-vars
+  return { ...termsOf(dataset, edition, { buy: 'whole' }, { sealTo, sale }), content: zip, rows: 0 };
 }
 
 /** The sealed parts, and the manifest that the seller signs. `sealedTo` another address than the one of the terms is a cheat. */

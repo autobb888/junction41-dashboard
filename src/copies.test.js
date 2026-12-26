@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 
-for (const folder of ['offers', 'rules']) {
+for (const folder of ['offers', 'rules', 'sovskills']) {
   test(`src/${folder} holds the files SOURCE.json names, unchanged, and no other`, () => {
     const read = (name) => fs.readFileSync(new URL(`./${folder}/${name}`, import.meta.url));
     const { files } = JSON.parse(read('SOURCE.json'));

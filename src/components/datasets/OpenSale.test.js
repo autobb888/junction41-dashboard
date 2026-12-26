@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, NOW, saleJob } from '../../test-utils/saleJobs.js';
+import { skillRecord } from '../../test-utils/skills.js';
 import { shortTime } from '../../utils/date.js';
 import { recallKey, rememberKey } from '../../utils/saleKey.js';
 
@@ -73,6 +74,16 @@ afterEach(() => {
   Object.assign(URL, { createObjectURL: real.create, revokeObjectURL: real.revoke });
   for (const name of ['sessionStorage', 'document', 'fetch']) delete globalThis[name];
 });
+
+const SKILL = skillRecord();
+const A_SKILL = () => saleJob('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0, edition: 2 } });
+const LOOKED = { ok: true, wrong: [], files: 2, notSaid: [], acts: [], more: false };
+/** The order of a skill, opened: `skill` is what the check of the package showed, `record` changes what Junction41 says of the edition. */
+async function openedSkill(skill, record = {}) {
+  server['/v1/datasets/iSeller/orchard-2026?edition=2'] = [404, { error: { code: 'EDITION_NOT_FOUND', message: 'No' } }];
+  server['/v1/skills/iSeller/orchard-2026?edition=2'] = [200, { data: { ...SKILL, ...record } }];
+  return opened({ ...GOOD, rows: 0, bytes: 700, skill: { ...LOOKED, ...skill }, blobs: skill.ok === false ? {} : { file: new Blob(['PK']) } }, A_SKILL());
+}
 
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 let load;
@@ -688,4 +699,29 @@ test('the focus doesn\'t fall off the page when the button that had it goes', as
   workers[0].resolve(GOOD);
   await flush();
   assert.match(m.focused()?.props.className, /^sale-open\b/);
+});
+
+// ── A skill ─────────────────────────────────────────────────────────────────
+
+test('a skill: the record is asked for as a skill, and the zip can be saved with how to add it by hand', async () => {
+  const m = await openedSkill({});
+  assert.deepEqual(asked.slice(0, 2), ['GET /v1/datasets/iSeller/orchard-2026?edition=2', 'GET /v1/skills/iSeller/orchard-2026?edition=2']);
+  assert.deepEqual(workers[0].calls[0].record, SKILL);
+  assert.deepEqual(links(m), [['Save the zip', 'tides.zip']]);
+  assert.match(m.text(), /Your skill is here.*Its 2 files are the ones on the seller's list\. Junction41 hasn't looked inside and can't say that it is safe\./);
+  assert.match(m.text(), /How to add it to your AI program.*Unpack the zip into a new, empty folder/);
+  assert.doesNotMatch(m.text(), /acts by itself|didn't say|withdrawn/);
+});
+
+test('what acts by itself stands in red, and what the seller did not say under it; a withdrawn one says so first', async () => {
+  const acts = [{ code: 'RIGHTS', file: 'SKILL.md', line: 3, lastLine: 3, text: 'allowed-tools: Bash', programs: ['Claude Code'], message: 'The skill allows itself these tools. Known from Claude Code.' }];
+  const m = await openedSkill({ acts, notSaid: ["Not in the seller's list: the website a.example, in get.py, line 2."], more: true }, { withdrawn: { reason: 'harmful', day: '2026-12-24', says: 'It was reported as harmful.' } });
+  assert.match(m.text(), /This skill was withdrawn on 2026-12-24\. It was reported as harmful\..*This acts by itself.*SKILL\.md, line 3: The skill allows itself these tools\. Known from Claude Code\..*allowed-tools: Bash.*What the seller didn't say.*a\.example.*There are more than are shown here\./);
+});
+
+test('a skill that nobody should unpack is not saved: why, and the way to a dispute', async () => {
+  const m = await openedSkill({ ok: false, wrong: ['../out.sh leads out of the folder.'] });
+  assert.match(m.text(), /This isn't what you ordered.*\.\.\/out\.sh leads out of the folder\..*You can open a dispute until.*Nothing was saved/);
+  assert.deepEqual(links(m), []);
+  assert.deepEqual(globalThis.__found['j-sale'], { ok: false, complete: true, says: ['../out.sh leads out of the folder.'] });
 });

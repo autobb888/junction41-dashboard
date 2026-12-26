@@ -4,7 +4,8 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
-import { deliver, editionOf, hashOf, keyOf, orderOf, sellFile, sellRows, shared, utf8, verus, WASM } from '../test-utils/saleDelivery.js';
+import { skillRecord, TIDES, zipOf } from '../test-utils/skills.js';
+import { deliver, editionOf, hashOf, keyOf, orderOf, sellFile, sellRows, sellSkill, shared, utf8, verus, WASM } from '../test-utils/saleDelivery.js';
 
 const { createCore } = await loadModule('sovdata/workerCore.js');
 const { openSale } = await loadModule('sovdata/openSale.js');
@@ -348,6 +349,49 @@ test('a delivery for another order is refused before a part is asked for', async
     assert.equal(await codeOf(open(sold)), 'OTHER_DELIVERY', JSON.stringify(body));
     assert.deepEqual(asked, [JOB]);
   }
+});
+
+test('a skill is a file to save only once its package was looked at', async () => {
+  const sold = sellSkill(TIDES, { sealTo });
+  serve(deliver(sold, JOB_HASH));
+  const { ok, skill, blobs } = await open(sold);
+  assert.deepEqual([ok, skill], [true, { ok: true, wrong: [], files: 2, notSaid: [], acts: [], more: false }]);
+  assert.deepEqual([Object.keys(blobs), blobs.file.type], [['file'], 'application/zip']);
+  assert.deepEqual(new Uint8Array(await blobs.file.arrayBuffer()), sold.content);
+
+  // The seller signed for exactly this zip, and still nobody should unpack it.
+  const bad = { ...TIDES, '../out.sh': 'echo' };
+  const cheat = sellSkill(TIDES, { sealTo, zip: zipOf(bad) });
+  serve(deliver(cheat, JOB_HASH));
+  const found = await open(cheat);
+  assert.deepEqual([found.ok, found.skill.ok, found.blobs], [true, false, {}], 'so there is nothing to save');
+  assert.match(found.skill.wrong[0], /leads out of the folder/);
+
+  const other = sellSkill(TIDES, { sealTo });
+  const delivery = deliver({ ...other, content: other.content.with(60, 0) }, JOB_HASH);
+  serve({ ...delivery, manifest: { ...delivery.manifest, content: other.record.edition.sha256 } });
+  const wrong = await open(other);
+  assert.deepEqual([wrong.ok, wrong.blobs], [false, {}], 'and not when another zip came');
+});
+
+test('a skill without what its page says of it is no record to check it with', async () => {
+  for (const over of [{ needs: null }, { filesSha256: null }, { format: undefined }]) {
+    const sold = sellSkill(TIDES, { sealTo, ...over });
+    serve(deliver(sold, JOB_HASH));
+    assert.equal(await codeOf(open(sold)), 'NO_RECORD', JSON.stringify(over));
+  }
+  assert.deepEqual(asked, []);
+});
+
+test('a zip that somebody has already is looked at without any download', async () => {
+  const [zip, record] = [zipOf(TIDES), skillRecord()];
+  const core = createCore({ loadRaw: async () => { throw new Error('not asked for'); } });
+  const look = (bytes, is = record) => core({ type: 'checkSkill', file: new Blob([bytes]), record: is });
+  assert.equal((await look(zip)).ok, true);
+  assert.deepEqual((await look(zip.slice(1))).wrong, [`This isn't the package that the seller published as edition 2. It has ${zip.length - 1} bytes, and theirs has ${zip.length}.`]);
+  const huge = { size: 5e9, arrayBuffer() { throw new Error('5 GB are not read'); } };
+  assert.equal((await core({ type: 'checkSkill', file: huge, record })).ok, false);
+  assert.equal((await look(zip, { ...record, needs: null })).error.code, 'NO_RECORD');
 });
 
 // What GET /v1/datasets/:seller/:datasetId?edition=<n> answers: editionView in the server's src/api/routes/datasets.ts.

@@ -18,6 +18,7 @@ const ENDINGS = new Map([
   ['text/markdown', ['md', 'markdown']],
   ['text/csv', ['csv']],
   ['application/json', ['json']],
+  ['application/zip', ['zip']],
 ]);
 
 /** The name of a file, from its record: a name alone, whatever stands there. */
@@ -33,7 +34,7 @@ export function safeFileName({ fileName, mediaType, datasetId }) {
 
 /** In what a dataset can be saved: [{ id, label, name, type }]. The first is always the data as it came. */
 export function formatsFor(record) {
-  if (record.kind === 'file') return [{ id: 'file', label: 'file', name: safeFileName(record), type: ENDINGS.has(record.mediaType) ? record.mediaType : BYTES }];
+  if (record.kind !== 'rows') return [{ id: 'file', label: record.kind === 'package' ? 'zip' : 'file', name: safeFileName(record), type: ENDINGS.has(record.mediaType) ? record.mediaType : BYTES }];
   const name = (ending) => `${record.datasetId}-edition-${record.edition.number}.${ending}`;
   return [['jsonl', 'JSON Lines', BYTES], ['json', 'JSON', 'application/json'], ['csv', 'CSV', 'text/csv']].map(([id, label, type]) => ({ id, label, name: name(id), type }));
 }
