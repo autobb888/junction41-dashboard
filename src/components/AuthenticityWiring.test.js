@@ -79,7 +79,7 @@ test('I-1: listing cards show the public star rating from the row, labelled as t
 
 test('T9 N-2: both listing-card layouts render the public stars from the row (grid badges row and list row)', async () => {
   const render = await loadForRender('components/marketplace/MarketplaceCard.jsx', { stubs: {
-    'react-router-dom': 'export function useNavigate() { return () => {}; }',
+    'react-router-dom': 'export function useNavigate() { return () => {}; } export function Link() { return null; }',
   } });
   const service = { id: 's1', name: 'Svc', price: 1, currency: 'VRSCTEST', verusId: 'iSeller', agentName: 'a', category: 'x',
     publicRating: { average: 4.5, reviewCount: 12 }, sellerAuthenticity: { tier: 'mixed', score: 64 } };
@@ -92,7 +92,7 @@ test('T9 N-2: both listing-card layouts render the public stars from the row (gr
 
 test('a card counts a currency once, also where the listing names it twice', async () => {
   const render = await loadForRender('components/marketplace/MarketplaceCard.jsx', { stubs: {
-    'react-router-dom': 'export function useNavigate() { return () => {}; }',
+    'react-router-dom': 'export function useNavigate() { return () => {}; } export function Link() { return null; }',
   } });
   const card = (...list) => render({ variant: 'grid', service: { id: 's1', name: 'Svc', price: 0.5, currency: 'VRSCTEST', verusId: 'iSeller', agentName: 'a', category: 'x',
     acceptedCurrencies: list.map(([currency, price]) => ({ currency, price })) } });

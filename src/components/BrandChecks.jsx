@@ -4,6 +4,7 @@ import { buildBrandCheckedText } from '../brands/index.ts';
 import rules from '../rules/defaults.json';
 import { accountText, brandText, readBrand, readOpenChecks, signCheck, takeCheckBack } from '../utils/brands';
 import { formatDate } from '../utils/date';
+import { shown } from '../utils/visibleText';
 import CopyButton from './CopyButton';
 
 const LASTS = rules.junction41['brand-check'].value.toLocaleString('en-US');
@@ -24,12 +25,13 @@ export default function BrandChecks() {
     setStep({ busy: true });
     const { data, error: refused } = await asked();
     setStep(refused ? { problem: refused.message } : { done: words(data), ended: data.endedValue });
-    if (refused) return;
+    // Another name by now: the list is read again, and somebody has to look at it before they can sign.
+    if (refused && refused.code !== 'BRAND_NAME_CHANGED') return;
     setSaying(null);
     load();
   }
   const no = (row) => press(() => takeCheckBack(row.id), () => `Junction41 doesn’t sign for ${accountText(row)}.`);
-  const yes = (row) => press(() => signCheck(row.id), (d) => `Signed for ${accountText(row)}. It has to write it on its VerusID until block ${d.writeUntilBlock.toLocaleString('en-US')}.`);
+  const yes = (row) => press(() => signCheck(row.id, row.displayName ?? null), (d) => `Signed for ${accountText(row)}. It has to write it on its VerusID until block ${d.writeUntilBlock.toLocaleString('en-US')}.`);
   async function takeBack() {
     const typed = name.trim();
     if (!typed) { setStep({ problem: 'Type the VerusID of the brand.' }); return; }
@@ -53,19 +55,20 @@ export default function BrandChecks() {
             <li key={r.id}>
               <p><b>{brandText(r)}</b></p>
               {r.name && <p className="dataset-id">{r.id}</p>}
-              {r.nameIsReserved && <p className="dataset-first">This name is one of ours or of a partner, or looks like one. It is shown once you say yes.</p>}
               <p>{r.website ? <>Website: <a href={r.website} target="_blank" rel="noopener noreferrer">{r.website}</a>, which names this VerusID</> : 'No website'}</p>
               <p>{`${r.members} other ${r.members === 1 ? 'account' : 'accounts'}. Asked on ${formatDate(r.askedAt)}.`}</p>
               {saying === r.id && (
                 <div className="brand-says">
-                  <p>With your yes Junction41 signs this for {accountText(r)}{r.website ? ` and that it looked at ${r.website}` : ''}:</p>
+                  <p>{`With your yes Junction41 signs this for ${accountText(r)}${r.displayName ? `, whose page is named “${shown(r.displayName)}”` : ''}${r.website ? `, and that it looked at ${r.website}` : ''}:`}</p>
                   <ul>
                     <li>{signedSentence(r.id)}</li>
                     <li>{`It counts for ${LASTS} blocks, about a year, and is over when the keys of the VerusID change.`}</li>
+                    {!r.displayName && <li>It has no name on a page. It can take one later.</li>}
                     <li>The brand writes the signature on its own VerusID. Then everybody sees it, and only for this one.</li>
                   </ul>
                 </div>
               )}
+              {r.nameIsReserved && <p className="dataset-first">{`The name “${shown(r.displayName)}” is one of ours or of a partner, or looks like one. Nobody sees it now. With your yes everybody does.`}</p>}
               <div className="dataset-check">
                 {saying === r.id ? <button type="button" className="btn-primary" disabled={busy} onClick={() => yes(r)}>Sign it</button>
                   : <button type="button" className="btn-secondary" disabled={busy} onClick={() => setSaying(r.id)}>{`Yes, sign for ${accountText(r)}`}</button>}

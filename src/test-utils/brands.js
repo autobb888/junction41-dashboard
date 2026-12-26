@@ -9,7 +9,7 @@ export const LAMP = testId('Lamp');
 /** The brand beside a listing or a seller. */
 export const card = (over) => ({ id: HARBOUR, name: 'harbour@', displayName: 'Harbour', jobs: 214, ...over });
 
-export const CHECK_SAYS = ['Junction41 looked at this brand on 2027-01-03. Whoever holds this VerusID was signed in with it.', 'The website https://harbour.example named this VerusID as its own.', 'It says nothing about quality.'];
+export const CHECK_SAYS = ['Junction41 looked at this brand on 2027-01-03. Whoever holds this VerusID was signed in with it.', 'The website https://harbour.example named this VerusID as its own.', 'Its page was named "Harbour" then.', 'It says nothing about quality.'];
 /** GET /v1/brands/:id. The main account isn't among its members. */
 export const page = (over) => ({
   id: HARBOUR, name: 'harbour@', state: 'active', since: '2026-12-28T10:00:00.000Z', memberCount: 2,

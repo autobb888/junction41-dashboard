@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { effect, EFFECT_SAYS, HARBOUR, link, LINK_TEXT, links, noCheck, page, PILOT, TIDES } from '../test-utils/brands.js';
+import { CHECK_SAYS, effect, EFFECT_SAYS, HARBOUR, link, LINK_TEXT, links, noCheck, page, PILOT, TIDES } from '../test-utils/brands.js';
 import rules from '../rules/defaults.json' with { type: 'json' };
 
 const STUBS = {
@@ -243,10 +243,9 @@ test('once it is signed, the brand writes it; after that the page says what was 
   await m.press('Write it on my VerusID');
   assert.deepEqual(sent('POST /v1/me/identity/update-request'), [{ kind: 'brand_checked' }]);
   m.unmount();
-  const says = ['Junction41 looked at this brand on 2027-01-03.', 'It says nothing about quality.'];
-  routes['GET /v1/me/brand/check'] = () => ok({ ...noCheck, state: 'signed', now: { at: '2027-01-03T10:00:00.000Z', untilBlock: 9, website: null, says } });
+  routes['GET /v1/me/brand/check'] = () => ok({ ...noCheck, state: 'signed', now: { at: '2027-01-03T10:00:00.000Z', untilBlock: 9, website: null, says: CHECK_SAYS } });
   const later = await show();
-  for (const line of says) assert.ok(later.text().includes(line), line);
+  for (const line of CHECK_SAYS) assert.ok(later.text().includes(line), line);
   assert.ok(!later.has('Write it on my VerusID'));
 });
 

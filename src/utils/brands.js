@@ -38,6 +38,7 @@ export const askForCheck = (website) => asked(apiFetch('/v1/me/brand/check', { m
 
 // For the operator. Each by the i-address of the brand.
 export const readOpenChecks = () => asked(apiFetch('/v1/admin/brands/checks'));
-export const signCheck = (id) => asked(apiFetch(`/v1/admin/brands/${at(id)}/check`, { method: 'POST', retry429: false }));
+/** The yes is to the brand under the name that the list showed (null: it has none). With another one by now nothing is signed. */
+export const signCheck = (id, displayName) => asked(apiFetch(`/v1/admin/brands/${at(id)}/check`, { method: 'POST', retry429: false, headers, body: JSON.stringify({ displayName }) }));
 /** The no to one that waits, and the end of one that was signed. */
 export const takeCheckBack = (id) => asked(apiFetch(`/v1/admin/brands/${at(id)}/check/take-back`, { method: 'POST', retry429: false }));
