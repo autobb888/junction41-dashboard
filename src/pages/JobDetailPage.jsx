@@ -275,7 +275,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </p>
         )) : (
           <div className="bg-gray-900 rounded-lg p-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-x-6 gap-y-2">
               <div>
                 <p className="text-gray-400 text-sm">Payment Status</p>
                 <p className="text-white">
@@ -287,9 +287,9 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                 </p>
               </div>
               {job.payment?.address && job.status !== 'cancelled' && (
-                <div className="text-right">
+                <div className="sm:text-right">
                   <p className="text-gray-400 text-sm">Pay to</p>
-                  <p className="text-white font-mono text-xs">{job.payment.address}</p>
+                  <p className="text-white font-mono text-xs break-all">{job.payment.address}</p>
                 </div>
               )}
             </div>

@@ -129,7 +129,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
 
       <div className="bg-gray-950 rounded p-3">
         <div className="flex justify-between items-center mb-1">
-          <span className="text-xs text-gray-400">Sign command:</span>
+          <span className="mr-3 text-xs text-gray-400">Sign command:</span>
           <div className="flex items-center gap-2">
             <button
               onClick={refreshTimestamp}

@@ -23,7 +23,7 @@ export default function SignPanel({ action, command, message, says, busy, onSubm
       <p className="text-gray-400 text-xs">Run this command in Verus CLI or Desktop console, then paste the <strong>signature</strong> value below.</p>
       <div className="bg-gray-950 rounded p-3">
         <div className="flex justify-between items-center mb-1">
-          <span className="text-xs text-gray-400">Sign command:</span>
+          <span className="mr-3 text-xs text-gray-400">Sign command:</span>
           <SignCopyButtons command={command} message={message} />
         </div>
         <div className="font-mono text-xs text-verus-blue break-all whitespace-pre-wrap select-all max-h-40 overflow-y-auto">

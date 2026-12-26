@@ -830,7 +830,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 )}
                 <div className="bg-gray-950 rounded p-3">
                   <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs text-gray-400">Run this command (CLI or GUI console):</span>
+                    <span className="mr-3 text-xs text-gray-400">Run this command (CLI or GUI console):</span>
                     <SignCopyButtons command={signCommand} message={isNew ? toSign : undefined} />
                   </div>
                   <code className="text-xs text-verus-blue break-all whitespace-pre-wrap">{signCommand}</code>

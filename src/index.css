@@ -1328,6 +1328,7 @@ button.swam-fold:hover { color: var(--text-primary); }
 .swam-notices > p[data-tone='error'] { color: var(--status-error); }
 .swam-notices > p[data-tone='note'] { color: var(--text-secondary); }
 .swam-notices > .hire-readers { padding: 6px 20px 0; }
+.swam-notices > .hire-readers details[open] { max-height: 40dvh; overflow-y: auto; }
 .swam-foot { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 840px; margin: 0 auto; padding: 4px 20px 12px; }
 .swam-status { padding: 0 4px; font: 400 12px/1.6 var(--font-mono); color: var(--text-tertiary); }
 .swam-status[data-tone='warn'] { color: var(--status-warning); }
