@@ -103,14 +103,14 @@ export function newOrderLine({ facts, from, words, amount, sovguardToBuyer, nonc
 
 /**
  * What stands in the line, in plain words. The amounts, the address and who reads along are taken out of the line, not out of the page.
- * `sale`: what of a dataset is bought, in lines; the order names it by its hash.
+ * `sale`: what of a dataset is bought, in lines; the order names it by its hash. `goods`: 'data' or 'skill'.
  */
-export function orderSays(line, { seller, listing, words, sale }) {
+export function orderSays(line, { seller, listing, words, sale, goods = 'data' }) {
   const it = readHireV1(line);
   const sides = [it.sovguardToSeller && 'what the seller gets from you', it.sovguardToBuyer && 'what you get from the seller'].filter(Boolean);
   return [
     `You hire ${shown(seller)} (${it.to}) for ${it.form === 'offer' ? `“${shown(listing)}” (${it.service})` : `“${shown(it.service)}”`}${it.form === 'none' ? '. The listing isn\'t on the chain, so the order holds nobody to its terms.' : ', on the terms that the seller has on the chain now.'}`,
-    `${sale ? 'Once the data is ready, and before you get it,' : 'Before the work begins'} you pay ${it.amount} ${it.currency} to the seller, at ${it.payTo}, and ${it.fee} ${it.currency} to Junction41.`,
+    `${sale ? `Once the ${goods} is ready, and before you get it,` : 'Before the work begins'} you pay ${it.amount} ${it.currency} to the seller, at ${it.payTo}, and ${it.fee} ${it.currency} to Junction41.`,
     sides.length ? `Junction41's SovGuard reads ${sides.join(' and ')}.` : "Junction41's SovGuard reads nothing of this hire.",
     sale ? `You buy: ${sale.map(shown).join('; ')}.` : `What you want done, word for word: ${linesShown(words)}`,
   ];

@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { useAuth } from '../../context/AuthContext';
 import { useNewOrder } from '../../hooks/useNewOrder';
 import { canonicalJson, saleLines } from '../../sovdata/shared/index.ts';
+import { isSkill } from '../../utils/listing';
 import { newOrderLine, orderSays, SIGN_ANEW } from '../../utils/newOrder';
 import { signMessageCommand } from '../../utils/shellQuote';
 import ListingChanged from '../ListingChanged';
@@ -57,7 +58,7 @@ export default function SaleCommand({ order, hire, name, promised, dataset }) {
         <input type="checkbox" className="mt-1" checked={hasGuard} disabled={isBusy} onChange={(e) => { setHasGuard(e.target.checked); setSignature(''); }} />
         <span>SovGuard checks the messages that the seller sends you</span>
       </label>
-      <SignedWords says={orderSays(made.line, { seller: 'the seller', listing: facts.service, words, sale: saleLines(order.datasetTerms, dataset.kind) })} text={made.line} />
+      <SignedWords says={orderSays(made.line, { seller: 'the seller', listing: facts.service, words, sale: saleLines(order.datasetTerms, dataset.kind), goods: isSkill(dataset) ? 'skill' : 'data' })} text={made.line} />
       <p>Run this command in Verus CLI or in the console of Verus Desktop, and paste the signature that it prints. The text counts for 10 minutes.</p>
       <SignCopyButtons command={command} message={made.line} />
       <code className="block text-xs break-all whitespace-pre-wrap">{command}</code>

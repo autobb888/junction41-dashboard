@@ -26,7 +26,7 @@ const mount = await loadForMount(null, {
     import SaleHireStep from './components/datasets/SaleHireStep';
     import { usePromises } from './hooks/usePromises';
     import useSaleHire from './hooks/useSaleHire';
-    export default function Probe({ order, ...then }) { return createElement(SaleHireStep, { order, hire: useSaleHire({ seller: order.sellerVerusId, order, ...then }), promised: usePromises({ id: order.serviceId }) }); }`,
+    export default function Probe({ order, dataset, ...then }) { return createElement(SaleHireStep, { order, dataset, hire: useSaleHire({ seller: order.sellerVerusId, order, ...then }), promised: usePromises({ id: order.serviceId }) }); }`,
 });
 const waitAll = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
@@ -51,9 +51,9 @@ beforeEach(() => {
 });
 afterEach(() => { open.forEach((m) => m.mounted && m.unmount()); for (const name of ['sessionStorage', 'localStorage']) delete globalThis[name]; });
 
-async function byCommand() {
+async function byCommand(what = dataset) {
   const say = (what) => (...args) => told.push([what, ...args]);
-  const m = mount({ order: ORDER, onBack: say('back'), onNewKey: say('key'), onJob: say('job'), onEarlier: say('earlier') });
+  const m = mount({ order: ORDER, dataset: what, onBack: say('back'), onNewKey: say('key'), onJob: say('job'), onEarlier: say('earlier') });
   open.push(m);
   await waitAll();
   assert.ok(m.button('Continue with your wallet'), 'the phone comes first');
@@ -76,6 +76,11 @@ test('the order names this sale, its price and its buyer; what is sent is what w
   assert.match(posts[0].headers['X-J41-Reads'], /(^| )hire-1( |$)/);
   assert.equal(texts.wordsHash(read.hireNonce, posts[0].body.words), read.wordsHash);
   assert.deepEqual(told.map(([what, job, more]) => [what, job.id, more]), [['job', 'j1', { existing: false, datasetId: 'orchard-2026' }]]);
+});
+
+test('the text for a skill says that it is one', async () => {
+  const m = await byCommand({ ...dataset, kind: 'package' });
+  assert.match(m.text(), /Once the skill is ready, .*You buy: .*Skill: orchard-2026.*Buy: this edition/);
 });
 
 test('beside the text stands what the seller of that order promises', async () => {
