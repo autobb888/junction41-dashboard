@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { codeOf, FEE_R, payCode, SELLER_R, testId } from '../../test-utils/payCodes.js';
 import { shortTime } from '../../utils/date.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -29,8 +30,9 @@ const SWAM = `
       createElement(JobActions, { job: s.job, onUpdate: s.refresh, away: s.away, autoOpenPayment: s.autoOpenPayment, onAutoOpenConsumed: s.paymentOpened })));
   }`;
 const TIERS = [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive: 2, maxAmountInclusive: 10, confirmations: 1 }, { minAmountExclusive: 10, confirmations: 6 }];
-const ADDRESS = { fee: 'RPlatform', agent: 'iSeller' };
-const code = (type) => `verus://x-callback-url/pay-${type}`;
+const CODES = { fee: payCode(FEE_R, 0.00107), agent: payCode(SELLER_R, 0.0214) };
+/** The code of a part: 'fee' or 'agent', and 'older-…' for a wallet that reads no signed one. */
+const code = (type) => CODES[type]?.genericRequestDeeplink ?? CODES[type.replace('older-', '')].deeplink;
 const PLATFORM = /1 of 2: the platform fee, 0\.00107 VRSCTEST/;
 const FAILED = /Your payment of it failed, so it is paid once more\./;
 const SELLER = /2 of 2: the seller, 0\.0214 VRSCTEST/;
@@ -89,8 +91,7 @@ function open(order) {
       if (!self.payUntil()) return refuse({ code: 'SALE_NOT_SEALED' });
       if (type === 'agent' && !paid.fee && !is.fee) return refuse({ code: 'FEE_FIRST' });
       const late = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
-      const amount = type === 'fee' ? payment.feeAmount : self.order.amount;
-      return [200, { data: { type, address: ADDRESS[type], amount, currency: 'VRSCTEST', deeplink: code(`older-${type}`), genericRequestDeeplink: code(type), ...(late && { late: { completeBy: new Date(end).toISOString(), message: 'The hour to pay is over, but you can still complete this order.' } }) } }];
+      return [200, { data: { type, ...codeOf(self.order, `/?type=${type}`), ...(late && { late: { completeBy: new Date(end).toISOString(), message: 'The hour to pay is over, but you can still complete this order.' } }) } }];
     },
     async reply(path, { method = 'GET', body, signal } = {}) {
       const type = /\/payment-qr\?type=(\w+)$/.exec(path)?.[1];
@@ -550,10 +551,13 @@ test('after the hour no time is named that Junction41 has not said', async () =>
 });
 
 test('a link that is none of a wallet is never a code', async () => {
-  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'R', amount: 1, deeplink: 'javascript:alert(1)' } }] : null);
-  const m = await page();
-  shows(m, null);
-  assert.equal(alert(m), "This code can't be shown. Reload the page.");
+  for (const [deeplink, words] of [['javascript:alert(1)', "This payment code doesn't match your order. Don't pay. Reload the page."], [null, "This code can't be shown. Reload the page."]]) {
+    shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'R', amount: 1, deeplink } }] : null);
+    const m = await page();
+    shows(m, null);
+    assert.equal(alert(m), words);
+    m.unmount();
+  }
 });
 
 // ── A payment that goes away ────────────────────────────────────────────────
@@ -781,7 +785,7 @@ test('how many confirmations, and how long that takes', async () => {
 // ── On the page ─────────────────────────────────────────────────────────────
 test('what the wallet will show is on the page too, and that it is paid once', async () => {
   const m = await page();
-  assert.match(says(m), /The code asks for 0\.00107 VRSCTEST, to RPlatform/);
+  assert.ok(says(m).includes(`The code asks for 0.00107 VRSCTEST, to ${FEE_R}`));
   assert.match(says(m), /with the wallet that approved this order, and only once\./);
   // Junction41 looks every 30 seconds, and until it has seen a payment this code asks for it.
   assert.match(says(m), WAIT);
@@ -798,19 +802,39 @@ test('for a wallet that cannot read the signed code the older one takes its plac
   m.click(m.button('Other wallet?'));
   shows(m, 'older-fee', 'instead of it, never beside it');
   assert.match(says(m), /It asks for the same payment\. Pay only once\./);
-  assert.match(says(m), /The code asks for 0\.00107 VRSCTEST, to RPlatform/);
+  assert.ok(says(m).includes(`The code asks for 0.00107 VRSCTEST, to ${FEE_R}`));
   m.click(m.button('Back to the first code'));
   shows(m, 'fee', 'and back');
 
-  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'RPlatform', amount: 0.00107, deeplink: code('older-fee'), genericRequestDeeplink: null } }] : null);
+  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', ...CODES.fee, genericRequestDeeplink: null } }] : null);
   const bare = await page();
   shows(bare, 'older-fee', 'Junction41 could not sign one');
   assert.doesNotMatch(says(bare), /Other wallet\?/);
 });
 
-test('the amount that is named is the one in the code', async () => {
-  shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: 'fee', address: 'RPlatform', amount: 0.00108, deeplink: code('fee') } }] : null);
-  assert.match(says(await page()), /The code asks for 0\.00108 VRSCTEST, to RPlatform/);
+test('a code that asks for anything else than this order is not shown, for either part, whether the answer owns up to it or not', async () => {
+  for (const [part, over] of [['fee', {}], ['agent', { payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } }]]) {
+    const { address, amount } = CODES[part];
+    for (const [what, wrong] of Object.entries({ 'a satoshi more': payCode(address, amount + 1e-8), 'another address': payCode(testId('somebody else'), amount), 'the other part': CODES[part === 'fee' ? 'agent' : 'fee'] })) for (const beside of [{ address, amount }, {}]) {
+      shop = open(saleJob('sealed', over));
+      shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: part, ...wrong, ...beside } }] : null);
+      const m = await page();
+      shows(m, null, `${part}: ${what}`);
+      assert.match(says(m), /This payment code doesn't match your order\. Don't pay\. Reload the page\./, `${part}: ${what}`);
+      assert.doesNotMatch(says(m), /The code asks for|This code can't be shown/, `${part}: ${what}`);
+      m.unmount();
+    }
+  }
+});
+
+test('any price: the code of each part is shown, and what it asks for is what the order says', async () => {
+  for (const amount of [0.001, 1.23456789, 0.0333333, 87.6543219]) for (const [part, over] of [['fee', {}], ['agent', { platformFeeTxid: FEE_TX, platformFeeVerified: true }]]) {
+    const feeAmount = Math.round(amount * 0.05 * 1e8) / 1e8;
+    shop = open(saleJob('sealed', { amount, payment: { feeAmount, ...over } }));
+    const m = await page();
+    assert.deepEqual(codes(m), [codeOf(shop.order, `/?type=${part}`).genericRequestDeeplink], `${part} of ${amount}`);
+    m.unmount();
+  }
 });
 
 test('nothing is asked for a page that nobody looks at; it goes on when they do', async () => {

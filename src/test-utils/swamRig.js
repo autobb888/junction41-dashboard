@@ -3,6 +3,7 @@
 //   const rig = swamRig(); beforeEach(rig.start); afterEach(rig.stop);
 import { fakeStorage } from './fakeStorage.js';
 import { installFakeTimers, loadForMount } from './mountHooks.js';
+import { FEE_R, SELLER_R } from './payCodes.js';
 
 const PROBE = `
   import { createElement, useEffect } from 'react';
@@ -30,9 +31,9 @@ export const STUBS = {
 };
 
 export const T = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
-export const job = (id, over = {}) => ({
+export const job = (id, { payment = { txid: 'aaaa1111bbbb2222', platformFeeTxid: 'cccc3333dddd4444', verified: true }, ...over } = {}) => ({
   id, jobHash: `h-${id}`, status: 'in_progress', serviceType: 'agent', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', description: `Work ${id}`,
-  amount: 2, currency: 'VRSC', payment: { txid: 'aaaa1111bbbb2222', platformFeeTxid: 'cccc3333dddd4444', verified: true }, seller: {}, session: null,
+  amount: 2, currency: 'VRSC', payment: { address: SELLER_R, platformFeeAddress: FEE_R, feeAmount: 0.1, ...payment }, seller: {}, session: null,
   signatures: { request: 's' }, timestamps: { created: T(1), requested: T(1), accepted: T(2) }, ...over,
 });
 

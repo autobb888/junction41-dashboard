@@ -3,7 +3,7 @@
 //   VITE_API_URL= VITE_WS_URL= npm run build
 //   node scripts/swam-preview.mjs [--host 127.0.0.1] [--port 4199] [--wallet 8] [--dist dist]
 // Then open /swam. /swam/o-<name> is an order for a dataset in one stage (see ORDERS), /jobs/s-<name> the same sold by
-// you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No phone can read its QR codes:
+// you. ?signedout=1 shows the site signed out, ?signedout=0 signs back in. No wallet takes its QR codes (nobody signed them):
 // a made-up wallet approves or pays each by itself, --wallet seconds after it was asked, and a confirmation takes as long.
 // --wallet 600 leaves an order as it is. A payment can be reported with any transaction id that does not begin with 00.
 // /swam/o-open and its sisters (see OPENED) have real data behind them, which opens or fails as a seller's would. Every other
@@ -15,6 +15,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deliver, editionOf, keyOf, orderOf, sellFile, sellRows, shared, verus } from '../src/test-utils/saleDelivery.js';
+import { codeOf, FEE_R, SELLER_R } from '../src/test-utils/payCodes.js';
 import { BOUGHT_WHOLE, datasetTerms, OTHER_TX, PAID, salesAt, seen } from '../src/test-utils/saleJobs.js';
 
 const { checkQuestion, fromHex, priceText, questionHash, toHex, units } = shared;
@@ -38,7 +39,7 @@ const ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
 const paid = { txid: 'aa'.repeat(32), platformFeeTxid: 'bb'.repeat(32), verified: true };
 const job = (id, status, seller, description, hours, over = {}) => ({
   id, jobHash: `${id}-hash`, status, serviceType: 'agent', buyerVerusId: ME, sellerVerusId: seller, description, amount: 4, currency: 'VRSCTEST',
-  payment: ['requested', 'accepted', 'cancelled'].includes(status) ? {} : paid, seller: {}, session: null, lifecycle: {}, signatures: { request: 'preview', acceptance: 'preview' },
+  payment: { address: SELLER_R, platformFeeAddress: FEE_R, feeAmount: (over.amount ?? 4) * 0.05, ...(['requested', 'accepted', 'cancelled'].includes(status) ? {} : paid) }, seller: {}, session: null, lifecycle: {}, signatures: { request: 'preview', acceptance: 'preview' },
   ...(['delivered', 'completed'].includes(status) ? { delivery: { hash: 'preview' } } : {}),
   ...over,
   timestamps: { created: ago(hours), requested: ago(hours), ...(status === 'requested' ? {} : { accepted: ago(hours - 0.2) }), ...over.timestamps },
@@ -320,12 +321,15 @@ function asRead(job) {
   if (!job.sale) return job;
   const last = endOf(job.sale) - minutesToPay(job) * 60_000;
   const given = !(isHere(job, 'fee') && isHere(job, 'agent')) && last >= Date.now();
-  return { ...job, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
+  return { ...job, payment: { ...job.payment, address: given ? SELLER_R : job.payment.address }, sale: { ...job.sale, payUntil: given ? new Date(last).toISOString() : null } };
 }
+
+/** The code of a payment as the page checks it, with a signature that no wallet takes. The older form has none, so it isn't given. */
+const codeFor = (job, url) => ({ ...codeOf(job, url), deeplink: null });
 
 /** The code for one part of an order, or why there is none, in the words of the backend (src/jobs/dataset-sale.ts). */
 function saleInvoice(order, type) {
-  const { amount, sale, payment, paymentsSeen } = order;
+  const { sale, paymentsSeen } = order;
   const utc = (time) => `${time.slice(0, 16).replace('T', ' ')} UTC`;
   if (sale.stage === 'hired') return refuse(409, 'SALE_NOT_SEALED', "The seller hasn't stored the data for you yet, so there is nothing to pay. You are told when it is ready, and then you have an hour to pay.");
   if (endOf(sale) <= Date.now()) return refuse(409, 'SALE_NOT_SEALED', 'This order has ended, so there is nothing to pay. If you have paid already, report that payment on this order, so that it can be returned.');
@@ -339,7 +343,7 @@ function saleInvoice(order, type) {
   payLater(order, type);
   const isLate = sale.stage === 'expired' || Date.parse(sale.payBy) <= Date.now();
   const late = isLate && { late: { completeBy: end, message: `The hour to pay is over, but you can still complete this order: once both payments are confirmed, the data is yours. At ${utc(end)} the order ends, and what arrived of it is owed back to you.` } };
-  return { data: { type, deeplink: link(90), amount: type === 'fee' ? payment.feeAmount : amount, currency: order.currency, address: type === 'fee' ? 'RPreviewFeeAddressThatTakesNothing' : order.sellerVerusId, acceptsConversion: false, ...late } };
+  return { data: { type, ...codeFor(asRead(order), `/?type=${type}`), ...late } };
 }
 
 /** "I have paid, but it isn't shown here": what the pay routes answer for an order. */
@@ -417,7 +421,7 @@ function answer(method, url, body) {
   const delivery = DELIVERED.get(id);
   if (rest === '/sealed' && delivery) return delivery.gone ? refuse(410, 'SALE_PARTS_DELETED', "The data isn't here any more. Junction41 keeps it for 7 days after it was released.") : { data: { deliveryNumber: 1, manifest: delivery.manifest } };
   if (rest === '/payment-qr' && found.sale) return saleInvoice(found, q.get('type'));
-  if (rest === '/payment-qr') return { data: { deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/preview-only-not-a-payment', amount: found.amount, address: 'preview-only', acceptsConversion: false } };
+  if (rest === '/payment-qr') return { data: codeFor(found, `/?${q}`) };
   if (rest === '/rental-access') return { data: { ssh: { host: 'preview.invalid', port: 2222, user: 'renter', password: 'preview-only' } } };
   if (rest === '/dataset-result' && found.serviceType === 'dataset') {
     return { data: { kind: 'counted', question: 'frost dates', matchCount: 31, price: '1', paid: '1' } };

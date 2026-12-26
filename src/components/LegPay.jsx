@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
-import { legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { legFee, legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -16,7 +16,8 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * combined transaction stays (`cliCommand`), and a txid can be pasted by hand, saying which leg it paid.
  *
  * Props:
- *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, amount, fee, currency
+ *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
+ *   amount, payTo              what the buyer agreed to pay, and to whom (utils/payCode.js payTo): the codes are held against both
  *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
  *   cliCommand                 the sendcurrency command for both outputs (shown only while both are open)
  *   readState()                async → { agent, fee, done } from the server
@@ -26,7 +27,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, cliCommand, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
+export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open, cliCommand, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
   const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
@@ -76,6 +77,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
 
   const openNow = { agent: !legs.agent, fee: !legs.fee };
   const bothOpen = openNow.agent && openNow.fee;
+  const fee = legFee(amount);
   const legCount = (openNow.agent ? 1 : 0) + (openNow.fee ? 1 : 0);
 
   const submit = async () => {
@@ -128,7 +130,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
         </div>
         {leg && openNow.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={jobId} type="agent" amount={amount} currency={currency} leg={leg} />)}
+          : <PaymentQR jobId={jobId} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />)}
       </div>
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
@@ -137,7 +139,7 @@ export default function LegPayPanel({ jobId, leg, amount, fee, currency, open, c
         </div>
         {leg && openNow.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={jobId} type="fee" amount={fee} currency={currency} leg={leg} />)}
+          : <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
       </div>
 
       {bothOpen && cliCommand && (

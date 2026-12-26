@@ -18,6 +18,7 @@ import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import AwayNote from './AwayNote';
+import { payTo } from '../utils/payCode';
 import { reworkPayment, reworkLegCommand, isReworkExtension, reworkStatusText, REWORK_COPY, PAY_COMMAND_MISSING } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, owesRefund, refundState } from '../utils/disputeNext';
@@ -96,7 +97,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={job.id} type="agent" amount={job.amount} currency={job.currency} watch={false} />)}
+          : <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />)}
       </div>
 
       {/* Fee leg */}
@@ -107,7 +108,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={job.id} type="fee" amount={feeAmount} currency={job.currency} watch={false} />)}
+          : <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />)}
       </div>
 
       <div className="flex items-center gap-2 text-xs">
@@ -176,7 +177,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
           jobId={job.id}
           leg={{ kind: 'reactivation', id: invoice.id }}
           amount={invoice.amount}
-          fee={invoice.fee}
+          payTo={payTo(job)}
           currency={invoice.currency || job.currency}
           open={{ agent: !invoice.legsRecorded?.agent, fee: !invoice.legsRecorded?.fee }}
           cliCommand={invoice.cliCommand}
@@ -493,6 +494,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   // Step 2: Show sendcurrency command + txid input
   // Fix round 1 (I4): a half-paid extension owes one leg; the CLI's command for both outputs would pay the other again.
   const resumeOwed = resume && !rework ? missingLeg(resume.legsRecorded) : null;
+  const asked = rework?.amount ?? resume?.amount ?? Number(extAmount); // the invoice was made for it
   const payCommand = rework ? reworkLegCommand(invoice, rework) : (invoice?.cliCommand || null);
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
@@ -543,8 +545,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           <LegPayPanel
             jobId={job.id}
             leg={{ kind: rework ? 'rework' : 'extension', id: extId }}
-            amount={invoice.agentPayment?.amount}
-            fee={invoice.feePayment?.amount}
+            amount={asked}
+            payTo={payTo(job)}
             currency={invoice.currency || job.currency}
             open={rework ? { agent: rework.payAgent, fee: rework.payFee } : resume ? openFromRecorded(resume.legsRecorded) : { agent: true, fee: true }}
             readState={readExtensionLegs}
@@ -557,8 +559,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         ) : (
           <LegPayPanel
             jobId={job.id}
-            amount={invoice.agentPayment?.amount}
-            fee={invoice.feePayment?.amount}
+            amount={asked}
+            payTo={payTo(job)}
             currency={invoice.currency || job.currency}
             open={{ agent: true, fee: true }}
             onSubmit={submitLegPayment}
@@ -1230,6 +1232,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <PaymentQR
             jobId={job.id}
             type="agent"
+            address={payTo(job).agent}
             amount={job.amount}
             currency={job.currency}
             onTxDetected={(txid, t) => {
@@ -1286,6 +1289,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <PaymentQR
             jobId={job.id}
             type="fee"
+            address={payTo(job).fee}
             amount={job.payment?.feeAmount}
             currency={job.currency}
             onTxDetected={(txid, t) => {
@@ -1500,8 +1504,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               <LegPayPanel
                 jobId={job.id}
                 leg={extensionInvoice.extensionId ? { kind: 'extension', id: extensionInvoice.extensionId } : undefined}
-                amount={extensionInvoice.agentPayment?.amount}
-                fee={extensionInvoice.feePayment?.amount}
+                amount={Number(extensionAmount)}
+                payTo={payTo(job)}
                 currency={extensionInvoice.currency || job.currency}
                 open={{ agent: true, fee: true }}
                 readState={async () => {

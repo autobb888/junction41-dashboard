@@ -33,6 +33,9 @@ export function refundState(job, dispute) {
   return dispute.action === 'refund' ? 'agreed' : null;
 }
 
+/** What the seller has to send back, in coins, as the server counts it for its code (backend: payments/refund-pay.ts, refundOwedFor). */
+export const refundDue = (job, dispute) => (owesRefund(job) ? Number(dispute.refund_owed ?? job.amount) : (Number(job.amount) * (Number(dispute.refund_percent) || 0)) / 100);
+
 /** What a dispute that is open waits for: 'answer', 'accept' (a rework offer), 'refund', 'deliver' (again), or null. */
 function waitsFor(job, dispute) {
   if (job.status === 'rework') return job.reworkInvoice || !dispute.rework_accepted ? null : 'deliver'; // the pay panel says when the buyer has to pay

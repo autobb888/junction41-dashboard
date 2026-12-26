@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { codeOf } from '../test-utils/payCodes.js';
 import { flush, job, reply, swamRig, T } from '../test-utils/swamRig.js';
 
 const rig = swamRig();
@@ -20,7 +21,8 @@ const lastButton = (m, text) => m.hosts().filter((n) => n.type === 'button' && m
 const invoices = () => rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams.get('type')).sort();
 const dialog = (m) => m.find((n) => n.props.role === 'dialog');
 const escape = async () => { rig.keys.slice().forEach((fn) => fn({ key: 'Escape', preventDefault() {} })); await flush(); };
-const payable = () => { rig.answers['/v1/jobs/a/payment-qr'] = { deeplink: 'verus://pay', amount: 1, address: 'RSeller', acceptsConversion: false }; };
+const payable = () => { rig.answers['/v1/jobs/a/payment-qr'] = (url) => reply(codeOf(rig.jobs.a, url, { e1: 2 })); };
+const codes = (m) => m.hosts().filter((n) => n.props['data-qr']).length;
 
 test('pay both parts: the payment opens by itself, with an invoice for each', async () => {
   payable();
@@ -28,7 +30,7 @@ test('pay both parts: the payment opens by itself, with an invoice for each', as
   assert.equal(head(m), 'Pay the sovagent');
   assert.equal(open(m), true);
   assert.match(m.text(), /Pay both/);
-  assert.deepEqual(invoices(), ['agent', 'fee']);
+  assert.deepEqual([invoices(), codes(m)], [['agent', 'fee'], 2]);
 });
 
 test('pay again after a payment expired', async () => {
@@ -394,6 +396,7 @@ test('more time that was agreed but not paid: the card opens by itself and leads
   assert.doesNotMatch(m.textOf(body(m)), /Sign to|Paste Signature/, 'nothing to sign here');
   const legs = rig.calls.filter((c) => c.path.endsWith('/payment-qr')).map((c) => new URL(c.url, 'http://x').searchParams);
   assert.deepEqual(legs.map((q) => [q.get('type'), q.get('leg'), q.get('legId')]).sort(), [['agent', 'extension', 'e1'], ['fee', 'extension', 'e1']]);
+  assert.equal(codes(m), 2);
   assert.equal(has(m, 'Pay 2 VRSC'), false, 'not offered twice while it is open');
 });
 

@@ -5,6 +5,7 @@ import LegPayPanel from '../LegPay';
 import PaidDirectly from '../PaidDirectly';
 import { apiFetch } from '../../utils/api';
 import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice } from '../../utils/legPay';
+import { payTo } from '../../utils/payCode';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
 
@@ -26,7 +27,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
       if (!res.ok) { setFailed({ id: req.id, text: apiErrorMessage(data, NOT_SENT) }); return; }
       setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: yes ? 'approved' : 'declined' } : r));
       if (!yes) return;
-      if (data?.data && !data.data.free) setBudgetPayment({ reqId: req.id, ...data.data });
+      if (data?.data && !data.data.free) setBudgetPayment({ reqId: req.id, ...data.data, amount: Number(req.amount) });
       onJobStatusChanged?.();
     } catch { setFailed({ id: req.id, text: NOT_SENT }); }
   }
@@ -77,7 +78,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
                 if (!r.ok) { setBudgetPayError(apiErrorMessage(d, 'Failed to get the payment details')); return; }
                 const inv = d.data || {};
                 setBudgetPayError(null);
-                setBudgetPayment(budgetPaymentFromInvoice(inv, { extensionId: e.extensionId, legsRecorded: e.legsRecorded }));
+                setBudgetPayment(budgetPaymentFromInvoice(inv, { amount: e.amount, extensionId: e.extensionId, legsRecorded: e.legsRecorded }));
               } catch (err) { setBudgetPayError(err?.message || 'Failed to get the payment details'); }
             }}
             style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
@@ -118,7 +119,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               jobId={jobId}
               leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
               amount={budgetPayment.amount}
-              fee={budgetPayment.fee}
+              payTo={payTo(job)}
               currency={budgetPayment.currency}
               open={budgetPayment.legsRecorded ? openFromRecorded(budgetPayment.legsRecorded) : { agent: true, fee: true }}
               closeWhenRecorded

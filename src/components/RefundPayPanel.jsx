@@ -6,12 +6,18 @@
 // open refund to this buyer, or a hire or extension between the same two parties, or overpays by more than 1%) is never
 // guessed: it is listed here for you to paste. A pasted txid goes to
 // POST /v1/jobs/:id/dispute/refund-txid, as before. Nothing here decides that a refund was paid.
+//
+// The code is shown only if it pays the buyer of this job what the dispute says is owed, so the dispute is read here as well.
 import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { apiFetch } from '../utils/api';
 import { usePayLink } from '../hooks/usePayLink';
 import { isTxid, AMBIGUOUS_PAYMENT_MESSAGE } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
+import { amountText } from '../utils/currency';
+import { refundDue } from '../utils/disputeNext';
+import { toSats, WRONG_CODE } from '../utils/payCode';
+import { fetchDispute } from '../utils/readDispute';
 import OtherWallet from './OtherWallet';
 
 /** The ambiguity rows of this job's refund (leg key refund:<jobId>). */
@@ -22,6 +28,7 @@ function refundAmbiguities(job) {
 
 export default function RefundPayPanel({ job, onRecorded }) {
   const [invoice, setInvoice] = useState(null);
+  const [dispute, setDispute] = useState(); // null: it can't be read
   const [error, setError] = useState(null);
   const [txid, setTxid] = useState('');
   const [sending, setSending] = useState(false);
@@ -29,6 +36,7 @@ export default function RefundPayPanel({ job, onRecorded }) {
 
   useEffect(() => {
     let live = true;
+    fetchDispute(job.id).then((read) => { if (live) setDispute(read); });
     (async () => {
       try {
         const res = await apiFetch(`/v1/jobs/${encodeURIComponent(job.id)}/refund-invoice`);
@@ -64,17 +72,20 @@ export default function RefundPayPanel({ job, onRecorded }) {
     }
   }
 
-  const { link, other } = usePayLink(invoice);
+  const amountSats = dispute ? toSats(refundDue(job, dispute)) : null;
+  const { link, other, wrong } = usePayLink(dispute ? invoice : null, { address: job.buyerVerusId, amountSats });
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   const ambiguous = refundAmbiguities(job);
   return (
     <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="refund-pay">
       <p className="text-sm text-white font-medium">Send the refund</p>
-      {invoice && (
+      {invoice && dispute && !wrong && (
         <p className="text-xs text-gray-300" data-testid="refund-amount">
-          {invoice.amount} {invoice.currency} to the buyer ({invoice.address}).
+          {amountText(amountSats / 1e8)} {job.currency} to the buyer ({job.buyerVerusId}).
         </p>
       )}
+      {wrong && <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}
+      {invoice && dispute === null && <p role="alert" className="text-xs text-amber-300">Couldn&apos;t read how much you owe, so there is no code. Reload the page.</p>}
       {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
       {link && (
         <div className="space-y-2">

@@ -75,7 +75,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${extAmount}`);
           const invData = await invRes.json();
           if (invRes.ok && invData.data) {
-            setBudgetPayment(budgetPaymentFromInvoice(invData.data, { extensionId }));
+            setBudgetPayment(budgetPaymentFromInvoice(invData.data, { amount: extAmount, extensionId }));
           }
         } catch { /* invoice fetch failed — user can still pay via JobActions */ }
         addToast('Extension approved — complete payment below', 'info');

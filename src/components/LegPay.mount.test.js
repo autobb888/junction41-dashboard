@@ -10,6 +10,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { codeOf, FEE_R, payCode, SELLER_R } from '../test-utils/payCodes.js';
 
 const T1 = 'a'.repeat(64);
 const T2 = 'b'.repeat(64);
@@ -47,11 +48,12 @@ const ok = (data) => () => res(200, { data });
 const route = (re, reply, method) => { if (method) reply.method = method; routes.push([re, reply]); };
 const qrCalls = () => calls.filter((c) => c.url.includes('/payment-qr?')).map((c) => c.url.slice(c.url.indexOf('?') + 1));
 const posts = (re) => calls.filter((c) => c.method === 'POST' && re.test(c.url));
-const QR = ok({ deeplink: 'verus://pay', amount: 1, address: 'RSeller', acceptsConversion: false });
+/** The codes of the hire, and of its extensions, reworks and restarts at what they cost below. */
+const QR = (url) => ok(codeOf(job(), url, { e1: 2, e2: 2, e3: 2, e5: 2, e7: 2, e8: 2, rw1: 3, r1: 2 }))();
 
-const job = (over = {}) => ({
+const job = ({ payment = { verified: true, txid: 't', platformFeeTxid: 'f' }, ...over } = {}) => ({
   id: 'j1', jobHash: 'h', status: 'in_progress', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller',
-  currency: 'VRSCTEST', amount: 5, payment: { verified: true, txid: 't', platformFeeTxid: 'f' }, ...over,
+  currency: 'VRSCTEST', amount: 5, payment: { address: SELLER_R, platformFeeAddress: FEE_R, feeAmount: 0.25, ...payment }, ...over,
 });
 
 async function mountActions(props) {
@@ -370,6 +372,7 @@ test('A-I3 chat: an approved budget top-up shows the invoice amounts on the card
   assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e7', 'type=fee&leg=extension&legId=e7'].sort());
+  assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
 });
 
 test('A-I4 extension panel: a labour payment seen below its confirmations takes that QR down and says so; the fee QR stays', async () => {
@@ -440,22 +443,24 @@ test('A-I3 chat: an extension approved from the session-ending bar shows the inv
   assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e8', 'type=fee&leg=extension&legId=e8'].sort());
+  assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
 });
 
 // ── Final fix wave (lane D I-4): the tappable pay links show at every width ─────────────────────
 test('D-I4: the link to the wallet is offered at every screen width, for every pay leg, with either code', async () => {
-  route(/\/payment-qr\?/, ok({ deeplink: 'verus://pay', genericRequestDeeplink: 'verus://v4', amount: 1, address: 'RSeller', acceptsConversion: false }));
+  const code = payCode(SELLER_R, 1);
+  route(/\/payment-qr\?/, ok(code));
   const mount = await loadForMount('components/PaymentQR.jsx', { stubs: JOB_STUBS });
-  for (const props of [{ jobId: 'j1', type: 'agent', amount: 1, currency: 'VRSCTEST' }, { jobId: 'j1', type: 'fee', amount: 1, currency: 'VRSCTEST', leg: { kind: 'extension', id: 'e1' } }]) {
+  for (const props of [{ jobId: 'j1', type: 'agent', address: SELLER_R, amount: 1, currency: 'VRSCTEST' }, { jobId: 'j1', type: 'fee', address: SELLER_R, amount: 1, currency: 'VRSCTEST', leg: { kind: 'extension', id: 'e1' } }]) {
     const m = mount(props);
     mounted.push(m);
     await flush();
-    for (const href of ['verus://v4', 'verus://pay']) {
+    for (const href of [code.genericRequestDeeplink, code.deeplink]) {
       const links = m.hosts().filter((n) => n.type === 'a');
       assert.deepEqual(links.map((a) => a.props.href), [href]);
       assert.doesNotMatch(String(links[0].props.className), /hidden/, 'no width hides the link');
       assert.match(m.text(), /Open in Verus Mobile/);
-      if (href === 'verus://v4') m.click(m.button('Other wallet?'));
+      if (href === code.genericRequestDeeplink) m.click(m.button('Other wallet?'));
     }
   }
 });

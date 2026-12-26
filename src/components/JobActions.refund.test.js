@@ -62,6 +62,7 @@ test('before the answer the button asks for one, and after an offer there is not
 
 test('a job closed against the seller has the payment of the refund on the page; the buyer is asked for nothing', async () => {
   for (const status of ['defaulted', 'attach_failed']) {
+    dispute = { action: 'pending', outcome: status, refund_owed: 10, refund_txid: null };
     globalThis.__viewer = SELLER;
     const m = await actions({ status });
     assert.match(m.text(), /Send the refund.*10 VRSCTEST to the buyer/, status);

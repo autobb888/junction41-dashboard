@@ -2,19 +2,21 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { FEE_R, GOLDEN, SELLER_R, bareCode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
 
 const STUBS = { 'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }" };
 let m, answer;
 beforeEach(() => { globalThis.fetch = async () => answer(); });
 afterEach(() => { if (m?.mounted) m.unmount(); });
 const res = (status, body) => () => ({ ok: status < 400, status, json: async () => { if (body === undefined) throw new Error('no JSON'); return body; } });
-async function code(reply) {
+/** The code of a hire that asks for `order`: { address, amount }. */
+async function code(reply, order) {
   answer = reply;
-  m = (await loadForMount('components/PaymentQR.jsx', { stubs: STUBS }))({ jobId: 'j1', type: 'fee', amount: 0.1, currency: 'VRSCTEST', watch: false });
+  m = (await loadForMount('components/PaymentQR.jsx', { stubs: STUBS }))({ jobId: 'j1', type: 'fee', address: FEE_R, amount: 0.1, currency: 'VRSCTEST', watch: false, ...order });
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
   return m;
 }
-const INVOICE = { type: 'fee', address: 'RFee', amount: 0.1, currency: 'VRSCTEST', qrString: 'RFee', deeplink: 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc' };
+const INVOICE = payCode(FEE_R, 0.1, { signed: false });
 
 test('a refusal is told in the words of Junction41, whatever its code', async () => {
   for (const [name, message] of [['JOB_NOT_PAYABLE', 'This job is finished and takes no payment.'], ['LEG_ALREADY_RECORDED', 'This leg is already paid.'], ['A_NEW_ONE', 'Something else.']]) {
@@ -29,12 +31,12 @@ test('no words, no answer, or no JSON: that the code could not be made', async (
 });
 
 test('the amount to pay has all its digits', async () => {
-  for (const [amount, words] of [[0.00107, '0.00107 VRSCTEST'], [2, '2.0000 VRSCTEST'], [1e-7, '0.0000001 VRSCTEST']]) {
-    assert.ok((await code(res(200, { data: { ...INVOICE, amount } }))).text().includes(`to pay ${words} .`), words);
+  for (const [amount, words] of [[0.00107, '0.00107 VRSCTEST'], [2, '2.0000 VRSCTEST'], [1e-7, '0.0000001 VRSCTEST'], [6 * 0.05, '0.3000 VRSCTEST'], [1.23456789 * 0.05, '0.06172839 VRSCTEST']]) {
+    assert.ok((await code(res(200, { data: payCode(FEE_R, amount) }), { amount })).text().includes(`to pay ${words} .`), words);
   }
 });
 
-const OLDER = INVOICE.deeplink, SIGNED = 'verus://1/abc';
+const OLDER = INVOICE.deeplink, SIGNED = payCode(FEE_R, 0.1).genericRequestDeeplink;
 const drawn = () => m.hosts().filter((n) => n.props['data-qr']).map((n) => n.props['data-qr']);
 const links = () => m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href);
 
@@ -60,4 +62,76 @@ test('without a signed code, or with one that no wallet opens, the older one is 
   await code(res(200, { data: { ...INVOICE, deeplink: null } }));
   assert.deepEqual([drawn(), links()], [[], []]);
   assert.match(m.text(), /Payment link unavailable/);
+});
+
+const WRONG = /This payment code doesn't match your order\. Don't pay\. Reload the page\./;
+/** Nothing to scan, nothing to press, and no address to send to. */
+function assertRefused(what) {
+  assert.deepEqual([drawn(), links()], [[], []], what);
+  assert.match(m.text(), WRONG, what);
+  assert.ok(m.find((n) => n.props.role === 'alert'), what);
+  assert.doesNotMatch(m.text(), /Scan the code|Other wallet|Waiting for payment/, what);
+  assert.ok(![SELLER_R, FEE_R].some((address) => m.text().includes(address)), what);
+  m.unmount();
+}
+
+test("the server's own codes are shown for the payment they are for", async () => {
+  for (const [address, sats, testnet, bare, signed] of GOLDEN.filter(([, , testnet]) => testnet)) {
+    assert.ok(testnet);
+    await code(res(200, { data: { address, amount: sats / 1e8, currency: 'VRSCTEST', deeplink: bare, genericRequestDeeplink: signed } }), { address, amount: sats / 1e8 });
+    assert.deepEqual([drawn(), links()], [[signed], [signed]]);
+    assert.ok(m.text().includes(address));
+    m.click(m.button('Other wallet?'));
+    assert.deepEqual([drawn(), links()], [[bare], [bare]]);
+    m.unmount();
+  }
+});
+
+test('a code that pays something else is not shown, in neither form, whatever the answer says beside it', async () => {
+  const order = { address: SELLER_R, amount: 2 };
+  const pays = (other, how = {}) => { const invoice = invoiceBytes({ address: SELLER_R, sats: 2e8, ...other }); return { deeplink: bareCode(invoice), genericRequestDeeplink: signedCode(invoice, how) }; };
+  const two = invoiceBytes({ address: SELLER_R, sats: 2e8 });
+  const cut = pays({});
+  for (const [what, codes] of Object.entries({
+    'one satoshi more': pays({ sats: 200000001 }),
+    'one satoshi less': pays({ sats: 199999999 }),
+    'another address': pays({ address: testId('somebody else') }),
+    'the other network': pays({ testnet: false }, { testnet: false }),
+    'two invoices': { deeplink: null, genericRequestDeeplink: signedCode(null, { flags: 183 | 8, details: [2, 1, 1, two.length, ...two, 1, 1, two.length, ...two] }) },
+    'cut': { deeplink: cut.deeplink.slice(0, -4), genericRequestDeeplink: cut.genericRequestDeeplink.slice(0, -4) },
+  })) {
+    await code(res(200, { data: { ...payCode(SELLER_R, 2), ...codes } }), order);
+    assertRefused(what);
+  }
+});
+
+test('nor one for a hire that says nothing of where or how much', async () => {
+  for (const order of [{ address: undefined }, { amount: undefined }]) {
+    await code(res(200, { data: payCode(FEE_R, 0.1) }), order);
+    assertRefused(JSON.stringify(order));
+  }
+});
+
+test('of two codes only the right one is shown, and what it pays stands beside it', async () => {
+  const other = payCode(testId('somebody else'), 7);
+  for (const [answer, right] of [[{ ...payCode(FEE_R, 0.1), genericRequestDeeplink: other.genericRequestDeeplink }, OLDER], [{ ...payCode(FEE_R, 0.1), deeplink: other.deeplink }, SIGNED]]) {
+    await code(res(200, { data: { ...answer, amount: 7, address: other.address } }));
+    assert.deepEqual([drawn(), links()], [[right], [right]]);
+    assert.match(m.text(), /to pay 0\.1000 VRSCTEST/);
+    assert.ok(m.text().includes(FEE_R) && !m.text().includes(other.address));
+    assert.doesNotMatch(m.text(), /Other wallet/);
+    m.unmount();
+  }
+});
+
+test('when the hire gets another address, its code is asked for again', async () => {
+  const seller = testId('seller');
+  await code(res(200, { data: payCode(SELLER_R, 2) }), { address: SELLER_R, amount: 2 });
+  assert.equal(drawn().length, 1);
+  answer = res(200, { data: payCode(seller, 2) });
+  m.rerender({ jobId: 'j1', type: 'fee', address: seller, amount: 2, currency: 'VRSCTEST', watch: false });
+  assert.deepEqual(drawn(), []);
+  assert.doesNotMatch(m.text(), WRONG);
+  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(drawn(), [payCode(seller, 2).genericRequestDeeplink]);
 });

@@ -401,7 +401,7 @@ export async function loadForMount(componentPath, { stubs = {}, source = null } 
     platform: 'node',
     jsx: 'automatic',
     loader: { '.js': 'jsx' },
-    define: { 'import.meta.env': '{"VITE_API_URL":""}', 'process.env.NODE_ENV': '"production"' },
+    define: { 'import.meta.env': '{"VITE_API_URL":"","VITE_NATIVE_CURRENCY":"VRSCTEST"}', 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
     plugins: [{
       name: 'mount-stubs',

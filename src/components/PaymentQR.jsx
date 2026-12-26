@@ -6,6 +6,7 @@ import { usePayLink } from '../hooks/usePayLink';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
+import { toSats, WRONG_CODE } from '../utils/payCode';
 import { apiErrorMessage } from '../utils/paymentState';
 import { usePausedRef } from '../context/PausedContext';
 
@@ -19,33 +20,42 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * invoice, at the leg's stored amount. The leg's panel watches the leg itself (LegPay.jsx), so this does not poll the
  * hire's txids then. `watch` false says the same for the hire itself: the panel that draws this code reads the job.
  * An order for a dataset is paid in a panel of its own (datasets/PaySalePanel.jsx).
+ *
+ * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown.
  */
-export default function PaymentQR({ jobId, type, amount, currency, onTxDetected, leg, watch = true }) {
-  const [qrData, setQrData] = useState(null);
-  const [qrError, setQrError] = useState(null);
+export default function PaymentQR({ jobId, type, address, amount, currency, onTxDetected, leg, watch = true }) {
+  const [answer, setAnswer] = useState(null);
   const [polling, setPolling] = useState(true);
   const [detectedTxid, setDetectedTxid] = useState(null);
   const intervalRef = useRef(null);
   const seenTxidsRef = useRef(new Set());
   const paused = usePausedRef();
-  const { link, other } = usePayLink(qrData);
+  const path = `/v1/jobs/${jobId}/payment-qr?${legQrQuery(type, leg)}`;
+  const of = `${path} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
+  const { qrData = null, qrError = null } = answer?.of === of ? answer : {};
+  const amountSats = toSats(amount);
+  const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
     let mounted = true;
     async function fetchQr() {
       try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${legQrQuery(type, leg)}`, { credentials: 'include' });
+        const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
         const data = await res.json().catch(() => null);
         if (!mounted) return;
-        if (res.ok && data) setQrData(data.data);
-        else setQrError(apiErrorMessage(data, 'Failed to generate payment QR'));
+        setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
       } catch {
-        if (mounted) setQrError('Failed to generate payment QR');
+        if (mounted) setAnswer({ of, qrError: 'Failed to generate payment QR' });
       }
     }
     fetchQr();
-    if (leg || !watch) return () => { mounted = false; };
+    return () => { mounted = false; };
+  }, [path, of]);
+
+  useEffect(() => {
+    if (leg || !watch) return undefined;
+    let mounted = true;
 
     // Snapshot existing txids
     async function snapshotExisting() {
@@ -145,9 +155,11 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
     );
   }
 
-  // Four decimals, unless that would round it: the fee of a small order has more.
-  const asked = qrData.amount ?? amount;
-  const rounded = asked?.toFixed?.(4);
+  if (wrong) return <p role="alert" className="text-sm text-red-400">{WRONG_CODE}</p>;
+
+  // Four decimals, unless that would round it: the fee of a small order has more. The code asks for whole satoshis.
+  const asked = amountSats / 1e8;
+  const rounded = asked.toFixed(4);
   const amountLabel = `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
   return (
     <div className="flex flex-col items-center gap-3">
@@ -166,7 +178,7 @@ export default function PaymentQR({ jobId, type, amount, currency, onTxDetected,
         It works with the experimental deeplink switch left off.
       </p>
       <div className="w-full bg-gray-950 rounded p-2 text-center">
-        <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{qrData.address}</p>
+        <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
       </div>
       {/* Final fix wave (lane D I-4): the link shows at every width. A phone in landscape, a foldable or a tablet is
           768 px or wider and cannot scan its own screen; hiding the link there left no way to pay.

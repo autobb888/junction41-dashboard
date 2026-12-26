@@ -11,6 +11,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { payCode, testId } from '../test-utils/payCodes.js';
 import { actionPhoneOutcome, actionRefusedMessage, SELLER_PHONE_NOTE, REGISTER_PHONE_NOTE } from '../utils/actionPhone.js';
 
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
@@ -222,18 +223,20 @@ test('answer: a moved dispute (DISPUTE_CHANGED) reads as such', async () => {
 });
 
 test('refund: the seller gets the one-output invoice QR to the buyer, a txid paste and the ambiguity notice', async () => {
-  const T = 'ab'.repeat(32);
-  routes.push([/\/v1\/jobs\/j1\/refund-invoice$/, ok({ type: 'refund', address: 'iBuyer', amount: 5, currency: 'VRSCTEST', deeplink: DEEPLINK, qrString: 'q' })]);
+  const T = 'ab'.repeat(32), BUYER = testId('buyer');
+  const AGREED = { action: 'refund', refund_percent: 50, reason: 'x', refund_txid: null };
+  const code = { type: 'refund', ...payCode(BUYER, 5) };
+  routes.push([/\/v1\/jobs\/j1\/refund-invoice$/, ok(code)], [/\/v1\/jobs\/j1\/dispute$/, () => res(200, { dispute: AGREED })]);
   routes.push([/\/v1\/jobs\/j1\/dispute\/refund-txid$/, ok({ status: 'ok' })]);
   const actions = [];
   const m = await mount('components/DisputeModal.jsx', {
-    job: job({ paymentAmbiguities: [{ txid: 'cd'.repeat(32), legs: ['refund:j1'], reason: 'ambiguous' }, { txid: 'ef'.repeat(32), legs: ['ext:x'], reason: 'ambiguous' }] }),
-    dispute: { action: 'refund', refund_percent: 50, reason: 'x', refund_txid: null }, role: 'seller', onClose() {}, onAction(a) { actions.push(a); },
+    job: job({ status: 'disputed', amount: 10, buyerVerusId: BUYER, paymentAmbiguities: [{ txid: 'cd'.repeat(32), legs: ['refund:j1'], reason: 'ambiguous' }, { txid: 'ef'.repeat(32), legs: ['ext:x'], reason: 'ambiguous' }] }),
+    dispute: AGREED, role: 'seller', onClose() {}, onAction(a) { actions.push(a); },
   });
   assert.match(m.text(), /Refund agreed, not sent yet\./);
-  assert.match(m.text(), /5 VRSCTEST to the buyer \( ?iBuyer ?\)/);
+  assert.match(m.text(), new RegExp(`5 VRSCTEST to the buyer \\( ?${BUYER} ?\\)`));
   assert.match(m.text(), /50 ?% of the job amount is to be refunded/);
-  assert.equal(qrOf(m)?.props['data-qr'], DEEPLINK);
+  assert.equal(qrOf(m)?.props['data-qr'], code.genericRequestDeeplink);
   assert.equal(qrOf(m).props.size, 480);
   assert.match(m.text(), /We couldn't tell which payment this is/);
   assert.match(m.text(), /recorded by itself, unless it could be the payment for something else/);

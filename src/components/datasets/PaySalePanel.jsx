@@ -6,6 +6,7 @@ import { setPaymentMark, usePaymentMark } from '../../hooks/usePaymentMark';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
 import { hasPassed, shortTime } from '../../utils/date';
+import { payTo, toSats, WRONG_CODE } from '../../utils/payCode';
 import { payBefore, saleView } from '../../utils/saleStage';
 import AwayNote from '../AwayNote';
 import OtherWallet from '../OtherWallet';
@@ -36,7 +37,9 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
   const { late } = invoice ?? {};
   // While Junction41 is silent nobody but this computer's clock says that an order may be over, and then its code goes.
   const over = away && hasPassed(job.sale.payUntil);
-  const { link: deeplink, other: otherCode } = usePayLink(over ? null : invoice);
+  const fee = part === 'fee';
+  const order = { address: payTo(job)[part], amount: fee ? job.payment.feeAmount : job.amount };
+  const { link: deeplink, other: otherCode, wrong } = usePayLink(over ? null : invoice, { address: order.address, amountSats: toSats(order.amount) });
   useEffect(() => {
     if (!deeplink) return undefined;
     const look = () => { if (document.visibilityState === 'hidden') goes(); };
@@ -44,13 +47,12 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     return () => document.removeEventListener('visibilitychange', look);
   }, [deeplink, goes]);
 
-  const fee = part === 'fee';
   const other = fee ? 'agent' : 'fee';
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const news = refusal?.kind === 'news'; // Junction41 knows more of the payments than this page, which reads the order again
   return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
     <div role="status">
-      <h3>{fee ? `1 of 2: the platform fee, ${coins(job.payment.feeAmount)}` : `2 of 2: the seller, ${coins(job.amount)}`}</h3>
+      <h3>{fee ? `1 of 2: the platform fee, ${coins(order.amount)}` : `2 of 2: the seller, ${coins(order.amount)}`}</h3>
       {parts[other] && !news && <p>{HERE[other]}</p>}
       {died.includes(part) && <p className="sale-warning">Your payment of it failed, so it is paid once more.</p>}
       {gone && !died.includes(part) && !news && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part]} any more. Another order of yours at the same price may have it: if that one shows it, pay this one too. If not, look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
@@ -63,12 +65,12 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     {refusal && !(away && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
     {!invoice && !refusal && <p role="status">Getting the code…</p>}
     {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
-    {invoice && !over && !deeplink && <p role="alert">This code can&apos;t be shown. Reload the page.</p>}
+    {invoice && !over && !deeplink && <p role="alert">{wrong ? WRONG_CODE : "This code can't be shown. Reload the page."}</p>}
     {deeplink && (<>
       <WalletRequest deeplink={deeplink} advice={false} onOpen={goes} />
       <OtherWallet other={otherCode} />
       {!went && !away && <p>{WAIT}</p>}
-      <p>{`The code asks for ${coins(invoice.amount)}, to `}<code>{invoice.address}</code>. Pay with the wallet that approved this order, and only once.</p>
+      <p>{`The code asks for ${coins(order.amount)}, to `}<code>{order.address}</code>. Pay with the wallet that approved this order, and only once.</p>
     </>)}
   </Frame>);
 }

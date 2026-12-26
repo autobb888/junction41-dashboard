@@ -1,5 +1,7 @@
 // Test-only (and for scripts/swam-preview.mjs): an order for a dataset in each stage, as GET /v1/jobs/:id gives it. `salesAt`
 // makes them around a moment; the tests have theirs at 2026-12-16 12:00 UTC.
+import { FEE_R, SELLER_R } from './payCodes.js';
+
 const HOUR = 60;
 const DAY = 24 * HOUR;
 
@@ -48,7 +50,7 @@ export function salesAt(nowMs) {
       description: 'Rows of a dataset.', amount: 0.0214, currency: 'VRSCTEST', datasetTerms: datasetTerms(), paymentsSeen: [],
       delivery: null, session: null, seller: {}, signatures: { request: 's' }, timestamps: { created: ordered, requested: ordered },
       ...over,
-      payment: { address: ['sealed', 'expired', 'released'].includes(stage) ? 'iSeller' : null, txid: null, verified: false, platformFeeTxid: null, platformFeeVerified: false, feeAmount: 0.00107, sellerRefund: null, platformFeeReturnNote: null, paidTwice: [], ...(stage === 'released' ? PAID : {}), ...over.payment },
+      payment: { address: ['sealed', 'expired', 'released'].includes(stage) ? SELLER_R : null, platformFeeAddress: FEE_R, txid: null, verified: false, platformFeeTxid: null, platformFeeVerified: false, feeAmount: 0.00107, sellerRefund: null, platformFeeReturnNote: null, paidTwice: [], ...(stage === 'released' ? PAID : {}), ...over.payment },
       sale: {
         stage, sale: 7, sealTo: 'cd'.repeat(43), edition: 3, editionSha256: 'ab'.repeat(32), buy: 'rows', rows: 214, bytes: 62464, price: '0.0001',
         hire: { text: 'the order', signature: 'AgX', form: 'signdata' }, manifestHash: null, answerBy: null, sealedAt: null, payBy: null, payUntil: null, releasedAt: null, partsExpireAt: null, partsDeletedAt: null,

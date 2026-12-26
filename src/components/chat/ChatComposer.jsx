@@ -73,7 +73,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
                     const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${amt}`);
                     const invData = await invRes.json();
                     if (invRes.ok && invData.data) {
-                      setBudgetPayment(budgetPaymentFromInvoice(invData.data, { extensionId }));
+                      setBudgetPayment(budgetPaymentFromInvoice(invData.data, { amount: amt, extensionId }));
                     }
                   } catch { /* invoice fetch failed */ }
                   addToast('Budget approved — complete payment below', 'info');

@@ -5,6 +5,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
+import { codeOf } from '../test-utils/payCodes.js';
 import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { projectFromJob } from '../swam/project.js';
 import { shortTime } from '../utils/date.js';
@@ -35,7 +36,7 @@ beforeEach(async () => {
   clock = installFakeTimers(NOW);
   globalThis.fetch = async (url) => {
     const path = String(url).replace(/^.*(?=\/v1)/, '');
-    const data = path === '/v1/jobs/j-sale' ? server : path.includes('/payment-qr') ? { deeplink: 'verus://x-callback-url/pay', amount: 1, address: 'i' } : null;
+    const data = path === '/v1/jobs/j-sale' ? server : path.includes('/payment-qr') ? codeOf(server, path) : null;
     return { ok: data !== null, status: data ? 200 : 404, headers: { get: () => null }, json: async () => ({ data }), clone() { return this; } };
   };
   load ??= await loadForMount('pages/JobDetailPage.jsx', { stubs: STUBS });

@@ -1,7 +1,8 @@
 // Where you type (spec 2026-12-15 §14.6): the prompt, its "/" commands, and the line under it.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { flush, job, swamRig, T } from '../test-utils/swamRig.js';
+import { codeOf } from '../test-utils/payCodes.js';
+import { flush, job, reply, swamRig, T } from '../test-utils/swamRig.js';
 
 const rig = swamRig();
 beforeEach(rig.start);
@@ -109,7 +110,7 @@ test('/confirm opens the confirmation with Verus Mobile', async () => {
 });
 
 test('/pay opens the payment again after you closed it', async () => {
-  rig.answers['/v1/jobs/a/payment-qr'] = { deeplink: 'verus://pay', amount: 1, address: 'RSeller', acceptsConversion: false };
+  rig.answers['/v1/jobs/a/payment-qr'] = (url) => reply(codeOf(rig.jobs.a, url));
   const m = await open({ status: 'accepted', payment: {} });
   m.click(m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Close').at(-1));
   await flush();
