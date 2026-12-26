@@ -31,6 +31,6 @@ export const EFFECT_SAYS = [
   'Your brand and pilot.agentplatform@ can hire each other afterwards, but those hires count for nobody: they take no review and make no warning. That goes on for 90 days after one of them has left.',
   'The link counts once 30 blocks have come after it, about half an hour. The stars change at the next daily count.',
 ];
-export const LINK_TEXT = `J41-BRAND-LINK|v:1|Net:verustest|Brand:${HARBOUR}|Member:${PILOT}|Both accounts belong to one owner, and hires between them count for nobody's rating.`;
+export const LINK_TEXT = `J41-BRAND-LINK|v:1|Net:verustest|Brand:${HARBOUR}|Member:${PILOT}|Both accounts belong to one owner, and hires between them count for no rating.`;
 export const effect = (over) => ({ main: { id: HARBOUR, name: 'harbour@' }, member: { id: PILOT, name: 'pilot.agentplatform@' }, hires: { sold: 2, bought: 1 }, reviews: { got: 1, gave: 0 }, leaves: null, endsOwnBrand: 0, says: EFFECT_SAYS, text: LINK_TEXT, ...over });
 export const noCheck = { state: 'none', website: null, askedAt: null, answeredAt: null, value: null, writeUntilBlock: null, now: null };
