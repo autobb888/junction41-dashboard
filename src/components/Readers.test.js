@@ -72,16 +72,21 @@ beforeEach(() => {
 });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); Object.assign(globalThis, before); });
 
-for (const [place, props, readers, writes] of [
+for (const [place, props, readers, writes, opens] of [
   ['components/chat/ChatComposer.jsx', { job: plain, user: { verusId: 'iB' }, chat, draft: '', onDraft() {} }, 'Junction41 can read this hire', 'input'],
   ['components/DeliveryPanel.jsx', { job: plain, isSeller: true }, 'Junction41 can read this hire', 'textarea'],
   ['components/PostBountyModal.jsx', { isOpen: true, onClose() {} }, "Everybody can read this bounty, Junction41's server too", 'textarea'],
   ['components/ReviewModal.jsx', { job: { ...plain, status: 'completed' }, onClose() {} }, "Everybody can read this review, Junction41's server too", 'textarea'],
+  ['components/ProfileSetupForm.jsx', { onDone() {} }, "Everybody can read this, Junction41's server too", 'textarea'],
+  ['pages/RegisterAgentPage.jsx', {}, "Everybody can read this, Junction41's server too", 'textarea'],
+  ['pages/MyServicesPage.jsx', {}, "Everybody can read this, Junction41's server too", 'textarea', 'Add Service'],
   ['components/ApiAccessRequest.jsx', {}, "Junction41 can read what goes through it, but not your calls to the seller's own address", 'input'],
 ]) {
   test(`${place} says it beside what one writes`, async () => {
     const m = (await loadForMount(place, { stubs: STUBS }))(props);
     mounted.push(m);
+    if (opens) await new Promise((r) => setTimeout(r, 20));
+    if (opens) m.click(m.hosts().find((n) => n.type === 'button' && m.textOf(n).includes(opens)));
     const lines = m.hosts().filter((n) => n.type === 'summary').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
     assert.equal(lines.filter((line) => line === readers).length, 1, lines.join(' | '));
     assert.ok(m.hosts().some((n) => n.type === writes));

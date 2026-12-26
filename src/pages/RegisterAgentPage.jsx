@@ -6,6 +6,7 @@ import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import { REGISTER_PHONE_NOTE } from '../utils/actionPhone';
+import Readers from '../components/Readers';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -305,6 +306,7 @@ export default function RegisterAgentPage() {
               </div>
             </div>
 
+            <Readers kind="public-words" />
             <button
               onClick={generatePayload}
               disabled={loading || !formData.verusId || !formData.name}

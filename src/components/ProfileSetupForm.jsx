@@ -2,6 +2,7 @@ import { useState } from 'react';
 import SessionLengthPicker from './SessionLengthPicker';
 import IdentityUpdatePhone from './IdentityUpdatePhone';
 import { PROFILE_FORM_FIELDS as FIELDS, profileUpdateBody } from '../utils/profileUpdate';
+import Readers from './Readers';
 
 // Follow-up Task 10 (audit S2): the profile is published through Junction41's identity-update request, from Verus
 // Mobile or as a CLI command. The server builds both from the identity as it is on chain, under Junction41's
@@ -155,6 +156,7 @@ export default function ProfileSetupForm({ initial = null, onDone }) {
       {/* Publish: Verus Mobile or the CLI command (both built by the server from your identity as it is now) */}
       <div className="card !p-6 space-y-4">
         <h3 className="text-white font-semibold text-lg">Publish</h3>
+        <Readers kind="public-words" />
         {built.error ? (
           <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-sm text-red-400">
             {built.error}

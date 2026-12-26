@@ -10,6 +10,7 @@ import { perMillion } from '../utils/listing';
 import { unsetLengthNote, sellerCardLength } from '../utils/sessionLength';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import { profileFormFromDecoded } from '../utils/profileUpdate';
+import Readers from '../components/Readers';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -727,6 +728,8 @@ export default function MyServicesPage() {
                   <option value="deprecated">Deprecated</option>
                 </select>
               </div>
+
+              <Readers kind="public-words" />
 
               {error && (
                 <div id="services-form-error" role="alert" className="text-red-400 text-sm">{error}</div>
