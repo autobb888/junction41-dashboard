@@ -4,6 +4,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import ActionPhoneSign from './ActionPhoneSign';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
+import { refusalText } from '../utils/sealedHire';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -35,7 +36,10 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
 
   if (!isSeller) return null;
 
-  const deliveryHash = hash.trim();
+  // A hire that began with the new order has a whole SHA-256 as its number. There a delivery names one too, or a dash for none.
+  const isNewHire = /^[0-9a-f]{64}$/.test(job.jobHash);
+  const deliveryHash = isNewHire ? hash.trim().toLowerCase() || '-' : hash.trim();
+  const isWrongHash = isNewHire && deliveryHash !== '-' && !/^[0-9a-f]{64}$/.test(deliveryHash);
   const signMsg = `J41-DELIVER|Job:${job.jobHash}|Delivery:${deliveryHash}|Ts:${ts}|I have delivered the work for this job.`;
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
   const cmd = buildSignCmd(idName, signMsg);
@@ -62,7 +66,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
         body: JSON.stringify(body),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Delivery failed');
+      if (!res.ok) throw new Error(refusalText(data, 'Delivery failed'));
       onDelivered?.();
     } catch (err) {
       setError(err.message);
@@ -84,8 +88,9 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
           disabled={phoneLocked}
           onChange={e => setHash(e.target.value)}
           className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
-          placeholder="IPFS hash, file hash, or URL hash (hex)..."
+          placeholder={isNewHire ? 'SHA-256 of the file: 64 digits' : 'IPFS hash, file hash, or URL hash (hex)...'}
         />
+        {isWrongHash && <p role="alert" className="text-xs text-red-400 mt-1">This isn&apos;t a SHA-256: it has 64 digits from 0 to 9 and a to f. Leave the field empty if there is no file.</p>}
       </div>
 
       <div>
@@ -105,7 +110,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
       <button type="button" onClick={() => setPhone((v) => !v)} disabled={phoneLocked} className="text-xs px-3 py-1.5 rounded-lg text-gray-200 bg-white/10 disabled:opacity-50">
         {phone ? 'Close phone signing' : 'Sign with Verus Mobile'}
       </button>
-      {phone && (
+      {phone && (!isWrongHash || phoneLocked) && (
         <ActionPhoneSign
           action="job_deliver"
           payload={{ action: 'job_deliver', jobId: job.id, deliveryHash, ...(msg ? { deliveryMessage: msg } : {}) }}
@@ -163,7 +168,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
       <div className="flex gap-2">
         <button
           onClick={handleSubmit}
-          disabled={!sig.trim() || loading}
+          disabled={!sig.trim() || loading || isWrongHash}
           className="btn-primary text-sm"
         >
           {loading ? 'Submitting...' : 'Submit Delivery'}

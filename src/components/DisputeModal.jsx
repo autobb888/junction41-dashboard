@@ -5,6 +5,7 @@ import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUT
 import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
+import SignedWords from './SignedWords';
 import DisputePhoneSign from './DisputePhoneSign';
 import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
@@ -18,6 +19,7 @@ import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
 import { isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
+import { answerStep, isSignedOffer, reworkYes, signsSteps } from '../utils/signedSteps';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
 
@@ -28,8 +30,17 @@ function buildSignCmd(idName, message) {
 }
 
 const REASON_MIN = 10;
+const CANT_DECLINE = "This Junction41 can't take a no yet. Nothing was changed.";
 
-export default function DisputeModal({ job, dispute, role, onClose, onAction }) {
+/** The signed text of a step with what it says, or `error`: why there is none. */
+function stepOf(write) {
+  try { return write(); } catch (err) { return { text: null, error: err.message }; }
+}
+/** After one of these codes the seller's answer is read again: it is another one by now. */
+const ANOTHER_ANSWER = ['DISPUTE_CHANGED', 'OFFER_CHANGED'];
+
+/** `onStale`: the dispute isn't what this window shows any more; whoever has it reads it again. */
+export default function DisputeModal({ job, dispute, role, onClose, onAction, onStale }) {
   const { user } = useAuth();
   // role: 'buyer' or 'seller'
   // dispute: null (filing) or existing dispute object
@@ -102,8 +113,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
   const fileMsg = sealed ? sealedDispute(job, ts) : `J41-DISPUTE|Job:${job.jobHash}|Reason:${reason}|Ts:${ts}|I am raising a dispute on this job.`;
   // Canonical strings the backend verifies verbatim — NO |Msg: field, NO trailing sentence.
   // Job uses the FULL job hash (API serializes jobHash = job.job_hash).
-  const respondMsg = `J41-DISPUTE-RESPOND|Job:${job.jobHash}|Action:${action}|Ts:${ts}`;
-  const reworkAcceptMsg = `J41-REWORK-ACCEPT|Job:${job.jobHash}|Ts:${ts}`;
+  // In a hire with signed steps the text has the amount and the words too, and a yes names the offer that it is for.
+  const answerSigned = isRespondPhase && signsSteps(job) ? stepOf(() => answerStep(job, { action, percent: refundPercent, cost: reworkCost, message: sealed ? '' : response, ts })) : null;
+  const respondMsg = answerSigned ? answerSigned.text : `J41-DISPUTE-RESPOND|Job:${job.jobHash}|Action:${action}|Ts:${ts}`;
+  const yesSigned = isReworkAcceptPhase && isSignedOffer(job, dispute) ? stepOf(() => reworkYes(job, dispute, ts)) : null;
+  const reworkAcceptMsg = yesSigned ? yesSigned.text : `J41-REWORK-ACCEPT|Job:${job.jobHash}|Ts:${ts}`;
+  const step = answerSigned ?? yesSigned;
+  useEffect(() => { if (step) setSig(''); }, [Boolean(step), step?.text]); // eslint-disable-line react-hooks/exhaustive-deps -- a signature is for one text
   const withdrawMsg = disputeWithdrawMessage(job, ts);
 
   function handleSigInput(val) {
@@ -138,18 +154,24 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     }
   }
 
+  /** What to do after a refusal, besides showing it: a text that is too old gets a new time, and another answer is read again. */
+  function afterRefusal(code) {
+    if (code === 'INVALID_TIMESTAMP') { setTs(Math.floor(Date.now() / 1000)); setSig(''); }
+    if (ANOTHER_ANSWER.includes(code)) onStale?.();
+  }
+
   async function handleRespond() {
     setLoading(true);
     setError('');
     try {
-      const body = {
+      const body = answerSigned ? { text: answerSigned.text, signature: sig.trim(), ...(!sealed && { message: response }) } : {
         action,
         ...(!sealed && { message: response }),
         timestamp: ts,
         signature: sig.trim(),
       };
-      if (action === 'refund') body.refundPercent = refundPercent;
-      if (action === 'rework') body.reworkCost = reworkCost;
+      if (!answerSigned && action === 'refund') body.refundPercent = refundPercent;
+      if (!answerSigned && action === 'rework') body.reworkCost = reworkCost;
 
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/dispute/respond`, {
         method: 'POST',
@@ -159,6 +181,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
       });
       if (!res.ok) {
         const data = await res.json();
+        afterRefusal(data?.error?.code);
         throw new Error(refusalText(data, 'Failed to respond'));
       }
       onAction?.('responded');
@@ -175,8 +198,28 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     setError('');
     try {
       // A refusal (e.g. 409 HIRE_PAYMENT_UNSETTLED) throws the server's message, shown below.
-      await submitReworkAccept(fetch, { apiBase: API_BASE, jobId: job.id, timestamp: ts, signature: sig });
+      await submitReworkAccept(fetch, { apiBase: API_BASE, jobId: job.id, timestamp: ts, signature: sig, text: yesSigned?.text });
       onAction?.('rework_accepted');
+      onClose();
+    } catch (e) {
+      afterRefusal(e.code);
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleReworkDecline() {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/dispute/rework-decline`, { method: 'POST', credentials: 'include' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        onStale?.();
+        throw new Error(refusalText(data, res.status === 404 ? CANT_DECLINE : "Your no didn't arrive. Try again."));
+      }
+      onAction?.('rework_declined');
       onClose();
     } catch (e) {
       setError(e.message);
@@ -242,10 +285,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
     );
   }
 
-  function signatureSection(message) {
+  /** `step`: in a hire with signed steps, the text with what it says. */
+  function signatureSection(message, step = null) {
+    if (step?.error) return <p role="alert" className="text-sm text-red-400 mt-3">{step.error}</p>;
     const cmd = buildSignCmd(idName, message);
     return (
       <div className="mt-3 space-y-2">
+        {step && <SignedWords says={step.says} text={message} />}
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <p className="text-xs text-gray-400">Sign this in Verus CLI or Desktop console:</p>
           <SignCopyButtons command={cmd} message={message} />
@@ -434,7 +480,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               maxLength={2000}
               aria-label="Response to dispute"
             />}
-            {(sealed || response.length >= 1) && signatureSection(respondMsg)}
+            {(sealed || response.length >= 1) && signatureSection(respondMsg, answerSigned)}
             <button
               onClick={handleRespond}
               disabled={loading || (!sealed && response.length < 1) || !sig.trim()}
@@ -479,8 +525,8 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
               )}
             </div>
             {next && <p className="text-sm text-gray-300 mb-2">{next}</p>}
-            <p className="text-xs text-gray-400">You can&apos;t decline it here yet. Closing this window changes nothing.</p>
-            {signatureSection(reworkAcceptMsg)}
+            <p className="text-xs text-gray-400">If you decline, the sovagent has to answer your dispute again, and gets new time for it. Closing this window changes nothing.</p>
+            {signatureSection(reworkAcceptMsg, yesSigned)}
             {phoneToggle()}
             {phoneOpen && (
               <>
@@ -498,7 +544,15 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction }) 
                 disabled={loading || !sig.trim()}
                 className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-emerald-400 text-black disabled:opacity-50"
               >
-                {loading ? 'Accepting...' : 'Accept Rework'}
+                {loading ? 'One moment...' : 'Accept Rework'}
+              </button>
+              <button
+                onClick={handleReworkDecline}
+                disabled={loading || phoneLocked}
+                className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-red-300 disabled:opacity-50"
+                style={{ border: '1px solid rgba(239, 68, 68, 0.4)' }}
+              >
+                Decline
               </button>
               <button
                 onClick={onClose}

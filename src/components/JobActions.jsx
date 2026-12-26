@@ -30,6 +30,7 @@ import { isSale } from '../utils/saleStage';
 import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
+import { ASK_ANEW, askForTime, signsSteps, timeToSign, yesToAsk } from '../utils/signedSteps';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -38,6 +39,46 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  */
 function buildSignCmd(idName, message) {
   return signMessageCommand(idName, message);
+}
+
+const signer = (user) => (user?.identityName ? `${user.identityName}@` : 'yourID@');
+
+/**
+ * Asks for more time. In a hire with signed steps the text comes first, with what it says, and the request goes once it is signed.
+ * `onAsked` gets the request as Junction41 stored it. `useAskForTime` gives { ask, panel }: `panel` stands in place of the form.
+ */
+function useAskForTime({ job, user, busy, setBusy, setError, onAsked }) {
+  const [toSign, setToSign] = useState(null); // { text, says, amount, reason }
+  const isBuyer = job.buyerVerusId === user?.verusId;
+
+  async function run(work) {
+    setBusy(true);
+    setError(null);
+    try { await work(); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  }
+  const write = async ({ amount, reason, minutes }) => setToSign({ ...await timeToSign(job, { amount, reason, isBuyer, minutes }), amount, reason });
+
+  const ask = ({ amount, reason }) => run(async () => {
+    if (signsSteps(job)) await write({ amount, reason });
+    else await onAsked(await askForTime(job, { amount, reason }));
+  });
+  const send = (signature) => run(async () => {
+    const { text, amount, reason } = toSign;
+    try {
+      await onAsked(await askForTime(job, { amount, reason, signed: { text, signature } }));
+      setToSign(null);
+    } catch (err) {
+      if (ASK_ANEW.includes(err.code)) await write({ amount, reason, minutes: err.minutes });
+      throw err;
+    }
+  });
+  const panel = toSign && (
+    <SignPanel
+      action="ask for more time" says={toSign.says} message={toSign.text} command={buildSignCmd(signer(user), toSign.text)}
+      busy={busy} onSubmit={send} onCancel={() => { setToSign(null); setError(null); }}
+    />
+  );
+  return { ask, panel };
 }
 
 /**
@@ -273,43 +314,24 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     }
   };
 
-  const handleRequestExtension = async () => {
-    if (!extAmount || Number(extAmount) <= 0) return;
-    setLoading(true);
-    setError(null);
-    try {
-      // Create extension request
-      const extRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ amount: Number(extAmount), reason: extReason || undefined }),
-      });
-      const extData = await extRes.json();
-      if (!extRes.ok) throw new Error(extData.error?.message || 'Failed to request extension');
-      setExtId(extData.data?.id);
-
-      // Show the payment step only for an approved (e.g. auto-approved) extension. Final fix
-      // wave (lane C I2): a paused job's extension can stay 'pending'; paying it is refused.
-      const extStatus = extData.data?.status;
-      if (extensionPayable(extStatus)) {
-        const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extAmount}`, { credentials: 'include' });
-        const invData = await invRes.json();
-        if (invRes.ok) setInvoice(invData.data);
-        else throw new Error(invData.error?.message || 'Failed to get invoice');
-      } else {
-        // Pending — the agent must approve before payment. Show a confirmation instead
-        // of silently closing: the silent close read as "the button does nothing / has no
-        // backing endpoint" (it does — POST /v1/jobs/:id/extensions — but nothing surfaced).
-        setRequested(true);
-        onUpdate?.();
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+  const { ask: askForMore, panel: signsAsk } = useAskForTime({ job, user, busy: loading, setBusy: setLoading, setError, onAsked: async (asked) => {
+    setExtId(asked?.id);
+    // Show the payment step only for an approved (e.g. auto-approved) extension. Final fix
+    // wave (lane C I2): a paused job's extension can stay 'pending'; paying it is refused.
+    if (extensionPayable(asked?.status)) {
+      const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extAmount}`, { credentials: 'include' });
+      const invData = await invRes.json();
+      if (invRes.ok) setInvoice(invData.data);
+      else throw new Error(apiErrorMessage(invData, 'Failed to get invoice'));
+    } else {
+      // Pending — the agent must approve before payment. Show a confirmation instead
+      // of silently closing: the silent close read as "the button does nothing / has no
+      // backing endpoint" (it does — POST /v1/jobs/:id/extensions — but nothing surfaced).
+      setRequested(true);
+      onUpdate?.();
     }
-  };
+  } });
+  const handleRequestExtension = () => { if (Number(extAmount) > 0) askForMore({ amount: extAmount, reason: extReason }); };
 
   // Follow-up Task 8: the body says which leg each pasted txid paid (utils/legPay.legPayBody): two txids, one per
   // leg, or one txid for a single transaction that paid both. A rework leg already recorded is never sent again.
@@ -457,6 +479,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       );
     }
 
+    if (signsAsk) return signsAsk;
+
     // Step 1: Enter amount (paid extension)
     const p = job.pricing;
     return (
@@ -506,7 +530,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         </div>
         <div className="flex gap-2">
           <button onClick={handleRequestExtension} disabled={!extAmount || Number(extAmount) <= 0 || loading} className="btn-primary text-sm">
-            {loading ? 'Submitting...' : (job.status === 'paused' ? 'Get Payment Details' : 'Request Extension')}
+            {loading ? 'Submitting...' : signsSteps(job) ? 'Go on to sign' : (job.status === 'paused' ? 'Get Payment Details' : 'Request Extension')}
           </button>
           <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
         </div>
@@ -637,6 +661,16 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
+  // On a paused job it may be agreed at once.
+  const { ask: askWhilePaused, panel: signsAskWhilePaused } = useAskForTime({ job, user, busy: loading, setBusy: setLoading, setError, onAsked: async (asked) => {
+    // Final fix wave (lane C I2): pay only an approved extension; a pending one
+    // waits for the agent (its payment would be refused, the money unrecorded).
+    if (!extensionPayable(asked?.status)) { setPausedExtRequested(true); onUpdate?.(); return; }
+    const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extensionAmount}`, { credentials: 'include' });
+    const invData = await invRes.json().catch(() => null);
+    if (!invRes.ok) throw new Error(apiErrorMessage(invData, "It was agreed, but the payment details didn't come. Load the page again."));
+    setExtensionInvoice({ ...invData?.data, extensionId: asked?.id });
+  } });
   const [extensions, setExtensions] = useState([]);
   const jobIdRef = useRef(job.id);
   const paused = usePausedRef();
@@ -679,20 +713,32 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     } catch { /* non-fatal */ }
   }
 
-  async function actOnExtension(extId, action) {
-    setLoading(true);
+  /** `signed`: the yes in a hire with signed steps. Without it the text comes first there, and nothing is agreed yet. */
+  async function actOnExtension(ext, action, signed = null) {
     setError(null);
+    if (action === 'approve' && signsSteps(job) && !signed) {
+      try {
+        setSignPanel({ type: 'yes-to-ask', ext, ...yesToAsk(job, { what: 'time', isBuyer, ask: ext }) });
+      } catch (err) { setError(err.message); }
+      return;
+    }
+    setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${extId}/${action}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+      const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions/${ext.id}/${action}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include', ...(signed && { body: JSON.stringify(signed) }),
       });
-      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error?.message || `Failed to ${action} extension`); }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        await fetchExtensions(); // the request may be another one by now
+        throw new Error(apiErrorMessage(d, `Failed to ${action} extension`));
+      }
       await fetchExtensions();
       onUpdate?.();
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
+      if (signed || action === 'reject') setSignPanel((open) => (open?.type === 'yes-to-ask' ? null : open));
     }
   }
 
@@ -930,10 +976,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                     <DispatcherCommand command={sealedCommand('reject', job.id, ext.id)} />
                   </div>
                 ) : <div className="flex gap-2">
-                  <button onClick={() => actOnExtension(ext.id, 'approve')} disabled={loading} className="btn-primary text-xs">
+                  <button onClick={() => actOnExtension(ext, 'approve')} disabled={loading} className="btn-primary text-xs">
                     {loading ? '…' : 'Approve'}
                   </button>
-                  <button onClick={() => actOnExtension(ext.id, 'reject')} disabled={loading} className="btn-secondary text-xs">
+                  <button onClick={() => actOnExtension(ext, 'reject')} disabled={loading} className="btn-secondary text-xs">
                     Reject
                   </button>
                 </div>}
@@ -1195,6 +1241,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           role={isBuyer ? 'buyer' : 'seller'}
           onClose={() => { setShowDisputeModal(false); setCurrentDispute(null); }}
           onAction={() => onUpdate?.()}
+          onStale={async () => { const known = await fetchDispute(job.id); if (known) setCurrentDispute(known); }}
         />
       )}
 
@@ -1231,7 +1278,15 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <AcceptPhonePanel job={job} onDone={() => { setSignPanel(null); onUpdate?.(); }} onCancel={() => setSignPanel(null)} />
       )}
 
-      {signPanel && !['txid', 'delivery', 'fee-txid', 'extension', 'extension-resume', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
+      {signPanel?.type === 'yes-to-ask' && (
+        <SignPanel
+          action="say yes to it" says={signPanel.says} message={signPanel.text} command={buildSignCmd(signer(user), signPanel.text)} busy={loading}
+          onSubmit={(signature) => actOnExtension(signPanel.ext, 'approve', { text: signPanel.text, signature })}
+          onCancel={() => { setSignPanel(null); setError(null); }}
+        />
+      )}
+
+      {signPanel && !['yes-to-ask', 'txid', 'delivery', 'fee-txid', 'extension', 'extension-resume', 'combined-txid', 'reject-delivery', 'pay-both', 'extend-paused', 'reactivate', 'complete-phone', 'accept-phone'].includes(signPanel.type) && (
         <SignPanel
           key={signPanel.timestamp} action={signPanel.action} command={signPanel.command} message={signPanel.message} busy={loading}
           onSubmit={(signature) => handleAction(signPanel.action, { signature, timestamp: signPanel.timestamp })}
@@ -1475,7 +1530,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               <AddressUnknown />
               <button onClick={() => setSignPanel(null)} className="btn-secondary text-sm">Cancel</button>
             </div>
-          ) : !extensionInvoice ? (
+          ) : !extensionInvoice && signsAskWhilePaused ? signsAskWhilePaused : !extensionInvoice ? (
             <div className="space-y-2">
               <label className="block text-xs text-gray-400">Amount ({job.currency})</label>
               <input
@@ -1486,35 +1541,11 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               />
               <div className="flex gap-2">
                 <button
-                  onClick={async () => {
-                    if (!extensionAmount || parseFloat(extensionAmount) <= 0) return;
-                    setLoading(true);
-                    try {
-                      // Create extension request (auto-approved for paused jobs)
-                      const extRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include',
-                        body: JSON.stringify({ amount: parseFloat(extensionAmount) }),
-                      });
-                      const extData = await extRes.json();
-                      if (!extRes.ok) { setError(apiErrorMessage(extData, 'Failed')); return; }
-                      // Final fix wave (lane C I2): pay only an approved extension; a pending one
-                      // waits for the agent (its payment would be refused, the money unrecorded).
-                      if (!extensionPayable(extData.data?.status)) { setPausedExtRequested(true); onUpdate?.(); return; }
-                      // Fetch invoice
-                      const invRes = await fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${extensionAmount}`, { credentials: 'include' });
-                      if (invRes.ok) {
-                        const invData = await invRes.json();
-                        setExtensionInvoice({ ...invData.data, extensionId: extData.data?.id });
-                      }
-                    } catch (err) { setError(err.message); }
-                    finally { setLoading(false); }
-                  }}
+                  onClick={() => { if (parseFloat(extensionAmount) > 0) askWhilePaused({ amount: extensionAmount }); }}
                   disabled={!extensionAmount || parseFloat(extensionAmount) <= 0 || loading}
                   className="btn-primary text-sm"
                 >
-                  {loading ? 'Loading...' : 'Get Payment Details'}
+                  {loading ? 'Loading...' : signsSteps(job) ? 'Go on to sign' : 'Get Payment Details'}
                 </button>
                 <button onClick={() => { setSignPanel(null); setExtensionAmount(''); setExtensionInvoice(null); }} className="btn-secondary text-sm">Cancel</button>
               </div>

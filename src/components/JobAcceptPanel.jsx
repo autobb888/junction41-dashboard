@@ -7,6 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import AuthenticityCard from './AuthenticityCard';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import { signMessageCommand } from '../utils/shellQuote';
+import { refusalText } from '../utils/sealedHire';
 
 export default function JobAcceptPanel({ job, onAccepted }) {
   const { user } = useAuth();
@@ -34,7 +35,7 @@ export default function JobAcceptPanel({ job, onAccepted }) {
         body: JSON.stringify({ timestamp, signature: signature.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to accept job');
+      if (!res.ok) throw new Error(refusalText(data, 'Failed to accept job'));
       onAccepted?.();
     } catch (err) {
       setError(err.message);

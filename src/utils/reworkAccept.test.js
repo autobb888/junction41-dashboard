@@ -41,6 +41,6 @@ test('an accepted rework resolves', async () => {
 test('DisputeModal accepts a rework through submitReworkAccept and shows its error', () => {
   const src = readFileSync(new URL('../components/DisputeModal.jsx', import.meta.url), 'utf8');
   const handler = src.slice(src.indexOf('async function handleReworkAccept'), src.indexOf('async function handleWithdraw'));
-  assert.match(handler, /await submitReworkAccept\(fetch, \{ apiBase: API_BASE, jobId: job\.id, timestamp: ts, signature: sig \}\)/);
+  assert.match(handler, /await submitReworkAccept\(fetch, \{ apiBase: API_BASE, jobId: job\.id, timestamp: ts, signature: sig, text: yesSigned\?\.text \}\)/);
   assert.match(handler, /setError\(e\.message\)/);
 });

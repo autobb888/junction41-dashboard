@@ -107,7 +107,7 @@ test('filing asks about what was bought: the data of a dataset, or the work', as
 });
 
 // Findings website-1 and website-2: what the window says of an offer, of the time there is, and of a refund that isn't sent.
-test('a rework offer: the button closes the window and says so, and the buyer reads until when, and what follows', async () => {
+test('a rework offer can be declined, the window says what follows, and the buyer reads until when, and what follows', async () => {
   const render = await loadForRender('components/DisputeModal.jsx', {
     stubs: { 'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: 'iMe' } }; }" },
   });
@@ -120,9 +120,9 @@ test('a rework offer: the button closes the window and says so, and the buyer re
   const buyer = show({}, free, 'buyer');
   assert.match(buyer, /Accept Rework/);
   assert.match(buyer, /Close/);
-  assert.doesNotMatch(buyer, /Decline /);
+  assert.match(buyer, /Accept Rework Decline Close/);
   assert.ok(buyer.includes(`You can accept until ${until}. If you don't, the dispute closes then: nothing is owed back to you`), buyer);
-  assert.match(buyer, /You can't decline it here yet\. Closing this window changes nothing\./);
+  assert.match(buyer, /If you decline, the sovagent has to answer your dispute again, and gets new time for it\. Closing this window changes nothing\./);
 
   const seller = show({}, free, 'seller');
   assert.ok(seller.includes(`The buyer can accept until ${until}. If they don't, the dispute closes then, and you owe nothing.`), seller);

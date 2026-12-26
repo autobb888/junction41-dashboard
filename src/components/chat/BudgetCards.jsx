@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import AddressUnknown from '../AddressUnknown';
 import SignCopyButtons from '../SignCopyButtons';
+import SignPanel from '../SignPanel';
 import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
 import PaidDirectly from '../PaidDirectly';
@@ -11,31 +12,53 @@ import { payTo, WRONG_CODE } from '../../utils/payCode';
 import { payCommand } from '../../utils/payCommand';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
+import { signMessageCommand } from '../../utils/shellQuote';
+import { signsSteps, yesToAsk } from '../../utils/signedSteps';
 
 const NOT_SENT = "Your answer wasn't sent. Try again.";
+
+/** The yes to this request, in a hire with signed steps. The event that brought the card has no text of the other side: it is read here. */
+async function yesTo(req, job, isBuyer) {
+  const res = await apiFetch(`/v1/jobs/${job.id}/budget-requests`);
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(apiErrorMessage(body, "The request can't be read right now. Try again."));
+  const ask = body?.data?.find((r) => r.id === req.id);
+  if (!ask) throw new Error("This request isn't open any more, so there is nothing to say yes to.");
+  if (Number(ask.amount) !== Number(req.amount)) throw new Error('This request asks for another amount than the one shown here. Load the page again.');
+  return yesToAsk(job, { what: 'budget', isBuyer, ask });
+}
 
 /** Budget requests waiting for an answer, half-paid top-ups, and the payment one of them opened. */
 export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
   const { jobId, jobStatus, budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError } = chat;
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const [failed, setFailed] = useState(null); // { id, text }: the answer that wasn't taken
+  const [toSign, setToSign] = useState(null); // { id, text, says }: the yes that has to be signed first
+  const [busy, setBusy] = useState(false);
   const { amount: toPay, cliCommand } = budgetPayment ?? {};
   const command = payCommand(cliCommand, { buyer: user, payTo: payTo(job), amount: toPay });
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
 
   /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
-  async function answer(req, yes) {
+  async function answer(req, yes, signature = null) {
     setFailed(null);
+    setBusy(true);
     try {
-      const res = yes ? await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/approve`, { method: 'POST' })
+      if (yes && !signature && signsSteps(job) && Number(req.amount) > 0) {
+        await yesTo(req, job, isBuyer).then((step) => setToSign({ id: req.id, ...step }), (err) => setFailed({ id: req.id, text: err.message }));
+        return;
+      }
+      const signed = signature && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: toSign.text, signature }) };
+      const res = yes ? await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/approve`, { method: 'POST', ...signed })
         : await apiFetch(`/v1/jobs/${jobId}/budget-request/${req.id}/decline`, { method: 'POST' });
       const data = await res.json().catch(() => null);
+      if (data) setToSign(null); // without an answer the same yes can be sent again: it counts once
       if (!res.ok) { setFailed({ id: req.id, text: apiErrorMessage(data, NOT_SENT) }); return; }
       setBudgetRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: yes ? 'approved' : 'declined' } : r));
       if (!yes) return;
       if (data?.data && !data.data.free) setBudgetPayment({ reqId: req.id, ...data.data, amount: Number(req.amount) });
       onJobStatusChanged?.();
-    } catch { setFailed({ id: req.id, text: NOT_SENT }); }
+    } catch { setFailed({ id: req.id, text: NOT_SENT }); } finally { setBusy(false); }
   }
   return (
     <>
@@ -55,16 +78,24 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               </div>
               {req.reason && <div style={{ fontSize: 12, color: 'var(--chat-dim, #6b7280)', marginBottom: 4 }}>{req.reason}</div>}
               {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #4b5563)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
-              <div style={{ display: 'flex', gap: 8 }}>
+              {toSign?.id === req.id ? (
+                <SignPanel
+                  action="say yes to it" says={toSign.says} message={toSign.text} busy={busy}
+                  command={signMessageCommand(user?.identityName ? `${user.identityName}@` : 'yourID@', toSign.text)}
+                  onSubmit={(signature) => answer(req, true, signature)} onCancel={() => { setToSign(null); setFailed(null); }}
+                />
+              ) : <div style={{ display: 'flex', gap: 8 }}>
                 <button
+                  disabled={busy}
                   onClick={() => answer(req, true)}
                   style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(167,139,250,0.1)', color: '#A78BFA', border: '1px solid rgba(167,139,250,0.3)', borderRadius: 3 }}
                 >approve</button>
                 <button
+                  disabled={busy}
                   onClick={() => answer(req, false)}
                   style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(239,68,68,0.06)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', borderRadius: 3 }}
                 >decline</button>
-              </div>
+              </div>}
               {failed?.id === req.id && <div role="alert" style={{ fontSize: 11, color: '#ef4444', marginTop: 6 }}>{failed.text}</div>}
             </>
           )}
