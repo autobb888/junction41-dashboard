@@ -1,5 +1,6 @@
 // Payment-integrity display helpers (WS3 task 3.7). Pure functions so they can be tested.
 import { isSale } from './saleStage.js';
+import { wordsFor } from './stepRefusals.js';
 
 export const PAYMENT_COPY = {
   pending: 'Payment pending (waiting to be mined)',
@@ -68,6 +69,8 @@ export const AWAY = {
 export function apiErrorMessage(data, fallback = 'Action failed') {
   const e = data && data.error;
   if (!e) return fallback;
+  const words = wordsFor(data);
+  if (words) return words;
   if (e.message) return e.message;
   if (e.code && PAY_409_CODES.includes(e.code)) return e.code;
   return fallback;

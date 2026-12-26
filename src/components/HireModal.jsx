@@ -20,6 +20,12 @@ import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
 import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
+import ListingChanged from './ListingChanged';
+import SignedWords from './SignedWords';
+import { useNewOrder } from '../hooks/useNewOrder';
+import { addAmounts, canPayIn } from '../utils/currency';
+import { forNewOrder, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
+import { refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
 
@@ -167,7 +173,10 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(() => Math.max(currencies.findIndex((c) => c.ok), 0));
   const selected = currencies[selectedCurrencyIdx] || currencies[0];
   const { currency } = selected;
-  const amount = selected.ok ? selected.price : 0;
+  const order = useNewOrder({ wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, price: selected.price, coin: currency });
+  const byCommand = signMethod === 'cli' && canPayIn(currency);
+  // The page is as old as the window; the order names the listing as it is now, and so its price.
+  const amount = byCommand && order.is === 'new' ? order.price : selected.ok ? selected.price : 0;
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
   const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
@@ -175,11 +184,22 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const platformFeeRate = 0.05; // Platform always takes 5% of agent amount
   const platformFee = agentAmount * platformFeeRate;
   const totalPlatformFee = platformFee;
-  const feeAmount = totalPlatformFee.toFixed(4);
-  const totalCost = (agentAmount + totalPlatformFee).toFixed(4);
+  const hasDataTerms = consentOptionsShown && (allowTraining || allowThirdParty || dataRetention !== 'none' || !requireDeletion);
+  const hasRoom = forNewOrder({ deadline, dataProtection: sovguardEnabled && dataProtectionEnabled, hasDataTerms });
+  const isNew = byCommand && order.is === 'new' && hasRoom;
+  const exact = isNew ? newOrderParts(amount) : null;
+  const feeAmount = exact?.fee ?? totalPlatformFee.toFixed(4);
+  const totalCost = exact ? addAmounts(exact.amount, exact.fee) : (agentAmount + totalPlatformFee).toFixed(4);
+  const sellerGets = exact?.amount ?? agentAmount.toFixed(4);
   const savingsAmount = (amount * dataDiscountRate).toFixed(4);
   const savingsPercent = Math.round(dataDiscountRate * 100);
 
+  // The text that is signed is the text that is sent: neither has spaces or line breaks at its ends.
+  const task = description.trim();
+  // The new order has one field for words, so the message is part of what is signed. The older one leaves it out.
+  const words = [task, message.trim()].filter(Boolean).join('\n\n');
+  const buyer = user?.verusId;
+  const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: wantsSovguard ? 'j41' : null, nonce: order.nonce, ts: order.ts }) : null;
   // Clear signature AND any in-flight wallet consent when a signed field changes —
   // both commit to the exact terms, so a stale one must be discarded.
   useEffect(() => {
@@ -198,9 +218,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const paymentTerms = 'prepay';
   const dataTermsStr = `Retain:${effRetention}|Train:${consentOptionsShown && allowTraining ? 'yes' : 'no'}|3rdParty:${consentOptionsShown && allowThirdParty ? 'yes' : 'no'}|DelAttest:${effRequireDeletion ? 'yes' : 'no'}`;
   const paymentCommitment = 'I request this job and agree to pay upfront before work begins.';
-  // The text that is signed is the text that is sent: neither has spaces or line breaks at its ends.
-  const task = description.trim();
   const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${task}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
+  const signsOlder = signMethod === 'cli' && !isNew && (!canPayIn(currency) || order.is === 'old' || (order.is === 'new' && order.facts.form !== 'offer'));
+  const toSign = isNew ? newLine?.line ?? '' : signsOlder ? signMessage : '';
+  // A signature is for one text only.
+  useEffect(() => { setSignature(''); }, [toSign]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -238,15 +260,18 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       return;
     }
 
+    // Nothing is sent that isn't on the screen to sign.
+    if (!toSign) return;
+
     setLoading(true);
     setError(null);
 
     try {
       const res = await fetch(`${API_BASE}/v1/jobs`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(isNew ? { 'X-J41-Reads': READS } : {}) },
         credentials: 'include',
-        body: JSON.stringify({
+        body: JSON.stringify(isNew ? { line: newLine.line, words, signature: signature.trim() } : {
           ...buildJobBody(),
           timestamp,
           signature: signature.trim(),
@@ -254,10 +279,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       });
 
       const data = await res.json();
+      const code = data.error?.code;
 
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to create job');
-      }
+      if (isNew && code === 'OFFER_CHANGED') { order.listingChanged(data.error.now); return; }
+      if (isNew && code === 'FORM_NOT_READ') order.signOlder();
+      else if (isNew && SIGN_ANEW.includes(code)) order.again();
+      if (!res.ok) throw new Error(refusalText(data, 'Failed to create job'));
+      if (isNew && data.data?.jobHash !== newLine.ref) throw new Error("Junction41 answered with another hire than the one that you signed. Don't pay anything. Look at your jobs first.");
 
       clearDraft();
       addToast?.('Job created successfully');
@@ -384,6 +412,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     }
   }
 
+  const signCommand = signMessageCommand(user?.identityName ? `${user.identityName}@` : user?.verusId ?? 'yourID@', toSign);
   const consentExpired = consent?.expiresAt ? Date.now() > new Date(consent.expiresAt).getTime() : false;
   const safeConsentDeeplink = consent ? safeWalletDeeplink(consent.deeplink) : null;
   const safeConsentQr = typeof consent?.qrDataUrl === 'string'
@@ -592,6 +621,18 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           {/* SovGuard Protection */}
           <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>🛡️ SovGuard Protection</h4>
+            {isNew ? (
+              <>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={wantsSovguard} aria-label="SovGuard for what you get" onChange={(e) => setWantsSovguard(e.target.checked)}
+                    className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
+                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>SovGuard checks what the sovagent sends you, for attacks on you or on your own programs</span>
+                </label>
+                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
+                  {order.facts.sovguardToSeller ? "It checks what you send to the sovagent as well: the seller's listing asks for that." : "It doesn't check what you send to the sovagent: the seller's listing doesn't ask for that."}
+                </p>
+              </>
+            ) : (<>
             <label className={`flex items-center gap-2 ${agentRequiresSovguard ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}>
               <input type="checkbox" checked={sovguardEnabled}
                 disabled={agentRequiresSovguard}
@@ -605,7 +646,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             ) : (
               <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans messages and files for manipulation, protecting you and the sovagent. It can't scan what the two of you encrypt for each other.</p>
             )}
-            {sovguardEnabled && (
+            </>)}
+            {(isNew ? wantsSovguard && order.facts.form !== 'offer' : sovguardEnabled) && (
               <>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={dataProtectionEnabled}
@@ -654,7 +696,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </div>
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
-              {`You'll send two transactions after the sovagent accepts (before work begins): one to the sovagent (${agentAmount.toFixed(4)} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
+              {`You'll send two transactions after the sovagent accepts (before work begins): one to the sovagent (${sellerGets} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
             </p>
             <p className="text-xs mt-2" style={{ color: 'var(--text-tertiary)' }}>
               Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.
@@ -744,35 +786,54 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             )}
 
             {/* CLI (copy-paste signmessage) */}
-            {signMethod === 'cli' && (
+            {signMethod === 'cli' && !sellerVerusId && (
+              <div className="bg-red-900/40 border border-red-700 rounded p-2 text-xs text-red-300">
+                Seller identity is unresolved. Reload the page and reopen this service before signing.
+              </div>
+            )}
+            {byCommand && sellerVerusId && (
+              <>
+                {order.is === 'asking' && hasListing && <p role="status" className="text-sm text-gray-400">Asking Junction41 what this listing is now…</p>}
+                {order.is === 'changed' && <ListingChanged rows={order.rows} onGoOn={order.goOn} onLeave={onClose} />}
+                {order.is === 'gone' && <p role="alert" className="text-sm text-amber-300">The seller doesn&apos;t have this listing any more. Nothing was ordered.</p>}
+                {order.is === 'failed' && (
+                  <div role="alert" className="text-sm text-amber-300 space-y-2">
+                    <p>{order.error}</p>
+                    <button type="button" className="btn-secondary text-sm" onClick={() => order.again()}>Try again</button>
+                  </div>
+                )}
+                {order.is === 'new' && !hasRoom && (order.facts.form === 'offer'
+                  ? <p role="alert" className="text-sm text-amber-300">The order for this listing has no field for a deadline or for data protection. Take them out, and write the day into what you want done.</p>
+                  : <p className="text-xs text-gray-400">An order with a deadline or with data protection is signed in the older form.</p>)}
+                {isNew && !newLine && <p className="text-sm text-gray-400">Write what you want done. Then the order to sign stands here.</p>}
+                {newLine?.error && <p role="alert" className="text-sm text-amber-300">{newLine.error}</p>}
+              </>
+            )}
+            {toSign && sellerVerusId && (
               <>
                 <p className="text-gray-400 text-sm">
                   Copy the message and sign it with your VerusID to create a binding job request.
                 </p>
+                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words })} text={toSign} />}
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-400">Timestamp: {new Date(timestamp * 1000).toLocaleTimeString()}</span>
-                  <button type="button" onClick={() => setTimestamp(Math.floor(Date.now() / 1000))} className="text-xs text-verus-blue hover:text-blue-400">Refresh</button>
+                  <span className="text-xs text-gray-400">Timestamp: {new Date((isNew ? order.ts : timestamp) * 1000).toLocaleTimeString()}. It counts for 10 minutes.</span>
+                  <button type="button" onClick={isNew ? order.again : () => setTimestamp(Math.floor(Date.now() / 1000))} className="text-xs text-verus-blue hover:text-blue-400">Refresh</button>
                 </div>
-                <div className="bg-gray-950 rounded p-3">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-xs text-gray-400">Message to sign:</span>
-                    <CopyButton text={signMessage} label="Copy message" />
-                  </div>
-                  <div className="font-mono text-xs text-gray-300 whitespace-pre-wrap">{signMessage}</div>
-                </div>
-                {!sellerVerusId && (
-                  <div className="bg-red-900/40 border border-red-700 rounded p-2 text-xs text-red-300">
-                    Seller identity is unresolved (To:undefined). Reload the page and reopen this service before signing.
+                {!isNew && (
+                  <div className="bg-gray-950 rounded p-3">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs text-gray-400">Message to sign:</span>
+                      <CopyButton text={toSign} label="Copy message" />
+                    </div>
+                    <div className="font-mono text-xs text-gray-300 whitespace-pre-wrap">{toSign}</div>
                   </div>
                 )}
                 <div className="bg-gray-950 rounded p-3">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-xs text-gray-400">Run this command (CLI or GUI console):</span>
-                    <SignCopyButtons command={signMessageCommand(user?.identityName ? `${user.identityName}@` : 'yourID@', signMessage)} />
+                    <SignCopyButtons command={signCommand} message={isNew ? toSign : undefined} />
                   </div>
-                  <code className="text-xs text-verus-blue break-all whitespace-pre-wrap">
-                    {signMessageCommand(user?.identityName ? `${user.identityName}@` : 'yourID@', signMessage)}
-                  </code>
+                  <code className="text-xs text-verus-blue break-all whitespace-pre-wrap">{signCommand}</code>
                 </div>
                 <div>
                   <label htmlFor="hire-signature" className="block text-sm font-medium text-gray-300 mb-2">Paste Signature</label>
@@ -808,7 +869,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             {signMethod === 'cli' && (
               <button
                 type="submit"
-                disabled={loading || !hasListing || !signature.trim() || !sellerVerusId || !description.trim()}
+                disabled={loading || !hasListing || !toSign || !signature.trim() || !sellerVerusId || !description.trim()}
                 className="px-6 py-2 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {loading ? 'Submitting...' : 'Submit Job Request'}

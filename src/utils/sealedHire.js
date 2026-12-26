@@ -2,6 +2,7 @@
 // own data: `sealed` is there for a sealed hire and for no other. The website has no key and opens nothing.
 import { parseDate, shortTime } from './date.js';
 import { isSale } from './saleStage.js';
+import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
 
 export const CAN_READ = 'Junction41 can read this hire';
@@ -73,7 +74,7 @@ function listingOf(job) {
   const text = job?.hire?.text;
   if (typeof text !== 'string') return '';
   const [kind, version, , , name] = text.split('|');
-  if (kind !== 'J41-JOB' || version !== 'v:2' || !name?.startsWith('Svc:')) return '';
+  if (kind !== 'J41-JOB' || !['v:2', 'v:3'].includes(version) || !name?.startsWith('Svc:')) return '';
   try {
     const all = shown(decodeURIComponent(name.slice(4)));
     return all.length > NAME_MAX ? `${all.slice(0, NAME_MAX - 1)}…` : all;
@@ -173,7 +174,6 @@ const REFUSALS = {
   SOVGUARD_NOT_THERE: "Junction41's SovGuard is away, so this can't be done now. Try again later.",
   SESSION_PAUSED: 'This session is paused. Resume it first.',
   INVALID_STATUS: "This can't be done in the state that the job is in now. Look at the job again.",
-  INVALID_TIMESTAMP: 'The signed text is too old. Start again and sign the new one.',
   INVALID_SIGNATURE: "The signature doesn't fit. Sign the text exactly as it is shown, with the VerusID that you are signed in with.",
   SIGNATURE_FORM_NOT_ACCEPTED: 'This kind of signature is not accepted here. Sign with the command that this page shows.',
   FORBIDDEN: "You can't do this with the VerusID that you are signed in with.",
@@ -187,8 +187,8 @@ const REFUSALS = {
   RPC_UNAVAILABLE: "Junction41 can't reach the chain just now. Nothing was changed. Try again in a few minutes.",
 };
 
-/** Why the server refused: its own words, else ours for the code, else `fallback`. */
-export const refusalText = (body, fallback = 'That failed.') => body?.error?.message || own(REFUSALS, body?.error?.code) || fallback;
+/** Why the server refused: our words where its own speak to a program, then its own, else ours for the code, else `fallback`. */
+export const refusalText = (body, fallback = 'That failed.') => wordsFor(body) || body?.error?.message || own(REFUSALS, body?.error?.code) || fallback;
 
 const ID = /^[0-9a-zA-Z-]{1,64}$/;
 

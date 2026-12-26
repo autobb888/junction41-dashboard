@@ -111,6 +111,8 @@ beforeEach(() => {
   globalThis.fetch = async (url) => {
     asked.push(String(url).replace('/v1/', ''));
     if (String(url).endsWith('/consent/challenge')) return challenge();
+    // The server of these tests is an older one, so every hire here has the older order. The new one: HireModal.order.test.js.
+    if (String(url).endsWith('/order')) return { ok: false, status: 404, json: async () => ({ error: { code: 'NOT_FOUND', message: `Route GET ${url} not found` } }) };
     return { ok: true, status: 200, json: async () => ({ data: { status: 'pending' } }) };
   };
 });
@@ -121,6 +123,7 @@ async function hireForm(props = {}) {
   open.push(m);
   await waitAll();
   m.fill = (label, value) => m.change(m.byLabel(label), value);
+  m.cli = async () => { m.click(m.button('Advanced (CLI)')); await waitAll(); };
   m.go = async () => { m.click(m.button('Continue with Verus Wallet')); await waitAll(); };
   return m;
 }
@@ -146,7 +149,7 @@ test('the text to sign is the text that is sent, with spaces and line breaks at 
   const bodies = [];
   const before = globalThis.fetch;
   globalThis.fetch = async (url, init) => { if (init?.body) bodies.push(JSON.parse(init.body)); return before(url, init); };
-  m.click(m.button('Advanced (CLI)'));
+  await m.cli();
   m.fill('hire-description', '  Say "hi" | twice.\n\nThen stop. 🙂 \n ');
   const toSign = m.find((n) => /^J41-JOB\|/.test(n.props.children)).props.children;
   m.fill('hire-signature', 'AbCd=');
@@ -301,7 +304,7 @@ test('the task starts empty, with a hint of what to write: the words that are si
   assert.ok(m.text().includes(ADVERT), 'what the seller offers still stands above');
   assert.equal(m.button('Continue with Verus Wallet').props.disabled, true, 'nothing to sign yet');
   m.fill('hire-description', 'A haiku about rain');
-  m.click(m.button('Advanced (CLI)'));
+  await m.cli();
   assert.ok(lineToSign(m).includes('|Desc:A haiku about rain|'));
 });
 
@@ -321,7 +324,7 @@ test('there is no deadline until one is picked, and it can be taken out again', 
   m.fill('hire-description', 'A haiku');
   await m.go();
   assert.equal('deadline' in bodies[0], false);
-  m.click(m.button('Advanced (CLI)'));
+  await m.cli();
   assert.ok(lineToSign(m).includes('|Deadline:None|'));
   const [day, time] = inMinutes(3 * 24 * 60);
   m.fill('hire-deadline-date', day);
@@ -345,7 +348,7 @@ test('a deadline that has passed is not signed, by phone or by command', async (
     if (t) m.fill('hire-deadline-time', t);
     assert.match(m.text(), /This deadline has passed/);
     await m.go();
-    m.click(m.button('Advanced (CLI)'));
+    await m.cli();
     m.fill('hire-signature', 'AbCd=');
     m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
     await waitAll();
@@ -363,7 +366,7 @@ test('a deadline that has passed is not signed, by phone or by command', async (
 test('the line to sign is the one that the backend builds (generateJobRequestMessage), to the byte', async () => {
   const m = await hireForm({ service: advertised() });
   m.fill('hire-description', 'A haiku');
-  m.click(m.button('Advanced (CLI)'));
+  await m.cli();
   const line = (deadline) => new RegExp(`^J41-JOB\\|To:iSeller\\|Desc:A haiku\\|Amt:5\\.0000 VRSCTEST\\|Fee:0\\.2500 VRSCTEST\\|Pay:prepay\\|SovGuard:no\\|Retain:none\\|Train:no\\|3rdParty:no\\|DelAttest:yes\\|Deadline:${deadline}\\|Ts:\\d{10}\\|I request this job and agree to pay upfront before work begins\\.$`);
   assert.match(lineToSign(m), line('None'));
   m.fill('hire-deadline-date', '2099-12-31');
@@ -378,7 +381,7 @@ test('SovGuard is off until the buyer switches it on, and on for a listing that 
   for (const [sovguard, starts] of [[undefined, false], [false, false], [true, true]]) {
     const m = await hireForm({ service: advertised({ sovguard }) });
     m.fill('hire-description', 'A haiku');
-    m.click(m.button('Advanced (CLI)'));
+    await m.cli();
     assert.deepEqual([box(m).checked, box(m).disabled, guard(m)], [starts, starts, starts ? 'yes' : 'no'], String(sovguard));
     if (starts) continue;
     assert.doesNotMatch(m.text(), /Opt-in data protection/);

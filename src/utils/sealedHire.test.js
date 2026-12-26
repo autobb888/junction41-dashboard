@@ -88,6 +88,9 @@ test('data sales, rentals and model APIs say what Junction41 reads there', () =>
 test('a sealed hire is named by its listing, in words of ours', () => {
   const text = "J41-JOB|v:2|From:iB|To:iS|Svc:Contract review%7C 100%25|Terms:x|HireNonce:y";
   assert.equal(sealedTitle({ ...sealed(null, null), hire: { text } }), 'Sealed hire: Contract review| 100%');
+  // From v:3 on the line also says what its terms are made of: an entry, an offer (then Svc is its id), or nothing.
+  assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:3|From:iB|To:iS|Svc:contract-review|Form:offer|Terms:x|HireNonce:y' } }), 'Sealed hire: contract-review');
+  assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:4|From:iB|To:iS|Svc:x|' } }), 'Sealed hire');
   for (const bad of [undefined, null, '', 'x', 5, 'J41-JOB|v:1|From:a|To:b|Svc:Name', 'J41-JOB|v:2|From:a|To:b|Terms:Name', 'J41-JOB|v:2|From:a|To:b|Svc:%ZZ', 'J41-JOB|v:2|From:a|To:b|Svc:%FF', 'J41-JOB|v:2|From:a|To:b|Svc:']) {
     assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: bad } }), 'Sealed hire', String(bad));
   }
@@ -159,7 +162,7 @@ test('the line of a dispute without a reason names the hire and nothing else, an
 
 test('every refusal that somebody can meet has a sentence, with or without the words of the server', () => {
   const codes = ['SEALED_HIRE_REQUIRED', 'NOT_A_SEALED_HIRE', 'ACCEPT_PENDING', 'STATE_CONFLICT', 'TEXTS_REMOVED', 'SEALED_HIRES_OFF', 'SOVGUARD_NOT_THERE', 'SESSION_PAUSED',
-    'INVALID_STATUS', 'INVALID_TIMESTAMP', 'INVALID_SIGNATURE', 'SIGNATURE_FORM_NOT_ACCEPTED', 'FORBIDDEN', 'NOT_FOUND', 'PAYMENT_REQUIRED', 'REWORK_UNPAID', 'REVIEW_WINDOW_EXPIRED',
+    'INVALID_STATUS', 'INVALID_SIGNATURE', 'SIGNATURE_FORM_NOT_ACCEPTED', 'FORBIDDEN', 'NOT_FOUND', 'PAYMENT_REQUIRED', 'REWORK_UNPAID', 'REVIEW_WINDOW_EXPIRED',
     'DISPUTE_EXISTS', 'RATE_LIMITED', 'VERIFICATION_UNAVAILABLE', 'RPC_UNAVAILABLE'];
   for (const code of codes) {
     const alone = refusalText({ error: { code } }, 'Failed');
