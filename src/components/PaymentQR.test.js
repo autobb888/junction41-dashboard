@@ -1,10 +1,16 @@
 // The code of a payment: when Junction41 gives none, its own words say why.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadForMount } from '../test-utils/mountHooks.js';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { FEE_R, GOLDEN, SELLER_R, bareCode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
 
 const STUBS = { 'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }" };
+/** In a part of the screen that may be in the background, as the swam manager's other projects are. */
+const PLACED = `
+  import { createElement } from 'react';
+  import { PausedContext } from './context/PausedContext';
+  import PaymentQR from './components/PaymentQR';
+  export default function Placed({ paused = false, ...props }) { return createElement(PausedContext.Provider, { value: paused }, createElement(PaymentQR, props)); }`;
 let m, answer;
 beforeEach(() => { globalThis.fetch = async () => answer(); });
 afterEach(() => { if (m?.mounted) m.unmount(); });
@@ -12,7 +18,7 @@ const res = (status, body) => () => ({ ok: status < 400, status, json: async () 
 /** The code of a hire that asks for `order`: { address, amount }. */
 async function code(reply, order) {
   answer = reply;
-  m = (await loadForMount('components/PaymentQR.jsx', { stubs: STUBS }))({ jobId: 'j1', type: 'fee', address: FEE_R, amount: 0.1, currency: 'VRSCTEST', watch: false, ...order });
+  m = (await loadForMount(null, { source: PLACED, stubs: STUBS }))({ jobId: 'j1', type: 'fee', address: FEE_R, amount: 0.1, currency: 'VRSCTEST', watch: false, ...order });
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
   return m;
 }
@@ -26,8 +32,64 @@ test('a refusal is told in the words of Junction41, whatever its code', async ()
   }
 });
 
-test('no words, no answer, or no JSON: that the code could not be made', async () => {
-  for (const reply of [res(500, {}), res(502), () => { throw new TypeError('Failed to fetch'); }]) assert.equal((await code(reply)).text(), 'Failed to generate payment QR');
+test('a refusal without words: that the code could not be made', async () => {
+  for (const reply of [res(400, {}), res(404)]) assert.equal((await code(reply)).text(), 'Failed to generate payment QR');
+});
+
+test('while Junction41 has no answer the code is asked for again: every 5 seconds for a minute, then every 30, until it is there', async () => {
+  const clock = installFakeTimers(0);
+  const page = globalThis.document;
+  globalThis.document = { visibilityState: 'visible' };
+  let asked = 0;
+  const counted = (reply) => () => { asked += 1; return reply(); };
+  const pass = async (seconds) => { const before = asked; for (let s = 0; s < seconds; s += 5) { clock.advance(5000); for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); } return asked - before; };
+  const NO_CODE = 'There is no code for this payment at the moment. This page asks again by itself.';
+  try {
+    const away = res(503, { error: { code: 'RPC_UNAVAILABLE', message: 'Upstream temporarily unavailable — retry with backoff' } });
+    for (const reply of [away, res(500, {}), res(502), () => { throw new TypeError('Failed to fetch'); }]) {
+      await code(counted(reply));
+      assert.equal(m.text(), NO_CODE);
+      assert.ok(m.find((n) => n.props.role === 'status'));
+      assert.equal(await pass(60), 12);
+      assert.equal(await pass(60), 2);
+      assert.equal(m.text(), NO_CODE);
+      globalThis.document.visibilityState = 'hidden';
+      assert.equal(await pass(60), 0, 'nobody looks at the page');
+      globalThis.document.visibilityState = 'visible';
+      const order = { jobId: 'j1', type: 'fee', address: FEE_R, amount: 0.1, currency: 'VRSCTEST', watch: false };
+      m.rerender({ ...order, paused: true });
+      assert.equal(await pass(60), 0, 'it is in the background');
+      m.rerender(order);
+      answer = counted(res(200, { data: payCode(FEE_R, 0.1) }));
+      assert.equal(await pass(30), 1);
+      assert.deepEqual(drawn(), [SIGNED]);
+      assert.deepEqual([await pass(60), clock.active()], [0, []], 'the code is there');
+      m.unmount();
+    }
+
+    // A refusal ends it, and so does leaving the page. One question at a time.
+    await code(counted(away));
+    answer = counted(res(409, { error: { code: 'JOB_NOT_PAYABLE', message: 'This job is finished and takes no payment.' } }));
+    await pass(5);
+    assert.equal(m.text(), 'This job is finished and takes no payment.');
+    assert.deepEqual([await pass(60), clock.active()], [0, []]);
+    m.unmount();
+    await code(counted(away));
+    answer = counted(() => new Promise(() => {}));
+    assert.equal(await pass(60), 1);
+    m.unmount();
+    assert.deepEqual([await pass(60), clock.active()], [0, []]);
+
+    // Another payment starts from the beginning.
+    await code(counted(away));
+    answer = counted(res(200, { data: payCode(SELLER_R, 2) }));
+    m.rerender({ jobId: 'j1', type: 'agent', address: SELLER_R, amount: 2, currency: 'VRSCTEST', watch: false });
+    for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual([drawn().length, clock.active()], [1, []]);
+  } finally {
+    globalThis.document = page;
+    clock.restore();
+  }
 });
 
 test('the amount to pay has all its digits', async () => {

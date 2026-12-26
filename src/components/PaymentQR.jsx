@@ -10,9 +10,11 @@ import { legQrQuery } from '../utils/legPay';
 import { toSats, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
 import { apiErrorMessage } from '../utils/paymentState';
+import { slowingDown } from '../utils/slowingDown';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const NO_CODE_YET = 'There is no code for this payment at the moment. This page asks again by itself.';
 
 /**
  * PaymentQR — generates a VerusPay invoice QR via the server endpoint.
@@ -24,7 +26,8 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * An order for a dataset is paid in a panel of its own (datasets/PaySalePanel.jsx).
  *
  * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown. While the
- * address is null, nobody can be paid, and no code is asked for.
+ * address is null, nobody can be paid, and no code is asked for. When Junction41 has no answer (the node may be away for a moment), the
+ * code is asked for again until there is one, or a refusal.
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  */
@@ -37,7 +40,7 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
   const paused = usePausedRef();
   const query = legQrQuery(type, leg);
   const of = `${jobId} ${query} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
-  const { qrData = null, qrError = null } = answer?.of === of ? answer : {};
+  const { qrData = null, qrError = null, isAskedAgain = false } = answer?.of === of ? answer : {};
   const amountSats = toSats(amount);
   const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
 
@@ -45,19 +48,25 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
   useEffect(() => {
     if (address === null) return undefined;
     let mounted = true;
+    let asking = false;
+    let timer = null;
     async function fetchQr() {
-      try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' });
-        const data = await res.json().catch(() => null);
-        if (!mounted) return;
-        setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
-      } catch {
-        if (mounted) setAnswer({ of, qrError: 'Failed to generate payment QR' });
+      asking = true;
+      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' }).catch(() => null);
+      const data = await res?.json().catch(() => null);
+      asking = false;
+      if (!mounted) return;
+      if (!res || res.status >= 500) {
+        setAnswer({ of, isAskedAgain: true });
+        timer ??= setInterval(slowingDown(() => { if (!asking && !paused.current && document.visibilityState !== 'hidden') fetchQr(); }), 5000);
+        return;
       }
+      clearInterval(timer);
+      setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
     }
     fetchQr();
-    return () => { mounted = false; };
-  }, [jobId, query, of, address]);
+    return () => { mounted = false; clearInterval(timer); };
+  }, [jobId, query, of, address, paused]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;
@@ -108,6 +117,8 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
   }, [jobId, type, leg?.kind, leg?.id]);
 
   if (address === null) return <AddressUnknown />;
+
+  if (isAskedAgain) return <p role="status" className="text-sm text-amber-400">{NO_CODE_YET}</p>;
 
   if (qrError) {
     return <p role="alert" className="text-sm text-red-400">{qrError}</p>;

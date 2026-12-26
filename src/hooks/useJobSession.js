@@ -4,14 +4,9 @@ import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetQuestionText } from '../utils/datasetAnswer';
 import { owesRefund, refundState } from '../utils/disputeNext';
 import { isSale, saleView } from '../utils/saleStage';
+import { slowingDown } from '../utils/slowingDown';
 
 const READ_LIMIT_MS = 15_000;
-
-/** For a timer of 5 seconds: every time for a minute, then every sixth time. */
-function slowingDown(read) {
-  let times = 0;
-  return () => { times += 1; if (times <= 12 || times % 6 === 0) read(); };
-}
 
 /**
  * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. Not where
