@@ -129,7 +129,9 @@ test('the review and hire screens carry the one-line link, with no blocking UI',
   };
   const hire = await loadForRender('components/HireModal.jsx', { stubs });
   assert.match(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} }), /href="\/rules\/authenticity"/);
-  assert.match(strip(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} })), /If SovGuard stops a message from the sovagent, you decide in the chat whether you see it\./);
+  const stopped = (over) => /If SovGuard stops a message from the sovagent, you decide in the chat whether you see it\./
+    .test(strip(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST', ...over }, agent: { name: 'a' }, onClose() {}, onSuccess() {} })));
+  assert.deepEqual([stopped({ sovguard: true }), stopped({})], [true, false]); // it is said where SovGuard is on
   const review = await loadForRender('components/ReviewModal.jsx', { stubs });
   const out = review({ job: { id: 'j', status: 'completed', jobHash: 'h' }, onClose() {}, onSubmitted() {} });
   assert.match(out, /href="\/rules\/authenticity"/);
