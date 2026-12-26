@@ -17,6 +17,7 @@ import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
+import AddressUnknown from './AddressUnknown';
 import AwayNote from './AwayNote';
 import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
@@ -78,6 +79,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   }, [job.id]);
 
   const both = legs.agent && legs.fee;
+  const unknown = payTo(job).agent === null; // nobody can be paid at the moment
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4 border border-gray-700">
@@ -90,6 +92,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         when both land (small amounts confirm from the mempool in seconds).
       </p>
       {!legs.agent && <PaidDirectly />}
+      {unknown && !both && <AddressUnknown />}
 
       {/* Agent leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
@@ -99,7 +102,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />)}
+          : !unknown && <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />)}
       </div>
 
       {/* Fee leg */}
@@ -110,7 +113,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         </div>
         {!legs.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />)}
+          : !unknown && <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />)}
       </div>
 
       <div className="flex items-center gap-2 text-xs">
@@ -143,13 +146,16 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
   const [loadError, setLoadError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [note, setNote] = useState(null);
+  const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
   useEffect(() => {
+    if (unknown) return undefined;
     let live = true;
+    setLoadError(null);
     fetch(`${API_BASE}/v1/jobs/${job.id}/reactivation-invoice`, { method: 'POST', credentials: 'include' })
       .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setLoadError(apiErrorMessage(d, 'Failed to get the reactivation invoice')); })
       .catch((err) => { if (live) setLoadError(err.message || 'Failed to get the reactivation invoice'); });
     return () => { live = false; };
-  }, [job.id]);
+  }, [job.id, unknown]);
 
   const submit = async (body) => {
     setSubmitting(true);
@@ -172,8 +178,9 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
       <h4 className="text-white font-medium text-sm">Reactivate Session</h4>
       <p className="text-gray-400 text-xs">Pay the reactivation fee to resume. The sovagent continues where it left off.</p>
-      {loadError && <p className="text-red-400 text-xs">Couldn't load the payment details: {loadError}</p>}
-      {!invoice && !loadError && <p className="text-gray-400 text-xs">Loading the payment details…</p>}
+      {unknown && !invoice && <AddressUnknown />}
+      {!unknown && loadError && <p className="text-red-400 text-xs">Couldn't load the payment details: {loadError}</p>}
+      {!unknown && !invoice && !loadError && <p className="text-gray-400 text-xs">Loading the payment details…</p>}
       {invoice && !invoice.legsRecorded?.agent && <PaidDirectly />}
       {invoice && (
         <LegPayPanel
@@ -211,6 +218,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   // Final fix wave (lane C I1): a payment hold is not an idle pause; no free resume there.
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
   const { user } = useAuth();
+  const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
@@ -224,25 +232,25 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   // WS5: a priced rework arrives as an approved invoice; skip straight to the pay step.
   useEffect(() => {
     // Fix round 1 (I5): a confirming rework payment offers no pay step, so fetch nothing.
-    if (!rework || rework.confirming) return;
+    if (!rework || rework.confirming || unknown) return;
     let live = true;
     setExtId(rework.extensionId);
     fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${rework.amount}`, { credentials: 'include' })
       .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setInvoiceLoadError(apiErrorMessage(d, 'Failed to get the rework invoice')); })
       .catch((err) => { if (live) setInvoiceLoadError(err.message || 'Failed to get the rework invoice'); });
     return () => { live = false; };
-  }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id, invoiceReload]);
+  }, [rework?.extensionId, rework?.amount, rework?.confirming, job.id, invoiceReload, unknown]);
 
   // Fix round 1 (I4): a half-paid extension reopens on its invoice at the extension's own amount.
   useEffect(() => {
-    if (!resume || rework) return;
+    if (!resume || rework || unknown) return;
     let live = true;
     setExtId(resume.extensionId);
     fetch(`${API_BASE}/v1/jobs/${job.id}/extension-invoice?amount=${resume.amount}`, { credentials: 'include' })
       .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setInvoiceLoadError(apiErrorMessage(d, 'Failed to get the extension invoice')); })
       .catch((err) => { if (live) setInvoiceLoadError(err.message || 'Failed to get the extension invoice'); });
     return () => { live = false; };
-  }, [resume?.extensionId, resume?.amount, job.id, invoiceReload]);
+  }, [resume?.extensionId, resume?.amount, job.id, invoiceReload, unknown]);
 
   const handleFreeExtension = async () => {
     setLoading(true);
@@ -372,6 +380,16 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Rework Payment</h4>
         <p className="text-gray-400 text-xs">{reworkStatusText(rework)}</p>
+      </div>
+    );
+  }
+
+  if (unknown && !invoice && (rework || resume)) {
+    return (
+      <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+        <h4 className="text-white font-medium text-sm">{rework ? 'Rework Payment' : 'Extension Payment'}</h4>
+        <AddressUnknown />
+        {!rework && <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>}
       </div>
     );
   }
@@ -534,7 +552,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             </>
           )}
         </div>
-        {resumeOwed ? null : command ? (
+        {resumeOwed || unknown ? null : command ? (
           <div>
             <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
             <div className="bg-gray-950 p-2 rounded mb-2">
@@ -615,6 +633,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const [currentDispute, setCurrentDispute] = useState(null);
   const [extensionAmount, setExtensionAmount] = useState('');
   const [extensionInvoice, setExtensionInvoice] = useState(null);
+  const unknown = payTo(job).agent === null; // nobody can be paid at the moment
   const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
@@ -1450,6 +1469,12 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               </p>
               <button onClick={() => { setSignPanel(null); setExtensionAmount(''); setPausedExtRequested(false); }} className="btn-secondary text-sm">Close</button>
             </div>
+          ) : !extensionInvoice && unknown ? (
+            // It would be agreed at once, and there would be no invoice to pay it by.
+            <div className="space-y-2">
+              <AddressUnknown />
+              <button onClick={() => setSignPanel(null)} className="btn-secondary text-sm">Cancel</button>
+            </div>
           ) : !extensionInvoice ? (
             <div className="space-y-2">
               <label className="block text-xs text-gray-400">Amount ({job.currency})</label>
@@ -1501,7 +1526,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{amountText(legTotal(extensionAmount))} {job.currency}</span></p>
                 <p className="text-xs text-gray-500">Agent: {amountText(Number(extensionAmount))} + Fee: {amountText(legFee(extensionAmount))}</p>
               </div>
-              {extensionCommand ? <div>
+              {unknown ? null : extensionCommand ? <div>
                 <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
                 <div className="flex items-center gap-2 mb-2">
                   <code className="text-xs font-mono text-white flex-1 break-all bg-gray-950 p-2 rounded">{extensionCommand}</code>

@@ -8,6 +8,7 @@ import { amountText } from '../../utils/currency';
 import { hasPassed, shortTime } from '../../utils/date';
 import { payTo, toSats, WRONG_CODE } from '../../utils/payCode';
 import { payBefore, saleView } from '../../utils/saleStage';
+import AddressUnknown from '../AddressUnknown';
 import AwayNote from '../AwayNote';
 import OtherWallet from '../OtherWallet';
 import PaidDirectly from '../PaidDirectly';
@@ -39,6 +40,7 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
   const over = away && hasPassed(job.sale.payUntil);
   const fee = part === 'fee';
   const order = { address: payTo(job)[part], amount: fee ? job.payment.feeAmount : job.amount };
+  const unknown = order.address === null; // nobody can be paid at the moment, and the server gives no invoice either
   const { link: deeplink, other: otherCode, wrong } = usePayLink(over ? null : invoice, { address: order.address, amountSats: toSats(order.amount) });
   useEffect(() => {
     if (!deeplink) return undefined;
@@ -62,10 +64,11 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     {away && <AwayNote />}
     {late && !over && <p className="sale-warning">{`${late.message} Pay before ${shortTime(job.sale.payUntil)}.`}</p>}
     {!late && !over && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
-    {refusal && !(away && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
-    {!invoice && !refusal && <p role="status">Getting the code…</p>}
+    {unknown && <AddressUnknown className="sale-warning" />}
+    {refusal && !((away || unknown) && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
+    {!invoice && !refusal && !unknown && <p role="status">Getting the code…</p>}
     {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
-    {invoice && !over && !deeplink && <p role="alert">{wrong ? WRONG_CODE : "This code can't be shown. Reload the page."}</p>}
+    {invoice && !over && !deeplink && !unknown && <p role="alert">{wrong ? WRONG_CODE : "This code can't be shown. Reload the page."}</p>}
     {deeplink && (<>
       <WalletRequest deeplink={deeplink} advice={false} onOpen={goes} />
       <OtherWallet other={otherCode} />

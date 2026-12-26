@@ -96,6 +96,8 @@ test("whom a hire pays: the address in it, or the seller's VerusID where an olde
   assert.deepEqual(payTo({ sellerVerusId: SELLER, payment: { address: SELLER_R, platformFeeAddress: FEE_R } }), { agent: SELLER_R, fee: FEE_R });
   assert.deepEqual(payTo({ sellerVerusId: SELLER, payment: { address: null, platformFeeAddress: FEE_R } }), { agent: SELLER, fee: FEE_R });
   assert.deepEqual(payTo(null), { agent: undefined, fee: undefined });
+  // Whose the address is can't be told at the moment: nobody is paid, and never the VerusID in its place.
+  for (const address of [null, SELLER_R]) assert.deepEqual(payTo({ sellerVerusId: SELLER, payment: { address, addressUnknown: true, platformFeeAddress: FEE_R } }), { agent: null, fee: null });
 });
 
 test('coins become satoshis as the server makes them', () => {

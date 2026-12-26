@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import AddressUnknown from '../AddressUnknown';
 import SignCopyButtons from '../SignCopyButtons';
 import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
@@ -20,6 +21,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
   const [failed, setFailed] = useState(null); // { id, text }: the answer that wasn't taken
   const { amount: toPay, cliCommand } = budgetPayment ?? {};
   const command = payCommand(cliCommand, { buyer: user, payTo: payTo(job), amount: toPay });
+  const unknown = payTo(job).agent === null; // nobody can be paid at the moment
 
   /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
   async function answer(req, yes) {
@@ -74,7 +76,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
       {isBuyer && !budgetPayment && halfPaidExtensions(job).map((e) => (
         <div key={e.extensionId} style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', fontFamily: 'inherit' }}>
           <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded)}</div>
-          <button
+          {unknown ? <AddressUnknown className="text-xs text-amber-400" /> : <button
             onClick={async () => {
               try {
                 const r = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${e.amount}`);
@@ -88,7 +90,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
           >
             {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : 'pay the sovagent'}
-          </button>
+          </button>}
         </div>
       ))}
       {!budgetPayment && budgetPayError && <div role="alert" style={{ fontSize: 11, color: '#ef4444', margin: '4px 0' }}>{budgetPayError}</div>}
@@ -109,7 +111,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
                 <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
                   Send {amountText(legTotal(toPay))} {job?.currency} ({amountText(toPay)} + {amountText(legFee(toPay))} fee)
                 </div>
-                {command ? <div style={{ position: 'relative', marginBottom: 8 }}>
+                {unknown ? null : command ? <div style={{ position: 'relative', marginBottom: 8 }}>
                   <pre style={{ background: 'var(--chat-bg, #0a0a0a)', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid var(--chat-line, #1a1a2e)' }}>
                     {command}
                   </pre>

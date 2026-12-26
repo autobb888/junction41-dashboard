@@ -431,6 +431,33 @@ test('a page that did not hear yet that a part is paid: it is told, reads the or
   shows(m, 'agent');
 });
 
+test("the seller's address can't be told: no code and no error, and both parts go on by themselves once it is there", async () => {
+  const load = await loadForMount(null, { source: SWAM, stubs: STUBS });
+  const UNKNOWN = /The seller's address can't be checked at the moment, so you can't pay yet\. This page looks again by itself\./;
+  for (const [part, over] of [['fee', {}], ['agent', { paymentsSeen: [seen('fee')] }]]) {
+    shop = open(saleJob('sealed', over));
+    const known = shop.read;
+    const hidden = () => { const order = known(); return { ...order, payment: { ...order.payment, address: null, addressUnknown: true } }; };
+    shop.read = hidden;
+    shop.instead = (path) => (path.includes('payment-qr') ? [503, { error: { code: 'RPC_UNAVAILABLE', message: 'x' } }] : null);
+    const m = await page({}, load);
+    assert.match(says(m), UNKNOWN);
+    assert.doesNotMatch(says(m), /answers with an error|Getting the code|doesn't match/);
+    shows(m, null);
+    shop.read = known;
+    shop.instead = null;
+    await later(20);
+    shows(m, part);
+    assert.doesNotMatch(says(m), UNKNOWN);
+    shop.read = hidden; // and it goes again with a code on the screen
+    await later(10);
+    assert.match(says(m), UNKNOWN);
+    assert.equal(alert(m), undefined);
+    shows(m, null);
+    m.unmount();
+  }
+});
+
 test('a refusal reads the order again, as the page does it by then; trouble says nothing of the order', async () => {
   const load = await loadForMount('components/datasets/PaySalePanel.jsx', { stubs: STUBS });
   for (const [status, refused, reads] of [[409, 'LEG_SEEN', ['now']], [409, 'SALE_NOT_SEALED', ['now']], [503, 'DOWN', []]]) {

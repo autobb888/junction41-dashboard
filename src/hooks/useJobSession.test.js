@@ -73,6 +73,25 @@ test('a job that waits on nobody is fetched once and not polled', async () => {
   assert.deepEqual(clock.active(), []);
 });
 
+test("the seller's address can't be told: the job is read every 5 s for a minute, then every half minute, until it is there", async () => {
+  page();
+  for (const [what, make] of [['running', (payment) => job({ payment: { ...paid, ...payment } })], ['paused', (payment) => job({ status: 'paused', payment })], ['to be paid', (payment) => job({ status: 'accepted', payment })], ['an order for data', (payment) => order('sealed', { payment })]]) {
+    server = make({ address: null, addressUnknown: true });
+    const m = await open({ active: true, initialJob: server });
+    const pass = async (seconds) => { const before = jobCalls(); for (let s = 0; s < seconds; s += 5) { clock.advance(5000); await flush(); } return jobCalls() - before; };
+    assert.deepEqual([await pass(60), await pass(120)], [12, 4], what);
+    assert.equal(clock.active().length, 1, `${what}: one timer`);
+    server = make({ address: 'RSeller' });
+    await pass(30);
+    const before = clock.active();
+    assert.deepEqual(before, ['running', 'paused'].includes(what) ? [] : [{ ms: 5000 }], `${what}: as always again`);
+    if (before.length) assert.equal(await pass(20), 4, what);
+    m.rerender({ active: false, initialJob: server });
+    assert.deepEqual(clock.active(), [], what);
+    m.unmount();
+  }
+});
+
 test('in the background an unpaid accepted job does not open its payment; at the front it does', async () => {
   server = job({ status: 'accepted' });
   const m = await open({ active: false, initialJob: server });

@@ -7,6 +7,12 @@ import { isSale, saleView } from '../utils/saleStage';
 
 const READ_LIMIT_MS = 15_000;
 
+/** For a timer of 5 seconds: every time for a minute, then every sixth time. */
+function slowingDown(read) {
+  let times = 0;
+  return () => { times += 1; if (times <= 12 || times % 6 === 0) read(); };
+}
+
 /**
  * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. Not where
  * something has to be read first: a payment failed, or can't be matched. An order that a dispatcher made may be paid by that
@@ -87,13 +93,16 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const extensionsAwaiting = (job?.extensionsAwaitingConfirmation?.length || 0) > 0;
   // Also while a refund is to be sent: Junction41 finds the payment by itself, and the code to pay it must go then.
   const refundAwaited = ['agreed', 'owed'].includes(refundState(job, dispute)) || owesRefund(job);
+  // And while the server can't tell the seller's address, so that nothing can be paid (utils/payCode.js payTo). That may last,
+  // so after a minute it is asked every half minute only.
+  const addressUnknown = Boolean(job?.payment?.addressUnknown);
   useEffect(() => {
     if (!active || !job || loading || isSale(job)) return;
     const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];
-    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting && !refundAwaited) return;
-    const interval = setInterval(fetchJob, 5000);
+    if (!waitingStatuses.includes(job.status) && !extensionsAwaiting && !refundAwaited && !addressUnknown) return;
+    const interval = setInterval(addressUnknown ? slowingDown(fetchJob) : fetchJob, 5000);
     return () => clearInterval(interval);
-  }, [job?.status, job?.id, loading, extensionsAwaiting, refundAwaited, active]);
+  }, [job?.status, job?.id, loading, extensionsAwaiting, refundAwaited, addressUnknown, active]);
 
   // An order for a dataset says how often it can change. Nobody reads a page that is hidden: what it missed is read when
   // it is looked at again.
@@ -102,10 +111,10 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   useEffect(() => {
     if (!active || !every || loading) return undefined;
     const look = () => { if (document.visibilityState !== 'hidden') fetchJob(); };
-    const interval = setInterval(look, every);
+    const interval = setInterval(addressUnknown ? slowingDown(look) : look, every);
     document.addEventListener('visibilitychange', look);
     return () => { clearInterval(interval); document.removeEventListener('visibilitychange', look); };
-  }, [job?.id, loading, every, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job?.id, loading, every, addressUnknown, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-open payment when job is accepted and buyer hasn't paid yet
   useEffect(() => {

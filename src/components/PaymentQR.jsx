@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
+import AddressUnknown from './AddressUnknown';
 import OtherWallet from './OtherWallet';
 import SignCopyButtons from './SignCopyButtons';
 import { usePayLink } from '../hooks/usePayLink';
@@ -22,7 +23,8 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * hire's txids then. `watch` false says the same for the hire itself: the panel that draws this code reads the job.
  * An order for a dataset is paid in a panel of its own (datasets/PaySalePanel.jsx).
  *
- * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown.
+ * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown. While the
+ * address is null, nobody can be paid, and no code is asked for.
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  */
@@ -41,6 +43,7 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
+    if (address === null) return undefined;
     let mounted = true;
     async function fetchQr() {
       try {
@@ -54,7 +57,7 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
     }
     fetchQr();
     return () => { mounted = false; };
-  }, [jobId, query, of]);
+  }, [jobId, query, of, address]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;
@@ -103,6 +106,8 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [jobId, type, leg?.kind, leg?.id]);
+
+  if (address === null) return <AddressUnknown />;
 
   if (qrError) {
     return <p role="alert" className="text-sm text-red-400">{qrError}</p>;

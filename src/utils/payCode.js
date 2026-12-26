@@ -7,6 +7,7 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 
 export const WRONG_CODE = "This payment code doesn't match your order. Don't pay. Reload the page.";
+export const ADDRESS_UNKNOWN = "The seller's address can't be checked at the moment, so you can't pay yet. This page looks again by itself.";
 
 const INVOICE = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/iEETy7La3FTN2Sd2hNRgepek5S8x8eeUeQ/';
 const REQUEST = 'verus://1/';
@@ -125,5 +126,9 @@ export function paysThis(uri, { address, amountSats } = {}, coin) {
 /** Coins in satoshis, as the server makes them for its codes. NaN when there is no amount. */
 export const toSats = (coins) => Math.round(Number(coins) * 1e8);
 
-/** To whom a hire is paid: { agent, fee }. A hire that names no address is paid to the seller's VerusID (backend: payment-qr.ts). */
-export const payTo = (job) => ({ agent: job?.payment?.address || job?.sellerVerusId, fee: job?.payment?.platformFeeAddress });
+/**
+ * To whom a hire is paid: { agent, fee }. A hire that names no address is paid to the seller's VerusID (backend: payment-qr.ts).
+ * Unless the server says that it can't tell the address at the moment: then both are null, and nothing is paid (AddressUnknown.jsx).
+ */
+export const payTo = (job) => (job?.payment?.addressUnknown ? { agent: null, fee: null }
+  : { agent: job?.payment?.address || job?.sellerVerusId, fee: job?.payment?.platformFeeAddress });

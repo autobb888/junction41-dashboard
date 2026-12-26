@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import AddressUnknown from './AddressUnknown';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
@@ -103,6 +104,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
   };
   const stillNeeded = missingLegText(legs);
   const command = payCommand(cliCommand, { buyer, payTo, amount });
+  const unknown = payTo?.agent === null; // nobody can be paid at the moment: it is said once, above both parts
 
   const txidBox = (label, value, set, testId) => (
     <div>
@@ -125,7 +127,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
 
   return (
     <div className="space-y-3">
-      {leg && legCount > 1 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
+      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
       {stillNeeded && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
@@ -134,7 +136,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
         </div>
         {leg && openNow.agent && (seen.agent
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : <PaymentQR jobId={jobId} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />)}
+          : !unknown && <PaymentQR jobId={jobId} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />)}
       </div>
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
@@ -143,10 +145,10 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
         </div>
         {leg && openNow.fee && (seen.fee
           ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
+          : !unknown && <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
       </div>
 
-      {bothOpen && cliCommand !== undefined && (command ? (
+      {bothOpen && cliCommand !== undefined && !unknown && (command ? (
         <div>
           <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
           <div className="bg-gray-950 p-2 rounded mb-2">

@@ -17,8 +17,10 @@ const GOLDEN = [
     hire({ buyer: named(null), payTo: { agent: ID, fee: FEE }, amount: 5 })],
   [`sendcurrency 'o'\\''brien $x\`!@' '[{"address":"${SELLER}","amount":5e-7,"currency":"VRSCTEST"},{"address":"${FEE}","amount":2e-8,"currency":"VRSCTEST"}]'`,
     hire({ buyer: named("o'brien $x`!"), amount: 0.0000005 })],
-  // The answer to an approved top-up: from the VerusID, without the coin's name, and half a satoshi of fee is rounded up.
+  // The answer to an approved top-up: from the VerusID and without the coin's name. A server from before 26 December rounds
+  // half a satoshi of fee up; a newer one asks for the fee that the code has.
   [`sendcurrency '${ID}' '[{"address":"${SELLER}","amount":5e-7},{"address":"${FEE}","amount":3e-8}]'`, hire({ amount: 0.0000005 })],
+  [`sendcurrency '${ID}' '[{"address":"${SELLER}","amount":5e-7},{"address":"${FEE}","amount":2e-8}]'`, hire({ amount: 0.0000005 })],
 ];
 
 test("the server's commands are shown as they are, whoever pays and however small the amount", () => {
@@ -79,8 +81,19 @@ test('any other command is not shown', () => {
 test('without a coin it counts only from the VerusID, as the server writes it', () => {
   const [bare, of] = GOLDEN[3];
   assert.equal(payCommand(bare.replace(`'${ID}'`, "'buyer.agentplatform@'"), of), null);
-  assert.equal(payCommand(bare.replace('3e-8', '2e-8'), of), null);
+  for (const fee of ['1e-8', '4e-8']) assert.equal(payCommand(bare.replace('3e-8', fee), of), null, fee);
   assert.equal(payCommand(GOLDEN[2][0].replace('2e-8', '3e-8'), GOLDEN[2][1]), null);
+});
+
+test('an approved top-up whose fee ends in half a satoshi: the fee of today and that of before are both right, and no third', () => {
+  // Amounts and fees of the backend's own test (test/api/pay-command.pg.test.ts), in satoshis.
+  for (const [amount, sats] of [[2.8438059, 14219029], [1.4082017, 7041008], [0.3659461, 1829730], [0.5737365, 2868682]]) {
+    const said = (fee) => payCommandOf(ID, amount, { agent: SELLER, junction41: FEE, fee: fee / 1e8, coin: null });
+    for (const [more, shown] of [[-1, false], [0, true], [1, true], [2, false]]) {
+      assert.equal(payCommand(said(sats + more), hire({ amount })), shown ? said(sats + more) : null, `${amount} ${more}`);
+    }
+    assert.equal(payCommand(said(sats + 1).replaceAll('},', ',"currency":"VRSCTEST"},').replace('}]', ',"currency":"VRSCTEST"}]'), hire({ buyer: named(null), amount })), null, 'with a coin only that of the code');
+  }
 });
 
 test('a hire that says no address, no amount or no buyer has no command', () => {
@@ -94,7 +107,7 @@ test('a hire that says no address, no amount or no buyer has no command', () => 
     assert.equal(payCommand(loose([{ ...fee, address: SELLER, amount: sent }, { ...fee, amount: +(sent * 0.05).toFixed(8) }]), { ...of, amount }), null, String(amount));
   }
   assert.equal(payCommand(loose([{ ...fee, address: SELLER, amount: 5 }, { ...fee, amount: null }]), { ...of, amount: 5, fee: 'x' }), null);
-  assert.equal(payCommand(GOLDEN[0][0], { ...of, payTo: undefined }), null);
+  for (const payTo of [undefined, { agent: null, fee: null }]) assert.equal(payCommand(GOLDEN[0][0], { ...of, payTo }), null);
   for (const from of ['undefined', '', 'null']) assert.equal(payCommand(loose([{ ...fee, address: SELLER, amount: 5 }, fee], from), { ...of, amount: 5, buyer: null }), null, from);
 });
 

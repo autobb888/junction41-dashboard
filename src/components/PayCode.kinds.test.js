@@ -45,6 +45,7 @@ const UNPAID = { txid: null, platformFeeTxid: null, verified: false };
 
 async function mount(path, props) {
   const m = (await loadForMount(path, { stubs: STUBS }))({ onUpdate() {}, ...props });
+  m.props = { onUpdate() {}, ...props };
   mounted.push(m);
   await flush();
   return m;
@@ -57,7 +58,7 @@ async function chat(state, over) {
   const own = { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], budgetPayment: null, budgetPayError: null, setBudgetPayError() {}, setBudgetRequests() {}, setBudgetPayment(p) { own.budgetPayment = p; }, ...state };
   const props = () => ({ chat: { ...own }, job: job(over), user: { verusId: 'iBuyer' }, onJobStatusChanged() {} });
   const m = await mount('components/chat/BudgetCards.jsx', props());
-  return [m, async (name) => { await press(m, name); m.rerender(props()); await flush(); }];
+  return [m, async (name) => { await press(m, name); m.props = props(); m.rerender(m.props); await flush(); }];
 }
 
 /** How each kind is opened, for an amount. Its id: `leg`. `over`: what the hire says otherwise. */
@@ -284,6 +285,81 @@ test('the part of an extension that is still owed, on the job page and in the ch
     assert.deepEqual(codes(), [right]);
     for (const m of mounted.splice(0)) m.unmount();
   }
+});
+
+// ── The seller's address can't be told ───────────────────────────────────────
+const UNKNOWN = "The seller's address can't be checked at the moment, so you can't pay yet. This page looks again by itself.";
+/** The page read the hire again: its `payment` says something else now. */
+async function readAgain(payment) {
+  for (const m of mounted) m.rerender({ ...m.props, job: { ...m.props.job, payment: { ...m.props.job.payment, ...payment } } });
+  await flush();
+}
+const HIDDEN = { address: null, addressUnknown: true };
+const SHOWN = { address: SELLER_R, addressUnknown: undefined };
+
+for (const [kind, open] of Object.entries({ ...COMMANDS, 'a hire, both parts at once': KINDS['a hire, both parts at once'][1], 'a hire, step by step': KINDS['a hire, step by step'][1] })) {
+  test(`${kind}: when the seller's address can't be told any more, code and command go, and come back with it`, async () => {
+    serveInvoice(kind, 5);
+    await open(5);
+    const before = [codes(), links(), copied(), inText()];
+    assert.ok(before.flat().length > 0);
+    asked = [];
+    await readAgain(HIDDEN);
+    assert.deepEqual([codes(), links(), copied(), inText()], [[], [], [], []]);
+    assert.equal(text().split(UNKNOWN).length, 1 + mounted.length, 'said once');
+    assert.ok(!text().includes(WRONG) && !text().includes(SELLER), 'nothing is wrong with the code, and the VerusID is not named instead');
+    assert.deepEqual(asked, [], 'no code is asked for meanwhile');
+    await readAgain(SHOWN);
+    assert.deepEqual([codes(), links(), copied(), inText()], before);
+    assert.ok(!text().includes(UNKNOWN));
+  });
+}
+
+test('opened while the address can\'t be told: nothing is asked for that can\'t be paid, and it goes on by itself', async () => {
+  const half = { extensionId: 'e1', amount: 5, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: { agent: true, fee: false } };
+  for (const [kind, open, after] of [
+    ['a hire', () => KINDS['a hire, both parts at once'][1](5, { payment: HIDDEN }), 2],
+    ['one transaction', () => COMMANDS['a hire, in one transaction'](5, { payment: HIDDEN }), 1],
+    ['a rework', () => KINDS['a rework'][1](5, { payment: HIDDEN }), 3],
+    ['a restart', () => KINDS['a restart after a pause'][1](5, { payment: HIDDEN }), 3],
+    ['the part still owed', async () => press(await actions({ extensionsAwaitingConfirmation: [half], payment: HIDDEN }), 'Pay the platform fee'), 1],
+  ]) {
+    const paths = [];
+    const { fetch } = globalThis;
+    globalThis.fetch = (url, init) => { paths.push(String(url)); return fetch(url, init); };
+    serveInvoice(null, 5);
+    await open();
+    assert.equal(text().split(UNKNOWN).length, 2, kind);
+    assert.ok(!text().includes(WRONG) && !/Couldn't load|Loading the payment/.test(text()), kind);
+    assert.deepEqual([codes(), copied()], [[], []], kind);
+    assert.deepEqual(paths.filter((path) => /invoice|payment-qr/.test(path)), [], kind);
+    await readAgain(SHOWN);
+    assert.equal(codes().length + copied().length, after, kind);
+    assert.ok(!text().includes(UNKNOWN), kind);
+    globalThis.fetch = fetch;
+    for (const m of mounted.splice(0)) m.unmount();
+  }
+});
+
+test('more time for a paused hire is not asked for while its address can\'t be told: it would be agreed at once, and couldn\'t be paid', async () => {
+  serveInvoice(null, 5);
+  const m = await actions({ status: 'paused', lifecycle: { reactivationFee: 2 }, payment: HIDDEN });
+  await press(m, 'Extend Session');
+  assert.ok(text().includes(UNKNOWN));
+  assert.equal(amountBox(m), undefined);
+  await readAgain(SHOWN);
+  assert.ok(amountBox(m));
+});
+
+test('a half-paid top-up in the chat waits for the address too', async () => {
+  const half = { extensionId: 'e1', amount: 5, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: { agent: true, fee: false } };
+  serveInvoice(null, 5);
+  const m = await mount('components/chat/BudgetCards.jsx', { chat: { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], budgetPayment: null }, job: job({ extensionsAwaitingConfirmation: [half], payment: HIDDEN }), user: globalThis.__user });
+  const buttons = () => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim());
+  assert.ok(text().includes(UNKNOWN));
+  assert.deepEqual(buttons(), []);
+  await readAgain(SHOWN);
+  assert.deepEqual(buttons(), ['pay the platform fee']);
 });
 
 test('what the buyer asked for counts, not what the invoice says they asked for', async () => {

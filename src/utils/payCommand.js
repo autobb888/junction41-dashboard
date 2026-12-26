@@ -17,7 +17,9 @@ export function payCommand(command, { buyer, payTo, amount, fee = legFee(amount)
   const both = (toJunction41, currency) => [{ address: payTo.agent, amount: price, currency }, { address: payTo.fee, amount: toJunction41, currency }];
   const made = [
     [buyer.identityName ? `${buyer.identityName}@` : buyer.verusId, both(Number(fee), coin)],
-    // The answer to an approved top-up (backend: POST …/budget-request/:reqId/approve) names no coin, and rounds the fee its own way.
+    // The answer to an approved top-up (backend: POST …/budget-request/:reqId/approve) names no coin. Its fee is that of the
+    // code, or from a server of before 26 December 2026 rounded another way, which can be a satoshi more.
+    [buyer.verusId, both(legFee(price), undefined)],
     [buyer.verusId, both(Math.round(price * 0.05 * 1e8) / 1e8, undefined)],
   ].find(([from, outputs]) => command === sendCurrencyCommand(from, outputs));
   if (!made) return null;
