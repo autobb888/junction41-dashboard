@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
 import { WarningMark } from '../Warnings';
+import PartOfBrand from '../PartOfBrand';
 import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
@@ -66,6 +67,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
     : null;
   const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;
 
+  const brand = <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />;
+
   if (variant === 'list') {
     return (
       <div
@@ -80,6 +83,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {qualifiedName}
             </p>
           )}
+          {brand}
           {website && (
             <a
               href={website}
@@ -133,6 +137,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {qualifiedName}
             </p>
           )}
+          {brand}
         </div>
       </div>
 

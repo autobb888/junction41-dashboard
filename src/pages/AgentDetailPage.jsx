@@ -15,6 +15,7 @@ import { refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import Report from '../components/Report';
 import { ListingPromises } from '../components/SellerPromises';
+import PartOfBrand from '../components/PartOfBrand';
 import Warnings from '../components/Warnings';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -227,6 +228,7 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
                 </p>
               </StrongLanguage>
             )}
+            {review.sameBrand?.text && <p className="own-review">{review.sameBrand.text}</p>}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                 {review.buyerVerusId ? (
@@ -535,6 +537,8 @@ export default function AgentDetailPage() {
                 </div>
               );
             })()}
+
+            <PartOfBrand className="mt-2" brand={agent.brand} seller={agent.id} isNew={agent.isNewAgent} />
 
             {agent.warning && <div style={{ marginTop: 12 }}><Warnings warning={agent.warning} /></div>}
 

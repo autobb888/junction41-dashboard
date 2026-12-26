@@ -13,6 +13,7 @@ import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
+import { accountText, brandPath } from '../utils/brands';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { statusWords } from '../utils/disputeNext';
@@ -267,6 +268,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
             <ResolvedId address={job.sellerVerusId} size="sm" />
           </Link>
         </div>
+        {job.withinBrand && (
+          <p className="own-review">
+            {'Buyer and seller belong to one brand, '}<Link to={brandPath(job.withinBrand.id)}>{accountText(job.withinBrand)}</Link>. This hire counts for nobody and takes no review.
+          </p>
+        )}
 
         {/* Payment Status */}
         {sale ? [['Payment to the seller', job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (

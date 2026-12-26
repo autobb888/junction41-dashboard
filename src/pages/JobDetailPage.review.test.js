@@ -173,3 +173,10 @@ test('a running hire doesn\'t speak of a jailbox that nobody can open', async ()
   assert.match(m.text(), /Work/);
   assert.doesNotMatch(m.text(), /jailbox/i);
 });
+
+test('a hire within one brand says so, and offers no review: Junction41 takes none', async () => {
+  const m = await page(baseJob({ withinBrand: { id: 'iHarbour', name: 'harbour@' } }));
+  assert.match(m.text(), /Buyer and seller belong to one brand,\s+harbour@\s*\. This hire counts for nobody and takes no review\./);
+  assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/brand/iHarbour'));
+  assert.doesNotMatch(m.text(), /REVIEW-WINDOW-OPEN|Leave a Review/);
+});

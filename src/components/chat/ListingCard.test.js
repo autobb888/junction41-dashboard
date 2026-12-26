@@ -164,3 +164,11 @@ test('a listing that cannot be drawn says so on its card, and the conversation s
   assert.match(m.textOf(cards(m)[1]), /Tea prices/);
   assert.match(m.text(), /Have a look/);
 });
+
+test('a card in the conversation names the brand of the seller with its VerusID', async () => {
+  const id = fresh();
+  rig.answers[`/v1/services/${id}`] = listing(id, { brand: { id: 'iHarbour', name: 'harbour@', displayName: 'Harbour', jobs: null } });
+  says(['iMe', link(id)]);
+  const m = await rig.show([job('p1')]);
+  assert.match(m.textOf(cards(m)[0]), /Part of\s+Harbour, harbour@/);
+});

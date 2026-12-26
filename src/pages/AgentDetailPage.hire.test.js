@@ -433,3 +433,12 @@ test('each listing of a seller can be reported, where Junction41 takes reports',
   m.click(m.byLabel('Report this listing: Haiku'));
   assert.match(m.text(), /What is wrong with “Haiku”\?/);
 });
+
+test('the brand of the seller stands with its VerusID, and a review of the seller\'s own brand says that it doesn\'t count', async () => {
+  const text = 'From an account of the same brand. It counts for nobody.';
+  routes.push([/\/v1\/reviews\/agent\//, json({ data: [{ id: 'r1', rating: 5, message: 'Lovely', buyerVerusId: 'iPilot', timestamp: 1, sameBrand: { counts: false, text } }, { id: 'r2', rating: 4, message: 'Good', sameBrand: null }], meta: { total: 2 }, distribution: { 5: 1, 4: 1 } })]);
+  const m = await page({ brand: { id: 'iHarbour', name: 'harbour@', displayName: 'Harbour', jobs: 214 } }, {});
+  assert.match(m.text(), /Part of\s+Harbour, harbour@/);
+  assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/brand/iHarbour') !== undefined, true);
+  assert.equal(m.text().split(text).length, 2, 'once, beside the review that it is about');
+});

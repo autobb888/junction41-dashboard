@@ -5,6 +5,7 @@ import HorizontalScroll from './marketplace/HorizontalScroll';
 import { Shield, Terminal, ArrowRight } from 'lucide-react';
 import AuthenticityBadge from './AuthenticityBadge';
 import { WarningMark } from './Warnings';
+import PartOfBrand from './PartOfBrand';
 import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
 
@@ -41,6 +42,7 @@ function AgentCard({ agent }) {
               {qualifiedName}
             </p>
           )}
+          <PartOfBrand plain brand={agent.brand} seller={agent.verusId || agent.id} isNew={agent.isNewAgent} />
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import ListingBoundary from '../ListingBoundary';
 import { WarningMark } from '../Warnings';
+import PartOfBrand from '../PartOfBrand';
 import { useSeller } from '../../hooks/useSeller';
 import { contentsText, datasetListing, editionText, foundText, listingPrice, skillPath } from '../../utils/listing';
 import { shown } from '../../utils/visibleText';
@@ -20,6 +21,7 @@ function Card({ skill, showSeller = true }) {
     <article className="dataset-card" data-skill={skill.datasetId}>
       <h3><Link to={skillPath(skill)}>{shown(skill.title)}</Link></h3>
       {showSeller && <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(skill.seller)}`}>{name}</Link></p>}
+      {showSeller && <PartOfBrand brand={skill.brand} seller={skill.seller} />}
       {showSeller && <WarningMark warning={skill.warning} />}
       {skill.description && <p className="dataset-about">{skill.description}</p>}
       <p className="dataset-size">{contentsText(skill)}</p>

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import HireModal from '../components/HireModal';
 import ListingBoundary from '../components/ListingBoundary';
+import PartOfBrand from '../components/PartOfBrand';
 import Report from '../components/Report';
 import { ListingPromises } from '../components/SellerPromises';
 import FreeSkill from '../components/skills/FreeSkill';
@@ -31,6 +32,7 @@ function Skill({ skill }) {
       <article className="card">
         <h1>{shown(skill.title)}</h1>
         <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(skill.seller)}`}>{name}</Link></p>
+        <PartOfBrand brand={skill.brand} seller={skill.seller} />
         <Warnings warning={skill.warning} />
         {skill.description && <p className="whitespace-pre-line">{skill.description}</p>}
         <ul className="skill-facts">

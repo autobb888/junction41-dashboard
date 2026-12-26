@@ -24,6 +24,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
   const [note, setNote] = useState('');
   const [prosePublic, setProsePublic] = useState(true); // the review window's default (shielded hires only)
   const shielded = job.payment?.kind === 'shielded';
+  const takesReview = !job.withinBrand; // within one brand Junction41 takes none
   const holds = reviewHolds(job); // the words with the review of a sealed hire are public, or there are none
   const phone = useCompletePhone({ jobId: job.id, onDone, onCompleted });
   // Fix round 1 (I-2): while the browser confirms, the review is what the phone signed; it cannot change under it.
@@ -56,63 +57,65 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700" data-testid="complete-phone">
       <h4 className="text-white font-medium text-sm">Confirm complete with {GENREQ_LABEL}</h4>
       <p className="text-gray-400 text-xs">
-        One scan confirms the work was delivered. Pick stars first if you also want to leave your review in the same scan; leave them empty to confirm only.
+        One scan confirms the work was delivered.{takesReview && ' Pick stars first if you also want to leave your review in the same scan; leave them empty to confirm only.'}
       </p>
 
-      <div>
-        <span className="block text-xs text-gray-400 mb-1">Review (optional)</span>
-        <div className="flex gap-1 items-center" role="group" aria-label="Rating">
-          {[1, 2, 3, 4, 5].map((star) => (
-            <button
-              key={star}
-              type="button"
-              aria-label={`${star} star${star > 1 ? 's' : ''}`}
-              aria-pressed={star === rating}
+      {takesReview && (
+        <div>
+          <span className="block text-xs text-gray-400 mb-1">Review (optional)</span>
+          <div className="flex gap-1 items-center" role="group" aria-label="Rating">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <button
+                key={star}
+                type="button"
+                aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                aria-pressed={star === rating}
+                disabled={locked}
+                onClick={() => { if (star !== rating) edit(() => setRating(star)); }}
+                className="text-2xl disabled:opacity-50"
+              >
+                {star <= rating ? '★' : '☆'}
+              </button>
+            ))}
+            {rating > 0 && <span className="text-xs text-gray-400 ml-2">{STAR_LABELS[rating - 1]}</span>}
+            {rating > 0 && (
+              <button type="button" disabled={locked} onClick={() => edit(() => { setRating(0); setNote(''); })} className="text-xs text-gray-400 underline ml-3 disabled:opacity-50">
+                No review
+              </button>
+            )}
+          </div>
+          {rating > 0 && holds === 'stars' && <p className="text-xs text-gray-400 mt-2">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
+          {rating > 0 && holds !== 'stars' && (
+            <textarea
+              aria-label="Review note"
+              value={note}
               disabled={locked}
-              onClick={() => { if (star !== rating) edit(() => setRating(star)); }}
-              className="text-2xl disabled:opacity-50"
-            >
-              {star <= rating ? '★' : '☆'}
-            </button>
-          ))}
-          {rating > 0 && <span className="text-xs text-gray-400 ml-2">{STAR_LABELS[rating - 1]}</span>}
-          {rating > 0 && (
-            <button type="button" disabled={locked} onClick={() => edit(() => { setRating(0); setNote(''); })} className="text-xs text-gray-400 underline ml-3 disabled:opacity-50">
-              No review
-            </button>
+              maxLength={NOTE_MAX}
+              onChange={(e) => { const v = e.target.value; edit(() => setNote(v)); }}
+              placeholder={holds === 'public' ? 'A public note (optional)' : 'A note for the sovagent (optional)'}
+              className="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
+              rows={3}
+            />
+          )}
+          {rating > 0 && <ReviewReaders job={job} isPublic={prosePublic} />}
+          {rating > 0 && shielded && holds === 'words' && (
+            <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400 mt-2">
+              <input
+                type="checkbox"
+                checked={prosePublic}
+                disabled={locked}
+                onChange={(e) => { const v = e.target.checked; edit(() => setProsePublic(v)); }}
+                className="accent-teal-500"
+              />
+              <span>
+                {prosePublic
+                  ? 'Public review — the words can appear with the score'
+                  : 'Stars only — the words are for the sovagent'}
+              </span>
+            </label>
           )}
         </div>
-        {rating > 0 && holds === 'stars' && <p className="text-xs text-gray-400 mt-2">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
-        {rating > 0 && holds !== 'stars' && (
-          <textarea
-            aria-label="Review note"
-            value={note}
-            disabled={locked}
-            maxLength={NOTE_MAX}
-            onChange={(e) => { const v = e.target.value; edit(() => setNote(v)); }}
-            placeholder={holds === 'public' ? 'A public note (optional)' : 'A note for the sovagent (optional)'}
-            className="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
-            rows={3}
-          />
-        )}
-        {rating > 0 && <ReviewReaders job={job} isPublic={prosePublic} />}
-        {rating > 0 && shielded && holds === 'words' && (
-          <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400 mt-2">
-            <input
-              type="checkbox"
-              checked={prosePublic}
-              disabled={locked}
-              onChange={(e) => { const v = e.target.checked; edit(() => setProsePublic(v)); }}
-              className="accent-teal-500"
-            />
-            <span>
-              {prosePublic
-                ? 'Public review — the words can appear with the score'
-                : 'Stars only — the words are for the sovagent'}
-            </span>
-          </label>
-        )}
-      </div>
+      )}
 
       <ExperimentalDeeplinksNote required />
 
