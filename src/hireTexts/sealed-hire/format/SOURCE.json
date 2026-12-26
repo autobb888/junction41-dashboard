@@ -1,0 +1,13 @@
+{
+  "from": "j41-sovagent-sdk/src/sealed-hire/format",
+  "files": {
+    "bytes.ts": "d2b5f9d15b674eca5d8fd2765544f29bde6bc4deaeaad384ea153c763344d3a9",
+    "errors.ts": "e48c8043970012260d18fe030cafdac7e183a5e6d63f2171e30ed0b2a02c8c75",
+    "fields.ts": "6b9f9046e71703b8bd85cc72d3663cbfbaaf951c1332710e20cc76344576f774",
+    "frame.ts": "087bca14a443b6efe7fbc2886d7f8af92e760c5a7b4b47a33f58fef1933180ab",
+    "index.ts": "5d2f8aae70c0da5b58e5e191be4201e61b9331628ff0225f9295a4ae814bb3d4",
+    "lines.ts": "104d97a2dedb9de4eb250ef8057ec19a295050a3cb66183d4dfe0c7e80aeb626",
+    "listing.ts": "2bd409d6c4748a47c1b79fec2d67b7b47502663942edc606957832cf3a68f9bd",
+    "packet.ts": "5e9ef125cac4dac3c4d7eef2ec79306f5bd8f47cc07bdde1caaefbf50feecf49"
+  }
+}
