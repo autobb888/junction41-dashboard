@@ -6,6 +6,7 @@ import { canonicalJson, saleLines } from '../../sovdata/shared/index.ts';
 import { newOrderLine, orderSays, SIGN_ANEW } from '../../utils/newOrder';
 import { signMessageCommand } from '../../utils/shellQuote';
 import ListingChanged from '../ListingChanged';
+import SellerPromises from '../SellerPromises';
 import SignCopyButtons from '../SignCopyButtons';
 import SignedWords from '../SignedWords';
 
@@ -13,13 +14,13 @@ const hashOf = (text) => Array.from(sha256(new TextEncoder().encode(text)), (b) 
 
 /**
  * The hire of a dataset with a command in place of the phone: the new order, which names the terms of the sale by their hash. `order` is
- * the one that the phone would get, `hire` useSaleHire's. A seller whose program doesn't read this order is bought from by phone.
+ * the one that the phone would get, `hire` useSaleHire's, `promised` usePromises' of its listing. A seller whose program doesn't read this order is bought from by phone.
  */
-export default function SaleCommand({ order, hire, name }) {
+export default function SaleCommand({ order, hire, name, promised }) {
   const { user } = useAuth();
   const [signature, setSignature] = useState('');
   const [hasGuard, setHasGuard] = useState(false);
-  const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, price: null, coin: order.currency });
+  const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, price: null, coin: order.currency, shown: promised.offer });
   const { is, facts, nonce, ts } = signing;
   const words = order.description;
   const made = is === 'new' ? newOrderLine({
@@ -51,6 +52,7 @@ export default function SaleCommand({ order, hire, name }) {
   const command = signMessageCommand(name, made.line);
   return (
     <div className="space-y-3">
+      <SellerPromises of={promised.ofOrder(facts)} />
       <label className="flex items-start gap-2 cursor-pointer text-sm">
         <input type="checkbox" className="mt-1" checked={hasGuard} disabled={isBusy} onChange={(e) => { setHasGuard(e.target.checked); setSignature(''); }} />
         <span>SovGuard checks the messages that the seller sends you</span>

@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
 import { listingPriceIn } from './hirePrice.js';
+import { offerOf, promisesOf } from './promises.js';
 import { refusalText } from './sealedHire.js';
 import { linesShown, shown } from './visibleText.js';
 
@@ -142,7 +143,9 @@ function fieldsOf(listing) {
     all[kind] = Object.keys(more).length ? more : null;
     if (minutes) all.turnaround = `${minutes} minutes`;
   }
-  return new Map(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => [Object.hasOwn(LABELS, name) ? LABELS[name] : shown(name), inWords(value)]));
+  // In the words of the page, and never cut. What only Junction41's rules say isn't the seller's to change.
+  const promised = listing.form === 'offer' && promisesOf(null, offerOf(listing), null)?.lines.join(' ');
+  return new Map(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => [Object.hasOwn(LABELS, name) ? LABELS[name] : shown(name), name === 'terms' && promised ? promised : inWords(value)]));
 }
 
 const FIRST = ['Price', 'What the seller promises', 'Length', 'SovGuard', 'Name', 'What it says'];

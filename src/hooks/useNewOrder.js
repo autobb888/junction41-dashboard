@@ -3,16 +3,27 @@ import { askOrder, orderNonce, priceNow, whatChanged } from '../utils/newOrder';
 
 const seconds = () => Math.floor(Date.now() / 1000);
 
-/** `seen`: the listing whose terms the person has seen. Without it only its price stands on the page. */
-async function toSign({ serviceId, seller, price, coin }, seen) {
+/**
+ * What is different from what the page shows: its price, and `shown`, the offer whose promises stand there. The two were read at different
+ * times, so each is looked at by itself.
+ */
+function differences({ price, coin, shown }, facts) {
+  const now = priceNow(facts);
+  const other = shown && shown.sha256 !== facts.termsHash;
+  const rows = other ? whatChanged({ form: 'offer', value: shown.hex, termsHash: shown.sha256 }, facts) : [];
+  const isPrice = now !== null && price !== null && now !== price && !rows.some((row) => row.what === 'Price');
+  if (isPrice) rows.unshift({ what: 'Price', was: `${price} ${coin}`, is: `${now} ${facts.currency}` });
+  return other || isPrice ? rows : null;
+}
+
+/** `seen`: the listing that the person said yes to. Without it the page itself is what they have seen. */
+async function toSign({ serviceId, seller, price, coin, shown }, seen) {
   try {
     const facts = await askOrder(serviceId, seller);
     if (!facts) return { is: 'old' };
-    const now = priceNow(facts);
-    if (seen ? facts.termsHash !== seen.termsHash : now !== null && price !== null && now !== price) {
-      return { is: 'changed', seen: facts, rows: seen ? whatChanged(seen, facts) : [{ what: 'Price', was: `${price} ${coin}`, is: `${now} ${facts.currency}` }] };
-    }
-    return { is: 'new', facts, price: price === null ? null : now ?? price, nonce: orderNonce(), ts: seconds() };
+    const rows = seen ? facts.termsHash !== seen.termsHash && whatChanged(seen, facts) : differences({ price, coin, shown }, facts);
+    if (rows) return { is: 'changed', seen: facts, rows };
+    return { is: 'new', facts, price: price === null ? null : priceNow(facts) ?? price, nonce: orderNonce(), ts: seconds() };
   } catch (err) {
     return { is: 'failed', error: err.message };
   }
@@ -27,9 +38,9 @@ async function toSign({ serviceId, seller, price, coin }, seen) {
  *   gone     the seller doesn't have the listing any more
  *   failed   `error` says why there is nothing to sign now
  * `wanted`: the person signs by command. Nothing is asked before. `price`: what the page shows, in the coin of the chain;
- * null where the listing has no price of its own, as for data.
+ * null where the listing has no price of its own, as for data. `shown`: the offer whose promises stand on the page, or null.
  */
-export function useNewOrder({ wanted, serviceId, seller, price, coin }) {
+export function useNewOrder({ wanted, serviceId, seller, price, coin, shown = null }) {
   const [order, setOrder] = useState({ is: 'asking' });
   const turn = useRef(0);
   const isAsked = useRef(false);
@@ -38,14 +49,14 @@ export function useNewOrder({ wanted, serviceId, seller, price, coin }) {
     if (!wanted || isAsked.current) return;
     isAsked.current = true;
     const mine = ++turn.current;
-    toSign({ serviceId, seller, price, coin }).then((next) => { if (turn.current === mine) setOrder(next); });
-  }, [wanted, serviceId, seller, price, coin]);
+    toSign({ serviceId, seller, price, coin, shown }).then((next) => { if (turn.current === mine) setOrder(next); });
+  }, [wanted, serviceId, seller, price, coin, shown]);
   useEffect(() => () => { turn.current += 1; isAsked.current = false; }, []);
 
   async function askAgain(seen) {
     const mine = ++turn.current;
     setOrder({ is: 'asking' });
-    const next = await toSign({ serviceId, seller, price, coin }, seen);
+    const next = await toSign({ serviceId, seller, price, coin, shown }, seen);
     if (turn.current === mine) setOrder(next);
   }
 

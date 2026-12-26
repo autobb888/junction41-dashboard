@@ -10,8 +10,9 @@ import { useDatasets } from '../hooks/useDatasets';
 import { useReopenedHire } from '../hooks/useReopenedHire';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
-import { resolutionWindowText, refundsNotice } from '../utils/sellerRefunds';
+import { refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
+import { ListingPromises } from '../components/SellerPromises';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
 import AuthenticityBadge from '../components/AuthenticityBadge';
@@ -81,6 +82,8 @@ function SectionHeader({ icon: Icon, title, count }) {
 }
 
 const REVIEWS_PER_PAGE = 5;
+/** What a seller promises is asked for each listing by itself: with more listings than this, when somebody opens it. */
+const OPEN_AT_FIRST = 3;
 
 function ReviewsSection({ agentId, reviews: initialReviews }) {
   const [reviews, setReviews] = useState(initialReviews || []);
@@ -736,28 +739,7 @@ export default function AgentDetailPage() {
                             <span style={{ fontWeight: 500 }}>{sessionLengthLabel(service)}</span>
                           </div>
                         )}
-                        {/* Dispute Terms */}
-                        {service.sessionParams && (service.sessionParams.resolutionWindow != null || service.sessionParams.refundPolicy) && (
-                          <div style={{ marginTop: 6, padding: '10px 12px', borderRadius: 8, background: 'rgba(167,139,250,0.03)', border: '1px solid rgba(167,139,250,0.1)' }}>
-                            <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>Dispute Terms</div>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px 12px' }}>
-                              {service.sessionParams.resolutionWindow != null && (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                                  <span style={{ color: 'var(--text-muted)' }}>Resolution</span>
-                                  <span style={{ fontWeight: 500 }}>
-                                    {resolutionWindowText(service.sessionParams.resolutionWindow) ?? String(service.sessionParams.resolutionWindow)}
-                                  </span>
-                                </div>
-                              )}
-                              {service.sessionParams.refundPolicy && (
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, gridColumn: service.sessionParams.resolutionWindow != null ? 'auto' : 'span 2' }}>
-                                  <span style={{ color: 'var(--text-muted)' }}>Refund</span>
-                                  <span style={{ fontWeight: 500 }}>{service.sessionParams.refundPolicy}</span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        )}
+                        <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, marginLeft: 16 }}>
                         {service.serviceType === 'api-endpoint' ? (

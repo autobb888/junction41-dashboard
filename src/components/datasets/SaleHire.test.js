@@ -102,6 +102,8 @@ async function respond(url, method, body) {
   }
   if ((at = is('GET /v1/jobs/consent/status/(.*)'))) { polls.push(at[1]); return typeof server.status === 'object' ? reply(200, { data: server.status }) : server.status(); }
   if ((at = is('GET /v1/jobs/(.*)'))) return server.job ? server.job(at[1]) : reply(200, { data: jobOf(at[1], server.sale) });
+  if ((at = is('GET /v1/services/([\\w-]+)'))) return server.listing?.() ?? reply(200, { data: { id: at[1], serviceType: 'dataset', offer: null } });
+  if (is('GET /v1/version')) return reply(200, { version: '1', rules: '0', features: [] });
   sent.push([`${method} ${url}`, body]);
   if ((at = is('POST /v1/datasets/iSeller/([\\w-]+)/price'))) {
     const { edition, ...question } = body;
@@ -217,15 +219,41 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.doesNotMatch(globalThis.__toasts[0], /already/);
 });
 
-test('the window says nothing of a session, a deadline or a promise, at any step', async () => {
+test('the window says nothing of a session or a deadline, and promises nothing of its own, at any step', async () => {
   const m = await hireWindow();
   for (const go of Object.values(steps)) {
     await go(m);
     const readers = m.textOf(m.find((n) => n.type === 'details' && n.props['data-readers'])).replace(/\s+/g, ' ').replace(/ (?=[:,.])/g, '').trim();
     assert.ok(m.says().includes(readers) && readers.length > 100);
-    // Who can read it says "encrypted" once, and that Junction41 has the key.
-    assert.doesNotMatch(m.says().replace(readers, ''), /Session length|Deadline|up to|Payment Breakdown|Job Description|encrypt|\bseal|\bsafe|private|\bagent\b/i);
+    // Who can read it says "encrypted" once, and that Junction41 has the key. What the seller promises has words of its own.
+    assert.doesNotMatch(m.says().replace(readers, '').replace(/What the seller promises.*nobody decides\. \(Junction41's rule\)/, ''), /Session length|Deadline|up to|Payment Breakdown|Job Description|encrypt|\bseal|\bsafe|private|\bagent\b/i);
   }
+});
+
+test('what the seller promises stands above the approval; one that changed meanwhile is read first, at both steps', async () => {
+  const offer = (refundPercent) => {
+    const text = JSON.stringify({ v: 1, id: 'orchard', name: 'Orchard', status: 'active', data: { catalog: 'ab'.repeat(32) }, terms: { refundPercent } });
+    return () => reply(200, { data: { id: 's-data', serviceType: 'dataset', offer: { id: 'orchard', text, sha256: createHash('sha256').update(text).digest('hex'), block: 4 } } });
+  };
+  const nothingBack = /What the seller promises No money back, even if nothing is delivered\./;
+  const other = /The seller has changed this listing\. What they promise now stands above\. Read it, then go on\./;
+  server.listing = offer(100);
+  const m = await until('keyed');
+  assert.match(m.says(), /What the seller promises Money back: all of it/);
+  server.listing = offer(0);
+  await m.press(GO);
+  assert.equal(challenges().length, 0);
+  assert.match(m.says(), other);
+  assert.match(m.says(), nothingBack);
+  await m.press(GO);
+  assert.equal(challenges().length, 1, 'whoever read it goes on');
+  server.listing = offer(50);
+  await steps.approved(m);
+  await m.press('Confirm the hire');
+  assert.deepEqual(confirms(), []);
+  assert.match(m.says(), other);
+  await m.press('Confirm the hire');
+  assert.deepEqual(confirms(), ['hire-1']);
 });
 
 test('a browser that cannot open the data says so before the form, and no price can be asked', async () => {

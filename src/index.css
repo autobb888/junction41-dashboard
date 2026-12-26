@@ -138,6 +138,17 @@ h3 {
 
 /* Who can read a hire: one line, and more behind a press */
 h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buyer's */
+/* What the seller of a listing promises. */
+.seller-promises { font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
+section.seller-promises { padding: 12px 16px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-inset); }
+.seller-promises h4 { margin-bottom: 6px; font-weight: 600; color: var(--text-primary); }
+.seller-promises summary { padding: 4px 0; cursor: pointer; }
+.seller-promises summary:hover { color: var(--text-primary); }
+.seller-promises ul { list-style: disc; margin-left: 18px; max-width: 75ch; }
+.seller-promises li + li { margin-top: 3px; }
+.seller-promises [data-nothing] { font-weight: 600; color: var(--text-primary); }
+.seller-promises button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
 .hire-readers { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .hire-readers summary { padding: 4px 0; cursor: pointer; }
 .hire-readers summary:hover { color: var(--text-primary); }

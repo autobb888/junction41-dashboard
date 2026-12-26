@@ -21,8 +21,10 @@ import { useDialog } from '../hooks/useDialog';
 import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
+import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
 import { useNewOrder } from '../hooks/useNewOrder';
+import { usePromises } from '../hooks/usePromises';
 import { addAmounts, canPayIn } from '../utils/currency';
 import { forNewOrder, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
 import { refusalText } from '../utils/sealedHire';
@@ -173,7 +175,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(() => Math.max(currencies.findIndex((c) => c.ok), 0));
   const selected = currencies[selectedCurrencyIdx] || currencies[0];
   const { currency } = selected;
-  const order = useNewOrder({ wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, price: selected.price, coin: currency });
+  const promised = usePromises(service);
+  const order = useNewOrder({ shown: promised.offer, wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, price: selected.price, coin: currency });
   const byCommand = signMethod === 'cli' && canPayIn(currency);
   // The page is as old as the window; the order names the listing as it is now, and so its price.
   const amount = byCommand && order.is === 'new' ? order.price : selected.ok ? selected.price : 0;
@@ -358,6 +361,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [consent, consentPending]);
 
+  /** What the phone signs doesn't name the seller's offer. So the page looks before it goes on whether that is still the one that stands here. */
+  async function checkOffer() {
+    const says = await promised.look();
+    if (says) throw new Error(says);
+  }
+
   async function requestConsentChallenge() {
     setConsentError('');
     if (!hasListing) { setConsentError('Pick a service to hire. Every job needs a listing.'); return; }
@@ -368,6 +377,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     const version = termsVersion.current;
     setConsentLoading(true);
     try {
+      await checkOffer();
+      if (termsVersion.current !== version) return;
       const res = await fetch(`${API_BASE}/v1/jobs/consent/challenge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -395,6 +406,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     setConfirming(true);
     setConsentError('');
     try {
+      await checkOffer();
       const res = await fetch(`${API_BASE}/v1/jobs/consent/confirm/${consent.challengeId}`, {
         method: 'POST',
         credentials: 'include',
@@ -703,6 +715,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             </p>
           </div>
 
+          <SellerPromises of={byCommand && order.is === 'new' ? promised.ofOrder(order.facts) : promised} />
           <PaidDirectly className="text-sm text-gray-300" />
 
           {/* Sign Your Request — scan in Verus Mobile (default) or paste a CLI signature */}

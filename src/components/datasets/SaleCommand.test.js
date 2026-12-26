@@ -24,15 +24,16 @@ const mount = await loadForMount(null, {
   source: `
     import { createElement } from 'react';
     import SaleHireStep from './components/datasets/SaleHireStep';
+    import { usePromises } from './hooks/usePromises';
     import useSaleHire from './hooks/useSaleHire';
-    export default function Probe({ order, ...then }) { return createElement(SaleHireStep, { order, hire: useSaleHire({ seller: order.sellerVerusId, order, ...then }) }); }`,
+    export default function Probe({ order, ...then }) { return createElement(SaleHireStep, { order, hire: useSaleHire({ seller: order.sellerVerusId, order, ...then }), promised: usePromises({ id: order.serviceId }) }); }`,
 });
 const waitAll = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-let facts, take, posts, open, told, sold;
+let facts, offer, take, posts, open, told, sold;
 beforeEach(() => {
   posts = []; open = []; told = []; sold = { ...dataset, edition: { number: 3, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: null } };
-  facts = () => answer(orderFacts(ENTRY));
+  facts = () => answer(orderFacts(ENTRY)); offer = null;
   take = (body) => answer({ id: 'j1', jobHash: texts.hireRef(body.line) });
   Object.assign(globalThis, {
     testUser: { verusId: BUYER, identityName: 'mia' }, sessionStorage: fakeStorage(), localStorage: fakeStorage(),
@@ -41,6 +42,8 @@ beforeEach(() => {
   globalThis.fetch = async (url, init = {}) => {
     const what = `${init.method ?? 'GET'} ${url}`;
     if (what === 'GET /v1/services/s-data/order') { assert.equal(init.headers?.['X-J41-Reads'], undefined); return facts(); }
+    if (what === 'GET /v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
+    if (what === 'GET /v1/services/s-data') return answer({ id: 's-data', serviceType: 'dataset', offer });
     if (what === `GET /v1/datasets/${SELLER}/orchard-2026`) return { ...answer(sold), clone() { return this; } };
     if (what === 'POST /v1/jobs') { posts.push({ body: JSON.parse(init.body), headers: init.headers }); return { ...await take(posts.at(-1).body), clone() { return this; } }; }
     return assert.fail(`not asked for: ${what}`);
@@ -73,6 +76,14 @@ test('the order names this sale, its price and its buyer; what is sent is what w
   assert.match(posts[0].headers['X-J41-Reads'], /(^| )hire-1( |$)/);
   assert.equal(texts.wordsHash(read.hireNonce, posts[0].body.words), read.wordsHash);
   assert.deepEqual(told.map(([what, job, more]) => [what, job.id, more]), [['job', 'j1', { existing: false, datasetId: 'orchard-2026' }]]);
+});
+
+test('beside the text stands what the seller of that order promises', async () => {
+  const listing = { v: 1, id: 'orchard', name: 'Orchard data', status: 'active', data: { catalog: 'ab'.repeat(32) }, terms: { refundPercent: 0 } };
+  facts = () => answer(orderFacts(listing));
+  const m = await byCommand();
+  assert.match(m.text(), /What the seller promises No money back, even if nothing is delivered\./);
+  assert.equal(texts.readHireV1(m.line()).termsHash, onChain(listing).termsHash);
 });
 
 test('SovGuard is off for the buyer until it is switched on', async () => {

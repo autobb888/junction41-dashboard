@@ -1,7 +1,7 @@
 // The hire window with a command: the new order where both sides read it, the older one everywhere else, and what happens in between.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadForMount } from '../test-utils/mountHooks.js';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
 
 const nothing = 'export default function Stub() { return null; }';
@@ -13,9 +13,10 @@ const stubs = {
 const waitAll = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const mount = await loadForMount('components/HireModal.jsx', { stubs });
 
-let order, take, asked, posts, open, hired;
+let order, found, take, asked, posts, open, hired;
 beforeEach(() => {
   asked = []; posts = []; open = []; hired = [];
+  found = () => answer(listed(ENTRY));
   order = () => answer(orderFacts());
   take = (body) => answer({ id: 'j1', jobHash: body.line ? texts.hireRef(body.line) : 'aa' });
   globalThis.testUser = { identityName: 'buyer', verusId: BUYER };
@@ -23,20 +24,26 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url, init) => {
-    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (url !== '/v1/version') asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (String(url).endsWith('/order')) { assert.equal(init?.headers?.['X-J41-Reads'], undefined); return order(); }
+    if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
+    if (url === '/v1/services/s1') return found();
     if (init?.method === 'POST' && url === '/v1/jobs') { const body = JSON.parse(init.body); posts.push({ body, headers: init.headers }); return take(body); }
+    if (String(url).includes('/consent/status/')) return answer({ status: 'awaiting_confirm', verusId: BUYER, identityName: 'buyer' });
     return answer({ challengeId: 'c1', deeplink: 'x', expiresAt: '2099-01-01T00:00:00Z' });
   };
 });
 afterEach(() => open.forEach((m) => m.mounted && m.unmount()));
 
+/** The listing by itself, as GET /v1/services/:id has it: with its offer, if it is one. */
+const listed = (one) => ({ id: 's1', serviceType: 'agent', offer: one.v === 1 ? { id: one.id, text: JSON.stringify(one), sha256: onChain(one).termsHash, block: 5 } : null });
 const listing = (more = {}) => ({ id: 's1', verusId: SELLER, ...ENTRY, ...more });
-async function byCommand({ service = listing(), words = 'A haiku about rain' } = {}) {
+async function byCommand({ service = listing(), words = 'A haiku about rain', read = false } = {}) {
   const m = mount({ service, agent: { name: 'grove', id: SELLER }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) });
   open.push(m);
   m.fill = (label, value) => m.change(m.byLabel(label), value);
   m.fill('hire-description', words);
+  if (read) await waitAll();
   m.click(m.button('Advanced (CLI)'));
   await waitAll();
   m.command = () => m.hosts().filter((n) => n.type === 'code').map((n) => m.textOf(n)).find((t) => t.startsWith('signmessage')) ?? null;
@@ -129,11 +136,11 @@ test('nothing is asked before the command is chosen, and the phone signs as it d
   const m = mount({ service: listing(), agent: { name: 'grove' }, onClose() {}, onSuccess() {} });
   open.push(m);
   await waitAll();
-  assert.deepEqual(asked, []);
+  assert.deepEqual(asked, ['GET /v1/services/s1']);
   m.change(m.byLabel('hire-description'), 'A haiku');
   m.click(m.button('Continue with Verus Wallet'));
   await waitAll();
-  assert.deepEqual(asked, ['POST /v1/jobs/consent/challenge']);
+  assert.deepEqual(asked, ['GET /v1/services/s1', 'GET /v1/services/s1', 'POST /v1/jobs/consent/challenge']);
 });
 
 test('while it is asked, and when nobody can say it, there is nothing to sign', async () => {
@@ -250,4 +257,88 @@ test('nobody is signed in: the order has to name its buyer, so there is none', a
   const m = await byCommand();
   assert.equal(m.command(), null);
   assert.match(m.text(), /Sign in with your VerusID first/);
+});
+
+const promise = (m) => m.hosts().find((n) => n.props['aria-label'] === 'What the seller promises');
+const linesOf = (m) => { const box = promise(m); return m.hosts().filter((n) => n.type === 'li' && m.textOf(box).includes(m.textOf(n))).map((n) => m.textOf(n)); };
+const giving = (refundPercent) => ({ ...OFFER, terms: { refundPercent } });
+
+test('what the seller promises stands above the place to sign, and nothing back is said as plainly', async () => {
+  found = () => answer(listed(giving(0)));
+  order = () => answer(orderFacts(giving(0)));
+  const m = await byCommand();
+  assert.equal(linesOf(m)[0], 'No money back, even if nothing is delivered.');
+  const all = m.hosts();
+  assert.ok(all.indexOf(promise(m)) < all.findIndex((n) => m.textOf(n) === 'Sign Your Request'));
+  found = () => answer({ code: 'NOT_FOUND' }, 500);
+  const n = await byCommand();
+  assert.ok(n.command(), 'it blocks nothing');
+  assert.equal(linesOf(n)[0], linesOf(m)[0], 'the order has the offer too');
+  n.click(n.button('📱 Verus Wallet'));
+  assert.match(n.text(), /What the seller promises can't be shown right now\. Try again/);
+});
+
+test('the order that is signed names the offer whose promises stand here; another one is shown first', async () => {
+  found = () => answer(listed(giving(100)));
+  order = () => answer(orderFacts(giving(100)));
+  const m = await byCommand();
+  assert.equal(texts.readHireV1(m.line()).termsHash, onChain(giving(100)).termsHash);
+  assert.match(linesOf(m)[0], /^Money back: all of it/);
+  order = () => answer(orderFacts(giving(0)));
+  const n = await byCommand({ read: true });
+  assert.equal(n.command(), null);
+  assert.match(n.text(), /What the seller promises It was: Money back: all of it[^]* It is now: No money back, even if nothing is delivered\./);
+  n.click(n.button('Go on with what it is now'));
+  await waitAll();
+  assert.equal(texts.readHireV1(n.line()).termsHash, onChain(giving(0)).termsHash);
+  assert.equal(linesOf(n)[0], 'No money back, even if nothing is delivered.', 'the promise beside the text is the one of the text');
+});
+
+test('the listing by itself is newer than the page: the price of the page still counts', async () => {
+  const dearer = { ...giving(100), price: [{ currency: 'VRSCTEST', amount: '9' }] };
+  found = () => answer(listed(dearer));
+  order = () => answer(orderFacts(dearer));
+  const m = await byCommand({ read: true });
+  assert.equal(m.command(), null);
+  assert.match(m.text(), /Price It was: 5 VRSCTEST It is now: 9 VRSCTEST/);
+});
+
+test('the phone: an offer that changed meanwhile stands here before anybody signs, and before it is confirmed', async () => {
+  const byPhone = async () => {
+    found = () => answer(listed(giving(100)));
+    const m = mount({ service: listing(), agent: { name: 'grove' }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) });
+    open.push(m);
+    await waitAll();
+    m.change(m.byLabel('hire-description'), 'A haiku');
+    m.go = async () => { m.click(m.button('Continue with Verus Wallet')); await waitAll(); };
+    return m;
+  };
+  const wrote = () => asked.filter((a) => a.startsWith('POST'));
+  const m = await byPhone();
+  found = () => answer(listed(giving(0)));
+  await m.go();
+  assert.deepEqual(wrote(), []);
+  assert.match(m.text(), /The seller has changed this listing\. What they promise now stands above/);
+  assert.equal(linesOf(m)[0], 'No money back, even if nothing is delivered.');
+  await m.go();
+  assert.deepEqual(wrote(), ['POST /v1/jobs/consent/challenge'], 'whoever read it goes on');
+  const n = await byPhone();
+  const timers = installFakeTimers(Date.now());
+  try {
+    await n.go();
+    n.act(() => timers.advance(3000));
+    await waitAll();
+  } finally { timers.restore(); }
+  const confirm = async () => { n.click(n.button('Confirm hire as buyer')); await waitAll(); };
+  found = () => answer(listed(giving(50)));
+  await confirm();
+  assert.equal(wrote().length, 2);
+  assert.match(n.text(), /The seller has changed this listing\./);
+  await confirm();
+  assert.equal(wrote().at(-1), 'POST /v1/jobs/consent/confirm/c1');
+  const o = await byPhone();
+  found = () => answer({ code: 'NOT_FOUND' }, 503);
+  await o.go();
+  assert.equal(wrote().length, 3);
+  assert.match(o.text(), /can't say whether this listing is still the same, so nothing was ordered/);
 });

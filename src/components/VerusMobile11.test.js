@@ -236,6 +236,7 @@ const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: '
 
 test('hire: the text itself is signed, with Verus Mobile 1.1: no older wallet is offered, and the switch is named', async () => {
   routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
+  routes.push([/\/v1\/services\/s-lab$/, ok({ id: 's-lab' })]);
   routes.push([/\/v1\/jobs\/consent\/status\/h2$/, ok({ status: 'pending' })]);
   const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
   const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });

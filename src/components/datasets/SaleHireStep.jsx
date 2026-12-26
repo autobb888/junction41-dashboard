@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useStep } from '../../hooks/useStep';
 import { saleLines } from '../../sovdata/shared/index.ts';
 import { outageText } from '../../utils/saleKey';
+import SellerPromises from '../SellerPromises';
 import WalletRequest from '../WalletRequest';
 import SaleCommand from './SaleCommand';
 
@@ -14,19 +15,28 @@ const NOW = {
 };
 
 /**
- * The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's. Without
- * an order this is about the hire that was confirmed earlier.
+ * The second step of a purchase: the phone approves the `order`, and the buyer confirms it here. `hire` is useSaleHire's, `promised`
+ * usePromises' of its listing. Without an order this is about the hire that was confirmed earlier.
  */
-export default function SaleHireStep({ order, hire }) {
+export default function SaleHireStep({ order, hire, promised }) {
   const { user } = useAuth();
   const { phase, request, says, unpaid, outage, earlier, start, confirm } = hire;
   const step = useStep(phase);
   const title = useId();
   const [byCommand, setByCommand] = useState(false);
+  const [stop, setStop] = useState({ is: null }); // `is`: the page looks whether the offer is still the same; `says` what came of it
   const isCommand = byCommand && order && ['idle', 'sending'].includes(phase);
+  /** The phone's order doesn't name the seller's offer: what stands here has to be what they promise now. An earlier hire has nothing here to compare. */
+  const ifSame = (go) => async () => {
+    if (stop.is) return;
+    setStop({ is: 'looking' });
+    const why = order ? await promised.look() : null;
+    setStop({ is: null, says: why });
+    if (!why) go();
+  };
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
   const [label, press] = {
-    idle: ['Continue with your wallet', start], asking: ['Continue with your wallet', null], approved: ['Confirm the hire', confirm], confirming: ['Confirm the hire', null],
+    idle: ['Continue with your wallet', ifSame(start)], asking: ['Continue with your wallet', null], approved: ['Confirm the hire', ifSame(confirm)], confirming: ['Confirm the hire', null],
   }[isCommand ? null : phase] ?? [];
   return (
     <section {...step} aria-labelledby={title} className="dataset-step">
@@ -37,6 +47,8 @@ export default function SaleHireStep({ order, hire }) {
           {unpaid && <p>That is the most at one time. <Link to="/swam" className="dataset-again">Go to your open jobs</Link></p>}
         </div>
       )}
+      {order && !isCommand && <SellerPromises of={promised} />}
+      {stop.says && <p role="alert" className="dataset-problem">{stop.says}</p>}
       {phase === 'idle' && !isCommand && <p>Your wallet shows the order, and you approve it there. Then you confirm it here.</p>}
       <div role="status">{NOW[phase] && <p>{NOW[phase]}</p>}</div>
       {phase === 'checking' && outage && <p role="alert" className="dataset-problem">Junction41 can&apos;t be reached. This page goes on asking.</p>}
@@ -47,7 +59,7 @@ export default function SaleHireStep({ order, hire }) {
         </div>
         <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} />
       </>)}
-      {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} />}
+      {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} />}
       {(label || isCommand) && (
         <div className="dataset-check">
           {label && <button type="button" className="btn-primary" aria-disabled={!press} onClick={press}>{label}</button>}

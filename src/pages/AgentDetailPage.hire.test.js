@@ -4,6 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
+import { OFFER, onChain } from '../test-utils/orders.js';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -91,18 +92,34 @@ test('an inactive listing of an online seller: "Service inactive", no Hire', asy
   assert.match(m.text(), /Service inactive/);
 });
 
-// Pre-live pass, change C: unpaid refunds show on the sovagent's page; the dispute window reads as minutes.
-test('unpaid refunds are shown, pending ones as a note; the dispute window reads as minutes', async () => {
-  const m = await page({ refunds: { unpaid: 2, pending: 1 } }, { sessionParams: { resolutionWindow: 60 } });
+test('unpaid refunds are shown, pending ones as a note', async () => {
+  const m = await page({ refunds: { unpaid: 2, pending: 1 } }, {});
   assert.match(m.text(), /Unpaid refunds: 2 \(1 more pending\)/);
-  assert.match(m.text(), /Resolution\s*1 hr/);
   routes.length = 0;
-  const p = await page({ refunds: { unpaid: 0, pending: 1 } }, { sessionParams: { resolutionWindow: 72 } });
+  const p = await page({ refunds: { unpaid: 0, pending: 1 } }, {});
   assert.match(p.text(), /Refund pending: 1/);
-  assert.match(p.text(), /Resolution\s*72 min/);
   routes.length = 0;
   const n = await page({ refunds: { unpaid: 0, pending: 0 } }, {});
-  assert.doesNotMatch(n.text(), /refund/i);
+  assert.doesNotMatch(n.text(), /refunds? (pending|unpaid)|unpaid refund/i);
+});
+
+test("a listing says what its seller promises, from the offer itself; with many listings it is read when somebody opens it", async () => {
+  const offer = { ...OFFER, terms: { refundPercent: 0 } };
+  const reads = () => globalThis.__urls.filter((u) => /\/v1\/services\/s\d$/.test(u));
+  routes.push([/\/v1\/services\/s\d$/, json({ data: { id: 's1', offer: { id: 'haikus', text: JSON.stringify(offer), sha256: onChain(offer).termsHash, block: 3 } } })]);
+  const m = await page({}, { givesNothingBack: true, sessionParams: { resolutionWindow: 60, refundPolicy: 'full' } });
+  assert.match(m.text(), /What the seller promises No money back, even if nothing is delivered\./);
+  assert.doesNotMatch(m.text(), /Dispute Terms|Resolution|Refund full/);
+  assert.equal(reads().length, 1);
+  globalThis.__urls = [];
+  const four = ['s1', 's2', 's3', 's4'].map((id) => ({ id, name: id, price: 5, currency: 'VRSCTEST', status: 'active', givesNothingBack: id === 's1' || undefined }));
+  routes.unshift([/\/v1\/services\/agent\/iSeller$/, json({ data: four })]);
+  const n = await page({}, {});
+  assert.deepEqual(reads(), []);
+  assert.equal(n.text().match(/No money back/g).length, 1, 'that much is said without a press');
+  n.act(() => n.find((x) => x.type === 'details').props.onToggle({ currentTarget: { open: true } }));
+  await flush();
+  assert.equal(reads().length, 1);
 });
 
 // Nobody counts a hire's tokens, messages or images against what the listing says, or holds a file to it. Its length is kept to.
@@ -233,7 +250,7 @@ test('a verified catalog with nothing for sale says that, and a failed read can 
   m = await page({}, dataListing);
   assert.match(m.text(), /Couldn't load the datasets/);
   datasets([set('a')]);
-  m.click(m.button('Try again'));
+  m.click(m.hosts().filter((n) => n.type === 'button' && m.textOf(n) === 'Try again').at(-1));
   await flush();
   assert.ok(hireSet(m, 'a'));
 });

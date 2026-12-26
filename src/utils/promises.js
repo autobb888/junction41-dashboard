@@ -1,0 +1,40 @@
+// What the seller of a listing promises. The words are the SDK's (src/offers/terms.ts) and are made here from the bytes of the
+// offer, so that Junction41's own list of them is never needed.
+import { newWord, offerHash, readOffer, termsLines, termsOf } from '../offers/index.ts';
+import defaults from '../rules/defaults.json';
+
+const hexOf = (text) => Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** The offer in a listing (GET /v1/services/:id) or in the facts of an order (…/order), as { hex, sha256 }. Null: it is none. */
+export function offerOf(from) {
+  if (from?.form === 'offer') return { hex: from.value, sha256: from.termsHash };
+  return from?.offer ? { hex: typeof from.offer.text === 'string' ? hexOf(from.offer.text) : '', sha256: from.offer.sha256 } : null;
+}
+
+export const isOtherOffer = (a, b) => (a?.sha256 ?? null) !== (b?.sha256 ?? null);
+
+/** The bytes as an offer, if they are the ones of the hash beside them. */
+function read({ hex, sha256 }) {
+  try {
+    if (offerHash(hex) !== sha256) return null;
+    const found = readOffer(hex);
+    return found.ok ? found.offer : null;
+  } catch { return null; }
+}
+
+const rulesOf = (edition) => defaults.editions.find((e) => e.id !== null && e.id === edition)?.terms ?? null;
+
+/**
+ * { lines, nothingBack }, or null when it can't be said. `edition`: the one of Junction41's rules that holds now (useServer). One that
+ * this page doesn't know: then the lines are only what the seller wrote.
+ */
+export function promisesOf(listing, offer, edition) {
+  const what = offer ? read(offer) : newWord('serviceType', listing?.serviceType ?? 'agent');
+  if (!what) return null;
+  const rules = rulesOf(edition);
+  const terms = termsOf(what, rules ?? defaults.editions[0].terms);
+  return { lines: termsLines(terms, { short: rules === null }), nothingBack: terms.givesNothingBack };
+}
+
+/** The line of a seller who gives nothing back, for a list that says only that much (`givesNothingBack`). */
+export const [NOTHING_BACK] = termsLines(termsOf({ v: 1, id: 'x', name: 'x', status: 'active', agent: {}, terms: { refundPercent: 0 } }, defaults.editions[0].terms));

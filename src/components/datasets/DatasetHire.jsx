@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useDatasetPrice } from '../../hooks/useDatasetPrice';
 import { datasetKey, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
+import { usePromises } from '../../hooks/usePromises';
 import { here } from '../../hooks/useReopenedHire';
 import useSaleHire from '../../hooks/useSaleHire';
 import { browserProblem } from '../../sovdata/saleWorker.js';
@@ -97,6 +98,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   const [newer, setNewer] = useState({}); // datasets that were read again here, by id
   const dataset = newer[picked.datasetId] ?? picked;
   const service = datasetListing(dataset);
+  const promised = usePromises(service);
   /** The question to start with on a dataset: the one that was asked here before, or none. */
   function startOn(one) {
     const kept = user && recall(`${hires}/${datasetKey(one)}`);
@@ -282,7 +284,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                   <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>
                   <button type="button" className="btn-secondary" onClick={clear}>Back to the price</button>
                 </>)}
-                {order && <SaleHireStep order={order} hire={hire} />}
+                {order && <SaleHireStep order={order} hire={hire} promised={promised} />}
               </>)}
             </div>
           </>))}
