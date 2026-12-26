@@ -15,8 +15,13 @@ const report = (over = {}) => ({ id: 'r1', alertId: 'a1', jobId: 'job-1234567890
 
 let m;
 afterEach(() => { if (m?.mounted) m.unmount(); });
-async function admin(stats) {
-  const answer = async (url) => { const data = String(url).includes('admin-stats') ? { overview: {}, ...stats } : { data: [] }; return { ok: true, status: 200, json: async () => data }; };
+async function admin(stats, others = {}) {
+  const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
+  const answer = async (url) => {
+    if (others[url]) return res(200, others[url]);
+    if (String(url).startsWith('/v1/admin/brands')) return res(404, { error: { code: 'NOT_FOUND' } });
+    return res(200, String(url).includes('admin-stats') ? { overview: {}, ...stats } : { data: [] });
+  };
   globalThis.__api = answer; globalThis.fetch = answer;
   globalThis.window = { location: { origin: 'http://x' }, addEventListener() {}, removeEventListener() {} };
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
@@ -55,4 +60,12 @@ test('what people reported about wanted data, and the list is read again once a 
   m.unmount();
   await admin({});
   assert.doesNotMatch(m.text(), /Wanted Data/);
+});
+
+test('who asked for the check mark of a brand stands in the admin page', async () => {
+  await admin({});
+  assert.doesNotMatch(m.text(), /Nobody waits|Check Mark/, 'an older Junction41 has none');
+  m.unmount();
+  await admin({}, { '/v1/admin/brands/checks': { data: [] } });
+  assert.match(m.text(), /Brands That Ask For The Check Mark.*Nobody waits/);
 });

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
 import { useToast } from '../components/Toast';
 import SovguardAdmin from '../components/SovguardAdmin';
+import BrandChecks from '../components/BrandChecks';
 import ThingReports from '../components/ThingReports';
 import WantedReports from '../components/wanted/WantedReports';
 import { tierLabel, tierStyle } from '../utils/authenticity';
@@ -391,6 +392,8 @@ export default function AdminDashboard() {
           <WantedReports reports={data.wantedReports} onChanged={fetchData} />
         </div>
       )}
+
+      <BrandChecks />
 
       {/* Row: Registration Trends + Financial */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -35,3 +35,9 @@ export const offerLink = (offer) => asked(apiFetch('/v1/me/brand/links', { metho
 export const refuseOffer = (id) => said(apiFetch(`/v1/me/inbox/${at(id)}/reject`, { method: 'POST', retry429: false }));
 export const readMyCheck = () => asked(apiFetch('/v1/me/brand/check', { retry429: false }));
 export const askForCheck = (website) => asked(apiFetch('/v1/me/brand/check', { method: 'POST', retry429: false, headers, body: JSON.stringify(website ? { website } : {}) }));
+
+// For the operator. Each by the i-address of the brand.
+export const readOpenChecks = () => asked(apiFetch('/v1/admin/brands/checks'));
+export const signCheck = (id) => asked(apiFetch(`/v1/admin/brands/${at(id)}/check`, { method: 'POST', retry429: false }));
+/** The no to one that waits, and the end of one that was signed. */
+export const takeCheckBack = (id) => asked(apiFetch(`/v1/admin/brands/${at(id)}/check/take-back`, { method: 'POST', retry429: false }));
