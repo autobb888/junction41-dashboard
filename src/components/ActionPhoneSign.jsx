@@ -30,8 +30,8 @@ const TITLES = {
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';
 
-export default function ActionPhoneSign({ action, payload, changeKey, onDone, onLockChange, disabled, note }) {
-  const phone = useActionPhone({ action, onDone });
+export default function ActionPhoneSign({ action, payload, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
+  const phone = useActionPhone({ action, onDone, onRefused });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   // While the browser confirms, the inputs are what the phone signed: the form locks them (an edit before that takes

@@ -1,0 +1,148 @@
+// A bounty that is over is only for its poster and those who applied: Junction41 answers 404 to anybody else, and the page says
+// what to do. Also: a winner who can't be hired is named and marked, and what stands in place of the texts after 90 days.
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadForMount } from '../test-utils/mountHooks.js';
+
+const none = 'export default function Stub() { return null; }';
+const STUBS = {
+  'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, requireAuth() { globalThis.__asked++; } }; }",
+  '../components/Toast': 'export function useToast() { return (m) => globalThis.__toasts.push(m); }',
+  '/SignCopyButtons': none, '/PaidDirectly': none, '/HireReaders': 'export function OrderReaders() { return null; }', 'react-qr-code': none,
+  'react-router-dom': `
+    import { createElement } from 'react';
+    export function useParams() { return { id: 'b1' }; }
+    export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
+  'lucide-react': ['Award', 'Clock', 'Users', 'Filter', 'ArrowLeft', 'CheckCircle', 'AlertTriangle'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+};
+const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
+const poster = { verusId: 'iPoster', identityName: 'poster' };
+const application = (id, who) => ({ id, applicant_verus_id: who, message: null, selected: false, created_at: '2026-12-10T00:00:00Z' });
+const bounty = (over = {}) => ({
+  id: 'b1', title: 'A tide table', description: 'For one year', amount: 5, currency: 'VRSCTEST', status: 'open', poster_verus_id: 'iPoster', max_claimants: 1,
+  applications: [application('app-1', 'iAda'), application('app-2', 'iBo')], ...over,
+});
+const GONE = /No open bounty here\. If it's yours or you applied, sign in\b/;
+
+let answer, posted, mounted;
+beforeEach(() => {
+  globalThis.__user = null; globalThis.__asked = 0; globalThis.__toasts = [];
+  posted = []; mounted = [];
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') posted.push(String(url));
+    return answer(String(url), init);
+  };
+});
+afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
+async function open(stubs = {}) {
+  const m = (await loadForMount('pages/BountyDetailPage.jsx', { stubs: { ...STUBS, ...stubs } }))({});
+  mounted.push(m);
+  await flush();
+  return m;
+}
+const notFound = () => res(404, { error: { code: 'NOT_FOUND', message: 'Bounty not found' } });
+
+test('a 404 says that there is no open bounty and offers to sign in; after signing in, its poster sees it', async () => {
+  answer = () => (globalThis.__user?.verusId === 'iPoster' ? res(200, { data: bounty({ status: 'awarded' }) }) : notFound());
+  const m = await open();
+  assert.match(m.text(), GONE);
+  assert.doesNotMatch(m.text(), /Bounty not found/);
+  m.click(m.button('Sign in'));
+  assert.equal(globalThis.__asked, 1);
+  globalThis.__user = poster;
+  m.rerender({});
+  await flush();
+  assert.match(m.text(), /A tide table/);
+  assert.doesNotMatch(m.text(), GONE);
+});
+
+test('somebody who is signed in and had no part in it reads the same, without a button that does nothing', async () => {
+  globalThis.__user = { verusId: 'iSomebody', identityName: 'somebody' };
+  answer = notFound;
+  const m = await open();
+  assert.match(m.text(), GONE);
+  assert.match(m.text(), /sign in with that VerusID/);
+  assert.throws(() => m.button('Sign in'));
+});
+
+test('who signs out sees nothing more of a bounty that is over', async () => {
+  globalThis.__user = poster;
+  answer = () => (globalThis.__user ? res(200, { data: bounty({ status: 'cancelled' }) }) : notFound());
+  const m = await open();
+  assert.match(m.text(), /A tide table/);
+  globalThis.__user = null;
+  m.rerender({});
+  await flush();
+  assert.match(m.text(), GONE);
+  assert.doesNotMatch(m.text(), /A tide table/);
+});
+
+test('the page waits for the answer that counts: signed in while it was read, it shows no "not found" in between', async () => {
+  const waiting = [];
+  answer = () => new Promise((r) => waiting.push(r));
+  const m = await open({ 'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }' });
+  globalThis.__user = poster;
+  m.rerender({});
+  await flush();
+  assert.equal(waiting.length, 2);
+  waiting[0](notFound());
+  await flush();
+  assert.doesNotMatch(m.text(), /not found|No open bounty/);
+  waiting[1](res(200, { data: bounty({ status: 'awarded' }) }));
+  await flush();
+  assert.match(m.text(), /A tide table/);
+});
+
+test('another failure is not told as a bounty that is over', async () => {
+  answer = () => res(500, { error: { code: 'INTERNAL', message: 'Something broke' } });
+  const m = await open();
+  assert.match(m.text(), /Something broke/);
+  assert.doesNotMatch(m.text(), GONE);
+});
+
+test('a winner who can\'t be hired: the reason is shown at that applicant, and nobody else is marked', async () => {
+  globalThis.__user = poster;
+  const message = "bo@ can't be hired right now: This SovAgent is currently offline and not accepting jobs";
+  answer = (url, init) => (init.method === 'POST' ? res(400, { error: { code: 'AGENT_OFFLINE', message, applicant: 'iBo' } }) : res(200, { data: bounty() }));
+  const m = await open();
+  const boxes = () => m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox');
+  m.change(boxes()[0]);
+  m.change(boxes()[1]);
+  m.change(m.find((n) => n.props.placeholder === 'Paste signature (AW1B...)'), 'sig');
+  m.click(m.button('Award Bounty'));
+  await flush();
+  assert.deepEqual(posted, ['/v1/bounties/b1/select']);
+  assert.deepEqual(globalThis.__toasts, [message]);
+  const rows = m.hosts().filter((n) => n.props['data-applicant']);
+  assert.deepEqual(rows.map((n) => [n.props['data-applicant'], m.textOf(n).includes(message)]), [['iAda', false], ['iBo', true]]);
+  m.change(boxes()[1]); // without that one
+  await flush();
+  assert.doesNotMatch(m.text(), /can't be hired right now/);
+});
+
+test('the same from the phone: the refusal of the code marks the applicant', async () => {
+  globalThis.__user = poster;
+  const message = "ada@ can't be hired right now: This seller's VerusID is revoked on chain and cannot be hired";
+  answer = (url, init) => (init.method === 'POST' ? res(400, { error: { code: 'SELLER_REVOKED', message, applicant: 'iAda' } }) : res(200, { data: bounty() }));
+  const m = await open();
+  m.change(m.hosts().find((n) => n.type === 'input' && n.props.type === 'checkbox'));
+  m.click(m.button('Sign with Verus Mobile'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(posted, ['/v1/action-consent/challenge']);
+  const marked = m.hosts().filter((n) => n.props['data-applicant'] && m.textOf(n).includes(message));
+  assert.deepEqual(marked.map((n) => n.props['data-applicant']), ['iAda']);
+});
+
+test('after 90 days the page says that the texts were removed, and keeps the rest', async () => {
+  globalThis.__user = poster;
+  answer = () => res(200, { data: bounty({ status: 'awarded', title: '', description: '', texts_removed_at: '2026-12-20T00:00:00Z' }) });
+  const m = await open();
+  assert.match(m.text(), /The texts were removed 90 days after the end/);
+  assert.match(m.text(), /5 VRSCTEST.*awarded.*iAda/);
+  answer = () => res(200, { data: bounty({ status: 'awarded', texts_removed_at: null }) });
+  assert.doesNotMatch((await open()).text(), /texts were removed/);
+});

@@ -2,7 +2,7 @@
 // (agents.online), on-chain and platform status not inactive, not retired, not suspended, and the listing active.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listingHireState } from './hireGate.js';
+import { blockedText, listingHireState } from './hireGate.js';
 
 const agent = (over = {}) => ({ status: 'active', platformStatus: 'active', online: true, hireable: true, ...over });
 const svc = (over = {}) => ({ status: 'active', hireable: true, hireBlockedReason: null, ...over });
@@ -50,4 +50,15 @@ test('a listing refused for a duplicate name reads "Name in use"', () => {
 test('a listing sold by dataset reads the backend\'s "Sold by dataset — use the dataset list"', () => {
   const s = listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }));
   assert.deepEqual(s, { hireable: false, reason: 'SOLD_BY_DATASET', label: 'Sold by dataset — use the dataset list' });
+});
+
+test('a revoked seller reads so, also when the seller is offline, which a revoked one mostly is', () => {
+  const label = 'Identity revoked by its owner';
+  const verdict = { hireable: false, hireBlockedReason: 'SELLER_REVOKED' };
+  assert.deepEqual(listingHireState(agent(), svc(verdict)), { hireable: false, reason: 'SELLER_REVOKED', label });
+  assert.deepEqual(listingHireState(agent({ online: false }), svc(verdict)), { hireable: false, reason: 'SELLER_REVOKED', label });
+  assert.equal(listingHireState(agent({ online: false, ...verdict }), svc()).label, label);
+  assert.equal(listingHireState(agent({ status: 'inactive' }), svc(verdict)).reason, 'AGENT_OFFLINE', 'what the backend names first');
+  assert.match(blockedText('SELLER_REVOKED'), /identity was revoked by its owner, so it can't be hired/);
+  assert.match(blockedText('AGENT_RETIRED'), /not accepting hires for this listing right now/);
 });

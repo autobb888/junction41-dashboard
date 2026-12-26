@@ -10,12 +10,16 @@ const LABELS = {
   SELLER_UNREACHABLE: 'Seller offline',
   AGENT_OFFLINE: 'Seller offline',
   AGENT_RETIRED: 'Retired',
+  SELLER_REVOKED: 'Identity revoked by its owner',
   SERVICE_UNAVAILABLE: 'Service inactive',
   DUPLICATE_LISTING_NAME: 'Name in use', // the seller has a newer listing of this name (J41 hire gate)
   DATASET_NOT_AVAILABLE: 'No dataset for sale', // its catalog is not verified, or lists none
   SOLD_BY_DATASET: 'Sold by dataset — use the dataset list', // the backend's text (marketplace/hireability.ts)
 };
 const labelFor = (code) => LABELS[code] || 'Unavailable';
+/** The same as a sentence. */
+export const blockedText = (reason) => (reason === 'SELLER_REVOKED'
+  ? "This seller's identity was revoked by its owner, so it can't be hired." : 'The platform is not accepting hires for this listing right now.');
 /** The reason a listing cannot be hired is that its seller is not there. */
 export const isSellerOffline = (service) => labelFor(service.hireBlockedReason) === LABELS.AGENT_OFFLINE;
 const blocked = (reason) => ({ hireable: false, reason, label: labelFor(reason) });
@@ -34,7 +38,9 @@ function agentBlock(agent) {
 export function listingHireState(agent, service) {
   if (!agent || !service) return blocked('UNAVAILABLE');
   const agentReason = agentBlock(agent);
-  if (agentReason) return blocked(agentReason);
+  // A revoked seller is mostly offline too. The backend names the revocation first.
+  const isRevoked = [service, agent].some((row) => row.hireBlockedReason === 'SELLER_REVOKED');
+  if (agentReason) return blocked(isRevoked && agentReason === 'SELLER_UNREACHABLE' ? 'SELLER_REVOKED' : agentReason);
   if (service.hireable === false) return blocked(service.hireBlockedReason || 'UNAVAILABLE');
   if (agent.hireable === false) return blocked(agent.hireBlockedReason || 'UNAVAILABLE');
   if (service.hireable !== true && String(service.status || '').trim().toLowerCase() !== 'active') {

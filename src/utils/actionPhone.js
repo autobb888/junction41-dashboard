@@ -62,6 +62,9 @@ const ACCESS_REFUSED = {
   SELLER_REVOKED: "This seller's VerusID is revoked.",
 };
 
+/** `applicant`: the i-address of the one who can't be hired, when an award is refused for that. */
+const withApplicant = (outcome, body) => (typeof body?.error?.applicant === 'string' ? { ...outcome, applicant: body.error.applicant } : outcome);
+
 /** The refusals that mean another request moved the bounty (or sovagent) first. */
 const STATE_CODES = [
   'INVALID_STATUS', 'BOUNTY_CLOSED', 'ALREADY_APPLIED', 'ALREADY_SELECTED', 'CONFLICT', 'DUPLICATE_BOUNTY', 'INVALID_APPLICANTS',
@@ -118,7 +121,7 @@ async function call(fetchFn, url, init, action) {
     return { ok: false, outcome: { kind: 'retry', message: 'Could not reach Junction41. Check your connection and try again.' } };
   }
   const body = await readBody(res);
-  if (!res.ok) return { ok: false, status: res.status, outcome: actionPhoneOutcome(res.status, body, action) };
+  if (!res.ok) return { ok: false, status: res.status, outcome: withApplicant(actionPhoneOutcome(res.status, body, action), body) };
   return { ok: true, status: res.status, data: body && body.data };
 }
 

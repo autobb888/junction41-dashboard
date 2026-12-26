@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,7 @@ import ActionPhoneSign from '../components/ActionPhoneSign';
 import PaidDirectly from '../components/PaidDirectly';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
+import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
@@ -74,6 +75,8 @@ export default function BountyDetailPage() {
   const [bounty, setBounty] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [gone, setGone] = useState(false);
+  const [refused, setRefused] = useState(null); // { applicant, message }: the chosen one who can't be hired
   const [applyMessage, setApplyMessage] = useState('');
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
@@ -98,21 +101,30 @@ export default function BountyDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
+  // A bounty that is over is only for its poster and those who applied, so it is asked for again when somebody signs in or out.
+  const me = user?.verusId;
+  const lastAsk = useRef(0);
   const fetchBounty = useCallback(async () => {
+    const ask = ++lastAsk.current;
     try {
       const res = await apiFetch(`/v1/bounties/${id}`);
+      if (ask !== lastAsk.current) return;
+      setGone(res.status === 404);
+      if (res.status === 404) { setBounty(null); return; }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error?.message || 'Bounty not found');
       }
       const data = await res.json();
+      if (ask !== lastAsk.current) return;
       setBounty(data.data);
+      setError(null);
     } catch (err) {
-      setError(err.message);
+      if (ask === lastAsk.current) setError(err.message);
     } finally {
-      setLoading(false);
+      if (ask === lastAsk.current) setLoading(false);
     }
-  }, [id]);
+  }, [id, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { fetchBounty(); }, [fetchBounty]);
 
@@ -199,11 +211,13 @@ export default function BountyDetailPage() {
     setSelectedApplicants([]);
     setAwardSignature('');
     setAwardPhoneOpen(false);
+    setRefused(null);
     fetchBounty();
   }
 
   function toggleApplicant(appId) {
     freshAward();
+    setRefused(null);
     setSelectedApplicants(prev =>
       prev.includes(appId) ? prev.filter(id => id !== appId) : [...prev, appId]
     );
@@ -214,6 +228,7 @@ export default function BountyDetailPage() {
     if (selectedApplicants.length === 0) return;
     if (!awardSignature.trim()) { addToast?.('Please sign the award message and paste your signature', 'error'); return; }
     setAwarding(true);
+    setRefused(null);
 
     try {
       const res = await apiFetch(`/v1/bounties/${id}/select`, {
@@ -223,7 +238,10 @@ export default function BountyDetailPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to award');
+      if (!res.ok) {
+        if (data.error?.applicant) setRefused(data.error);
+        throw new Error(data.error?.message || 'Failed to award');
+      }
 
       addToast?.(`Bounty awarded! ${data.data?.jobsCreated?.length || 0} job(s) created.`);
       setSelectedApplicants([]);
@@ -271,6 +289,18 @@ export default function BountyDetailPage() {
     );
   }
 
+  if (gone) {
+    return (
+      <div style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px', textAlign: 'center' }}>
+        <p style={{ color: 'var(--text-primary)', fontSize: 18 }}>
+          {`No open bounty here. If it's yours or you applied, sign in${user ? ' with that VerusID' : ''}.`}
+        </p>
+        {!user && <button type="button" onClick={requireAuth} className="btn-primary" style={{ marginTop: 16 }}>Sign in</button>}
+        <div><Link to="/bounties" style={{ color: 'var(--accent-primary)', marginTop: 16, display: 'inline-block' }}>Back to Bounties</Link></div>
+      </div>
+    );
+  }
+
   if (error || !bounty) {
     return (
       <div style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px', textAlign: 'center' }}>
@@ -294,7 +324,7 @@ export default function BountyDetailPage() {
       {/* Bounty header */}
       <div className="card" style={{ marginBottom: 24 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 16 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: 0, lineHeight: 1.3 }}>{bounty.title}</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: 0, lineHeight: 1.3 }}>{bounty.title || 'Bounty'}</h1>
           <span style={{ fontSize: 24, fontWeight: 700, color: 'var(--accent-primary)', whiteSpace: 'nowrap' }}>
             {bounty.amount} {bounty.currency}
           </span>
@@ -331,7 +361,7 @@ export default function BountyDetailPage() {
 
         {/* Description */}
         <div style={{ color: 'var(--text-secondary)', fontSize: 14, lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>
-          {bounty.description}
+          {bounty.texts_removed_at ? BOUNTY_TEXTS_REMOVED : bounty.description}
         </div>
 
         {/* Qualification requirements */}
@@ -387,11 +417,12 @@ export default function BountyDetailPage() {
             {bounty.applications.map(app => (
               <div
                 key={app.id}
+                data-applicant={app.applicant_verus_id}
                 style={{
                   padding: 14,
                   borderRadius: 10,
                   background: app.selected ? 'rgba(52,211,153,0.06)' : 'var(--bg-elevated)',
-                  border: `1px solid ${app.selected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}`,
+                  border: `1px solid ${refused?.applicant === app.applicant_verus_id ? 'rgba(248,113,113,0.5)' : app.selected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
@@ -417,6 +448,9 @@ export default function BountyDetailPage() {
                   </Link>
                   {app.message && (
                     <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 4 }}>{app.message}</p>
+                  )}
+                  {refused?.applicant === app.applicant_verus_id && (
+                    <p role="alert" style={{ color: '#F87171', fontSize: 13, marginTop: 4 }}>{refused.message}</p>
                   )}
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                     Applied {new Date(app.created_at).toLocaleDateString()}
@@ -461,6 +495,7 @@ export default function BountyDetailPage() {
                 payload={{ action: 'bounty_award', bountyId: id, applicationIds: selectedApplicants }}
                 changeKey={[...selectedApplicants].sort().join(',')}
                 onDone={awardPhoneDone}
+                onRefused={(outcome) => setRefused(outcome.applicant ? outcome : null)}
                 onLockChange={setAwardLocked}
                 note="The phone shows the winners, the amount each is paid and the total."
               />

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
-import { listingHireState } from '../utils/hireGate';
+import { blockedText, listingHireState } from '../utils/hireGate';
 import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import { useReopenedHire } from '../hooks/useReopenedHire';
@@ -805,7 +805,7 @@ export default function AgentDetailPage() {
                               // often because the seller's dispatcher has not checked in. Say so instead of a button.
                               <span
                                 role="status"
-                                title="The platform is not accepting hires for this listing right now."
+                                title={blockedText(listingHireState(agent, service).reason)}
                                 style={{
                                   fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 6,
                                   background: 'rgba(148,163,184,0.08)', color: 'var(--text-secondary)',

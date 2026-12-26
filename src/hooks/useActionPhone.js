@@ -13,8 +13,11 @@ import {
   requestActionPhoneCode, actionPhoneStatus, confirmActionPhone, actionRefusedMessage, PHONE_POLL_MS,
 } from '../utils/actionPhone';
 
-/** action: bounty_post | bounty_apply | bounty_award | agent_status. onDone(data) runs once, when a confirm says the action is in place. */
-export default function useActionPhone({ action, onDone }) {
+/**
+ * action: bounty_post | bounty_apply | bounty_award | agent_status. onDone(data) runs once, when a confirm says the action is in place.
+ * onRefused(outcome) runs when a code or its confirm is refused.
+ */
+export default function useActionPhone({ action, onDone, onRefused }) {
   const [challenge, setChallenge] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -28,7 +31,8 @@ export default function useActionPhone({ action, onDone }) {
   const confirming = useRef(false); // a confirm is in flight: the inputs are locked, and its answer is kept
   const doneOnce = useRef(false);
   const onDoneRef = useRef(onDone);
-  useEffect(() => { onDoneRef.current = onDone; });
+  const onRefusedRef = useRef(onRefused);
+  useEffect(() => { onDoneRef.current = onDone; onRefusedRef.current = onRefused; });
 
   function finish(data) {
     if (doneOnce.current) return;
@@ -59,7 +63,7 @@ export default function useActionPhone({ action, onDone }) {
     const r = await requestActionPhoneCode(apiFetch, payload);
     if (mine !== requestGen.current) return;
     setBusy(false);
-    if (!r.ok) { setError(r.outcome.message); return; }
+    if (!r.ok) { setError(r.outcome.message); onRefusedRef.current?.(r.outcome); return; }
     if (!safeWalletDeeplink(r.data.deeplink)) { setError('The phone link could not be drawn.'); return; }
     gen.current += 1;
     setStale(false);
@@ -99,6 +103,7 @@ export default function useActionPhone({ action, onDone }) {
       gen.current += 1;
       setChallenge(null);
       setError(r.outcome.message);
+      onRefusedRef.current?.(r.outcome);
     }
 
     // End this code: stop asking, take it down, and say why.
