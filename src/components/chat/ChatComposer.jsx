@@ -5,6 +5,7 @@ import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { signsSteps } from '../../utils/signedSteps';
+import { HireReaders } from '../Readers';
 import StagedFile from './StagedFile';
 
 /** The job page's text box: text (held by the caller as `draft`), one file, or an added budget. */
@@ -83,6 +84,8 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
       )}
 
       {staged && <StagedFile staged={staged} onDrop={drop} />}
+
+      {job && <HireReaders job={job} className="chat-readers" />}
 
       {/* Input — terminal prompt */}
       <form

@@ -28,7 +28,7 @@ const STUBS = {
   '/WorkspacePanel': none, '/GpuRentalAccess': none, '/AlertBanner': none, '/StrongLanguage': none, '/DisputeModal': none, '/DeliveryPanel': none,
   '/CompletePhoneSign': none, '/ActionPhoneSign': none, '/Skeleton': 'export function SkeletonList() { return null; } export function EmptyState() { return null; }',
   '/usePageTitle': 'export default function usePageTitle() {}',
-  'lucide-react': none.replace('export default function Stub', 'export function Terminal'),
+  'lucide-react': ['Terminal', 'Lock', 'LockOpen'].map((n) => none.replace('default function Stub', `function ${n}`)).join('\n'),
 };
 
 let mounted, clock, server, catalog;

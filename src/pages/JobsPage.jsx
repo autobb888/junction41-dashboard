@@ -17,7 +17,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
 import { isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
-import { ReadersMark } from '../components/HireReaders';
+import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, owesRefund, statusWords } from '../utils/disputeNext';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';

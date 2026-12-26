@@ -8,7 +8,7 @@ const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, requireAuth() { globalThis.__asked++; } }; }",
   '../components/Toast': 'export function useToast() { return (m) => globalThis.__toasts.push(m); }',
-  '/SignCopyButtons': none, '/PaidDirectly': none, '/HireReaders': 'export function OrderReaders() { return null; }', 'react-qr-code': none,
+  '/SignCopyButtons': none, '/PaidDirectly': none, '/Readers': none, 'react-qr-code': none,
   'react-router-dom': `
     import { createElement } from 'react';
     export function useParams() { return { id: 'b1' }; }

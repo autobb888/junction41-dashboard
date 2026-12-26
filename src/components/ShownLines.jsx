@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatDateTime, shortTime } from '../utils/date';
-import { readersOf, showLinesCommand, whoIs } from '../utils/sealedHire';
+import { showLinesCommand, whoIs } from '../utils/sealedHire';
+import { readersWords } from '../utils/readers';
 import { beginningOf, shownOf } from '../utils/shownLines';
 import DispatcherCommand from './DispatcherCommand';
 
@@ -39,9 +40,9 @@ function Shown({ line: { words, storedAt, shownBy, shownAt }, job, me }) {
 
 /** Who can read what wasn't shown. Junction41's SovGuard is named where it reads along. */
 function readersSay(job) {
-  const { who, says } = readersOf(job);
+  const { who, short } = readersWords(job);
   if (who === 'nobody') return 'Only the buyer and the seller can read this hire.';
-  return who === 'sovguard' ? `Only the buyer and the seller have the keys of this hire. ${says}.` : `${says}.`;
+  return who === 'sovguard' ? `Only the buyer and the seller have the keys of this hire. ${short}.` : `${short}.`;
 }
 
 /**

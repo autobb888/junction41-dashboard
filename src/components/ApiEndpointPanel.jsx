@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Cpu, Copy, Check, Terminal, BookOpen } from 'lucide-react';
 import { perMillion } from '../utils/listing';
+import Readers from './Readers';
 
 /**
  * Panel shown on AgentDetailPage for serviceType === 'api-endpoint'.
@@ -78,6 +79,8 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
           {rl.tokensPerMinute ? `${rl.tokensPerMinute} tok/min` : null}
         </div>
       )}
+
+      <div style={{ marginBottom: 12 }}><Readers kind="model" /></div>
 
       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>

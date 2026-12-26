@@ -1,20 +1,12 @@
-// Who can read a hire, read from the job's own data. Never a guess: what doesn't fit is said.
+// What this website may say about a hire that Junction41 can't read. Who can read a hire, in words, is in readers.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awayLine, CAN_READ, CANT_READ, CANT_SAY, entryWords, inOrder, isSealed, lengthOf, readersOf, readersText, refusalText, saleReads, sealedCommand, sealedDispute, sealedTitle, showLinesCommand, stepBody, whoIs } from './sealedHire.js';
+import { awayLine, entryWords, inOrder, isSealed, lengthOf, readersOf, refusalText, sealedCommand, sealedDispute, sealedTitle, showLinesCommand, stepBody, whoIs } from './sealedHire.js';
 import { hireWords } from './datasetAnswer.js';
 import { shortTime } from './date.js';
 
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
 const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });
-
-test('the line for every right combination of the data', () => {
-  assert.equal(readersOf(open).says, 'Junction41 can read this hire');
-  assert.equal(readersOf(sealed('j41', null)).says, "Junction41's SovGuard reads what comes in to the buyer");
-  assert.equal(readersOf(sealed(null, 'j41')).says, "Junction41's SovGuard reads what comes in to the seller");
-  assert.equal(readersOf(sealed('j41', 'j41')).says, "Junction41's SovGuard reads what comes in to both");
-  assert.equal(readersOf(sealed(null, null)).says, 'No server of Junction41 can read this hire');
-});
 
 test('every hire has a short mark, and no two of them are the same', () => {
   const marks = [open, sealed('j41', null), sealed(null, 'j41'), sealed('j41', 'j41'), sealed(null, null), {}].map((job) => readersOf(job).mark);
@@ -22,67 +14,10 @@ test('every hire has a short mark, and no two of them are the same', () => {
   for (const mark of marks) assert.ok(mark.length > 3 && mark.length <= 30, mark);
 });
 
-test('data that does not fit says that the page can not say it', () => {
-  const values = [undefined, null, '', 'J41', 'own', true, 1, {}, [], ['j41']];
-  const pairs = values.flatMap((bad) => [[bad, null], [null, bad], [bad, 'j41'], ['j41', bad]]).filter(([a, b]) => !(a === null && b === null) && !(a === 'j41' && b === null) && !(a === null && b === 'j41'));
-  for (const [a, b] of pairs) assert.equal(readersOf(sealed(a, b)).says, CANT_SAY, JSON.stringify([a, b]));
-  for (const bad of [null, false, true, 0, 1, '', 'j41', [], {}, { v: 2 }, { v: 2, sovguard: null }, { v: 2, sovguard: [] }, { v: 2, sovguard: {} }]) {
-    assert.equal(readersOf({ ...open, sealed: bad }).says, CANT_SAY, JSON.stringify(bad));
-  }
-  for (const v of [undefined, null, 1, 3, '2']) assert.equal(readersOf(sealed(null, null, { v })).says, CANT_SAY, `v ${v}`);
-});
-
-test('a job seen by somebody who is not in it has no such data, and the page says so', () => {
-  const { buyerVerusId, ...others } = open;
-  assert.ok(buyerVerusId);
-  assert.equal(readersOf(others).says, CANT_SAY);
-  for (const nothing of [null, undefined, 'x', [], {}]) assert.equal(readersOf(nothing).says, CANT_SAY);
-});
-
-test('"no server can read it" is never said of a hire with something wrong in its data', () => {
-  const parts = [undefined, null, 'j41', 'x', 0, {}];
-  for (const v of [1, 2, 3]) for (const a of parts) for (const b of parts) {
-    const right = v === 2 && a === null && b === null;
-    assert.equal(readersOf(sealed(a, b, { v })).says === CANT_READ, right, JSON.stringify([v, a, b]));
-    assert.notEqual(readersOf(sealed(a, b, { v })).says, CAN_READ);
-  }
-});
-
 test('sealed is what has the field, also with something wrong in it', () => {
   assert.equal(isSealed(open), false);
   assert.equal(isSealed(null), false);
   for (const value of [null, {}, false, 'x', sealed(null, null).sealed]) assert.equal(isSealed({ ...open, sealed: value }), true);
-});
-
-test('what is hidden and what is not, in words', () => {
-  const none = readersText(sealed(null, null)).join(' ');
-  for (const word of ['messages', 'files', 'delivery', 'who', 'how much', 'when', 'how large']) assert.match(none, new RegExp(word));
-  assert.doesNotMatch(none, /SovGuard/);
-  assert.match(none, /In a dispute each of the two can show single messages or the order.*Junction41 can read those from then on/);
-  const guard = readersText(sealed('j41', null)).join(' ');
-  assert.match(guard, /In a dispute each of the two can show/);
-  assert.match(guard, /SovGuard.*what the seller sends to the buyer/);
-  assert.doesNotMatch(guard, /what the buyer sends to the seller/);
-  const both = readersText(sealed('j41', 'j41')).join(' ');
-  assert.match(both, /what the buyer and the seller send each other/);
-  const plain = readersText(open).join(' ');
-  assert.match(plain, /can read the order, the messages, the files, the delivery/);
-  assert.doesNotMatch(plain, /sealed|In a dispute each/i);
-  assert.match(readersText({}).join(' '), /doesn't have/);
-  assert.match(readersText({ buyerVerusId: 'iMe', sealed: { v: 3 } }).join(' '), /is sealed, but .* doesn't fit together/); // to its own buyer or seller too
-});
-
-test('data sales, rentals and model APIs say what Junction41 reads there', () => {
-  const sale = { ...open, serviceType: 'dataset', sale: { stage: 'wait' } };
-  assert.match(readersText(sale).join(' '), /can read the question, the messages.*It can't open the data without a key of the buyer/);
-  assert.doesNotMatch(readersText(sale).join(' '), /the delivery/);
-  assert.match(saleReads(sale), /^Junction41 reads the question and the messages, and in a dispute the data too/);
-  assert.equal(saleReads(open), '');
-  assert.equal(saleReads({ ...sealed(null, null), sale: {} }), '');
-  assert.match(readersText({ ...open, serviceType: 'gpu-rental' }).join(' '), /login to the machine/);
-  assert.match(readersText({ ...open, serviceType: 'api-endpoint' }).join(' '), /Calls to the model.*address of Junction41/);
-  // A sealed hire with a kind of its own is not described as a sale.
-  assert.doesNotMatch(readersText({ ...sealed(null, null), serviceType: 'dataset', sale: {} }).join(' '), /can read the question/);
 });
 
 test('a sealed hire is named by its listing, in words of ours', () => {

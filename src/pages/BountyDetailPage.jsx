@@ -6,7 +6,7 @@ import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
 import BountyListingPicker from '../components/BountyListingPicker';
-import { OrderReaders } from '../components/HireReaders';
+import Readers from '../components/Readers';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import PaidDirectly from '../components/PaidDirectly';
@@ -472,7 +472,7 @@ export default function BountyDetailPage() {
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>
-            <OrderReaders />
+            <Readers kind="bounty-hire" />
             <CliSignBlock
               idName={idName}
               message={awardSignMessage}
@@ -541,6 +541,7 @@ export default function BountyDetailPage() {
               disabled={applyLocked}
               onChange={e => { setApplyServiceId(e.target.value); freshApply(); }}
             />
+            <Readers kind="application" />
             <textarea
               aria-label="Application message"
               value={applyMessage}

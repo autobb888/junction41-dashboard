@@ -9,6 +9,7 @@
 // yet is refused before the phone signs; the SDK path below always works.
 import { useEffect, useState } from 'react';
 import ActionPhoneSign from './ActionPhoneSign';
+import Readers from './Readers';
 import { apiFetch } from '../utils/api';
 import {
   isEphemeralPubKey, keyFingerprint, accessPhonePayload, accessOpenSnippet, accessSdkSnippet, snippetNetwork, ACCESS_KEY_SNIPPET,
@@ -79,6 +80,7 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
           seller's OpenAI-compatible endpoint. You can approve the request with Verus Mobile; the program still needs
           its own one-time key, because only it may open the API key.
         </p>
+        <Readers kind="model" />
       </div>
 
       {granted ? (

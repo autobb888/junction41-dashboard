@@ -15,7 +15,7 @@ import { contentsText, datasetListing, editionText, listingPrice, rowsText } fro
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
 import { SALE_WORDS } from '../../utils/saleStage';
 import AuthenticityCard from '../AuthenticityCard';
-import { OrderReaders } from '../HireReaders';
+import Readers from '../Readers';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
 import PaidDirectly from '../PaidDirectly';
@@ -223,7 +223,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           {earlierSays && <div ref={earlierRef} role="alert" className="dataset-stopped"><p>{earlierSays}</p></div>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
-          <OrderReaders serviceType="dataset" isSale />
+          <Readers kind="data" />
           {datasets.length > 1 && (
             <div className="dataset-form">
               <div>

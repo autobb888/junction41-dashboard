@@ -18,7 +18,7 @@ const STUBS = {
     export function Link(p) { return p.children ?? null; }`,
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__jdpUser }; }',
   'utils/api': 'export function apiFetch(url) { return globalThis.__jdpApi(url); }',
-  'lucide-react': 'export function Terminal() { return null; }',
+  'lucide-react': ['Terminal', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
   '/ResolvedId': none, '/JobStepper': none, '/Chat': none, '/AlertBanner': none, '/JobActions': none,
   '/DisputeTimeline': none,
   '/ReviewModal': 'export default function ReviewModal(p) { globalThis.__jdpReviewModal = p; return null; }', '/WorkspacePanel': none, '/GpuRentalAccess': none,

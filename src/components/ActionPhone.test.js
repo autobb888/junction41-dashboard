@@ -27,7 +27,7 @@ const STUBS = {
     import { createElement } from 'react';
     export function useParams() { return { id: 'b1' }; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
-  'lucide-react': ['X', 'Award', 'Clock', 'Users', 'Filter', 'ArrowLeft', 'CheckCircle', 'AlertTriangle'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  'lucide-react': ['X', 'Award', 'Clock', 'Users', 'Filter', 'ArrowLeft', 'CheckCircle', 'AlertTriangle', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 void none;
 
@@ -189,6 +189,7 @@ test('apply: the phone code carries the bounty, the listing and the message; bot
   const m = await mount('pages/BountyDetailPage.jsx', {});
   const picker = m.find((n) => n.type === 'select');
   m.change(picker, 'svc-a');
+  assert.match(m.text(), /Who posted the bounty can read this, and Junction41 too/);
   m.change(m.byLabel('Application message'), 'Native speaker.');
   await flush();
   assert.match(m.text(), /Copy for CLI \/ GUI/);

@@ -76,8 +76,8 @@ test('no JailBox goes into a sealed hire', () => {
 test('its project is named in words of ours, and says who can read it', () => {
   const p = projectFromJob(mine());
   assert.equal(p.title, 'Sealed hire: Contract review');
-  assert.equal(p.readers.says, LINE);
-  assert.equal(projectFromJob(job('b')).readers.says, 'Junction41 can read this hire');
+  assert.deepEqual([p.readers.kind, p.readers.sovguard], ['sealed-hire', 'buyer']);
+  assert.equal(projectFromJob(job('b')).readers.kind, 'hire');
 });
 
 test('its files have no names, and none can be opened here', async () => {

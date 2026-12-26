@@ -12,7 +12,7 @@ import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
-import { OrderReaders } from './HireReaders';
+import { OrderReaders } from './Readers';
 import AuthenticityCard from './AuthenticityCard';
 import PaidDirectly from './PaidDirectly';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';

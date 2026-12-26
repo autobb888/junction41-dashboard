@@ -16,12 +16,13 @@ const SRC_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
  * Load `componentPath` (relative to src/, e.g. 'components/DisputeModal.jsx') and return
  * `render(props)`, which gives the static markup of its default export.
  * `stubs` maps a path suffix (matched against the import specifier) to a module's source.
+ * `exportName`: the component's name in its file, if it isn't the default one.
  */
-export async function loadForRender(componentPath, { stubs = {} } = {}) {
+export async function loadForRender(componentPath, { stubs = {}, exportName = 'default' } = {}) {
   const entry = `
     import { createElement } from 'react';
     import { renderToStaticMarkup } from 'react-dom/server';
-    import Component from './${componentPath}';
+    import { ${exportName} as Component } from './${componentPath}';
     export function render(props) { return renderToStaticMarkup(createElement(Component, props)); }
   `;
   const stubKeys = Object.keys(stubs);

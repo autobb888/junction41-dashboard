@@ -6,6 +6,7 @@ import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
 import ActionPhoneSign from './ActionPhoneSign';
 import PaidDirectly from './PaidDirectly';
+import Readers from './Readers';
 import { signMessageCommand } from '../utils/shellQuote';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
@@ -235,6 +236,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
         {/* Form */}
         <form onSubmit={handleSubmit} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <Readers kind="bounty" />
           {error && (
             <div role="alert" style={{ background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.3)', borderRadius: 8, padding: 12, color: '#F87171', fontSize: 13 }}>
               {error}

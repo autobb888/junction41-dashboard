@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../utils/api';
-import { ReadersMark } from '../components/HireReaders';
+import { ReadersMark } from '../components/Readers';
 import { formatDate } from '../utils/date';
 import { historyGroups, kindsIn } from './history';
 import { KIND_LABELS, projectFromJob, stateLabel, waitsOnYou } from './project';

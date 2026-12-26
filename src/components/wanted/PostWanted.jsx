@@ -5,7 +5,7 @@ import { WANTED } from '../../sovdata/shared/index.ts';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { shown } from '../../utils/visibleText';
 import { COLUMN_TYPES, COUNTRIES, emptyCard, postCard, readCard, readCards } from '../../utils/wanted';
-import WantedReaders from './WantedReaders';
+import Readers from '../Readers';
 import WantedWindow from './WantedWindow';
 
 /** Up to three open cards with these words in the topic: joining one says more to a seller than a second card. */
@@ -55,7 +55,7 @@ export default function PostWanted({ onClose }) {
     <WantedWindow title="Ask for data" onClose={onClose}>
       <div className="dataset-form">
         <p>Others see the card, how many people ask for it, and how many of them have bought here before. They don’t see who. Only Junction41 knows that.</p>
-        <WantedReaders />
+        <Readers kind="wanted" />
         {text('topic', 'Which data?', { placeholder: 'Second-hand prices of e-bikes' })}
         {alike.length > 0 && (
           <div className="dataset-asks">

@@ -89,7 +89,7 @@ test('what happens if the data is bad is said before the price, in the words of 
 
 test('who reads the question and the data stands in the window, before the price', async () => {
   const says = (await hireWindow()).says();
-  assert.match(says, /Junction41 can read this hire/);
+  assert.match(says, /Junction41 can read this order, but not its data/);
   assert.match(says, /Junction41 reads the question and the messages, and in a dispute the data too/);
 });
 
@@ -954,5 +954,5 @@ test('before the buyer signs it says who gets the money, and who alone can send 
   const m = await hireWindow();
   await m.press(CHECK);
   const said = m.says().indexOf('You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.');
-  assert.ok(said > m.says().indexOf('Total:') && said < m.says().indexOf('1. '), m.says());
+  assert.ok(said > m.says().indexOf('Total:') && said < m.says().indexOf('1. Get your key'), m.says());
 });

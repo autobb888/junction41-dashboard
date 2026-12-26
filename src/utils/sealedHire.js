@@ -5,11 +5,6 @@ import { isSale } from './saleStage.js';
 import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
 
-export const CAN_READ = 'Junction41 can read this hire';
-export const CANT_READ = 'No server of Junction41 can read this hire';
-export const CANT_SAY = "This page can't say who can read this hire";
-const GUARD_READS = "Junction41's SovGuard reads what comes in to";
-
 const TITLE = 'Sealed hire';
 const NAME_MAX = 80;
 
@@ -27,46 +22,24 @@ function guarded({ sealed }) {
   return toBuyer ? (toSeller ? 'both' : 'buyer') : (toSeller ? 'seller' : 'none');
 }
 
+/** `who` reads along; `mark` says it in a few words for a list. The sentences for `kind` and `sovguard` are in utils/readers.js. */
 const GUARDED = {
-  none: { who: 'nobody', says: CANT_READ, mark: 'Sealed' },
-  buyer: { who: 'sovguard', says: `${GUARD_READS} the buyer`, mark: 'SovGuard: to the buyer' },
-  seller: { who: 'sovguard', says: `${GUARD_READS} the seller`, mark: 'SovGuard: to the seller' },
-  both: { who: 'sovguard', says: `${GUARD_READS} both`, mark: 'SovGuard: both ways' },
+  none: { who: 'nobody', mark: 'Sealed' },
+  buyer: { who: 'sovguard', mark: 'SovGuard: to the buyer' },
+  seller: { who: 'sovguard', mark: 'SovGuard: to the seller' },
+  both: { who: 'sovguard', mark: 'SovGuard: both ways' },
 };
-const UNKNOWN = { who: 'unknown', says: CANT_SAY, mark: 'Readers not known' };
-const READABLE = { who: 'junction41', says: CAN_READ, mark: 'Junction41 can read' };
+/** What is hired, as the sentences call it. A dataset without a catalog is a hire like any other (isSale). */
+export const kindOfService = (serviceType) => own({ 'gpu-rental': 'computer', 'api-endpoint': 'model' }, serviceType) ?? 'hire';
 
-/** Who can read this hire: `says` is the whole line, `mark` a few words for a list. Never a guess. */
+/** Who can read this hire, by its own data: { who, mark, kind, sovguard }. Without a `kind` this page can't say it. Never a guess. */
 export function readersOf(job) {
-  if (isSealed(job)) return own(GUARDED, guarded(job)) ?? UNKNOWN;
+  const side = isSealed(job) ? guarded(job) : null;
+  if (side) return { ...GUARDED[side], kind: 'sealed-hire', sovguard: side };
   // Somebody who isn't in the hire gets it without the buyer, and without a word on whether it is sealed.
-  return isThing(job) && job.buyerVerusId ? READABLE : UNKNOWN;
-}
-
-const NOT_HIDDEN = "What isn't hidden: who hired whom, for which listing, how much was paid, when, what kind of messages and files there are, how many and how large.";
-const SHOWABLE = 'In a dispute each of the two can show single messages or the order, with the proof of who wrote them. Junction41 can read those from then on. Nothing else becomes readable by it.';
-const SENDS = { buyer: 'what the seller sends to the buyer', seller: 'what the buyer sends to the seller', both: 'what the buyer and the seller send each other' };
-const STORED = 'Junction41 stores this hire and can read the order, the messages, the files, the delivery and the reasons in a dispute.';
-const STORED_SALE = 'Junction41 stores this order and can read the question, the messages, the files sent with them and the reasons in a dispute. It can\'t open the data without a key of the buyer.';
-const ALSO = {
-  'gpu-rental': 'The login to the machine is stored at Junction41 too, locked with a key that Junction41 has.',
-  'api-endpoint': 'Calls to the model that go through the address of Junction41 could be read there.',
-};
-
-/** The one thing about an order for data that its page says without a click. '' for every other hire. */
-export const saleReads = (job) => (!isSealed(job) && isSale(job) ? 'Junction41 reads the question and the messages, and in a dispute the data too: the buyer then hands over its key.' : '');
-
-/** What is said on a click: what is hidden, and what isn't. */
-export function readersText(job) {
-  const { who } = readersOf(job);
-  if (who === 'unknown') {
-    return [isSealed(job) ? "This hire is sealed, but what Junction41 gives about it doesn't fit together. So this page doesn't guess."
-      : "This page doesn't have what it needs to say it. Only the buyer and the seller of a hire get that from Junction41."];
-  }
-  if (who === 'junction41') return isSale(job) ? [STORED_SALE] : [STORED, own(ALSO, job.serviceType)].filter(Boolean);
-  const hidden = 'The order, the messages, the files with their names, the delivery and the reasons in a dispute are sealed. Only the buyer and the seller have the keys.';
-  if (who === 'nobody') return [hidden, SHOWABLE, NOT_HIDDEN];
-  return [hidden, `SovGuard checks for attacks, so it gets and can read ${SENDS[guarded(job)]}. The other servers of Junction41 can't.`, SHOWABLE, NOT_HIDDEN];
+  if (isSealed(job) || !isThing(job) || !job.buyerVerusId) return { who: 'unknown', mark: 'Readers not known', kind: null, isSealed: isSealed(job) };
+  const kind = isSale(job) ? 'data' : kindOfService(job.serviceType);
+  return { who: 'junction41', mark: 'Junction41 can read', kind: kind === 'hire' && job.bountyId ? 'bounty-hire' : kind };
 }
 
 /** The listing's name, out of the line that the buyer signed. '' when it can't be read. */

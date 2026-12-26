@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import ActionPhoneSign from './ActionPhoneSign';
+import { HireReaders } from './Readers';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { refusalText } from '../utils/sealedHire';
 
@@ -78,6 +79,7 @@ export default function DeliveryPanel({ job, onDelivered, onCancel, isSeller }) 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
       <h4 className="text-white font-medium text-sm">Mark as Delivered</h4>
+      <HireReaders job={job} />
 
       <div>
         <label className="block text-xs text-gray-400 mb-1">Delivery Hash (optional)</label>

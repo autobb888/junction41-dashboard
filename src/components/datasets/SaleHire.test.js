@@ -191,7 +191,7 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.match(m.says(), /Total: 0\.2247 VRSCTEST.*You pay once the seller has your data ready: first the fee, then the seller\. You open the data with the same phone wallet you buy it with\..*1\. Get your key/);
   await steps.asked(m);
   assert.equal(m.qr(), link('key-1001'));
-  assert.equal(m.hosts().find((n) => n.type === 'a').props.href, link('key-1001'), 'on the phone itself it is a link');
+  assert.equal(m.hosts().find((n) => n.type === 'a' && n.props.target !== '_blank').props.href, link('key-1001'), 'on the phone itself it is a link');
   assert.match(m.says(), /open the wallet profile that holds mia@, on testnet/);
   assert.match(m.says(), /Your wallet needs a Z seed\. A testnet profile imported with 24 words has one\./);
   assert.match(m.says(), /Enable experimental deeplinks/);
@@ -221,7 +221,10 @@ test('the window says nothing of a session, a deadline or a promise, at any step
   const m = await hireWindow();
   for (const go of Object.values(steps)) {
     await go(m);
-    assert.doesNotMatch(m.says(), /Session length|Deadline|up to|Payment Breakdown|Job Description|encrypt|\bseal|\bsafe|private|\bagent\b/i);
+    const readers = m.textOf(m.find((n) => n.type === 'details' && n.props['data-readers'])).replace(/\s+/g, ' ').replace(/ (?=[:,.])/g, '').trim();
+    assert.ok(m.says().includes(readers) && readers.length > 100);
+    // Who can read it says "encrypted" once, and that Junction41 has the key.
+    assert.doesNotMatch(m.says().replace(readers, ''), /Session length|Deadline|up to|Payment Breakdown|Job Description|encrypt|\bseal|\bsafe|private|\bagent\b/i);
   }
 });
 
@@ -1437,7 +1440,7 @@ test('the focus stays in the step that was pressed while its buttons come and go
   assert.match(m.at(), /^214 rows/, 'the price first');
   await m.enter(KEY);
   assert.match(m.at(), /^1\. Get your key/, 'the button went with the press');
-  m.focusOn(m.hosts().find((n) => n.type === 'a')); // "Open in Verus Mobile", and back again
+  m.focusOn(m.hosts().find((n) => n.type === 'a' && n.props.target !== '_blank')); // "Open in Verus Mobile", and back again
   await steps.keyed(m);
   assert.match(m.at(), /^1\. Get your key/);
   let answer;

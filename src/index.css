@@ -142,7 +142,11 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .hire-readers summary { padding: 4px 0; cursor: pointer; }
 .hire-readers summary:hover { color: var(--text-primary); }
 .hire-readers p { max-width: 75ch; }
-.hire-readers details > p { padding-left: 16px; margin-bottom: 6px; }
+.hire-readers details > p, .hire-readers ul { padding-left: 16px; margin-bottom: 6px; }
+.hire-readers ul { list-style: disc; margin-left: 16px; max-width: 75ch; }
+.hire-readers a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.readers-lock { display: inline; vertical-align: -2px; margin-right: 3px; }
+.chat-readers { padding: 4px 14px; border-top: 1px solid var(--chat-line, #1a1a2e); font-size: 12px; }
 .readers-mark { font-size: 12px; color: var(--text-tertiary); }
 .card.sovguard-away { padding: 12px 24px; font-size: var(--text-base); color: var(--text-secondary); }
 .card.sovguard-away[data-tone='warn'] { color: var(--status-warning); }
@@ -366,7 +370,6 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .wanted-tick { display: flex; align-items: flex-start; gap: 9px; margin-top: -10px; line-height: 1.5; }
 .wanted-tick input { margin-top: 3px; }
 .wanted-tick + .dataset-hint { margin-top: 5px; padding-left: 22px; }
-.wanted-lock { display: inline; vertical-align: -2px; margin-right: 3px; }
 .wanted-report { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
 .wanted-report:hover { color: var(--text-primary); }
 .wanted-reasons { display: grid; gap: 10px; }

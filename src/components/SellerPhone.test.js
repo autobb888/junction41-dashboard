@@ -28,7 +28,7 @@ const STUBS = {
   '../components/DisputeModal': none, '../components/DeliveryPanel': none,
   '../components/Skeleton': 'export function SkeletonList() { return null; } export function EmptyState() { return null; }',
   '../hooks/usePageTitle': 'export default function usePageTitle() {}',
-  'lucide-react': ['X', 'AlertTriangle', 'RefreshCw', 'DollarSign'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  'lucide-react': ['X', 'AlertTriangle', 'RefreshCw', 'DollarSign', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 
 let calls;

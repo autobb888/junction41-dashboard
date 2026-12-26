@@ -6,6 +6,7 @@ import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
+import { ReviewReaders } from './Readers';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { focusOrderCard } from '../utils/orderCard';
@@ -408,7 +409,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 resize-none"
                 />
                 <div className="text-xs text-gray-400 text-right mt-1">{message.length}/500</div>
-                {holds === 'public' && <p className="text-xs text-gray-400">Everybody can read these words. They are not sealed.</p>}
+                <ReviewReaders job={job} isPublic={prosePublic} />
               </div>}
 
               {shielded && holds === 'words' && (
@@ -422,7 +423,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                   <span>
                     {prosePublic
                       ? 'Public review — the words can appear with the score'
-                      : 'Stars only — the words stay with the agent'}
+                      : 'Stars only — the words are for the sovagent'}
                   </span>
                 </label>
               )}

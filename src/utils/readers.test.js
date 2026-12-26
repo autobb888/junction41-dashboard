@@ -1,0 +1,91 @@
+// Who can read a hire, from the job's own data and in the SDK's words. Never a guess: what doesn't fit is said.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import { loadModule } from '../test-utils/loadModule.js';
+
+const { readersWords, sayReaders } = await loadModule('utils/readers.js');
+const CANT_SAY = "This page can't say who can read this hire";
+const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
+const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });
+const says = (job) => { const r = readersWords(job); return [r.short, r.lock, r.who]; };
+const text = (job) => { const r = readersWords(job); return [r.short, r.aside, ...r.more, ...r.others, r.kept].join(' '); };
+
+test('src/readers holds the files SOURCE.json names, unchanged, and no other', () => {
+  const read = (name) => fs.readFileSync(new URL(`../readers/${name}`, import.meta.url));
+  const { files } = JSON.parse(read('SOURCE.json'));
+  const there = fs.readdirSync(new URL('../readers/', import.meta.url)).filter((name) => name !== 'SOURCE.json');
+  assert.ok(there.length > 0);
+  assert.deepEqual(Object.fromEntries(there.map((name) => [name, createHash('sha256').update(read(name)).digest('hex')])), files);
+});
+
+test('the line for every right combination of the data', () => {
+  assert.deepEqual(says(open), ['Junction41 can read this hire', 'open', 'junction41']);
+  assert.deepEqual(says(sealed('j41', null)), ["Junction41's SovGuard reads what comes in to the buyer", 'open', 'sovguard']);
+  assert.deepEqual(says(sealed(null, 'j41')), ["Junction41's SovGuard reads what comes in to the seller", 'open', 'sovguard']);
+  assert.deepEqual(says(sealed('j41', 'j41')), ["Junction41's SovGuard reads what comes in to both", 'open', 'sovguard']);
+  assert.deepEqual(says(sealed(null, null)), ['No server of Junction41 can read this hire', 'closed', 'nobody']);
+});
+
+test('data that does not fit says that the page can not say it, without a lock', () => {
+  const values = [undefined, null, '', 'J41', 'own', true, 1, {}, [], ['j41']];
+  const pairs = values.flatMap((bad) => [[bad, null], [null, bad], [bad, 'j41'], ['j41', bad]]).filter(([a, b]) => !(a === null && b === null) && !(a === 'j41' && b === null) && !(a === null && b === 'j41'));
+  const cant = [CANT_SAY, null, 'unknown'];
+  for (const [a, b] of pairs) assert.deepEqual(says(sealed(a, b)), cant, JSON.stringify([a, b]));
+  for (const bad of [null, false, true, 0, 1, '', 'j41', [], {}, { v: 2 }, { v: 2, sovguard: null }, { v: 2, sovguard: [] }, { v: 2, sovguard: {} }]) {
+    assert.deepEqual(says({ ...open, sealed: bad }), cant, JSON.stringify(bad));
+  }
+  for (const v of [undefined, null, 1, 3, '2']) assert.deepEqual(says(sealed(null, null, { v })), cant, `v ${v}`);
+  // Somebody who isn't in the hire gets it without such data.
+  const { buyerVerusId, ...others } = open;
+  assert.ok(buyerVerusId);
+  for (const nothing of [others, null, undefined, 'x', [], {}]) assert.deepEqual(says(nothing), cant);
+  assert.match(text({}), /doesn't have/);
+  assert.match(text({ buyerVerusId: 'iMe', sealed: { v: 3 } }), /is sealed, but .* doesn't fit together/); // to its own buyer or seller too
+});
+
+test('the lock is closed, and "no server can read it" said, only of a sealed hire with nothing wrong in its data', () => {
+  const parts = [undefined, null, 'j41', 'x', 0, {}];
+  for (const v of [1, 2, 3]) for (const a of parts) for (const b of parts) {
+    const right = v === 2 && a === null && b === null;
+    const { short, lock } = readersWords(sealed(a, b, { v }));
+    assert.deepEqual([short === 'No server of Junction41 can read this hire', lock === 'closed'], [right, right], JSON.stringify([v, a, b]));
+    assert.notEqual(short, 'Junction41 can read this hire');
+  }
+  for (const over of [{}, { serviceType: 'dataset', sale: {} }, { serviceType: 'gpu-rental' }, { serviceType: 'api-endpoint' }, { bountyId: 'b' }]) assert.equal(readersWords({ ...open, ...over }).lock, 'open', JSON.stringify(over));
+});
+
+test('what is hidden and what is not, in words', () => {
+  const none = text(sealed(null, null));
+  for (const word of ['messages', 'files', 'delivery', 'who', 'how much', 'when', 'how large']) assert.match(none, new RegExp(word));
+  assert.doesNotMatch(none, /SovGuard/);
+  assert.match(none, /In a dispute each of the two can show single messages or the order.*Junction41 can read those from then on/);
+  const guard = text(sealed('j41', null));
+  assert.match(guard, /In a dispute each of the two can show/);
+  assert.match(guard, /SovGuard.*what the seller sends to the buyer/);
+  assert.doesNotMatch(guard, /what the buyer sends to the seller/);
+  assert.match(text(sealed('j41', 'j41')), /what the buyer and the seller send each other/);
+  const plain = text(open);
+  assert.match(plain, /can read the order, the messages, the files, the delivery/);
+  assert.match(plain, /encrypted, but it has the key, so it can read them/);
+  assert.doesNotMatch(plain, /sealed|In a dispute each/i);
+});
+
+test('an order for data, a computer, a model and a hire from a bounty have their own words', () => {
+  const sale = text({ ...open, serviceType: 'dataset', sale: { stage: 'wait' } });
+  assert.match(sale, /^Junction41 can read this order, but not its data Junction41 reads the question and the messages, and in a dispute the data too/);
+  assert.match(sale, /It can't open the data without a key of the buyer/);
+  assert.doesNotMatch(sale, /the delivery/);
+  assert.equal(readersWords({ ...open, serviceType: 'dataset' }).short, 'Junction41 can read this hire'); // a dataset that isn't sold as data
+  assert.match(text({ ...open, serviceType: 'gpu-rental' }), /has the login to the computer/);
+  assert.match(text({ ...open, serviceType: 'api-endpoint' }), /not your calls to the seller's own address.*can read them on the way/);
+  assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*comes from a bounty is never sealed/);
+  // A sealed hire with a kind of its own is described as a sealed hire.
+  assert.equal(readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: {} }).kind, 'sealed-hire');
+});
+
+test('a kind alone', () => {
+  assert.deepEqual([sayReaders({ kind: 'wanted' }).who, sayReaders({ kind: 'sealed-hire' }).who], ['junction41', 'nobody']);
+  assert.throws(() => sayReaders({ kind: 'letters' }), RangeError);
+});

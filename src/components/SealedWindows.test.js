@@ -211,7 +211,7 @@ async function reviewed(job, words) {
 
 test('the words of a review of a sealed hire are for everybody, and it says so', async () => {
   const { m, sent } = await reviewed(sealedJob({ status: 'completed' }), 'Good work');
-  assert.match(text(m), /Everybody can read these words\. They are not sealed\./);
+  assert.match(text(m), /Everybody can read this review, Junction41's server too.*This hire is sealed\. The words of its review are not\./);
   assert.deepEqual([sent.message, sent.prosePublic], ['Good work', true]);
 });
 

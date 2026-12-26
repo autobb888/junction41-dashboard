@@ -7,7 +7,7 @@ import { formatDateTime, secondsAgo } from '../utils/date';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import Chat from '../components/Chat';
-import HireReaders from '../components/HireReaders';
+import { HireReaders } from '../components/Readers';
 import SovguardAway from '../components/SovguardAway';
 import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';

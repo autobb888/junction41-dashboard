@@ -14,6 +14,7 @@ import useCompletePhone from '../hooks/useCompletePhone';
 import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
 import { reviewHolds } from '../utils/sealedHire';
+import { ReviewReaders } from './Readers';
 
 const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const NOTE_MAX = 1000;
@@ -94,7 +95,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
             rows={3}
           />
         )}
-        {rating > 0 && holds === 'public' && <p className="text-xs text-gray-400 mt-1">Everybody can read these words. They are not sealed.</p>}
+        {rating > 0 && <ReviewReaders job={job} isPublic={prosePublic} />}
         {rating > 0 && shielded && holds === 'words' && (
           <label className="flex items-center gap-2 cursor-pointer text-sm text-gray-400 mt-2">
             <input
@@ -107,7 +108,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
             <span>
               {prosePublic
                 ? 'Public review — the words can appear with the score'
-                : 'Stars only — the words stay with the sovagent'}
+                : 'Stars only — the words are for the sovagent'}
             </span>
           </label>
         )}

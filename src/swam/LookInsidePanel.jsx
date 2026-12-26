@@ -6,6 +6,7 @@ import DeletionAttestationView from '../components/DeletionAttestationView';
 import Panel from './Panel';
 import { KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
+import { sayReaders } from '../utils/readers';
 
 function Row({ label, value, mono = false, empty = null }) {
   if (!value && !empty) return null;
@@ -36,7 +37,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="Kind" value={KIND_LABELS[node.kind]} />
         <Row label="State" value={stateLabel(node)} />
         <Row label="Project" value={project.title} />
-        <Row label="Who can read it" value={project.readers?.says} />
+        <Row label="Who can read it" value={project.readers && sayReaders(project.readers).short} />
         {dataset?.id && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
         <Row label="Dataset ID" value={dataset?.id} mono />
         <Row label="You asked for" value={dataset?.asked} />

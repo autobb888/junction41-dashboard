@@ -20,7 +20,7 @@ const STUBS = {
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (to) => { globalThis.__went.push(String(new URLSearchParams(to))); }]; }
     export function useNavigate() { return (to) => { globalThis.__went.push(to); }; }
     export function Link(p) { return createElement('a', { href: p.to, onClick: p.onClick, 'aria-current': p['aria-current'] }, p.children); }`,
-  'lucide-react': ['Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  'lucide-react': ['Award', 'Plus', 'X', 'ArrowLeft', 'Check', 'Minus', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
 const card = (over = {}) => ({
@@ -105,14 +105,14 @@ test('the form: cards like yours while you type, what is wrong at its field, and
   assert.equal(calls.length, 0);
   // Who reads it: an open lock, and one press says the rest.
   const [readers] = m.hosts().filter((n) => n.type === 'details');
-  assert.equal(readers.props['data-readers'], 'server');
-  assert.match(m.text(), /Everybody can read this card, Junction41’s server too\..*keeps your VerusID with the card.*sees who buys/);
+  assert.deepEqual([readers.props['data-readers'], readers.props['data-lock']], ['junction41', 'open']);
+  assert.match(m.text(), /Everybody can read this card, Junction41's server too.*sees who buys.*keeps your VerusID with the card/);
   assert.match(m.text(), /They don’t see who\. Only Junction41 knows that/);
   assert.match(m.text(), /from the next full hour/);
   m.change(m.byLabel('Which data?'), 'e-bikes');
   await flush();
   assert.equal(calls.at(-1)[1], '/v1/wanted?q=e-bikes&limit=3');
-  assert.deepEqual(links(m), ['/wanted/c1']);
+  assert.deepEqual(links(m).filter((to) => to.startsWith('/')), ['/wanted/c1']);
   await press(m, 'Put it up');
   assert.ok(m.byLabel('Column 1').props['aria-invalid']);
   assert.match(m.text(), /Name at least one column/);

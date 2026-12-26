@@ -65,9 +65,9 @@ const buttons = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m
 const readersOf = (m) => m.find((n) => n.type === 'details' && n.props['data-readers']);
 const count = (text, part) => text.split(part).length - 1;
 
-test('the job page says of every hire who can read it, once', async () => {
+test('the job page says of every hire who can read it, once, and again where one writes', async () => {
   const mine = await open(readable());
-  assert.equal(count(said(mine), 'Junction41 can read this hire'), 1);
+  assert.equal(count(said(mine), 'Junction41 can read this hire'), 2);
   assert.match(said(mine), /Write my speech/);
   assert.equal(readersOf(mine).props['data-readers'], 'junction41');
   const sealed = await open(sealedJob());
@@ -86,7 +86,7 @@ test('an order for data says in one line what Junction41 reads of it', async () 
   const sale = { ...saleJob('released'), id: 'j1' };
   globalThis.__me = sale.sellerVerusId;
   const m = await open(sale);
-  assert.match(said(m), /Junction41 can read this hire/);
+  assert.match(said(m), /Junction41 can read this order, but not its data/);
   assert.match(said(m), /reads the question and the messages, and in a dispute the data too/);
 });
 

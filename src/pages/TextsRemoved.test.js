@@ -24,7 +24,7 @@ const STUBS = {
   '/WorkspacePanel': none, '/GpuRentalAccess': none, '/AlertBanner': none, '/StrongLanguage': none, '/DisputeModal': none, '/DeliveryPanel': none,
   '/CompletePhoneSign': none, '/ActionPhoneSign': none, '/Skeleton': 'export function SkeletonList() { return null; } export function EmptyState() { return null; }',
   '/usePageTitle': 'export default function usePageTitle() {}',
-  'lucide-react': ['Terminal', 'AlertTriangle', 'MessageSquare', 'RefreshCw', 'DollarSign', 'X', 'CheckCircle', 'Clock'].map((n) => `export function ${n}() { return null; }`).join(' '),
+  'lucide-react': ['Terminal', 'AlertTriangle', 'MessageSquare', 'RefreshCw', 'DollarSign', 'X', 'CheckCircle', 'Clock', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join(' '),
 };
 const GONE = 'Removed 90 days after the job ended';
 const REMOVED = { description: '', textsRemovedAt: '2026-12-01T00:00:00Z' };

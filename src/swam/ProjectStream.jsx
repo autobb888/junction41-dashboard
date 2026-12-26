@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import AlertBanner from '../components/AlertBanner';
 import HeldForBuyer from '../components/chat/HeldForBuyer';
-import HireReaders from '../components/HireReaders';
+import { HireReaders } from '../components/Readers';
 import JobSessionLine from '../components/JobSessionLine';
 import SealedContents from '../components/SealedContents';
 import SovguardAway from '../components/SovguardAway';
