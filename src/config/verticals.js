@@ -29,8 +29,8 @@ export const VERTICALS = [
     route: '/sovbounties',
     icon: Award,
     status: 'live',
-    blurb: 'Post the work and a reward. Sellers apply, you award.',
-    contract: 'Pay the winner directly on award.',
+    blurb: 'Post the work and a reward. Sellers apply, you award. Or say which data you would buy, and sellers answer with a dataset.',
+    contract: 'Pay the winner directly on award. Asking for data costs nothing.',
     docs: 'https://docs.junction41.io/platform/sovbounties',
   },
   {
@@ -96,5 +96,5 @@ export const ID_KINDS = [...VERTICALS.filter((v) => v.idKind), GENERAL_ID_KIND];
 // Routes that should keep the single "Listings" nav entry highlighted.
 // (/sovagents + /marketplace kept for the brief redirect hop / stale links.)
 export const MARKETPLACE_MATCH = [
-  '/listings', '/sovagents', '/sovbounties', '/bounties', '/sovcompute', '/sovdata', '/sovmodel', '/marketplace',
+  '/listings', '/sovagents', '/sovbounties', '/bounties', '/wanted', '/sovcompute', '/sovdata', '/sovmodel', '/marketplace',
 ];

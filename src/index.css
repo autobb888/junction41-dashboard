@@ -322,6 +322,52 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .dataset-first { width: 100%; font-size: var(--text-sm); line-height: 1.5; color: var(--status-warning); }
 .dataset-stopped { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--status-warning) 35%, transparent); background: color-mix(in srgb, var(--status-warning) 7%, transparent); font-size: var(--text-sm); line-height: 1.5; text-align: left; color: var(--text-primary); }
 .dataset-stopped p:first-child { color: var(--status-warning); }
+/* Data wanted, on SovBounties */
+.wanted-tabs { display: flex; gap: 20px; margin-top: 20px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-base); }
+.wanted-tabs a { padding: 8px 2px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-secondary); }
+.wanted-tabs a:hover { color: var(--text-primary); }
+.wanted-tabs a[aria-current] { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+.wanted-board { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; }
+.wanted-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+.wanted-head > div { flex: 1 1 320px; }
+.wanted-head h1 { font-size: 32px; font-weight: 800; }
+.wanted-head p { max-width: 65ch; margin-top: 8px; font-size: 15px; line-height: 1.5; color: var(--text-secondary); }
+.wanted-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 20px; }
+.wanted-filters .dataset-field { flex: 1 1 170px; width: auto; }
+.wanted-filters [type='search'] { flex-grow: 2; }
+.wanted-filters [aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.wanted-filters :disabled { opacity: 0.5; }
+.wanted-more { margin-top: 28px; text-align: center; }
+.wanted-facts { display: grid; gap: 4px; line-height: 1.5; }
+.wanted-facts > div { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; }
+.wanted-facts dt { color: var(--text-tertiary); }
+.wanted-facts dd { overflow-wrap: anywhere; color: var(--text-primary); }
+.dataset-card h3 a:hover { color: var(--accent); }
+.dataset-columns small { font: 400 var(--text-xs) var(--font-sans); color: var(--text-tertiary); }
+.wanted-end { margin-top: auto; padding-top: 6px; color: var(--text-accent); }
+.wanted-fit { display: grid; gap: 3px; font-size: var(--text-sm); line-height: 1.5; color: var(--status-warning); }
+.wanted-fit li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 7px; overflow-wrap: anywhere; }
+.wanted-fit li[data-ok] { color: var(--text-secondary); }
+.wanted-fit svg { margin-top: 3px; }
+.wanted-fit li[data-ok] svg { color: var(--accent); }
+.wanted-page { max-width: 1000px; margin: 0 auto; padding: 24px 16px 64px; }
+.wanted-page h1 { overflow-wrap: anywhere; }
+.wanted-page > h2 { margin: 28px 0 12px; }
+.wanted-page > .card { display: flex; flex-direction: column; gap: 14px; transform: none; font-size: var(--text-base); color: var(--text-secondary); }
+.wanted-back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 14px; font-size: var(--text-sm); color: var(--text-secondary); }
+.wanted-back:hover { color: var(--text-primary); }
+.wanted-yours { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.wanted-yours p { flex: 1 0 100%; font-size: var(--text-sm); line-height: 1.55; }
+.wanted-window { width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; padding: 0 24px 24px; border-radius: 16px 16px 0 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); outline: none; }
+.wanted-window header { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; margin: 0 -24px 18px; padding: 14px 18px 14px 24px; background: var(--bg-surface); border-bottom: 1px solid var(--border-subtle); }
+.wanted-window header button { display: grid; place-items: center; }
+.wanted-window .dataset-asks a, .wanted-window .dataset-form > p a { color: var(--accent-light); text-decoration: underline; text-underline-offset: 3px; }
+.wanted-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 14px; align-items: end; }
+.wanted-tick { display: flex; align-items: flex-start; gap: 9px; margin-top: -10px; line-height: 1.5; }
+.wanted-tick input { margin-top: 3px; }
+.wanted-column { display: grid; grid-template-columns: minmax(0, 1fr) 124px 34px; gap: 6px; width: 100%; }
+.wanted-column .dataset-remove:disabled { opacity: 0.3; }
+@media (min-width: 640px) { .wanted-window { border-radius: 16px; } }
 @media (max-width: 640px) {
   .dataset-condition { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
   .dataset-condition .dataset-field:nth-child(3), .dataset-condition span:nth-child(3) { grid-column: 1 / -1; grid-row: 2; }

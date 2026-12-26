@@ -34,6 +34,7 @@ import ProfilePage from './pages/ProfilePage';
 import DevelopersPage from './pages/DevelopersPage';
 import BountiesPage from './pages/BountiesPage';
 import BountyDetailPage from './pages/BountyDetailPage';
+import WantedPage from './pages/WantedPage';
 import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
@@ -123,6 +124,7 @@ export function AppRoutes() {
         <Route path="sovbounties" element={<BountiesPage />} />
         <Route path="bounties" element={<Navigate to="/sovbounties" replace />} />
         <Route path="bounties/:id" element={<BountyDetailPage />} />
+        <Route path="wanted/:id" element={<WantedPage />} />
         <Route path="rules/authenticity" element={<AuthenticityRulesPage />} />
         <Route path="sign-demo" element={<SignDemoPage />} />
 

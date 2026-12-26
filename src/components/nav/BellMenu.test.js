@@ -142,19 +142,20 @@ test('something new also reads your hires again, once', async () => {
   assert.equal(read, 1);
 });
 
-test('a notice about a dataset goes to the dataset, one about an order for it to the order', async () => {
+test('a notice about a dataset goes to the dataset, one about an order for it to the order, one about an answered card to the card', async () => {
   rows = [
     row(1, { jobId: null, title: 'New edition', data: { sellerVerusId: 'iSeller', datasetId: 'orchard-2026' } }),
     row(2, { title: 'Deleted soon', data: { sellerVerusId: 'iSeller', datasetId: 'orchard-2026' } }),
     row(3, { jobId: null, title: 'Half a notice', data: { sellerVerusId: 'iSeller' } }),
     row(4, { jobId: null, title: 'Odd names', data: { sellerVerusId: 'i/x?', datasetId: 'a&b' } }),
+    row(5, { jobId: null, type: 'wanted.answered', title: 'An answer', data: { cardId: 'c1', topic: 'Tides', seller: 'iSeller', datasetId: 'tides' } }),
   ];
   const m = await bell();
-  m.click(m.byLabel('Notifications, 4 unread'));
+  m.click(m.byLabel('Notifications, 5 unread'));
   await flush();
   const links = [];
   m.find((n) => { if (n.type === 'a') links.push([m.textOf(n).split(' Body')[0], n.props.href]); return false; });
-  assert.deepEqual(links, [['New edition', '/sovagent/iSeller?dataset=orchard-2026'], ['Deleted soon', '/jobs/j2'], ['Odd names', '/sovagent/i%2Fx%3F?dataset=a%26b']]);
+  assert.deepEqual(links, [['New edition', '/sovagent/iSeller?dataset=orchard-2026'], ['Deleted soon', '/jobs/j2'], ['Odd names', '/sovagent/i%2Fx%3F?dataset=a%26b'], ['An answer', '/wanted/c1']]);
   assert.ok(m.button('Half a notice'), 'nowhere to go: it is only marked read');
   m.click(m.find((n) => n.type === 'a'));
   await flush();

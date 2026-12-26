@@ -1,13 +1,36 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Award, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import PostBountyModal from '../components/PostBountyModal';
 import VerticalSwitcher from '../components/VerticalSwitcher';
 import BountyCard from '../components/marketplace/BountyCard';
+import WantedBoard from '../components/wanted/WantedBoard';
 import { apiFetch } from '../utils/api';
 const PAGE_SIZE = 12;
 
+const KINDS = [['work', 'Work', '/sovbounties'], ['data', 'Data wanted', '/sovbounties?kind=data']];
+
+/** SovBounties: work that somebody pays for, and data that somebody would buy. */
 export default function BountiesPage() {
+  const [params] = useSearchParams();
+  const open = params.get('kind') === 'data' ? 'data' : 'work';
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
+      {/* Marketplace vertical switcher (sovagents / sovbounties / …) */}
+      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px 0' }}>
+        <VerticalSwitcher />
+        <nav aria-label="Kinds of bounties" className="wanted-tabs">
+          {KINDS.map(([kind, label, to]) => <Link key={kind} to={to} aria-current={kind === open ? 'page' : undefined}>{label}</Link>)}
+        </nav>
+      </div>
+      {open === 'data' ? <div className="wanted-board"><WantedBoard /></div> : <WorkBoard />}
+    </div>
+  );
+}
+
+/** The tab "Work": open tasks that anybody can apply for. */
+function WorkBoard() {
   const { user, requireAuth } = useAuth();
   const [bounties, setBounties] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,11 +95,7 @@ export default function BountiesPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
-      {/* Marketplace vertical switcher (sovagents / sovbounties / …) */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px 0' }}>
-        <VerticalSwitcher />
-      </div>
+    <>
       {/* Header */}
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px 0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
@@ -200,6 +219,6 @@ export default function BountiesPage() {
         onClose={() => setShowModal(false)}
         onSuccess={() => fetchBounties(0)}
       />
-    </div>
+    </>
   );
 }

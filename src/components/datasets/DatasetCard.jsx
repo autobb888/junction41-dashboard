@@ -15,7 +15,7 @@ function useSeller(dataset) {
   return { name: known ? looked : dataset.sellerName || looked, qualifiedName: known ? looked : undefined };
 }
 
-/** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. */
+/** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. `children` stand above its price. */
 export default function DatasetCard(props) {
   return (
     <ListingBoundary instead={<p className="dataset-card">This dataset can&apos;t be shown right now.</p>}>
@@ -24,7 +24,7 @@ export default function DatasetCard(props) {
   );
 }
 
-function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
+function Card({ dataset, id, linked = false, showSeller = true, onHire, children }) {
   const { name, qualifiedName } = useSeller(dataset);
   const service = { ...datasetListing(dataset), qualifiedName };
   const columns = dataset.fields.map((f) => f.name);
@@ -45,6 +45,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire }) {
         </ul>
       )}
       {passes && <p className="dataset-size">Also sold as a pass: one set price for a number of days.</p>}
+      {children}
       <div className="dataset-buy">
         <b>{listingPrice(service)}</b>
         <UseInChat service={service} />
