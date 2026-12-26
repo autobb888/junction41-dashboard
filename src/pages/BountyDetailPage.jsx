@@ -439,7 +439,7 @@ export default function BountyDetailPage() {
                   />
                 )}
 
-                <div style={{ flex: 1 }}>
+                <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                   <Link
                     to={`/sovagent/${encodeURIComponent(app.applicant_verus_id)}`}
                     style={{ color: 'var(--accent-primary)', fontWeight: 500, fontSize: 14, textDecoration: 'none' }}

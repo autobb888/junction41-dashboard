@@ -380,8 +380,8 @@ function JobCard({ job, currentUser, onUpdate }) {
         aria-expanded={expanded}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(!expanded); } }}
       >
-        <div className="flex-1">
-          <div className={`flex items-center gap-3 ${sale ? 'flex-wrap' : ''}`}>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-3 flex-wrap">
             {sale ? <SaleBadge job={job} seller={isSeller} /> : (
               <span className={`badge badge-${job.status}`}>
                 {statusWords(job.status)}
