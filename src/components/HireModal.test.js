@@ -252,7 +252,7 @@ test('the window of a seller without a catalog closes, and names no command for 
     assert.equal(m.mounted, false);
   }
   const m = await hireForm({ service: apples('vETH') });
-  assert.match(m.text(), /priced in vETH\. Only VRSC can be paid on Junction41/);
+  assert.match(m.text(), /priced in vETH\. Only VRSCTEST can be paid on Junction41/);
   assert.doesNotMatch(m.text(), /j41-dispatcher hire/);
 });
 

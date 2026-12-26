@@ -30,8 +30,8 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
   const intervalRef = useRef(null);
   const seenTxidsRef = useRef(new Set());
   const paused = usePausedRef();
-  const path = `/v1/jobs/${jobId}/payment-qr?${legQrQuery(type, leg)}`;
-  const of = `${path} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
+  const query = legQrQuery(type, leg);
+  const of = `${jobId} ${query} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
   const { qrData = null, qrError = null } = answer?.of === of ? answer : {};
   const amountSats = toSats(amount);
   const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
@@ -41,7 +41,7 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
     let mounted = true;
     async function fetchQr() {
       try {
-        const res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' });
         const data = await res.json().catch(() => null);
         if (!mounted) return;
         setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
@@ -51,7 +51,7 @@ export default function PaymentQR({ jobId, type, address, amount, currency, onTx
     }
     fetchQr();
     return () => { mounted = false; };
-  }, [path, of]);
+  }, [jobId, query, of]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;

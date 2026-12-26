@@ -449,7 +449,7 @@ for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) {
       [orchard({ pricing: price('0.002') }), /^One row costs 0\.002 VRSCTEST now, not 0\.001 VRSCTEST\.$/],
       [orchard({ pricing: null }), /^It is not sold by the row any more\.$/],
       [orchard({ edition: { ...orchard().edition, sha256: '99'.repeat(32) } }), /changed.*price again/i],
-      [orchard({ pricing: price('0.001', 'vETH') }), /priced in vETH\. Only VRSC can be paid/],
+      [orchard({ pricing: price('0.001', 'vETH') }), /priced in vETH\. Only VRSCTEST can be paid/],
       [() => reply(404, {}), /not for sale right now/],
     ]) {
       newTab();
@@ -518,7 +518,7 @@ test('a price in a currency that cannot be paid here is no price: no key, no hir
   await m.press(CHECK);
   assert.deepEqual([m.offers(KEY), m.offers(GO)], [false, false]);
   assert.doesNotMatch(m.says(), /0\.3852|Total/);
-  assert.match(m.problems(), /^This dataset is priced in another currency now, and only VRSC can be paid on Junction41\. Load the new price; your question stays\.$/);
+  assert.match(m.problems(), /^This dataset is priced in another currency now, and only VRSCTEST can be paid on Junction41\. Load the new price; your question stays\.$/);
   server.sold = orchard({ pricing: price('0.002') });
   server.priced = (data) => reply(200, { data: { ...data, price: '0.002', amount: '0.428' } });
   await m.press('Load the new price');

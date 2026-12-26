@@ -562,7 +562,7 @@ test('signed out: sign in to see the price; the question stays', async () => {
 test('what cannot be bought here says why first, and has no form and no price to check', async () => {
   for (const [dataset, words] of [
     [orchard({ rows: 0 }), /This dataset has no rows right now, so there is nothing to buy\./],
-    [orchard({ pricing: price('0.1', 'vETH'), wholePrice: null }), /This dataset is priced in vETH\. Only VRSC can be paid on Junction41, so it cannot be hired here\./],
+    [orchard({ pricing: price('0.1', 'vETH'), wholePrice: null }), /This dataset is priced in vETH\. Only VRSCTEST can be paid on Junction41, so it cannot be hired here\./],
     [orchard({ wholePrice: price('4', 'vETH') }), /This dataset is priced in vETH/],
     [orchard({ pricing: null, wholePrice: null }), /This dataset can't be hired on this site right now\./],
     [orchard({ edition: undefined }), /This dataset can't be hired on this site right now\./],
