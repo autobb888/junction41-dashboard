@@ -56,7 +56,7 @@ test('I3: rework mode has no Cancel that drops the invoice; a failed fetch shows
   assert.match(a, /\{!rework && <button onClick=\{\(\) => \{ setInvoice\(null\); onCancel\(\); \}\} className="btn-secondary text-sm">Cancel<\/button>\}/);
   assert.match(a, /if \(rework && !invoice && invoiceLoadError\) \{/);
   assert.match(a, /onClick=\{\(\) => \{ setInvoiceLoadError\(null\); setInvoiceReload\(\(n\) => n \+ 1\); \}\}/);
-  assert.match(a, /\}, \[rework\?\.extensionId, rework\?\.amount, rework\?\.confirming, job\.id, invoiceReload\]\);/);
+  assert.match(a, /\}, \[rework\?\.extensionId, rework\?\.amount, rework\?\.confirming, job\.id, invoiceReload, unknown\]\);/);
   assert.match(a, /else setInvoiceLoadError\(apiErrorMessage\(d, 'Failed to get the rework invoice'\)\)/);
 });
 
