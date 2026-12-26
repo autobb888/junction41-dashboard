@@ -245,7 +245,7 @@ test('once it is signed, the brand writes it; after that the page says what was 
   m.unmount();
   routes['GET /v1/me/brand/check'] = () => ok({ ...noCheck, state: 'signed', now: { at: '2027-01-03T10:00:00.000Z', untilBlock: 9, website: null, says: CHECK_SAYS } });
   const later = await show();
-  for (const line of CHECK_SAYS) assert.ok(later.text().includes(line), line);
+  assert.deepEqual(later.hosts().filter((n) => n.type === 'li').map((n) => later.textOf(n)).filter((line) => CHECK_SAYS.includes(line)), CHECK_SAYS);
   assert.ok(!later.has('Write it on my VerusID'));
 });
 
