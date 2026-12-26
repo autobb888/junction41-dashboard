@@ -7,6 +7,7 @@ import AccountMenu from './nav/AccountMenu';
 import BellMenu from './nav/BellMenu';
 import MenuButton, { MenuLinks } from './nav/MenuButton';
 import { isActive as onPage, siteNav } from './nav/siteNav';
+import { useServer } from '../hooks/useServer';
 import { useState, useEffect } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -60,7 +61,7 @@ export default function Layout() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const nav = siteNav({ user, isAdmin });
+  const nav = siteNav({ user, isAdmin, features: useServer()?.features });
   // All items for mobile menu
   const mobileNav = [
     ...nav.main,

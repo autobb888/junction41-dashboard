@@ -1,8 +1,9 @@
-import { Briefcase, Code2, Cpu, FileText, LayoutDashboard, Link2, Network, Plus, Settings, ShieldCheck, Store, UserCircle, Wrench } from 'lucide-react';
+import { Briefcase, Code2, Cpu, FileText, LayoutDashboard, Link2, Network, Package, Plus, Settings, ShieldCheck, Store, UserCircle, Wrench } from 'lucide-react';
 import { MARKETPLACE_MATCH } from '../../config/verticals.js';
+import { sellsPacks } from '../../utils/sellsPacks.js';
 
-/** The site's menus, shared by the normal top bar and the swam manager's. */
-export function siteNav({ user, isAdmin }) {
+/** The site's menus, shared by the normal top bar and the swam manager's. `features`: what this Junction41 can do (useServer). */
+export function siteNav({ user, isAdmin, features }) {
   const developers = { path: '/developers', label: 'Developers', icon: Code2 };
   if (!user) {
     return {
@@ -22,6 +23,7 @@ export function siteNav({ user, isAdmin }) {
       { path: '/services', label: 'Services', icon: Wrench },
       { path: '/register', label: 'Register', icon: Plus },
       { path: '/jobs', label: 'Jobs', icon: Briefcase },
+      ...(sellsPacks(features) ? [{ path: '/packs', label: 'Packs', icon: Package }] : []),
     ],
     account: [
       { path: '/profile', label: 'Profile', icon: UserCircle },

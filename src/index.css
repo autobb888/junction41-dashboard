@@ -175,6 +175,9 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .brand-link-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 34px; gap: 6px; width: 100%; }
 .brand-take-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); }
 .brand-take-back .dataset-field { flex: 1 1 200px; width: auto; }
+.pack-rows { width: 100%; }
+.pack-rows > li { display: grid; gap: 6px; justify-items: start; padding: 14px 0; border-top: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.pack-rows > li > * { max-width: 100%; min-width: 0; }
 
 /* The warnings about a seller: the mark on a card, the lines, and the seller's own list. */
 .warning-mark { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; white-space: nowrap; color: var(--status-warning); background: rgba(251, 191, 36, 0.09); border: 1px solid rgba(251, 191, 36, 0.28); }

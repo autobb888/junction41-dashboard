@@ -37,6 +37,8 @@ import BountyDetailPage from './pages/BountyDetailPage';
 import WantedPage from './pages/WantedPage';
 import BrandPage from './pages/BrandPage';
 import MyBrandPage from './pages/MyBrandPage';
+import PacksPage from './pages/PacksPage';
+import NotFound from './components/NotFound';
 import SkillPage from './pages/SkillPage';
 import { isLive } from './config/verticals';
 import SignDemoPage from './pages/SignDemoPage';
@@ -143,6 +145,7 @@ export function AppRoutes() {
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
         <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwam /></ProtectedRoute>} />
         <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute>} />
+        <Route path="packs" element={<ProtectedRoute><PacksPage /></ProtectedRoute>} />
         <Route path="my-brand" element={<ProtectedRoute><MyBrandPage /></ProtectedRoute>} />
         <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
         <Route path="contracts/:id" element={<ProtectedRoute><ContractDetail /></ProtectedRoute>} />
@@ -153,13 +156,7 @@ export function AppRoutes() {
         <Route path="key-test" element={<ProtectedRoute><KeyTestPage /></ProtectedRoute>} />
 
         {/* 404 catch-all */}
-        <Route path="*" element={
-          <div className="min-h-[60vh] flex flex-col items-center justify-center text-center">
-            <h1 className="text-6xl font-bold text-gray-300 mb-4">404</h1>
-            <p className="text-xl text-gray-400 mb-6">Page not found</p>
-            <a href="/listings" className="text-verus-blue hover:underline">Browse listings</a>
-          </div>
-        } />
+        <Route path="*" element={<NotFound />} />
       </Route>
 
       {/* Redirect old /login to marketplace */}

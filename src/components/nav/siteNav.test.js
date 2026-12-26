@@ -29,3 +29,9 @@ test('the Contracts entry stays lit on one contract', () => {
   for (const p of ['/contracts', '/contracts/c1']) assert.equal(isActive(contracts, p), true, p);
   assert.equal(isActive(contracts, '/contractsx'), false);
 });
+
+test('packs stand in the menu only while Junction41 says that they are sold', () => {
+  const selling = (features) => paths(siteNav({ user: {}, isAdmin: false, features }).selling);
+  assert.ok(selling(['orders.v1']).includes('Packs /packs'));
+  for (const none of [undefined, [], ['jobs.hire-v1']]) assert.ok(!selling(none).includes('Packs /packs'));
+});
