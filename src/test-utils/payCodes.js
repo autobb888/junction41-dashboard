@@ -42,7 +42,14 @@ export function testId(word, version = 102) {
 
 export const SELLER_R = testId('seller', 60);
 export const FEE_R = testId('fee', 60);
-const SIGNER = testId('signer');
+/** Who signs Junction41's codes on testnet: agentplatform@. The golden ones name somebody else. */
+export const SIGNER = 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW';
+export const GOLDEN_SIGNER = testId('signer');
+/** The server's own signed code with an end (backend: test/wallet-requests/pay-code.golden.ts). */
+export const GOLDEN_END = {
+  address: 'RFzAZGqmJRwYQz3Y7FwYJVD5mnNGZXRDY6', sats: 950043211, lastBlock: 1400090,
+  uri: 'verus://1/ATcAEAIFAQKm756iNWNeMoEk_zQp25-ekbZOLQECMSIsIp91RYjJr35m41UmTpQkCiJLAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAQIa9bgBXGTTmrRMYOrYMX-fWptsTP5g4S9rEAcHBwcHBwcHBwcHBwcHBwcBATWJ_kuCoDgCFEmQigPkZmxDNr_tonRCQyk5X0bZpu-eojVjXjKBJP80KdufnpG2Ti3-Gl0VAA',
+};
 
 /** [version, ...hash] of an address, without its checksum. */
 function bytesOf(address) {
@@ -62,29 +69,29 @@ const sized = (bytes) => [...size(bytes.length), ...bytes];
 const id = (address) => [1, 2, ...bytesOf(address).slice(1)];
 export const encode = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** The invoice in both codes. */
-export function invoiceBytes({ address, sats, testnet = true, flags = testnet ? 129 : 1, coin = COIN[testnet] }) {
+/** The invoice in both codes. `lastBlock`: until when a wallet takes it, or null. */
+export function invoiceBytes({ address, sats, testnet = true, lastBlock = null, flags = (testnet ? 129 : 1) + (lastBlock ? 8 : 0), coin = COIN[testnet] }) {
   const [version, ...hash] = bytesOf(address);
-  return [...size(flags), ...size(sats), version === 60 ? 2 : 4, ...sized(hash), ...bytesOf(coin).slice(1)];
+  return [...size(flags), ...size(sats), version === 60 ? 2 : 4, ...sized(hash), ...bytesOf(coin).slice(1), ...(lastBlock === null ? [] : size(lastBlock))];
 }
 
 export const bareCode = (invoice) => `i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/iEETy7La3FTN2Sd2hNRgepek5S8x8eeUeQ/${encode([4, ...sized(invoice)])}`;
 
-/** The signed request around it. `details` are the objects in it: one, unless a test says otherwise. */
-export function signedCode(invoice, { testnet = true, signature = 70, details, flags = testnet ? 183 : 167, after = [] } = {}) {
+/** The signed request around it. `details` are the objects in it: one, unless a test says otherwise. `answers`: does it ask for an answer? */
+export function signedCode(invoice, { testnet = true, signature = 70, signer = SIGNER, chain = COIN[testnet], requestId = COIN.true, madeAt = 1783700000, answers = true, details, flags = (testnet ? 55 : 39) + (answers ? 128 : 0), after = [] } = {}) {
   return `verus://1/${encode([
     1, ...size(flags),
-    0, 16, 2, 5, ...id(COIN[testnet]), ...id(SIGNER), ...sized(Array(signature).fill(9)),
-    ...id(COIN.true), ...size(1783700000), ...sized(Array(16).fill(7)),
+    0, 16, 2, 5, ...id(chain), ...id(signer), ...sized(Array(Math.abs(signature)).fill(signature < 0 ? 3 : 9)),
+    ...id(requestId), ...size(madeAt), ...sized(Array(16).fill(7)),
     ...(details ?? [1, 1, ...sized(invoice)]),
-    1, 1, ...sized([...new TextEncoder().encode(ANSWER)]), ...after,
+    ...(answers ? [1, 1, ...sized([...new TextEncoder().encode(ANSWER)])] : []), ...after,
   ])}`;
 }
 
 /** What GET /v1/jobs/:id/payment-qr and /refund-invoice give for a payment: both codes, with the amount and address beside them. */
-export function payCode(address, amount, { signed = true, currency = 'VRSCTEST', ...more } = {}) {
-  const invoice = invoiceBytes({ address, sats: Math.round(amount * 1e8) });
-  return { address, amount, currency, qrString: 'q', deeplink: bareCode(invoice), genericRequestDeeplink: signed ? signedCode(invoice) : null, acceptsConversion: false, isTestnet: true, ...more };
+export function payCode(address, amount, { signed = true, currency = 'VRSCTEST', lastBlock = null, signer, ...more } = {}) {
+  const invoice = (end) => invoiceBytes({ address, sats: Math.round(amount * 1e8), lastBlock: end });
+  return { address, amount, currency, qrString: 'q', deeplink: bareCode(invoice(null)), genericRequestDeeplink: signed ? signedCode(invoice(lastBlock), { answers: lastBlock === null, signer }) : null, acceptsConversion: false, isTestnet: true, ...more };
 }
 
 /** The server's answer to `url`, a GET /v1/jobs/:id/payment-qr of this hire. `legs`: what its extensions, reworks and restarts cost, by id. */

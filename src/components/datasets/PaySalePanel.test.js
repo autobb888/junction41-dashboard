@@ -842,7 +842,7 @@ test('for a wallet that cannot read the signed code the older one takes its plac
 test('a code that asks for anything else than this order is not shown, for either part, whether the answer owns up to it or not', async () => {
   for (const [part, over] of [['fee', {}], ['agent', { payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } }]]) {
     const { address, amount } = CODES[part];
-    for (const [what, wrong] of Object.entries({ 'a satoshi more': payCode(address, amount + 1e-8), 'another address': payCode(testId('somebody else'), amount), 'the other part': CODES[part === 'fee' ? 'agent' : 'fee'] })) for (const beside of [{ address, amount }, {}]) {
+    for (const [what, wrong] of Object.entries({ 'a satoshi more': payCode(address, amount + 1e-8), 'another address': payCode(testId('somebody else'), amount), 'the other part': CODES[part === 'fee' ? 'agent' : 'fee'], 'another signer': payCode(address, amount, { signer: testId('signer'), lastBlock: 1400090 }) })) for (const beside of [{ address, amount }, {}]) {
       shop = open(saleJob('sealed', over));
       shop.instead = (path) => (path.includes('payment-qr') ? [200, { data: { type: part, ...wrong, ...beside } }] : null);
       const m = await page();
@@ -852,6 +852,30 @@ test('a code that asks for anything else than this order is not shown, for eithe
       m.unmount();
     }
   }
+});
+
+test('a code with an end is asked for again every 10 minutes; one that came out wrong takes the shown one away', async () => {
+  const { address, amount } = CODES.fee;
+  const code = (lastBlock) => payCode(address, amount, { lastBlock });
+  let now = [200, { data: { type: 'fee', ...code(1400090) } }];
+  shop.instead = (path) => (path.includes('payment-qr') ? now : null);
+  const m = await page();
+  assert.deepEqual(codes(m), [code(1400090).genericRequestDeeplink]);
+  now = [200, { data: { type: 'fee', ...code(1400100) } }];
+  await later(9 * 60);
+  assert.equal(shop.types.length, 1);
+  await later(75);
+  assert.deepEqual([shop.types.length, codes(m)], [2, [code(1400100).genericRequestDeeplink]]);
+  now = [503, {}];
+  await later(10 * 60 + 15);
+  assert.deepEqual(codes(m), [code(1400100).genericRequestDeeplink], 'no answer: the code stays');
+  now = [500, { error: { code: 'PAY_CODE_MISMATCH', message: 'x' } }];
+  await later(30);
+  assert.deepEqual(codes(m), []);
+  assert.match(says(m), /You can't pay right now: .* Don't pay another way\. This page goes on asking\./);
+  now = [200, { data: { type: 'fee', ...code(1400130) } }];
+  await later(30);
+  assert.deepEqual(codes(m), [code(1400130).genericRequestDeeplink]);
 });
 
 test('any price: the code of each part is shown, and what it asks for is what the order says', async () => {

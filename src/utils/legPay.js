@@ -7,6 +7,8 @@
 // both outputs (the CLI `sendcurrency` command). The old panels sent one txid as both legs, which is only right for
 // that combined transaction.
 
+import { amountText } from './currency.js';
+
 /** The backend's text when the watcher could not tell which open payment a transaction was for. */
 export const AMBIGUOUS_PAYMENT_MESSAGE = "We couldn't tell which payment this is. Paste the txid into the payment it was for.";
 
@@ -142,6 +144,9 @@ export function openFromRecorded(legsRecorded) {
  * sovagent's part from the sovagent, the platform fee from the platform). The text here is only the fallback for a
  * backend that sent none.
  */
+/** Of a payment that came to an address of the seller that no longer counts (the job view's paidTwice, with `revokedIn`), what became of it. */
+export const wentToRevoked = ({ amount, revokedIn }, currency) => `You paid ${amountText(amount)} ${currency ?? ''} to an address that no longer counts: the seller's VerusID was revoked in block ${revokedIn}, before your payment was in a block. So it doesn't count here.`;
+
 /** How a stranded payment comes back, when the backend sent no message (final fix wave, T5: never "contact support"). */
 export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and the platform fee by the platform. The transactions are listed below.";
 
@@ -160,7 +165,14 @@ export function strandedNotices(job) {
     message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${STRANDED_RETURN_FALLBACK}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
-  return [...react, ...ext];
+  const again = job?.payment?.paidTwice;
+  const revoked = (Array.isArray(again) && !job.sale ? again : []) // an order for data says it in its own card (saleStage.js)
+    .filter((p) => p?.revokedIn).map((p) => ({
+    id: p.legId ?? p.txid,
+    message: `${wentToRevoked(p, job.currency)} ${p.message || STRANDED_RETURN_FALLBACK}`,
+    txids: [p.txid].filter((t) => isTxid(t)),
+  }));
+  return [...react, ...ext, ...revoked];
 }
 
 /**

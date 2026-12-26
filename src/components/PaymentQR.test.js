@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
-import { FEE_R, GOLDEN, SELLER_R, bareCode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
+import { FEE_R, GOLDEN, GOLDEN_END, SELLER_R, bareCode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
 
 const STUBS = { 'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }" };
 /** In a part of the screen that may be in the background, as the swam manager's other projects are. */
@@ -138,14 +138,106 @@ function assertRefused(what) {
 }
 
 test("the server's own codes are shown for the payment they are for", async () => {
-  for (const [address, sats, testnet, bare, signed] of GOLDEN.filter(([, , testnet]) => testnet)) {
-    assert.ok(testnet);
+  const { address: to, sats: owed, uri } = GOLDEN_END;
+  for (const [address, sats, , bare, signed] of [[to, owed, true, bareCode(invoiceBytes({ address: to, sats: owed })), uri]]) {
     await code(res(200, { data: { address, amount: sats / 1e8, currency: 'VRSCTEST', deeplink: bare, genericRequestDeeplink: signed } }), { address, amount: sats / 1e8 });
     assert.deepEqual([drawn(), links()], [[signed], [signed]]);
     assert.ok(m.text().includes(address));
     m.click(m.button('Other wallet?'));
     assert.deepEqual([drawn(), links()], [[bare], [bare]]);
     m.unmount();
+  }
+});
+
+test('a code that names another signer than Junction41 is not shown, and no other one beside it', async () => {
+  const seen = GOLDEN.filter(([, , testnet]) => testnet);
+  assert.ok(seen.length > 0);
+  for (const [address, sats, , bare, signed] of seen) { // the server's golden codes are signed by a made-up identity
+    await code(res(200, { data: { address, amount: sats / 1e8, currency: 'VRSCTEST', deeplink: bare, genericRequestDeeplink: signed } }), { address, amount: sats / 1e8 });
+    assertRefused('the golden ones');
+  }
+  for (const lastBlock of [null, 1400090]) {
+    await code(res(200, { data: { ...payCode(FEE_R, 0.1, { lastBlock, signer: testId('somebody else') }), signer: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW' } }));
+    assertRefused(`with the end ${lastBlock}`);
+  }
+});
+
+/** Lets the clock of installFakeTimers run, in steps of 5 seconds, with the answers in between. */
+const passing = (clock) => async (minutes) => { for (let s = 0; s < minutes * 60; s += 5) { clock.advance(5000); for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); } };
+
+test('a code with an end is asked for again every 10 minutes while it is looked at, and stays until the next one is there', async () => {
+  const clock = installFakeTimers(1e12);
+  const page = globalThis.document;
+  globalThis.document = { visibilityState: 'visible' };
+  const pass = passing(clock);
+  let asked = 0;
+  const ends = (lastBlock) => () => { asked += 1; return res(200, { data: payCode(FEE_R, 0.1, { lastBlock }) })(); };
+  const shownNow = (lastBlock) => assert.deepEqual(drawn(), [payCode(FEE_R, 0.1, { lastBlock }).genericRequestDeeplink]);
+  try {
+    await code(ends(1400090));
+    shownNow(1400090);
+    answer = ends(1400100);
+    await pass(9.5);
+    assert.equal(asked, 1);
+    await pass(1);
+    assert.equal(asked, 2);
+    shownNow(1400100);
+    globalThis.document.visibilityState = 'hidden';
+    await pass(30);
+    assert.equal(asked, 2, 'nobody looks');
+    globalThis.document.visibilityState = 'visible';
+    answer = () => { asked += 1; return res(503, {})(); };
+    await pass(1);
+    assert.ok(asked > 3, 'no answer: it asks again soon');
+    shownNow(1400100);
+    answer = ends(1400130);
+    await pass(1);
+    shownNow(1400130);
+    const before = asked;
+    await pass(9);
+    assert.equal(asked, before, 'and then every 10 minutes again');
+    m.unmount();
+    assert.deepEqual(clock.active(), []);
+
+    // The next one is held against the hire too, and so is a refusal that comes with it.
+    await code(ends(1400090));
+    answer = res(200, { data: payCode(testId('somebody else'), 0.1, { lastBlock: 1400100 }) });
+    await pass(10.5);
+    assertRefused('the next code');
+    await code(ends(1400090));
+    answer = res(409, { error: { code: 'LEG_ALREADY_RECORDED', message: 'This leg is already paid.' } });
+    await pass(10.5);
+    assert.deepEqual([drawn(), m.text()], [[], 'This leg is already paid.']);
+    m.unmount();
+
+    asked = 0;
+    await code(ends(null));
+    await pass(30);
+    assert.equal(asked, 1, "today's code has no end, and is asked for once");
+  } finally {
+    globalThis.document = page;
+    clock.restore();
+  }
+});
+
+test("Junction41's own code did not come out right: none is shown, also not the one before, until there is a right one", async () => {
+  const clock = installFakeTimers(1e12);
+  const page = globalThis.document;
+  globalThis.document = { visibilityState: 'visible' };
+  const wrong = res(500, { error: { code: 'PAY_CODE_MISMATCH', message: 'x' } });
+  const told = () => { assert.deepEqual([drawn(), links()], [[], []]); assert.match(m.text(), /^You can't pay right now: .* Don't pay another way\. This page asks again by itself\.$/); };
+  try {
+    await code(wrong);
+    told();
+    answer = res(200, { data: payCode(FEE_R, 0.1, { lastBlock: 1400090 }) });
+    await passing(clock)(0.5);
+    assert.equal(drawn().length, 1);
+    answer = wrong;
+    await passing(clock)(10.5);
+    told();
+  } finally {
+    globalThis.document = page;
+    clock.restore();
   }
 });
 
@@ -174,9 +266,14 @@ test('nor one for a hire that says nothing of where or how much', async () => {
   }
 });
 
-test('of two codes only the right one is shown, and what it pays stands beside it', async () => {
+test('of two codes that say different things none is shown; one that can\'t be read is passed over', async () => {
   const other = payCode(testId('somebody else'), 7);
-  for (const [answer, right] of [[{ ...payCode(FEE_R, 0.1), genericRequestDeeplink: other.genericRequestDeeplink }, OLDER], [{ ...payCode(FEE_R, 0.1), deeplink: other.deeplink }, SIGNED]]) {
+  for (const one of ['deeplink', 'genericRequestDeeplink']) {
+    await code(res(200, { data: { ...payCode(FEE_R, 0.1), [one]: other[one] } }));
+    assertRefused(one);
+  }
+  const cut = (uri) => uri.slice(0, -4);
+  for (const [answer, right] of [[{ ...payCode(FEE_R, 0.1), genericRequestDeeplink: cut(SIGNED) }, OLDER], [{ ...payCode(FEE_R, 0.1), deeplink: cut(OLDER) }, SIGNED]]) {
     await code(res(200, { data: { ...answer, amount: 7, address: other.address } }));
     assert.deepEqual([drawn(), links()], [[right], [right]]);
     assert.match(m.text(), /to pay 0\.1000 VRSCTEST/);

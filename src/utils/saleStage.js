@@ -5,7 +5,7 @@
 // by the server, and a sentence with a time in it stays true when that time has passed (see payBefore).
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
-import { isTxid, legKey, seenForLeg } from './legPay.js';
+import { isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
 import { checkWords } from './saleCheck.js';
 
 /** An order for a dataset of a seller's catalog. The old listing without a catalog (`default`) isn't one. */
@@ -263,7 +263,8 @@ function moneyForBuyer(job, parts, { over, died }) {
     note(`You paid the platform fee more than once, and the order is over. Junction41 owes you all of it: ${sums.join(' + ')} = ${sums.reduce(addAmounts)} ${job.currency}. Ask support for it, with these transactions.`, platformFeeTxid, ...again.map((p) => p.txid));
   } else if (platformFeeReturnNote) note(`Junction41 owes you the platform fee of ${coins(feeAmount)}. ${ASK_SUPPORT}`, platformFeeTxid);
   for (const p of paidTwice ?? []) {
-    if (p.part !== 'fee') note(`You paid the seller twice. ${fromSeller(p, [`The second payment, ${coins(p.amount)},`, `the second payment, ${coins(p.amount)},`])}`, p.refundTxid ?? p.txid);
+    if (p.revokedIn) note(`${wentToRevoked(p, job.currency)} ${fromSeller(p, ['The money', 'it'])}${over ? '' : " If the order still asks for a payment, use the code that it shows now, not an old one."}`, p.refundTxid ?? p.txid);
+    else if (p.part !== 'fee') note(`You paid the seller twice. ${fromSeller(p, [`The second payment, ${coins(p.amount)},`, `the second payment, ${coins(p.amount)},`])}`, p.refundTxid ?? p.txid);
     else if (p.status === 'refunded') note(`You paid the platform fee twice. Junction41 has sent ${coins(p.amount)} back to you.`, p.refundTxid ?? p.txid);
     else if (!platformFeeReturnNote) note(`You paid the platform fee twice. Junction41 owes you ${coins(p.amount)}. ${ASK_SUPPORT}`, p.txid);
   }
@@ -291,8 +292,11 @@ function moneyForSeller(job, parts, { over, died }) {
     if (status === 'refunded') note(`You have sent ${coins(amount)} back to the buyer.`, refundTxid);
     else note(paymentConfirmed ? `You owe the buyer ${coins(amount)}: ${REFUND_LIST}` : `The buyer paid ${coins(amount)} for this order, which is over. Once that is confirmed, ${REFUND_LIST}`);
   }
-  for (const { amount, status, paymentConfirmed, refundTxid } of (paidTwice ?? []).filter((p) => p.part !== 'fee')) {
-    if (status === 'refunded') note(`The buyer paid you twice. You have sent the second payment of ${coins(amount)} back to the buyer.`, refundTxid);
+  for (const { amount, status, paymentConfirmed, refundTxid, revokedIn } of (paidTwice ?? []).filter((p) => p.part !== 'fee')) {
+    if (revokedIn) {
+      const came = `The buyer paid ${coins(amount)} to an address of yours that no longer counts: your VerusID was revoked in block ${revokedIn}.`;
+      note(status === 'refunded' ? `${came} You have sent it back to the buyer.` : `${came} ${paymentConfirmed ? 'You owe it to the buyer: ' : 'Once the payment is confirmed, '}${REFUND_LIST}`, refundTxid);
+    } else if (status === 'refunded') note(`The buyer paid you twice. You have sent the second payment of ${coins(amount)} back to the buyer.`, refundTxid);
     else note(`The buyer paid you twice. ${paymentConfirmed ? `You owe the buyer the second payment of ${coins(amount)}: ` : `Once the second payment of ${coins(amount)} is confirmed, `}${REFUND_LIST}`);
   }
   for (const { sellerMessage, txid } of besideOf(job)) if (sellerMessage) note(sellerMessage, txid);

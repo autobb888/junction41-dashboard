@@ -422,6 +422,19 @@ test('paid twice: each one comes back, the seller\'s from the seller and the fee
   assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, part: 'fee', status: 'refunded', refundTxid: FEE_TX }] } })), /^You paid the platform fee twice\. Junction41 has sent 0\.0214 VRSCTEST back to you\.$/);
 });
 
+test('money that came to an address that no longer counts was not paid twice, and both sides read what happened', () => {
+  const gone = { txid: OTHER_TX, part: 'seller', legId: 'hire2:x', amount: 0.0214, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm', revokedIn: 1400001 };
+  const BUYER = "You paid 0.0214 VRSCTEST to an address that no longer counts: the seller's VerusID was revoked in block 1400001, before your payment was in a block. So it doesn't count here.";
+  const SELLER = 'The buyer paid 0.0214 VRSCTEST to an address of yours that no longer counts: your VerusID was revoked in block 1400001.';
+  const LIST = "it is in your dispatcher's refund list. Send it from there (j41-dispatcher refunds approve), not by hand.";
+  const of = (who, stage, over) => who(stage, { payment: { paidTwice: [{ ...gone, ...over }] } }).money;
+  assert.deepEqual(of(buyer, 'sealed'), [{ text: `${BUYER} The money comes back to you from the seller, once they have approved it. You don't have to do anything. If the order still asks for a payment, use the code that it shows now, not an old one.`, txids: [OTHER_TX] }]);
+  assert.deepEqual(of(buyer, 'closed', { status: 'refunded', refundTxid: FEE_TX }), [{ text: `${BUYER} The seller has sent it back to you.`, txids: [FEE_TX] }]);
+  assert.deepEqual(of(seller, 'sealed'), [{ text: `${SELLER} You owe it to the buyer: ${LIST}`, txids: [] }]);
+  assert.deepEqual(of(seller, 'sealed', { paymentConfirmed: false }), [{ text: `${SELLER} Once the payment is confirmed, ${LIST}`, txids: [] }]);
+  assert.deepEqual(of(seller, 'closed', { status: 'refunded', refundTxid: FEE_TX }), [{ text: `${SELLER} You have sent it back to the buyer.`, txids: [FEE_TX] }]);
+});
+
 test('the fee paid twice on an order that is over: one line, with the sums and the total', () => {
   const again = (txid, over) => ({ txid, part: 'fee', legId: null, amount: 0.00107, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm', ...over });
   const owed = (paidTwice) => buyer('closed', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: END, paidTwice } }).money;

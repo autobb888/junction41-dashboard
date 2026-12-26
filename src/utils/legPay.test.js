@@ -90,4 +90,9 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   assert.match(m.STRANDED_RETURN_FALLBACK, /returned by the sovagent and the platform fee by the platform/);
   assert.doesNotMatch(`${ext[0].message} ${m.strandedNotices(job)[0].message}`, /contact support/i);
   assert.deepEqual(m.strandedNotices({}), []);
+  // Paid to an address that no longer counts: not paid twice, and what became of it is the server's own message.
+  const back = { txid: 'e'.repeat(64), part: 'seller', legId: 'hire2:x', amount: 5, status: 'owed', message: 'It comes back.', revokedIn: 1400001 };
+  const job2 = { currency: 'VRSCTEST', payment: { paidTwice: [back, { ...back, revokedIn: undefined }] } };
+  assert.deepEqual(m.strandedNotices(job2), [{ id: 'hire2:x', message: "You paid 5 VRSCTEST to an address that no longer counts: the seller's VerusID was revoked in block 1400001, before your payment was in a block. So it doesn't count here. It comes back.", txids: ['e'.repeat(64)] }]);
+  assert.deepEqual(m.strandedNotices({ ...job2, sale: { stage: 'sealed' } }), [], 'the card of the order says it');
 });

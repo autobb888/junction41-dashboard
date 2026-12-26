@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePausedRef } from '../context/PausedContext';
 import { fetchWithin } from '../utils/fetchWithin';
+import { codeEnds, NO_RIGHT_CODE, RENEW_MS } from '../utils/payCode';
 import { troubleText } from '../utils/saleKey';
 
 const LIMIT_MS = 15_000;
@@ -17,6 +18,7 @@ const WORDS = {
 };
 
 function refusalOf({ code, status, says }) {
+  if (code === 'PAY_CODE_MISMATCH') return { kind: 'trouble', isWrong: true, text: `${NO_RIGHT_CODE} This page goes on asking.` };
   const text = WORDS[code] ?? says ?? troubleText(code);
   if (NEWS.includes(code)) return { kind: 'news', text };
   // A refusal that names no code isn't Junction41's: something in between said no, and may not the next time.
@@ -30,7 +32,9 @@ function refusalOf({ code, status, says }) {
  * its `text` and is
  *   news     about a payment. The order is read again (`onRefused`), which should bring the next step; if not, this asks again
  *   final    asked for no more
- *   trouble  no answer, or none of Junction41's rules: it asks again, and an invoice that was there stays
+ *   trouble  no answer, or none of Junction41's rules: it asks again, and an invoice that was there stays, unless Junction41 says
+ *            that its own code isn't right (`isWrong`)
+ * A code with an end is asked for again while it is there.
  */
 export function useInvoice({ jobId, part, stage, onRefused }) {
   const of = `${jobId}/${part}`;
@@ -49,7 +53,8 @@ export function useInvoice({ jobId, part, stage, onRefused }) {
       if (stopped) return;
       const kind = now.refusal?.kind;
       if (kind === 'news' || kind === 'trouble') due = 0;
-      setAnswer((was) => (kind === 'trouble' && was.of === of ? { ...now, invoice: was.invoice } : now));
+      else if (codeEnds(now.invoice)) due = Date.now() + RENEW_MS;
+      setAnswer((was) => (kind === 'trouble' && !now.refusal.isWrong && was.of === of ? { ...now, invoice: was.invoice } : now));
       if (kind === 'news' || kind === 'final') tell.current();
     }
     const look = () => { if (Date.now() >= due && !paused.current && document.visibilityState !== 'hidden') ask(); };

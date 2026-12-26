@@ -16,7 +16,8 @@ import { isTxid, AMBIGUOUS_PAYMENT_MESSAGE } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { refundDue } from '../utils/disputeNext';
-import { toSats, WRONG_CODE } from '../utils/payCode';
+import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
+import { apiErrorMessage } from '../utils/paymentState';
 import { fetchDispute } from '../utils/readDispute';
 import OtherWallet from './OtherWallet';
 
@@ -36,19 +37,23 @@ export default function RefundPayPanel({ job, onRecorded }) {
 
   useEffect(() => {
     let live = true;
+    let due = Infinity; // when the code is asked for again: one with an end, while it is shown
+    async function ask(isShown) {
+      due = Infinity;
+      const res = await apiFetch(`/v1/jobs/${encodeURIComponent(job.id)}/refund-invoice`).catch(() => null);
+      const body = await res?.json().catch(() => null);
+      if (!live) return;
+      const isWrong = body?.error?.code === 'PAY_CODE_MISMATCH';
+      if (isShown && !isWrong && !(res?.status < 500)) { due = 0; return; } // no answer: the code that is here stays
+      const trouble = !res ? 'Could not reach Junction41. Check your connection and try again.' : res.ok && body?.data ? null : apiErrorMessage(body, 'Could not make the refund invoice.');
+      setInvoice(trouble ? null : body.data);
+      setError(isWrong ? `${NO_RIGHT_CODE} This page asks again by itself.` : trouble);
+      if (isWrong || codeEnds(body?.data)) due = Date.now() + (isWrong ? 0 : RENEW_MS);
+    }
     fetchDispute(job.id).then((read) => { if (live) setDispute(read); });
-    (async () => {
-      try {
-        const res = await apiFetch(`/v1/jobs/${encodeURIComponent(job.id)}/refund-invoice`);
-        const body = await res.json().catch(() => null);
-        if (!live) return;
-        if (res.ok && body?.data) setInvoice(body.data);
-        else setError(body?.error?.message || 'Could not make the refund invoice.');
-      } catch {
-        if (live) setError('Could not reach Junction41. Check your connection and try again.');
-      }
-    })();
-    return () => { live = false; };
+    ask(false);
+    const timer = setInterval(() => { if (Date.now() >= due && document.visibilityState !== 'hidden') ask(true); }, 30_000);
+    return () => { live = false; clearInterval(timer); };
   }, [job.id]);
 
   async function submit() {

@@ -7,7 +7,7 @@ import { usePayLink } from '../hooks/usePayLink';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
-import { toSats, WRONG_CODE } from '../utils/payCode';
+import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
 import { apiErrorMessage } from '../utils/paymentState';
 import { slowingDown } from '../utils/slowingDown';
@@ -27,7 +27,8 @@ const NO_CODE_YET = 'There is no code for this payment at the moment. This page 
  *
  * `address` and `amount` are what the hire says (utils/payCode.js payTo): a code that pays anything else isn't shown. While the
  * address is null, nobody can be paid, and no code is asked for. When Junction41 has no answer (the node may be away for a moment), the
- * code is asked for again until there is one, or a refusal.
+ * code is asked for again until there is one, or a refusal. A code with an end is asked for again while it is shown, and stays until
+ * the next one is there.
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  */
@@ -40,7 +41,7 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
   const paused = usePausedRef();
   const query = legQrQuery(type, leg);
   const of = `${jobId} ${query} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
-  const { qrData = null, qrError = null, isAskedAgain = false } = answer?.of === of ? answer : {};
+  const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = answer?.of === of ? answer : {};
   const amountSats = toSats(amount);
   const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
 
@@ -50,22 +51,30 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
     let mounted = true;
     let asking = false;
     let timer = null;
+    let renewal = null;
+    const look = () => { if (!asking && !paused.current && document.visibilityState !== 'hidden') fetchQr(); };
     async function fetchQr() {
       asking = true;
       const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' }).catch(() => null);
       const data = await res?.json().catch(() => null);
       asking = false;
       if (!mounted) return;
+      clearInterval(renewal);
       if (!res || res.status >= 500) {
-        setAnswer({ of, isAskedAgain: true });
-        timer ??= setInterval(slowingDown(() => { if (!asking && !paused.current && document.visibilityState !== 'hidden') fetchQr(); }), 5000);
+        const isWrong = data?.error?.code === 'PAY_CODE_MISMATCH';
+        setAnswer((was) => (was?.of === of && was.qrData && !isWrong ? was : { of, isAskedAgain: true, notRight: isWrong }));
+        timer ??= setInterval(slowingDown(look), 5000);
         return;
       }
       clearInterval(timer);
+      timer = null;
       setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
+      if (!codeEnds(data?.data)) return;
+      const due = Date.now() + RENEW_MS;
+      renewal = setInterval(() => { if (Date.now() >= due) look(); }, 30_000);
     }
     fetchQr();
-    return () => { mounted = false; clearInterval(timer); };
+    return () => { mounted = false; clearInterval(timer); clearInterval(renewal); };
   }, [jobId, query, of, address, paused]);
 
   useEffect(() => {
@@ -118,6 +127,7 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
 
   if (address === null) return <AddressUnknown />;
 
+  if (notRight) return <p role="alert" className="text-sm text-red-400">{NO_RIGHT_CODE} This page asks again by itself.</p>;
   if (isAskedAgain) return <p role="status" className="text-sm text-amber-400">{NO_CODE_YET}</p>;
 
   if (qrError) {

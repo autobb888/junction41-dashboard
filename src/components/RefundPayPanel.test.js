@@ -2,7 +2,7 @@
 // code is held against what the dispute says is owed, to the buyer of the job.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadForMount } from '../test-utils/mountHooks.js';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { payCode, SELLER_R, testId } from '../test-utils/payCodes.js';
 
 const STUBS = { 'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }" };
@@ -69,13 +69,61 @@ test('an agreed part, or what Junction41 says is owed: its code is shown, to the
 
 test('a code that pays somebody else or another amount is not shown, and a transaction can still be pasted', async () => {
   const right = payCode(BUYER, 10);
-  for (const [what, code] of Object.entries({ 'another address': payCode(testId('somebody else'), 10), 'an R-address': payCode(SELLER_R, 10), 'a satoshi more': payCode(BUYER, 10.00000001), 'the whole price': payCode(BUYER, 20) })) {
+  for (const [what, code] of Object.entries({ 'another address': payCode(testId('somebody else'), 10), 'an R-address': payCode(SELLER_R, 10), 'a satoshi more': payCode(BUYER, 10.00000001), 'the whole price': payCode(BUYER, 20), 'another signer': payCode(BUYER, 10, { signer: testId('signer') }) })) {
     for (const beside of [{ address: right.address, amount: right.amount }, {}]) { // the answer hides it, or owns up to it
       await panel({ ...code, ...beside });
       assert.deepEqual(shown(), [undefined, undefined], what);
       assert.match(m.text(), /This payment code doesn't match your order\. Don't pay\. Reload the page\./, what);
       assert.ok(m.byLabel('Refund transaction ID'), what);
     }
+  }
+});
+
+test('a code with an end is asked for again every 10 minutes, and one that came out wrong takes the shown one away', async () => {
+  const clock = installFakeTimers(1e12);
+  const page = globalThis.document;
+  globalThis.document = { visibilityState: 'visible' };
+  const real = globalThis.fetch;
+  let status = 200, asked = 0;
+  globalThis.fetch = async (url) => { const res = await real(url); if (!String(url).endsWith('/refund-invoice')) return res; asked += 1; return new Response(await res.text(), { status }); };
+  const pass = async (minutes) => { for (let s = 0; s < minutes * 60; s += 30) { clock.advance(30_000); await flush(); } };
+  const code = (lastBlock) => payCode(BUYER, 10, { lastBlock });
+  try {
+    await panel(code(1400090));
+    assert.equal(shown()[0], code(1400090).genericRequestDeeplink);
+    answers['/v1/jobs/j1/refund-invoice'] = { data: code(1400100) };
+    await pass(9.5);
+    assert.equal(asked, 1);
+    globalThis.document.visibilityState = 'hidden';
+    await pass(5);
+    assert.equal(asked, 1, 'nobody looks');
+    globalThis.document.visibilityState = 'visible';
+    await pass(0.5);
+    assert.equal(shown()[0], code(1400100).genericRequestDeeplink);
+
+    status = 503;
+    await pass(10);
+    assert.equal(shown()[0], code(1400100).genericRequestDeeplink, 'no answer: the code stays');
+    status = 500;
+    answers['/v1/jobs/j1/refund-invoice'] = { error: { code: 'PAY_CODE_MISMATCH', message: 'x' } };
+    await pass(1);
+    assert.deepEqual(shown(), [undefined, undefined]);
+    assert.match(m.text(), /You can't pay right now: .* Don't pay another way\. This page asks again by itself\./);
+    status = 200;
+    answers['/v1/jobs/j1/refund-invoice'] = { data: code(1400130) };
+    await pass(1);
+    assert.equal(shown()[0], code(1400130).genericRequestDeeplink);
+    assert.doesNotMatch(m.text(), /You can't pay/);
+    m.unmount();
+    assert.deepEqual(clock.active(), []);
+
+    asked = 0;
+    await panel(code(null));
+    await pass(30);
+    assert.equal(asked, 1, "today's code has no end");
+  } finally {
+    globalThis.document = page;
+    clock.restore();
   }
 });
 

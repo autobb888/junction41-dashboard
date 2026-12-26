@@ -1,8 +1,8 @@
 // What a payment code pays is read from the code itself, and it is shown only if that is what the hire on the page says.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payTo, paysThis, readPayCode, toSats } from './payCode.js';
-import { FEE_R, GOLDEN, SELLER_R, bareCode, encode, invoiceBytes, signedCode, testId } from '../test-utils/payCodes.js';
+import { codeEnds, payTo, paysThis, readPayCode, toSats } from './payCode.js';
+import { FEE_R, GOLDEN, GOLDEN_END, GOLDEN_SIGNER, SELLER_R, SIGNER, bareCode, encode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
 
 const SELLER = testId('seller');
 const COIN = { true: 'VRSCTEST', false: 'VRSC' };
@@ -10,16 +10,20 @@ const read = (uri) => { try { return readPayCode(uri); } catch { return null; } 
 
 test("the server's codes are read back, in both forms, to both kinds of address, for 1 satoshi and 50 coins", () => {
   for (const [address, amountSats, testnet, bare, signed] of GOLDEN) {
-    for (const uri of [bare, signed]) assert.deepEqual(readPayCode(uri), { address, amountSats, currency: COIN[testnet], testnet });
+    for (const [uri, signer] of [[bare, null], [signed, GOLDEN_SIGNER]]) assert.deepEqual(readPayCode(uri), { address, amountSats, currency: COIN[testnet], testnet, lastBlock: null, signer });
   }
+  const { uri, address, sats, lastBlock } = GOLDEN_END;
+  assert.deepEqual(readPayCode(uri), { address, amountSats: sats, currency: 'VRSCTEST', testnet: true, lastBlock, signer: SIGNER });
 });
 
 test("the codes that the tests make are the server's, byte for byte", () => {
   for (const [address, sats, testnet, bare, signed] of GOLDEN) {
     const invoice = invoiceBytes({ address, sats, testnet });
     assert.equal(bareCode(invoice), bare);
-    assert.equal(signedCode(invoice, { testnet, signature: sats === 2140000 ? 300 : 70 }), signed);
+    assert.equal(signedCode(invoice, { testnet, signature: sats === 2140000 ? 300 : 70, signer: GOLDEN_SIGNER }), signed);
   }
+  const { address, sats, lastBlock, uri } = GOLDEN_END;
+  assert.equal(signedCode(invoiceBytes({ address, sats, lastBlock }), { signature: -75, requestId: 'i5w5MuNik5NtLcYmNzcvaoixooEebB6MGV', madeAt: 1798300000, answers: false }), uri);
 });
 
 test('any amount, to the last satoshi', () => {
@@ -31,7 +35,7 @@ test('any amount, to the last satoshi', () => {
 
 test('a cut code, one with something left over, or with one byte changed is never read as the same payment', () => {
   for (const [address, amountSats, , bare, signed] of GOLDEN.slice(0, 4)) {
-    for (const uri of [bare, signed]) {
+    for (const uri of [bare, signed, GOLDEN_END.uri]) {
       const start = uri.lastIndexOf('/') + 1;
       const bytes = [...atob(uri.slice(start).replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0));
       const again = (list) => uri.slice(0, start) + encode(list);
@@ -57,7 +61,7 @@ test('anything that the server never makes is not read', () => {
   const one = { address: SELLER, sats: 5e8 };
   const invoice = invoiceBytes(one);
   // Any amount, any address, another coin, an end, a tag, a burn … (VerusPayInvoiceDetails).
-  for (const flag of [0, 2, 4, 8, 16, 32, 64, 256, 512, 1024, 2048, 4096]) for (const testnet of [true, false]) {
+  for (const flag of [0, 2, 4, 8, 16, 32, 64, 256, 512, 1024, 2048, 4096, 2 ** 31, 2 ** 32, 2 ** 32 + 8]) for (const testnet of [true, false]) {
     const odd = invoiceBytes({ ...one, testnet, flags: (testnet ? 128 : 0) + (flag && 1 + flag) });
     for (const uri of [bareCode(odd), signedCode(odd, { testnet })]) assert.equal(read(uri), null, `flag ${flag}, testnet ${testnet}`);
   }
@@ -82,14 +86,34 @@ test('anything that the server never makes is not read', () => {
 
 test('it is shown only if it pays this address this amount in the coin of this website', () => {
   const pays = (order, uri = bareCode(invoiceBytes({ address: SELLER, sats: 214000 }))) => paysThis(uri, order, 'VRSCTEST');
-  assert.equal(pays({ address: SELLER, amountSats: 214000 }), true);
+  assert.equal(pays({ address: SELLER, amountSats: 214000 }), 'yes');
   for (const order of [
     { address: SELLER, amountSats: 214001 }, { address: SELLER, amountSats: 213999 }, { address: SELLER_R, amountSats: 214000 },
     { address: SELLER, amountSats: NaN }, { address: SELLER }, { amountSats: 214000 }, {}, undefined,
-  ]) assert.equal(pays(order), false, JSON.stringify(order));
-  assert.equal(pays({ address: SELLER, amountSats: 214000 }, bareCode(invoiceBytes({ address: SELLER, sats: 214000, testnet: false }))), false, 'the other network');
+  ]) assert.equal(pays(order), 'no', JSON.stringify(order));
+  assert.equal(pays({ address: SELLER, amountSats: 214000 }, bareCode(invoiceBytes({ address: SELLER, sats: 214000, testnet: false }))), 'no', 'the other network');
   const nothing = bareCode(invoiceBytes({ address: SELLER, sats: 0 }));
-  assert.equal(pays({ address: SELLER, amountSats: 0 }, nothing), false);
+  assert.equal(pays({ address: SELLER, amountSats: 0 }, nothing), 'no');
+  assert.equal(pays({ address: SELLER, amountSats: 214000 }, 'verus://2/AbcAEA'), 'unread');
+});
+
+test('a signed code has to name Junction41 as its signer, with an end and without one', () => {
+  const order = { address: SELLER, amountSats: 214000 };
+  for (const lastBlock of [null, 1400090]) {
+    const by = (signer, more) => paysThis(signedCode(invoiceBytes({ address: SELLER, sats: 214000, lastBlock }), { signer, answers: lastBlock === null, ...more }), order, 'VRSCTEST');
+    assert.equal(by(SIGNER), 'yes');
+    assert.equal(by(SIGNER, { chain: 'i5w5MuNik5NtLcYmNzcvaoixooEebB6MGV' }), 'unread', 'signed for another chain than the one it is paid on');
+    for (const other of [SELLER, testId('signer'), testId('somebody else')]) assert.equal(by(other), 'no', other);
+  }
+  const other = signedCode(invoiceBytes({ address: SELLER, sats: 214000, testnet: false }), { testnet: false });
+  assert.equal(paysThis(other, order, 'VRSC'), 'no', 'this page knows no signer for that coin');
+});
+
+test('an end and an answer address never come together, and a bare code has no end', () => {
+  const [ends, open] = [1400090, null].map((lastBlock) => invoiceBytes({ address: SELLER, sats: 5e8, lastBlock }));
+  assert.equal(read(signedCode(ends, { answers: false })).lastBlock, 1400090);
+  for (const uri of [signedCode(ends), signedCode(open, { answers: false }), signedCode(ends, { answers: false, flags: 183 }), signedCode(open, { flags: 55 }), bareCode(ends), signedCode(invoiceBytes({ address: SELLER, sats: 5e8, lastBlock: 0, flags: 137 }), { answers: false })]) assert.equal(read(uri), null);
+  assert.deepEqual([codeEnds(payCode(SELLER, 5, { lastBlock: 1400090 })), codeEnds(payCode(SELLER, 5)), codeEnds(null), codeEnds({ deeplink: 'x' })], [true, false, false, false]);
 });
 
 test("whom a hire pays: the address in it, or the seller's VerusID where an older one has none", () => {
