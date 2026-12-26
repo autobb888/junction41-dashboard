@@ -8,6 +8,7 @@ import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetFo
 import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
+import { READS } from '../utils/newOrder';
 import { readDataset } from './useDatasets';
 
 const REQUEST_LASTS_MS = 10 * 60_000;
@@ -23,6 +24,8 @@ const NOT_THROUGH = 'The hire did not get through. Your approval still counts: c
 
 /** What this page says better than the server. */
 const WORDS = { UNREACHABLE: refusalText('UNREACHABLE'), BAD_LINK: refusalText('BAD_LINK'), EXPIRED: RAN_OUT, NOT_FOUND: RAN_OUT };
+
+const SEND_AGAIN = 'There was no clear answer. Send it again, now or in a minute: the same signed order is never made twice.';
 
 const isOver = (request) => Date.now() >= request.endsAt;
 /** This browser can't use the approval. After its ten minutes that says nothing of another hire: the cookie for it is gone too. */
@@ -40,7 +43,8 @@ const datasetOf = (order) => JSON.parse(order).datasetTerms.dataset;
  * of the one before; the same one again goes on where it was, also after a reload. But a hire from this `seller` that was
  * confirmed without a clear answer comes before any order: there is no other until it is settled what became of it.
  *
- *   phase    idle → asking → waiting → approved → confirming; or checking, when it is not clear what became of the hire
+ *   phase    idle → asking → waiting → approved → confirming; or checking, when it is not clear what became of the hire. With a
+ *            command: idle → sending
  *   request  {challengeId, deeplink, endsAt} from waiting on
  *   says     why it goes on here: a refusal, a lost answer, a request that ended. `unpaid`: too many orders are not paid yet
  *   outage   a code, while Junction41 doesn't say how the request stands
@@ -148,6 +152,31 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
     }
   }
 
+  /**
+   * The order, signed with a command: `signed` is { line, words, signature }, and `ref` the number of its hire. There is no request and
+   * no approval, and the same line again is the same hire, so a lost answer is only said. Gives the refusal, or null.
+   */
+  async function send(signed, ref) {
+    const mine = nextTurn();
+    go({ phase: 'sending' });
+    if (!await isStillSold(mine, {})) return null;
+    try {
+      const body = { ...signed, datasetTerms: order.datasetTerms };
+      const made = await fetchWithin('/v1/jobs', { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-J41-Reads': READS }, method: 'POST', ms: PRESS_LIMIT_MS });
+      if (mine !== turn.current) return null;
+      // One for the same question that was open before has a number of its own.
+      if (!made.existing && made.jobHash !== ref) go({ says: "Junction41 answered with another hire than the one that you signed. Don't pay anything. Look at your jobs first." });
+      else finish(made, Boolean(made.existing));
+      return null;
+    } catch (e) {
+      if (mine !== turn.current) return null;
+      if (isUnclear(e)) go({ says: SEND_AGAIN });
+      else if (e.code === 'OFFER_CHANGED') go({}); // the step shows what is different
+      else refused(e);
+      return e;
+    }
+  }
+
   const { phase, request, of } = state;
   const earlier = phase === 'checking' && of !== onScreen ? datasetOf(of) : null;
   useEffect(() => {
@@ -212,5 +241,5 @@ export default function useSaleHire({ seller, order, onBack, onNewKey, onJob, on
     };
   }, [phase, request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { ...state, earlier, start, confirm };
+  return { ...state, earlier, start, confirm, send };
 }

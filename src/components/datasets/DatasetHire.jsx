@@ -13,6 +13,7 @@ import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, 
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
+import { SALE_WORDS } from '../../utils/saleStage';
 import AuthenticityCard from '../AuthenticityCard';
 import { OrderReaders } from '../HireReaders';
 import { useToast } from '../Toast';
@@ -20,9 +21,6 @@ import DatasetHireFields from './DatasetHireFields';
 import PaidDirectly from '../PaidDirectly';
 import SaleHireStep from './SaleHireStep';
 import SaleKeyStep from './SaleKeyStep';
-
-// The phone shows it as the task, and others can read it: it is true for every sale, and says nothing of the question.
-const DESCRIPTION = 'Deliver the data named in this order.';
 
 // What was refused because the page has an older dataset than the server: the button that reads it again.
 const READ_AGAIN = {
@@ -72,7 +70,7 @@ function orderOf(dataset, question, price, key) {
   const { edition, editionSha256, rows, price: each, amount, currency } = price;
   const asked = { v: 2, dataset: dataset.datasetId, edition, editionSha256, ...question, ...(question.buy === 'rows' && { rows }), price: each, ...key };
   const { terms } = saleTerms(asked, dataset, { sha256 });
-  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: DESCRIPTION, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
+  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: SALE_WORDS, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
 }
 
 /**
@@ -151,7 +149,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
   // button if it can be pressed once more.
   const [loaded, setLoaded] = useState({ says: before.says });
   const { loading = false, says, readAgain = READ_AGAIN[error?.code] } = loaded;
-  const locked = loading || ['confirming', 'checking'].includes(hire.phase); // a hire on its way is told about, so it stays here
+  const locked = loading || ['confirming', 'checking', 'sending'].includes(hire.phase); // a hire on its way is told about, so it stays here
   const [lacks] = useState(browserProblem);
   const cannot = lacks ? refusalText(lacks) : cannotHire(dataset);
   const stopped = says || error;

@@ -4,6 +4,7 @@ import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index
 import { canPayIn, NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
+import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
 
 export const OP_LABELS = { eq: 'is', in: 'is one of', gte: 'is at least', lte: 'is at most', contains: 'contains' };
@@ -190,7 +191,7 @@ const REFUSALS = {
 
 /** Why the server gave no price, or refused a hire, in plain words. */
 export function datasetRefusalText(error) {
-  return REFUSALS[error?.code] ?? error?.message ?? 'That did not work. Try again.';
+  return REFUSALS[error?.code] ?? wordsFor({ error }) ?? error?.message ?? 'That did not work. Try again.';
 }
 
 // After a refusal that says the order is not for this price, or not with this key. Any other can be tried again where it came.

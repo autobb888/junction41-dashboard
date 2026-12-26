@@ -9,12 +9,12 @@ export const jsonBody = (body) => ({ headers: { 'Content-Type': 'application/jso
 
 export const failure = (code, refused) => Object.assign(new Error(code), { code, ...refused });
 
-/** The body of Junction41's answer. A refusal is an error with its code, its `status` and what it `says`. */
+/** The body of Junction41's answer. A refusal is an error with its code, its `status`, what it `says`, and how a listing is `now` if it says that. */
 async function bodyOf(asked) {
   const res = await asked.catch(() => { throw failure('UNREACHABLE'); });
   const body = await res.json().catch(() => null);
   if (res.ok && !body) throw failure('UNREACHABLE'); // it started an answer and stalled, or this is somebody else's page
-  if (!res.ok) throw failure(body?.error?.code ?? `HTTP_${res.status}`, { status: res.status, says: body?.error?.message });
+  if (!res.ok) throw failure(body?.error?.code ?? `HTTP_${res.status}`, { status: res.status, says: body?.error?.message, now: body?.error?.now });
   return body;
 }
 

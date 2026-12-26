@@ -56,6 +56,12 @@ const ASK_SUPPORT = 'Ask support for it, with this transaction.';
 const OFTEN = 5_000;
 const NOW_AND_THEN = 15_000;
 
+/**
+ * What an order for data says as its task, when it is made on this website. The phone shows it, and others can read it: it is true for every
+ * sale, and says nothing of the question. No other program writes it, so it also tells who has the key: the wallet that made it here.
+ */
+export const SALE_WORDS = 'Deliver the data named in this order.';
+
 /** The command that opens, on its own computer, what a dispatcher bought. BUYER is the dispatcher's name for the identity. */
 const openCommand = (jobId) => `j41-dispatcher data-open BUYER ${jobId}`;
 
@@ -339,7 +345,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const died = diedOf(job, parts);
   const strays = straysOf(job, false);
   const hold = strays.some(({ reason }) => reason !== 'extra');
-  const openedWith = { signdata: 'phone', signmessage: 'dispatcher' }[sale.hire?.form] ?? null;
+  const openedWith = { signdata: 'phone', signmessage: job.description === SALE_WORDS ? 'phone' : 'dispatcher' }[sale.hire?.form] ?? null;
   const unpaid = !parts.agent && !parts.fee && strays.length === 0;
   const payable = Boolean(sale.payUntil) && (state === 'sealed' || state === 'expired' || (state === 'failed' && !keepsTheDead(job)));
   const facts = { job, parts, payable, hold, confirmations, unpaid, died, dispatcher: openedWith === 'dispatcher' };

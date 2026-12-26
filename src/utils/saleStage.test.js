@@ -7,7 +7,7 @@ import process from 'node:process';
 import { installFakeTimers } from '../test-utils/mountHooks.js';
 import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
-import { confirmationsFor, isSale, saleTimes, saleView } from './saleStage.js';
+import { confirmationsFor, isSale, SALE_WORDS, saleTimes, saleView } from './saleStage.js';
 
 let clock;
 beforeEach(() => { clock = installFakeTimers(NOW); });
@@ -606,4 +606,10 @@ test('the sentences of the old hires by the row are gone, and the old listing ke
   assert.deepEqual(holding(/buys some of them|No row of this dataset matches|out from the (price|amount)|Paid rows from this listing/), []);
   // Only an order by the old listing's terms closes its rows, or is opened by a dispatcher alone.
   assert.deepEqual(holding(/closes them|rows of this hire are closed|cannot open them yet|\bany rows/).sort(), ['components/ReviewModal.jsx', 'components/datasets/OpenRows.jsx', 'swam/commands.js', 'utils/datasetOpen.js']);
+});
+
+test('an order that was signed with a command on this website opens with the phone, as its key came from there', () => {
+  const at = (description) => { const job = saleJob('released'); return saleView({ ...job, description, sale: { ...job.sale, hire: { ...job.sale.hire, form: 'signmessage' } } }); };
+  assert.deepEqual([at(SALE_WORDS).openedWith, at(SALE_WORDS).canOpen, at(SALE_WORDS).command], ['phone', true, null]);
+  for (const words of ['Apples', null, undefined]) assert.equal(at(words).openedWith, 'dispatcher');
 });
