@@ -90,6 +90,18 @@ test('T9 N-2: both listing-card layouts render the public stars from the row (gr
   }
 });
 
+test('a card counts a currency once, also where the listing names it twice', async () => {
+  const render = await loadForRender('components/marketplace/MarketplaceCard.jsx', { stubs: {
+    'react-router-dom': 'export function useNavigate() { return () => {}; }',
+  } });
+  const card = (...list) => render({ variant: 'grid', service: { id: 's1', name: 'Svc', price: 0.5, currency: 'VRSCTEST', verusId: 'iSeller', agentName: 'a', category: 'x',
+    acceptedCurrencies: list.map(([currency, price]) => ({ currency, price })) } });
+  // What `setup --service-price` writes: the price, and the same one again in the list.
+  assert.doesNotMatch(card(['VRSCTEST', 0.5], ['VRSCTEST', 0.5]), /more currenc|currencies/);
+  assert.match(card(['VRSCTEST', 0.5], ['VRSCTEST', 0.5], ['USDT', 2]).replaceAll('<!-- -->', ''), /\+1 currency</);
+  assert.match(card(['VRSCTEST', 0.5], ['USDT', 2], ['EURC', 2]).replaceAll('<!-- -->', ''), /\+2 currencies</);
+});
+
 test('the rating never gates a hire: no hire button reads it', () => {
   const hire = read('src/components/HireModal.jsx');
   for (const m of hire.matchAll(/disabled=\{([^}]*)\}/g)) assert.doesNotMatch(m[1], /authenticity|tier|flag/i, m[1]);

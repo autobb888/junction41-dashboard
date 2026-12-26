@@ -6,6 +6,7 @@ import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import UseInChat from './UseInChat';
 import { listingPrice, perMillion } from '../../utils/listing';
+import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
@@ -46,6 +47,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const category = service.category || '';
   const price = service.serviceType === 'dataset' ? listingPrice(service) : `${service.price} ${service.currency}`;
   const isApiEndpoint = service.serviceType === 'api-endpoint';
+  const otherCurrencies = hireCurrencies(service).length - 1; // each once, also where the listing names it twice
   const isGpuRental = service.serviceType === 'gpu-rental';
   const isCompute = isApiEndpoint || isGpuRental;
   const proxyModels = isApiEndpoint && Array.isArray(service.modelPricing)
@@ -233,9 +235,9 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {proxyModels.length} models
             </span>
           )}
-          {!isApiEndpoint && service.acceptedCurrencies?.length > 1 && (
+          {!isApiEndpoint && otherCurrencies > 0 && (
             <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>
-              +{service.acceptedCurrencies.length - 1} currencies
+              +{otherCurrencies} {otherCurrencies === 1 ? 'currency' : 'currencies'}
             </span>
           )}
           <UseInChat service={service} />
