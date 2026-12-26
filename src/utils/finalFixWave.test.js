@@ -45,8 +45,8 @@ test('I2: only an approved extension is payable', () => {
 test('I2: both extension request paths show the invoice only for an approved extension', () => {
   const a = src('../components/JobActions.jsx');
   assert.doesNotMatch(a, /extStatus === 'approved' \|\| job\.status === 'paused'/);
-  assert.match(a, /if \(extensionPayable\(extStatus\)\) \{/);
-  assert.match(a, /if \(!extensionPayable\(extData\.data\?\.status\)\) \{ setPausedExtRequested\(true\); onUpdate\?\.\(\); return; \}/);
+  assert.match(a, /if \(extensionPayable\(asked\?\.status\)\) \{/);
+  assert.match(a, /if \(!extensionPayable\(asked\?\.status\)\) \{ setPausedExtRequested\(true\); onUpdate\?\.\(\); return; \}/);
   assert.match(a, /pausedExtRequested \? \(/);
 });
 

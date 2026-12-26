@@ -107,8 +107,8 @@ const FROM_CHAT = {
     m.change(m.find((n) => n.type === 'textarea'), 'Two more pages');
     return [m, signsButton(job, 'Go on to sign', 'Request Extension')];
   },
-  composer: async (job) => {
-    const m = await show(composer, { chat: inChat(), user: globalThis.testUser, draft: '', onDraft() {}, ...work(job) });
+  composer: async (job, over) => {
+    const m = await show(composer, { chat: inChat(over), user: globalThis.testUser, draft: '', onDraft() {}, ...work(job) });
     await press(m, '$');
     m.change(m.find((n) => n.props.placeholder === 'amount'), '1.5');
     m.change(m.find((n) => n.props.placeholder === 'reason (optional)'), 'Two more pages');
@@ -137,6 +137,14 @@ for (const [place, start] of Object.entries(FROM_CHAT)) {
     assert.equal(commandOf(older), null);
   });
 }
+
+test('a paused hire: what the seller has not agreed to is not paid for from the chat either', async () => {
+  routes = { 'POST /extensions': () => answer({ id: 'e1', status: 'pending' }) };
+  const [m, send] = await FROM_CHAT.composer({ signedSteps: undefined, status: 'paused' }, { jobStatus: 'paused' });
+  await press(m, send);
+  assert.deepEqual(told.filter((t) => t.extensionId), []);
+  assert.ok(told.some((t) => /waiting for the sovagent/.test(t)), told.join());
+});
 
 test('a yes to more time is signed, and names what the other side signed', async () => {
   const ask = { id: 'e1', requester: BUYER, amount: 1.5, reason: 'Two more pages', status: 'pending', minutes: 45, signed: said() };

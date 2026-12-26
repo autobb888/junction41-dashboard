@@ -3,6 +3,7 @@ import { useToast } from '../Toast';
 import { ACCEPTED_FILES, useStagedFile } from '../../hooks/useStagedFile';
 import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
+import { extensionPayable } from '../../utils/extensionFlow';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { signsSteps } from '../../utils/signedSteps';
 import { HireReaders } from '../Readers';
@@ -11,7 +12,7 @@ import StagedFile from './StagedFile';
 /** The job page's text box: text (held by the caller as `draft`), one file, or an added budget. */
 export default function ChatComposer({ chat, job, user, disabled, draft, onDraft, placeholder = '', onJobStatusChanged }) {
   const addToast = useToast();
-  const { jobId, jobStatus, connected, uploading, setBudgetPayment } = chat;
+  const { jobId, connected, uploading, setBudgetPayment } = chat;
   const [addBudgetOpen, setAddBudgetOpen] = useState(false);
   const [addBudgetAmount, setAddBudgetAmount] = useState('');
   const [addBudgetReason, setAddBudgetReason] = useState('');
@@ -23,7 +24,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
   const { ask, panel: signsAsk } = useAskForTime({ job, user, busy: asking, setBusy: setAsking, setError: (says) => { if (says) addToast(says, 'error'); }, onAsked: async (asked) => {
     const amount = addBudgetAmount;
     setAddBudgetOpen(false); setAddBudgetAmount(''); setAddBudgetReason('');
-    if (asked?.status === 'approved' || jobStatus === 'paused') {
+    if (extensionPayable(asked?.status)) {
       // Auto-approved — fetch invoice and show payment card
       try {
         const res = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${amount}`);

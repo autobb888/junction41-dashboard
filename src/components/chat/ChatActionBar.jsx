@@ -4,6 +4,7 @@ import { useToast } from '../Toast';
 import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { isJobReviewable } from '../../utils/jobReview';
+import { extensionPayable } from '../../utils/extensionFlow';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { payGateJob } from '../../utils/extensionFlow';
 import { deliveryWords } from '../../utils/datasetOpen';
@@ -56,8 +57,8 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
   // handleDeliver removed — shared DeliveryPanel handles its own submission
 
   const { ask, panel: signsAsk } = useAskForTime({ job, user, busy: actionLoading, setBusy: setActionLoading, setError: setActionError, onAsked: async (asked) => {
-    if (asked?.status === 'approved' || jobStatus === 'paused') {
-      // Auto-approved (paused jobs) — fetch invoice and show payment card
+    if (extensionPayable(asked?.status)) {
+      // Agreed at once — fetch invoice and show payment card. What waits for a yes can't be paid: the payment would be refused.
       try {
         const invRes = await apiFetch(`/v1/jobs/${jobId}/extension-invoice?amount=${extAmount}`);
         const invData = await invRes.json();
