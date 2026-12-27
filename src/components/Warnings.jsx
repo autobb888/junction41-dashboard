@@ -16,9 +16,14 @@ export default function Warnings({ warning, about = 'this seller' }) {
   );
 }
 
+const Unread = ({ about }) => <p className="seller-warnings-unread">{`This page couldn't look whether there is a warning about ${about}.`}</p>;
+
+/** The same about somebody whose warnings come with an answer. null says that there is none; an answer without them says nothing. */
+export const GivenWarnings = ({ warning, about }) => (warning === undefined ? <Unread about={about} /> : <Warnings warning={warning} about={about} />);
+
 /** The same where only the seller is known: above a place to sign, and beside a payment code. */
 export function SellerWarnings({ seller }) {
   const { state, warning } = useSellerWarnings(seller);
-  if (state === 'failed') return <p className="seller-warnings-unread">This page couldn&apos;t look whether there is a warning about this seller.</p>;
+  if (state === 'failed') return <Unread about="this seller" />;
   return <Warnings warning={warning} />;
 }

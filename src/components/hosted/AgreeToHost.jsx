@@ -11,7 +11,7 @@ import { linesShown, shown } from '../../utils/visibleText';
 import ActionPhoneSign from '../ActionPhoneSign';
 import { PromiseLines } from '../SellerPromises';
 import SignPanel from '../SignPanel';
-import Warnings from '../Warnings';
+import { GivenWarnings } from '../Warnings';
 
 /** The listing that it begins with: the text that both sign has only its hash. The owner pays what it promises. */
 function BeginsWith({ of }) {
@@ -46,13 +46,15 @@ export default function AgreeToHost({ guest, onDone }) {
   return (
     <>
       <p>{isAsked ? `${host} wants to run this sovagent for you.${until ? ` You can answer until ${until}.` : ''}` : `You both said yes. ${host} registers its name now${until ? ` and has until ${until} for it` : ''}.`}</p>
-      <Warnings warning={guest.warnings?.host} about={host} />
+      <GivenWarnings warning={guest.warnings?.host} about={host} />
       <ul className="brand-lines">
         <li>{`${host} runs it on their computer and can read every hire of it.`}</li>
         <li>Buyers pay you directly. So you are the one who gives money back when something goes wrong.</li>
         <li>{`You can stop new hires here at any time. Only you can take the sovagent back from ${host}.`}</li>
+        {listing && <li>{`${host} holds the key that it works with, and signs its hires with it: `}<code className="break-all">{guest.key}</code></li>}
         <li>{`Every buyer reads before a hire: “${hostedLine('aside', { host, owner })}”`}</li>
       </ul>
+      {listing && isAsked && <p>{`You sign this sentence: “${shown(listing.says)}”`}</p>}
       {listing ? <BeginsWith of={listing} /> : isAsked && <p role="alert" className="dataset-problem">{`This page can't read what you would sign, so nothing is signed here. Ask ${host} for a new request.`}</p>}
       {isAsked && listing && (step.onComputer ? (
         <SignPanel

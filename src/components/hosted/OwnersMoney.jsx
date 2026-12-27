@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import rules from '../../rules/defaults.json';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { formatDate, formatDateTime } from '../../utils/date';
 import { haveIt, sentBack } from '../../utils/hosted';
@@ -8,6 +9,8 @@ import CopyButton from '../CopyButton';
 import DisputeModal from '../DisputeModal';
 import RefundPayPanel from '../RefundPayPanel';
 
+/** So long has a host to pass money on. */
+const DAYS = rules.junction41['guest-pass-on'].value / 24;
 const inCoins = (amount) => coins(amount, NATIVE_CURRENCY);
 
 /** The hire of a complaint, with what an answer has to name and nothing else: more of it isn't told to its owner. */
@@ -95,7 +98,7 @@ export function LandedThere({ guest, host, onDone }) {
   }
   return (
     <>
-      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there and passes it on to you. After 3 days without your word, everybody sees a warning about ${host}.`}</p>
+      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there and passes it on to you. After ${DAYS} days without your word, everybody sees a warning about ${host}.`}</p>
       <ul className="pack-rows">
         {guest.waits.map((w) => (
           <li key={`${w.jobId}:${w.paidAt}`}>

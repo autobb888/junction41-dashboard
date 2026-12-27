@@ -18,15 +18,18 @@ export const sentBack = (legId, txid) => said(apiFetch('/v1/me/stranded-refunds/
 export const worthShowing = (rows) => (Array.isArray(rows) ? rows.filter((g) => ['asked', 'agreed'].includes(g.state) || (g.sovagent && g.hires)) : []);
 
 /**
- * The listing that both sign to begin with, as { hex, sha256, offer }. The text that they sign has only its hash, so this page takes no other than the
- * one of that hash, and none if the text names another host, owner or name than stands here. Null: then nothing is signed.
+ * The listing that both sign to begin with, as { hex, sha256, offer, says }. The text that they sign has only its hash, so this page takes no other than the
+ * one of that hash, and none if the text names another host, owner, name or key than stands here. `says`: the sentence that the text ends with. Null: then
+ * nothing is signed.
  */
-export function listingToSign({ text, listing, host, owner, name }) {
+export function listingToSign({ text, listing, host, owner, name, key }) {
   const parts = String(text).split('|');
   const says = (what, value) => parts.filter((part) => part.startsWith(`${what}:`)).join() === `${what}:${value}`;
   try {
     const sha256 = offerHash(listing);
     const read = readOffer(listing);
-    return parts[0] === 'J41-GUEST' && says('Host', host) && says('Owner', owner) && says('Name', name) && says('Listing', sha256) && read.ok ? { hex: listing, sha256, offer: read.offer } : null;
+    // The two words that it begins with, eight fields and one sentence.
+    const isWhole = parts.length === 11 && parts[0] === 'J41-GUEST' && parts[1] === 'v:1';
+    return isWhole && says('Host', host) && says('Owner', owner) && says('Name', name) && says('Key', key) && says('Listing', sha256) && read.ok ? { hex: listing, sha256, offer: read.offer, says: parts[10] } : null;
   } catch { return null; }
 }

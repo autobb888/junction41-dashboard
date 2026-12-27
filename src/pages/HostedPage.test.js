@@ -4,8 +4,9 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { asked, complaint, guestText, HOST, HOSTED, HOSTED_BUYER, live, OWNER, refund } from '../test-utils/guests.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { payCode } from '../test-utils/payCodes.js';
+import { payCode, testId } from '../test-utils/payCodes.js';
 import { HOST_WARNING } from '../test-utils/runBy.js';
+import rules from '../rules/defaults.json' with { type: 'json' };
 
 const STUBS = {
   'context/AuthContext': "const user = { verusId: 'iMe', identityName: 'mia' }; export function useAuth() { return { user }; }", 'hooks/usePageTitle': 'export default function usePageTitle() {}',
@@ -82,6 +83,8 @@ test('the yes to a host: what it means, the listing that it begins with, and bot
   assert.match(m.text(), /harbor\.agentplatform@ wants to run this sovagent for you\. You can answer until/);
   assert.match(m.text(), /can read every hire of it\..*Buyers pay you directly\..*Only you can take the sovagent back/s);
   assert.match(m.text(), /Haikus , 5 VRSCTEST for one hire.*I write haikus about anything\..*50%/s);
+  assert.ok(m.text().includes(`holds the key that it works with, and signs its hires with it: ${testId('a key', 60)}`), m.text());
+  assert.match(m.text(), /You sign this sentence: “The host runs this sovagent and can read every hire\. Buyers pay the owner, and only the owner can take it back\.”/);
   await m.press('Show phone code');
   assert.deepEqual(sent('POST /v1/action-consent/challenge'), [{ action: 'guest_agree', guestId: 'g1' }]);
   await m.press('Sign with a wallet on this computer');
@@ -101,7 +104,9 @@ test('a warning about the host stands open before the owner says yes, and none i
   assert.match(text, /Warning about harbor\.agentplatform@ 1 buyer complained and got no answer, on 2 January\./);
   assert.ok(text.indexOf('got no answer') < text.indexOf('Show phone code') && text.indexOf('got no answer') < text.indexOf('Sign with a wallet'), 'above the yes');
   rows = [asked()];
-  assert.doesNotMatch((await show()).text(), /Warning about/);
+  assert.doesNotMatch((await show()).text(), /Warning about|couldn't look/);
+  rows = [asked({ warnings: undefined })];
+  assert.match((await show()).text(), /couldn't look whether there is a warning about harbor\.agentplatform@\./);
 });
 
 test('nothing is signed where the text isn\'t for what stands here', async () => {
@@ -109,6 +114,7 @@ test('nothing is signed where the text isn\'t for what stands here', async () =>
   for (const wrong of [
     { text: other }, { listing: null }, { listing: '7b7d' }, { host: OWNER }, { owner: HOST }, { name: 'other.agentplatform@' },
     { text: `${guestText()}|Host:${OWNER}` }, { text: guestText().replace('J41-GUEST', 'J41-HIRE') },
+    { key: testId('another key', 60) }, { text: guestText().replace('v:1', 'v:2') }, { text: `${guestText()}|And one thing more.` },
   ]) {
     rows = [asked(wrong)];
     const m = await show();
@@ -235,6 +241,7 @@ test('what buyers paid to the sovagent itself is there when the owner says so', 
   rows = [live({ waits: [{ jobId: 'j-7', amount: '3', paidAt: '2026-12-25T10:00:00.000Z' }] })];
   const m = await show();
   assert.match(m.text(), /Your money with harbor\.agentplatform@.*3 VRSCTEST, paid on/s);
+  assert.ok(m.text().includes(`After ${rules.junction41['guest-pass-on'].value / 24} days without your word`));
   routes['POST /v1/jobs/j-7/settled'] = () => res(409, { error: { code: 'NOTHING_TO_PASS_ON', message: 'Nothing waits there.' } });
   await m.press('I have it');
   assert.deepEqual(sent('POST /v1/jobs/j-7/settled'), [], 'one press is no word yet');

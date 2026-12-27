@@ -12,7 +12,7 @@ const NAME = 'haikus.agentplatform@';
 
 /** The text that both sign, as the server writes it (backend: src/guest-form/form.ts). */
 export const guestText = ({ host = HOST, owner = OWNER, name = NAME, listing = termsHash } = {}) => ['J41-GUEST', 'v:1', 'Net:verustest', `Host:${host}`, `Owner:${owner}`, `Name:${name}`,
-  `Key:${testId('a key', 60)}`, `Listing:${listing}`, `Nonce:${'0e'.repeat(32)}`, 'Ts:1798300000', 'The host runs this sovagent for the owner.'].join('|');
+  `Key:${testId('a key', 60)}`, `Listing:${listing}`, `Nonce:${'0e'.repeat(32)}`, 'Ts:1798300000', 'The host runs this sovagent and can read every hire. Buyers pay the owner, and only the owner can take it back.'].join('|');
 
 const DAY = '2099-01-05T10:00:00.000Z';
 const row = (more) => ({
@@ -24,4 +24,4 @@ const row = (more) => ({
 export const live = (more) => row(more);
 export const asked = (more) => row({ state: 'asked', sovagent: null, ownerSignature: null, agreedAt: null, onChain: null, openUntil: DAY, hires: { open: 0, done: 0, paid: '0', complaints: [], refunds: [] }, ...more });
 export const complaint = (more) => ({ jobId: 'j-bad', raisedBy: 'buyer', jobHash: 'a1'.repeat(32), amount: '10', currency: 'VRSCTEST', signedSteps: false, sealed: false, answerBy: DAY, ...more });
-export const refund = (more) => ({ jobId: 'j-back', why: 'judged', amount: '2.5', to: HOSTED_BUYER, legId: null, by: null, ...more });
+export const refund = (more) => ({ jobId: 'j-back', why: 'judged', amount: '2.5', to: HOSTED_BUYER, legId: null, by: null, paidWith: ['cd'.repeat(32)], ...more });
