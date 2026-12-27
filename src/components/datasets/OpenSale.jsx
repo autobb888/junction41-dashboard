@@ -47,12 +47,14 @@ const WHY = {
 
 const NOT_THERE = ['EDITION_NOT_FOUND', 'DATASET_NOT_FOUND', 'SKILL_NOT_FOUND'];
 
-/** The dataset or the skill as it was in the edition that was bought: what comes is checked with it. An order doesn't say which of the two it is. */
+/** The dataset or the skill as it was in the edition that was bought: what comes is checked with it. An order of an older Junction41 doesn't say which of the two it is. */
 async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
+  const asSkill = () => fetchWithin(`/v1/skills/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
   try {
+    if (sale.kind === 'package') return await asSkill();
     return await fetchWithin(`/v1/datasets/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS }).catch((e) => {
       if (e.code !== 'EDITION_NOT_FOUND') throw e;
-      return fetchWithin(`/v1/skills/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
+      return asSkill();
     });
   } catch (e) {
     throw NOT_THERE.includes(e.code) || e.status === 404 ? failure('NO_RECORD') : e;
@@ -271,7 +273,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       {partsHere > 0 && <p>What has come so far stays here until you leave this page: opening it again goes on from there.</p>}
       {problem?.code === 'CANNOT_OPEN' && <DisputeWay job={job} onDispute={onDispute} />}
       {problem?.code === 'TOO_LONG' && <DisputeWay job={job} />}
-      {(phase === 'idle' || phase === 'failed' || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{isOld ? 'Open the new data' : 'Open your data'}</button></div>}
+      {(phase === 'idle' || phase === 'failed' || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{`${isOld ? 'Open the new' : 'Open your'} ${sale.kind === 'package' ? 'skill' : 'data'}`}</button></div>}
       {phase === 'scan' && user && <SaleKeyStep seller={sellerVerusId} bought={{ sale: sale.sale, sealTo: sale.sealTo }} onKey={onKey} />}
     </div>
   );

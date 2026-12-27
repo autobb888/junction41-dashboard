@@ -347,6 +347,13 @@ test('what came whole and doesn\'t open is the seller\'s: the dispute is offered
   assert.deepEqual(buttons(m), ['Open a dispute', 'Open your data']);
 });
 
+test('an order that says that it is a skill is asked for as one at once', async () => {
+  server['/v1/skills/iSeller/orchard-2026?edition=2'] = [200, { data: SKILL }];
+  const m = await show(saleJob('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0, edition: 2, kind: 'package' } }));
+  await m.press('Open your skill');
+  assert.equal(workers.at(-1).calls.length, 1, 'the address for data has no answer here, and wasn\'t needed');
+});
+
 test('no record of the edition: nothing is downloaded, and it isn\'t checked with another edition\'s', async () => {
   const none = (code) => [[404, { error: { code, message: 'x' } }], /description of the edition that you bought.*Nothing was downloaded\./];
   for (const [answer, words] of [none('EDITION_NOT_FOUND'), none('DATASET_NOT_FOUND'), [[0], /could not be reached/], [[502, 'x'], /HTTP_502/]]) {

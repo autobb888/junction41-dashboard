@@ -11,7 +11,7 @@ export const accountText = ({ id, name }) => shown(name ?? id);
 /** What a brand is called, never without its VerusID: anybody can take any name for a page. */
 export const brandText = (brand) => (brand.displayName ? `${shown(brand.displayName)}, ${accountText(brand)}` : accountText(brand));
 
-export const NO_BRANDS_YET = 'There are no brands on Junction41 yet.';
+export const NO_BRANDS_YET = "Brands can't be used on Junction41 yet.";
 const NOT_FOUND = ['BRAND_NOT_FOUND', 'MEMBER_NOT_FOUND', 'BRAND_CHECK_NOT_FOUND'];
 /** An answer as `said` gives it. `notThere`: this Junction41 is from before brands, or their key names aren't on the chain yet. */
 async function asked(call) {

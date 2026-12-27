@@ -146,7 +146,7 @@ test('a Junction41 without brands is said in one sentence, whichever way it says
   for (const [status, error] of [[404, { code: 'NOT_FOUND', message: 'Route GET:/v1/brands/x not found' }], [409, { code: 'BRANDS_NOT_THERE', message: 'brand.link is not on agentplatform@' }], [503, { code: 'BRANDS_NOT_THERE', message: 'x' }]]) {
     answer(PAGE, () => res(status, { error }));
     const m = await show();
-    assert.match(m.says(), /There are no brands on Junction41 yet\./);
+    assert.match(m.says(), /Brands can't be used on Junction41 yet\./);
     assert.doesNotMatch(m.says(), /Route|agentplatform/);
     assert.equal(m.has('Try again'), false);
   }

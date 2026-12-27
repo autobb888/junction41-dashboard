@@ -52,7 +52,7 @@ test('a Junction41 without brands: one sentence, and nothing else that fails', a
   for (const reply of [() => res(404, { error: { code: 'NOT_FOUND', message: 'Route GET:/v1/me/brand/links not found' } }), () => res(409, { error: { code: 'BRANDS_NOT_THERE', message: 'not on agentplatform@' } })]) {
     routes['GET /v1/me/brand/links'] = reply;
     const m = await show();
-    assert.match(m.text(), /There are no brands on Junction41 yet\./);
+    assert.match(m.text(), /Brands can't be used on Junction41 yet\./);
     assert.doesNotMatch(m.text(), /Route|agentplatform|Add an account|Your page/);
   }
 });
