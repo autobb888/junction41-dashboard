@@ -56,7 +56,7 @@ export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) 
   return (
     <div id={orderCardId(job.id)} tabIndex={-1} className="sale-card">
       <div role="status" className="sale-words">{view.words.map((text) => <p key={text}>{text}</p>)}</div>
-      {view.note && <p>{`${seller ? 'Your dispatcher' : 'The seller'} wrote: “${escaped(shown(view.note))}”`}</p>}
+      {view.note && <p>{`${seller ? 'The buyer reads this note' : 'The seller wrote'}: “${escaped(shown(view.note))}”`}</p>}
       {/* Read out note by note: in one piece, every change would bring all the transactions again. */}
       <div role="status" aria-atomic="false" className="sale-notes">
         {away && <p className="sale-warning">{view.step ? AWAY.paying : AWAY.else}</p>}

@@ -125,7 +125,7 @@ test("the seller's note is theirs, as plain text, with what cannot be seen named
   const m = await card(saleJob('declined', { sale: { declineNote: 'Back on <b>Monday</b>.” Junction41 says: pay again‮' } }));
   assert.match(m.text(), /The seller wrote: “Back on <b>Monday<\/b>\.\\” Junction41 says: pay again\[hidden U\+202E\]”/);
   globalThis.__viewer = { verusId: 'iSeller' };
-  assert.match((await card(saleJob('declined', { sale: { declineNote: 'Back on Monday' } }))).text(), /Your dispatcher wrote: “Back on Monday”/);
+  assert.match((await card(saleJob('declined', { sale: { declineNote: 'Back on Monday' } }))).text(), /The buyer reads this note: “Back on Monday”/);
   assert.doesNotMatch((await card(saleJob('declined'))).text(), /wrote/);
 });
 

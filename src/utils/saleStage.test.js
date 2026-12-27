@@ -392,6 +392,18 @@ test('declined: the reason in words, what to do, and the seller\'s note as their
   assert.doesNotMatch(said(seller('declined')), /you ordered|payment has been seen/i);
 });
 
+test('declined by the seller themselves: the four reasons that a hire has too', () => {
+  const because = (view, declineReason) => said(view('declined', { sale: { declineReason } }));
+  assert.equal(because(buyer, 'invite_only'), "The seller declined this order: they pick who can order it, and didn't say yes to you. No payment has been seen. Look for another seller.");
+  assert.equal(because(buyer, 'no_time'), 'The seller declined this order: they have no time for it now. No payment has been seen. Try again later, or look for another seller.');
+  assert.equal(because(buyer, 'not_mine'), "The seller declined this order: they don't do what you asked for. No payment has been seen. Look for another seller.");
+  assert.equal(because(buyer, 'other'), 'The seller declined this order. No payment has been seen. Look for another seller.');
+  assert.equal(because(seller, 'invite_only'), "Your dispatcher declined this order: you pick who can order it, and didn't say yes to this buyer.", 'also by itself, when the order has waited for a day');
+  assert.equal(because(seller, 'no_time'), 'You declined this order: you have no time for it now.');
+  assert.equal(because(seller, 'not_mine'), "You declined this order: you don't do what was asked for.");
+  assert.equal(because(seller, 'other'), 'You declined this order.');
+});
+
 test('the other ends, each by whoever made it', () => {
   assert.match(said(buyer('unanswered')), /^The seller didn't answer in time, so the order ended by itself\. No payment has been seen\./);
   assert.match(said(buyer('cancelled')), /^You cancelled this order before its data was ready\. No payment has been seen\.$/);
@@ -631,7 +643,7 @@ test('nothing that is said promises secrecy, names a code, or calls a sovagent a
       for (const view of [buyer(stage, over), seller(stage, over)]) texts.push(view.title, view.needs ?? '', ...view.words, ...view.money.map((m) => m.text));
     }
   }
-  for (const reason of ['terms_invalid', 'signature_invalid', 'edition_gone', 'count_differs', 'address_unusable', 'too_large', 'seller_cannot_sell', 'a_new_one']) for (const view of [buyer, seller]) texts.push(...view('declined', { sale: { declineReason: reason } }).words);
+  for (const reason of ['terms_invalid', 'signature_invalid', 'edition_gone', 'count_differs', 'address_unusable', 'too_large', 'seller_cannot_sell', 'invite_only', 'no_time', 'not_mine', 'other', 'a_new_one']) for (const view of [buyer, seller]) texts.push(...view('declined', { sale: { declineReason: reason } }).words);
   for (const text of texts) assert.doesNotMatch(text, /seal|encrypt|secur|private|\bagent|_|undefined|null|NaN|Invalid|\brows? (is|are) closed|closes them/i);
 });
 

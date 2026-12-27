@@ -34,8 +34,9 @@ const IN_DISPUTE = ['disputed', 'rework'];
 const AFTER_RELEASE = { completed: 'Completed', disputed: 'In dispute', rework: 'Being sent again', resolved: 'Dispute settled', resolved_rejected: 'Dispute settled', defaulted: 'Refund owed' };
 
 const LATER = 'Try again later, or look for another seller.';
+const ELSEWHERE = 'Look for another seller.';
 const TELL_SUPPORT = 'Order again. If it happens again, tell support.';
-// Why a seller's program declined: [the reason, to the buyer; to the seller; what the buyer can do].
+// Why a seller or their program declined: [the reason, to the buyer; to the seller; what the buyer can do]. Null where there is none to say.
 const DECLINED = {
   terms_invalid: ["the terms of your order couldn't be read", "the terms of the order couldn't be read", TELL_SUPPORT],
   signature_invalid: ["it couldn't be confirmed that you signed this order", "it couldn't be confirmed that the buyer signed it", TELL_SUPPORT],
@@ -44,7 +45,12 @@ const DECLINED = {
   address_unusable: ["the address for your data couldn't be used", "the buyer's address for the data couldn't be used", 'Order again: every order gets a new address.'],
   too_large: ['it is more than one order can hold', 'it is more than one order can hold', 'Ask for fewer rows, or look for another seller.'],
   seller_cannot_sell: ["it can't be sold at the moment", "your dispatcher can't sell this at the moment", LATER],
+  invite_only: ["they pick who can order it, and didn't say yes to you", "you pick who can order it, and didn't say yes to this buyer", ELSEWHERE],
+  no_time: ['they have no time for it now', 'you have no time for it now', LATER],
+  not_mine: ["they don't do what you asked for", "you don't do what was asked for", ELSEWHERE],
+  other: [null, null, ELSEWHERE],
 };
+const BY_HAND = ['no_time', 'not_mine', 'other']; // no program gives these by itself
 const DECLINED_WHOLE = {
   count_differs: ["the data doesn't have the size that it was offered with", "the data doesn't have the size that it was offered with", 'Look at the dataset again in a few minutes. If it happens again, tell support.'],
   too_large: [DECLINED.too_large[0], DECLINED.too_large[1], "Order only the rows that you need, if it's sold by the row too, or look for another seller."],
@@ -130,7 +136,8 @@ function untilConfirmed(parts, confirmations) {
 
 function declineText(sale, seller) {
   const known = (sale.buy === 'whole' && DECLINED_WHOLE[sale.declineReason]) || DECLINED[sale.declineReason];
-  return { why: known ? `: ${known[seller ? 1 : 0]}.` : '.', next: known?.[2] ?? LATER };
+  const why = known?.[seller ? 1 : 0];
+  return { why: why ? `: ${why}.` : '.', next: known?.[2] ?? LATER };
 }
 
 const NO_MORE = 'Junction41 takes no payment for this order any more.';
@@ -240,7 +247,7 @@ function wordsForSeller(state, facts) {
     case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 until it is settled.'
       : `Paid and released: the buyer can open the data until at least ${shortTime(partsExpireAt)}.${job.status === 'defaulted' ? '' : " There's nothing to press."}`];
     case 'deleted': return [`${deletedText(job.sale)} The buyer had until then to open it.`];
-    case 'declined': return [`Your dispatcher declined this order${declineText(job.sale, true).why}`];
+    case 'declined': return [`${BY_HAND.includes(job.sale.declineReason) ? 'You' : 'Your dispatcher'} declined this order${declineText(job.sale, true).why}`];
     case 'unanswered': return ["Your dispatcher didn't answer in time, so the order ended by itself. Check that it's running."];
     case 'cancelled': return ['The buyer cancelled this order before its data was ready.'];
     case 'unpaid': return [`The buyer didn't pay in full in time, so the order ended on ${shortTime(partsExpireAt)}${partsDeletedAt ? ', and its data is deleted' : ''}.`];
