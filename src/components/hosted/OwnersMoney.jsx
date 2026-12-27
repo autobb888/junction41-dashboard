@@ -88,9 +88,9 @@ export function LandedThere({ guest, host, onDone }) {
   const [step, setStep] = useState({});
   async function say(jobId) {
     if (step.busy) return;
-    setStep({ busy: true });
+    setStep({ of: jobId, busy: true });
     const { error } = await haveIt(jobId);
-    if (error) setStep({ says: error.message });
+    if (error) setStep({ of: jobId, says: error.message });
     else onDone();
   }
   return (
@@ -100,7 +100,13 @@ export function LandedThere({ guest, host, onDone }) {
         {guest.waits.map((w) => (
           <li key={`${w.jobId}:${w.paidAt}`}>
             <p>{`${inCoins(w.amount)}, paid on ${formatDate(w.paidAt)}, for the hire `}<span className="dataset-id">{w.jobId}</span></p>
-            <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={() => say(w.jobId)}>I have it</button>
+            {step.of !== w.jobId ? <button type="button" className="btn-secondary" onClick={() => !step.busy && setStep({ of: w.jobId })}>I have it</button> : (<>
+              <p>{`Do you have these ${inCoins(w.amount)} from ${host}? You can't take it back.`}</p>
+              <div className="dataset-check">
+                <button type="button" className="btn-primary" aria-disabled={Boolean(step.busy)} onClick={() => say(w.jobId)}>Yes, I have it</button>
+                <button type="button" className="btn-secondary" onClick={() => !step.busy && setStep({})}>Not yet</button>
+              </div>
+            </>)}
           </li>
         ))}
       </ul>

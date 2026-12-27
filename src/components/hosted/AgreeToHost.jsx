@@ -11,6 +11,7 @@ import { linesShown, shown } from '../../utils/visibleText';
 import ActionPhoneSign from '../ActionPhoneSign';
 import { PromiseLines } from '../SellerPromises';
 import SignPanel from '../SignPanel';
+import Warnings from '../Warnings';
 
 /** The listing that it begins with: the text that both sign has only its hash. The owner pays what it promises. */
 function BeginsWith({ of }) {
@@ -45,6 +46,7 @@ export default function AgreeToHost({ guest, onDone }) {
   return (
     <>
       <p>{isAsked ? `${host} wants to run this sovagent for you.${until ? ` You can answer until ${until}.` : ''}` : `You both said yes. ${host} registers its name now${until ? ` and has until ${until} for it` : ''}.`}</p>
+      <Warnings warning={guest.warnings?.host} about={host} />
       <ul className="brand-lines">
         <li>{`${host} runs it on their computer and can read every hire of it.`}</li>
         <li>Buyers pay you directly. So you are the one who gives money back when something goes wrong.</li>

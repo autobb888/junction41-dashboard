@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { asked, complaint, guestText, HOST, HOSTED, HOSTED_BUYER, live, OWNER, refund } from '../test-utils/guests.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { payCode } from '../test-utils/payCodes.js';
+import { HOST_WARNING } from '../test-utils/runBy.js';
 
 const STUBS = {
   'context/AuthContext': "const user = { verusId: 'iMe', identityName: 'mia' }; export function useAuth() { return { user }; }", 'hooks/usePageTitle': 'export default function usePageTitle() {}',
@@ -93,6 +94,16 @@ test('the yes to a host: what it means, the listing that it begins with, and bot
   assert.match(m.text(), /You take new hires\./);
 });
 
+test('a warning about the host stands open before the owner says yes, and none is made up', async () => {
+  rows = [asked({ warnings: { sovagent: null, host: HOST_WARNING } })];
+  const m = await show();
+  const text = m.text().replace(/\s+/g, ' ');
+  assert.match(text, /Warning about harbor\.agentplatform@ 1 buyer complained and got no answer, on 2 January\./);
+  assert.ok(text.indexOf('got no answer') < text.indexOf('Show phone code') && text.indexOf('got no answer') < text.indexOf('Sign with a wallet'), 'above the yes');
+  rows = [asked()];
+  assert.doesNotMatch((await show()).text(), /Warning about/);
+});
+
 test('nothing is signed where the text isn\'t for what stands here', async () => {
   const other = guestText({ listing: 'ab'.repeat(32) });
   for (const wrong of [
@@ -153,7 +164,12 @@ test('a complaint is answered with the owner\'s signature, and what it is about 
   await m.press('Answer');
   assert.match(m.text(), /This page doesn't tell you what it is about\. Ask harbor\.agentplatform@ before you answer\./);
   assert.doesNotMatch(m.text(), /Buyer says|undefined|null|nothing was delivered/);
-  m.change(m.byLabel('Response to dispute'), 'I am sorry');
+  assert.match(m.text(), /Answer the complaint/);
+  await m.press('Reject');
+  assert.ok(m.has('Reject the complaint'));
+  assert.doesNotMatch(m.text(), /[Dd]ispute/, 'one word for one thing');
+  await m.press('Refund');
+  m.change(m.byLabel('Your answer to the complaint'), 'I am sorry');
   m.change(m.byLabel('dispute-refund-percent'), '50');
   assert.match(m.text(), /signmessage 'mia@' 'J41-DISPUTE-RESPOND\|Job:(a1){32}\|Action:refund\|Ts:\d+'/);
   m.change(m.byLabel('Paste signature'), 'AmySig=');
@@ -221,9 +237,15 @@ test('what buyers paid to the sovagent itself is there when the owner says so', 
   assert.match(m.text(), /Your money with harbor\.agentplatform@.*3 VRSCTEST, paid on/s);
   routes['POST /v1/jobs/j-7/settled'] = () => res(409, { error: { code: 'NOTHING_TO_PASS_ON', message: 'Nothing waits there.' } });
   await m.press('I have it');
+  assert.deepEqual(sent('POST /v1/jobs/j-7/settled'), [], 'one press is no word yet');
+  assert.match(m.text(), /Do you have these 3 VRSCTEST from harbor\.agentplatform@\? You can't take it back\./);
+  await m.press('Not yet');
+  assert.ok(m.has('I have it') && !m.has('Yes, I have it'));
+  await m.press('I have it');
+  await m.press('Yes, I have it');
   assert.match(m.text(), /Nothing waits there\./);
   routes['POST /v1/jobs/j-7/settled'] = () => { rows = [live()]; return res(200, { data: {} }); };
-  await m.press('I have it');
+  await m.press('Yes, I have it');
   assert.doesNotMatch(m.text(), /Your money with/);
 });
 

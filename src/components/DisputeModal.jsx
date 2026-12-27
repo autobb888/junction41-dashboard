@@ -344,7 +344,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
             <AlertTriangle size={18} className="text-amber-400" />
             <h3 id="dispute-modal-title" className="text-base font-bold text-white">
               {isFilingPhase ? 'File a Dispute'
-                : isRespondPhase ? 'Respond to Dispute'
+                : isRespondPhase ? (owner ? 'Answer the complaint' : 'Respond to Dispute')
                 : isReworkAcceptPhase ? 'Rework Offer'
                 : isRejectedPhase ? 'Dispute Rejected'
                 : isDeclinedReworkPhase ? 'Rework Declined'
@@ -492,7 +492,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               rows={3}
               placeholder={action === 'rejected' ? 'Explain your side...' : 'Add a note (optional)'}
               maxLength={2000}
-              aria-label="Response to dispute"
+              aria-label={owner ? 'Your answer to the complaint' : 'Response to dispute'}
             />}
             {(sealed || response.length >= 1) && signatureSection(respondMsg, answerSigned)}
             <button
@@ -502,7 +502,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 action === 'rejected' ? 'bg-red-500' : action === 'refund' ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             >
-              {loading ? 'Submitting...' : isAll ? 'Give back the whole amount' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
+              {loading ? 'Submitting...' : isAll ? 'Give back the whole amount' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : owner ? 'Reject the complaint' : 'Reject Dispute'}
             </button>
             {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
                 what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
