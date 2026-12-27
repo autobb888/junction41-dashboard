@@ -53,7 +53,9 @@ export async function askListing(serviceId, seller, ask = fetch) {
     res = await ask(`${API_BASE}/v1/services/${encodeURIComponent(serviceId)}/order`, { credentials: 'include' });
     body = await res.json().catch(() => null);
   } catch { throw new Error(CANT_SAY); }
-  if (res.status === 404 && body?.error?.code !== 'SERVICE_NOT_FOUND') return null;
+  // An address that isn't there is answered in these words, or by whatever stands before the server. A listing that is gone has the same code.
+  if (res.status === 404 && (!body?.error || /^Route .* not found$/.test(body.error.message))) return null;
+  if (body?.error?.code === 'NOT_FOUND') throw new Error("Junction41 doesn't have this listing any more, so nobody can be hired with it.");
   if (!res.ok) throw new Error(refusalText(body, CANT_SAY));
   const facts = body?.data;
   if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");

@@ -201,7 +201,7 @@ test('a listing that stands on no chain is named without a hash', async () => {
 });
 
 test('a Junction41 that can\'t say what a listing is gets the award of before', async () => {
-  const sent = serve({ listings: { s1: () => res(404, { error: { code: 'NOT_FOUND', message: 'Route not found' } }) } });
+  const sent = serve({ listings: { s1: () => res(404, { error: { code: 'NOT_FOUND', message: 'Route GET /v1/services/s1/order not found' } }) } });
   const m = await choose(0);
   await award(m);
   assert.equal('listings' in sent[0][1], false);

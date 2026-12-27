@@ -64,6 +64,8 @@ test('what doesn\'t fit together is never signed: another seller, another hash, 
 test('for an award the listing is asked for in the same way, whatever order the seller\'s program reads', async () => {
   for (const listing of [ENTRY, OFFER, null]) assert.equal((await askListing('s1', SELLER, asked(answer(orderFacts(listing, { reads: [] }))).ask)).termsHash, orderFacts(listing).termsHash);
   assert.equal(await askListing('s1', SELLER, asked(NO_ROUTE()).ask), null);
+  // A listing or a seller that is gone has the same code as a missing address, and other words.
+  await assert.rejects(askListing('s1', SELLER, asked(answer({ code: 'NOT_FOUND', message: 'Service not found' }, 404)).ask), /doesn't have this listing any more/);
   await assert.rejects(askListing('s1', BUYER, asked(answer(orderFacts())).ask), /doesn't fit together/);
 });
 

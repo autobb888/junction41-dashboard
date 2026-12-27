@@ -57,7 +57,7 @@ export default function DatasetMarketplacePage({ vertical }) {
           <label htmlFor="datasets-since">New since</label>
           <input id="datasets-since" type="date" className="dataset-field" value={day} onChange={(e) => setDay(e.target.value)} />
           {day && <button type="button" className="dataset-again" onClick={() => setDay('')}>Show all</button>}
-          <span className="dataset-hint">Datasets whose edition is of this day or later.</span>
+          <span className="dataset-hint">Datasets whose edition is of this day or later. The day begins at midnight UTC.</span>
         </div>
       )}
       {rows.length > 0 && (
