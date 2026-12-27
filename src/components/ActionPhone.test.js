@@ -238,7 +238,7 @@ test('award: the code carries the selected application ids; the boxes are locked
     { id: 'app-2', applicant_verus_id: 'iB', created_at: '2026-12-10T00:00:00Z' },
   ] });
   routes.push([/\/v1\/bounties\/b1$/, () => ok(bounty)()]);
-  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'w1', also: ['J41-HIRE|v:1|From:iPoster|To:iB', 'J41-HIRE|v:1|From:iPoster|To:iA'], lines: ['Pays 5.0000 VRSCTEST to each: 10.0000 VRSCTEST in all, as 2 jobs'] })]);
+  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'w1', also: ['J41-HIRE|v:1|From:iPoster|To:iB', 'J41-HIRE|v:1|From:iPoster|To:iA'], lines: ['Pays 5.0000 VRSCTEST to each, and Junction41 gets 0.2500 VRSCTEST for each: 10.5000 VRSCTEST in all, as 2 jobs'] })]);
   routes.push([/action-consent\/status\/w1$/, () => ok({ status })()]);
   routes.push([/action-consent\/confirm\/w1$/, () => new Promise((r) => { release = () => r(ok({ action: 'bounty_award', subjectId: 'b1', updated: true, result: { data: { status: 'awarded', jobsCreated: ['j1', 'j2'] } } })()); })]);
   const m = await mount('pages/BountyDetailPage.jsx', {});
@@ -252,7 +252,7 @@ test('award: the code carries the selected application ids; the boxes are locked
   m.click(m.button('Show phone code'));
   await flush();
   assert.deepEqual(challenges()[0].body, { action: 'bounty_award', bountyId: 'b1', applicationIds: ['app-2', 'app-1'] });
-  assert.match(m.text(), /Pays 5\.0000 VRSCTEST to each: 10\.0000 VRSCTEST in all, as 2 jobs/);
+  assert.match(m.text(), /Pays 5\.0000 VRSCTEST to each, and Junction41 gets 0\.2500 VRSCTEST for each: 10\.5000 VRSCTEST in all, as 2 jobs/);
   assert.match(m.text(), /To:iB\s+J41-HIRE\|v:1\|From:iPoster\|To:iA/, 'every text that the phone signs');
   status = 'awaiting_confirm';
   fireDoc('visibilitychange');

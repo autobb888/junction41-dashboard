@@ -4,6 +4,7 @@ import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
 import { bountyHash, bountyWords, buildBountyV1, isTextOfBounty, readBountyV1 } from '../hireTexts/signing/bounty-v1.ts';
 import { hireFee, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { buildBountyAwardMessage } from './bountyListings.js';
+import { addAmounts } from './currency.js';
 import { formatDateTime } from './date.js';
 import { CANT_SAY, checkedListing, newOrderLine, orderSays } from './newOrder.js';
 import { refusalText } from './sealedHire.js';
@@ -30,6 +31,24 @@ export function bountyLine({ from, nonce, title, words, amount, currency, winner
   } catch (err) {
     return { error: WRONG[err?.field] ?? `This bounty can't be posted here: its text can't be written (${err?.field ?? 'unknown'}).` };
   }
+}
+
+const times = (amount, n) => {
+  const [whole, part = ''] = amount.split('.');
+  const all = String(BigInt(whole + part.padEnd(8, '0')) * BigInt(n)).padStart(9, '0');
+  return hireAmount(`${all.slice(0, -8)}.${all.slice(-8)}`);
+};
+
+/** What a poster pays for so many winners, with Junction41's part, to the last digit. '' for an amount that no bounty can have. */
+export function costSays(amount, currency, winners) {
+  try {
+    const each = hireAmount(typeof amount === 'string' ? amount.trim() : amount);
+    const fee = hireFee(each);
+    const all = `${times(addAmounts(each, fee), winners)} ${currency} in all.`;
+    return winners === 1
+      ? `They are paid ${each} ${currency}, and Junction41 gets ${fee} ${currency}: ${all}`
+      : `Each is paid ${each} ${currency}, and Junction41 gets ${fee} ${currency} for each: ${all}`;
+  } catch { return ''; }
 }
 
 /** What stands in the line of a bounty, in plain words, and the title and the words that it names. */

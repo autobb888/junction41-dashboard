@@ -11,7 +11,7 @@ import SignedWords from './SignedWords';
 import { readsForm, useServer } from '../hooks/useServer';
 import { orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
-import { bountyLine, bountySays } from '../utils/signedBounty';
+import { bountyLine, bountySays, costSays } from '../utils/signedBounty';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
@@ -321,9 +321,9 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
             </div>
           </details>
 
-          {maxClaimants > 1 && (
+          {maxClaimants > 1 && costSays(amount, currency, maxClaimants) && (
             <div style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)', borderRadius: 8, padding: 10, fontSize: 12, color: '#FBBF24' }}>
-              Multi-award: selecting {maxClaimants} claimants costs {maxClaimants} × {amount || '0'} = {maxClaimants * (parseFloat(amount) || 0)} {currency} total
+              {`If you choose ${maxClaimants} winners: ${costSays(amount, currency, maxClaimants)}`}
             </div>
           )}
 

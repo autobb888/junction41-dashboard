@@ -57,6 +57,14 @@ test('the line says who, how much, for how many and until when, and names the ti
   assert.ok(isTextOfBounty(it, 'A tide table', 'For one year') && Math.abs(it.ts - Date.now() / 1000) < 60);
 });
 
+test('what several winners cost says Junction41\'s part and the sum to the last digit, and nothing while no amount stands there', async () => {
+  const m = await fill();
+  assert.match(says(m), /If you choose 2 winners: Each is paid 0\.12345678 VRSCTEST, and Junction41 gets 0\.00617284 VRSCTEST for each: 0\.25925924 VRSCTEST in all\./);
+  m.change(byId(m, 'bounty-amount'), '');
+  await flush();
+  assert.doesNotMatch(says(m), /If you choose/);
+});
+
 test('another text to sign needs another signature, and "Refresh" makes another bounty', async () => {
   answers = [res(400, { error: { code: 'INVALID_TIMESTAMP', message: 'Timestamp must be within the last 10 minutes' } })];
   const m = await fill();

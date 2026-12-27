@@ -20,7 +20,7 @@ import { usePromises } from '../hooks/usePromises';
 import { useWinners } from '../hooks/useWinners';
 import { listingName, listingSays, orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
-import { awardTexts, signaturesIn } from '../utils/signedBounty';
+import { awardTexts, costSays, signaturesIn } from '../utils/signedBounty';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
 import WarningBadge from '../components/WarningBadge';
@@ -90,7 +90,7 @@ function Winner({ application, read, onGoOn, onAgain }) {
       <SellerWarnings seller={application.applicant_verus_id} />
       <RunBy runBy={read.facts?.runBy} />
       {read.is === 'asking' && <p role="status" className="text-xs text-gray-300">Reading the listing…</p>}
-      {read.is === 'refused' && <p role="alert" className="text-xs text-amber-300">{`${read.error}. They aren't in this award.`} <button type="button" className="dataset-again" onClick={onAgain}>Ask again</button></p>}
+      {read.is === 'refused' && <p role="alert" className="text-xs text-amber-300">{`${read.error}. They aren't in this award, and it ends the bounty. You can hire them directly.`} <button type="button" className="dataset-again" onClick={onAgain}>Ask again</button></p>}
       {read.is === 'failed' && <p role="alert" className="text-xs text-amber-300">{read.error} <button type="button" className="dataset-again" onClick={onAgain}>Try again</button></p>}
       {read.is === 'changed' ? <ListingChanged rows={read.rows} nothing="Nobody was awarded." onGoOn={onGoOn} /> : name && <p className="text-xs text-gray-300" style={{ overflowWrap: 'anywhere' }}>{`You hire them with their listing “${name}”.`}</p>}
       {read.is === 'read' && <ListingSays rows={listingSays(read.facts)} title="All that this listing says" />}
@@ -511,7 +511,7 @@ export default function BountyDetailPage() {
             {chosen.map((app) => <Winner key={app.id} application={app} read={winners.of(app)} onGoOn={() => { winners.goOn(app); setRefused([]); }} onAgain={() => winners.again(app)} />)}
             {winners.hired.some(({ facts }) => !facts?.runBy) && <PaidDirectly who="the winner" />}
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-              Award to {winners.hired.length} applicant{winners.hired.length !== 1 ? 's' : ''} — total cost: {bounty.amount * winners.hired.length} {bounty.currency}
+              {`Award to ${winners.hired.length} applicant${winners.hired.length === 1 ? '' : 's'}.${winners.hired.length ? ` ${costSays(bounty.amount, bounty.currency, winners.hired.length)}` : ''}`}
             </p>
             <Readers kind="bounty-hire" />
             {award?.error && <p role="alert" className="text-sm text-amber-300">{award.error}</p>}
@@ -536,7 +536,7 @@ export default function BountyDetailPage() {
                 before={winners.lookAgain}
                 onRefused={(outcome) => { setRefused(outcome.applicant ? [outcome] : []); winners.lookAgain(); }}
                 onLockChange={setAwardLocked}
-                note="The phone shows the winners, the amount each is paid and the total."
+                note="The phone shows the winners, the amount each is paid, Junction41's fee and the total."
               />
             )}
             <button
