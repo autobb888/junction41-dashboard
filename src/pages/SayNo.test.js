@@ -111,7 +111,7 @@ for (const file of [PAGE, LIST]) {
     const says = async (over) => { const m = await open(job(over), file); await m.press('Say no'); return m.says(); };
     assert.match(await says({ paymentsSeen: [{ txid: 'aa', side: 'labour', leg: 'hire:j1', confirmations: 0, required: 1 }] }), /you owe them the whole price back/);
     const fee = await says({ payment: { platformFeeTxid: 'bb' } });
-    assert.match(fee, /The buyer has paid only Junction41's fee for this hire, and gets it back from Junction41\. You owe nothing\. The buyer reads your reason, and the hire ends\./);
+    assert.match(fee, /The buyer has paid Junction41's fee for this hire, and gets it back from Junction41\. You owe nothing, unless they have paid the price too: then it goes back to them\. The buyer reads your reason, and the hire ends\./);
     assert.doesNotMatch(fee, /whole price|refund is late/);
     assert.match(await says({ payment: { txid: 'aa' }, runBy: { host: 'iHost' } }), /If you say no, the owner of this sovagent owes them the whole price back: .* once their payment is confirmed\. It waits for the owner on their page “Run for you”\./);
     const none = await says({});
