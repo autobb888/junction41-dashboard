@@ -191,7 +191,7 @@ test('while SovGuard is away no deadline of a sealed dispute is given, because i
   dispute = { ...DISPUTE, deadline_at: '2036-12-23T11:00:00Z' };
   const away = (since) => sealedJob({ status: 'disputed' }, { sovguardAway: { since, last: null, movedSeconds: 0 } });
   const page = async (since) => text(await open('components/DisputeTimeline.jsx', { jobId: 'j1', job: away(since) }));
-  assert.match(await page(null), /The sovagent has until Dec 23, .* to answer\./);
+  assert.match(await page(null), /The sovagent has until 23 Dec, .* to answer\./);
   for (const said of [await page('2026-12-20T12:00:00Z'), text(await modal(away('2026-12-20T12:00:00Z'), 'buyer', dispute))]) {
     assert.match(said, /SovGuard is away, so the times of this hire stand still/);
     assert.doesNotMatch(said, /has until|will be closed/);

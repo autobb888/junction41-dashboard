@@ -38,8 +38,8 @@ test('what is about the account and not about one hire: what it is and what make
   routes['GET /v1/me/warnings'] = () => answer([own('stopped', 'You owe 2 buyers a refund.'), own('complaints_wrong', '4 of 5 complaints of yours were wrong.'), ROW]);
   const m = await show(mine);
   const rows = m.hosts().filter((n) => n.type === 'li' && n.props.className === 'my-warning').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
-  assert.match(rows[0], /^You owe 2 buyers a refund\. Noted on [^ ]+ The way of stopped\.$/, 'and nothing more');
-  assert.match(rows[1], /^4 of 5 complaints of yours were wrong\. Noted on [^ ]+ The way of complaints_wrong\.$/);
+  assert.match(rows[0], /^You owe 2 buyers a refund\. Noted on 3 January 2027\. The way of stopped\.$/, 'and nothing more');
+  assert.match(rows[1], /^4 of 5 complaints of yours were wrong\. Noted on 3 January 2027\. The way of complaints_wrong\.$/);
   assert.match(rows[2], /Open the hire.*I pay it back.*One sentence of yours/);
   assert.equal(m.hosts().filter((n) => n.type === 'textarea').length, 1);
 });
