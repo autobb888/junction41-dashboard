@@ -53,7 +53,13 @@ test('a program learns that the coins have no value, which packages there are, a
 test('the test page for packs loads only the button and the frame of the chat, and nothing leads there', () => {
   const page = read('public/pack-test.html'), nginx = read('nginx.conf');
   assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
-  const [, block] = /location = \/pack-test\.html \{([^}]*)\}/.exec(nginx);
+  // It has a name of its own, with a server block that has nothing else; under the names of the website it isn't there.
+  const [, main, block] = nginx.split(/\n {2}server \{\n/);
+  assert.match(main, /listen 5173 default_server;/);
+  assert.match(main, /location = \/pack-test\.html \{ return 404; \}/);
+  assert.match(block, /^\s+listen 5173;$/m);
+  assert.match(block, /^\s+server_name [a-z0-9.-]+;$/m, 'one name, and not every name');
+  assert.deepEqual([...block.matchAll(/location ([^{]+) \{\s*([^}]*?)\s*\}/g)].map(([, at, does]) => [at, does]), [['= /pack-test.html', 'try_files $uri =404;'], ['/', 'return 404;']]);
   assert.match(block, /X-Robots-Tag "noindex, nofollow"/);
   const rules = Object.fromEntries(/Content-Security-Policy "([^"]*)"/.exec(block)[1].split('; ').map((rule) => { const [name, ...what] = rule.split(' '); return [name, what]; }));
   const host = new URL(rules['script-src'][0]).origin;
