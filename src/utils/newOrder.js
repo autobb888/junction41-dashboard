@@ -4,6 +4,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
 import { offerMinutes, readOffer } from '../offers/index.ts';
+import { NATIVE_CURRENCY } from './currency.js';
 import { listingPriceIn } from './hirePrice.js';
 import { CANT_READ, canRead, offerOf, promisesOf } from './promises.js';
 import { refusalText } from './sealedHire.js';
@@ -82,7 +83,18 @@ export async function askOrder(serviceId, seller, ask = fetch) {
 /** Has the new order room for all of this? A deadline, terms for the buyer's data and the check of what comes back are only in the older one. */
 export const forNewOrder = ({ deadline, dataProtection, hasDataTerms }) => !deadline && !dataProtection && !hasDataTerms;
 
-const priceList = (said) => (Array.isArray(said.pricing) && said.pricing.length ? said.pricing : null)?.map((p) => ({ currency: p?.currency, price: p?.price ?? p?.amount }));
+/** A price in the older form of a listing: a plain decimal, or a small number as a program writes it (1e-7). Nothing is a price only for what costs by use. */
+const PRICE = /^(?:(?:0|[1-9]\d*)(?:\.\d+)?|[1-9](?:\.\d+)?e-(?:[7-9]|[12]\d|30))$/;
+const COSTS_BY_USE = ['api-endpoint', 'dataset'];
+/** What a listing in the older form costs, as Junction41 reads it: a price that isn't one, or has no coin, is left out (src/rules/odd/listings). */
+function entryPrices({ pricing, price, currency, serviceType }) {
+  const list = Array.isArray(pricing) && pricing.length > 0 ? pricing : [{ price, currency: currency || NATIVE_CURRENCY }];
+  return list.filter((p) => typeof p?.currency === 'string').flatMap((p) => {
+    const raw = p.price !== undefined ? p.price : p.amount;
+    const text = typeof raw === 'number' || typeof raw === 'string' ? String(raw).trim() : '';
+    return PRICE.test(text) && (Number(text) > 0 || COSTS_BY_USE.includes(serviceType)) ? [{ currency: p.currency, price: Number(text) }] : [];
+  });
+}
 
 /** What the seller calls it. Null for one that is on no chain, or can't be read. */
 export function listingName(facts) {
@@ -93,8 +105,8 @@ export function listingName(facts) {
 export function priceNow(facts) {
   try {
     const { said } = readListing(facts);
-    const list = facts.form === 'offer' ? (said.price ?? []).map((p) => ({ currency: p.currency, price: p.amount })) : priceList(said);
-    const price = listingPriceIn(list ? { acceptedCurrencies: list, price: list[0]?.price, currency: list[0]?.currency } : said, facts.currency);
+    const list = facts.form === 'offer' ? (said.price ?? []).map((p) => ({ currency: p.currency, price: p.amount })) : entryPrices(said);
+    const price = list.length > 0 && listingPriceIn({ acceptedCurrencies: list, price: list[0].price, currency: list[0].currency }, facts.currency);
     return price.ok ? price.price : null;
   } catch { return null; }
 }
@@ -176,7 +188,7 @@ function fieldsOf(listing) {
   const { said } = readListing(listing);
   const isOffer = listing.form === 'offer';
   const known = FIELDS[listing.form];
-  const prices = isOffer ? said.price : priceList(said) ?? (said.price === undefined ? null : [said]);
+  const prices = isOffer ? said.price : Array.isArray(said.pricing) && said.pricing.length > 0 ? said.pricing : said.price === undefined ? null : [said]; // as the seller wrote them
   const ours = Object.fromEntries(Object.entries(said).filter(([name]) => known.includes(name) && !LEFT_OUT.includes(name)));
   ours.price = prices?.length ? coins(prices) : null;
   for (const kind of isOffer ? ['agent', 'compute'] : []) {

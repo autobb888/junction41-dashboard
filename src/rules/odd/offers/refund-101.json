@@ -1,0 +1,8 @@
+{
+  "what": "More than everything.",
+  "text": "{\"v\":1,\"id\":\"page\",\"name\":\"A page\",\"text\":\"Writes one page.\",\"status\":\"active\",\"price\":[{\"currency\":\"VRSCTEST\",\"amount\":\"0.5\"}],\"agent\":{\"length\":\"240m\"},\"terms\":{\"refundPercent\":101}}",
+  "read": {
+    "refused": true,
+    "field": "terms.refundPercent"
+  }
+}
