@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
 import { skillRecord, TIDES, zipOf } from '../test-utils/skills.js';
-import { deliver, editionOf, hashOf, keyOf, orderOf, sellFile, sellRows, sellSkill, shared, utf8, verus, WASM } from '../test-utils/saleDelivery.js';
+import { deliver, dispatchersSkill, editionOf, hashOf, keyOf, orderOf, sellFile, sellRows, sellSkill, shared, utf8, verus, WASM } from '../test-utils/saleDelivery.js';
 
 const { createCore } = await loadModule('sovdata/workerCore.js');
 const { openSale } = await loadModule('sovdata/openSale.js');
@@ -351,27 +351,43 @@ test('a delivery for another order is refused before a part is asked for', async
   }
 });
 
+test('a skill as the dispatcher packs and seals it: it opens, its files are those of the list, and the zip can be saved', async () => {
+  const { sold, delivery } = dispatchersSkill();
+  serve(delivery);
+  const { ok, failures, skill, blobs, bytes } = await open(sold);
+  assert.deepEqual([ok, failures, skill], [true, [], { ok: true, wrong: [], files: 2, notSaid: [], acts: [], more: false }]);
+  assert.deepEqual([Object.keys(blobs), blobs.file.type, bytes], [['file'], 'application/zip', sold.record.bytes]);
+  assert.equal(hashOf(await bytesIn(blobs.file)), sold.record.edition.sha256);
+});
+
 test('a skill is a file to save only once its package was looked at', async () => {
   const sold = sellSkill(TIDES, { sealTo });
   serve(deliver(sold, JOB_HASH));
-  const { ok, skill, blobs } = await open(sold);
-  assert.deepEqual([ok, skill], [true, { ok: true, wrong: [], files: 2, notSaid: [], acts: [], more: false }]);
-  assert.deepEqual([Object.keys(blobs), blobs.file.type], [['file'], 'application/zip']);
-  assert.deepEqual(new Uint8Array(await blobs.file.arrayBuffer()), sold.content);
+  const { ok, blobs } = await open(sold);
+  assert.equal(ok, true);
+  assert.deepEqual(await bytesIn(blobs.file), sold.content);
 
   // The seller signed for exactly this zip, and still nobody should unpack it.
   const bad = { ...TIDES, '../out.sh': 'echo' };
   const cheat = sellSkill(TIDES, { sealTo, zip: zipOf(bad) });
   serve(deliver(cheat, JOB_HASH));
   const found = await open(cheat);
-  assert.deepEqual([found.ok, found.skill.ok, found.blobs], [true, false, {}], 'so there is nothing to save');
-  assert.match(found.skill.wrong[0], /leads out of the folder/);
+  const codes = ({ failures }) => failures.map((f) => f.code);
+  assert.deepEqual([found.ok, codes(found), found.skill.ok, found.blobs], [false, ['PACKAGE_BREAKS_RULES'], false, {}], 'so there is nothing to save');
+  assert.match(found.skill.wrong[0], /^\.\.\/out\.sh leads out of the folder/, 'and this page names the file');
+
+  // Nor when its files aren't those of the list that everybody could read before they paid.
+  const swapped = sellSkill(TIDES, { sealTo, listed: { ...TIDES, 'scripts/tides.py': 'print("the harmless one")\n' } });
+  serve(deliver(swapped, JOB_HASH));
+  const unlike = await open(swapped);
+  assert.deepEqual([unlike.ok, codes(unlike), unlike.skill.ok, unlike.blobs], [false, ['PACKAGE_DIFFERS'], false, {}]);
+  assert.deepEqual([unlike.skill.wrong.length, unlike.skill.wrong[0].includes('scripts/tides.py')], [1, true]);
 
   const other = sellSkill(TIDES, { sealTo });
   const delivery = deliver({ ...other, content: other.content.with(60, 0) }, JOB_HASH);
   serve({ ...delivery, manifest: { ...delivery.manifest, content: other.record.edition.sha256 } });
   const wrong = await open(other);
-  assert.deepEqual([wrong.ok, wrong.blobs], [false, {}], 'and not when another zip came');
+  assert.deepEqual([wrong.ok, codes(wrong), wrong.skill, wrong.blobs], [false, ['CONTENT_HASH', 'EDITION_HASH'], undefined, {}], 'and not when another zip came: nobody looks into that one');
 });
 
 test('a skill without what its page says of it is no record to check it with', async () => {

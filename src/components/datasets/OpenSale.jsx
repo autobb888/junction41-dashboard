@@ -8,6 +8,7 @@ import { formatsFor } from '../../sovdata/saveAs.js';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { formatDateTime, shortTime } from '../../utils/date';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../../utils/fetchWithin';
+import { isSkill, saidOf } from '../../utils/goods';
 import { rowsText } from '../../utils/listing';
 import { keyOfSale, refusalText } from '../../utils/saleKey';
 import { saleView } from '../../utils/saleStage';
@@ -25,8 +26,10 @@ const NO_WORKER = ['WORKER_FAILED', 'STOPPED', 'SEAL_LIB']; // it is gone or can
 /** What a failed check means. `at` is the row it was found at, as "Row 5". */
 const WRONG = {
   CONTENT_SIZE: () => "It doesn't have the size that the seller signed for.",
-  CONTENT_HASH: () => 'The seller signed for other data than this.',
+  CONTENT_HASH: () => 'The seller signed for something else than this.',
   EDITION_HASH: ({ edition }) => `It isn't edition ${edition} as the seller published it.`,
+  PACKAGE_BREAKS_RULES: () => 'The package breaks the rules for a skill.',
+  PACKAGE_DIFFERS: () => "Its files aren't those of the list that the seller published with it.",
   ROW_UNREADABLE: ({ at }) => `${at} can't be read.`,
   ROW_COUNT: ({ rows, ordered }) => (rows === ordered ? "The seller's proof is for another number of rows." : `It has ${rows.toLocaleString('en-US')} rows, and you ordered ${ordered.toLocaleString('en-US')}.`),
   ROW_NOT_MATCHING: ({ at }) => `${at} doesn't fit what you asked for.`,
@@ -52,7 +55,7 @@ const NOT_THERE = ['EDITION_NOT_FOUND', 'DATASET_NOT_FOUND', 'SKILL_NOT_FOUND'];
 async function fetchEdition({ sellerVerusId, datasetTerms, sale }) {
   const asSkill = () => fetchWithin(`/v1/skills/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS });
   try {
-    if (sale.kind === 'package') return await asSkill();
+    if (isSkill(sale)) return await asSkill();
     return await fetchWithin(`/v1/datasets/${sellerVerusId}/${datasetTerms.datasetId}?edition=${sale.edition}`, { ms: PRESS_LIMIT_MS }).catch((e) => {
       if (e.code !== 'EDITION_NOT_FOUND') throw e;
       return asSkill();
@@ -101,8 +104,8 @@ function Working({ at }) {
 /** Everything is as it was ordered, and nobody has to fear to unpack it. */
 const isRight = (result) => result.ok && result.skill?.ok !== false;
 
-/** What is wrong with it, a sentence for each. */
-const wrongTexts = (result, sale) => (result.ok ? result.skill.wrong : wrongData(result, sale));
+/** What is wrong with it, a sentence for each. Of a skill then also which file it is. */
+const wrongTexts = (result, sale) => [...wrongData(result, sale), ...(result.skill?.wrong ?? [])];
 const wrongData = (result, sale) => result.failures.map(({ code, detail }) => WRONG[code]({ at: /^Row \d+/.exec(detail)?.[0] ?? 'A row', rows: result.rows, ordered: sale.rows, edition: sale.edition }));
 
 /** What came of it: the data is what was ordered, or what is wrong with it. */
@@ -259,7 +262,7 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
   const onKey = useCallback((key) => { if (key) openNow.current(); }, []);
 
   if (!canOpen && !['working', 'done'].includes(phase)) return null;
-  const says = problem && (problem.code === 'REFUSED' && problem.message ? `${problem.message} Nothing was saved.` : refusalText(problem.code ?? problem.name, null, problem.code === 'SEAL_LIB' ? OTHER_DEVICE : RELOAD));
+  const says = problem && (problem.code === 'REFUSED' && problem.message ? `${problem.message} Nothing was saved.` : saidOf(sale, refusalText(problem.code ?? problem.name, null, problem.code === 'SEAL_LIB' ? OTHER_DEVICE : RELOAD)));
   return (
     <div {...step} className={`sale-open${phase === 'done' ? ' dataset-step' : ''}`}>
       {phase !== 'done' && <p>{`${fileSize(sale.bytes)} to download.${isMuchForPhone(sale.bytes) ? ' That is a lot for a phone, and it may stop halfway. A computer is better for it: scan there again to get your key.' : ''}`}</p>}
@@ -269,13 +272,13 @@ export default function OpenSale({ job, canOpen, onUpdate, onDispute, onUnsaved 
       </div>
       {at && at.part < at.of && <progress value={at.done} aria-label="Downloaded" />}
       {phase === 'done' && <Next job={job} result={result} files={files} onDispute={onDispute} saved={saved} isLast={!canOpen} />}
-      {isOld && canOpen && <p>The seller has sent the data again. What is open here is what they sent first. If you want to keep it, save it before you open the new data.</p>}
+      {isOld && canOpen && <p>{saidOf(sale, 'The seller has sent the data again. What is open here is what they sent first. If you want to keep it, save it before you open the new data.')}</p>}
       {says && <p role="alert" className="dataset-problem">{says}</p>}
       {partsHere > 0 && <p>What has come so far stays here until you leave this page: opening it again goes on from there.</p>}
       {problem?.code === 'CANNOT_OPEN' && <DisputeWay job={job} onDispute={onDispute} />}
       {problem?.code === 'TOO_LONG' && <DisputeWay job={job} />}
-      {(phase === 'idle' || phase === 'failed' || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{`${isOld ? 'Open the new' : 'Open your'} ${sale.kind === 'package' ? 'skill' : 'data'}`}</button></div>}
-      {phase === 'scan' && user && <SaleKeyStep seller={sellerVerusId} bought={{ sale: sale.sale, sealTo: sale.sealTo }} onKey={onKey} />}
+      {(phase === 'idle' || phase === 'failed' || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{saidOf(sale, `${isOld ? 'Open the new' : 'Open your'} data`)}</button></div>}
+      {phase === 'scan' && user && <SaleKeyStep seller={sellerVerusId} of={sale} bought={{ sale: sale.sale, sealTo: sale.sealTo }} onKey={onKey} />}
     </div>
   );
 }

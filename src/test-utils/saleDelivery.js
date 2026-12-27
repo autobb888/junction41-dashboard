@@ -1,6 +1,7 @@
 // Test-only (and for scripts/swam-preview.mjs): a seller of datasets, with the real Verus library and the shared rules. An edition,
 // what is sold of it, and what the seller hands over. Honest, until a test changes one thing. After the SDK's own test of a
 // delivery (j41-sovagent-sdk, test/sovdata-delivery.test.ts).
+import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { blake2b } from '@noble/hashes/blake2.js';
@@ -81,6 +82,12 @@ export function sellSkill(files, { sealTo, sale = 7, zip = zipOf(files), ...over
   return { ...termsOf(dataset, edition, { buy: 'whole' }, { sealTo, sale }), content: zip, rows: 0 };
 }
 
+/** A skill as the seller's dispatcher packed, checked and sealed it, for keyOf('mia'): what was sold, and what came. `about` in the file says how it was made. */
+export function dispatchersSkill() {
+  const { about, manifest, parts, ...sold } = JSON.parse(fs.readFileSync(new URL('../test-fixtures/sealed-skill.json', import.meta.url))); // eslint-disable-line no-unused-vars
+  return { sold: { ...sold, content: { length: manifest.bytes }, rows: 0 }, delivery: { manifest, parts: parts.map((part) => new Uint8Array(Buffer.from(part, 'base64'))) } };
+}
+
 /** The sealed parts, and the manifest that the seller signs. `sealedTo` another address than the one of the terms is a cheat. */
 export function deliver(sold, jobHash, { sealedTo = sold.terms.sealTo } = {}) {
   const { terms, termsHash, content, proof, rows } = sold;
@@ -93,10 +100,10 @@ export function deliver(sold, jobHash, { sealedTo = sold.terms.sealTo } = {}) {
 }
 
 /** The order of this sale, paid and released. `saleJobOf`: another maker of orders, as one around another moment. */
-export function orderOf({ terms, canonical, termsHash, rows, content }, over = {}, saleJobOf = saleJob) {
+export function orderOf({ record, terms, canonical, termsHash, rows, content }, over = {}, saleJobOf = saleJob) {
   return saleJobOf('released', {
     ...over,
     datasetTerms: { v: 2, termsVersion: 2, datasetId: terms.dataset, where: terms.where ?? [], canonical, hash: termsHash, unitPrice: terms.price, unitCurrency: 'VRSCTEST' },
-    sale: { sale: terms.sale, sealTo: terms.sealTo, edition: terms.edition, editionSha256: terms.editionSha256, buy: terms.buy, rows, bytes: content.length, price: terms.price, ...over.sale },
+    sale: { kind: record.kind, sale: terms.sale, sealTo: terms.sealTo, edition: terms.edition, editionSha256: terms.editionSha256, buy: terms.buy, rows, bytes: content.length, price: terms.price, ...over.sale },
   });
 }

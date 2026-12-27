@@ -6,6 +6,7 @@
 // and what checkContent finds.
 import { blake2b } from '@noble/hashes/blake2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { packageFault } from '../sovskills/index.ts';
 import { apiFetch } from '../utils/api.js';
 import { rowsSeen } from './rowsSeen.js';
 import { filesOf, rawFile } from './saveAs.js';
@@ -98,6 +99,9 @@ async function fetchPart(path, { part: { bytes, sha256: hash }, onBytes }) {
   return fetchAgain(path, { read, begins: () => onBytes(0) });
 }
 
+/** What checkContent finds inside a package that is the one of the edition. It names no file; checkSkill does. */
+const PACKAGE_FAULTS = ['PACKAGE_BREAKS_RULES', 'PACKAGE_DIFFERS'];
+
 const isSize = (n) => Number.isSafeInteger(n) && n >= 0;
 
 /** Is it a record in the form of GET /v1/datasets/:seller/:datasetId?edition=<n>, or of /v1/skills? What isn't would pass for a fault of the seller. */
@@ -155,9 +159,10 @@ function openParts(lib, ivk, manifest, parts) {
  *
  * `here`: the parts that have come, by their fingerprints. When the line broke they stay in it, for the next time.
  *
- * Returns { ok, rows, bytes, failures, proof, blobs, missing, skill, seen }. `seen`: date and link of the first rows (rowsSeen.js). `failures` are those of checkContent. `proof` false: these rows are right,
- * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format, and `missing`: why
- * one isn't there (saveAs.js). `skill`: only of a skill, what checkSkill says of the package. A skill that isn't ok has no file.
+ * Returns { ok, rows, bytes, failures, proof, blobs, missing, skill, seen }. `seen`: date and link of the first rows (rowsSeen.js).
+ * `failures` are those of checkContent. `proof` false: these rows are right, but nobody can show that they were in the edition, because it
+ * has no root. `blobs`: a file for each format, and `missing`: why one isn't there (saveAs.js). `skill`: only of a skill whose zip is the one
+ * of the edition, what checkSkill says of it. A skill that isn't ok has no file.
  */
 export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here) {
   const ordered = orderedBy(sale, record);
@@ -186,8 +191,9 @@ export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here)
   const { content, proof } = openParts(lib, fromHex(ivkHex), manifest, manifest.parts.map(({ sha256: hash }) => here.get(hash)));
   here.clear(); // the check needs their memory
   const { terms } = ordered;
-  const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES);
-  const skill = ok && record.kind === 'package' ? checkSkill(content, record, sha256) : null;
+  const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES, { packageFault });
+  const isItsZip = record.kind === 'package' && failures.every(({ code }) => PACKAGE_FAULTS.includes(code));
+  const skill = isItsZip ? checkSkill(content, record, sha256) : null;
   const seen = ok && record.kind === 'rows' ? rowsSeen(content, record) : [];
   const { files, missing } = ok ? filesOf(content, record) : { files: rawFile(content, record), missing: {} };
   return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: record.kind === 'package' && !skill?.ok ? {} : files, missing, ...(skill && { skill }), ...(seen.length > 0 && { seen }) };

@@ -1,0 +1,85 @@
+{
+ "about": "A skill as the dispatcher packs and seals it: its packFolder made the zip of a folder, and its sealing thread, which looks at the package itself first, the parts. Sealed for the key that keyOf('mia') makes (src/test-utils/saleDelivery.js).",
+ "record": {
+  "sellerVerusId": "iSeller",
+  "datasetId": "tides",
+  "kind": "package",
+  "rows": 0,
+  "bytes": 385,
+  "fields": [],
+  "fileName": "tides.zip",
+  "mediaType": "application/zip",
+  "edition": {
+   "number": 2,
+   "date": "2026-12-01",
+   "sha256": "1b09bed539fc39f8075152fb31fc040461916adeef71c0d3ac4e0c83aaf0663b",
+   "rowsRoot": null
+  },
+  "format": "skill-md",
+  "licence": "MIT",
+  "needs": {
+   "programs": [
+    "python3"
+   ],
+   "websites": [],
+   "folders": [],
+   "keys": []
+  },
+  "filesSha256": "159225d4ea8d4526ac62d25b638b75143ff812c703a8520c146c93c1a5b111ce",
+  "files": [
+   {
+    "path": "scripts/tides.py",
+    "size": 49,
+    "sha256": "5cbed1368e47362f1644cbec03fbcbee540436057e09b37b6d9a82fb0d929b74",
+    "isScript": true
+   },
+   {
+    "path": "SKILL.md",
+    "size": 114,
+    "sha256": "85524d591fd846d898ba46f3a221c69fc91a4f142a7f5f3e9dfa5158a75855bb",
+    "isScript": false
+   }
+  ],
+  "withdrawn": null,
+  "found": {
+   "nothing": 0,
+   "warnings": 0
+  },
+  "results": []
+ },
+ "terms": {
+  "v": 2,
+  "dataset": "tides",
+  "edition": 2,
+  "editionSha256": "1b09bed539fc39f8075152fb31fc040461916adeef71c0d3ac4e0c83aaf0663b",
+  "buy": "whole",
+  "price": "0.5",
+  "sale": 7,
+  "sealTo": "4d61d5520dc0cf012ba772848cdfc747d8dabf28684db5675e04c5d5e6cceaa163a57bc56bc55d98412fc7"
+ },
+ "canonical": "{\"buy\":\"whole\",\"dataset\":\"tides\",\"edition\":2,\"editionSha256\":\"1b09bed539fc39f8075152fb31fc040461916adeef71c0d3ac4e0c83aaf0663b\",\"price\":\"0.5\",\"sale\":7,\"sealTo\":\"4d61d5520dc0cf012ba772848cdfc747d8dabf28684db5675e04c5d5e6cceaa163a57bc56bc55d98412fc7\",\"v\":2}",
+ "termsHash": "71aad1cd8b3b12d8cd5aba81bb819862fe41e09eef4442c9b267ad73391da144",
+ "manifest": {
+  "v": 1,
+  "job": "h-sale",
+  "terms": "71aad1cd8b3b12d8cd5aba81bb819862fe41e09eef4442c9b267ad73391da144",
+  "dataset": "tides",
+  "edition": 2,
+  "editionSha256": "1b09bed539fc39f8075152fb31fc040461916adeef71c0d3ac4e0c83aaf0663b",
+  "buy": "whole",
+  "sealTo": "4d61d5520dc0cf012ba772848cdfc747d8dabf28684db5675e04c5d5e6cceaa163a57bc56bc55d98412fc7",
+  "rows": 0,
+  "bytes": 385,
+  "content": "1b09bed539fc39f8075152fb31fc040461916adeef71c0d3ac4e0c83aaf0663b",
+  "parts": [
+   {
+    "kind": "content",
+    "bytes": 501,
+    "sha256": "d7a2d62199a4585ab9760cbdc0b07a5da02791747174987ef45419d55e79d284"
+   }
+  ]
+ },
+ "parts": [
+  "AQX9zwE6Mmg9nmLtxaSO+9JQ03hsqvxUzkRAM39zQnpOil3ZIX8yp2HBLSISDwZaIE2S7nxfUfH0B6Bfge9pXmM5+skhzdM+z8uXgN8yWQaOrQjVtCxeK5+wDsOAQmAGCpB8oY9ujdm0UYuTqov4eAWuxmGKC9UTHXRbUgrfpX+Em+Ulp0ShvtWsFaSWXg+ISmJ409V95wrxmUkya/LOMKovGBq8tSgv87vNwx/+rYIWzPSxFAIggjThyFcUZDElhOJKJkQUztLDclVFkJYYDZbpesiOJTaqHDhlvdQCK1katbSjv2/etgjUT8+BHDsAeoS1lY6CIEW8E+puBQ/BLwkqnm4V3PhqfChtqYJUtUuCfensYHKIUAiQuGl2SfFtb2MjMkn62Kw96F3zp9Cl0UmjgojE6WhpBWjaLhF+VWJPgwMhFErJ37qWU3HUHnziztxjgHtwJ9vcIjy/7R5gLOMhxQHl1RvAfhWH55HafhxkFO7qXMoaht/P95dDg5ImeyLsUIB4tzAPYguM3f7Er2UOyjOUXAkcnN+RB/hdaJ/9Jp5MuNHxhMueGmJ7EC33iYzFnCjH4B8PmlacTa4bg666/pdd2H3GjAsvTwRKG79JfLJiIMTv+P53nALVB3jEjs4FRSbiXIbg7UHlG2c9pmqdl07N"
+ ]
+}

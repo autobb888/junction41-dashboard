@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
-import { at, BOUGHT_WHOLE, NOW, saleJob } from '../../test-utils/saleJobs.js';
-import { skillRecord } from '../../test-utils/skills.js';
+import { A_SKILL as SKILL_ORDER, at, BOUGHT_WHOLE, NOW, saleJob } from '../../test-utils/saleJobs.js';
+import { loadModule } from '../../test-utils/loadModule.js';
+import { deliver, dispatchersSkill, keyOf, orderOf, sellSkill, WASM } from '../../test-utils/saleDelivery.js';
+import { skillRecord, TIDES, zipOf } from '../../test-utils/skills.js';
 import { formatDateTime, shortTime } from '../../utils/date.js';
 import { recallKey, rememberKey } from '../../utils/saleKey.js';
 
@@ -63,7 +65,7 @@ beforeEach(() => {
     asked.push(`${method} ${url}`);
     const [status, body] = server[url] ?? [404, { error: { code: 'NOT_THERE', message: 'Not there.' } }];
     if (status === 0) throw new TypeError('Failed to fetch');
-    return new Response(JSON.stringify(body), { status });
+    return new Response(body instanceof Uint8Array ? body : JSON.stringify(body), { status });
   };
   clock = installFakeTimers(NOW);
   rememberKey(KEY_NAME, 'thekey', { seller: 'iSeller', sale: 7, addressHex: SEAL_TO });
@@ -82,7 +84,7 @@ const LOOKED = { ok: true, wrong: [], files: 2, notSaid: [], acts: [], more: fal
 async function openedSkill(skill, record = {}) {
   server['/v1/datasets/iSeller/orchard-2026?edition=2'] = [404, { error: { code: 'EDITION_NOT_FOUND', message: 'No' } }];
   server['/v1/skills/iSeller/orchard-2026?edition=2'] = [200, { data: { ...SKILL, ...record } }];
-  return opened({ ...GOOD, rows: 0, bytes: 700, skill: { ...LOOKED, ...skill }, blobs: skill.ok === false ? {} : { file: new Blob(['PK']) } }, A_SKILL());
+  return opened({ ...GOOD, rows: 0, bytes: 700, skill: { ...LOOKED, ...skill }, blobs: { file: new Blob(['PK']) } }, A_SKILL());
 }
 
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -231,7 +233,7 @@ const CODES = [...fs.readFileSync(new URL('../../sovdata/shared/check.ts', impor
 const wrong = (failures, over) => ({ ...GOOD, ok: false, failures, blobs: { jsonl: FILES.jsonl }, ...over });
 
 test('each thing that can be wrong has its own plain sentence, with the row it is about', async () => {
-  assert.equal(CODES.length, 9);
+  assert.equal(CODES.length, 11);
   const said = new Set();
   for (const code of CODES) {
     const m = await opened(wrong([{ code, detail: 'Row 5 technical words.' }], { rows: 213 }));
@@ -241,7 +243,7 @@ test('each thing that can be wrong has its own plain sentence, with the row it i
     assert.doesNotMatch(text, /technical|_|hash|manifest|undefined|encrypt|seal/i, code);
     said.add(text);
   }
-  assert.equal(said.size, 9, 'no two are the same');
+  assert.equal(said.size, 11, 'no two are the same');
   assert.deepEqual([...said].filter((text) => text.includes('Row 5')).length, 3);
   assert.ok([...said].includes('It has 213 rows, and you ordered 214.'));
   const m = await opened(wrong([{ code: 'ROW_COUNT', detail: 'The proof is for 3 rows, and 214 were bought.' }]));
@@ -738,9 +740,74 @@ test('what acts by itself stands in red, and what the seller did not say under i
   assert.match(m.text(), /This skill was withdrawn on 2026-12-24\. It was reported as harmful\..*This acts by itself.*SKILL\.md, line 3: The skill allows itself these tools\. Known from Claude Code\..*allowed-tools: Bash.*What the seller didn't say.*a\.example.*There are more than are shown here\./);
 });
 
-test('a skill that nobody should unpack is not saved: why, and the way to a dispute', async () => {
-  const m = await openedSkill({ ok: false, wrong: ['../out.sh leads out of the folder.'] });
-  assert.match(m.text(), /This isn't what you ordered.*\.\.\/out\.sh leads out of the folder\..*You can open a dispute until.*Nothing was saved/);
-  assert.deepEqual(links(m), []);
-  assert.deepEqual(globalThis.__found['j-sale'], { ok: false, complete: true, says: ['../out.sh leads out of the folder.'] });
+/** A skill bought, sealed and opened by what the site's real worker does, with no stand-in but the network. */
+async function reallyOpened(sold, { manifest, parts }) {
+  const { createCore } = await loadModule('sovdata/workerCore.js');
+  const { addressHex, ivkHex } = keyOf('mia');
+  const job = orderOf(sold);
+  const sealed = `/v1/jobs/${job.id}/sealed`;
+  Object.assign(server, {
+    [`/v1/skills/iSeller/tides?edition=${sold.record.edition.number}`]: [200, { data: sold.record }], [sealed]: [200, { data: { deliveryNumber: 1, manifest } }],
+    ...Object.fromEntries(parts.map((part, i) => [`${sealed}/1/parts/${i + 1}`, [200, part]])),
+  });
+  rememberKey(KEY_NAME, ivkHex, { seller: 'iSeller', sale: 7, addressHex });
+  const m = await show(job);
+  await m.press('Open your skill');
+  const { calls: [message], ...w } = workers.at(-1);
+  const answer = await createCore({ loadRaw: async () => WASM })({ type: 'openSale', ...message }, w.tell);
+  if (answer.error) w.fail(answer.error.code, answer.error.message);
+  else w.resolve(answer);
+  await flush();
+  return m;
+}
+const said = (m) => m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n));
+
+test('around the opening of a skill every sentence says "skill", also when it does not open', async () => {
+  server['/v1/skills/iSeller/orchard-2026?edition=3'] = [200, { data: SKILL }];
+  const job = saleJob('released', SKILL_ORDER);
+  const texts = [];
+  for (const code of ['CANNOT_OPEN', 'PART_DAMAGED', 'REFUSED', 'NO_RECORD', 'TOO_LONG']) {
+    const m = await show(job);
+    await m.press('Open your skill');
+    workers.at(-1).fail(code);
+    await flush();
+    assert.equal(alerts(m).length, 1, code);
+    texts.push(m.text());
+    m.unmount();
+  }
+  const m = await show(job);
+  await m.press('Open your skill');
+  workers.at(-1).resolve({ ...GOOD, rows: 0, bytes: 700, skill: LOOKED, blobs: { file: new Blob(['PK']) } });
+  await flush();
+  await m.again({ job: { ...job, sale: { ...job.sale, deliveryNumber: 2 } } });
+  assert.match(m.text(), /The seller has sent the skill again\. .* before you open the new skill\./);
+  sessionStorage.removeItem(`j41-sale-key:${KEY_NAME}`);
+  const scan = await show(job);
+  assert.match(scan.text(), /makes the same one again, and the skill opens with it\./);
+  for (const text of [...texts, m.text(), scan.text()]) assert.doesNotMatch(text, /\bdata(set)?\b/i);
+});
+
+test('a skill as the dispatcher packs and seals it opens, and can be saved', async () => {
+  const { sold, delivery } = dispatchersSkill();
+  const m = await reallyOpened(sold, delivery);
+  assert.match(m.text(), /Your skill is here ?385 B\. Byte for byte edition 2 as the seller published it\..*Its 2 files are the ones on the seller's list\./);
+  assert.deepEqual([links(m), alerts(m)], [[['Save the zip', 'tides.zip']], []]);
+  assert.equal(globalThis.__found['j-sale'].ok, true);
+});
+
+test('a skill that nobody should unpack is not saved: why, with the file, and the way to a dispute', async () => {
+  const sealTo = keyOf('mia').addressHex;
+  const packages = [
+    [sellSkill(TIDES, { sealTo, zip: zipOf({ ...TIDES, '../out.sh': 'echo' }) }), 'The package breaks the rules for a skill.', /^\.\.\/out\.sh leads out of the folder/],
+    [sellSkill(TIDES, { sealTo, listed: { ...TIDES, 'scripts/tides.py': 'print()' } }), "Its files aren't those of the list that the seller published with it.", /scripts\/tides\.py/],
+  ];
+  for (const [sold, what, which] of packages) {
+    const m = await reallyOpened(sold, deliver(sold, orderOf(sold).jobHash));
+    assert.match(m.text(), /^This isn't what you ordered.*You can open a dispute until.*Nothing was saved, so nothing of it is on this computer/);
+    const [first, second, ...more] = said(m);
+    assert.deepEqual([first, more, links(m)], [what, [], []]);
+    assert.match(second, which);
+    assert.deepEqual(globalThis.__found['j-sale'], { ok: false, complete: true, says: [first, second] }, 'the window of a dispute hears both');
+    m.unmount();
+  }
 });

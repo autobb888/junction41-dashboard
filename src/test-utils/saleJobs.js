@@ -15,6 +15,9 @@ export const datasetTerms = (terms = TERMS) => ({
 });
 export const BOUGHT_WHOLE = { amount: 0.5, datasetTerms: datasetTerms(WHOLE), sale: { buy: 'whole', rows: 12400, bytes: 3145728, price: '0.5' } };
 
+/** Goes over the order in any stage: a skill was bought. An older Junction41 doesn't say `kind`. */
+export const A_SKILL = { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, kind: 'package', rows: 0 } };
+
 /** What happens if the data turns out to be bad: the server's words. */
 export const IF_BAD = { sendAgainHours: 24, refundPercent: 100, text: 'If the check shows that the data is bad, the seller sends it again, or owes the price back.' };
 

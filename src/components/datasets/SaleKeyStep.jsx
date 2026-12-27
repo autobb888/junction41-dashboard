@@ -2,6 +2,7 @@ import { useEffect, useId } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import useSaleKey from '../../hooks/useSaleKey';
 import { useStep } from '../../hooks/useStep';
+import { saidOf } from '../../utils/goods';
 import { outageText, refusalText } from '../../utils/saleKey';
 import WalletRequest from '../WalletRequest';
 
@@ -13,9 +14,9 @@ const NOW = { making: 'Making the request…', waiting: 'Waiting for your phone.
  * has the key and has tried it, also one from before a reload, and null when it is gone. `says`: why a new key is needed.
  *
  * `bought`, { sale, sealTo }, is a purchase that was made already, to get its key into this tab once more. `ask`: what the
- * button says that begins it.
+ * button says that begins it. `of`: what is bought, a dataset or the `sale` of an order.
  */
-export default function SaleKeyStep({ seller, bought, says, ask = bought ? 'Scan again to open' : 'Get your key', onKey }) {
+export default function SaleKeyStep({ seller, of, bought, says, ask = bought ? 'Scan again to open' : 'Get your key', onKey }) {
   const { user } = useAuth();
   const { phase, request, answer, problem, outage, start, again, openAgain } = useSaleKey({ seller, ...bought });
   const step = useStep(bought && phase === 'idle' ? null : phase);
@@ -35,7 +36,7 @@ export default function SaleKeyStep({ seller, bought, says, ask = bought ? 'Scan
       <h3 id={title}>{bought ? 'Get your key again' : '1. Get your key'}</h3>
       {phase === 'idle' && says && <p role="alert" className="dataset-problem">{says}</p>}
       {phase === 'failed' && <p role="alert" className="dataset-problem">{note}</p>}
-      {phase === 'idle' && <p>{bought ? "Your key isn't in this tab. The wallet that you bought with makes the same one again, and the data opens with it." : 'Your wallet makes a key for this one purchase. The data opens with it.'}</p>}
+      {phase === 'idle' && <p>{saidOf(of, bought ? "Your key isn't in this tab. The wallet that you bought with makes the same one again, and the data opens with it." : 'Your wallet makes a key for this one purchase. The data opens with it.')}</p>}
       <div role="status">{NOW[phase] && <p>{NOW[phase]}</p>}</div>
       {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={problem !== 'NO_ANSWER' || Boolean(outage)} />}
       {phase === 'ready' && <p className="dataset-hint">This tab keeps it until you sign out, and your wallet can make the same one again.</p>}
