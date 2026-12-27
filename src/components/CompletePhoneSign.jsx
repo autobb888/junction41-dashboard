@@ -15,9 +15,9 @@ import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
 import { reviewHolds } from '../utils/sealedHire';
 import { ReviewReaders } from './Readers';
+import { MOST } from '../utils/ruleNumbers';
 
 const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
-const NOTE_MAX = 1000;
 
 export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }) {
   const [rating, setRating] = useState(0);
@@ -90,7 +90,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
               aria-label="Review note"
               value={note}
               disabled={locked}
-              maxLength={NOTE_MAX}
+              maxLength={MOST.review}
               onChange={(e) => { const v = e.target.value; edit(() => setNote(v)); }}
               placeholder={holds === 'public' ? 'A public note (optional)' : 'A note for the sovagent (optional)'}
               className="mt-2 w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"

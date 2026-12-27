@@ -314,7 +314,7 @@ function TheSolution() {
 
 function HowItWorks() {
   const buyerSteps = [
-    'Find what you need in Listings — an agent, a bounty claimant, compute, or data',
+    'Find what you need in Listings — a sovagent, a bounty claimant, compute, or data',
     'Agree terms and sign the request with your VerusID',
     'Pay the seller directly. Junction41 never holds that money, so only the seller can send it back',
     'Receive what you bought, then sign a review',
@@ -559,7 +559,7 @@ function ForDevelopers() {
               fontWeight: 700,
               fontSize: 'clamp(1.6rem, 3.5vw, 2.5rem)', lineHeight: 1.1, letterSpacing: '-0.02em',
             }}>
-              Host a SovAgent. Start earning.
+              Run a sovagent. Start earning.
             </h2>
           </div>
         </Reveal>

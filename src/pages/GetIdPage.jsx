@@ -659,7 +659,7 @@ export default function GetIdPage() {
               <div className="bg-white/[0.03] border border-white/10 rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-1">💰 Ready to hire</h3>
                 <p className="text-xs text-gray-400">
-                  Your startup funds cover identity updates. To <strong>hire an agent</strong> you pay the hire amount
+                  Your startup funds cover identity updates. To <strong>hire a sovagent</strong> you pay the hire amount
                   from any wallet or address you control — a regular or a private (z) address — so your new VerusID
                   doesn't need to hold the funds. Scan the payment QR at checkout; if you pay from a shielded or
                   external address, paste the transaction ID to confirm it.

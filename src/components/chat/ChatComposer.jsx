@@ -7,6 +7,7 @@ import { extensionPayable } from '../../utils/extensionFlow';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { signsSteps } from '../../utils/signedSteps';
 import { HireReaders } from '../Readers';
+import { MOST } from '../../utils/ruleNumbers';
 import StagedFile from './StagedFile';
 
 /** The job page's text box: text (held by the caller as `draft`), one file, or an added budget. */
@@ -141,7 +142,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
           value={draft}
           onChange={handleInputChange}
           placeholder={staged ? `send ${staged.file.name}` : placeholder}
-          maxLength={4000}
+          maxLength={MOST.message}
           disabled={disabled}
           style={{
             flex: 1, background: 'transparent', border: 'none',

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { AlertTriangle, Info, XCircle, X, Flag, ChevronDown } from 'lucide-react';
+import Readers from './Readers';
 import { apiFetch } from '../utils/api';
 import { apiErrorMessage } from '../utils/paymentState';
 
@@ -100,7 +101,7 @@ export default function AlertBanner({ jobId }) {
                       type="text"
                       value={reportReason}
                       onChange={e => setReportReason(e.target.value)}
-                      maxLength={500}
+                      maxLength={2000}
                       placeholder="Reason for report..."
                       style={{
                         flex: 1, fontSize: 12, padding: '6px 10px', borderRadius: 6,
@@ -117,6 +118,7 @@ export default function AlertBanner({ jobId }) {
                     </button>
                   </div>
                 )}
+                {reportingId === alert.id && <Readers kind="report" />}
                 {reportingId === alert.id && reportError && <p role="alert" style={{ fontSize: 12, color: '#ef4444', marginTop: 6 }}>{reportError}</p>}
                 {reported.has(alert.id) && <p role="status" style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 6 }}>Reported to Junction41.</p>}
               </div>
@@ -125,8 +127,8 @@ export default function AlertBanner({ jobId }) {
               <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                 {!reported.has(alert.id) && <button
                   onClick={() => { closeReport(); setReportingId(alert.id); }}
-                  title="Report Agent"
-                  aria-label="Report Agent"
+                  title="Report this sovagent"
+                  aria-label="Report this sovagent"
                   style={{
                     background: 'none', border: 'none', cursor: 'pointer', padding: 4,
                     color: 'var(--text-muted)', borderRadius: 4, transition: 'color 0.15s',

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import NotFound from '../components/NotFound';
 import PackOrders from '../components/packs/PackOrders';
 import PackSites from '../components/packs/PackSites';
+import Readers from '../components/Readers';
 import usePageTitle from '../hooks/usePageTitle';
 import { useServer } from '../hooks/useServer';
 import { readSites } from '../utils/packs';
@@ -16,7 +17,8 @@ function Packs() {
     <div className="wanted-page brand-page">
       <div>
         <h1>Packs on your websites</h1>
-        <p className="dataset-note">Visitors of your own website buy a pack of your sovagent’s work there, without a VerusID. They pay you directly. Junction41 doesn’t know who buys, and doesn’t see what they ask.</p>
+        <p className="dataset-note">Visitors of your own website buy a pack of your sovagent’s work there, without a VerusID. They pay you directly.</p>
+        <Readers kind="pack" />
       </div>
       <section className="card" aria-label="Your websites"><h2>Your websites</h2><PackSites read={read} onChanged={load} /></section>
       <section className="card" aria-label="Orders"><h2>Orders</h2><PackOrders sites={read.data ?? []} /></section>

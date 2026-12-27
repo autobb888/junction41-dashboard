@@ -5,6 +5,7 @@ import { useAttach } from '../context/AttachContext';
 import { PausedContext } from '../context/PausedContext';
 import { ACCEPTED_FILES, useStagedFile } from '../hooks/useStagedFile';
 import { listingKey, listingMessage } from '../utils/listing';
+import { MOST } from '../utils/ruleNumbers';
 import { matchCommands } from './commands';
 
 const NONE = [];
@@ -116,7 +117,7 @@ export default function Prompt({ chat, disabled, draft, onDraft, placeholder, co
         {staged && <StagedFile staged={staged} onDrop={drop} />}
         {note ? <p className="swam-note">{note}</p> : <div className="swam-line">
           <textarea
-            ref={textRef} rows={1} maxLength={4000} value={draft} disabled={disabled} enterKeyHint="send"
+            ref={textRef} rows={1} maxLength={MOST.message} value={draft} disabled={disabled} enterKeyHint="send"
             aria-label="Message" placeholder={staged ? `Send ${staged.file.name}` : placeholder}
             aria-controls={found.length > 0 ? listId : undefined} aria-activedescendant={found.length > 0 ? `${listId}-${found[at].name}` : undefined}
             onChange={(e) => { closeList(); setLeft(null); onDraft(e.target.value); chat.notifyTyping(); }}

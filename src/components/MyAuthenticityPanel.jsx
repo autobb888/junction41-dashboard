@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import SignCopyButtons from './SignCopyButtons';
 import CopyButton from './CopyButton';
+import Readers from './Readers';
 import StatementPhoneSign from './StatementPhoneSign';
 import useStatementPhone from '../hooks/useStatementPhone';
 import { EvidenceList, StatementList, FlagItem, RulesLink } from './AuthenticityParts';
@@ -93,6 +94,8 @@ export function StatementForm({ target, onChanged }) {
         placeholder="Your side, in your own words"
       />
       <p className="text-[11px] text-gray-400 text-right">{text.length}/{MAX_TEXT}</p>
+      <Readers kind="public-words" />
+      <p className="text-xs text-gray-400">A statement stays. You can&apos;t change it or take it back.</p>
       {!prepared && (
         <button
           type="button"

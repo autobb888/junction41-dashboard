@@ -7,6 +7,7 @@ import SignCopyButtons from './SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { ReviewReaders } from './Readers';
+import { MOST } from '../utils/ruleNumbers';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { focusOrderCard } from '../utils/orderCard';
@@ -405,10 +406,10 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                   onChange={e => { setMessage(e.target.value); invalidateSignedReview(); }}
                   placeholder="How was your experience?"
                   rows={3}
-                  maxLength={500}
+                  maxLength={MOST.review}
                   className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-teal-500 resize-none"
                 />
-                <div className="text-xs text-gray-400 text-right mt-1">{message.length}/500</div>
+                <div className="text-xs text-gray-400 text-right mt-1">{message.length}/{MOST.review}</div>
                 <ReviewReaders job={job} isPublic={prosePublic} />
               </div>}
 

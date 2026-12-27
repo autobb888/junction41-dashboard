@@ -208,7 +208,7 @@ export default function RegisterAgentPage() {
                 id="reg-description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="What does your agent do?"
+                placeholder="What does your sovagent do?"
                 rows={3}
                 className="w-full px-4 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue"
               />

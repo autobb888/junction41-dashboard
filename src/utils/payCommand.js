@@ -2,6 +2,7 @@
 // payment codes are (payCode.js): the page makes the command itself, and shows the server's only when the two are the same text.
 import { NATIVE_CURRENCY } from './currency.js';
 import { legFee } from './legPay.js';
+import { FEE_RATE } from './ruleNumbers.js';
 import { sendCurrencyCommand } from './shellQuote.js';
 
 /**
@@ -20,7 +21,7 @@ export function payCommand(command, { buyer, payTo, amount, fee = legFee(amount)
     // The answer to an approved top-up (backend: POST …/budget-request/:reqId/approve) names no coin. Its fee is that of the
     // code, or from a server of before 26 December 2026 rounded another way, which can be a satoshi more.
     [buyer.verusId, both(legFee(price), undefined)],
-    [buyer.verusId, both(Math.round(price * 0.05 * 1e8) / 1e8, undefined)],
+    [buyer.verusId, both(Math.round(price * FEE_RATE * 1e8) / 1e8, undefined)],
   ].find(([from, outputs]) => command === sendCurrencyCommand(from, outputs));
   if (!made) return null;
   const [from, [toSovagent, toJunction41]] = made;

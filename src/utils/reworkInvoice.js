@@ -6,6 +6,8 @@
 // payment whose legs are both recorded is "confirming"; with one leg recorded, only the
 // missing leg is offered.
 
+import { legFee } from './legPay.js';
+
 // Final fix wave (lane C M4): what the confirming panel says. A late payment (the invoice is
 // 'unpaid', or a recorded leg reads late: reworkInvoice.paymentLate) is not "received".
 export const REWORK_COPY = {
@@ -29,7 +31,7 @@ export function reworkPayment(job, isBuyer) {
   if (!inv || !inv.extensionId || inv.status === 'paid') return null;
   const amount = Number(inv.amount);
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  const fee = Number.isFinite(Number(inv.fee)) ? Number(inv.fee) : +(amount * 0.05).toFixed(8);
+  const fee = Number.isFinite(Number(inv.fee)) ? Number(inv.fee) : legFee(amount);
   const legs = inv.legsRecorded || {};
   const late = inv.status === 'unpaid';
   const payAgent = !late && !legs.agent;

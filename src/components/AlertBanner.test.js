@@ -23,7 +23,8 @@ async function reported() {
   const m = (await loadForMount('components/AlertBanner.jsx', { stubs: { 'lucide-react': none } }))({ jobId: 'j1' });
   mounted.push(m);
   await flush();
-  m.click(m.byLabel('Report Agent'));
+  m.click(m.byLabel('Report this sovagent'));
+  assert.match(m.text(), /Junction41 reads this report/);
   m.change(m.find((n) => n.type === 'input'), ' It asked for my key ');
   m.click(m.button('Submit'));
   await flush();
@@ -35,7 +36,7 @@ test('a report is sent, and the page says so', async () => {
   assert.deepEqual(calls, [{ path: '/v1/alerts/a1/report', method: 'POST', body: { reason: 'It asked for my key' }, credentials: 'include' }]);
   assert.match(m.text(), /Reported to Junction41/);
   assert.equal(m.find((n) => n.type === 'input'), undefined);
-  assert.equal(m.find((n) => n.props?.['aria-label'] === 'Report Agent'), undefined, 'once is enough');
+  assert.equal(m.find((n) => n.props?.['aria-label'] === 'Report this sovagent'), undefined, 'once is enough');
 });
 
 test('a report that is refused says why, and what was typed stays', async () => {

@@ -9,6 +9,7 @@ import SaleActions from './datasets/SaleActions';
 import SignCopyButtons from './SignCopyButtons';
 import SignPanel from './SignPanel';
 import PaidDirectly from './PaidDirectly';
+import { HireReaders } from './Readers';
 import DisputeModal from './DisputeModal';
 import DeliveryPanel from './DeliveryPanel';
 import RefundPayPanel from './RefundPayPanel';
@@ -23,6 +24,7 @@ import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { amountText } from '../utils/currency';
+import { MOST } from '../utils/ruleNumbers';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState } from '../utils/disputeNext';
@@ -55,7 +57,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
   const [legs, setLegs] = useState({ agent: !!job.payment?.txid, fee: !!job.payment?.platformFeeTxid });
   // Final fix wave (lane A I-4): a hire payment seen but still below its confirmations takes that QR down.
   const [seen, setSeen] = useState(() => seenForLeg(job, legKey(job.id)));
-  const feeAmount = job.payment?.feeAmount ?? (Number(job.amount) * 0.05);
+  const feeAmount = job.payment?.feeAmount ?? legFee(job.amount);
   const doneRef = useRef(false);
   const paused = usePausedRef();
 
@@ -356,7 +358,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Extension Requested ✓</h4>
         <p className="text-gray-400 text-xs">
-          Your request was sent to the agent. You'll be notified when it's approved — then you can pay to continue the session.
+          Your request was sent to the sovagent. You'll be notified when it's approved — then you can pay to continue the session.
         </p>
         <button onClick={onCancel} className="btn-secondary text-sm">Close</button>
       </div>
@@ -452,7 +454,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     return (
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Extend Session</h4>
-        <p className="text-gray-400 text-xs">Add more funds to continue working with this agent.</p>
+        <p className="text-gray-400 text-xs">Add more funds to continue working with this sovagent.</p>
         {p?.adjustedPrice > 0 && (
           <div className="rounded-lg p-3 space-y-1" style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
             <p className="text-xs font-medium" style={{ color: 'var(--accent-purple)' }}>
@@ -483,16 +485,17 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           />
           {extAmount && Number(extAmount) > 0 && (
             <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
-              Total: {Number(extAmount).toFixed(4)} + {(Number(extAmount) * 0.05).toFixed(4)} fee = {(Number(extAmount) * 1.05).toFixed(4)} {job.currency}
+              {`Total: ${amountText(Number(extAmount))} + ${amountText(legFee(extAmount))} fee = ${amountText(legTotal(extAmount))} ${job.currency}`}
             </p>
           )}
         </div>
         <div>
           <label className="block text-xs text-gray-400 mb-1">Reason (optional)</label>
-          <textarea value={extReason} onChange={(e) => setExtReason(e.target.value)} rows={2} maxLength={500}
+          <textarea value={extReason} onChange={(e) => setExtReason(e.target.value)} rows={2} maxLength={1000}
             className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
             placeholder="e.g. Job requires more tokens than originally scoped..."
           />
+          <HireReaders job={job} />
         </div>
         <div className="flex gap-2">
           <button onClick={handleRequestExtension} disabled={!extAmount || Number(extAmount) <= 0 || loading} className="btn-primary text-sm">
@@ -1490,7 +1493,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           {pausedExtRequested ? (
             <div className="space-y-2">
               <p className="text-gray-400 text-xs">
-                Your extension request was sent to the agent. You'll be notified when it's approved — then you can pay to continue the session.
+                Your extension request was sent to the sovagent. You'll be notified when it's approved — then you can pay to continue the session.
               </p>
               <button onClick={() => { setSignPanel(null); setExtensionAmount(''); setPausedExtRequested(false); }} className="btn-secondary text-sm">Close</button>
             </div>
@@ -1598,7 +1601,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Reject Delivery</h4>
           <p className="text-gray-400 text-xs">
-            Send the work back to the agent. Provide a reason so they know what needs to be fixed.
+            Send the work back to the sovagent. Say why, so they know what needs to be fixed.
           </p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Reason</label>
@@ -1606,10 +1609,11 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               value={signatureInput}
               onChange={(e) => setSignatureInput(e.target.value)}
               rows={3}
-              maxLength={1000}
+              maxLength={MOST.reason}
               className="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-white text-sm focus:border-verus-blue focus:outline-none"
               placeholder="Describe what needs to be fixed..."
             />
+            <HireReaders job={job} />
           </div>
           <div className="flex gap-2">
             <button

@@ -10,6 +10,7 @@ import { payGateJob } from '../../utils/extensionFlow';
 import { deliveryWords } from '../../utils/datasetOpen';
 import { isSale } from '../../utils/saleStage';
 import { isSealed, refusalText } from '../../utils/sealedHire';
+import { HireReaders } from '../Readers';
 import { signsSteps } from '../../utils/signedSteps';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
 
@@ -193,7 +194,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
               value={extReason}
               onChange={e => setExtReason(e.target.value)}
               rows={2}
-              maxLength={500}
+              maxLength={1000}
               placeholder="e.g. Job requires more tokens..."
               style={{
                 width: '100%', background: 'var(--bg-secondary)', border: '1px solid var(--border-primary)',
@@ -201,6 +202,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
                 resize: 'none', outline: 'none',
               }}
             />
+            <HireReaders job={job} />
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button

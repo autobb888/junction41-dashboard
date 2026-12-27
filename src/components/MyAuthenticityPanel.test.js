@@ -47,6 +47,13 @@ async function mountPanel(props = {}) {
   return m;
 }
 
+test('who can read a statement, and that it stays, is said before it is sent', async () => {
+  server();
+  const text = (await mountPanel()).text().replace(/\s+/g, ' ');
+  assert.match(text, /Everybody can read this, Junction41's server too/);
+  assert.match(text, /A statement stays\. You can't change it or take it back\./);
+});
+
 test('shows the warning as returned: label, grace end date, public and party evidence, no extra fields', async () => {
   server();
   const m = await mountPanel();

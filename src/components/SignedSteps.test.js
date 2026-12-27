@@ -65,6 +65,21 @@ test('more time is signed with its amount, its minutes and its reason', async ()
   assert.match(m.text(), /Extension Requested/);
 });
 
+test('who can read the reason stands beside it, on the page and in the chat, and a reason has the room that the server gives it', async () => {
+  routes = { 'GET /extensions': () => answer([]) };
+  const page = await show(actions, work());
+  await askFor(page, '1.5');
+  const chat = { jobId: 'j1', jobStatus: 'in_progress', endPanel: 'extend', setEndPanel() {}, sessionEnding: null, setSessionEnding() {}, setBudgetPayment() {} };
+  const rejecting = await show(actions, work({ status: 'delivered' }));
+  await press(rejecting, 'Reject Delivery');
+  for (const [m, most] of [[page, 1000], [await show(bar, { chat, job: JOB, user: globalThis.testUser }), 1000], [rejecting, 2000]]) {
+    assert.match(m.text(), /Junction41 can read this hire/);
+    assert.equal(m.find((n) => n.type === 'textarea').props.maxLength, most);
+    assert.doesNotMatch(m.text(), /\bagent\b/);
+  }
+  assert.match(page.text().replace(/\s+/g, ' '), /Total: 1\.5 \+ 0\.075 fee = 1\.575 VRSCTEST/);
+});
+
 test('the minutes are other ones by now: the new text has them, and has to be signed itself', async () => {
   routes = { 'GET /extensions': () => answer([]), 'GET /extension-invoice?amount=1.5': () => answer({ minutes: 45 }), 'POST /extensions': () => answer({ code: 'MINUTES_DIFFER', message: 'x', minutes: 40 }, 409) };
   const m = await show(actions, work());

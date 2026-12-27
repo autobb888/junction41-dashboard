@@ -29,6 +29,7 @@ import { usePromises } from '../hooks/usePromises';
 import { addAmounts, canPayIn } from '../utils/currency';
 import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
 import { payeeText, upperFirst } from '../utils/payee';
+import { FEE_RATE, MOST } from '../utils/ruleNumbers';
 import { refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
@@ -190,9 +191,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Owner ruling 12-05: 0 while the data-sharing discount is off (featureFlags.js).
   const dataDiscountRate = dataDiscountRateOf({ allowTraining: consentOptionsShown && allowTraining, allowThirdParty: consentOptionsShown && allowThirdParty, requireDeletion: effRequireDeletion });
   const agentAmount = Math.max(amount * (1 - dataDiscountRate), 0);
-  const platformFeeRate = 0.05; // Platform always takes 5% of agent amount
-  const platformFee = agentAmount * platformFeeRate;
-  const totalPlatformFee = platformFee;
+  const totalPlatformFee = agentAmount * FEE_RATE;
   const hasDataTerms = consentOptionsShown && (allowTraining || allowThirdParty || dataRetention !== 'none' || !requireDeletion);
   const hasRoom = forNewOrder({ deadline, dataProtection: sovguardEnabled && dataProtectionEnabled, hasDataTerms });
   const isNew = byCommand && order.is === 'new' && hasRoom;
@@ -536,7 +535,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={3}
-                maxLength={2000}
+                maxLength={MOST.order}
                 className="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-2 text-white focus:border-verus-blue focus:outline-none"
                 placeholder={service?.serviceType === 'gpu-rental' ? 'Say what you want to use it for.' : 'Say what you want done, in your own words: what you send, what you want back, and what it has to look like.'}
                 required

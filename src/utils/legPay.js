@@ -9,6 +9,7 @@
 
 import { amountText } from './currency.js';
 import { payeeText, payeeUnnamed } from './payee.js';
+import { FEE_RATE } from './ruleNumbers.js';
 
 /** The backend's text when the watcher could not tell which open payment a transaction was for. */
 export const AMBIGUOUS_PAYMENT_MESSAGE = "We couldn't tell which payment this is. Paste the txid into the payment it was for.";
@@ -26,7 +27,7 @@ export const LEG_COPY = {
 export const EXTRA_PAYMENT_MESSAGE = 'We saw an extra payment for a part that was already paid. It was not applied. Contact support to get it back.';
 
 /** The platform fee of a leg, as the server's code asks for it (backend: wallet-requests/hire-invoice.ts). Other answers round it their own way. */
-export const legFee = (amount) => +(Number(amount) * 0.05).toFixed(8);
+export const legFee = (amount) => +(Number(amount) * FEE_RATE).toFixed(8);
 
 /** What a leg costs with its fee. */
 export const legTotal = (amount) => +(Number(amount) + legFee(amount)).toFixed(8);

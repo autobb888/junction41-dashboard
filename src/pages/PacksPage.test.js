@@ -48,6 +48,12 @@ test('packs are switched off: there is no such page, and nothing is asked', asyn
   assert.deepEqual(calls, []);
 });
 
+test('what Junction41 sees of an order is said as readers.json says it', async () => {
+  const text = (await show()).text().replace(/\s+/g, ' ');
+  assert.match(text, /Junction41 can read this order.*Junction41 sees which pack is bought, from whom, what is paid for it, and how much of it is used\./);
+  assert.doesNotMatch(text, /doesn.t know who buys|doesn.t see what they ask/);
+});
+
 test('the websites: which listing is sold there, the line to put in, and switching one off and on', async () => {
   const m = await show();
   assert.match(m.text(), /https:\/\/shop\.example.*Answers about boats/);
@@ -95,12 +101,11 @@ test('an address with more than its name is told before it is sent', async () =>
   assert.deepEqual(sent('POST /v1/me/placements'), []);
 });
 
-test('the orders: what was sold, for how much and where, and no buyer', async () => {
+test('the orders: what was sold, for how much and where', async () => {
   routes['GET /v1/me/orders'] = () => res(200, { data: [order(), order({ code: 'OPEN22', state: 'open', placementId: 'gone', startedAt: null, paidAt: null })], nextCursor: 'c1' });
   const m = await show();
   assert.match(m.text(), /K7M2QX.*Small.*100 answers.*30 days.*5 VRSCTEST.*Runs until .*at https:\/\/shop\.example/);
   assert.match(m.text(), /OPEN22.*Waits for the payment until/);
-  assert.match(m.text(), /Junction41 doesn’t know who buys/);
   await m.press('Show more orders');
   assert.match(sent('GET /v1/me/orders').at(-1), /cursor=c1/);
   await m.press('To send back');

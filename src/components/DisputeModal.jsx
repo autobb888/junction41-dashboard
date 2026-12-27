@@ -11,6 +11,7 @@ import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
 import { HireReaders } from './Readers';
+import { MOST } from '../utils/ruleNumbers';
 import { useDialog } from '../hooks/useDialog';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
@@ -381,7 +382,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
               rows={4}
               placeholder="What went wrong?"
-              maxLength={2000}
+              maxLength={MOST.reason}
               aria-label="Dispute reason"
             />
             <p className="flex justify-between gap-3 text-xs text-gray-400 mt-1"><span>{reason.length < REASON_MIN && `At least ${REASON_MIN} characters`}</span><span>{reason.length}/2000</span></p>
@@ -494,7 +495,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}
               rows={3}
               placeholder={action === 'rejected' ? 'Explain your side...' : 'Add a note (optional)'}
-              maxLength={2000}
+              maxLength={MOST.reason}
               aria-label={owner ? 'Your answer to the complaint' : 'Response to dispute'}
             />}
             {!sealed && (owner ? <p className="dataset-hint">{'The buyer, '}{host}{' and Junction41 can read what you write.'}</p> : <HireReaders job={job} />)}

@@ -483,7 +483,7 @@ test('the focus stays in the review while it is written, and goes back to where 
   rig.answers['/v1/reviews/job/h-a'] = null;
   const m = await withKeys(order('released'));
   const close = async () => { for (const fn of rig.keys.slice()) fn({ key: 'Escape', preventDefault() {} }); await flush(); };
-  const field = () => m.find((n) => n.type === 'textarea' && n.props.maxLength === 500);
+  const field = () => m.find((n) => n.type === 'textarea' && n.props.id === 'review-message');
   for (const from of [() => m.button('Leave a review'), () => m.find((n) => n.type === 'summary')]) {
     m.focusOn(from());
     await m.press(m.button('Leave a review'));
