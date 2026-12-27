@@ -69,7 +69,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;
 
   const brand = <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />;
-  const warning =<WarningBadge account={service.verusId} warning={service.warning} name={qualifiedName || displayName} />;
+  const warning = <WarningBadge account={service.verusId} warning={service.warning} name={qualifiedName || displayName} />;
   const runBy = <RunBy short runBy={service.runBy} />;
 
   if (variant === 'list') {
