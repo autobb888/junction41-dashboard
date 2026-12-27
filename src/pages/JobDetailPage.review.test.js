@@ -7,6 +7,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 import { shortTime } from '../utils/date.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -66,6 +67,15 @@ async function page(job, { review = json(404, {}) } = {}) {
   return m;
 }
 const windowOpen = (m) => /REVIEW-WINDOW-OPEN/.test(m.text());
+
+test('"Pay to" of a sovagent that somebody runs for its owner names the owner, and nobody else', async () => {
+  const pays = async (payment, runBy = RUN_BY) => (await page(baseJob({ status: 'accepted', runBy, payment }))).text().replace(/\s+/g, ' ');
+  assert.match(await pays({ address: RUN_BY.owner }), new RegExp(`Pay to ?${RUN_BY.owner}`));
+  routes = [];
+  assert.doesNotMatch(await pays({ address: 'iSeller' }), /Pay to/);
+  routes = [];
+  assert.match(await pays({ address: 'RSeller' }, null), /Pay to ?RSeller/);
+});
 
 test('I-5: a paid, finished job opens the review window by itself, with no stars chosen for the buyer', async () => {
   const m = await page(baseJob());

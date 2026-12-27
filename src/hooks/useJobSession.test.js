@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 import { NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
 
 const PROBE = `
@@ -90,6 +91,22 @@ test("the seller's address can't be told: the job is read every 5 s for a minute
     assert.deepEqual(clock.active(), [], what);
     m.unmount();
   }
+});
+
+test('a hire of a hosted sovagent that names somebody else than its owner to be paid is read again until it names the owner, and not once it is over', async () => {
+  for (const status of ['in_progress', 'paused']) {
+    server = job({ status, runBy: RUN_BY, payment: { address: 'iSeller' } });
+    const m = await open({ active: true, initialJob: server });
+    assert.deepEqual(clock.active(), [{ ms: 5000 }], status);
+    server = job({ status, runBy: RUN_BY, payment: { address: RUN_BY.owner } });
+    clock.advance(5000);
+    await flush();
+    assert.deepEqual(clock.active(), [], status);
+    m.unmount();
+  }
+  server = job({ status: 'completed', runBy: RUN_BY, payment: { address: 'iSeller' } });
+  await open({ active: true, initialJob: server });
+  assert.deepEqual(clock.active(), []);
 });
 
 test('in the background an unpaid accepted job does not open its payment; at the front it does', async () => {

@@ -4,6 +4,7 @@ import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
 import { datasetQuestionText } from '../utils/datasetAnswer';
 import { owesRefund, refundState } from '../utils/disputeNext';
 import { isSale, saleView } from '../utils/saleStage';
+import { payTo } from '../utils/payCode';
 import { slowingDown } from '../utils/slowingDown';
 
 const READ_LIMIT_MS = 15_000;
@@ -90,7 +91,8 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const refundAwaited = ['agreed', 'owed'].includes(refundState(job, dispute)) || owesRefund(job);
   // And while the server can't tell the seller's address, so that nothing can be paid (utils/payCode.js payTo). That may last,
   // so after a minute it is asked every half minute only.
-  const addressUnknown = Boolean(job?.payment?.addressUnknown);
+  // So it is while a running hire of a hosted sovagent names somebody else than its owner.
+  const addressUnknown = Boolean(job?.payment?.addressUnknown) || (['in_progress', 'paused'].includes(job?.status) && !isSale(job) && payTo(job).agent === null);
   useEffect(() => {
     if (!active || !job || loading || isSale(job)) return;
     const waitingStatuses = ['requested', 'accepted', 'delivered', 'rework'];

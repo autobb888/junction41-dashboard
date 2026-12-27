@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from '../test-utils/loadModule.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
 
 const { askListing, askOrder, isListing, listingSays, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
@@ -46,8 +47,17 @@ test('what doesn\'t fit together is never signed: another seller, another hash, 
     'a form that nobody knows': orderFacts(ENTRY, { form: 'other' }),
     'no text at all': orderFacts(ENTRY, { value: null }),
     'nothing': {},
+    'run for its owner, and a stranger is paid': orderFacts(ENTRY, { runBy: RUN_BY, payTo: BUYER }),
+    'run for its owner, and the sovagent itself is paid': orderFacts(ENTRY, { runBy: RUN_BY }),
+    'run for its owner, and nobody is named to be paid': orderFacts(ENTRY, { runBy: RUN_BY, payTo: undefined }),
+    'run for somebody who isn\'t named': orderFacts(ENTRY, { runBy: { ...RUN_BY, owner: undefined }, payTo: undefined }),
+    'on no chain, run for its owner, and a stranger is paid': orderFacts(null, { runBy: RUN_BY, payTo: BUYER }),
   };
-  for (const [name, facts] of Object.entries(wrong)) await assert.rejects(askOrder('s1', SELLER, asked(answer(facts)).ask), /doesn't fit together/, name);
+  for (const [name, facts] of Object.entries(wrong)) {
+    await assert.rejects(askOrder('s1', SELLER, asked(answer(facts)).ask), /doesn't fit together/, name);
+    assert.equal(isListing(facts, SELLER), false, name);
+  }
+  assert.equal((await askOrder('s1', SELLER, asked(answer(orderFacts(ENTRY, { runBy: RUN_BY, payTo: RUN_BY.owner }))).ask)).payTo, RUN_BY.owner);
   for (const listing of [ENTRY, OFFER, null]) assert.ok(await askOrder('s1', SELLER, asked(answer(orderFacts(listing))).ask));
 });
 

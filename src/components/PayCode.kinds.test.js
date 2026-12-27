@@ -4,6 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { codeOf, FEE_R, payCode, payCommandOf, SELLER_R, testId } from '../test-utils/payCodes.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 
 const SELLER = testId('seller');
 const none = 'export default function Stub() { return null; }';
@@ -312,6 +313,21 @@ for (const [kind, open] of Object.entries({ ...COMMANDS, 'a hire, both parts at 
     await readAgain(SHOWN);
     assert.deepEqual([codes(), links(), copied(), inText()], before);
     assert.ok(!text().includes(UNKNOWN));
+  });
+}
+
+for (const [kind, open] of Object.entries({ ...COMMANDS, 'a hire, both parts at once': KINDS['a hire, both parts at once'][1], 'a hire, step by step': KINDS['a hire, step by step'][1] })) {
+  test(`${kind}: with a sovagent that somebody runs for its owner, no code and no command that pays anybody else`, async () => {
+    serveInvoice(kind, 5);
+    await open(5); // the address is that of the seller, whose key the host has
+    assert.ok([codes(), copied()].flat().length > 0);
+    asked = [];
+    for (const m of mounted) m.rerender({ ...m.props, job: { ...m.props.job, runBy: RUN_BY } });
+    await flush();
+    assert.deepEqual([codes(), links(), copied(), inText()], [[], [], [], []]);
+    assert.ok(text().includes(UNKNOWN));
+    assert.ok(!text().includes(SELLER_R) && !text().includes(SELLER));
+    assert.deepEqual(asked, []);
   });
 }
 

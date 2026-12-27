@@ -18,6 +18,7 @@ import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
+import { payTo } from '../utils/payCode';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
@@ -293,10 +294,10 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                   )}
                 </p>
               </div>
-              {job.payment?.address && job.status !== 'cancelled' && (
+              {job.payment?.address && payTo(job).agent && job.status !== 'cancelled' && (
                 <div className="sm:text-right">
                   <p className="text-gray-400 text-sm">Pay to</p>
-                  <p className="text-white font-mono text-xs break-all">{job.payment.address}</p>
+                  <p className="text-white font-mono text-xs break-all">{payTo(job).agent}</p>
                 </div>
               )}
             </div>

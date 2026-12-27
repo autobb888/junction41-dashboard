@@ -150,6 +150,10 @@ export const toSats = (coins) => Math.round(Number(coins) * 1e8);
 /**
  * To whom a hire is paid: { agent, fee }. A hire that names no address is paid to the seller's VerusID (backend: payment-qr.ts).
  * Unless the server says that it can't tell the address at the moment: then both are null, and nothing is paid (AddressUnknown.jsx).
+ * So it is with a sovagent that somebody runs for its owner, when the address isn't the owner's: the host has the key of the sovagent's own.
  */
-export const payTo = (job) => (job?.payment?.addressUnknown ? { agent: null, fee: null }
-  : { agent: job?.payment?.address || job?.sellerVerusId, fee: job?.payment?.platformFeeAddress });
+export function payTo(job) {
+  const { addressUnknown, address, platformFeeAddress: fee } = job?.payment ?? {};
+  const isOwners = !job?.runBy || (Boolean(address) && address === job.runBy.owner);
+  return addressUnknown || !isOwners ? { agent: null, fee: null } : { agent: address || job?.sellerVerusId, fee };
+}

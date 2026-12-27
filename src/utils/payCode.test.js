@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { codeEnds, payTo, paysThis, readPayCode, toSats } from './payCode.js';
 import { FEE_R, GOLDEN, GOLDEN_END, GOLDEN_SIGNER, SELLER_R, SIGNER, bareCode, encode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 
 const SELLER = testId('seller');
 const COIN = { true: 'VRSCTEST', false: 'VRSC' };
@@ -122,6 +123,15 @@ test("whom a hire pays: the address in it, or the seller's VerusID where an olde
   assert.deepEqual(payTo(null), { agent: undefined, fee: undefined });
   // Whose the address is can't be told at the moment: nobody is paid, and never the VerusID in its place.
   for (const address of [null, SELLER_R]) assert.deepEqual(payTo({ sellerVerusId: SELLER, payment: { address, addressUnknown: true, platformFeeAddress: FEE_R } }), { agent: null, fee: null });
+});
+
+test('a sovagent that somebody runs for its owner: the owner is paid, or nobody', () => {
+  const pays = (payment, runBy = RUN_BY) => payTo({ sellerVerusId: SELLER, runBy, payment: { platformFeeAddress: FEE_R, ...payment } });
+  assert.deepEqual(pays({ address: RUN_BY.owner }), { agent: RUN_BY.owner, fee: FEE_R });
+  // The sovagent's own address, a stranger's, the host's, and none: the host has the key of the first, so that is never taken instead.
+  for (const address of [SELLER, SELLER_R, RUN_BY.host, null, undefined, '']) assert.deepEqual(pays({ address }), { agent: null, fee: null }, String(address));
+  assert.deepEqual(pays({ address: RUN_BY.owner, addressUnknown: true }), { agent: null, fee: null });
+  for (const owner of [undefined, null, '']) assert.deepEqual(pays({ address: owner }, { ...RUN_BY, owner }), { agent: null, fee: null }, 'no owner is named');
 });
 
 test('coins become satoshis as the server makes them', () => {

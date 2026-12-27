@@ -34,6 +34,8 @@ function readListing({ form, value }) {
 /** Nothing is signed for a hash that isn't that of the text beside it, or for a text of another listing or seller. */
 function fits(facts, seller) {
   if (facts?.seller !== seller) return false;
+  // The owner of a sovagent that somebody runs for them is paid, and nobody else: the host has the key of the sovagent's own address.
+  if (facts.runBy && !(facts.payTo && facts.payTo === facts.runBy.owner)) return false;
   if (facts.form === 'none') return facts.termsHash === null && facts.value === null;
   try {
     const { bytes, name } = readListing(facts);
