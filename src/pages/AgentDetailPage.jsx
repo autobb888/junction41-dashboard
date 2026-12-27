@@ -57,6 +57,11 @@ function formatLastSeen(isoString) {
   return `${Math.floor(diff / 86400)} day${diff >= 172800 ? 's' : ''} ago`;
 }
 
+/** Why this listing can't be hired, as a sentence. Null for one that can, and for one that is sold in another way. */
+function closedText(agent, service) {
+  const { hireable, reason } = listingHireState(agent, service);
+  return hireable || reason === 'SOLD_BY_DATASET' || service.serviceType === 'api-endpoint' ? null : blockedText(reason);
+}
 // A seller with a catalog: its listing has no price of its own, its datasets have (hireability.ts).
 const soldByDataset = (service) => isCatalogEntry(service) || service.hireBlockedReason === 'DATASET_NOT_AVAILABLE';
 
@@ -798,7 +803,6 @@ export default function AgentDetailPage() {
                               // often because the seller's dispatcher has not checked in. Say so instead of a button.
                               <span
                                 role="status"
-                                title={blockedText(listingHireState(agent, service).reason)}
                                 style={{
                                   fontSize: 12, fontWeight: 600, padding: '6px 14px', borderRadius: 6,
                                   background: 'rgba(148,163,184,0.08)', color: 'var(--text-secondary)',
@@ -822,6 +826,7 @@ export default function AgentDetailPage() {
                         <UseInChat service={withSeller(service)} />
                       </div>
                     </div>
+                    {closedText(agent, service) && <p className="dataset-hint">{closedText(agent, service)}</p>}
                     <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>

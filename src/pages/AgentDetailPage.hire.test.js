@@ -450,3 +450,12 @@ test('the brand of the seller stands with its VerusID, and a review of the selle
   assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/brand/iHarbour') !== undefined, true);
   assert.equal(m.text().split(text).length, 2, 'once, beside the review that it is about');
 });
+
+test('a listing that can\'t be hired says why in a sentence, not only in the two words where the button stood', async () => {
+  const m = await page({}, { hireable: false, hireBlockedReason: 'OWNER_STOPPED' });
+  assert.equal(hireButton(m), undefined);
+  assert.match(m.text(), /Takes no new hires/);
+  assert.match(m.text(), /The owner of this sovagent takes no new hires now\. Take another one, or try again later\./);
+  routes = [];
+  assert.doesNotMatch((await page({}, {})).text(), /Take another one/);
+});

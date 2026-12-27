@@ -2,7 +2,9 @@
 // (agents.online), on-chain and platform status not inactive, not retired, not suspended, and the listing active.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedText, listingHireState } from './hireGate.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { beforeAnyHire, blockedText, listingHireState, REASONS } from './hireGate.js';
 
 const agent = (over = {}) => ({ status: 'active', platformStatus: 'active', online: true, hireable: true, ...over });
 const svc = (over = {}) => ({ status: 'active', hireable: true, hireBlockedReason: null, ...over });
@@ -15,7 +17,7 @@ test('the backend verdict on the listing wins when it is there', () => {
   assert.equal(off.label, 'Seller offline');
   assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'SERVICE_UNAVAILABLE' })).label, 'Service inactive');
   assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'AGENT_RETIRED' })).label, 'Retired');
-  assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'UNAVAILABLE' })).label, 'Unavailable');
+  assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'UNAVAILABLE' })).label, 'Not for hire now');
 });
 
 test('a seller that is offline on the agent record blocks, even if the listing said hireable a moment earlier', () => {
@@ -45,11 +47,10 @@ test('a listing refused for a duplicate name reads "Name in use"', () => {
   assert.deepEqual(s, { hireable: false, reason: 'DUPLICATE_LISTING_NAME', label: 'Name in use' });
 });
 
-// Stage 2A final review (concern 1): a dataset listing that is sold by dataset says so, with the backend's text
-// (marketplace/hireability.ts SOLD_BY_DATASET), not "Unavailable".
-test('a listing sold by dataset reads the backend\'s "Sold by dataset — use the dataset list"', () => {
+// Stage 2A final review (concern 1): a dataset listing that is sold by dataset says so.
+test('a listing sold by dataset reads so', () => {
   const s = listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'SOLD_BY_DATASET' }));
-  assert.deepEqual(s, { hireable: false, reason: 'SOLD_BY_DATASET', label: 'Sold by dataset — use the dataset list' });
+  assert.deepEqual(s, { hireable: false, reason: 'SOLD_BY_DATASET', label: 'Sold by dataset' });
 });
 
 test('a revoked seller reads so, also when the seller is offline, which a revoked one mostly is', () => {
@@ -59,6 +60,31 @@ test('a revoked seller reads so, also when the seller is offline, which a revoke
   assert.deepEqual(listingHireState(agent({ online: false }), svc(verdict)), { hireable: false, reason: 'SELLER_REVOKED', label });
   assert.equal(listingHireState(agent({ online: false, ...verdict }), svc()).label, label);
   assert.equal(listingHireState(agent({ status: 'inactive' }), svc(verdict)).reason, 'AGENT_OFFLINE', 'what the backend names first');
-  assert.match(blockedText('SELLER_REVOKED'), /identity was revoked by its owner, so it can't be hired/);
-  assert.match(blockedText('AGENT_RETIRED'), /not accepting hires for this listing right now/);
+  assert.match(blockedText('SELLER_REVOKED'), /VerusID of this seller is revoked/);
+});
+
+// Each reason of the gate has a label and a sentence, in the words that Junction41 gives for it (rules/, `codes` in api.json).
+test('every reason has words of its own, and one that nobody knows yet says so', () => {
+  const texts = REASONS.map((code) => [listingHireState(agent(), svc({ hireable: false, hireBlockedReason: code })).label, blockedText(code)]);
+  for (const [i, [label, text]] of texts.entries()) {
+    assert.ok(label && label !== 'Not for hire now', REASONS[i]);
+    assert.match(text, /^[A-Z].+\.$/, REASONS[i]);
+    assert.doesNotMatch(text, /Nothing was ordered/, 'nobody has pressed anything');
+  }
+  assert.equal(blockedText('OWNER_STOPPED'), 'The owner of this sovagent takes no new hires now. Take another one, or try again later.');
+  assert.equal(blockedText('SELLER_UPDATE_OPEN'), "The seller is changing what they sell and hasn't finished. Try again in a few minutes.");
+  for (const code of ['UNAVAILABLE', 'SOMETHING_NEW', undefined, 'constructor']) {
+    assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: code })).label, 'Not for hire now');
+    assert.equal(blockedText(code), "It can't be hired now, and Junction41 didn't say why.");
+  }
+});
+
+const REPO = path.resolve(import.meta.dirname, '../..');
+const SERVER = [REPO.replace(/wt-dash-/, 'wt-j41-'), path.resolve(REPO, '../junction41')].find((d) => fs.existsSync(path.join(d, 'rules/api.json')));
+test('they are the reasons of the server, all of them, in its words', { skip: !SERVER && 'the backend repo is not beside this one' }, () => {
+  const gate = fs.readFileSync(path.join(SERVER, 'src/marketplace/hireability.ts'), 'utf8');
+  const types = gate.slice(gate.indexOf('export type KindBlockCode'), gate.indexOf('export type HireBlock ='));
+  assert.deepEqual([...types.matchAll(/^ +\| '([A-Z_]+)'/gm)].map((m) => m[1]).sort(), [...REASONS].sort());
+  const { codes } = JSON.parse(fs.readFileSync(path.join(SERVER, 'rules/api.json'), 'utf8'));
+  for (const code of REASONS) assert.equal(blockedText(code), beforeAnyHire(codes[code]), code);
 });
