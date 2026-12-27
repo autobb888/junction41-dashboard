@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Network, Plus, Store, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import StreetSignLogo from '../components/StreetSignLogo';
+import WarningBadge from '../components/WarningBadge';
 import AccountMenu from '../components/nav/AccountMenu';
 import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
 import { useOwnsHosted } from '../hooks/useOwnsHosted';
 import { useServer } from '../hooks/useServer';
+import { useWarning } from '../hooks/useWarning';
 import { stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { useSellerName } from './useSellerName';
@@ -25,13 +27,15 @@ function ProjectTab({ project, active, unread, onClose }) {
   const { short, full } = useSellerName(project.root);
   const badge = active ? null : badgeText(project, unread);
   const ref = useRef(null);
-  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
+  const warning = useWarning(project.root.verusId);
+  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, warning]); // the mark makes it wider
   return (
     <div ref={ref} className="swam-tab-wrap" data-active={active || undefined}>
       <Link to={`/swam/${project.id}`} className="swam-tab" aria-current={active ? 'page' : undefined} title={`${full}: ${project.title}`}>
         <span className="swam-tab-name">
           <span className="swam-dot" data-state={project.state} aria-hidden="true" />
           <span className="truncate">{short}</span>
+          <WarningBadge account={project.root.verusId} warning={warning} name={full} isMark />
           <span className="sr-only">{stateLabel(project)}</span>
           {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{waitsOnYou(project) ? '!' : unread}</span>}
         </span>

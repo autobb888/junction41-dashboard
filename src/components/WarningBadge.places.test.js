@@ -67,7 +67,6 @@ const WITHOUT = {
   'swam/ProjectStream.jsx': 'the name is heard before each message; it stands to be seen in the row above, with the badge',
   'swam/SwamContext.jsx': ONLY_ASKS,
   'swam/SwamGate.jsx': ONLY_ASKS,
-  'swam/SwamHeader.jsx': 'a tab has room for the name or for the badge, not for both. The row below names the open one with it, and so does the history',
 };
 
 const text = (file) => fs.readFileSync(path.join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/^import .*$/gm, '');

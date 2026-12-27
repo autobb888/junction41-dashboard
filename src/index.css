@@ -191,6 +191,14 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .warning-badge-tap::before { position: absolute; inset: 0; z-index: -1; content: ''; background: #FFE000; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); }
 .warning-badge-tap::after { position: absolute; inset: -7px -2px; content: ''; }
 .warning-badge-tap:hover::before, .warning-badge-tap[aria-expanded='true']::before { background: #FFF06B; }
+.warning-badge svg path { fill: #14120A; }
+.warning-badge svg path + path { fill: #FFE000; }
+.warning-mark .warning-badge-tap { padding: 0; }
+.warning-mark .warning-badge-tap::before { content: none; }
+.warning-mark .warning-badge-tap::after { inset: -12px -6px; }
+.warning-mark svg { width: 15px; height: 14px; }
+.warning-mark svg path { fill: #FFE000; }
+.warning-mark svg path + path { fill: #14120A; }
 .warning-badge-tap:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .warning-badge-lines { position: fixed; inset: auto; z-index: 1000; display: grid; gap: 6px; width: max-content; max-width: min(340px, calc(100vw - 16px)); max-height: 60vh; margin: 0; padding: 12px 14px; overflow: auto; overflow-wrap: anywhere; border: 1px solid #FFE000; border-radius: 6px; font: 400 13px/1.5 var(--font-sans); letter-spacing: 0; text-align: left; text-transform: none; white-space: normal; color: var(--text-primary); background: var(--bg-elevated); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); cursor: auto; }
 .warning-badge-lines b { font-weight: 600; color: #FFE000; }
@@ -1326,9 +1334,11 @@ details + section.seller-promises { margin-top: 10px; }
 }
 .swam-logo { display: flex; align-items: center; height: 100%; padding: 0 14px; }
 .swam-header > .relative { display: flex; align-items: center; }
-.swam-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.swam-tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scroll-padding-right: 48px; scrollbar-width: thin; } /* what .swam-tabs-end covers */
+.swam-tabs:has(.swam-tab-more) { scroll-padding-right: 150px; }
 
 .swam-tab-wrap { position: relative; flex: 0 1 190px; min-width: 118px; border-right: 1px solid var(--border-subtle); }
+.swam-tab-wrap:has(.warning-mark) { min-width: 140px; } /* the name keeps the room it has without the mark */
 .swam-tab { display: flex; flex-direction: column; justify-content: center; gap: 1px; height: 100%; padding: 6px 28px 6px 12px; }
 .swam-tab-wrap[data-active] { background: var(--bg-base); box-shadow: inset 0 2px 0 var(--accent); }
 .swam-tab:hover .swam-tab-name { color: var(--text-primary); }

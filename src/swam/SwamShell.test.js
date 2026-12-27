@@ -2,6 +2,8 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { answer } from '../test-utils/orders.js';
+import { testId } from '../test-utils/payCodes.js';
 import { saleJob } from '../test-utils/saleJobs.js';
 import { projectFromJob } from './project.js';
 
@@ -46,8 +48,8 @@ function setSwam(projects, over = {}) {
     refresh: call('refresh'), open: call('open', Promise.resolve('open')), close: call('close', 'b'), owesReview: async () => false, setJob: call('setJob'), setExtra: call('setExtra'), ...over,
   };
 }
-async function shell() {
-  const m = (await loadForMount('swam/SwamShell.jsx', { stubs: STUBS }))({});
+async function shell(options) {
+  const m = (await loadForMount('swam/SwamShell.jsx', { stubs: STUBS }))({}, options);
   mounted.push(m);
   await flush();
   return m;
@@ -60,6 +62,18 @@ test("a tab per project: the seller's name, the project's title and its state", 
   assert.deepEqual(tabs(m).map((t) => [t.props.href, t.props['aria-current'] ?? null]), [['/swam/a', 'page'], ['/swam/b', null]]);
   assert.match(m.textOf(tabs(m)[0]), /sovagent-a .*Work a/);
   assert.match(m.textOf(tabs(m)[1]), /gpu-node-7 .*Finished.* Work b/);
+});
+
+test('a seller who is known for something has the mark in the tab, without the word, and the open tab comes into sight again when it gets wider', async () => {
+  const [bad, good] = [testId('tab bad'), testId('tab good')];
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.fetch = async (url) => (String(url).startsWith('/v1/warnings') ? answer([{ account: bad, warning: [{ kind: 'not_delivered', text: '2 buyers paid and no work was delivered' }] }]) : answer({}, 404));
+  setSwam([projectFromJob(job('a', { sellerVerusId: bad })), projectFromJob(job('b', { sellerVerusId: good }))]);
+  const m = await shell({ focus: true });
+  assert.equal(m.hosts().filter((n) => n.props.className === 'warning-badge warning-mark').length, 1);
+  assert.equal(m.focus.scrolled.length, 2, 'once as it opens, and once with the mark');
+  assert.equal(m.hosts().filter((n) => n.props.role === 'button' && /^Warning about/.test(n.props['aria-label'])).length, 2, 'in the tab, and with the word in the row under it');
+  assert.doesNotMatch(tabs(m).map((t) => m.textOf(t)).join(' '), /Warning/);
 });
 
 test('an order for a dataset has the name of its stage, in its tab and in the row under it', async () => {

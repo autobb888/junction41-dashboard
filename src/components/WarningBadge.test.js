@@ -107,6 +107,15 @@ test('a tap opens the lines, a kind that this page doesn\'t know too, and doesn\
   assert.equal(m.at(0), 'Warning', 'a second tap closes it');
 });
 
+test('where there is no room for the word the mark stands alone, and says and does the same', async () => {
+  const m = await show([{ account: 'x', warning: TWO, name: 'bot@', isMark: true }]);
+  assert.equal(m.at(0), '');
+  const [tap] = m.taps();
+  assert.deepEqual([tap.props.tabIndex, tap.props['aria-label']], [0, 'Warning about bot@. Show what it says']);
+  await m.act(() => tap.props.onClick(event()));
+  assert.equal(m.at(0), `Warning about bot@ ${TWO[0].text}. ${TWO[1].text}. They say: My machine was down.`);
+});
+
 test('from the keyboard: Enter and the space bar open it, Escape closes it and nothing else', async () => {
   const m = await show([{ account: 'x', warning: TWO }]);
   for (const key of ['Enter', ' ']) {

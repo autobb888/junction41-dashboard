@@ -4,7 +4,7 @@ import { linesOf } from '../utils/warningLines';
 
 const EDGE = 8; // px between the lines and the edge of the window
 
-const Triangle = () => <svg viewBox="0 0 12 11" width="12" height="11" aria-hidden="true"><path d="M6 0 12 11H0z" fill="#14120A" /><path d="M5.4 4h1.2v3.2H5.4zM5.4 8h1.2v1.3H5.4z" fill="#FFE000" /></svg>;
+const Triangle = () => <svg viewBox="0 0 12 11" width="12" height="11" aria-hidden="true"><path d="M6 0 12 11H0z" /><path d="M5.4 4h1.2v3.2H5.4zM5.4 8h1.2v1.3H5.4z" /></svg>;
 
 /** Beside the badge, over everything else, and never out of the window. */
 function place(lines, badge) {
@@ -45,9 +45,10 @@ function Lines({ id, lines, name, badge, onClose }) {
 /**
  * On an account that is known for something bad: right after its name, wherever that stands. `warning`, where Junction41 gave it with the account
  * (null: there is none); else it is asked for, with those of the whole page in one question. It brings the space before it. A tap opens the lines, which are Junction41's
- * words. It is a span, because it also stands inside of links and buttons, and it never presses those.
+ * words. It is a span, because it also stands inside of links and buttons, and it never presses those. `isMark`: the triangle without the word, for a
+ * place that has no room for both the name and the word.
  */
-export default function WarningBadge({ account, warning, name = 'this account' }) {
+export default function WarningBadge({ account, warning, name = 'this account', isMark = false }) {
   const id = useId();
   const badge = useRef(null);
   const asked = useWarning(warning === undefined ? account : undefined);
@@ -58,12 +59,12 @@ export default function WarningBadge({ account, warning, name = 'this account' }
   const stay = (e) => { e.preventDefault(); e.stopPropagation(); };
   const turn = (e) => { stay(e); setIsOpen(!isOpen); };
   return (<>{' '}
-    <span ref={badge} className="warning-badge" data-warning onClick={stay} onMouseDown={stay}>
+    <span ref={badge} className={`warning-badge${isMark ? ' warning-mark' : ''}`} data-warning onClick={stay} onMouseDown={stay}>
       <span
         role="button" tabIndex={0} className="warning-badge-tap" aria-expanded={isOpen} aria-controls={id} aria-label={`Warning about ${name}. ${isOpen ? 'Close it' : 'Show what it says'}`}
         onClick={turn} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') turn(e); }}
       >
-        <Triangle /> Warning
+        <Triangle />{!isMark && ' Warning'}
       </span>
       {isOpen && <Lines id={id} lines={lines} name={name} badge={badge} onClose={close} />}
     </span>
