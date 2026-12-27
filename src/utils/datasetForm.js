@@ -1,6 +1,6 @@
 // The part of a hire that is about one dataset: everything, or which of its rows. DatasetHireFields.jsx draws the form, and
 // `readDatasetForm` makes the question of it that is priced. Everything typed stays text until then.
-import { checkQuestion, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
+import { checkQuestion, firstSecondOf, isStandardField, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
 import { canPayIn, NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
@@ -19,13 +19,18 @@ export const searchedColumns = (fields) => fields.filter((f) => f.type === 'stri
 /** The columns the rows can be sorted by. */
 export const sortableColumns = (fields) => fields.filter((f) => f.type !== 'boolean').map((f) => f.name);
 
+/** Do the rows say when they were seen, in the column that means the same in every dataset (rules, 4.7)? Then the form asks for a day. */
+export const SEEN = 'observed_at';
+export const hasSeen = (fields) => fields.some((f) => f.name === SEEN && isStandardField(f));
+
 /**
  * Nothing asked yet. `buy` is 'rows' or 'whole'. A condition is { id, field, op, text, picked }: `text` is what was typed (a
  * value a line for "is one of"), `picked` the ticked values. `sort` is null or { field, dir: 'asc' | 'desc' }, `limit` typed text.
+ * `since` is a day, YYYY-MM-DD: only rows that were seen on it or later.
  */
-export const emptyForm = (dataset) => ({ buy: dataset.pricing ? 'rows' : 'whole', conditions: [], q: '', sort: null, limit: '' });
+export const emptyForm = (dataset) => ({ buy: dataset.pricing ? 'rows' : 'whole', conditions: [], q: '', sort: null, limit: '', since: '' });
 /** Whether something was asked in it. */
-export const isFilled = (form, dataset) => form.buy !== emptyForm(dataset).buy || form.conditions.length > 0 || Boolean(form.q || form.sort || form.limit);
+export const isFilled = (form, dataset) => form.buy !== emptyForm(dataset).buy || form.conditions.length > 0 || Boolean(form.q || form.sort || form.limit || form.since);
 
 const blank = (field) => ({ field: field.name, op: opsFor(field)[0], text: '', picked: [] });
 
@@ -58,7 +63,7 @@ export function carryForm(form, before, after) {
   const stillSold = form.buy === 'whole' ? after.wholePrice : after.pricing;
   return {
     ...form, buy: stillSold ? form.buy : emptyForm(after).buy, q: searchedColumns(after.fields).length > 0 ? form.q : '',
-    conditions: form.conditions.map(carried),
+    conditions: form.conditions.map(carried), since: hasSeen(after.fields) ? form.since ?? '' : '',
   };
 }
 
@@ -73,7 +78,7 @@ export function takenOut(form, before, after) {
     return gone.map((v) => `‘${shown(v)}’ was taken out of your question: ${shown(c.field)} has no such value any more.`);
   });
   const text = form.q.trim();
-  return [...new Set(values), ...(text && !carried.q ? [`Your text to find, ‘${shown(text)}’, was taken out: no column is left to look in.`] : [])];
+  return [...new Set(values), ...(text && !carried.q ? [`Your text to find, ‘${shown(text)}’, was taken out: no column is left to look in.`] : []), ...(form.since && !carried.since ? [`Your day, ${form.since}, was taken out: the rows don't say any more when they were seen.`] : [])];
 }
 
 /** What the seller changed that touches a hire, a sentence each. */
@@ -128,7 +133,7 @@ const noColumn = (name, instead) => `This dataset has no column ${shown(name)} a
 
 /**
  * The form as a question: { question, problems, first }. `problems` says what is wrong in words, by condition id, then 'q',
- * 'sort', 'limit' and 'filter' (all of it together); `first` is the first of them, or null. With a problem there is no question.
+ * 'sort', 'limit', 'since' and 'filter' (all of it together); `first` is the first of them, or null. With a problem there is no question.
  */
 export function readDatasetForm(form, { fields }) {
   if (form.buy === 'whole') return { question: { buy: 'whole' }, problems: {}, first: null };
@@ -140,6 +145,11 @@ export function readDatasetForm(form, { fields }) {
     const got = conditionFromText({ op, text, texts: field.type === 'enum' ? picked : text.split('\n') }, field);
     if (got.ok) asked.where.push(got.condition);
     else problems[id] = got.message;
+  }
+  if (form.since) {
+    const from = firstSecondOf(form.since);
+    if (from === null) problems.since = 'Choose a day.';
+    else if (hasSeen(fields)) asked.where.push({ field: SEEN, op: 'gte', value: from });
   }
   if (searchedColumns(fields).length > 0) {
     const search = searchText(form.q);

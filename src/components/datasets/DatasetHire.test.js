@@ -119,6 +119,18 @@ test('rows or everything is a choice only where both have a price; everything as
   assert.deepEqual([m.byLabel('Some rows').props.checked, m.byLabel('Everything').props.checked], [true, false]);
 });
 
+const SINCE = 'New since (optional)';
+test('a dataset whose rows say when they were seen is asked for what is new since a day', async () => {
+  const m = await hireWindow(orchard({ fields: [{ name: 'variety', type: 'string' }, { name: 'observed_at', type: 'number' }] }));
+  assert.match(m.says(), /Only rows that were seen on this day or later\./);
+  m.fill(SINCE, '2026-12-24');
+  assert.match(m.says(), /Your phone shows.*observed_at gte 1798070400/);
+  assert.doesNotMatch(m.says(), /Every row\./);
+  await m.press(CHECK);
+  assert.deepEqual(asks.at(-1).where, [{ field: 'observed_at', op: 'gte', value: 1798070400 }]);
+  assert.equal((await hireWindow()).has(SINCE), false, 'no such column, no such field');
+});
+
 test('a whole question: conditions, text, order and a limit, and the lines the phone shows of it', async () => {
   const m = await hireWindow();
   assert.match(m.says(), /Every row/);

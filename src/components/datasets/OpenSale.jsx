@@ -6,11 +6,12 @@ import { useStep } from '../../hooks/useStep';
 import { browserProblem, startSaleWorker } from '../../sovdata/saleWorker.js';
 import { formatsFor } from '../../sovdata/saveAs.js';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
-import { shortTime } from '../../utils/date';
+import { formatDateTime, shortTime } from '../../utils/date';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../../utils/fetchWithin';
 import { rowsText } from '../../utils/listing';
 import { keyOfSale, refusalText } from '../../utils/saleKey';
 import { saleView } from '../../utils/saleStage';
+import { shown } from '../../utils/visibleText';
 import SkillFound from '../skills/SkillFound';
 import SaleKeyStep from './SaleKeyStep';
 
@@ -117,6 +118,22 @@ function aboutFormats(files, { json, csv }) {
   ].filter(Boolean).join(' ');
 }
 
+/** Date and link of the first rows, where the dataset has them. The links lead away, to pages that nobody here has looked at. */
+function Seen({ rows }) {
+  if (!rows?.length) return null;
+  return (
+    <details className="sale-seen">
+      <summary>When and where the first rows were seen</summary>
+      <ul>
+        {rows.map(({ no, at, url }) => (
+          <li key={no}>{`Row ${no}: ${[at !== null && formatDateTime(at * 1000), url && 'from '].filter(Boolean).join(', ')}`}{url && <a href={url} target="_blank" rel="noopener noreferrer nofollow">{shown(url)}</a>}</li>
+        ))}
+      </ul>
+      <p className="dataset-hint">The seller wrote this. Junction41 hasn&apos;t opened the links.</p>
+    </details>
+  );
+}
+
 /** What can be done with it now. */
 function Next({ job, result, files, onDispute, ...saving }) {
   if (!isRight(result)) {
@@ -132,6 +149,7 @@ function Next({ job, result, files, onDispute, ...saving }) {
       {!result.proof && <p className="dataset-rounded">{NO_PROOF}</p>}
       <p>The seller&apos;s signature: checked by Junction41.</p>
       <Files job={job} files={files} {...saving} now="Save it before you leave this page:" />
+      <Seen rows={result.seen} />
       {result.skill && <SkillFound found={result.skill} withdrawn={result.withdrawn} />}
       {files[0].id !== 'file' && <p className="dataset-hint">{aboutFormats(files, result.missing)}</p>}
     </>

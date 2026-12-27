@@ -542,6 +542,18 @@ test('rows that are not what was bought: every reason, and the data as it came t
   }
 });
 
+test('date and link of the rows come along with rows that are right, and with no others', async () => {
+  const fields = [{ name: 'observed_at', type: 'number' }, { name: 'source_url', type: 'string' }];
+  const at = 1_790_000_000;
+  const edition = editionOf(3, [1, 2, 3].map((n) => `{"observed_at":${at + n},"source_url":"https://example.com/${n}"}`));
+  const sold = sellRows(edition, fields, { buy: 'rows', where: [{ field: 'observed_at', op: 'gte', value: at + 2 }], sort: { field: 'observed_at', dir: 'asc' } }, { sealTo });
+  serve(deliver(sold, JOB_HASH));
+  assert.deepEqual((await open(sold)).seen, [2, 3].map((n, i) => ({ no: i + 1, at: at + n, url: `https://example.com/${n}` })));
+  const bad = cheat(sold, ({ lines }) => { lines.pop(); });
+  serve(deliver(bad, JOB_HASH));
+  assert.equal((await open(bad)).seen, undefined);
+});
+
 test('a fingerprint that doesn\'t fit, and a whole dataset that isn\'t the published one', async () => {
   const sold = rows();
   const delivery = deliver(sold, JOB_HASH);

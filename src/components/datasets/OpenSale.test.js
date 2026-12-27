@@ -173,6 +173,18 @@ test('rows that are right: what was checked, that nothing is saved yet, and a li
   assert.doesNotMatch(m.text(), /too large for a proof|dispute/);
 });
 
+test('date and link of the first rows stand beside the files; the link leads out safely, and nothing of it is said to be checked', async () => {
+  const at = Date.UTC(2026, 11, 24, 9, 30) / 1000;
+  const m = await opened({ ...GOOD, seen: [{ no: 1, at, url: 'https://example.com/a' }, { no: 3, at, url: null }, { no: 4, at: null, url: 'http://example.com/d' }] });
+  const rows = m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
+  const day = new Date(at * 1000).toLocaleString();
+  assert.deepEqual(rows, [`Row 1: ${day}, from https://example.com/a`, `Row 3: ${day}`, 'Row 4: from http://example.com/d']);
+  const out = m.hosts().filter((n) => n.type === 'a' && !n.props.download);
+  assert.deepEqual(out.map((n) => [n.props.href, n.props.target, n.props.rel]), ['https://example.com/a', 'http://example.com/d'].map((href) => [href, '_blank', 'noopener noreferrer nofollow']));
+  assert.match(m.text(), /The seller wrote this\. Junction41 hasn't opened the links\./);
+  assert.doesNotMatch((await opened(GOOD)).text(), /first rows were seen/);
+});
+
 test('rows without a proof are right too, and it says what nobody can check', async () => {
   const m = await opened({ ...GOOD, proof: false });
   assert.match(m.text(), /Every row fits what you asked for\. This dataset is too large for a proof\. Nobody can check later that these rows were in it\./);

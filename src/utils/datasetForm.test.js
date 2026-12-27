@@ -8,7 +8,7 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 import { loadModule } from '../test-utils/loadModule.js';
 import { OPS_BY_TYPE } from './hirePrice.js';
 
-const { addCondition, askedBefore, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, isSoldAs, keptQuestion, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
+const { addCondition, askedBefore, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, hasSeen, isFilled, isSoldAs, keptQuestion, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
 const { checkQuestion, questionHash } = await loadModule('sovdata/shared/index.ts');
 const read = (name) => JSON.parse(readFileSync(new URL(`../test-fixtures/${name}`, import.meta.url), 'utf8'));
 const goldens = read('dataset-terms-goldens.json');
@@ -318,4 +318,27 @@ test('a refusal is said as the server says it, for people; the page says it itse
     assert.doesNotMatch(text, /Reload/, 'that loses the question');
   }
   for (const error of [undefined, {}, { code: 'X' }]) assert.match(datasetRefusalText(error), /Try again/);
+});
+
+// ── New since a day ─────────────────────────────────────────────────────────
+test('a day asks for the rows that were seen on it or later, and only where the column means that', () => {
+  const news = { ...set, fields: [col('title'), col('observed_at', 'number')] };
+  const day = readDatasetForm(form([{ field: 'title', op: 'eq', text: 'Tea' }], { since: '2026-12-24' }), news);
+  assert.deepEqual(day.question.where, [{ field: 'title', op: 'eq', value: 'Tea' }, { field: 'observed_at', op: 'gte', value: Date.UTC(2026, 11, 24) / 1000 }]);
+  assert.deepEqual(questionLines(day.question, news), ['Where: title eq "Tea"', `Where: observed_at gte ${Date.UTC(2026, 11, 24) / 1000}`]);
+  assert.deepEqual(readDatasetForm(form([], { since: '2026-02-30' }), news).problems, { since: 'Choose a day.' });
+  assert.equal(readDatasetForm(form([], { since: '2026-02-30' }), news).question, null);
+  const other = { ...set, fields: [col('observed_at')] }; // the same name for something else
+  assert.deepEqual(readDatasetForm(form([], { since: '2026-12-24' }), other).question.where, []);
+  assert.deepEqual([news, other, set].map((d) => hasSeen(d.fields)), [true, false, false]);
+  assert.ok(isFilled(form([], { since: '2026-12-24' }), set));
+});
+
+test('the day is kept as long as the rows say when they were seen, and it is said when it goes', () => {
+  const news = { ...set, fields: [col('title'), col('observed_at', 'number')] };
+  const asked = form([], { since: '2026-12-24' });
+  assert.equal(carryForm(asked, news, news).since, '2026-12-24');
+  assert.equal(carryForm(asked, news, set).since, '');
+  assert.deepEqual(takenOut(asked, news, news), []);
+  assert.deepEqual(takenOut(asked, news, set), ["Your day, 2026-12-24, was taken out: the rows don't say any more when they were seen."]);
 });

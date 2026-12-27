@@ -7,6 +7,7 @@
 import { blake2b } from '@noble/hashes/blake2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { apiFetch } from '../utils/api.js';
+import { rowsSeen } from './rowsSeen.js';
 import { filesOf, rawFile } from './saveAs.js';
 import { checkSkill, isSkillRecord } from './skillCheck.js';
 import {
@@ -154,7 +155,7 @@ function openParts(lib, ivk, manifest, parts) {
  *
  * `here`: the parts that have come, by their fingerprints. When the line broke they stay in it, for the next time.
  *
- * Returns { ok, rows, bytes, failures, proof, blobs, missing, skill }. `failures` are those of checkContent. `proof` false: these rows are right,
+ * Returns { ok, rows, bytes, failures, proof, blobs, missing, skill, seen }. `seen`: date and link of the first rows (rowsSeen.js). `failures` are those of checkContent. `proof` false: these rows are right,
  * but nobody can show that they were in the edition, because it has no root. `blobs`: a file for each format, and `missing`: why
  * one isn't there (saveAs.js). `skill`: only of a skill, what checkSkill says of the package. A skill that isn't ok has no file.
  */
@@ -187,6 +188,7 @@ export async function openSale(lib, { jobId, ivkHex, sale, record }, tell, here)
   const { terms } = ordered;
   const { ok, rows, failures } = checkContent({ terms, record, manifest, content, proof }, HASHES);
   const skill = ok && record.kind === 'package' ? checkSkill(content, record, sha256) : null;
+  const seen = ok && record.kind === 'rows' ? rowsSeen(content, record) : [];
   const { files, missing } = ok ? filesOf(content, record) : { files: rawFile(content, record), missing: {} };
-  return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: record.kind === 'package' && !skill?.ok ? {} : files, missing, ...(skill && { skill }) };
+  return { ok, rows, bytes: content.length, failures, proof: terms.buy === 'whole' || record.edition.rowsRoot != null, blobs: record.kind === 'package' && !skill?.ok ? {} : files, missing, ...(skill && { skill }), ...(seen.length > 0 && { seen }) };
 }

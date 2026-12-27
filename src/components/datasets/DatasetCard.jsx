@@ -4,11 +4,19 @@ import PartOfBrand from '../PartOfBrand';
 import UseInChat from '../marketplace/UseInChat';
 import usePassesSold from '../../hooks/usePassesSold';
 import { useSeller } from '../../hooks/useSeller';
+import { isStandardField } from '../../sovdata/shared/index.ts';
 import { shown } from '../../utils/visibleText';
 import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
 import WarningBadge from '../WarningBadge';
 
 const COLUMNS_SHOWN = 8;
+
+const ROW_SAYS = { observed_at: 'when it was seen', source_url: 'where it comes from' };
+/** The two columns that mean the same in every dataset (rules, 4.7), in words. A seller may leave them empty in a row. */
+const saysOf = (fields) => {
+  const says = Object.keys(ROW_SAYS).filter((name) => fields.some((f) => f.name === name && isStandardField(f))).map((name) => ROW_SAYS[name]);
+  return says.length > 0 && `A row can say ${says.join(' and ')}.`;
+};
 
 /** One dataset for sale (a row of GET /v1/datasets). `linked` marks the one a link named. `children` stand above its price. */
 export default function DatasetCard(props) {
@@ -40,6 +48,7 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire, children
           {columns.length > COLUMNS_SHOWN && <li data-more>{`and ${columns.length - COLUMNS_SHOWN} more`}</li>}
         </ul>
       )}
+      {saysOf(dataset.fields) && <p className="dataset-size">{saysOf(dataset.fields)}</p>}
       {passes && <p className="dataset-size">Also sold as a pass: one set price for a number of days.</p>}
       {children}
       <div className="dataset-buy">

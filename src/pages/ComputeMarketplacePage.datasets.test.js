@@ -130,6 +130,72 @@ test('searching asks by title and starts again; nothing found says so', async ()
   assert.equal(m.byLabel('Search datasets by title').props.maxLength, 100, 'the longest the server takes');
 });
 
+test('new since a day: asked of the server together with the search, and taken away again', async () => {
+  answer = (q) => (q.get('since') ? { data: q.get('cursor') ? [view('c')] : [view('b')], nextCursor: q.get('cursor') ? null : 'n' } : { data: [view('a'), view('b')], nextCursor: null });
+  const m = await page();
+  m.change(m.byLabel('New since'), '2026-12-24');
+  await wait(350);
+  await settle();
+  assert.deepEqual([...calls.at(-1).params], [['limit', '50'], ['since', '2026-12-24']]);
+  assert.deepEqual(titles(m), ['iTea/b']);
+  m.click(m.button('Show more'));
+  await settle();
+  assert.deepEqual([...calls.at(-1).params], [['limit', '50'], ['since', '2026-12-24'], ['cursor', 'n']], 'the next page is of the same day');
+  m.click(m.button('Show all'));
+  await wait(350);
+  await settle();
+  assert.deepEqual(titles(m), ['iTea/a', 'iTea/b']);
+  assert.throws(() => m.button('Show all'));
+});
+
+test('while the answer for a day is on its way, what was there before doesn\'t pass for it', async () => {
+  answer = (q) => (q.get('since') ? new Promise(() => {}) : { data: [view('a')], nextCursor: null });
+  const m = await page();
+  m.change(m.byLabel('New since'), '2026-12-24');
+  await wait(350);
+  await settle();
+  assert.deepEqual(titles(m), []);
+});
+
+test('new since a day, and there is none: said, with what to try', async () => {
+  answer = (q) => (q.get('since') ? { data: [], nextCursor: null } : { data: [view('a')], nextCursor: null });
+  const m = await page();
+  m.change(m.byLabel('New since'), '2026-12-24');
+  await wait(350);
+  await settle();
+  assert.match(m.text(), /No dataset has an edition since that day Try an earlier day\./);
+});
+
+test('a Junction41 that can\'t look since a day says so once, and the list is a press away', async () => {
+  answer = (q) => (q.get('since') ? { ok: false, status: 400, json: async () => ({ error: { code: 'VALIDATION_ERROR', message: 'x' } }) } : { data: [view('a')], nextCursor: null });
+  const m = await page();
+  m.change(m.byLabel('New since'), '2026-12-24');
+  await wait(350);
+  await settle();
+  assert.match(m.text(), /This Junction41 can't look for new editions yet\./);
+  assert.doesNotMatch(m.text(), /Couldn't load|Try again|Show more|No dataset has/);
+  m.click(m.button('Show all'));
+  await wait(350);
+  await settle();
+  assert.deepEqual(titles(m), ['iTea/a']);
+});
+
+test('skills have no day to look since', async () => {
+  globalThis.__kind = 'skills';
+  answer = () => ({ data: [], nextCursor: null });
+  const m = await page();
+  assert.throws(() => m.byLabel('New since'));
+});
+
+test('a dataset says whether a row tells when it was seen and where it comes from', async () => {
+  const col = (name, type) => ({ name, type });
+  answer = () => ({ data: [
+    view('both', { fields: [col('source_url', 'string'), col('observed_at', 'number')] }), view('date', { fields: [col('observed_at', 'number')] }), view('other', { fields: [col('observed_at', 'string')] }),
+  ], nextCursor: null });
+  const said = cards(await page()).map((t) => /A row can say[^.]*\./.exec(t)?.[0]);
+  assert.deepEqual(said, ['A row can say when it was seen and where it comes from.', 'A row can say when it was seen.', undefined]);
+});
+
 test('an answer to an older search does not replace a newer one', async () => {
   let late;
   answer = (q) => (q.get('q') === 'new' ? { data: [view('new')], nextCursor: null } : new Promise((r) => { late = r; }));

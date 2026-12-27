@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { MAX_SALE_ROWS } from '../../sovdata/shared/index.ts';
-import { addCondition, changeCondition, OP_LABELS, opsFor, questionLines, searchedColumns, sortableColumns } from '../../utils/datasetForm';
+import { addCondition, changeCondition, hasSeen, OP_LABELS, opsFor, questionLines, searchedColumns, sortableColumns } from '../../utils/datasetForm';
 import { MAX_CONDITIONS, roundedNumbers } from '../../utils/hirePrice';
 import { shown, spaced } from '../../utils/visibleText';
 import HiddenCharacters from './HiddenCharacters';
@@ -141,7 +141,7 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
       {form.buy === 'rows' && (
       <fieldset disabled={disabled}>
         <legend>Which rows</legend>
-        {form.conditions.length === 0 && <p className="dataset-hint">{fields.length > 0 ? 'Every row. Add a condition to ask for some of them.' : 'Every row.'}</p>}
+        {form.conditions.length === 0 && !form.since && <p className="dataset-hint">{fields.length > 0 ? 'Every row. Add a condition to ask for some of them.' : 'Every row.'}</p>}
         {form.conditions.map((c, i) => (
           <Condition
             key={c.id} at={i + 1} condition={c} fields={fields} problem={said(c.id)} columnRef={i === count - 1 ? newestRef : undefined}
@@ -150,9 +150,20 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
           />
         ))}
         {fields.length > 0 && (
-          <button ref={addRef} type="button" className="btn-secondary" disabled={form.conditions.length >= MAX_CONDITIONS} onClick={() => { pressed.current = 'add'; onChange(addCondition(form, fields)); }}>
+          <button ref={addRef} type="button" className="btn-secondary" disabled={form.conditions.length + (form.since ? 1 : 0) >= MAX_CONDITIONS} onClick={() => { pressed.current = 'add'; onChange(addCondition(form, fields)); }}>
             Add a condition
           </button>
+        )}
+        {hasSeen(fields) && (
+          <>
+            <label htmlFor="hire-dataset-since">New since (optional)</label>
+            <input
+              id="hire-dataset-since" type="date" className="dataset-field" value={form.since} onChange={(e) => onChange({ ...form, since: e.target.value })}
+              aria-describedby={said('since') ? 'hire-dataset-since-problem' : 'hire-dataset-since-hint'} {...(said('since') ? { 'aria-invalid': true } : {})}
+            />
+            {said('since') ? <p id="hire-dataset-since-problem" className="dataset-problem">{problems.since}</p>
+              : <p id="hire-dataset-since-hint" className="dataset-hint">Only rows that were seen on this day or later. The day begins at midnight UTC, and your phone shows it as a number of seconds. A row without a date doesn&apos;t come along.</p>}
+          </>
         )}
         {searched.length > 0 && (<>
         <label htmlFor="hire-dataset-text">Text to find in the rows (optional)</label>

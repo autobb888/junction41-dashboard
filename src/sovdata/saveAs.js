@@ -71,7 +71,7 @@ export function* toCsv(rows, fields) {
 }
 
 /** The lines without their line breaks: windows on the content, not copies. */
-function* linesOf(content) {
+export function* linesOf(content) {
   for (let at = 0; at < content.length;) {
     const found = content.indexOf(10, at);
     const end = found === -1 ? content.length : found;
