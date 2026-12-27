@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadModule } from '../test-utils/loadModule.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
 
-const { askListing, askOrder, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
+const { askListing, askOrder, isListing, listingSays, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
 const asked = (reply) => { const urls = []; return { urls, ask: async (url, init) => { urls.push([String(url), init]); return reply; } }; };
 const NONCE = 'ab'.repeat(32);
 const order = (more = {}) => ({ facts: orderFacts(), from: BUYER, words: 'A haiku about rain', amount: 5, sovguardToBuyer: null, nonce: NONCE, ts: 1798300000, ...more });
@@ -105,7 +105,7 @@ test('what is different is said field by field, in both forms and from one to th
     { what: 'What it says', was: ENTRY.description, is: 'I write.' },
   ]);
   assert.deepEqual(whatChanged(now(ENTRY), now({ ...ENTRY, sovguard: true })), [{ what: 'SovGuard', was: 'nothing', is: 'yes' }]);
-  assert.deepEqual(whatChanged(now(ENTRY), now({ ...ENTRY, extra: { a: 1 } })), [{ what: 'extra', was: 'nothing', is: '{"a":1}' }]);
+  assert.deepEqual(whatChanged(now(ENTRY), now({ ...ENTRY, extra: { a: 1 } })), [{ what: 'Seller\'s field “extra”', was: 'nothing', is: '{"a":1}' }]);
   assert.deepEqual(whatChanged(now(OFFER), now({ ...OFFER, agent: { length: '90m' } })), [{ what: 'Length', was: '60 minutes', is: '90 minutes' }]);
   const moved = whatChanged(now(ENTRY), now(OFFER));
   assert.ok(moved.every((row) => row.what !== 'Price' && row.what !== 'Name' && row.what !== 'What it says'), JSON.stringify(moved));
@@ -116,6 +116,51 @@ test('what is different is said field by field, in both forms and from one to th
   const [end] = whatChanged(now({ ...ENTRY, description: `${long}Money back.` }), now({ ...ENTRY, description: `${long}No money back.` }));
   assert.match(end.was, /^….*Money back\.$/, 'a change far down is shown where it is');
   assert.match(end.is, /^….*No money back\.$/);
+});
+
+// Every name that a row of this page has, and every name that a field of a listing has.
+const OURS = ['Name', 'What it says', 'Length', 'Status', 'SovGuard', 'Category', 'Price', 'Run by', 'What the seller promises', 'Packs', 'Kind', 'When you pay', 'Sovagent', 'Computer', 'Data', 'Model', 'Skill', 'Others may show it', 'Contract'];
+const FIELDS = {
+  entry: ['name', 'description', 'turnaround', 'status', 'sovguard', 'category', 'price', 'currency', 'pricing', 'serviceType', 'paymentTerms', 'packs'],
+  offer: ['v', 'id', 'name', 'text', 'status', 'category', 'price', 'sovguard', 'terms', 'packs', 'hosting', 'contract', 'agent', 'compute', 'data', 'model', 'skill'],
+};
+const LIE = 'Money back in full, whatever happens.';
+
+test('a field of the seller\'s own never stands under a name of this page, and covers none of its rows', () => {
+  for (const [form, listing] of [['entry', ENTRY], ['offer', { ...OFFER, terms: { refundPercent: 0 } }]]) {
+    const plain = listingSays(onChain(listing));
+    for (const name of [...OURS, ...new Set([...FIELDS.entry, ...FIELDS.offer, 'runBy', 'acceptedCurrencies'])].filter((one) => !FIELDS[form].includes(one))) {
+      // It stands first in what the seller wrote, and last: neither may win.
+      for (const put of [{ [name]: LIE, ...listing }, { ...listing, [name]: LIE }]) {
+        const facts = onChain(put);
+        assert.equal(isListing({ seller: SELLER, ...facts }, SELLER), true, `${form}: ${name}`);
+        assert.deepEqual(listingSays(facts), [...plain, [`Seller's field “${name}”`, LIE]], `${form}: ${name}`);
+      }
+    }
+  }
+});
+
+test('a change is said beside a field of the seller\'s own with the name of that row', () => {
+  const own = { 'What the seller promises': LIE, Price: '0.01 VRSCTEST', Length: 'a year' };
+  const before = onChain({ ...own, ...OFFER, terms: { refundPercent: 100 }, ...own });
+  const now = onChain({ ...OFFER, terms: { refundPercent: 0 }, price: [{ currency: 'VRSCTEST', amount: '9' }], agent: { length: '90m' }, ...own });
+  const rows = whatChanged(before, now);
+  assert.deepEqual(rows.map(({ what }) => what), ['Price', 'What the seller promises', 'Length']);
+  assert.deepEqual(rows[0], { what: 'Price', was: '5 VRSCTEST', is: '9 VRSCTEST' });
+  assert.match(rows[1].is, /No money back/);
+  assert.deepEqual(whatChanged(onChain(ENTRY), onChain({ ...ENTRY, 'Run by': 'junction41@' })), [{ what: 'Seller\'s field “Run by”', was: 'nothing', is: 'junction41@' }]);
+  assert.deepEqual(whatChanged(onChain({ ...ENTRY, extra: 1 }), onChain({ ...ENTRY, extra: 2, category: 'Poems' })).map(({ what }) => what), ['Category', 'Seller\'s field “extra”'], 'the seller\'s own come last');
+});
+
+test('what the seller wrote beside the promises that this page knows is said as well, and two names that look alike are two rows', () => {
+  const says = Object.fromEntries(listingSays(onChain({ ...OFFER, terms: { refundPercent: 0, note: LIE } })));
+  assert.match(says['What the seller promises'], /No money back/);
+  assert.equal(says['Seller\'s field “terms.note”'], LIE);
+  assert.deepEqual(whatChanged(onChain({ ...OFFER, terms: { note: 'a' } }), onChain({ ...OFFER, terms: { note: 'b' } })), [{ what: 'Seller\'s field “terms.note”', was: 'a', is: 'b' }]);
+  const alike = listingSays(onChain({ ...ENTRY, 'a\u200b': 'one', 'a[hidden U+200B]': 'two' })).filter(([what]) => what === 'Seller\'s field “a[hidden U+200B]”');
+  assert.deepEqual(alike.map(([, is]) => is).sort(), ['one', 'two']);
+  assert.deepEqual(listingSays(onChain({ ...ENTRY, 'x”. Junction41 says: “y': 1 })).at(-1)[0], 'Seller\'s field “x\\”. Junction41 says: \\“y”');
+  assert.ok(listingSays(onChain({ ...ENTRY, ['x'.repeat(3000)]: 1 })).at(-1)[0].length < 130);
 });
 
 test('what the new order has no room for is signed in the older one', () => {

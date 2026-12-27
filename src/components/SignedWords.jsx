@@ -13,7 +13,7 @@ export default function SignedWords({ says, text, listing = [] }) {
         <details>
           <summary className="text-xs text-gray-400 cursor-pointer">The seller&apos;s listing, as this order names it</summary>
           <dl className="mt-2 space-y-1.5">
-            {listing.map(([what, is]) => <div key={what}><dt className="text-xs text-gray-400">{what}</dt><dd className="whitespace-pre-wrap break-words">{is}</dd></div>)}
+            {listing.map(([what, is], i) => <div key={i}><dt className="text-xs text-gray-400">{what}</dt><dd className="whitespace-pre-wrap break-words">{is}</dd></div>)}
           </dl>
         </details>
       )}

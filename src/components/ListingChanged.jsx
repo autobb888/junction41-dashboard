@@ -5,8 +5,8 @@ export default function ListingChanged({ rows, onGoOn, onLeave, nothing = 'Nothi
       <p className="font-medium text-amber-300">{`The seller has changed this listing. ${nothing}`}</p>
       {rows.length === 0 ? <p>What is different can&apos;t be shown here. Look at the listing on the seller&apos;s page before you go on.</p> : (
         <dl className="space-y-2">
-          {rows.map(({ what, was, is }) => (
-            <div key={what}>
+          {rows.map(({ what, was, is }, i) => (
+            <div key={i}>
               <dt className="text-xs text-gray-400">{what}</dt>
               <dd className="break-words"><span className="text-gray-400">It was: {was}</span><br />It is now: {is}</dd>
             </div>

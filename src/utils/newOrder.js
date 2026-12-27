@@ -3,12 +3,12 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
-import { offerMinutes } from '../offers/index.ts';
+import { offerMinutes, readOffer } from '../offers/index.ts';
 import { listingPriceIn } from './hirePrice.js';
 import { CANT_READ, canRead, offerOf, promisesOf } from './promises.js';
 import { refusalText } from './sealedHire.js';
 import { formatSessionMinutes } from './sessionLength.js';
-import { linesShown, shown } from './visibleText.js';
+import { escaped, linesShown, shown } from './visibleText.js';
 
 const API_BASE = import.meta.env?.VITE_API_URL || '';
 
@@ -137,8 +137,16 @@ export function orderSays(line, { seller, listing, words, sale, runBy, goods = '
 
 const LABELS = {
   name: 'Name', description: 'What it says', text: 'What it says', turnaround: 'Length', status: 'Status', sovguard: 'SovGuard', category: 'Category', price: 'Price',
-  runBy: 'Run by', terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay',
+  runBy: 'Run by', terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay', hosting: 'Others may show it',
+  contract: 'Contract', agent: 'Sovagent', compute: 'Computer', data: 'Data', model: 'Model', skill: 'Skill',
 };
+/** The fields that a listing has in each of its two forms. Any other one is the seller's own, whatever they call it. */
+const FIELDS = {
+  entry: ['name', 'description', 'turnaround', 'status', 'sovguard', 'category', 'price', 'currency', 'pricing', 'serviceType', 'paymentTerms', 'packs'],
+  offer: ['v', 'id', 'name', 'text', 'status', 'category', 'price', 'sovguard', 'terms', 'packs', 'hosting', 'contract', 'agent', 'compute', 'data', 'model', 'skill'],
+};
+/** What isn't said of these: the number of a listing and of its form, and what stands under "Price" already. */
+const LEFT_OUT = ['v', 'id', 'currency', 'pricing'];
 const LONGEST = 300;
 const inWords = (value) => shown(value === true ? 'yes' : value === false ? 'no' : typeof value === 'string' ? value : JSON.stringify(value));
 /** A long text from shortly before the place where the other one is different. */
@@ -151,44 +159,55 @@ function cut(text, other) {
 }
 const coins = (list) => list.map((p) => `${p?.price ?? p?.amount} ${p?.currency}`).join(', ');
 
-/** What isn't said of a change: the number of a listing and of its form, and a list that no listing on the chain has. */
-const LEFT_OUT = ['v', 'id', 'currency', 'pricing', 'acceptedCurrencies'];
-const without = (thing, names) => Object.fromEntries(Object.entries(thing ?? {}).filter(([name]) => !names.includes(name)));
+/** A name that can't be taken for one of this page: no label of LABELS begins like it. */
+const sellersField = (name) => `Seller's field “${escaped(name)}”`;
 
-/** What a listing says, by what a person calls it. */
+/** What a listing says, by what a person calls it. The seller's own fields come last. */
 function fieldsOf(listing) {
   if (!listing || listing.form === 'none') return new Map();
   const { said } = readListing(listing);
-  const prices = listing.form === 'offer' ? said.price : priceList(said) ?? (said.price === undefined ? null : [said]);
-  const all = { ...without(said, LEFT_OUT), price: prices?.length ? coins(prices) : null };
-  for (const kind of ['agent', 'compute']) {
-    const minutes = /^(\d+)m$/.exec(said[kind]?.length)?.[1];
-    const more = without(said[kind], ['length']);
-    all[kind] = Object.keys(more).length ? more : null;
-    if (minutes) all.turnaround = `${minutes} minutes`;
+  const isOffer = listing.form === 'offer';
+  const known = FIELDS[listing.form];
+  const prices = isOffer ? said.price : priceList(said) ?? (said.price === undefined ? null : [said]);
+  const ours = Object.fromEntries(Object.entries(said).filter(([name]) => known.includes(name) && !LEFT_OUT.includes(name)));
+  ours.price = prices?.length ? coins(prices) : null;
+  for (const kind of isOffer ? ['agent', 'compute'] : []) {
+    const { length, ...more } = said[kind] ?? {};
+    const minutes = /^(\d+)m$/.exec(length)?.[1];
+    ours[kind] = Object.keys(more).length ? more : null;
+    if (minutes) ours.turnaround = `${minutes} minutes`;
   }
-  // In the words of the page. What only Junction41's rules say isn't the seller's to change.
-  const promised = listing.form === 'offer' && promisesOf(null, offerOf(listing), null)?.lines.join(' ');
-  return new Map(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => [Object.hasOwn(LABELS, name) ? LABELS[name] : shown(name), name === 'terms' && promised ? promised : inWords(value)]));
+  const theirs = Object.entries(said).filter(([name]) => !known.includes(name));
+  // In the words of the page. What only Junction41's rules say isn't the seller's to change, and what these words don't say stands by itself.
+  const promised = isOffer && said.terms && promisesOf(null, offerOf(listing), null)?.lines.join(' ');
+  if (promised) {
+    ours.terms = promised;
+    theirs.push(...readOffer(listing.value).unknown.filter((path) => path.startsWith('terms.')).map((path) => [path, said.terms[path.slice('terms.'.length)]]));
+  }
+  const rows = [...Object.entries(ours).map(([name, value]) => [LABELS[name], value]), ...theirs.map(([name, value]) => [sellersField(name), value])];
+  return new Map(rows.filter(([, value]) => value !== null && value !== undefined).map(([what, value]) => [what, inWords(value)]));
 }
+/** What a row is called on the page. The rows are kept by the whole name, so that two that look alike stay two. */
+const called = (what) => shown(what.length > 100 ? `${what.slice(0, 100)}…”` : what);
 
 const FIRST = ['Price', 'Run by', 'What the seller promises', 'Length', 'SovGuard', 'Name', 'What it says'];
-const place = (what) => (FIRST.includes(what) ? FIRST.indexOf(what) : FIRST.length);
+const OURS = Object.values(LABELS);
+const place = (what) => (FIRST.includes(what) ? FIRST.indexOf(what) : FIRST.length + Number(!OURS.includes(what)));
 
 const PROMISES = LABELS.terms;
 function different(a, b) {
   const short = (text, other = '') => (text === undefined ? 'nothing' : cut(text, other));
   return [...new Set([...a.keys(), ...b.keys()])].filter((what) => a.get(what) !== b.get(what))
     // What the seller promises is never cut.
-    .map((what) => ({ what, was: what === PROMISES ? a.get(what) ?? 'nothing' : short(a.get(what), b.get(what)), is: what === PROMISES ? b.get(what) ?? 'nothing' : short(b.get(what), a.get(what)) }))
-    .sort((x, y) => place(x.what) - place(y.what));
+    .sort((x, y) => place(x) - place(y))
+    .map((what) => ({ what: called(what), was: what === PROMISES ? a.get(what) ?? 'nothing' : short(a.get(what), b.get(what)), is: what === PROMISES ? b.get(what) ?? 'nothing' : short(b.get(what), a.get(what)) }));
 }
 
 /** What is different between two states of one listing: [{ what, was, is }], the price first. */
 export const whatChanged = (before, now) => different(fieldsOf(before), fieldsOf(now));
 
 /** All that the listing of an order says, whole: [[what, text]]. */
-export const listingSays = (facts) => [...fieldsOf(facts)].sort(([x], [y]) => place(x) - place(y));
+export const listingSays = (facts) => [...fieldsOf(facts)].sort(([x], [y]) => place(x) - place(y)).map(([what, is]) => [called(what), is]);
 
 const ON_A_PAGE = ['runBy', 'name', 'description', 'turnaround', 'category', 'sovguard'];
 const pageFields = (row, names) => new Map(names.map((name) => [LABELS[name], row[name]]).filter(([, value]) => value !== undefined && value !== null && value !== '').map(([what, value]) => [what, inWords(value)]));
