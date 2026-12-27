@@ -49,3 +49,21 @@ test('a program learns that the coins have no value, which packages there are, a
   }
   assert.match(llms, /GET \/v1\/services\?q=/);
 });
+
+test('the test page for packs loads only the button and the frame of the chat, and nothing leads there', () => {
+  const page = read('public/pack-test.html'), nginx = read('nginx.conf');
+  assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);
+  const [, block] = /location = \/pack-test\.html \{([^}]*)\}/.exec(nginx);
+  assert.match(block, /X-Robots-Tag "noindex, nofollow"/);
+  const rules = Object.fromEntries(/Content-Security-Policy "([^"]*)"/.exec(block)[1].split('; ').map((rule) => { const [name, ...what] = rule.split(' '); return [name, what]; }));
+  const host = new URL(rules['script-src'][0]).origin;
+  assert.match(host, /^https:\/\/[a-z0-9.-]+$/, 'one host by its name, and no star');
+  assert.deepEqual([rules['default-src'], rules['script-src'], rules['frame-src']], [["'none'"], [`${host}/embed/v1.js`], [`${host}/embed/p/`]]);
+  // Until there is a test seller it has no script at all, and then the one line that a seller gets.
+  const scripts = page.match(/<script[^]*?<\/script>/g) ?? [];
+  assert.ok(scripts.length <= 1);
+  for (const line of scripts) assert.match(line, new RegExp(`^<script src="${host}/embed/v1\\.js" integrity="sha384-[A-Za-z0-9+/]{64}" crossorigin="anonymous" data-placement="[0-9a-f-]{36}" defer></script>$`));
+  // Every other page keeps its rules.
+  assert.equal(nginx.split(host).length - 1, 2);
+  for (const file of ['index.html', 'public/llms.txt', 'public/llms-full.txt', 'public/sitemap.xml', 'public/agent-index.json', 'public/robots.txt', 'src/App.jsx', 'src/components/nav/siteNav.js']) assert.ok(!read(file).includes('pack-test'), file);
+});
