@@ -20,7 +20,7 @@ const waitAll = async () => { for (let i = 0; i < 8; i++) await new Promise((r) 
 let asked, open, reply;
 beforeEach(() => {
   asked = []; open = [];
-  globalThis.fetch = async (url) => { asked.push(String(url)); return reply(); };
+  globalThis.fetch = async (url) => { asked.push(String(url)); return reply(String(url)); };
 });
 afterEach(() => open.forEach((m) => m.mounted && m.unmount()));
 async function show(props) {
@@ -64,10 +64,17 @@ test('when nobody can say it, that is what stands there, and the next one asks a
   assert.doesNotMatch((await show({ seller })).at('pay'), /[Ww]arning/);
   reply = () => answer({ id: testId('no word of it') });
   assert.match((await show({ seller: testId('no word of it') })).at('pay'), /couldn't look whether/, 'an answer that says nothing of it');
-  reply = () => answer({ code: 'NOT_FOUND' }, 404);
-  assert.doesNotMatch((await show({ seller: testId('nobody') })).at('pay'), /[Ww]arning/);
   reply = () => answer({ id: SELLER, warning: TWO });
   assert.doesNotMatch((await show({ seller: testId('of another') })).at('pay'), /buyers paid/, 'an answer about somebody else');
+});
+
+test('who isn\'t registered as a seller can have a warning too: Junction41 is asked about the account, and a 404 alone says nothing', async () => {
+  const [known, clean, old] = ['not a seller 1', 'not a seller 2', 'no such address'].map((n) => testId(n));
+  const list = { [known]: [{ account: known, warning: TWO }], [clean]: [] };
+  reply = (url) => (url.startsWith('/v1/agents/') ? answer({ code: 'NOT_FOUND', message: 'Agent not found' }, 404) : list[url.split('=')[1]] ? answer(list[url.split('=')[1]]) : answer({ code: 'NOT_FOUND', message: 'Route not found' }, 404));
+  assert.match((await show({ seller: known })).at('pay'), /2 buyers paid and no work was delivered/);
+  assert.doesNotMatch((await show({ seller: clean })).at('pay'), /[Ww]arning/);
+  assert.match((await show({ seller: old })).at('pay'), /couldn't look whether/);
 });
 
 test('every card of a seller with a warning has the badge, and asks nothing for it', async () => {

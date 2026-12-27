@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
+import { askWarning } from './useWarning';
 
 const MAX_AGE_MS = 60_000;
 const kept = new Map(); // seller → { at, answer }: a page of a hire has several places that say it
@@ -10,7 +11,7 @@ function ask(seller) {
   const mine = { at: Date.now() };
   mine.answer = fetchWithin(`/v1/agents/${encodeURIComponent(seller)}`, { ms: PRESS_LIMIT_MS })
     .then((found) => (found?.id === seller && found.warning !== undefined ? { state: 'ready', warning: found.warning } : { state: 'failed' }))
-    .catch((err) => (err.status === 404 ? { state: 'ready', warning: null } : { state: 'failed' })) // who isn't a seller has no warning
+    .catch((err) => (err.status === 404 ? askWarning(seller) : { state: 'failed' })) // no seller now, but an account can have a warning all the same
     .then((answer) => { if (answer.state === 'failed' && kept.get(seller) === mine) kept.delete(seller); return answer; });
   kept.set(seller, mine);
   return mine.answer;

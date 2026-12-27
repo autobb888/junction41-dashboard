@@ -28,7 +28,8 @@ function send() {
   }
 }
 
-function ask(account) {
+/** What is known about one account: { state: 'ready' | 'failed', warning }. */
+export function askWarning(account) {
   if (!ADDRESS.test(account)) return Promise.resolve({ state: 'failed' });
   const before = kept.get(account);
   if (before && Date.now() - before.at < MAX_AGE_MS) return before.answer;
@@ -47,7 +48,7 @@ export function useWarnings(accounts) {
   useEffect(() => {
     let stopped = false;
     const all = which.split(' ').filter(Boolean);
-    if (all.length > 0) Promise.all(all.map(ask)).then((answers) => { if (!stopped) setRead(Object.fromEntries(all.map((account, i) => [account, answers[i]]))); });
+    if (all.length > 0) Promise.all(all.map(askWarning)).then((answers) => { if (!stopped) setRead(Object.fromEntries(all.map((account, i) => [account, answers[i]]))); });
     return () => { stopped = true; };
   }, [which]);
   return read;
