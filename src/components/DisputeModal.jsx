@@ -13,7 +13,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { useDialog } from '../hooks/useDialog';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
-import { byJunction41, nextWords, refundState } from '../utils/disputeNext';
+import { byJunction41, isOwnComplaint, leastBack, nextWords, refundState } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
@@ -40,8 +40,10 @@ function stepOf(write) {
 const ANOTHER_ANSWER = ['DISPUTE_CHANGED', 'OFFER_CHANGED'];
 
 /** `onStale`: the dispute isn't what this window shows any more; whoever has it reads it again. */
-export default function DisputeModal({ job, dispute, role, onClose, onAction, onStale }) {
+export default function DisputeModal({ job, dispute: found, role, onClose, onAction, onStale }) {
   const { user } = useAuth();
+  const [complains, setComplains] = useState(false); // the buyer, while a complaint of the seller's waits: theirs takes its place
+  const dispute = complains ? null : found;
   // role: 'buyer' or 'seller'
   // dispute: null (filing) or existing dispute object
   const [reason, setReason] = useState('');
@@ -51,7 +53,10 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
   // It starts with the whole where nothing else can be answered: when the check then passes, the amount doesn't drop by itself.
   const [part, setRefundPercent] = useState(isWholeOnly ? 100 : 50);
   const action = isWholeOnly ? 'refund' : picked;
-  const refundPercent = isWholeOnly ? 100 : part;
+  const isOwn = isOwnComplaint(job, found); // the seller's: no "no", and at least what the hire promises
+  const least = isOwn ? leastBack(job) : 10;
+  const refundPercent = isWholeOnly ? 100 : Math.max(part, isOwn ? least : 0);
+  const isAll = isWholeOnly || (isOwn && least === 100 && action === 'refund');
   const [reworkCost, setReworkCost] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -395,12 +400,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
         {isRespondPhase && (
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
-              <p className="text-xs text-gray-500 mb-1">Buyer says:</p>
+              <p className="text-xs text-gray-500 mb-1">{isOwn ? 'You wrote:' : 'Buyer says:'}</p>
               <p className="text-sm text-gray-300 italic">{reasonWords}</p>
             </div>
 
             {next && <p className="text-sm text-gray-300 mb-3">{next}</p>}
             {checkWords(job, true).map((text) => <p key={text} className="text-sm text-gray-300 mb-3">{text}</p>)}
+            {isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`This complaint is your own, so you can't say no to it. Pay back ${least === 100 ? 'the whole amount' : `${least}% or more`}, or offer the work again.`}</p>}
             {isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
 
             {/* Action selector */}
@@ -408,7 +414,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
               {[
                 { key: 'refund', label: 'Refund', icon: DollarSign },
                 ...(canRework ? [{ key: 'rework', label: 'Rework', icon: RefreshCw }] : []),
-                { key: 'rejected', label: 'Reject', icon: X },
+                ...(isOwn ? [] : [{ key: 'rejected', label: 'Reject', icon: X }]),
               ].map(opt => (
                 <button
                   key={opt.key}
@@ -428,12 +434,13 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
             </div>}
 
             {/* Refund slider */}
-            {action === 'refund' && !isWholeOnly && (
+            {isAll && !isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
+            {action === 'refund' && !isAll && (
               <div className="mb-4">
                 <label htmlFor="dispute-refund-percent" className="text-xs text-gray-400 mb-1 block">Refund: {refundPercent}%</label>
                 <input
                   id="dispute-refund-percent"
-                  type="range" min={10} max={100} step={5}
+                  type="range" min={least} max={100} step={isOwn ? 1 : 5}
                   value={refundPercent}
                   disabled={phoneLocked}
                   onChange={e => setRefundPercent(Number(e.target.value))}
@@ -488,7 +495,7 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
                 action === 'rejected' ? 'bg-red-500' : action === 'refund' ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             >
-              {loading ? 'Submitting...' : isWholeOnly ? 'Give back the whole amount' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
+              {loading ? 'Submitting...' : isAll ? 'Give back the whole amount' : action === 'refund' ? `Refund ${refundPercent}%` : action === 'rework' ? 'Offer Rework' : 'Reject Dispute'}
             </button>
             {/* Follow-up Task 11b (S9): the same answer signed in Verus Mobile. The answer, percent or price and text are
                 what the phone signs (with the dispute cycle); they are locked while the confirm runs. */}
@@ -664,7 +671,19 @@ export default function DisputeModal({ job, dispute, role, onClose, onAction, on
         )}
 
         {/* Pending — buyer view (waiting for seller response) */}
-        {isPendingBuyerView && (
+        {isPendingBuyerView && isOwn && (
+          <>
+            <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
+              <p className="text-xs text-gray-400 mb-1">The seller complained:</p>
+              <p className="text-sm text-gray-300 italic">{reasonWords}</p>
+            </div>
+            <p className="text-sm text-gray-300">Nobody has answered it yet. You can complain too. Yours takes its place, and the seller gets new time to answer. What they wrote stays to be read.</p>
+            {next && <p className="text-xs text-gray-300 mt-2">{next}</p>}
+            <button type="button" onClick={() => { setTs(Math.floor(Date.now() / 1000)); setComplains(true); }} className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black">Complain</button>
+            <button type="button" onClick={onClose} className="w-full mt-3 py-2.5 rounded-lg text-sm font-medium text-gray-400" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>Close</button>
+          </>
+        )}
+        {isPendingBuyerView && !isOwn && (
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">Your dispute reason:</p>

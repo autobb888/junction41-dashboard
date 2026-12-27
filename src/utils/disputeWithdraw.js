@@ -2,13 +2,14 @@
 // The platform rebuilds and verifies `J41-DISPUTE-WITHDRAW|Job:<job_hash>|Ts:<ts>` with the FULL
 // job hash (falling back to the first 16 chars of the job id when a job has no hash), so this
 // builds exactly those bytes.
+import { isOwnComplaint } from './disputeNext.js';
 
 export const DISPUTE_WITHDRAW_WARNING =
   "After you withdraw this dispute you can't file another one for this job.";
 
-/** Only the buyer, only on a disputed job, only while the seller has not answered. */
+/** Only the buyer, only on a disputed job, only while the seller has not answered, and not one that the seller raised. */
 export function canWithdrawDispute(job, dispute, role) {
-  return role === 'buyer' && job?.status === 'disputed' && dispute?.action === 'pending';
+  return role === 'buyer' && job?.status === 'disputed' && dispute?.action === 'pending' && !isOwnComplaint(job, dispute);
 }
 
 /** The canonical withdraw message the buyer signs. */

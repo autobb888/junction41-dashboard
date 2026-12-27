@@ -33,6 +33,11 @@ export function refundState(job, dispute) {
   return dispute.action === 'refund' ? 'agreed' : null;
 }
 
+/** The seller raised it, and nobody has answered it: then there is nothing to say no to, and the buyer can still complain (backend: isOwnComplaint). */
+export const isOwnComplaint = (job, dispute) => dispute?.action === 'pending' && !dispute.resolved_at && dispute.raised_by === job.sellerVerusId && job.sellerVerusId !== job.buyerVerusId;
+/** The least that the seller pays back then, in percent: what the hire promises, or all of it. */
+export const leastBack = (job) => job.terms?.refundPercent || 100;
+
 /** What the seller has to send back, in coins, as the server counts it for its code (backend: payments/refund-pay.ts, refundOwedFor). */
 export const refundDue = (job, dispute) => (owesRefund(job) ? Number(dispute.refund_owed ?? job.amount) : (Number(job.amount) * (Number(dispute.refund_percent) || 0)) / 100);
 

@@ -24,7 +24,7 @@ import { payCommand } from '../utils/payCommand';
 import { amountText } from '../utils/currency';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
-import { canDeliver, owesRefund, refundState } from '../utils/disputeNext';
+import { canDeliver, isOwnComplaint, owesRefund, refundState } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
@@ -1027,7 +1027,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {/* Rework offer — buyer side */}
         {isBuyer && job.status === 'disputed' && (
           <button onClick={openDispute} disabled={loading} className="text-sm px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20">
-            View Dispute
+            {isOwnComplaint(job, dispute) ? 'The seller complained' : 'View Dispute'}
           </button>
         )}
       </div>
