@@ -9,9 +9,8 @@ export function marksOf({ title, body, data }, me) {
   const marks = [];
   const add = (mark) => { if (mark.account !== me && I_ADDRESS.test(mark.account) && !marks.some((m) => m.account === mark.account)) marks.push(mark); };
   for (const [part, text] of Object.entries(texts)) for (const m of text.matchAll(ADDRESSES)) add({ in: part, at: m.index + m[0].length, account: m[0], name: m[0] });
-  for (const account of Object.values(data ?? {}).filter((v) => typeof v === 'string')) {
-    const named = [...texts.title.matchAll(NAMED)][0]; // a notice names one other account, in its title
-    add({ in: 'title', at: named ? named.index + named[0].length : texts.title.length, account, name: named?.[0] ?? account });
-  }
+  // A notice names one other account, in its title or else in its text. `data.name` is what the notice is about, such as a sovagent that somebody runs.
+  const [named] = Object.entries(texts).flatMap(([part, text]) => [...text.matchAll(NAMED)].filter((m) => m[0] !== data?.name).map((m) => ({ in: part, at: m.index + m[0].length, name: m[0] })));
+  for (const account of Object.values(data ?? {}).filter((v) => typeof v === 'string')) add({ in: 'title', at: texts.title.length, name: account, ...named, account });
   return marks.sort((a, b) => a.at - b.at);
 }
