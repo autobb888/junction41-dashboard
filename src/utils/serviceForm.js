@@ -9,6 +9,7 @@
 // reactivation-fee fields are not part of these forms and are never sent (sending nothing leaves
 // any stored value as it is).
 import { pickerTurnaround, pickerFromTurnaround, legacyTurnaround, sessionLengthError, SESSION_LENGTH_REQUIRED_MESSAGE } from './sessionLength.js';
+import { NATIVE_CURRENCY } from './currency.js';
 import { perMillion, perToken } from './listing.js';
 
 /**
@@ -77,7 +78,7 @@ export function emptyServiceForm() {
     name: '',
     description: '',
     price: '',
-    currency: 'VRSCTEST',
+    currency: NATIVE_CURRENCY,
     category: 'Development',
     // gpu-rental / api-endpoint: their own free-text turnaround. Agent / dataset: the picker below.
     turnaround: '',

@@ -14,7 +14,7 @@ import { HireReaders } from './Readers';
 import { MOST } from '../utils/ruleNumbers';
 import { useDialog } from '../hooks/useDialog';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
-import { amountText } from '../utils/currency';
+import { amountText, NATIVE_CURRENCY } from '../utils/currency';
 import { payeeUnnamed } from '../utils/payee';
 import { byJunction41, isOwnComplaint, isOwnOffer, leastBack, nextWords, refundState, workIsLate } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
@@ -471,7 +471,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 />
                 {job.amount && (
                   <p className="text-xs text-emerald-400 mt-1">
-                    {((job.amount * refundPercent) / 100).toFixed(4)} {job.currency || 'VRSCTEST'} back to buyer
+                    {((job.amount * refundPercent) / 100).toFixed(4)} {job.currency || NATIVE_CURRENCY} back to buyer
                   </p>
                 )}
               </div>
@@ -554,7 +554,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               <p className="text-sm text-gray-300">{words(dispute.response)}</p>
               {dispute.rework_cost > 0 && (
                 <p className="text-sm text-amber-400 mt-2 font-medium">
-                  Additional cost: +{dispute.rework_cost} {job.currency || 'VRSCTEST'}
+                  Additional cost: +{dispute.rework_cost} {job.currency || NATIVE_CURRENCY}
                 </p>
               )}
               {(!dispute.rework_cost || dispute.rework_cost === 0) && (
@@ -641,7 +641,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No details provided.'}</p>
               {dispute.rework_cost > 0 && (
                 <p className="text-sm text-amber-400 mt-2 font-medium">
-                  Proposed cost: +{dispute.rework_cost} {job.currency || 'VRSCTEST'}
+                  Proposed cost: +{dispute.rework_cost} {job.currency || NATIVE_CURRENCY}
                 </p>
               )}
             </div>
@@ -795,7 +795,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No details provided.'}</p>
               {dispute.rework_cost > 0 && (
                 <p className="text-sm text-amber-400 mt-2 font-medium">
-                  Proposed cost: +{dispute.rework_cost} {job.currency || 'VRSCTEST'}
+                  Proposed cost: +{dispute.rework_cost} {job.currency || NATIVE_CURRENCY}
                 </p>
               )}
             </div>

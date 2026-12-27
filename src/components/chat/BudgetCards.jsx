@@ -7,7 +7,7 @@ import LegPayPanel from '../LegPay';
 import PaidDirectly from '../PaidDirectly';
 import { apiFetch } from '../../utils/api';
 import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice, legFee, legTotal } from '../../utils/legPay';
-import { amountText } from '../../utils/currency';
+import { amountText, NATIVE_CURRENCY } from '../../utils/currency';
 import { payTo, WRONG_CODE } from '../../utils/payCode';
 import { payCommand } from '../../utils/payCommand';
 import { payeeText } from '../../utils/payee';
@@ -76,7 +76,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             <>
               <div style={{ fontSize: 11, color: '#818cf8', fontWeight: 600, marginBottom: 6 }}>budget request</div>
               <div style={{ fontSize: 13, color: 'var(--chat-text, #d1d5db)', marginBottom: 4 }}>
-                {req.requester === 'agent' ? 'The sovagent' : 'The buyer'} asks for {req.amount} {req.currency || 'VRSCTEST'}
+                {req.requester === 'agent' ? 'The sovagent' : 'The buyer'} asks for {req.amount} {req.currency || NATIVE_CURRENCY}
               </div>
               {req.reason && <div style={{ fontSize: 12, color: 'var(--chat-dim, #6b7280)', marginBottom: 4 }}>{req.reason}</div>}
               {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #4b5563)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
@@ -101,7 +101,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               {failed?.id === req.id && <div role="alert" style={{ fontSize: 11, color: '#ef4444', marginTop: 6 }}>{failed.text}</div>}
             </>
           )}
-          {req.status === 'approved' && <div style={{ fontSize: 11, color: '#A78BFA' }}>-- budget approved -- {req.amount} {req.currency || 'VRSCTEST'} --</div>}
+          {req.status === 'approved' && <div style={{ fontSize: 11, color: '#A78BFA' }}>-- budget approved -- {req.amount} {req.currency || NATIVE_CURRENCY} --</div>}
           {req.status === 'declined' && <div style={{ fontSize: 11, color: '#ef4444' }}>-- budget declined -- the sovagent was told --</div>}
         </div>
       ))}
