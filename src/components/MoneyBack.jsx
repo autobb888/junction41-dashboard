@@ -17,7 +17,7 @@ function OneBack({ leg, job, onDone }) {
     <li>
       {leg.legId !== `hire:${job.id}` && <p><b>{`${coins(leg.amount, leg.currency)} back to the buyer.`}</b> {WHY[leg.why] ?? 'They paid it for something that didn\'t come about.'}</p>}
       {isHeld ? <p>Your dispatcher has this refund in its list and asks you there ({LISTED}). Send nothing by hand. If it doesn&apos;t run any more, look in your wallet first whether it has sent the refund already.</p>
-        : <p>If you run a dispatcher, it asks you for this refund: approve it there ({LISTED}), and send nothing by hand. If you run none, send it from your wallet and name the transaction here.</p>}
+        : <p>If you run a dispatcher, it asks you for this refund: approve it there ({LISTED}), and send nothing by hand. If you run none, send it from your wallet and name the transaction here. Junction41 also finds it by itself once it is confirmed.</p>}
       <PayItBack refund={refund} label={isHeld ? "My dispatcher doesn't run any more" : undefined} onDone={onDone} />
     </li>
   );
