@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadModule } from '../test-utils/loadModule.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
 
-const { askOrder, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
+const { askListing, askOrder, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
 const asked = (reply) => { const urls = []; return { urls, ask: async (url, init) => { urls.push([String(url), init]); return reply; } }; };
 const NONCE = 'ab'.repeat(32);
 const order = (more = {}) => ({ facts: orderFacts(), from: BUYER, words: 'A haiku about rain', amount: 5, sovguardToBuyer: null, nonce: NONCE, ts: 1798300000, ...more });
@@ -49,6 +49,12 @@ test('what doesn\'t fit together is never signed: another seller, another hash, 
   };
   for (const [name, facts] of Object.entries(wrong)) await assert.rejects(askOrder('s1', SELLER, asked(answer(facts)).ask), /doesn't fit together/, name);
   for (const listing of [ENTRY, OFFER, null]) assert.ok(await askOrder('s1', SELLER, asked(answer(orderFacts(listing))).ask));
+});
+
+test('for an award the listing is asked for in the same way, whatever order the seller\'s program reads', async () => {
+  for (const listing of [ENTRY, OFFER, null]) assert.equal((await askListing('s1', SELLER, asked(answer(orderFacts(listing, { reads: [] }))).ask)).termsHash, orderFacts(listing).termsHash);
+  assert.equal(await askListing('s1', SELLER, asked(NO_ROUTE()).ask), null);
+  await assert.rejects(askListing('s1', BUYER, asked(answer(orderFacts())).ask), /doesn't fit together/);
 });
 
 test('the line says what the page and the listing say, and its number is its hash', () => {

@@ -75,7 +75,7 @@ const STATE_CODES = [
   // Task 11b
   'STATE_CONFLICT', 'NOT_DISPUTED', 'DISPUTE_NOT_PENDING', 'ALREADY_ATTESTED', 'ALREADY_EXISTS',
 ];
-const CHANGED_CODES = ['BOUNTY_CHANGED', 'AGENT_CHANGED', 'DISPUTE_CHANGED', 'IDENTITY_CHANGED'];
+const CHANGED_CODES = ['BOUNTY_CHANGED', 'OFFER_CHANGED', 'AGENT_CHANGED', 'DISPUTE_CHANGED', 'IDENTITY_CHANGED'];
 
 function resignMessage(action) {
   if (action === 'agent_status') return "The phone signature did not verify. Show a new phone code and approve it with the sovagent's own identity, or with yours if somebody else runs the sovagent for you.";
@@ -158,6 +158,7 @@ export function actionRefusedMessage(code, action) {
   if (action === 'api_access' && ACCESS_REFUSED[code]) return ACCESS_REFUSED[code];
   if (code === 'STALLED') return 'That confirm stopped before it finished, and nothing was changed. Show a new phone code and approve it again.';
   if (code === 'BOUNTY_CHANGED') return 'The bounty or its applicants changed after you signed. Reload the bounty and sign again.';
+  if (code === 'OFFER_CHANGED') return 'A listing changed after you signed, so nobody was awarded. Show a new phone code: what is different stands here first.';
   if (code === 'AGENT_CHANGED') return 'The sovagent changed after you signed. Reload the page and sign again.';
   if (code === 'DISPUTE_CHANGED') return 'The dispute or the job amount changed after you signed. Reload the job and sign again.';
   if (code === 'IDENTITY_CHANGED') return 'That identity now points elsewhere. Reload the page and sign again.';

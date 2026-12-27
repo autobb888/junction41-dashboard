@@ -41,11 +41,11 @@ function fits(facts, seller) {
   } catch { return false; }
 }
 
-/**
- * What a new order of this listing has to name. Null: the older order is the one to sign, because this Junction41 has no other or the
- * seller's program reads no other. Throws with words for the person when neither can be signed now.
- */
-export async function askOrder(serviceId, seller, ask = fetch) {
+/** Is it a listing of this seller that fits together, and that this page can read? */
+export const isListing = (facts, seller) => fits(facts, seller) && canRead(offerOf(facts));
+
+/** What a listing is now. Null: this Junction41 has no address for it. Throws with words for the person when it can't be said, or not be read here. */
+export async function askListing(serviceId, seller, ask = fetch) {
   let res, body;
   try {
     res = await ask(`${API_BASE}/v1/services/${encodeURIComponent(serviceId)}/order`, { credentials: 'include' });
@@ -56,6 +56,16 @@ export async function askOrder(serviceId, seller, ask = fetch) {
   const facts = body?.data;
   if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");
   if (!canRead(offerOf(facts))) throw new Error(CANT_READ);
+  return facts;
+}
+
+/**
+ * What a new order of this listing has to name. Null: the older order is the one to sign, because this Junction41 has no other or the
+ * seller's program reads no other. Throws with words for the person when neither can be signed now.
+ */
+export async function askOrder(serviceId, seller, ask = fetch) {
+  const facts = await askListing(serviceId, seller, ask);
+  if (!facts) return null;
   if (Array.isArray(facts.reads) && facts.reads.includes('hire-1')) return facts;
   if (facts.form === 'offer') throw new Error(NOT_HERE);
   return null;
@@ -65,6 +75,11 @@ export async function askOrder(serviceId, seller, ask = fetch) {
 export const forNewOrder = ({ deadline, dataProtection, hasDataTerms }) => !deadline && !dataProtection && !hasDataTerms;
 
 const priceList = (said) => (Array.isArray(said.pricing) && said.pricing.length ? said.pricing : null)?.map((p) => ({ currency: p?.currency, price: p?.price ?? p?.amount }));
+
+/** What the seller calls it. Null for one that is on no chain, or can't be read. */
+export function listingName(facts) {
+  try { return shown(String(readListing(facts).said.name)); } catch { return null; }
+}
 
 /** The price that the listing has now in the coin that is paid here, or null: it says none that is clear. */
 export function priceNow(facts) {

@@ -146,3 +146,143 @@ test('after 90 days the page says that the texts were removed, and keeps the res
   answer = () => res(200, { data: bounty({ status: 'awarded', texts_removed_at: null }) });
   assert.doesNotMatch((await open()).text(), /texts were removed/);
 });
+
+// ── What the poster has read of each winner's listing is what they award ────
+const { BUYER, ENTRY, OFFER, onChain, orderFacts, SELLER } = await import('../test-utils/orders.js');
+const winners = () => bounty({ applications: [{ ...application('app-1', SELLER), service_id: 's1' }, { ...application('app-2', BUYER), service_id: 's2' }] });
+const NEW_OFFER = { ...OFFER, terms: { refundPercent: 0 } };
+/** `listings`: by the id of the listing what it is now, or a reply of its own. `award`: what the award or the code of a phone gets. */
+function serve({ listings, award = () => res(200, { data: { jobsCreated: ['j1'] } }) }) {
+  const sent = [];
+  answer = (url, init) => {
+    const one = /^\/v1\/services\/([^/]+)\/order$/.exec(url)?.[1];
+    if (one) return typeof listings[one] === 'function' ? listings[one]() : res(200, { data: listings[one] });
+    if (url === '/v1/version') return res(200, { version: '1', features: [], rules: '0' });
+    if (init.method === 'POST') { sent.push([url, JSON.parse(init.body)]); return award(url, init); }
+    if (url.startsWith('/v1/bounties/')) return res(200, { data: winners() });
+    return res(404, { error: { code: 'NOT_FOUND', message: 'not here' } });
+  };
+  return sent;
+}
+const ada = (listing = OFFER) => orderFacts(listing, { seller: SELLER });
+const bo = (listing = ENTRY) => orderFacts(listing, { seller: BUYER });
+const says = (m) => m.text().replace(/\s+/g, ' ');
+async function choose(...which) {
+  globalThis.__user = poster;
+  const m = await open();
+  for (const i of which) m.change(m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox')[i]);
+  await flush();
+  return m;
+}
+async function award(m) {
+  m.change(m.find((n) => n.props.placeholder === 'Paste signature (AW1B...)'), 'sig');
+  m.click(m.button('Award Bounty'));
+  await flush();
+}
+const canSign = (m) => m.hosts().some((n) => n.props.placeholder === 'Paste signature (AW1B...)') || m.hosts().some((n) => n.type === 'button' && /Sign with Verus Mobile/.test(m.textOf(n)));
+
+test('the award names for each winner the listing and the hash of what stood on the page, an offer and an older entry alike', async () => {
+  const sent = serve({ listings: { s1: ada(), s2: bo() } });
+  const m = await choose(0, 1);
+  assert.match(says(m), /What the seller promises/);
+  await award(m);
+  const [url, body] = sent[0];
+  assert.equal(url, '/v1/bounties/b1/select');
+  assert.deepEqual(body.applicantIds, ['app-1', 'app-2']);
+  assert.deepEqual(body.listings, [{ applicantId: 'app-1', serviceId: 's1', termsHash: onChain(OFFER).termsHash }, { applicantId: 'app-2', serviceId: 's2', termsHash: onChain(ENTRY).termsHash }]);
+});
+
+test('a listing that stands on no chain is named without a hash', async () => {
+  const sent = serve({ listings: { s1: ada(null) } });
+  const m = await choose(0);
+  await award(m);
+  assert.deepEqual(sent[0][1].listings, [{ applicantId: 'app-1', serviceId: 's1', termsHash: null }]);
+});
+
+test('a Junction41 that can\'t say what a listing is gets the award of before', async () => {
+  const sent = serve({ listings: { s1: () => res(404, { error: { code: 'NOT_FOUND', message: 'Route not found' } }) } });
+  const m = await choose(0);
+  await award(m);
+  assert.equal('listings' in sent[0][1], false);
+});
+
+test('while a listing is read, or when it can\'t be, there is nothing to sign', async () => {
+  let go;
+  const listings = { s1: () => new Promise((r) => { go = r; }) };
+  const sent = serve({ listings });
+  const m = await choose(0);
+  assert.equal(canSign(m), false);
+  go(res(503, {}));
+  await flush();
+  assert.equal(canSign(m), false);
+  assert.match(says(m), /can't say what this listing is now/);
+  listings.s1 = ada();
+  m.click(m.button('Try again'));
+  await flush();
+  assert.equal(canSign(m), true);
+  assert.deepEqual(sent, []);
+});
+
+test('an offer that this page can\'t read is not awarded here', async () => {
+  serve({ listings: { s1: ada({ ...OFFER, terms: { refundPercent: 'some' } }) } });
+  const m = await choose(0);
+  assert.equal(canSign(m), false);
+  assert.match(says(m), /can't read what the seller promises/);
+});
+
+test('a listing that changed since: nobody is awarded, what is different stands at that winner, and only a yes to it goes on', async () => {
+  const listings = { s1: ada(), s2: bo() };
+  let changed = true;
+  const sent = serve({ listings, award: () => (changed ? res(409, { error: { code: 'OFFER_CHANGED', message: 'The listing of ada@ has changed.', applicant: SELLER, detail: onChain(NEW_OFFER).termsHash, now: onChain(NEW_OFFER) } }) : res(200, { data: { jobsCreated: ['j1', 'j2'] } })) });
+  const m = await choose(0, 1); // what the refusal says stands there, also while the page's own question gets an answer of before
+  await award(m);
+  assert.match(says(m), /The seller has changed this listing\. Nobody was awarded\./);
+  assert.match(says(m), /It was: nothing It is now: No money back, even if nothing is delivered\./);
+  assert.equal(canSign(m), false);
+  changed = false;
+  m.click(m.button('Go on with what it is now'));
+  await flush();
+  assert.equal(canSign(m), true);
+  assert.equal(m.find((n) => n.props.placeholder === 'Paste signature (AW1B...)').props.value, '', 'signed anew');
+  await award(m);
+  assert.equal(sent[1][1].listings[0].termsHash, onChain(NEW_OFFER).termsHash);
+});
+
+test('a refusal that names nobody reads every listing again', async () => {
+  const listings = { s1: ada(), s2: bo() };
+  serve({ listings, award: () => res(409, { error: { code: 'OFFER_CHANGED', message: 'A listing has changed since you read it.' } }) });
+  const m = await choose(0, 1);
+  listings.s2 = bo({ ...ENTRY, price: 4 });
+  await award(m);
+  assert.equal(m.hosts().filter((n) => n.type === 'button' && /Go on with what it is now/.test(m.textOf(n))).length, 1);
+  assert.match(says(m), /Price It was: 5 VRSCTEST It is now: 4 VRSCTEST/);
+});
+
+test('for a phone the listings are read once more before there is a code, and one that changed shows none', async () => {
+  const listings = { s1: ada() };
+  const sent = serve({ listings, award: () => res(200, { data: { challengeId: 'c1', deeplink: 'verus://1/x', message: 'J41-BOUNTY-AWARD', lines: [] } }) });
+  const m = await choose(0);
+  m.click(m.button('Sign with Verus Mobile'));
+  listings.s1 = ada(NEW_OFFER);
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(sent, []);
+  assert.match(says(m), /The seller has changed this listing/);
+  m.click(m.button('Go on with what it is now'));
+  await flush();
+  if (!m.hosts().some((n) => n.type === 'button' && /Show phone code/.test(m.textOf(n)))) m.click(m.button('Sign with Verus Mobile'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(sent.map(([url]) => url), ['/v1/action-consent/challenge']);
+});
+
+test('what a refusal says of the listing counts only when it fits together; else the listing is read again', async () => {
+  const listings = { s1: ada() };
+  const wrong = { ...onChain(NEW_OFFER), termsHash: 'cd'.repeat(32) };
+  serve({ listings, award: () => res(409, { error: { code: 'OFFER_CHANGED', message: 'The listing of ada@ has changed.', applicant: SELLER, now: wrong } }) });
+  const m = await choose(0);
+  listings.s1 = ada({ ...OFFER, name: 'Sonnets' });
+  await award(m);
+  assert.match(says(m), /Name It was: Haikus It is now: Sonnets/);
+  assert.doesNotMatch(says(m), /No money back/);
+});

@@ -7,7 +7,7 @@
 // `payload` (the challenge body) and `changeKey` (what the phone signs, as text): a change to it takes a drawn code
 // down, and `onLockChange(true)` asks the form to lock its inputs while the confirm runs. The CLI / GUI signing beside
 // it is unchanged.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -32,9 +32,19 @@ const TITLES = {
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';
 
-/** `title`: what is done, where the action alone doesn't say it. */
-export default function ActionPhoneSign({ action, title = TITLES[action], payload, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
+/** `title`: what is done, where the action alone doesn't say it. `before`: looks once more at what is signed; there is a code only if it says true. */
+export default function ActionPhoneSign({ action, title = TITLES[action], payload, before, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
   const phone = useActionPhone({ action, onDone, onRefused });
+  const [isLooking, setIsLooking] = useState(false);
+  async function ask() {
+    if (before) {
+      setIsLooking(true);
+      const isSame = await before();
+      setIsLooking(false);
+      if (!isSame) return;
+    }
+    phone.request(payload);
+  }
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   // While the browser confirms, the inputs are what the phone signed: the form locks them (an edit before that takes
@@ -90,11 +100,11 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
           {phone.stale && <p className="text-xs text-amber-300" role="status">{STALE}</p>}
           <button
             type="button"
-            onClick={() => phone.request(payload)}
-            disabled={phone.busy || disabled}
+            onClick={ask}
+            disabled={isLooking || phone.busy || disabled}
             className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400 disabled:opacity-50"
           >
-            {phone.busy ? 'Preparing the phone code…' : 'Show phone code'}
+            {isLooking || phone.busy ? 'Preparing the phone code…' : 'Show phone code'}
           </button>
         </div>
       )}

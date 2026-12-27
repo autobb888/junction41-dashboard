@@ -9,10 +9,14 @@ import BountyListingPicker from '../components/BountyListingPicker';
 import Readers from '../components/Readers';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
+import ListingChanged from '../components/ListingChanged';
+import RunBy from '../components/RunBy';
 import PaidDirectly from '../components/PaidDirectly';
 import SellerPromises from '../components/SellerPromises';
 import { SellerWarnings } from '../components/Warnings';
 import { usePromises } from '../hooks/usePromises';
+import { useWinners } from '../hooks/useWinners';
+import { listingName } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -71,14 +75,20 @@ const STATUS_COLORS = {
   cancelled: { bg: 'rgba(248,113,113,0.12)', color: '#F87171', border: 'rgba(248,113,113,0.2)' },
 };
 
-/** What the poster of a bounty hires with it: the applicant's own listing. */
-function Winner({ application }) {
-  const promised = usePromises(application.service_id ? { id: application.service_id } : null);
+/** What the poster of a bounty hires with it: the applicant's own listing. `read`: how useWinners has it. */
+function Winner({ application, read, onGoOn, onAgain }) {
+  const isOld = read.is === 'old';
+  const promised = usePromises(isOld ? { id: application.service_id } : null);
+  const name = listingName(read.facts);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={{ fontSize: 13, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{application.applicant_verus_id}<WarningBadge account={application.applicant_verus_id} name={application.applicant_verus_id} /></p>
       <SellerWarnings seller={application.applicant_verus_id} />
-      {application.service_id && <SellerPromises of={promised} />}
+      <RunBy runBy={read.facts?.runBy} />
+      {read.is === 'asking' && <p role="status" className="text-xs text-gray-300">Reading the listing…</p>}
+      {read.is === 'failed' && <p role="alert" className="text-xs text-amber-300">{read.error} <button type="button" className="dataset-again" onClick={onAgain}>Try again</button></p>}
+      {read.is === 'changed' ? <ListingChanged rows={read.rows} nothing="Nobody was awarded." onGoOn={onGoOn} /> : name && <p className="text-xs text-gray-300" style={{ overflowWrap: 'anywhere' }}>{`You hire them with their listing “${name}”.`}</p>}
+      {(isOld || read.is === 'read') && <SellerPromises of={isOld ? promised : promised.ofOrder(read.facts)} />}
     </div>
   );
 }
@@ -177,10 +187,9 @@ export default function BountyDetailPage() {
   // Canonical J41-BOUNTY-AWARD: bind the SORTED applicant VerusIDs — not the count, and not the
   // opaque application row ids we send as applicantIds. Must be byte-identical to the backend
   // verifier (generateBountyAwardMessage) so /select passes once BOUNTY_AWARD_SIG_MODE=enforce.
-  const selectedVerusIds = (bounty?.applications || [])
-    .filter(a => selectedApplicants.includes(a.id))
-    .map(a => a.applicant_verus_id)
-    .sort();
+  const chosen = (bounty?.applications || []).filter(a => selectedApplicants.includes(a.id));
+  const winners = useWinners(chosen);
+  const selectedVerusIds = chosen.map(a => a.applicant_verus_id).sort();
   const awardSignMessage = `J41-BOUNTY-AWARD|Bounty:${id}|Applicants:${selectedVerusIds.join(',')}|Ts:${awardTs}|I award this bounty to the listed applicants.`;
 
   async function handleApply(e) {
@@ -242,6 +251,7 @@ export default function BountyDetailPage() {
   async function handleAward() {
     if (!user) { requireAuth(); return; }
     if (selectedApplicants.length === 0) return;
+    if (!winners.isReady) return;
     if (!awardSignature.trim()) { addToast?.('Please sign the award message and paste your signature', 'error'); return; }
     setAwarding(true);
     setRefused(null);
@@ -250,12 +260,13 @@ export default function BountyDetailPage() {
       const res = await apiFetch(`/v1/bounties/${id}/select`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ applicantIds: selectedApplicants, signature: awardSignature.trim(), timestamp: awardTs }),
+        body: JSON.stringify({ applicantIds: selectedApplicants, listings: winners.listings, signature: awardSignature.trim(), timestamp: awardTs }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         if (data.error?.applicant) setRefused(data.error);
+        if (data.error?.code === 'OFFER_CHANGED' && !winners.changed(data.error.applicant, data.error.now)) winners.lookAgain();
         throw new Error(data.error?.message || 'Failed to award');
       }
 
@@ -485,12 +496,13 @@ export default function BountyDetailPage() {
         {/* Award button */}
         {canSelect && selectedApplicants.length > 0 && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {bounty.applications.filter((app) => selectedApplicants.includes(app.id)).map((app) => <Winner key={app.id} application={app} />)}
+            {chosen.map((app) => <Winner key={app.id} application={app} read={winners.of(app)} onGoOn={() => { winners.goOn(app); setRefused(null); }} onAgain={() => winners.again(app)} />)}
             <PaidDirectly who="the winner" />
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>
             <Readers kind="bounty-hire" />
+            {winners.isReady && (<>
             <CliSignBlock
               idName={idName}
               message={awardSignMessage}
@@ -513,7 +525,8 @@ export default function BountyDetailPage() {
                 payload={{ action: 'bounty_award', bountyId: id, applicationIds: selectedApplicants }}
                 changeKey={[...selectedApplicants].sort().join(',')}
                 onDone={awardPhoneDone}
-                onRefused={(outcome) => setRefused(outcome.applicant ? outcome : null)}
+                before={winners.lookAgain}
+                onRefused={(outcome) => { setRefused(outcome.applicant ? outcome : null); winners.lookAgain(); }}
                 onLockChange={setAwardLocked}
                 note="The phone shows the winners, the amount each is paid and the total."
               />
@@ -535,6 +548,7 @@ export default function BountyDetailPage() {
             >
               {awarding ? 'Awarding...' : `Award Bounty`}
             </button>
+            </>)}
           </div>
         )}
       </div>

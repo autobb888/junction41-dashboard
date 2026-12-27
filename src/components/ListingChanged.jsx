@@ -1,8 +1,8 @@
-/** The listing isn't the one that the person has seen: what is different, and whether they still want it. */
-export default function ListingChanged({ rows, onGoOn, onLeave }) {
+/** The listing isn't the one that the person has seen: what is different, and whether they still want it. `nothing`: what wasn't done with it. */
+export default function ListingChanged({ rows, onGoOn, onLeave, nothing = 'Nothing was ordered.' }) {
   return (
     <div role="alert" className="rounded-lg border border-amber-700/60 bg-amber-900/20 p-4 space-y-3 text-sm text-gray-200">
-      <p className="font-medium text-amber-300">The seller has changed this listing. Nothing was ordered.</p>
+      <p className="font-medium text-amber-300">{`The seller has changed this listing. ${nothing}`}</p>
       {rows.length === 0 ? <p>What is different can&apos;t be shown here. Look at the listing on the seller&apos;s page before you go on.</p> : (
         <dl className="space-y-2">
           {rows.map(({ what, was, is }) => (
