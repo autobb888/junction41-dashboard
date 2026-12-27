@@ -7,7 +7,8 @@ import { formatDateTime } from '../../utils/date';
 import { unreadCountFrom } from '../../utils/notifications';
 import { useSwam } from '../../swam/SwamContext';
 import MenuButton from './MenuButton';
-import Told, { marksOf } from './Told';
+import Told from './Told';
+import { marksOf } from '../../utils/noticeMarks';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 /** Whoever runs a sovagent for somebody else does it with their program, and has no page here. */
