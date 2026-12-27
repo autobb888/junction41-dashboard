@@ -27,11 +27,13 @@ const TITLES = {
   deletion_attest: 'Sign the deletion claim',
   api_access: 'Request API access',
   brand_link: 'Offer the link',
+  guest_agree: 'Say yes',
 };
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';
 
-export default function ActionPhoneSign({ action, payload, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
+/** `title`: what is done, where the action alone doesn't say it. */
+export default function ActionPhoneSign({ action, title = TITLES[action], payload, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
   const phone = useActionPhone({ action, onDone, onRefused });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
@@ -50,7 +52,7 @@ export default function ActionPhoneSign({ action, payload, changeKey, onDone, on
 
   return (
     <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="action-phone">
-      <p className="text-sm text-white font-medium">{TITLES[action]} with {GENREQ_LABEL}</p>
+      <p className="text-sm text-white font-medium">{title} with {GENREQ_LABEL}</p>
       <ExperimentalDeeplinksNote required />
       {note && <p className="text-xs text-gray-300" data-testid="action-phone-note">{note}</p>}
 

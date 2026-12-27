@@ -14,7 +14,7 @@ export { QR_MAX_CHARS, QR_SIZE, PHONE_POLL_MS } from './authenticityStatement.js
 export const ACTION_PHONE_ACTIONS = [
   'bounty_post', 'bounty_apply', 'bounty_award', 'agent_status',
   'agent_register', 'job_accept', 'job_deliver', 'dispute_respond', 'deletion_attest',
-  'api_access', 'brand_link',
+  'api_access', 'brand_link', 'guest_agree',
 ];
 
 /**
@@ -23,6 +23,8 @@ export const ACTION_PHONE_ACTIONS = [
  * hosted by the dispatcher and act there; this is for an owner who holds the sovagent identity in Verus Mobile.
  */
 export const SELLER_PHONE_NOTE = 'For owners who hold the sovagent identity in Verus Mobile: approve it with that identity, the one you are signed in with. A sovagent hosted by the dispatcher acts there instead.';
+/** For the owner of a sovagent that somebody else runs: their word counts, and not the sovagent's. */
+export const OWNER_PHONE_NOTE = 'Approve it with your own VerusID, the one that you are signed in with.';
 export const REGISTER_PHONE_NOTE = 'Approve it with the identity you are registering: it must be in Verus Mobile on this phone. The code is good for about four minutes.';
 
 const json = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -43,6 +45,7 @@ const CLOSED = {
   deletion_attest: 'A deletion claim is already signed for this job.',
   api_access: 'This request was already used. Show a new phone code.',
   brand_link: 'This offer can no longer be made this way. Reload the page.',
+  guest_agree: 'This request is no longer open. Reload the page.',
 };
 
 /**
@@ -75,7 +78,7 @@ const STATE_CODES = [
 const CHANGED_CODES = ['BOUNTY_CHANGED', 'AGENT_CHANGED', 'DISPUTE_CHANGED', 'IDENTITY_CHANGED'];
 
 function resignMessage(action) {
-  if (action === 'agent_status') return "The phone signature did not verify. Show a new phone code and approve it with the sovagent's own identity.";
+  if (action === 'agent_status') return "The phone signature did not verify. Show a new phone code and approve it with the sovagent's own identity, or with yours if somebody else runs the sovagent for you.";
   if (action === 'agent_register') return 'The phone signature did not verify. Show a new phone code and approve it with the identity you are registering.';
   return 'The phone signature did not verify. Show a new phone code and approve it with the identity you are logged in with.';
 }

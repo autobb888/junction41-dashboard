@@ -226,7 +226,7 @@ section.seller-promises { padding: 12px 16px; border: 1px solid var(--border-def
 .seller-promises ul { list-style: disc; margin-left: 18px; max-width: 75ch; }
 .seller-promises li + li { margin-top: 3px; }
 .seller-promises [data-nothing] { font-weight: 600; color: var(--text-primary); }
-.seller-promises button { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.seller-promises button:not([class]) { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 .hire-readers { font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .hire-readers summary { padding: 4px 0; cursor: pointer; }
@@ -1648,3 +1648,12 @@ button.swam-actions-toggle:hover { color: var(--text-primary); }
   .swam-history-cost { display: none; }
   .swam-history-state { max-width: 130px; }
 }
+
+/* The sovagents that somebody runs for their owner (/hosted) */
+.hosted-numbers { display: flex; flex-wrap: wrap; gap: 6px 28px; width: 100%; }
+.hosted-numbers dt { font-size: 12px; color: var(--text-secondary); }
+.hosted-numbers dd { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-primary); }
+.hosted-part, .hosted-sign { display: grid; gap: 10px; width: 100%; min-width: 0; }
+.hosted-part > *, .hosted-sign > * { max-width: 100%; min-width: 0; }
+.hosted-part h3 { font-weight: 600; color: var(--text-primary); }
+.hosted-steps { display: grid; gap: 4px; margin: 8px 0 8px 18px; max-width: 75ch; list-style: decimal; }

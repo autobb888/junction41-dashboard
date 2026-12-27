@@ -9,6 +9,8 @@ import { useSwam } from '../../swam/SwamContext';
 import MenuButton from './MenuButton';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+/** Whoever runs a sovagent for somebody else does it with their program, and has no page here. */
+const ONLY_FOR_HOSTS = ['guest.agreed', 'guest.stopped', 'guest.resumed'];
 
 /**
  * The bell: how many notifications are new, and the list of them. One is marked read when you press it or press
@@ -70,8 +72,9 @@ export default function BellMenu() {
   // Your own hire opens inside the swam manager. Going round by /jobs/:id would close it, and everything open in it.
   const jobLink = (id) => (jobsById[id] ? `/swam/${id}` : `/jobs/${id}`);
 
-  /** Where a notice goes: to its job, to one's own brand, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
+  /** Where a notice goes: to the page of the owner of a hosted sovagent, who can't open its hires, to its job, to one's own brand, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
   function noticeLink({ type, jobId, data }) {
+    if (type?.startsWith('guest.')) return ONLY_FOR_HOSTS.includes(type) ? null : '/hosted';
     if (jobId) return jobLink(jobId);
     if (type?.startsWith('brand.')) return '/my-brand';
     if (data?.cardId) return `/wanted/${encodeURIComponent(data.cardId)}`;

@@ -7,6 +7,7 @@ import AccountMenu from './nav/AccountMenu';
 import BellMenu from './nav/BellMenu';
 import MenuButton, { MenuLinks } from './nav/MenuButton';
 import { isActive as onPage, siteNav } from './nav/siteNav';
+import { useOwnsHosted } from '../hooks/useOwnsHosted';
 import { useServer } from '../hooks/useServer';
 import { useState, useEffect } from 'react';
 
@@ -61,7 +62,7 @@ export default function Layout() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const nav = siteNav({ user, isAdmin, features: useServer()?.features });
+  const nav = siteNav({ user, isAdmin, features: useServer()?.features, ownsHosted: useOwnsHosted(user) });
   // All items for mobile menu
   const mobileNav = [
     ...nav.main,

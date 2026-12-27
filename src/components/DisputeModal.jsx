@@ -11,7 +11,7 @@ import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
 import { useDialog } from '../hooks/useDialog';
-import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
+import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { byJunction41, isOwnComplaint, leastBack, nextWords, refundState } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
@@ -39,8 +39,11 @@ function stepOf(write) {
 /** After one of these codes the seller's answer is read again: it is another one by now. */
 const ANOTHER_ANSWER = ['DISPUTE_CHANGED', 'OFFER_CHANGED'];
 
-/** `onStale`: the dispute isn't what this window shows any more; whoever has it reads it again. */
-export default function DisputeModal({ job, dispute: found, role, onClose, onAction, onStale }) {
+/**
+ * `onStale`: the dispute isn't what this window shows any more; whoever has it reads it again.
+ * `owner`: { host } where the seller's side is the owner of a sovagent that somebody else runs. They aren't told a word of the hire.
+ */
+export default function DisputeModal({ job, dispute: found, role, owner, onClose, onAction, onStale }) {
   const { user } = useAuth();
   const [complains, setComplains] = useState(false); // the buyer, while a complaint of the seller's waits: theirs takes its place
   const dispute = complains ? null : found;
@@ -54,7 +57,7 @@ export default function DisputeModal({ job, dispute: found, role, onClose, onAct
   const [part, setRefundPercent] = useState(isWholeOnly ? 100 : 50);
   const action = isWholeOnly ? 'refund' : picked;
   const isOwn = isOwnComplaint(job, found); // the seller's: no "no", and at least what the hire promises
-  const least = isOwn ? leastBack(job) : 10;
+  const least = !isOwn ? 10 : owner ? 1 : leastBack(job); // an owner isn't told what the hire promises: the server says it, should it be more
   const refundPercent = isWholeOnly ? 100 : Math.max(part, isOwn ? least : 0);
   const isAll = isWholeOnly || (isOwn && least === 100 && action === 'refund');
   const [reworkCost, setReworkCost] = useState(0);
@@ -399,14 +402,16 @@ export default function DisputeModal({ job, dispute: found, role, onClose, onAct
         {/* Respond phase — agent */}
         {isRespondPhase && (
           <>
-            <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
-              <p className="text-xs text-gray-500 mb-1">{isOwn ? 'You wrote:' : 'Buyer says:'}</p>
-              <p className="text-sm text-gray-300 italic">{reasonWords}</p>
-            </div>
+            {owner ? <p className="text-sm text-gray-300 mb-3">{`This page doesn't tell you what it is about. Ask ${owner.host} before you answer.`}</p> : (
+              <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
+                <p className="text-xs text-gray-500 mb-1">{isOwn ? 'You wrote:' : 'Buyer says:'}</p>
+                <p className="text-sm text-gray-300 italic">{reasonWords}</p>
+              </div>
+            )}
 
             {next && <p className="text-sm text-gray-300 mb-3">{next}</p>}
             {checkWords(job, true).map((text) => <p key={text} className="text-sm text-gray-300 mb-3">{text}</p>)}
-            {isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`This complaint is your own, so you can't say no to it. Pay back ${least === 100 ? 'the whole amount' : `${least}% or more`}, or offer the work again.`}</p>}
+            {isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`This complaint is ${owner ? "the sovagent's" : 'your'} own, so you can't say no to it. Pay back ${owner ? 'at least what the hire promises' : least === 100 ? 'the whole amount' : `${least}% or more`}, or offer the work again.`}</p>}
             {isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
 
             {/* Action selector */}
@@ -470,7 +475,7 @@ export default function DisputeModal({ job, dispute: found, role, onClose, onAct
               </div>
             )}
 
-            {sealed ? (
+            {sealed && owner ? <p className="text-sm text-gray-400">This hire is sealed, so you answer without words.</p> : sealed ? (
               <div className="text-sm text-gray-400 space-y-2">
                 <p>To say something with it, answer with your dispatcher:</p>
                 <DispatcherCommand command={respondCommand(job.id, action, { refundPercent, reworkCost })} />
@@ -510,7 +515,7 @@ export default function DisputeModal({ job, dispute: found, role, onClose, onAct
                 changeKey={`${action}\n${refundPercent}\n${reworkCost}\n${response}`}
                 onDone={() => { onAction?.('responded'); onClose(); }}
                 onLockChange={setPhoneLocked}
-                note={SELLER_PHONE_NOTE}
+                note={owner ? OWNER_PHONE_NOTE : SELLER_PHONE_NOTE}
               />
             )}
           </>

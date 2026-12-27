@@ -30,6 +30,12 @@ test('the Contracts entry stays lit on one contract', () => {
   assert.equal(isActive(contracts, '/contractsx'), false);
 });
 
+test('what somebody runs for its owner stands in the menu only of whoever has one', () => {
+  const selling = (ownsHosted) => paths(siteNav({ user: {}, isAdmin: false, ownsHosted }).selling);
+  assert.ok(selling(true).includes('Run for you /hosted'));
+  assert.ok(!selling(false).some((path) => path.includes('/hosted')));
+});
+
 test('packs stand in the menu only while Junction41 says that they are sold', () => {
   const selling = (features) => paths(siteNav({ user: {}, isAdmin: false, features }).selling);
   assert.ok(selling(['orders.v1']).includes('Packs /packs'));

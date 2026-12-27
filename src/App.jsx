@@ -37,6 +37,7 @@ import BountyDetailPage from './pages/BountyDetailPage';
 import WantedPage from './pages/WantedPage';
 import BrandPage from './pages/BrandPage';
 import MyBrandPage from './pages/MyBrandPage';
+import HostedPage from './pages/HostedPage';
 import PacksPage from './pages/PacksPage';
 import NotFound from './components/NotFound';
 import SkillPage from './pages/SkillPage';
@@ -145,6 +146,7 @@ export function AppRoutes() {
         <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
         <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwam /></ProtectedRoute>} />
         <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute>} />
+        <Route path="hosted" element={<ProtectedRoute><HostedPage /></ProtectedRoute>} />
         <Route path="packs" element={<ProtectedRoute><PacksPage /></ProtectedRoute>} />
         <Route path="my-brand" element={<ProtectedRoute><MyBrandPage /></ProtectedRoute>} />
         <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />

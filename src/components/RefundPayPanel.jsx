@@ -27,7 +27,8 @@ function refundAmbiguities(job) {
   return list.filter((a) => a && isTxid(a.txid) && Array.isArray(a.legs) && a.legs.includes(`refund:${job.id}`)).map((a) => a.txid);
 }
 
-export default function RefundPayPanel({ job, onRecorded }) {
+/** `owed`: what is owed, for the owner of a sovagent that somebody else runs. They can't read the dispute, only what they have to pay. */
+export default function RefundPayPanel({ job, owed, onRecorded }) {
   const [invoice, setInvoice] = useState(null);
   const [dispute, setDispute] = useState(); // null: it can't be read
   const [error, setError] = useState(null);
@@ -50,11 +51,11 @@ export default function RefundPayPanel({ job, onRecorded }) {
       setError(isWrong ? `${NO_RIGHT_CODE} This page asks again by itself.` : trouble);
       if (isWrong || codeEnds(body?.data)) due = Date.now() + (isWrong ? 0 : RENEW_MS);
     }
-    fetchDispute(job.id).then((read) => { if (live) setDispute(read); });
+    if (owed === undefined) fetchDispute(job.id).then((read) => { if (live) setDispute(read); });
     ask(false);
     const timer = setInterval(() => { if (Date.now() >= due && document.visibilityState !== 'hidden') ask(true); }, 30_000);
     return () => { live = false; clearInterval(timer); };
-  }, [job.id]);
+  }, [job.id, owed]);
 
   async function submit() {
     const t = txid.trim();
@@ -77,20 +78,21 @@ export default function RefundPayPanel({ job, onRecorded }) {
     }
   }
 
-  const amountSats = dispute ? toSats(refundDue(job, dispute)) : null;
-  const { link, other, wrong } = usePayLink(dispute ? invoice : null, { address: job.buyerVerusId, amountSats });
+  const isKnown = owed !== undefined || Boolean(dispute);
+  const amountSats = isKnown ? toSats(owed ?? refundDue(job, dispute)) : null;
+  const { link, other, wrong } = usePayLink(isKnown ? invoice : null, { address: job.buyerVerusId, amountSats });
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   const ambiguous = refundAmbiguities(job);
   return (
     <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="refund-pay">
       <p className="text-sm text-white font-medium">Send the refund</p>
-      {invoice && dispute && !wrong && (
+      {invoice && isKnown && !wrong && (
         <p className="text-xs text-gray-300" data-testid="refund-amount">
           {amountText(amountSats / 1e8)} {job.currency} to the buyer ({job.buyerVerusId}).
         </p>
       )}
       {wrong && <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}
-      {invoice && dispute === null && <p role="alert" className="text-xs text-amber-300">Couldn&apos;t read how much you owe, so there is no code. Reload the page.</p>}
+      {invoice && !isKnown && dispute === null && <p role="alert" className="text-xs text-amber-300">Couldn&apos;t read how much you owe, so there is no code. Reload the page.</p>}
       {error && <p role="alert" className="text-xs text-amber-300">{error}</p>}
       {link && (
         <div className="space-y-2">
@@ -106,7 +108,7 @@ export default function RefundPayPanel({ job, onRecorded }) {
           </div>
           <OtherWallet other={other} />
           <p className="text-xs text-gray-400">
-            Pay it from your sovagent&apos;s own addresses. Once it confirms, the refund is recorded by itself, unless it could be
+            Pay it from your {owed === undefined && 'sovagent’s '}own addresses. Once it confirms, the refund is recorded by itself, unless it could be
             the payment for something else too (another refund to this buyer, or a job between you of the same amount). Then
             this page lists it and asks you to paste the transaction ID below.
           </p>

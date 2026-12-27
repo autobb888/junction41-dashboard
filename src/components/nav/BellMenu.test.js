@@ -162,6 +162,18 @@ test('a notice about a dataset goes to the dataset, one about an order for it to
   assert.deepEqual(posts().map((c) => c.body), [{ ids: [U(1)] }]);
 });
 
+test('the owner of a sovagent that somebody runs for them finds it on their page, because its hires don\'t open for them', async () => {
+  rows = [
+    row(1, { type: 'guest.complaint', data: { guestId: 'g1' } }), row(2, { type: 'guest.asked', jobId: null, data: { guestId: 'g2' } }),
+    row(3, { type: 'guest.agreed', jobId: null, title: 'For a host', data: { guestId: 'g3' } }),
+  ];
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 3 unread'));
+  await flush();
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'a').map((n) => n.props.href), ['/hosted', '/hosted']);
+  assert.match(m.text(), /For a host/);
+});
+
 test('a notice about a brand goes to one\'s own brand', async () => {
   rows = [row(1, { type: 'brand.link_offered', jobId: null, data: { brand: 'iHarbour', offerId: 'o1' } })];
   const m = await bell();

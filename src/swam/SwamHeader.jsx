@@ -7,6 +7,7 @@ import AccountMenu from '../components/nav/AccountMenu';
 import BellMenu from '../components/nav/BellMenu';
 import MenuButton, { MenuLinks } from '../components/nav/MenuButton';
 import { siteNav } from '../components/nav/siteNav';
+import { useOwnsHosted } from '../hooks/useOwnsHosted';
 import { useServer } from '../hooks/useServer';
 import { stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
@@ -49,7 +50,7 @@ export default function SwamHeader({ project, onMap, mayClose }) {
   const { projects, ids, extras, close } = useSwam();
   const navigate = useNavigate();
   const byId = new Map(projects.map((p) => [p.id, p]));
-  const nav = siteNav({ user, isAdmin, features: useServer()?.features });
+  const nav = siteNav({ user, isAdmin, features: useServer()?.features, ownsHosted: useOwnsHosted(user) });
   const elsewhere = projects.filter((p) => !ids.includes(p.id) && waitsOnYou(p)).length;
 
   async function closeProject(id) {

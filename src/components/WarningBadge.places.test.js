@@ -11,7 +11,10 @@ const HAS_IT = /<(WarningBadge|ResolvedId)\b/; // ResolvedId brings it
 const OWN = 'names only whoever is signed in; their own warnings are a line in the account menu';
 const ONLY_THE_SIDE = 'says "you", "the buyer" or "the seller", and never a name';
 const ONLY_ASKS = 'asks or sends with the address, and shows none';
+const HOSTED = 'the name of the host stands above it with the badge, on the page of the owner';
 const WITHOUT = {
+  'components/hosted/AgreeToHost.jsx': HOSTED,
+  'components/hosted/OwnersMoney.jsx': HOSTED,
   'components/AgentAvatar.jsx': 'the picture beside a name',
   'components/ApiEndpointPanel.jsx': 'the address stands in a command that is copied, on the page of that seller, which has the badge',
   'components/AuthModal.jsx': OWN,

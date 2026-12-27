@@ -1,0 +1,110 @@
+import { useId, useState } from 'react';
+import { NATIVE_CURRENCY } from '../../utils/currency';
+import { formatDate, formatDateTime } from '../../utils/date';
+import { haveIt, sentBack } from '../../utils/hosted';
+import { isTxid } from '../../utils/legPay';
+import { coins } from '../../utils/packs';
+import CopyButton from '../CopyButton';
+import DisputeModal from '../DisputeModal';
+import RefundPayPanel from '../RefundPayPanel';
+
+const inCoins = (amount) => coins(amount, NATIVE_CURRENCY);
+
+/** The hire of a complaint, with what an answer has to name and nothing else: more of it isn't told to its owner. */
+const hireOf = (c, guest) => ({
+  id: c.jobId, jobHash: c.jobHash, amount: Number(c.amount), currency: c.currency, signedSteps: c.signedSteps, sellerVerusId: guest.sovagent, payment: {}, ...(c.sealed && { sealed: {} }),
+});
+
+/** Complaints that nobody has answered. Money back, and more money, are the owner's to say. */
+export function Complaints({ guest, host, onDone }) {
+  const [open, setOpen] = useState(null);
+  return (
+    <>
+      <p>{`Only you can give money back or ask for more. ${host} can say no, or do the work again for nothing.`}</p>
+      <ul className="pack-rows">
+        {guest.hires.complaints.map((c) => (
+          <li key={c.jobId}>
+            <p><b>{c.raisedBy === 'sovagent' ? 'The sovagent complains about a buyer' : 'A buyer complains'}</b> {`about a hire for ${coins(c.amount, c.currency)}.${c.answerBy ? ` Answer until ${formatDateTime(c.answerBy)}.` : ''}`}</p>
+            <p className="dataset-hint">{'Hire '}<span className="dataset-id">{c.jobId}</span></p>
+            <button type="button" className="btn-primary" onClick={() => setOpen(c)}>Answer</button>
+          </li>
+        ))}
+      </ul>
+      {open && (
+        <DisputeModal
+          role="seller" owner={{ host }} job={hireOf(open, guest)} dispute={{ action: 'pending', raised_by: open.raisedBy === 'sovagent' ? guest.sovagent : 'buyer' }}
+          onClose={() => setOpen(null)} onAction={onDone}
+        />
+      )}
+    </>
+  );
+}
+
+const WHY = {
+  agreed: 'You agreed to it.', judged: 'The buyer paid you and didn\'t get what was agreed.', returned: 'The buyer paid you for something that didn\'t come about.',
+  warning: 'Nobody makes you pay it. But buyers see a warning until you do.',
+};
+
+/** A payment that came for nothing: Junction41 has no code for it, so it goes by hand. */
+function Returned({ refund, onDone }) {
+  const id = useId();
+  const [txid, setTxid] = useState('');
+  const [step, setStep] = useState({});
+  async function name() {
+    if (step.busy) return;
+    if (!isTxid(txid.trim())) { setStep({ says: 'A transaction has 64 letters and digits.' }); return; }
+    setStep({ busy: true });
+    const { error } = await sentBack(refund.legId, txid.trim());
+    if (error) setStep({ says: error.message });
+    else onDone();
+  }
+  return (
+    <div className="my-warning-pay">
+      <p>{`Send ${inCoins(refund.amount)} to`} <code>{refund.to}</code> <CopyButton text={refund.to} /></p>
+      <label htmlFor={id}>Transaction of the payment</label>
+      <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setStep({}); }} />
+      <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={name}>Name the transaction</button>
+      {step.says && <p role="alert" className="dataset-problem">{step.says}</p>}
+    </div>
+  );
+}
+
+function Refund({ refund, onDone }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <li>
+      <p><b>{`${inCoins(refund.amount)} back to a buyer.`}</b> {WHY[refund.why] ?? ''}{refund.by && ` Pay it until ${formatDateTime(refund.by)}.`}</p>
+      <p className="dataset-hint">{'Hire '}<span className="dataset-id">{refund.jobId}</span></p>
+      {!refund.to ? <p>The buyer hasn&apos;t said yet where to.</p> : !isOpen ? <button type="button" className="btn-primary" onClick={() => setIsOpen(true)}>Pay it back</button>
+        : refund.why === 'returned' ? <Returned refund={refund} onDone={onDone} />
+          : <RefundPayPanel job={{ id: refund.jobId, currency: NATIVE_CURRENCY, buyerVerusId: refund.to }} owed={refund.amount} onRecorded={onDone} />}
+    </li>
+  );
+}
+export const Refunds = ({ guest, onDone }) => <ul className="pack-rows">{guest.hires.refunds.map((r) => <Refund key={r.legId ?? `${r.why}:${r.jobId}`} refund={r} onDone={onDone} />)}</ul>;
+
+/** Payments that went to the sovagent itself, where the host has the key. Only the owner knows when they have them. */
+export function LandedThere({ guest, host, onDone }) {
+  const [step, setStep] = useState({});
+  async function say(jobId) {
+    if (step.busy) return;
+    setStep({ busy: true });
+    const { error } = await haveIt(jobId);
+    if (error) setStep({ says: error.message });
+    else onDone();
+  }
+  return (
+    <>
+      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there and passes it on to you. After 3 days without your word, everybody sees a warning about ${host}.`}</p>
+      <ul className="pack-rows">
+        {guest.waits.map((w) => (
+          <li key={`${w.jobId}:${w.paidAt}`}>
+            <p>{`${inCoins(w.amount)}, paid on ${formatDate(w.paidAt)}, for the hire `}<span className="dataset-id">{w.jobId}</span></p>
+            <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={() => say(w.jobId)}>I have it</button>
+          </li>
+        ))}
+      </ul>
+      {step.says && <p role="alert" className="dataset-problem">{step.says}</p>}
+    </>
+  );
+}
