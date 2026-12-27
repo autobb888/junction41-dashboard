@@ -10,7 +10,7 @@ export default function AttachedListing({ service, onRemove }) {
     <span className="attached-listing" data-attached={listingKey(service)}>
       <span>
         <b>{service.name}</b>
-        <small>{`${KIND_LABELS[listingKind(service)]} from ${short}`}<WarningBadge account={service.verusId} warning={service.warning} name={short} />{`, ${listingPrice(service)}`}</small>
+        <small>{`${KIND_LABELS[listingKind(service)]} from ${short}, ${listingPrice(service)}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={short} />
       </span>
       <button type="button" aria-label={`Remove ${service.name}`} onClick={onRemove}>×</button>
     </span>

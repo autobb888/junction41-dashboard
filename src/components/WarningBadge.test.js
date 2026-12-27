@@ -48,6 +48,17 @@ test('all accounts of a page are asked for in one request, each once, and only t
   assert.equal(asked.length, 1, 'an answer holds for a minute');
 });
 
+test('on a listing that is put on a message, the badge stands outside the line that is cut', async () => {
+  const chip = await loadForMount('components/chat/AttachedListing.jsx', { stubs: { 'swam/useSellerName': 'export function useSellerName({ name }) { return { short: name, full: name }; }' } });
+  const m = chip({ service: { id: 's1', verusId: testId('badge chip'), qualifiedName: 'a-sovagent-with-a-very-long-name.agentplatform@', name: 'Tea prices', kind: 'data', serviceType: 'dataset', price: 3, currency: 'VRSCTEST', warning: TWO }, onRemove() {} });
+  open.push(m);
+  await waitAll();
+  const cut = m.textOf(m.find((n) => n.type === 'small'));
+  assert.match(cut, /3 VRSCTEST/);
+  assert.doesNotMatch(cut, /Warning/);
+  assert.equal(m.hosts().filter((n) => n.props.role === 'button').length, 1);
+});
+
 test('more than a hundred accounts go in several requests', async () => {
   const many = Array.from({ length: 130 }, (_, i) => testId(`badge many ${i}`));
   await show(many.map((account) => ({ account })));
