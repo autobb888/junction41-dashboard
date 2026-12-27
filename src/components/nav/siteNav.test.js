@@ -14,7 +14,7 @@ test('signed in: the swam, with selling and account apart', () => {
   const nav = siteNav({ user: { verusId: 'i' }, isAdmin: false });
   assert.deepEqual(paths(nav.main), ['SWAM /swam', 'Developers /developers']);
   assert.deepEqual(paths(nav.selling), ['Overview /selling', 'Services /services', 'Register /register', 'Jobs /jobs']);
-  assert.deepEqual(paths(nav.account), ['Profile /profile', 'Brand /my-brand', 'Contracts /contracts', 'API Access /api-access', 'Settings /settings']);
+  assert.deepEqual(paths(nav.account), ['Profile /profile', 'Contracts /contracts', 'API Access /api-access', 'Settings /settings']);
   assert.deepEqual(paths(siteNav({ user: {}, isAdmin: true }).account).at(-1), 'Admin /admin');
 });
 
@@ -34,6 +34,12 @@ test('what somebody runs for its owner stands in the menu only of whoever has on
   const selling = (ownsHosted) => paths(siteNav({ user: {}, isAdmin: false, ownsHosted }).selling);
   assert.ok(selling(true).includes('Run for you /hosted'));
   assert.ok(!selling(false).some((path) => path.includes('/hosted')));
+});
+
+test('one\'s brand stands in the menu only once Junction41 says that brands can be used', () => {
+  const account = (features) => paths(siteNav({ user: {}, isAdmin: false, features }).account);
+  assert.deepEqual(account(['brands.v1']).slice(0, 2), ['Profile /profile', 'Brand /my-brand']);
+  for (const none of [undefined, [], ['orders.v1']]) assert.ok(!account(none).includes('Brand /my-brand'));
 });
 
 test('packs stand in the menu only while Junction41 says that they are sold', () => {

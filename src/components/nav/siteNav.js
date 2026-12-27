@@ -28,7 +28,7 @@ export function siteNav({ user, isAdmin, features, ownsHosted }) {
     ],
     account: [
       { path: '/profile', label: 'Profile', icon: UserCircle },
-      { path: '/my-brand', label: 'Brand', icon: Link2 },
+      ...((features ?? []).includes('brands.v1') ? [{ path: '/my-brand', label: 'Brand', icon: Link2 }] : []),
       { path: '/contracts', label: 'Contracts', icon: FileText, match: ['/contracts'] },
       { path: '/api-access', label: 'API Access', icon: Cpu },
       { path: '/settings', label: 'Settings', icon: Settings },

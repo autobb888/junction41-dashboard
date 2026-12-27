@@ -40,7 +40,7 @@ export function ReportWindow({ title, name, send, onClose }) {
   );
 }
 
-/** "Report this listing" or "Report this skill", only where Junction41 takes such reports. */
+/** "Report this listing", or a skill, a brand or a seller, only where Junction41 takes such reports. */
 export default function Report({ kind, id, name }) {
   const { user, requireAuth } = useAuth();
   const takes = useServer()?.features.includes('reports-v1');

@@ -87,19 +87,22 @@ function Warning({ warning, onPaid }) {
       <p>{warning.goesWhen}</p>
       {warning.jobId && warning.payBack > 0 && (isPaying ? <PayBack warning={warning} onPaid={onPaid} />
         : <button type="button" className="btn-secondary" onClick={() => setIsPaying(true)}>I pay it back</button>)}
-      <Says warning={warning} />
+      {warning.id && <Says warning={warning} />}
     </li>
   );
 }
 
-/** On the seller's own page: what buyers are warned of, for each hire, and what makes it go. Nothing where there is none. */
+/**
+ * On one's own page: what others are warned of, and what makes it go. What is about the account and not about one hire has no id
+ * (there is one of its kind at most), and takes no sentence. Nothing where there is none, or where Junction41 doesn't know the address.
+ */
 export default function MyWarnings() {
   const [read, setRead] = useState({ state: 'reading', rows: [] });
   const turn = useRef(0);
   function load() {
     const mine = ++turn.current;
     fetchWithin('/v1/me/warnings', { ms: PRESS_LIMIT_MS })
-      .then((rows) => ({ state: 'ready', rows: Array.isArray(rows) ? rows : [] }), (err) => ({ state: err.status === 404 ? 'ready' : 'failed', rows: [] })) // an older Junction41 has no warnings
+      .then((rows) => ({ state: 'ready', rows: Array.isArray(rows) ? rows : [] }), (err) => ({ state: err.status === 404 ? 'ready' : 'failed', rows: [] })) // an older Junction41 doesn't know the address
       .then((next) => { if (turn.current === mine) setRead(next); });
   }
   useEffect(() => { load(); return () => { turn.current += 1; }; }, []);
@@ -109,7 +112,7 @@ export default function MyWarnings() {
     <section className="seller-warnings my-warnings" aria-label="Others see a warning about you">
       <h2><AlertTriangle size={16} aria-hidden="true" /> Others see a warning about you</h2>
       <p>It says what happened, how often and when the last time was, never who.</p>
-      <ul>{read.rows.map((warning) => <Warning key={warning.id} warning={warning} onPaid={load} />)}</ul>
+      <ul>{read.rows.map((warning) => <Warning key={warning.id ?? warning.kind} warning={warning} onPaid={load} />)}</ul>
     </section>
   );
 }

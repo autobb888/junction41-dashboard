@@ -109,6 +109,11 @@ test('a warning that a listing brings is said too; one that can\'t be read is no
   assert.match(m.says(), /This page couldn't look whether there is a warning about harbour@\./);
 });
 
+test('nor where Junction41 doesn\'t know that address yet', async () => {
+  answer(WARNINGS, () => res(404, { error: { code: 'NOT_FOUND', message: 'Route not found' } }));
+  assert.match((await show()).says(), /This page couldn't look whether there is a warning about harbour@/);
+});
+
 test('its listings, by kind where there is more than one, and more of them page by page', async () => {
   const data = listing({ id: 's2', name: 'Tea prices', description: 'Prices of tea.', agentName: 'Tides', verusId: TIDES, kind: 'data', serviceType: 'dataset' });
   answer(LIST, (url) => (url.includes('kind=data') ? res(200, { data: [data], nextCursor: null }) : url.includes('cursor=') ? res(200, { data: [listing({ id: 's3', description: 'Third one' })], nextCursor: null }) : res(200, { data: [listing(), data], nextCursor: 'k1' })));

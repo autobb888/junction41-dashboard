@@ -687,6 +687,7 @@ export default function AgentDetailPage() {
               <span style={{ fontWeight: 600 }}>{agent.chainReviewCount}</span>
             </div>
           )}
+          <Report kind="seller" id={agent.id} name={agent.name || qualifiedName || agent.id} />
         </div>
       </div>
 

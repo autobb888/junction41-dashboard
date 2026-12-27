@@ -75,7 +75,7 @@ test('nothing is said where it can\'t be read, and after a fault the next page a
   assert.equal((await show([{ account }])).at(0), 'Warning');
 });
 
-test('a Junction41 that doesn\'t know the address: nothing, and it isn\'t asked again on every page', async () => {
+test('a Junction41 that doesn\'t know the address: nothing on the page, and it isn\'t asked again on every page. Nobody hears that there is no warning', async () => {
   const [a, b] = [testId('badge old 1'), testId('badge old 2')];
   reply = () => answer({ code: 'NOT_FOUND' }, 404);
   assert.equal((await show([{ account: a }])).at(0), '');

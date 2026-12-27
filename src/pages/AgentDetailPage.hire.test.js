@@ -434,6 +434,14 @@ test('each listing of a seller can be reported, where Junction41 takes reports',
   assert.match(m.text(), /What is wrong with “Haiku”\?/);
 });
 
+test('the seller can be reported too', async () => {
+  assert.doesNotMatch((await page({}, {})).text(), /Report this seller/);
+  routes.push([/\/v1\/version$/, () => new Response(JSON.stringify({ version: '1', features: ['reports-v1'] }))]);
+  const m = await page({}, {});
+  m.click(m.button('Report this seller'));
+  assert.match(m.text(), /What is wrong with “[^”]+”\? The people who run Junction41 read this/);
+});
+
 test('the brand of the seller stands with its VerusID, and a review of the seller\'s own brand says that it doesn\'t count', async () => {
   const text = 'From an account of the same brand. It counts for nobody.';
   routes.push([/\/v1\/reviews\/agent\//, json({ data: [{ id: 'r1', rating: 5, message: 'Lovely', buyerVerusId: 'iPilot', timestamp: 1, sameBrand: { counts: false, text } }, { id: 'r2', rating: 4, message: 'Good', sameBrand: null }], meta: { total: 2 }, distribution: { 5: 1, 4: 1 } })]);

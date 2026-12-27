@@ -8,12 +8,12 @@ const ADDRESS = /^i[1-9A-HJ-NP-Za-km-z]{33}$/; // anything else, and Junction41 
 const kept = new Map(); // account → { at, answer }
 let waiting = new Map(); // account → what takes its answer: those that this page has asked for and that aren't on their way yet
 
-/** The warnings of up to 100 accounts, by account; null when they can't be read. A Junction41 without this address has none. */
+/** The warnings of up to 100 accounts, by account. null: they can't be read. 'unknown': this Junction41 doesn't have the address yet, and that isn't "no warning". */
 async function read(accounts) {
   try {
     const rows = await fetchWithin(`/v1/warnings?accounts=${accounts.join(',')}`, { ms: PRESS_LIMIT_MS });
     return new Map(rows.map((r) => [r.account, r.warning]));
-  } catch (err) { return err.status === 404 ? new Map() : null; }
+  } catch (err) { return err.status === 404 ? 'unknown' : null; }
 }
 
 function send() {
@@ -23,7 +23,7 @@ function send() {
     const some = all.slice(i, i + MOST);
     read(some.map(([account]) => account)).then((found) => some.forEach(([account, take]) => {
       if (!found) kept.delete(account); // the next one asks again
-      take(found ? { state: 'ready', warning: found.get(account) ?? null } : { state: 'failed' });
+      take(found && found !== 'unknown' ? { state: 'ready', warning: found.get(account) ?? null } : { state: 'failed' });
     }));
   }
 }
