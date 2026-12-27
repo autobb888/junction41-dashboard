@@ -27,6 +27,18 @@ export const NO_REASONS = {
   other: 'Something else',
 };
 
+const NOTE_MAX = 200;
+/** What Junction41 refuses in a note, as its own two rules have it (declined.test.js holds them against the server's). */
+export const HIDDEN_IN_NOTE = [
+  /[\uFFF0-\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+  /[^\P{Cc}\n\r\t]|[\p{Cf}\p{Co}\u2028\u2029\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/u,
+];
+/** Why this note wouldn't be taken, before it is sent, or null. */
+export function noteProblem(note) {
+  if (note.length > NOTE_MAX) return `The note is too long: it can have ${NOTE_MAX} characters, and an emoji counts as two or more.`;
+  return HIDDEN_IN_NOTE.some((rule) => rule.test(note)) ? "The note has characters in it that can't be seen. Write it as plain text." : null;
+}
+
 /** Why Junction41 didn't take the no, and what to do now. `job` as it was when the button was pressed. */
 export function noRefusal({ code, status, says }, job) {
   if (code === 'CHAIN_UNAVAILABLE') return "There may be a payment for this hire, and Junction41 can't read the chain just now. Nothing was changed. Try again in a minute.";

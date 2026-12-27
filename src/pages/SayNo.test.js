@@ -234,3 +234,22 @@ test('the buyer isn\'t asked to pay before the seller\'s yes, also not by a link
     assert.match((await open(job({ ...mine, status: 'accepted' }), file)).says(), /Pay both|Pay Now/, 'after it they are');
   }
 });
+
+test('a note that Junction41 would refuse doesn\'t go out: what is wrong with it stands there, and the note stays', async () => {
+  const m = await open(job());
+  await m.press('Say no');
+  m.pick('I have no time for this now');
+  const box = () => m.byLabel('Your note to the buyer (optional)');
+  for (const [note, why] of [['Back on\u200B Monday', /The note has characters in it that can't be seen\. Write it as plain text\./], ['\u{1F600}'.repeat(101), /The note is too long: it can have 200 characters/]]) {
+    m.change(box(), note);
+    const before = reads;
+    await m.send();
+    assert.deepEqual([noes, reads], [[], before], 'nothing is sent, and nothing is read again');
+    assert.match(m.textOf(m.find((n) => n.props?.role === 'alert')), why);
+    assert.equal(box().props.value, note);
+  }
+  m.change(box(), `  ${'\u{1F600}'.repeat(100)} `);
+  assert.equal(m.hosts().some((n) => n.props?.role === 'alert'), false, 'gone as soon as the note is another one');
+  await m.send();
+  assert.deepEqual(noes, [['POST', { reason: 'no_time', note: '\u{1F600}'.repeat(100) }]], 'counted without the blanks at its ends');
+});

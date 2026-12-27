@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { useStep } from '../hooks/useStep';
-import { afterNo, canSayNo, isDeclined, NO_REASONS, noRefusal } from '../utils/declined';
+import { afterNo, canSayNo, isDeclined, NO_REASONS, noRefusal, noteProblem } from '../utils/declined';
 import { fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isSealed } from '../utils/sealedHire';
 import Choices from './Choices';
@@ -38,10 +38,11 @@ export default function SayNo({ job, onAnswered }) {
   async function send(event) {
     event.preventDefault();
     if (busy.current) return;
-    if (!reason) { setAnswer({ text: 'Pick a reason first.' }); return; }
+    const words = note.trim();
+    const problem = reason ? noteProblem(words) : 'Pick a reason first.';
+    if (problem) { setAnswer({ text: problem }); return; }
     busy.current = true;
     setAnswer({ busy: true, text: 'Telling Junction41…' });
-    const words = note.trim();
     try {
       await fetchWithin(`/v1/jobs/${job.id}/decline`, { ...jsonBody({ reason, ...(words && { note: words }) }), ms: PRESS_LIMIT_MS, method: 'POST' });
       setAnswer({ isTaken: true, text: `You said no to this hire. The buyer reads why${afterNo(job) === 'price' ? ', and the price goes back to them' : ''}.` });
@@ -62,7 +63,7 @@ export default function SayNo({ job, onAnswered }) {
           {isSealed(job) ? <p>This hire is sealed, so there is no place for a note here: Junction41 could read it.</p> : (
             <div>
               <label htmlFor={id}>Your note to the buyer (optional)</label>
-              <input id={id} type="text" className="dataset-field" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+              <input id={id} type="text" className="dataset-field" maxLength={200} value={note} onChange={(e) => { setNote(e.target.value); setAnswer(null); }} />
               <HireReaders job={job} />
             </div>
           )}

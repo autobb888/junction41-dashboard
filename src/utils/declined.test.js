@@ -1,7 +1,9 @@
 // The seller's no to a hire: who can say it, what it costs them, what each side reads, and that it is told apart from a hire that the buyer cancelled.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterNo, canSayNo, isDeclined, NO_REASONS, noRefusal, refundTime, shownStatus } from './declined.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterNo, canSayNo, HIDDEN_IN_NOTE, isDeclined, NO_REASONS, noRefusal, noteProblem, refundTime, shownStatus } from './declined.js';
 import { canLeaveReview, isJobReviewable } from './jobReview.js';
 import { stepperTerminal } from './jobStepperLabel.js';
 import { endedUnpaid, takesLatePayment } from './paymentState.js';
@@ -80,4 +82,29 @@ test('why a no was not taken, and what to do now', () => {
   for (const more of [{ status: undefined }, { status: 502 }]) {
     assert.equal(says('UNREACHABLE', {}, { ...more, says: undefined }), "Junction41 didn't answer, so this page doesn't know whether it has your no. If the hire still waits for you, say it once more: it counts only once.");
   }
+});
+
+const CANT_BE_SEEN = "The note has characters in it that can't be seen. Write it as plain text.";
+test('a note is counted as Junction41 counts it, where an emoji is two', () => {
+  for (const text of ['', 'Back on Monday', 'x'.repeat(200), '\u{1F600}'.repeat(100), `${'x'.repeat(198)}\u{1F600}`, 'ça va, 日本語, עברית: 5 € “ja”']) assert.equal(noteProblem(text), null, text);
+  for (const text of ['x'.repeat(201), '\u{1F600}'.repeat(101), `${'x'.repeat(199)}\u{1F600}`]) {
+    assert.equal(noteProblem(text), 'The note is too long: it can have 200 characters, and an emoji counts as two or more.', text);
+  }
+});
+
+test('a note with a character that can\'t be seen is told so in the words of Junction41', () => {
+  for (const char of ['\u200B', '\u200D', '\u202E', '\u2066', '\u00AD', '\uFEFF', '\u0007', '\u0085', '\u2028', '\uE000', '\uFFFC', '\uFFFD', '\uD83D', '\uDE00', '\u{E0041}']) {
+    assert.equal(noteProblem(`Back on${char} Monday`), CANT_BE_SEEN, char.codePointAt(0).toString(16));
+  }
+});
+
+const REPO = path.resolve(import.meta.dirname, '../..');
+const SERVER = [REPO.replace(/wt-dash-/, 'wt-j41-'), path.resolve(REPO, '../junction41')].find((d) => fs.existsSync(path.join(d, 'src/api/shapes/data.ts')));
+test('both rules of the note are the ones of the server', { skip: !SERVER && 'the backend repo is not beside this one' }, () => {
+  const from = (file) => fs.readFileSync(path.join(SERVER, file), 'utf8');
+  const takes = from('src/api/shapes/data.ts');
+  assert.match(takes, /const note = z\.string\(\)\.max\(200\)/);
+  assert.ok(takes.includes(CANT_BE_SEEN.replace("'", "\\'")), 'its words');
+  const rule = from('src/authenticity/statement-message.ts');
+  for (const part of HIDDEN_IN_NOTE) assert.ok(rule.includes(String(part)), String(part));
 });
