@@ -5,6 +5,7 @@ import { hireFee, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import {
   buildDisputeAnswerV1, buildMoreV1, buildMoreYesV1, buildReworkYesV1, readDisputeAnswerV1, readMoreV1, refundOf, stepHash,
 } from '../hireTexts/signing/steps-v1.ts';
+import { payeeUnnamed } from './payee.js';
 import { counted, isSealed, refusalText } from './sealedHire.js';
 import { linesShown } from './visibleText.js';
 
@@ -136,7 +137,7 @@ export function reworkYes(job, dispute, ts) {
     text,
     says: [
       'You say yes: the sovagent does the work again, as it offered.',
-      it.amount === '0' ? 'It costs you nothing.' : `You then pay ${it.amount} ${it.currency} to the seller and ${hireFee(it.amount)} ${it.currency} to Junction41. The work begins once that is here.`,
+      it.amount === '0' ? 'It costs you nothing.' : `You then pay ${it.amount} ${it.currency} to ${payeeUnnamed(job.runBy, 'the seller')} and ${hireFee(it.amount)} ${it.currency} to Junction41. The work begins once that is here.`,
     ],
   };
 }

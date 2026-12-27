@@ -9,6 +9,7 @@ import { amountText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
 import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
+import { payeeText, upperFirst } from '../utils/payee';
 import { apiErrorMessage } from '../utils/paymentState';
 import { slowingDown } from '../utils/slowingDown';
 import { usePausedRef } from '../context/PausedContext';
@@ -32,7 +33,7 @@ const NO_CODE_YET = 'There is no code for this payment at the moment. This page 
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  */
-export default function PaymentQR({ jobId, type, address, amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
+export default function PaymentQR({ jobId, type, address, payee = payeeText(), amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
   const [answer, setAnswer] = useState(null);
   const [polling, setPolling] = useState(true);
   const [detectedTxid, setDetectedTxid] = useState(null);
@@ -157,11 +158,11 @@ export default function PaymentQR({ jobId, type, address, amount, fee, buyer, cu
     return (
       <div className="flex flex-col items-center gap-3">
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          Send a single transaction paying both agent and platform fee ({shown(Number(amount) + Number(fee.amount))} total)
+          Send a single transaction paying both {payee} and the platform fee ({shown(Number(amount) + Number(fee.amount))} total)
         </p>
         <div className="w-full space-y-2">
           <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Agent: {shown(amount)}</p>
+            <p className="text-xs text-gray-400 mb-1">{`${upperFirst(payee)}: ${shown(amount)}`}</p>
             <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
           </div>
           <div className="bg-gray-950 rounded p-2">

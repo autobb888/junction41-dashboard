@@ -243,7 +243,7 @@ test('one transaction for both parts has no code; the addresses and amounts stan
   serveInvoice(null, 5);
   await COMMANDS['a hire, in one transaction'](5);
   assert.deepEqual([codes(), links()], [[], []]);
-  for (const said of [SELLER_R, FEE_R, '5.2500 VRSCTEST total', 'Agent: 5.0000 VRSCTEST', 'Platform fee: 0.2500 VRSCTEST']) assert.ok(text().includes(said), said);
+  for (const said of [SELLER_R, FEE_R, '5.2500 VRSCTEST total', 'The sovagent: 5.0000 VRSCTEST', 'Platform fee: 0.2500 VRSCTEST']) assert.ok(text().includes(said), said);
 });
 
 test('a rework with one part paid: the command is for the other part alone, and only from a right one for both', async () => {
@@ -252,7 +252,7 @@ test('a rework with one part paid: the command is for the other part alone, and 
     serveInvoice(null, 2, undefined, (right) => ({ ...right, agentPayment: { address: 'x', amount: 777 }, feePayment: { address: 'x', amount: 777 } }));
     await half(paid);
     assert.deepEqual([copied(), inText()], [[left], [left]]);
-    assert.match(text(), paid === 'agent' ? /Still to pay: 0\.1 \(platform fee\) VRSCTEST/ : /Still to pay: 2 \(sovagent\) VRSCTEST/);
+    assert.match(text(), paid === 'agent' ? /Still to pay: 0\.1 \(platform fee\) VRSCTEST/ : /Still to pay: 2 \(the sovagent\) VRSCTEST/);
     for (const m of mounted.splice(0)) m.unmount();
     serveInvoice(null, 2, (right) => right.replace('"amount":2', '"amount":20'));
     await half(paid);
@@ -330,6 +330,35 @@ for (const [kind, open] of Object.entries({ ...COMMANDS, 'a hire, both parts at 
     assert.deepEqual(asked, []);
   });
 }
+
+const HOSTED = { runBy: RUN_BY, payment: { address: RUN_BY.owner } };
+const TO_THE_SOVAGENT = /\b(pay(s|ing|ment)?|send|both|to|for|1\.) (both )?(the )?(sovagent|agent|seller)\b(?!'s key| the| has|\. If)|\((the )?sovagent\)|agent: \d/i;
+for (const [kind, open] of Object.entries({ ...COMMANDS, 'a hire, both parts at once': KINDS['a hire, both parts at once'][1], 'a hire, step by step': KINDS['a hire, step by step'][1] })) {
+  test(`${kind}: with a sovagent that somebody runs for its owner, every sentence says that the owner is paid`, async () => {
+    seller = RUN_BY.owner;
+    serveInvoice(kind, 5);
+    await open(5);
+    const said = () => text().replaceAll(RUN_BY.says, '').replace('Rework Payment', '').match(TO_THE_SOVAGENT)?.[0];
+    assert.ok(said(), 'without a host it is the sovagent');
+    for (const m of mounted) { m.props = { ...m.props, job: { ...m.props.job, ...HOSTED, payment: { ...m.props.job.payment, ...HOSTED.payment } } }; m.rerender(m.props); }
+    await flush();
+    assert.equal(said(), undefined, text());
+    assert.match(text(), /the owner mia@/i);
+  });
+}
+
+test('the part still owed, and what is left to do, name the owner as well', async () => {
+  const half = { extensionId: 'e1', amount: 5, status: 'approved', legsRecorded: { agent: false, fee: true }, legsVerified: { agent: false, fee: true } };
+  serveInvoice(null, 5);
+  const m = await actions({ extensionsAwaitingConfirmation: [half], ...HOSTED });
+  assert.match(text(), /Payment to the owner mia@ still needed\./);
+  await press(m, 'Pay the owner mia@');
+  assert.match(text(), /Still to pay: 5 \(the owner mia@\) VRSCTEST/);
+  const chatOf = await mount('components/chat/BudgetCards.jsx', { chat: { jobId: 'j1', jobStatus: 'in_progress', budgetRequests: [], budgetPayment: null }, job: job({ extensionsAwaitingConfirmation: [half], ...HOSTED }), user: globalThis.__user });
+  assert.ok(chatOf.button('pay the owner mia@'));
+  await actions({ status: 'accepted', ...HOSTED, payment: { ...HOSTED.payment, txid: 't', platformFeeTxid: null } });
+  assert.match(text(), /✓ Payment to the owner mia@ submitted/);
+});
 
 test('opened while the address can\'t be told: nothing is asked for that can\'t be paid, and it goes on by itself', async () => {
   const half = { extensionId: 'e1', amount: 5, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: { agent: true, fee: false } };

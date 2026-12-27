@@ -10,6 +10,7 @@ import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, open
 import { amountText } from '../../utils/currency';
 import { payTo, WRONG_CODE } from '../../utils/payCode';
 import { payCommand } from '../../utils/payCommand';
+import { payeeText } from '../../utils/payee';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
 import { signMessageCommand } from '../../utils/shellQuote';
@@ -38,6 +39,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
   const { amount: toPay, cliCommand } = budgetPayment ?? {};
   const command = payCommand(cliCommand, { buyer: user, payTo: payTo(job), amount: toPay });
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
+  const payee = payeeText(job?.runBy);
 
   /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
   async function answer(req, yes, signature = null) {
@@ -106,7 +108,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens here on the leg still owed (no new request). */}
       {isBuyer && !budgetPayment && halfPaidExtensions(job).map((e) => (
         <div key={e.extensionId} style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', fontFamily: 'inherit' }}>
-          <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded)}</div>
+          <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded, payee)}</div>
           {unknown ? <AddressUnknown className="text-xs text-amber-400" /> : <button
             onClick={async () => {
               try {
@@ -120,7 +122,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             }}
             style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
           >
-            {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : 'pay the sovagent'}
+            {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : `pay ${payee}`}
           </button>}
         </div>
       ))}
@@ -135,7 +137,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             {missingLeg(budgetPayment.legsRecorded) ? (
               // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
               <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                {missingLegText(budgetPayment.legsRecorded)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (platform fee)` : `${amountText(toPay)} (sovagent)`} {job?.currency}
+                {missingLegText(budgetPayment.legsRecorded, payee)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (platform fee)` : `${amountText(toPay)} (${payee})`} {job?.currency}
               </div>
             ) : (
               <>
@@ -157,6 +159,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
               amount={toPay}
               payTo={payTo(job)}
+              payee={payee}
               currency={job?.currency}
               open={budgetPayment.legsRecorded ? openFromRecorded(budgetPayment.legsRecorded) : { agent: true, fee: true }}
               closeWhenRecorded

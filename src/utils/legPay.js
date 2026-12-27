@@ -8,18 +8,17 @@
 // that combined transaction.
 
 import { amountText } from './currency.js';
+import { payeeText, payeeUnnamed } from './payee.js';
 
 /** The backend's text when the watcher could not tell which open payment a transaction was for. */
 export const AMBIGUOUS_PAYMENT_MESSAGE = "We couldn't tell which payment this is. Paste the txid into the payment it was for.";
 
 export const LEG_COPY = {
-  scans: 'Pay with Verus Mobile: two scans, the sovagent first, then the 5% platform fee. Either order works.',
   manualTwo: 'Two payments (Verus Mobile): paste each txid into its own box.',
   manualOne: 'One transaction paid both (the wallet command above): paste its txid once.',
   badTxid: 'A transaction ID is 64 hex characters.',
   nothing: 'Paste at least one transaction ID.',
   feeNeeded: 'Fee payment still needed.',
-  agentNeeded: 'Sovagent payment still needed.',
   moreThanOne: 'More than one extension is waiting for payment. Open the one you are paying from its own button.',
 };
 
@@ -118,10 +117,13 @@ export function missingLeg(legsRecorded) {
   return null;
 }
 
-/** Fix round 1 (I4): "Fee payment still needed." / "Sovagent payment still needed.", or null. */
-export function missingLegText(legsRecorded) {
+/** `payee`: who gets the first part (payee.js payeeText). */
+export const scansText = (payee) => `Pay with Verus Mobile: two scans, ${payee} first, then the 5% platform fee. Either order works.`;
+
+/** Fix round 1 (I4): "Fee payment still needed." / "Payment to the sovagent still needed.", or null. */
+export function missingLegText(legsRecorded, payee = payeeText()) {
   const m = missingLeg(legsRecorded);
-  return m === 'fee' ? LEG_COPY.feeNeeded : m === 'agent' ? LEG_COPY.agentNeeded : null;
+  return m === 'fee' ? LEG_COPY.feeNeeded : m === 'agent' ? `Payment to ${payee} still needed.` : null;
 }
 
 /**
@@ -145,16 +147,17 @@ export function openFromRecorded(legsRecorded) {
  * backend that sent none.
  */
 /** Of a payment that came to an address of the seller that no longer counts (the job view's paidTwice, with `revokedIn`), what became of it. */
-export const wentToRevoked = ({ amount, revokedIn }, currency) => `You paid ${amountText(amount)} ${currency ?? ''} to an address that no longer counts: the seller's VerusID was revoked in block ${revokedIn}, before your payment was in a block. So it doesn't count here.`;
+export const wentToRevoked = ({ amount, revokedIn }, currency, runBy) => `You paid ${amountText(amount)} ${currency ?? ''} to an address that no longer counts: ${runBy ? `the VerusID of ${payeeUnnamed(runBy)}` : "the seller's VerusID"} was revoked in block ${revokedIn}, before your payment was in a block. So it doesn't count here.`;
 
 /** How a stranded payment comes back, when the backend sent no message (final fix wave, T5: never "contact support"). */
 export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and the platform fee by the platform. The transactions are listed below.";
+const strandedReturn = (runBy) => (runBy ? `What you paid to ${payeeUnnamed(runBy)} comes back from them, and the platform fee from Junction41. The transactions are listed below.` : STRANDED_RETURN_FALLBACK);
 
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
   const react = list.filter(Boolean).map((s) => ({
     id: s.id,
-    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. It was not applied. ${STRANDED_RETURN_FALLBACK}`,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for a reactivation that was closed before it was paid in full. It was not applied. ${strandedReturn(job.runBy)}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
   // Final fix wave (lane A I-2): a top-up or extension with one part paid whose job moved on (completed, disputed,
@@ -162,14 +165,14 @@ export function strandedNotices(job) {
   const exts = Array.isArray(job?.strandedExtensionPayments) ? job.strandedExtensionPayments : [];
   const ext = exts.filter(Boolean).map((s) => ({
     id: s.id,
-    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${STRANDED_RETURN_FALLBACK}`,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${strandedReturn(job.runBy)}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
   const again = job?.payment?.paidTwice;
   const revoked = (Array.isArray(again) && !job.sale ? again : []) // an order for data says it in its own card (saleStage.js)
     .filter((p) => p?.revokedIn).map((p) => ({
     id: p.legId ?? p.txid,
-    message: `${wentToRevoked(p, job.currency)} ${p.message || STRANDED_RETURN_FALLBACK}`,
+    message: `${wentToRevoked(p, job.currency, job.runBy)} ${p.message || strandedReturn(job.runBy)}`,
     txids: [p.txid].filter((t) => isTxid(t)),
   }));
   return [...react, ...ext, ...revoked];

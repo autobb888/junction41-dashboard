@@ -74,6 +74,7 @@ test('a yes to a rework names the offer that the page shows, or there is none', 
   const { text, says } = reworkYes(job, theirs, 1_800_000_000);
   assert.deepEqual(steps.readReworkYesV1(text), { ref: REF, line: steps.stepHash(theirs.answer_text), amount: '0.5', currency: 'VRSCTEST', ts: 1_800_000_000 });
   assert.match(says.join(' '), /You then pay 0\.5 VRSCTEST to the seller and 0\.025 VRSCTEST to Junction41/);
+  assert.match(reworkYes({ ...job, runBy: { ownerName: 'mia@' } }, theirs, 1_800_000_000).says.join(' '), /You then pay \S+ VRSCTEST to the owner of this sovagent and/);
   assert.match(reworkYes(job, offer({ amount: 0 }, { rework_cost: null }), 1).says.join(' '), /costs you nothing/);
   const no = (dispute, why) => assert.throws(() => reworkYes(job, dispute, 1), why);
   no(offer({}, { rework_cost: 0.4 }), /another amount/);

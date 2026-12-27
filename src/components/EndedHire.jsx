@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { fetchBody, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isTxid } from '../utils/legPay';
 import { endedUnpaid, takesLatePayment } from '../utils/paymentState';
+import { payeeUnnamed } from '../utils/payee';
 
 const NO_TXID = 'That is no transaction number. It has 64 characters, 0 to 9 and a to f. Your wallet shows it with the payment.';
 
@@ -12,8 +13,8 @@ function refusal({ code, status, says }, job) {
     case 'SENDER_MISMATCH': return "This payment wasn't sent by the identity that made this hire, so it doesn't count for it.";
     case 'TX_PREDATES_JOB': return "This payment is older than this hire, so it can't be for it.";
     case 'TXID_ALREADY_USED': return 'This payment is on record for something else already, and a payment counts only once.';
-    case 'INVALID_PAYMENT': return "This payment doesn't pay the sovagent of this hire. If it paid only Junction41's fee, contact support to get it back.";
-    case 'INSUFFICIENT_PAYMENT': return `This payment is less than the price of ${job.amount} ${job.currency}, so it isn't put on record. The sovagent has it: ask it to send the money back.`;
+    case 'INVALID_PAYMENT': return `This payment doesn't pay ${payeeUnnamed(job.runBy)} for this hire. If it paid only Junction41's fee, contact support to get it back.`;
+    case 'INSUFFICIENT_PAYMENT': return `This payment is less than the price of ${job.amount} ${job.currency}, so it isn't put on record. Ask ${payeeUnnamed(job.runBy)} to send the money back.`;
     case 'JOB_NOT_PAYABLE':
     case 'PAYMENT_ALREADY_RECORDED': return 'Junction41 takes no payment for this hire any more. It may have one on record already.';
     default:
@@ -64,7 +65,7 @@ function ReportLate({ job, onTaken, onUpdate }) {
 
   return (
     <form onSubmit={send}>
-      <p>Report the payment here, so that the sovagent owes it back to you.</p>
+      <p>{`Report the payment here, so that it is owed back to you by ${payeeUnnamed(job.runBy)}.`}</p>
       <label htmlFor={id}>Transaction number</label>
       <input id={id} className="dataset-field" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="From your wallet" autoComplete="off" autoCapitalize="off" spellCheck={false} />
       <button type="submit" className="btn-secondary text-sm" aria-disabled={answer?.busy || undefined}>Report the payment</button>

@@ -6,6 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
+import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
 /** An order for a dataset of a seller's catalog. The old listing without a catalog (`default`) isn't one. */
@@ -156,9 +157,9 @@ function dataText({ status, sale }, [ready, released]) {
 }
 
 /** What was paid before the data is ready: it waits for that. */
-function earlyText({ agent, fee }) {
+function earlyText({ agent, fee }, to) {
   if (agent && fee) return 'Both payments are here already. They count once the data is ready, and are owed back to you if the order ends before that.';
-  return (agent || fee) && `${fee ? 'The platform fee' : 'The payment to the seller'} is here already. It counts once the data is ready, and is owed back to you if the order ends before that. The rest is paid when your data is ready.`;
+  return (agent || fee) && `${fee ? 'The platform fee' : `The payment to ${to}`} is here already. It counts once the data is ready, and is owed back to you if the order ends before that. The rest is paid when your data is ready.`;
 }
 
 // Junction41 looks for a payment every half minute. Until then the order asks for it.
@@ -171,16 +172,17 @@ function wordsForBuyer(state, facts) {
   const { stage, answerBy, payUntil, partsExpireAt, partsDeletedAt } = job.sale ?? {};
   const asked = payable && !hold;
   const wait = asked ? JUST_PAID : '';
-  const half = halfText(parts, 'The payment to the seller', asked && state !== 'failed');
+  const to = payeeUnnamed(job.runBy, 'the seller');
+  const half = halfText(parts, `The payment to ${to}`, asked && state !== 'failed');
   const tooLate = `${NO_MORE} ${unpaid ? 'It ends by itself.' : 'What has arrived is owed back to you once it ends.'}`;
-  const failure = died.length > 0 && failureText(died, { fee: 'Your payment of the platform fee', agent: 'Your payment to the seller' });
+  const failure = died.length > 0 && failureText(died, { fee: 'Your payment of the platform fee', agent: `Your payment to ${to}` });
   const noneSeen = unpaid && besideOf(job).length === 0;
   const notPaid = noneSeen ? ' No payment has been seen.' : '';
   switch (state) {
     case 'hired': return [
       `Waiting for the seller to get your data ready${unpaid && !failure ? `: you pay after that${noneSeen ? '. No payment has been seen yet' : ''}` : ''}.`,
       failure,
-      earlyText(parts) || (failure && 'You pay when your data is ready.'),
+      earlyText(parts, to) || (failure && 'You pay when your data is ready.'),
       `If the seller doesn't answer${answerBy ? ` by ${shortTime(answerBy)}` : ''}, the order ends by itself.`,
     ];
     case 'sealed': return [
@@ -220,8 +222,9 @@ function wordsForBuyer(state, facts) {
 function wordsForSeller(state, facts) {
   const { job, parts, payable, confirmations, died } = facts;
   const { stage, answerBy, partsExpireAt, partsDeletedAt } = job.sale ?? {};
-  const half = halfText(parts, 'The payment to you', payable && state !== 'failed');
-  const failure = died.length > 0 && failureText(died, { fee: "The buyer's payment of the platform fee", agent: "The buyer's payment to you" });
+  const to = payeeUnnamed(job.runBy, 'you');
+  const half = halfText(parts, `The payment to ${to}`, payable && state !== 'failed');
+  const failure = died.length > 0 && failureText(died, { fee: "The buyer's payment of the platform fee", agent: `The buyer's payment to ${to}` });
   switch (state) {
     case 'hired': return [
       "Your dispatcher checks this order and gets the data ready by itself. There's nothing to press.",
@@ -251,8 +254,9 @@ const A_PAYMENT_FAILED = failureText([], {});
 function moneyForBuyer(job, parts, { over, died }) {
   const { sellerRefund, platformFeeReturnNote, platformFeeTxid, feeAmount, paidTwice } = job.payment ?? {};
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
-  const fromSeller = ({ amount, status, paymentConfirmed }, [upper, lower] = [coins(amount), coins(amount)]) => (status === 'refunded' ? `The seller has sent ${lower} back to you.`
-    : `${upper} comes back to you from the seller, once ${paymentConfirmed ? '' : 'your payment is confirmed and '}they have approved it. ${NOTHING_TO_DO}`);
+  const from = payeeUnnamed(job.runBy, 'the seller');
+  const fromSeller = ({ amount, status, paymentConfirmed }, [upper, lower] = [coins(amount), coins(amount)]) => (status === 'refunded' ? `${upperFirst(from)} has sent ${lower} back to you.`
+    : `${upper} comes back to you from ${from}, once ${paymentConfirmed ? '' : 'your payment is confirmed and '}they have approved it. ${NOTHING_TO_DO}`);
   const notes = [];
   const note = (text, ...txids) => notes.push({ text, txids: txids.filter(Boolean) });
   if (over && died.length > 0) note(`${A_PAYMENT_FAILED} Only what has arrived comes back to you.`);
@@ -263,14 +267,14 @@ function moneyForBuyer(job, parts, { over, died }) {
     note(`You paid the platform fee more than once, and the order is over. Junction41 owes you all of it: ${sums.join(' + ')} = ${sums.reduce(addAmounts)} ${job.currency}. Ask support for it, with these transactions.`, platformFeeTxid, ...again.map((p) => p.txid));
   } else if (platformFeeReturnNote) note(`Junction41 owes you the platform fee of ${coins(feeAmount)}. ${ASK_SUPPORT}`, platformFeeTxid);
   for (const p of paidTwice ?? []) {
-    if (p.revokedIn) note(`${wentToRevoked(p, job.currency)} ${fromSeller(p, ['The money', 'it'])}${over ? '' : " If the order still asks for a payment, use the code that it shows now, not an old one."}`, p.refundTxid ?? p.txid);
-    else if (p.part !== 'fee') note(`You paid the seller twice. ${fromSeller(p, [`The second payment, ${coins(p.amount)},`, `the second payment, ${coins(p.amount)},`])}`, p.refundTxid ?? p.txid);
+    if (p.revokedIn) note(`${wentToRevoked(p, job.currency, job.runBy)} ${fromSeller(p, ['The money', 'it'])}${over ? '' : " If the order still asks for a payment, use the code that it shows now, not an old one."}`, p.refundTxid ?? p.txid);
+    else if (p.part !== 'fee') note(`You paid ${from} twice. ${fromSeller(p, [`The second payment, ${coins(p.amount)},`, `the second payment, ${coins(p.amount)},`])}`, p.refundTxid ?? p.txid);
     else if (p.status === 'refunded') note(`You paid the platform fee twice. Junction41 has sent ${coins(p.amount)} back to you.`, p.refundTxid ?? p.txid);
     else if (!platformFeeReturnNote) note(`You paid the platform fee twice. Junction41 owes you ${coins(p.amount)}. ${ASK_SUPPORT}`, p.txid);
   }
   for (const { message, txid } of besideOf(job)) note(message, txid);
   // Seen before the order ended: the server goes on looking for a day, and then puts it on record.
-  if (over && parts.agent && !job.payment?.txid) note(`Your payment to the seller was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, the seller owes it back to you. ${NOTHING_TO_DO}`, parts.agent.txid);
+  if (over && parts.agent && !job.payment?.txid) note(`Your payment to ${from} was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${from} owes it back to you. ${NOTHING_TO_DO}`, parts.agent.txid);
   if (over && parts.fee && !platformFeeTxid) note(`Your platform fee was seen${progress(parts.fee)}, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.`, parts.fee.txid);
   const missing = !over && !(parts.agent && parts.fee);
   for (const { txid, reason } of straysOf(job, false)) {
@@ -280,12 +284,27 @@ function moneyForBuyer(job, parts, { over, died }) {
   return notes;
 }
 
+/** The same for the program of somebody who runs the sovagent for its owner: the owner was paid, and owes it. */
+function moneyOfOwner(job, parts, over) {
+  const owner = payeeUnnamed(job.runBy);
+  const { sellerRefund, paidTwice, txid } = job.payment ?? {};
+  const notes = [sellerRefund, ...(paidTwice ?? []).filter((p) => p.part !== 'fee')].filter(Boolean).map(({ amount, status, paymentConfirmed, refundTxid }) => {
+    const sum = `${amountText(amount)} ${job.currency}`;
+    const text = status === 'refunded' ? `${owner} has sent ${sum} back to the buyer.` : `${paymentConfirmed ? '' : 'once the payment is confirmed, '}${owner} owes the buyer ${sum}. They pay it back, and not you.`;
+    return { text: upperFirst(text), txids: [refundTxid].filter(Boolean) };
+  });
+  for (const { sellerMessage, txid: extra } of besideOf(job)) if (sellerMessage) notes.push({ text: sellerMessage, txids: [extra].filter(Boolean) });
+  if (over && parts.agent && !txid) notes.push({ text: `A payment to ${owner} was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, they owe it back to the buyer.`, txids: [parts.agent.txid] });
+  return notes;
+}
+
 /** What the seller owes, which goes through their dispatcher. The platform fee is not theirs to return. */
 function moneyForSeller(job, parts, { over, died }) {
   const { sellerRefund, paidTwice } = job.payment ?? {};
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const notes = [];
   const note = (text, ...txids) => notes.push({ text, txids: txids.filter(Boolean) });
+  if (job.runBy) return moneyOfOwner(job, parts, over);
   if (over && died.length > 0) note(`${A_PAYMENT_FAILED} You owe the buyer only what has arrived.`);
   if (sellerRefund) {
     const { amount, status, paymentConfirmed, refundTxid } = sellerRefund;
@@ -308,7 +327,7 @@ function moneyForSeller(job, parts, { over, died }) {
 /** What the order asks of its buyer now, in the words of the swam manager. "Pay…" also offers its /pay command. */
 function needsOf(state, job, part, parts, hold) {
   if (part && hold) return 'Ask support about a payment';
-  if (part) return !parts.agent && !parts.fee ? 'Pay for your data' : part === 'fee' ? 'Pay the platform fee' : 'Pay the seller';
+  if (part) return !parts.agent && !parts.fee ? 'Pay for your data' : part === 'fee' ? 'Pay the platform fee' : `Pay ${payeeUnnamed(job.runBy, 'the seller')}`;
   return state === 'released' && job.status === 'delivered' ? 'Open your data, then confirm or dispute' : null;
 }
 

@@ -9,6 +9,7 @@ import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { loadModule } from '../../test-utils/loadModule.js';
 import { skillForSale } from '../../test-utils/skills.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
+import { RUN_BY } from '../../test-utils/runBy.js';
 import { datasetListing } from '../../utils/listing.js';
 import { idHex, recallKey } from '../../utils/saleKey.js';
 
@@ -234,6 +235,14 @@ test('a skill is bought as a whole dataset is, and every word says that it is a 
   await m.press(CONFIRM);
   assert.deepEqual(confirms(), ['hire-1'], 'it was read again as a skill before each press');
   assert.match(globalThis.__toasts[0], /once your skill is ready/);
+});
+
+test('from a sovagent that somebody runs for its owner, the window says that the rest goes to the owner', async () => {
+  server.listing = () => reply(200, { data: { id: 's-data', serviceType: 'dataset', offer: null, runBy: RUN_BY } });
+  const m = await hireWindow();
+  await steps.priced(m);
+  assert.match(m.says(), /The fee goes to Junction41, the rest to the owner mia@\..*first the fee, then the owner mia@\./);
+  assert.doesNotMatch(m.says(), /the rest to the seller|then the seller/);
 });
 
 test('the window says nothing of a session or a deadline, and promises nothing of its own, at any step', async () => {

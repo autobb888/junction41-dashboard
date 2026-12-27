@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { installFakeTimers } from '../test-utils/mountHooks.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
 import { confirmationsFor, isSale, SALE_WORDS, saleTimes, saleView } from './saleStage.js';
@@ -111,6 +112,29 @@ test('the fee is the part to pay first, then the seller, then nothing', () => {
       assert.equal(seller(stage, over).part, null);
     }
   }
+});
+
+test('a sovagent that somebody runs for its owner: whoever is paid, and owes money back, is the owner in every sentence', () => {
+  const owed = { amount: 0.0214, status: 'owed', paymentConfirmed: true };
+  const cases = [
+    ...EVERY_STAGE.flatMap((stage) => [{}, { paymentsSeen: [seen('fee')] }, { paymentsSeen: [seen('labour')] }].map((over) => [stage, over])),
+    ['sealed', { status: 'failed', payment: { hireDead: true, part: 'seller' } }],
+    ...[owed, { ...owed, paymentConfirmed: false }, { ...owed, status: 'refunded', refundTxid: OTHER_TX }].flatMap((sum) => [['declined', { payment: { sellerRefund: sum } }], ['released', { payment: { ...PAID, paidTwice: [{ ...sum, part: 'seller', txid: OTHER_TX }] } }], ['released', { payment: { ...PAID, paidTwice: [{ ...sum, part: 'seller', txid: OTHER_TX, revokedIn: 7 }] } }]]),
+  ];
+  const all = (view) => [...view.words, ...view.money.map((m) => m.text), view.needs].filter(Boolean).join(' ');
+  const [toBuyer, toHost] = [/\b(to|pay|paid|from) the seller\b|the seller('s VerusID)? (has sent|owes|was)/i, /\b(to|pay|paid|from) you\b|\byou (owe|have sent)|refund list|address of yours/i];
+  let [said, saidToHost] = [0, 0];
+  for (const [stage, over] of cases) {
+    said += toBuyer.test(all(buyer(stage, over)));
+    saidToHost += toHost.test(all(seller(stage, over)));
+    const hosted = { ...over, runBy: RUN_BY };
+    assert.doesNotMatch(all(buyer(stage, hosted)), toBuyer, stage);
+    assert.doesNotMatch(all(seller(stage, hosted)), toHost, stage);
+  }
+  assert.ok(said > 8 && saidToHost > 8, `without a host the seller is paid: ${said}, ${saidToHost}`);
+  assert.equal(buyer('sealed', { paymentsSeen: [seen('fee')], runBy: RUN_BY }).needs, 'Pay the owner of this sovagent');
+  assert.match(money(buyer('declined', { runBy: RUN_BY, payment: { sellerRefund: owed } })), /comes back to you from the owner of this sovagent, once they have approved it/);
+  assert.equal(money(seller('declined', { runBy: RUN_BY, payment: { sellerRefund: owed } })), 'The owner of this sovagent owes the buyer 0.0214 VRSCTEST. They pay it back, and not you.');
 });
 
 test('sealed with one part here: which is here, which is missing, and the confirmations it has', () => {

@@ -7,6 +7,7 @@ import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { codeOf, FEE_R, payCode, SELLER_R, testId } from '../../test-utils/payCodes.js';
+import { RUN_BY } from '../../test-utils/runBy.js';
 import { shortTime } from '../../utils/date.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -137,6 +138,22 @@ function shows(m, type, why) {
 const alert = (m) => { const n = m.find((h) => h.props.role === 'alert'); return n && m.textOf(n); };
 
 // ── The order of things ─────────────────────────────────────────────────────
+test('from a sovagent that somebody runs for its owner, the second part is the owner\'s, in words and in the code', async () => {
+  const hosted = { runBy: RUN_BY, payment: { address: RUN_BY.owner } };
+  shop.set('sealed', { ...hosted, paymentsSeen: [seen('fee')] });
+  const m = await page();
+  assert.match(says(m), /2 of 2: the owner mia@, 0\.0214 VRSCTEST/);
+  assert.equal(codes(m).length, 1);
+  assert.ok(says(m).includes(`to ${RUN_BY.owner}`), says(m));
+  assert.doesNotMatch(says(m), /the seller,|to the seller/);
+  shop.set('sealed', { ...hosted, paymentsSeen: [seen('labour')] });
+  await later(5);
+  assert.match(says(m), /The payment to the owner mia@ is here\./);
+  shop.set('sealed', { runBy: RUN_BY, paymentsSeen: [seen('fee')] });
+  await later(5);
+  assert.deepEqual(codes(m), [], 'the address of the sovagent itself is paid by nobody');
+});
+
 test('first the fee, then the seller, then they are confirmed, and the data closes the panel: each code is asked for once', async () => {
   const m = await page();
   assert.match(says(m), PLATFORM);

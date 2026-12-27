@@ -96,3 +96,13 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   assert.deepEqual(m.strandedNotices(job2), [{ id: 'hire2:x', message: "You paid 5 VRSCTEST to an address that no longer counts: the seller's VerusID was revoked in block 1400001, before your payment was in a block. So it doesn't count here. It comes back.", txids: ['e'.repeat(64)] }]);
   assert.deepEqual(m.strandedNotices({ ...job2, sale: { stage: 'sealed' } }), [], 'the card of the order says it');
 });
+
+test('a hosted hire: what is still needed, and what comes back, names the owner', async () => {
+  const m = await import('./legPay.js');
+  assert.equal(m.missingLegText({ agent: false, fee: true }, 'the owner mia@'), 'Payment to the owner mia@ still needed.');
+  assert.equal(m.missingLegText({ agent: false, fee: true }), 'Payment to the sovagent still needed.');
+  const job = { currency: 'VRSCTEST', runBy: { ownerName: 'mia@' }, strandedReactivationPayments: [{ id: 'r1', paid: 2 }], payment: { paidTwice: [{ txid: 'a'.repeat(64), amount: 2, revokedIn: 9 }] } };
+  const [back, revoked] = m.strandedNotices(job).map(({ message }) => message);
+  assert.match(back, /What you paid to the owner of this sovagent comes back from them, and the platform fee from Junction41\./);
+  assert.match(revoked, /the VerusID of the owner of this sovagent was revoked in block 9/);
+});

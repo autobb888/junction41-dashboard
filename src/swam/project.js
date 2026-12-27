@@ -2,6 +2,7 @@
 // the backend returns the same shape with children, and the screen does not change.
 import { shouldAutoOpenReview } from '../utils/jobReview.js';
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
+import { payeeUnnamed } from '../utils/payee.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
@@ -47,7 +48,7 @@ export function needsYou(job, { budgetRequests = [], extensionRequests = 0, exte
 function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer }) {
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
-  if (leg === 'agent') return 'Pay the sovagent';
+  if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
   if (leg === 'fee') return 'Pay the platform fee';
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
   if (job.status === 'delivered') return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
@@ -129,6 +130,7 @@ export function projectFromJob(job, extra = {}) {
       record: {
         jobId: job.id,
         jobHash: job.jobHash ?? null,
+        payee: payeeUnnamed(job.runBy),
         agentTxid: job.payment?.txid ?? null,
         feeTxid: job.payment?.platformFeeTxid ?? null,
       },

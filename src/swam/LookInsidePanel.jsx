@@ -47,7 +47,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="Listing" value={node.listing} mono />
         <Row label="Job" value={record.jobId} mono />
         <Row label="Job hash" value={record.jobHash} mono />
-        <Row label="Paid to the sovagent" value={record.agentTxid} mono empty="Not yet" />
+        <Row label={`Paid to ${record.payee}`} value={record.agentTxid} mono empty="Not yet" />
         <Row label="Platform fee" value={record.feeTxid} mono empty="Not yet" />
       </dl>
       <div className="swam-inside-more">

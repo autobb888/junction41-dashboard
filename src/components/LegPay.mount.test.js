@@ -372,7 +372,7 @@ test('A-I3 chat: an approved budget top-up shows the invoice amounts on the card
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
   assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
-  assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
+  assert.match(text, /1\. The sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e7', 'type=fee&leg=extension&legId=e7'].sort());
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
@@ -444,7 +444,7 @@ test('A-I3 chat: an extension approved from the session-ending bar shows the inv
   assert.doesNotMatch(text, /undefined/);
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
   assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
-  assert.match(text, /1\. Sovagent — 2 VRSCTEST/);
+  assert.match(text, /1\. The sovagent — 2 VRSCTEST/);
   assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e8', 'type=fee&leg=extension&legId=e8'].sort());
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);

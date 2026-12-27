@@ -95,3 +95,15 @@ test('the states of a job in words', () => {
   assert.equal(statusWords('in_progress'), 'in progress');
   assert.equal(statusWords('delivered'), 'delivered');
 });
+
+test('a sovagent that somebody runs for its owner: the owner owes the money and sends it, for both sides of the hire', () => {
+  const hosted = (over) => job({ runBy: { ownerName: 'mia@' }, ...over });
+  const refund = dispute({ action: 'refund', refund_percent: 50 });
+  assert.match(nextWords(hosted(), refund, 'buyer'), /^The owner of this sovagent has until .+ to send it\. If they don't, they can be made to owe you the whole amount\.$/);
+  assert.match(nextWords(hosted(), refund, 'seller'), /^The owner of this sovagent has until .+ to send it\. If they don't, they can be made to owe the buyer the whole amount\.$/);
+  assert.doesNotMatch(nextWords(hosted(), { ...refund, deadline_at: '2020-01-01T00:00:00Z' }, 'seller'), /Until then you can still/);
+  const owed = { ...refund, action: 'rejected', refund_owed: 10 };
+  assert.equal(nextWords(hosted({ status: 'defaulted' }), owed, 'buyer'), "The owner of this sovagent owes you 10 VRSCTEST. The sovagent can't be hired until it is sent.");
+  assert.equal(nextWords(hosted({ status: 'defaulted' }), owed, 'seller'), "The owner of this sovagent owes the buyer 10 VRSCTEST. The sovagent can't be hired until it is sent.");
+  assert.match(nextWords(hosted(), dispute(), 'buyer'), /^The sovagent has until/, 'an answer is still the host\'s to give');
+});

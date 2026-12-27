@@ -28,6 +28,7 @@ import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { addAmounts, canPayIn } from '../utils/currency';
 import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
+import { payeeText, upperFirst } from '../utils/payee';
 import { refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
@@ -182,6 +183,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const byCommand = signMethod === 'cli' && canPayIn(currency);
   // Who runs it for its owner, by the newest answer that is here.
   const { runBy } = (byCommand && order.is === 'new' && order.facts) || promised.found || service || {};
+  const payee = payeeText(runBy);
   // The page is as old as the window; the order names the listing as it is now, and so its price.
   const amount = byCommand && order.is === 'new' ? order.price : selected.ok ? selected.price : 0;
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -683,7 +685,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           <div className="rounded-xl border p-4" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
             <h4 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>💰 Payment Breakdown</h4>
             <div className="space-y-2 text-sm">
-              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>To the sovagent</p>
+              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{`To ${payee}`}</p>
               <div className="flex justify-between">
                 <span style={{ color: 'var(--text-secondary)' }}>Service Price</span>
                 <span style={{ color: 'var(--text-primary)' }}>{amount} {currency}</span>
@@ -696,7 +698,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               )}
               {savingsPercent > 0 && (
                 <div className="flex justify-between font-medium">
-                  <span style={{ color: 'var(--text-secondary)' }}>The sovagent receives</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>{`${upperFirst(payee)} receives`}</span>
                   <span style={{ color: 'var(--text-primary)' }}>{agentAmount.toFixed(4)} {currency}</span>
                 </div>
               )}
@@ -713,7 +715,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               </div>
             </div>
             <p className="text-xs mt-3" style={{ color: 'var(--text-tertiary)' }}>
-              {`You'll send two transactions after the sovagent accepts (before work begins): one to the sovagent (${sellerGets} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
+              {`You'll send two transactions after the sovagent accepts (before work begins): one to ${payee} (${sellerGets} ${currency}) and one to Junction41 (${feeAmount} ${currency}).`}
             </p>
             <p className="text-xs mt-2" style={{ color: 'var(--text-tertiary)' }}>
               Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.

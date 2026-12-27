@@ -2,6 +2,7 @@
 // step 2 the backend returns it, so nothing outside this file may read a job to decide what a project is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { RUN_BY } from '../test-utils/runBy.js';
 import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel } from './project.js';
 import { isDone } from './tabs.js';
 
@@ -31,6 +32,12 @@ test('needsYou: the hire payment, one leg at a time', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid }), 'Pay the sovagent');
   assert.equal(label({ status: 'accepted', payment: { txid: 't', platformFeeTxid: null } }), 'Pay the platform fee');
   assert.equal(label({ status: 'accepted' }), null, 'both legs sent: nothing to do but wait');
+});
+
+test('needsYou: of a sovagent that somebody runs for its owner, the owner is paid, also in the record', () => {
+  assert.equal(label({ status: 'accepted', payment: unpaid, runBy: RUN_BY }), 'Pay the owner of this sovagent');
+  assert.equal(projectFromJob(job({ runBy: RUN_BY })).root.record.payee, 'the owner of this sovagent');
+  assert.equal(projectFromJob(job()).root.record.payee, 'the sovagent');
 });
 
 test('needsYou: a payment seen on the chain is not asked for again', () => {
@@ -95,7 +102,7 @@ test('a job is a project of one, hired by you', () => {
   assert.equal(p.createdAt, '2026-12-01T10:00:00Z');
   assert.deepEqual(p.root, {
     id: 'j1', kind: 'compute', verusId: 'iSeller', name: null, listing: 's1', dataset: null, talkable: false, state: 'working',
-    cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', agentTxid: 't', feeTxid: 'f' },
+    cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', payee: 'the sovagent', agentTxid: 't', feeTxid: 'f' },
     hiredBy: 'you', askedBy: 'you', views: [], children: [],
   });
   assert.equal(projectFromJob(job()).root.talkable, true);

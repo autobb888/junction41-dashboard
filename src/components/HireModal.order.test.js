@@ -213,6 +213,8 @@ test('somebody runs it for its owner: who reads along and who is paid stand in t
   assert.equal(m.text().split(RUN_BY.says).length - 1, 1, 'the sentence stands there once');
   assert.match(m.text(), new RegExp(`you pay 5 VRSCTEST to mia@, the owner of this sovagent, at ${RUN_BY.owner}`));
   assert.match(m.text(), /You pay mia@ ?, the owner of this sovagent, directly/);
+  assert.match(m.text(), /To the owner mia@.*one to the owner mia@ \(5 VRSCTEST\) and one to Junction41/);
+  assert.doesNotMatch(m.text(), /to the sovagent \(|To the sovagent /);
   assert.equal(texts.readHireV1(m.line()).payTo, RUN_BY.owner);
   const n = await byCommand();
   assert.equal(n.command(), null);

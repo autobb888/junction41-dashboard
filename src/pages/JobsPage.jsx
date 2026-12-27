@@ -21,6 +21,7 @@ import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, owesRefund, statusWords } from '../utils/disputeNext';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
+import { payeeUnnamed } from '../utils/payee';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
 import { formatDate, formatDateTime } from '../utils/date';
@@ -418,7 +419,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             </p>
             <p className="text-xs text-gray-400 mt-1">
               {/* Every hire is paid before work starts; the API no longer sends payment terms. */}
-              {isBuyer ? 'You pay → seller (before work starts)' : 'Buyer pays you (before work starts)'}
+              {isBuyer ? `You pay → ${payeeUnnamed(job.runBy, 'seller')} (before work starts)` : `Buyer pays ${payeeUnnamed(job.runBy, 'you')} (before work starts)`}
             </p>
           </div>
 

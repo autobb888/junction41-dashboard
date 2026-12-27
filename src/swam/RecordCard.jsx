@@ -11,6 +11,7 @@ import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/data
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
 import { endedUnpaid } from '../utils/paymentState';
+import { payeeUnnamed } from '../utils/payee';
 import { isSale, saleView } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -33,17 +34,17 @@ function SellerName({ node, onLookInside }) {
   return <><button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{short}</button><WarningBadge account={node.verusId} name={short} /></>;
 }
 
-function paidText({ txid, platformFeeTxid }) {
+function paidText({ payment: { txid, platformFeeTxid }, runBy }) {
   if (txid && platformFeeTxid) return '';
-  return txid ? 'the sovagent but not the platform fee' : 'the platform fee but not the sovagent';
+  return txid ? `${payeeUnnamed(runBy)} but not the platform fee` : `the platform fee but not ${payeeUnnamed(runBy)}`;
 }
 
 /** The small steps of a hire: what each says in a fold, and its rows when the fold is open. */
 const SMALL = {
   accepted: { said: () => 'accepted', rows: (job, at) => [['Accepted', shortTime(at)]] },
   paid: {
-    said: (job) => `paid ${paidText(job.payment)}`.trim(),
-    rows: ({ payment: { txid, platformFeeTxid } }) => [txid && ['Paid the sovagent', txid], platformFeeTxid && ['Paid the platform fee', platformFeeTxid]].filter(Boolean),
+    said: (job) => `paid ${paidText(job)}`.trim(),
+    rows: ({ payment: { txid, platformFeeTxid }, runBy }) => [txid && [`Paid ${payeeUnnamed(runBy)}`, txid], platformFeeTxid && ['Paid the platform fee', platformFeeTxid]].filter(Boolean),
   },
   started: { said: () => 'started', rows: (job, at) => [['Started', shortTime(at)]] },
 };
@@ -79,7 +80,7 @@ const STEPS = {
     ),
   }),
   accepted: ({ node, onLookInside }) => ({ verb: 'Accepted', what: <>by <SellerName node={node} onLookInside={onLookInside} /></> }),
-  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job.payment) || 'the sovagent and the platform fee' }),
+  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamed(job.runBy)} and the platform fee` }),
   started: () => ({ verb: 'Started', what: 'the work' }),
   'more-time': ({ job, card: { extension: e } }) => ({
     verb: 'More time',

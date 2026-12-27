@@ -3,6 +3,7 @@
 // also depends on what it agreed to on chain, so that is "can". An order for a dataset has its own words (saleCheck.js).
 import { amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
+import { payeeUnnamed, upperFirst } from './payee.js';
 import { awayLine } from './sealedHire.js';
 
 /** Junction41 closed the job and wrote down what the sovagent owes for it. Once that is sent, the job reads `resolved`. */
@@ -93,8 +94,12 @@ const STANDS_STILL = "Junction41's SovGuard is away, so the times of this hire s
 /** Who has until when to do what in this dispute, and what follows if they don't. Null when nobody has to do anything. */
 export function nextWords(job, dispute, role) {
   if (!job || !dispute || job.sale) return null;
+  // Somebody runs the sovagent for its owner: the owner was paid, and sends it back.
+  const owner = job.runBy ? upperFirst(payeeUnnamed(job.runBy)) : null;
+  const buyer = role === 'seller' ? 'the buyer' : 'you';
   if (refundState(job, dispute) === 'owed') {
     const sum = `${amountText(Number(dispute.refund_owed ?? job.amount))} ${job.currency}`;
+    if (owner) return `${owner} owes ${buyer} ${sum}. The sovagent can't be hired until it is sent.`;
     return role === 'seller' ? `You owe the buyer ${sum}. You can't be hired until it's on record here.`
       : `The sovagent owes you ${sum}. It can't be hired until it has sent it.`;
   }
@@ -104,8 +109,9 @@ export function nextWords(job, dispute, role) {
   if (!what || !until) return null;
   if (hasPassed(dispute.deadline_at)) {
     const next = dispute.resolver_held_at ? 'A person at Junction41 looks at this dispute.' : 'The dispute will be closed soon.';
-    return `The time to ${TO_DO[what]} ended ${until}. ${next}${TURN[what] === role ? ` Until then you can still ${TO_DO[what]}.` : ''}`;
+    return `The time to ${TO_DO[what]} ended ${until}. ${next}${TURN[what] === role && !(owner && what === 'refund') ? ` Until then you can still ${TO_DO[what]}.` : ''}`;
   }
+  if (owner && what === 'refund') return `${owner} has until ${until} to send it. If they don't, they can be made to owe ${buyer} the whole amount.`;
   const otherwise = Number(job.amount) > 0 || what === 'accept' ? ELSE[what](Boolean(job.delivery), dispute)[role] : null;
   return [UNTIL[what][role](until), otherwise].filter(Boolean).join(' ');
 }

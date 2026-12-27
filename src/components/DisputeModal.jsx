@@ -13,6 +13,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { useDialog } from '../hooks/useDialog';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
+import { payeeUnnamed } from '../utils/payee';
 import { byJunction41, isOwnComplaint, leastBack, nextWords, refundState } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
@@ -546,7 +547,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 <DisputePhoneSign jobId={job.id} action="rework_accept" onLockChange={setPhoneLocked} onDone={() => phoneDone('rework_accepted')} />
                 {dispute.rework_cost > 0 && (
                   <p className="text-xs text-gray-400 mt-2" data-testid="dispute-phone-rework-pay">
-                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for the sovagent and one for the platform fee.
+                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for {payeeUnnamed(job.runBy)} and one for the platform fee.
                   </p>
                 )}
               </>
@@ -649,7 +650,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               )}
             </div>
             <div className="p-3 rounded-lg" style={isSent ? { background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.2)' } : { background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
-              <p className={`text-sm font-medium mb-1 ${isSent ? 'text-emerald-400' : 'text-amber-400'}`}>{isSent ? 'Refund issued.' : role === 'seller' ? 'Refund agreed, not sent yet.' : 'Refund agreed. Waiting for the sovagent to send it.'}</p>
+              <p className={`text-sm font-medium mb-1 ${isSent ? 'text-emerald-400' : 'text-amber-400'}`}>{isSent ? 'Refund issued.' : role === 'seller' ? 'Refund agreed, not sent yet.' : `Refund agreed. Waiting for ${payeeUnnamed(job.runBy)} to send it.`}</p>
               {dispute.refund_percent && (
                 <p className="text-xs text-gray-400">
                   {dispute.refund_percent}% of the job amount {isSent ? 'has been refunded' : 'is to be refunded'}.

@@ -3,9 +3,10 @@ import AddressUnknown from './AddressUnknown';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
-import { legFee, legPayBody, LEG_COPY, missingLegText, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { legFee, legPayBody, LEG_COPY, missingLegText, scansText, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
+import { payeeText, upperFirst } from '../utils/payee';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -21,6 +22,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * Props:
  *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
  *   amount, payTo              what the buyer agreed to pay, and to whom (utils/payCode.js payTo): the codes are held against both
+ *   payee                      the same person in words (utils/payee.js)
  *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
  *   cliCommand, buyer          the server's sendcurrency command for both outputs (shown only while both are open, and only if
  *                              it is the one for this amount and payTo), and who is signed in (utils/payCommand.js)
@@ -31,7 +33,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
+export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
   const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
@@ -102,7 +104,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
       onDone?.();
     }
   };
-  const stillNeeded = missingLegText(legs);
+  const stillNeeded = missingLegText(legs, payee);
   const command = payCommand(cliCommand, { buyer, payTo, amount });
   const unknown = payTo?.agent === null; // nobody can be paid at the moment: it is said once, above both parts
 
@@ -127,11 +129,11 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
 
   return (
     <div className="space-y-3">
-      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{LEG_COPY.scans}</p>}
+      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{scansText(payee)}</p>}
       {stillNeeded && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">1. Sovagent — {amount} {currency}</span>
+          <span className="text-sm font-medium text-white">1. {upperFirst(payee)} — {amount} {currency}</span>
           {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {leg && openNow.agent && (seen.agent
@@ -177,7 +179,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, currency, open,
             ? txidBox('Transaction ID (paid both)', txid, setTxid, 'txid-both')
             : (
               <>
-                {openNow.agent && txidBox('Sovagent payment txid', agentTxid, setAgentTxid, 'txid-agent')}
+                {openNow.agent && txidBox(`Txid of the payment to ${payee}`, agentTxid, setAgentTxid, 'txid-agent')}
                 {openNow.fee && txidBox('Platform fee txid', feeTxid, setFeeTxid, 'txid-fee')}
               </>
             )}

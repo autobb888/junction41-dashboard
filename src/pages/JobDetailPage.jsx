@@ -19,6 +19,7 @@ import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/data
 import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { payTo } from '../utils/payCode';
+import { payeeUnnamed } from '../utils/payee';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
@@ -277,7 +278,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         )}
 
         {/* Payment Status */}
-        {sale ? [['Payment to the seller', job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
+        {sale ? [[`Payment to ${payeeUnnamed(job.runBy, 'the seller')}`, job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
           <p key={name} className="text-gray-300 text-sm">
             <span className="text-gray-500">{`${name}:`}</span> <span className="font-mono text-xs break-all">{txid}</span>
           </p>

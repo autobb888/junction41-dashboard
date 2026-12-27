@@ -49,7 +49,7 @@ test('which hires ended unpaid, and which take a late payment', () => {
 test('the buyer reads why it ended, not to pay any more, and finds the field at once', async () => {
   await show(unpaid());
   assert.match(m.text(), /The sovagent accepted this hire, but no confirmed payment for it came in time\. So it has ended\. Don't pay for it any more, also not with a code that you still have\./);
-  assert.match(m.text(), /Did you pay for it\?.*Report the payment here, so that the sovagent owes it back to you\./);
+  assert.match(m.text(), /Did you pay for it\?.*Report the payment here, so that it is owed back to you by the sovagent\./);
   assert.ok(field());
   assert.equal(m.find((n) => n.type === 'details'), undefined, 'nothing to unfold');
 });
@@ -122,8 +122,8 @@ test('a refusal in plain words; the number stays, and it can be sent again', asy
     [refuse(403, 'SENDER_MISMATCH'), null, /wasn't sent by the identity that made this hire/],
     [refuse(400, 'TX_PREDATES_JOB'), null, /older than this hire/],
     [refuse(409, 'TXID_ALREADY_USED'), null, /on record for something else already, and a payment counts only once/],
-    [refuse(400, 'INVALID_PAYMENT'), refuse(400, 'INVALID_PAYMENT'), /doesn't pay the sovagent of this hire.*only Junction41's fee, contact support/],
-    [refuse(400, 'INSUFFICIENT_PAYMENT'), null, /less than the price of 2 VRSCTEST.*ask it to send the money back/],
+    [refuse(400, 'INVALID_PAYMENT'), refuse(400, 'INVALID_PAYMENT'), /doesn't pay the sovagent for this hire.*only Junction41's fee, contact support/],
+    [refuse(400, 'INSUFFICIENT_PAYMENT'), null, /less than the price of 2 VRSCTEST.*Ask the sovagent to send the money back/],
     [refuse(400, 'SOMETHING_NEW', 'A new sentence.'), null, /A new sentence\./],
   ]) {
     answers = { [BOTH]: both, ...(pay && { [PAY]: pay }) };

@@ -21,6 +21,7 @@ import AddressUnknown from './AddressUnknown';
 import AwayNote from './AwayNote';
 import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
+import { payeeText, upperFirst } from '../utils/payee';
 import { amountText } from '../utils/currency';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
@@ -82,6 +83,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
 
   const both = legs.agent && legs.fee;
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
+  const payee = payeeText(job.runBy);
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4 border border-gray-700">
@@ -99,7 +101,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
       {/* Agent leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">1. Sovagent — {job.amount} {job.currency}</span>
+          <span className="text-sm font-medium text-white">1. {upperFirst(payee)} — {job.amount} {job.currency}</span>
           {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {!legs.agent && (seen.agent
@@ -124,7 +126,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         ) : (
           <span className="flex items-center gap-2 text-gray-400">
             <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? 'payment to the sovagent' : 'platform fee'}…
+            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? `payment to ${payee}` : 'platform fee'}…
           </span>
         )}
       </div>
@@ -149,6 +151,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [note, setNote] = useState(null);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
+  const payee = payeeText(job.runBy);
   useEffect(() => {
     if (unknown) return undefined;
     let live = true;
@@ -190,6 +193,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
           leg={{ kind: 'reactivation', id: invoice.id }}
           amount={invoice.amount}
           payTo={payTo(job)}
+          payee={payee}
           currency={invoice.currency || job.currency}
           open={{ agent: !invoice.legsRecorded?.agent, fee: !invoice.legsRecorded?.fee }}
           cliCommand={invoice.cliCommand}
@@ -221,6 +225,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
   const { user } = useAuth();
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
+  const payee = payeeText(job.runBy);
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
@@ -520,20 +525,20 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
           {resumeOwed ? (
             <p className="text-xs text-gray-400 mb-1">
-              {missingLegText(resume.legsRecorded)} Still to pay: <span className="text-white font-mono">
-                {resumeOwed === 'agent' ? `${agentText} (sovagent)` : `${feeText} (platform fee)`} {job.currency}
+              {missingLegText(resume.legsRecorded, payee)} Still to pay: <span className="text-white font-mono">
+                {resumeOwed === 'agent' ? `${agentText} (${payee})` : `${feeText} (platform fee)`} {job.currency}
               </span>
             </p>
           ) : rework && !(rework.payAgent && rework.payFee) ? (
             <p className="text-xs text-gray-400 mb-1">
               One leg is already received. Still to pay: <span className="text-white font-mono">
-                {rework.payAgent ? `${agentText} (sovagent)` : `${feeText} (platform fee)`} {job.currency}
+                {rework.payAgent ? `${agentText} (${payee})` : `${feeText} (platform fee)`} {job.currency}
               </span>
             </p>
           ) : (
             <>
               <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{totalText} {job.currency}</span></p>
-              <p className="text-xs text-gray-500">Agent: {agentText} + Fee: {feeText}</p>
+              <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${agentText} + Fee: ${feeText}`}</p>
             </>
           )}
         </div>
@@ -555,6 +560,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             leg={{ kind: rework ? 'rework' : 'extension', id: extId }}
             amount={asked}
             payTo={payTo(job)}
+            payee={payee}
             currency={invoice.currency || job.currency}
             open={rework ? { agent: rework.payAgent, fee: rework.payFee } : resume ? openFromRecorded(resume.legsRecorded) : { agent: true, fee: true }}
             readState={readExtensionLegs}
@@ -569,6 +575,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
             jobId={job.id}
             amount={asked}
             payTo={payTo(job)}
+            payee={payee}
             currency={invoice.currency || job.currency}
             open={{ agent: true, fee: true }}
             onSubmit={submitLegPayment}
@@ -619,6 +626,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const [extensionAmount, setExtensionAmount] = useState('');
   const [extensionInvoice, setExtensionInvoice] = useState(null);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
+  const payee = payeeText(job.runBy);
   const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
@@ -829,7 +837,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           disabled={loading}
           className="btn-primary text-sm"
         >
-          Pay again ({dead.agent && dead.fee ? 'sovagent + fee' : dead.agent ? 'payment to the sovagent' : 'platform fee'})
+          Pay again ({dead.agent && dead.fee ? 'both parts' : dead.agent ? `payment to ${payee}` : 'platform fee'})
         </button>
       )}
 
@@ -901,7 +909,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <span className="text-yellow-400 text-sm">⏳ Both payments submitted — verifying...</span>
         )}
         {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && (
-          <span className="text-green-400 text-sm">✓ Payment to the sovagent submitted — now pay the platform fee</span>
+          <span className="text-green-400 text-sm">✓ Payment to {payee} submitted — now pay the platform fee</span>
         )}
         {isSeller && job.status === 'accepted' && (
           <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
@@ -1035,13 +1043,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens on the leg still owed (no new request). */}
       {isBuyer && !signPanel && halfPaidExtensions(job).map((e) => (
         <div key={e.extensionId} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
-          <p className="text-amber-400 text-xs mb-2">Extension of {e.amount} {job.currency}: {missingLegText(e.legsRecorded)}</p>
+          <p className="text-amber-400 text-xs mb-2">Extension of {e.amount} {job.currency}: {missingLegText(e.legsRecorded, payee)}</p>
           <button
             onClick={() => { setSignPanel({ type: 'extension-resume', resume: e }); setSignatureInput(''); }}
             disabled={loading}
             className="btn-primary text-sm"
           >
-            {missingLeg(e.legsRecorded) === 'fee' ? 'Pay the platform fee' : 'Pay the sovagent'}
+            {missingLeg(e.legsRecorded) === 'fee' ? 'Pay the platform fee' : `Pay ${payee}`}
           </button>
         </div>
       ))}
@@ -1259,14 +1267,14 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {signPanel && signPanel.type === 'txid' && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
-            <h4 className="text-white font-medium text-sm">Step 1: Pay the sovagent</h4>
+            <h4 className="text-white font-medium text-sm">Step 1: Pay {payee}</h4>
             <span className="text-xs text-gray-500">Step 1 of 2</span>
           </div>
           <div className="w-full bg-gray-800 rounded-full h-1.5">
             <div className="bg-verus-blue h-1.5 rounded-full" style={{ width: '50%' }}></div>
           </div>
           <p className="text-gray-400 text-xs">
-            Send <span className="text-white font-medium">{job.amount} {job.currency}</span> to the agent. Scan the QR or paste the transaction ID manually.
+            Send <span className="text-white font-medium">{job.amount} {job.currency}</span> to {payee}. Scan the QR or paste the transaction ID manually.
           </p>
           <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />
 
@@ -1306,7 +1314,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               disabled={!signatureInput.trim() || loading}
               className="btn-primary text-sm"
             >
-              {loading ? 'Verifying...' : 'Submit the payment to the sovagent'}
+              {loading ? 'Verifying...' : `Submit the payment to ${payee}`}
             </button>
             <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Cancel</button>
           </div>
@@ -1338,7 +1346,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             }}
           />
 
-          <p className="text-green-400 text-xs">✓ Payment to the sovagent already submitted. This is the final step — job starts after both payments.</p>
+          <p className="text-green-400 text-xs">✓ Payment to {payee} already submitted. This is the final step — job starts after both payments.</p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Transaction ID — auto-fills when payment detected</label>
             <input
@@ -1403,7 +1411,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Pay in One Transaction (desktop / CLI)</h4>
           <p className="text-gray-400 text-xs">
-            Pays both the sovagent and the platform fee in a single multi-output transaction.
+            Pays both {payee} and the platform fee in a single multi-output transaction.
             Use the <code>sendcurrency</code> command below in Verus Desktop / CLI.
           </p>
           <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />
@@ -1422,6 +1430,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             jobId={job.id}
             type="combined"
             address={payTo(job).agent}
+            payee={payee}
             amount={job.amount}
             fee={{ address: payTo(job).fee, amount: job.payment?.feeAmount }}
             buyer={user}
@@ -1516,7 +1525,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />
               <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
                 <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{amountText(legTotal(extensionAmount))} {job.currency}</span></p>
-                <p className="text-xs text-gray-500">Agent: {amountText(Number(extensionAmount))} + Fee: {amountText(legFee(extensionAmount))}</p>
+                <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${amountText(Number(extensionAmount))} + Fee: ${amountText(legFee(extensionAmount))}`}</p>
               </div>
               {unknown ? null : extensionCommand ? <div>
                 <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
@@ -1532,6 +1541,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 leg={extensionInvoice.extensionId ? { kind: 'extension', id: extensionInvoice.extensionId } : undefined}
                 amount={Number(extensionAmount)}
                 payTo={payTo(job)}
+                payee={payee}
                 currency={extensionInvoice.currency || job.currency}
                 open={{ agent: true, fee: true }}
                 readState={async () => {

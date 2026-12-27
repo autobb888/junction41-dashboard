@@ -10,6 +10,7 @@ import useSaleHire from '../../hooks/useSaleHire';
 import { browserProblem } from '../../sovdata/saleWorker.js';
 import { saleTerms } from '../../sovdata/shared/index.ts';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
+import { payeeText } from '../../utils/payee';
 import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { contentsText, datasetListing, editionText, isSkill, listingPrice, rowsText, saidOf } from '../../utils/listing';
@@ -51,7 +52,7 @@ function useFocusInside(window, came) {
 }
 
 /** What the question costs: the seller's count and the server's amounts, digit for digit. */
-function Price({ price, dataset, came }) {
+function Price({ price, dataset, runBy, came }) {
   const { buy, rows, bytes, amount, fee, currency } = price;
   const listed = buy === 'whole' ? dataset.wholePrice : dataset.pricing;
   const per = buy === 'whole' ? 'for everything' : 'per row';
@@ -60,7 +61,7 @@ function Price({ price, dataset, came }) {
       <p className="dataset-exact">
         {{ file: `The file, ${fileSize(bytes)}`, package: `The skill, ${fileSize(bytes)}` }[dataset.kind] ?? rowsText(rows, bytes)}: <b>{`${amount} ${currency}`}</b>{`, plus ${fee} fee`}
       </p>
-      <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to the seller. If a dispute ends in a refund, the fee comes back only {`when Junction41's check found the ${isSkill(dataset) ? 'skill' : 'data'} wrong.`}</p>
+      <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to {payeeText(runBy, 'the seller')}. If a dispute ends in a refund, the fee comes back only {`when Junction41's check found the ${isSkill(dataset) ? 'skill' : 'data'} wrong.`}</p>
       {isMuchForPhone(bytes) && <p>That is a lot to open on a phone, and it may stop halfway. Buy it on a computer, with your phone as the wallet.</p>}
       {Number(listed.amount) !== Number(price.price) && <p>{`The seller asks ${price.price} ${currency} ${per} now, not ${listed.amount}.`}</p>}
     </div>
@@ -267,7 +268,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               {problem && <p role="alert" className="dataset-problem">{problem}</p>}
               {/* Always there: many screen readers only read what changes in a place that they know already. */}
               <div role="status">
-                {price && <Price price={price} dataset={dataset} came={came} />}
+                {price && <Price price={price} dataset={dataset} runBy={promised.found?.runBy} came={came} />}
                 {waiting && <p>{waiting.says ? `${waiting.says} This page asks again by itself.` : 'Checking the price…'}</p>}
                 {loading && <p>{saidOf(dataset, 'Reading the dataset again…')}</p>}
               </div>
@@ -282,7 +283,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                   </div>
                 )}
               {user && price && (<>
-                <p>{`You pay once the seller has your ${goods} ready: first the fee, then the seller. You open the ${goods} with the same phone wallet you buy it with.`}</p>
+                <p>{`You pay once the seller has your ${goods} ready: first the fee, then ${payeeText(promised.found?.runBy, 'the seller')}. You open the ${goods} with the same phone wallet you buy it with.`}</p>
                 <PaidDirectly seller={dataset.seller} runBy={promised.found?.runBy} className="" />
                 <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
                 {key && !order && (<>
