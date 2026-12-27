@@ -42,7 +42,7 @@ const WITHOUT = {
   'components/datasets/DatasetHireFields.jsx': { 'name ×2': THING, 'f.name': THING },
   'components/datasets/PricedByMatches.jsx': { 'service.name': THING },
   'components/datasets/SaleCard.jsx': { name: LABEL },
-  'components/hosted/AgreeToHost.jsx': { 'offer.name': THING, 'host ×6': `${HOST_ABOVE}, and the lines of the warning stand above the yes` },
+  'components/hosted/AgreeToHost.jsx': { 'offer.name': THING, 'host ×7': `${HOST_ABOVE}, and the lines of the warning stand above the yes` },
   'components/hosted/OwnersMoney.jsx': { host: 'the question after a press; the first sentence above it has the mark' },
   'components/marketplace/CategorySidebar.jsx': { 'cat.name': THING },
   'components/marketplace/MobileFilterOverlay.jsx': { 'cat.name': THING },

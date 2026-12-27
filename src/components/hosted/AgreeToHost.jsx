@@ -64,8 +64,17 @@ export default function AgreeToHost({ guest, onDone }) {
       ) : <ActionPhoneSign action="guest_agree" payload={{ action: 'guest_agree', guestId: guest.id }} changeKey={guest.id} onDone={onDone} />)}
       <div className="dataset-check">
         {isAsked && listing && !step.onComputer && <button type="button" className="btn-secondary" onClick={() => setStep({ onComputer: true })}>Sign with a wallet on this computer</button>}
-        <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={() => go(() => endHosting(guest.id))}>{isAsked ? 'Say no' : 'End it'}</button>
+        {!step.ends && <button type="button" className="btn-secondary" onClick={() => !step.busy && setStep((now) => ({ ...now, ends: true }))}>{isAsked ? 'Say no' : 'End it'}</button>}
       </div>
+      {step.ends && (
+        <div>
+          <p>{isAsked ? `Say no to ${host}? The request is gone then. They can send you a new one.` : `End it with ${host}? They don't run a sovagent for you then. To begin again, you both have to sign again.`}</p>
+          <div className="dataset-check">
+            <button type="button" className="btn-primary" aria-disabled={Boolean(step.busy)} onClick={() => go(() => endHosting(guest.id))}>{isAsked ? 'Yes, say no' : 'Yes, end it'}</button>
+            <button type="button" className="btn-secondary" onClick={() => !step.busy && setStep((now) => ({ ...now, ends: false }))}>Not now</button>
+          </div>
+        </div>
+      )}
       {step.problem && <p role="alert" className="dataset-problem">{step.problem}</p>}
     </>
   );

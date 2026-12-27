@@ -128,13 +128,25 @@ test('a no, and the end of one that isn\'t registered yet', async () => {
   rows = [asked()];
   routes['POST /v1/guests/g1/end'] = () => { rows = []; return res(200, { data: asked({ state: 'refused' }) }); };
   const m = await show();
+  const ends = () => calls.filter(([w]) => w.endsWith('/end')).length;
   await m.press('Say no');
-  assert.deepEqual(calls.filter(([w]) => w.endsWith('/end')).length, 1);
+  assert.equal(ends(), 0, 'one press alone sends nothing');
+  assert.match(m.text().replace(/\s+/g, ' '), /Say no to harbor\.agentplatform@\? The request is gone then\. They can send you a new one\./);
+  await m.press('Not now');
+  assert.ok(m.has('Say no') && ends() === 0);
+  await m.press('Say no');
+  await m.press('Yes, say no');
+  assert.equal(ends(), 1);
   assert.match(m.text(), /Nobody runs a sovagent for you/);
   rows = [asked({ state: 'agreed' })];
   const agreed = await show();
   assert.match(agreed.text(), /You both said yes\. harbor\.agentplatform@ registers its name now/);
   assert.ok(agreed.has('End it') && !agreed.has('Show phone code'));
+  await agreed.press('End it');
+  assert.match(agreed.text().replace(/\s+/g, ' '), /End it with harbor\.agentplatform@\? They don't run a sovagent for you then\. To begin again, you both have to sign again\./);
+  assert.equal(ends(), 1);
+  await agreed.press('Yes, end it');
+  assert.equal(ends(), 2);
 });
 
 test('the owner stops new hires with their own VerusID, as Junction41 says who signs', async () => {
