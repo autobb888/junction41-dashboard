@@ -662,7 +662,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
             {agentRequiresSovguard ? (
               <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
             ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>It looks into messages, and into files up to 90 KB. A larger file comes unchecked. It can't scan what the two of you encrypt for each other.</p>
+              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>It looks into messages and files, but not into every file, so open one with the same care as a file that came by mail. It can't scan what the two of you encrypt for each other.</p>
             )}
             </>)}
             {(isNew ? wantsSovguard && order.facts.form !== 'offer' : sovguardEnabled) && (
