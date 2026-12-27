@@ -81,7 +81,7 @@ test('a warning about the main account stands beside the brand, as a mark; where
   const main = testId('main account of a brand');
   const asked = [];
   const was = globalThis.fetch;
-  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(JSON.stringify({ data: [{ account: main, warning: [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January', sellerSays: null }] }] }), { status: 200 }); };
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(JSON.stringify({ data: [{ account: main, warning: [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: "2 buyers paid and didn't get the work, the last on 3 January", sellerSays: null }] }] }), { status: 200 }); };
   try {
     const marks = async (line) => { const m = show({ line }); for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); return m.hosts().filter((n) => n.props['data-warning']).map((n) => n.props.className); };
     assert.deepEqual(await marks({ brand: card({ id: main }), seller: PILOT }), ['warning-badge warning-mark']);

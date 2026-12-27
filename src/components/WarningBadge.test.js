@@ -6,7 +6,7 @@ import { answer } from '../test-utils/orders.js';
 import { testId } from '../test-utils/payCodes.js';
 
 const TWO = [
-  { kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January' },
+  { kind: 'not_delivered', times: 2, last: '2027-01-03', text: "2 buyers paid and didn't get the work, the last on 3 January" },
   { kind: 'a_kind_from_later', times: 1, last: '2027-01-02', text: 'It did something that this page has never heard of, on 2 January', sellerSays: 'My machine was down.' },
 ];
 const mount = await loadForMount(null, { source: `

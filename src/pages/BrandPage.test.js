@@ -12,7 +12,7 @@ const STUBS = {
 };
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
-const WARNING = [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January', sellerSays: null }];
+const WARNING = [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: "2 buyers paid and didn't get the work, the last on 3 January", sellerSays: null }];
 const PAGE = /^\/v1\/brands\/[^/?]+(\?|$)/, WARNINGS = /^\/v1\/warnings\?/, LIST = /^\/v1\/brands\/[^/]+\/listings/;
 
 let asked, open, routes, before;
@@ -96,7 +96,7 @@ test('a warning about one of its accounts stands at the top with the name of tha
   answer(PAGE, () => res(200, { data: page({ members: page().members.map((m) => (m.id === TIDES ? { ...m, warning: WARNING } : m)) }), nextCursor: null }));
   answer(WARNINGS, () => res(200, { data: [{ account: HARBOUR, warning: [{ ...WARNING[0], text: '1 buyer got data that failed its check, on 1 January' }] }] }));
   const m = await show();
-  assert.match(m.section('Warnings about its accounts'), /tides@ ?: 2 buyers paid and no work was delivered, the last on 3 January\./);
+  assert.match(m.section('Warnings about its accounts'), /tides@ ?: 2 buyers paid and didn't get the work, the last on 3 January\./);
   assert.match(m.section('Warnings about its accounts'), /harbour@ ?: 1 buyer got data that failed its check, on 1 January\./);
   assert.match(m.section('Accounts'), /harbour@ Warning ?Main account.*pilot\.agentplatform@ {1,2}since.*tides@ Warning ?since/, 'and each has its badge in the list');
   assert.deepEqual(asked.filter((u) => u.includes('/warnings')), [`/v1/warnings?accounts=${HARBOUR},${LAMP}`], 'the others came with the page, and all that is left is one question');

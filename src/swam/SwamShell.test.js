@@ -67,7 +67,7 @@ test("a tab per project: the seller's name, the project's title and its state", 
 test('a seller who is known for something has the mark in the tab, without the word, and the open tab comes into sight again when it gets wider', async () => {
   const [bad, good] = [testId('tab bad'), testId('tab good')];
   globalThis.window = { addEventListener() {}, removeEventListener() {} };
-  globalThis.fetch = async (url) => (String(url).startsWith('/v1/warnings') ? answer([{ account: bad, warning: [{ kind: 'not_delivered', text: '2 buyers paid and no work was delivered' }] }]) : answer({}, 404));
+  globalThis.fetch = async (url) => (String(url).startsWith('/v1/warnings') ? answer([{ account: bad, warning: [{ kind: 'not_delivered', text: "2 buyers paid and didn't get the work" }] }]) : answer({}, 404));
   setSwam([projectFromJob(job('a', { sellerVerusId: bad })), projectFromJob(job('b', { sellerVerusId: good }))]);
   const m = await shell({ focus: true });
   assert.equal(m.hosts().filter((n) => n.props.className === 'warning-badge warning-mark').length, 1);

@@ -7,7 +7,7 @@ import { answer, SELLER } from '../test-utils/orders.js';
 import { testId } from '../test-utils/payCodes.js';
 
 const TWO = [
-  { kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January', sellerSays: 'My machine was down. I pay back.' },
+  { kind: 'not_delivered', times: 2, last: '2027-01-03', text: "2 buyers paid and didn't get the work, the last on 3 January", sellerSays: 'My machine was down. I pay back.' },
   { kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer complained and got no answer, on 2 January', sellerSays: null },
 ];
 const mount = await loadForMount(null, { source: `
@@ -50,7 +50,7 @@ test('beside the money the seller is asked about once, however many panels there
   assert.deepEqual(asked, [`/v1/agents/${seller}`]);
   for (const id of ['pay', 'pay-too']) {
     assert.match(m.at(id), /You pay the seller directly\. Junction41 never holds that money/);
-    assert.match(m.at(id), /2 buyers paid and no work was delivered, the last on 3 January/);
+    assert.match(m.at(id), /2 buyers paid and didn't get the work, the last on 3 January/);
   }
 });
 
@@ -72,7 +72,7 @@ test('who isn\'t registered as a seller can have a warning too: Junction41 is as
   const [known, clean, old] = ['not a seller 1', 'not a seller 2', 'no such address'].map((n) => testId(n));
   const list = { [known]: [{ account: known, warning: TWO }], [clean]: [] };
   reply = (url) => (url.startsWith('/v1/agents/') ? answer({ code: 'NOT_FOUND', message: 'Agent not found' }, 404) : list[url.split('=')[1]] ? answer(list[url.split('=')[1]]) : answer({ code: 'NOT_FOUND', message: 'Route not found' }, 404));
-  assert.match((await show({ seller: known })).at('pay'), /2 buyers paid and no work was delivered/);
+  assert.match((await show({ seller: known })).at('pay'), /2 buyers paid and didn't get the work/);
   assert.doesNotMatch((await show({ seller: clean })).at('pay'), /[Ww]arning/);
   assert.match((await show({ seller: old })).at('pay'), /couldn't look whether/);
 });
