@@ -376,7 +376,7 @@ test('who can\'t be hired any more is named before anything is signed, and the o
   const applicants = { 'app-1': ada(), 'app-2': "bo@ can't be hired right now: it is switched off" };
   const sent = serveSigned(applicants);
   const m = await chooseAsPoster(0, 1);
-  assert.match(says(m), /bo@ can't be hired right now: it is switched off\. They aren't in this award, and it ends the bounty\. You can hire them directly\./);
+  assert.match(says(m), /bo@ can't be hired right now: it is switched off\. They aren't in this award, and it ends the bounty\. Once they can be hired again, you can hire them directly\./);
   assert.match(says(m), /Award to 1 applicant\. They are paid 5 VRSCTEST, and Junction41 gets 0\.25 VRSCTEST: 5\.25 VRSCTEST in all\./);
   m.click(m.button('Sign with Verus Mobile'));
   m.click(m.button('Show phone code'));

@@ -90,7 +90,7 @@ function Winner({ application, read, onGoOn, onAgain }) {
       <SellerWarnings seller={application.applicant_verus_id} />
       <RunBy runBy={read.facts?.runBy} />
       {read.is === 'asking' && <p role="status" className="text-xs text-gray-300">Reading the listing…</p>}
-      {read.is === 'refused' && <p role="alert" className="text-xs text-amber-300">{`${read.error}. They aren't in this award, and it ends the bounty. You can hire them directly.`} <button type="button" className="dataset-again" onClick={onAgain}>Ask again</button></p>}
+      {read.is === 'refused' && <p role="alert" className="text-xs text-amber-300">{`${read.error}. They aren't in this award, and it ends the bounty. Once they can be hired again, you can hire them directly.`} <button type="button" className="dataset-again" onClick={onAgain}>Ask again</button></p>}
       {read.is === 'failed' && <p role="alert" className="text-xs text-amber-300">{read.error} <button type="button" className="dataset-again" onClick={onAgain}>Try again</button></p>}
       {read.is === 'changed' ? <ListingChanged rows={read.rows} nothing="Nobody was awarded." onGoOn={onGoOn} /> : name && <p className="text-xs text-gray-300" style={{ overflowWrap: 'anywhere' }}>{`You hire them with their listing “${name}”.`}</p>}
       {read.is === 'read' && <ListingSays rows={listingSays(read.facts)} title="All that this listing says" />}
