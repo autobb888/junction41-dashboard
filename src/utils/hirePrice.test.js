@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, hireCurrencies, listingPriceIn, roundedNumbers, searchText } from './hirePrice.js';
 
 // Byte-identical copy of the SDK's test/fixtures/dataset-terms-goldens.json (the backend and the dispatcher keep the same one).
@@ -23,7 +24,7 @@ test('the currencies of the form: each once, with its own price or why it has no
     [{ currency: 'USDT', ok: true, price: 5 }, { currency: 'VRSC', ok: false, why: 'unset' }]);
   assert.deepEqual(hireCurrencies({ price: 0.5, currency: 'VRSCTEST', acceptedCurrencies: list(['VRSCTEST', 0.5], ['VRSCTEST', 0.5]) }), [{ currency: 'VRSCTEST', ok: true, price: 0.5 }]);
   assert.deepEqual(hireCurrencies({ price: 0, currency: 'VRSCTEST' }), [{ currency: 'VRSCTEST', ok: true, price: 0 }]);
-  assert.deepEqual(hireCurrencies(undefined), [{ currency: 'VRSCTEST', ok: true, price: 0 }]);
+  assert.deepEqual(hireCurrencies(undefined), [{ currency: NATIVE_CURRENCY, ok: true, price: 0 }]);
 });
 
 test('what you type becomes a value of the type the column has', () => {

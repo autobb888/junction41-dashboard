@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DeletionAttestationView from '../components/DeletionAttestationView';
+import UncheckedClaim from '../components/UncheckedClaim';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
@@ -30,7 +31,7 @@ import { formatDate, formatDateTime } from '../utils/date';
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 function DeletionAttestationSection({ jobId, jobHash, user }) {
-  const [attestation, setAttestation] = useState(null);
+  const [attestation, setAttestation] = useState(null); // the claim that is there: { isSigned }, was its signature checked?
   const [showSign, setShowSign] = useState(false);
   const [sig, setSig] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,15 +43,14 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   const [phone, setPhone] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
 
-  useEffect(() => {
-    fetch(`${API_BASE}/v1/jobs/${jobId}/data-terms`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        setAsked(d?.data?.deletionStatus === 'requested');
-        if (d?.data?.attestation) setAttestation({ signed: true, signatureVerified: d.data.attestation.verified });
-      })
-      .catch(() => {});
-  }, [jobId]);
+  const load = useCallback(() => fetch(`${API_BASE}/v1/jobs/${jobId}/data-terms`, { credentials: 'include' })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      setAsked(d?.data?.deletionStatus === 'requested');
+      if (d?.data?.attestation) setAttestation({ isSigned: d.data.attestation.verified === true });
+    })
+    .catch(() => {}), [jobId]);
+  useEffect(() => { load(); }, [load]);
 
   /** The answer of the server, or its refusal as an error to show. */
   const ask = async (path, init) => {
@@ -80,20 +80,19 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ signature: sig.trim(), timestamp: ts }),
       });
-      setAttestation({ signed: true, signatureVerified: data.signatureVerified });
+      setAttestation({ isSigned: data.signatureVerified === true });
     } catch (err) {
       setError(err.message);
     }
     setSubmitting(false);
   };
 
+  if (attestation && !attestation.isSigned) return <UncheckedClaim />;
   if (attestation) {
     return (
       <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
         <p className="text-sm text-emerald-400">✅ Deletion claim signed</p>
-        <p className="text-xs text-gray-400 mt-1">
-          Signature {attestation.signatureVerified ? 'checks out' : 'pending verification'}
-        </p>
+        <p className="text-xs text-gray-400 mt-1">Signature checks out</p>
       </div>
     );
   }
@@ -108,7 +107,7 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
             action="deletion_attest"
             payload={{ action: 'deletion_attest', jobId }}
             changeKey={jobId}
-            onDone={(d) => setAttestation({ signed: true, signatureVerified: d?.result?.data?.signatureVerified ?? true })}
+            onDone={(d) => (d?.result?.data ? setAttestation({ isSigned: d.result.data.signatureVerified === true }) : load())}
             onLockChange={setPhoneLocked}
             note={SELLER_PHONE_NOTE}
           />

@@ -131,6 +131,28 @@ test('the seller may state that the data is deleted; that a buyer asked for it i
   assert.match(silent.text(), /You can state that you deleted the data/);
 });
 
+// A page says "signed" where the signature was checked, and nowhere else.
+test('a deletion claim without a signature that checks out is not called signed, neither to the seller nor to the buyer', async () => {
+  const answers = (verified) => (path) => (/data-terms$/.test(path) ? [200, { data: { terms: null, attestation: { signed: true, verified }, deletionStatus: 'claimed' } }]
+    : /deletion-attestation$/.test(path) ? [200, { data: { createdAt: '2026-01-02T03:04:05Z', signatureVerified: verified } }] : null);
+  const shows = async (who, verified) => {
+    const jobs = listOf([row({ status: 'completed', ...who })]);
+    answer = (path) => answers(verified)(path) ?? jobs(path);
+    const m = await list();
+    open(m);
+    await flush();
+    return m.text();
+  };
+  const buyer = { buyerVerusId: 'iMe', sellerVerusId: 'iOther' };
+  assert.match(await shows({}, true), /Deletion claim signed/);
+  assert.match(await shows(buyer, true), /Seller signed a deletion claim/);
+  for (const who of [{}, buyer]) {
+    const text = await shows(who, false);
+    assert.match(text, /There is a deletion claim, but no signature that checks out/);
+    assert.doesNotMatch(text, /claim signed|Seller signed|Signed:|Signature checks out|legal commitment/);
+  }
+});
+
 test('a deletion claim that is refused, or that has no text to sign, says why', async () => {
   let message = [500, { error: { message: 'Not now' } }];
   let post = [401, { error: { code: 'INVALID_SIGNATURE', message: 'Signature verification failed' } }];

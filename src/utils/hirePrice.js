@@ -1,12 +1,12 @@
+import { NATIVE_CURRENCY } from './currency.js';
 import { hiddenIn, shown, spaced } from './visibleText.js';
 
 const QUESTION = /^[a-z0-9](?:[a-z0-9 _.,:;!?'"()-]{0,198}[a-z0-9?!])?$/;
 
 const QUESTION_RULE = 'letters a to z, numbers, spaces, and normal punctuation. It starts with a letter or a number, and ends with a letter, a number, ? or !, not a full stop.';
 
-const COIN = 'VRSCTEST';
 /** One currency has one key: VRSC and VRSCTEST are the coin of the chain, and a name has no upper or lower case. */
-const keyOf = (currency) => { const name = String(currency || COIN).trim().toLowerCase(); return name === 'vrsc' ? 'vrsctest' : name; };
+const keyOf = (currency) => { const name = String(currency || NATIVE_CURRENCY).trim().toLowerCase(); return name === 'vrsc' ? 'vrsctest' : name; };
 
 /** A price that stands in a list: a plain decimal. Nothing there is 0, as nobody filled it in; anything else is no price: null. */
 function readPrice(raw) {
@@ -18,7 +18,7 @@ function readPrice(raw) {
 
 /** Every price that a listing names. No list: its single price. 0 in the list never hides the single price in the same currency. */
 function statedPrices(service) {
-  const own = { currency: service?.currency || COIN, price: readPrice(service?.price) };
+  const own = { currency: service?.currency || NATIVE_CURRENCY, price: readPrice(service?.price) };
   const list = (Array.isArray(service?.acceptedCurrencies) ? service.acceptedCurrencies : [])
     .filter((e) => e && typeof e.currency === 'string' && e.currency)
     .map((e) => ({ currency: e.currency, price: readPrice(e.price) }));

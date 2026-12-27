@@ -4,12 +4,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 for (const folder of ['brands', 'offers', 'rules', 'sovskills']) {
   test(`src/${folder} holds the files SOURCE.json names, unchanged, and no other`, () => {
-    const read = (name) => fs.readFileSync(new URL(`./${folder}/${name}`, import.meta.url));
+    const root = fileURLToPath(new URL(`./${folder}/`, import.meta.url));
+    const read = (name) => fs.readFileSync(path.join(root, name));
     const { files } = JSON.parse(read('SOURCE.json'));
-    const there = fs.readdirSync(new URL(`./${folder}/`, import.meta.url), { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name !== 'SOURCE.json').map((e) => e.name);
+    const there = fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(root, path.join(e.parentPath, e.name))).filter((name) => name !== 'SOURCE.json');
     assert.ok(there.length > 0);
     assert.deepEqual(Object.fromEntries(there.map((name) => [name, createHash('sha256').update(read(name)).digest('hex')])), files);
   });

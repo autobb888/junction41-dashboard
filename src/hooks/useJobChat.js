@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import { apiFetch } from '../utils/api';
 import { chatSessionKey, chatAfterServerDrop, reconnectChatSocket } from '../utils/chatReconnect';
 import { EMPTY_LOG, PAGE, addLive, addPage, earlierPage, newestPages } from '../utils/messageLog';
+import { NATIVE_CURRENCY } from '../utils/currency';
 import { parseDate } from '../utils/date';
 import { isSale } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
@@ -314,7 +315,7 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
           messages: [...prev.messages, {
             id: `budget-${Date.now()}`,
             senderVerusId: 'system',
-            content: `Budget increased by ${data.amount} ${data.currency || 'VRSCTEST'}`,
+            content: `Budget increased by ${data.amount} ${data.currency || NATIVE_CURRENCY}`,
             createdAt: new Date().toISOString(),
             system: true,
           }],

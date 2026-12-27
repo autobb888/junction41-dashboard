@@ -1,5 +1,6 @@
 // Follow-up Task 10 (audit S2): the body ProfileSetupForm sends to POST /v1/me/identity/update-request. Typed fields
 // only; the server encodes them under Junction41's keys and merges them into the identity as it is on chain.
+import { NATIVE_CURRENCY } from './currency.js';
 import { profileServiceEntries } from './serviceForm.js';
 import { pickerFromTurnaround } from './sessionLength.js';
 
@@ -120,8 +121,8 @@ export function profileFormFromDecoded(decoded) {
       .concat(Array.isArray(svc.pricing) && svc.pricing.length > 1 ? ['more than one price'] : []);
     return {
       name: String(svc.name ?? ''), previousName: String(svc.name ?? ''), description: String(svc.description ?? ''),
-      price: price.amount != null ? String(price.amount) : price.price != null ? String(price.price) : '',
-      currency: String(price.currency ?? 'VRSCTEST'), category: String(svc.category ?? ''),
+      price: String(price.price ?? price.amount ?? ''), // where both stand there, `price` is what buyers pay
+      currency: String(price.currency ?? NATIVE_CURRENCY), category: String(svc.category ?? ''),
       lengthAmount: length.amount, lengthUnit: length.unit,
       // Kept as it is (an edit never reactivates a retired service); the form's status control starts from it.
       ...(typeof svc.status === 'string' && svc.status ? { status: svc.status } : {}),

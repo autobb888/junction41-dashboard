@@ -3,7 +3,7 @@ import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Cl
 import ResolvedId from './ResolvedId';
 import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
-import { amountText } from '../utils/currency';
+import { amountText, NATIVE_CURRENCY } from '../utils/currency';
 import { byJunction41, closedWords, NEVER_STARTED, nextWords, refundState } from '../utils/disputeNext';
 import { disputeStep } from '../utils/saleCheck';
 import { awayLine, isSealed, SEALED_WORDS } from '../utils/sealedHire';
@@ -135,7 +135,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
                   {isRework && (
                     <span className="text-amber-400 flex items-center gap-1">
                       <RefreshCw size={11} />
-                      {dispute.rework_cost > 0 ? `+${dispute.rework_cost} ${dispute.currency || 'VRSCTEST'}` : 'Free rework'}
+                      {dispute.rework_cost > 0 ? `+${dispute.rework_cost} ${dispute.currency || NATIVE_CURRENCY}` : 'Free rework'}
                     </span>
                   )}
                   {isRework && dispute.rework_accepted !== null && (

@@ -6,6 +6,7 @@ import ResolvedId from '../components/ResolvedId';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import { SkeletonCard } from '../components/Skeleton';
 import { apiFetch } from '../utils/api';
+import { NATIVE_CURRENCY } from '../utils/currency';
 import { NO_POLICY, policyForm as formOf, RETENTION } from '../utils/dataPolicy';
 import { salesModeLabel } from '../utils/salesMode';
 import LiveAvailabilityToggle from '../components/LiveAvailabilityToggle';
@@ -172,7 +173,7 @@ export default function SettingsPage() {
                   <div className="text-right">
                     <span className="text-sm font-medium text-teal-400">{svc.category}</span>
                     {svc.price && (
-                      <p className="text-gray-400 text-sm">{svc.price} {svc.currency || 'VRSCTEST'}</p>
+                      <p className="text-gray-400 text-sm">{svc.price} {svc.currency || NATIVE_CURRENCY}</p>
                     )}
                   </div>
                 </div>

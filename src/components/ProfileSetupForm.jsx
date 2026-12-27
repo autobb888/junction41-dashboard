@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import SessionLengthPicker from './SessionLengthPicker';
 import IdentityUpdatePhone from './IdentityUpdatePhone';
+import { NATIVE_CURRENCY } from '../utils/currency';
 import { PROFILE_FORM_FIELDS as FIELDS, profileUpdateBody } from '../utils/profileUpdate';
 import Readers from './Readers';
 
@@ -10,7 +11,7 @@ import Readers from './Readers';
 // the identity's whole content map. `initial` (profileFormFromDecoded) is the edit flow for a profile that already has
 // content (fix round 1, I-5): the form starts from what is on chain.
 
-const EMPTY_SERVICE = { name: '', description: '', price: '', currency: 'VRSCTEST', category: '', lengthAmount: '', lengthUnit: 'hours' };
+const EMPTY_SERVICE = { name: '', description: '', price: '', currency: NATIVE_CURRENCY, category: '', lengthAmount: '', lengthUnit: 'hours' };
 
 export default function ProfileSetupForm({ initial = null, onDone }) {
   const editing = !!initial;
@@ -111,7 +112,7 @@ export default function ProfileSetupForm({ initial = null, onDone }) {
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Currency</label>
                 <input type="text" value={svc.currency} onChange={e => updateService(i, 'currency', e.target.value)}
-                  placeholder="VRSCTEST" aria-label="Service currency" className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue" />
+                  placeholder={NATIVE_CURRENCY} aria-label="Service currency" className="w-full px-3 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm text-white placeholder-gray-500 focus:outline-none focus:border-verus-blue" />
               </div>
               <SessionLengthPicker
                 id={`profile-svc-length-${i}`}
