@@ -4,7 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { saleJob } from '../test-utils/saleJobs.js';
+import { A_SKILL, saleJob } from '../test-utils/saleJobs.js';
 import { forgetKey, rememberKey } from '../utils/saleKey.js';
 
 const STUBS = {
@@ -133,6 +133,25 @@ test('the box is off, and says what it means before anything is sent', async () 
   assert.match(m.text(), /Junction41 can then read this one sale and no other\./);
   assert.match(m.text(), /can only go along now, not later/);
   assert.deepEqual(calls, []);
+});
+
+test('about a skill the window says "skill", also of the key', async () => {
+  const skill = (over) => saleJob('released', { ...A_SKILL, ...over, sale: { ...A_SKILL.sale, ifBad: null, ...over?.sale } });
+  const by = { form: 'signmessage' };
+  for (const [job, found, says] of [
+    [skill(), null, /Describe the issue with the skill ?\..*You haven't opened the skill on this page.*so that Junction41 checks the skill.*nobody checks the skill for you/],
+    [skill(), { ok: true, complete: true, says: [] }, /This page opened your skill, and every check passed\./],
+    [skill(), { ok: false, complete: true, says: ['scripts/data.py is another file.'] }, /This page checked your skill, and it isn't what you ordered: scripts\/data\.py is another file\./],
+    [skill({ sale: { deliveryNumber: 2 } }), null, /The first skill of this order was wrong, so Junction41 checks this skill too/],
+    [skill({ sale: { hire: by } }), null, /only that dispatcher has the key to the skill\..*Junction41 doesn't check the skill\./],
+    [skill({ sale: { hire: by, deliveryNumber: 2 } }), null, /The first skill of this order was wrong, so Junction41 checks this skill too, and needs the key/],
+  ]) {
+    globalThis.__found = found;
+    const m = await open(job);
+    assert.match(m.text().replace(/\s+/g, ' '), says);
+    assert.doesNotMatch(m.text().replace('scripts/data.py', ''), /\bdata\b/i);
+    m.unmount();
+  }
 });
 
 test('without the tick no request holds the key, on the desktop and by phone', async () => {

@@ -3,6 +3,7 @@
 // never quote it. A status that this site doesn't know says nothing. What the seller answered, and until when they have to send
 // the data again, is `job.sale.disputeAnswer` and `job.sale.deliverAgainBy`.
 import { shortTime } from './date.js';
+import { saidOf } from './goods.js';
 
 /** Until it is done, and after it found the data wrong, the seller can only give back the whole amount. The server holds that. */
 export const onlyTheWhole = (check) => ['pending', 'running', 'failed'].includes(check?.status);
@@ -81,14 +82,16 @@ export function checkWords({ status, sale }, seller) {
     isOpen && !check && sale.partsDeletedAt && `${NOTHING_TO_CHECK}${seller ? '' : " A key that you sent with it wasn't kept."}`,
     answerText(sale, status, seller),
     ...againTexts({ status, sale }, seller),
-  ].filter(Boolean);
+  ].filter(Boolean).map((text) => saidOf(sale, text));
 }
 
 /**
  * The same in a word or two, for the steps of the dispute: { label, text, waiting }. `dispute`: as the server has it. The one
  * chance to send the data again is written there as a rework that was offered for nothing and accepted, and nobody did either.
  */
-export function disputeStep({ status, sale }, dispute, seller) {
+export const disputeStep = (job, dispute, seller) => Object.fromEntries(Object.entries(stepOf(job, dispute, seller)).map(([name, text]) => [name, saidOf(job.sale, text)]));
+
+function stepOf({ status, sale }, dispute, seller) {
   if (dispute.action === 'rework') {
     const until = sale.deliverAgainBy && shortTime(sale.deliverAgainBy);
     if (status === 'rework') return { label: 'Being sent again', text: until ? `The data was wrong. ${seller ? 'You have' : 'The seller has'} until ${until} to send it again.` : 'The data was wrong.' };

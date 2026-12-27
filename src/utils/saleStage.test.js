@@ -6,9 +6,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import process from 'node:process';
 import { installFakeTimers } from '../test-utils/mountHooks.js';
 import { RUN_BY } from '../test-utils/runBy.js';
-import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
+import { A_SKILL, at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
-import { confirmationsFor, isSale, SALE_WORDS, saleTimes, saleView } from './saleStage.js';
+import { confirmationsFor, isSale, SALE_WORDS, saleTimes, saleView, SKILL_WORDS } from './saleStage.js';
 
 let clock;
 beforeEach(() => { clock = installFakeTimers(NOW); });
@@ -647,6 +647,28 @@ test('nothing that is said promises secrecy, names a code, or calls a sovagent a
   for (const text of texts) assert.doesNotMatch(text, /seal|encrypt|secur|private|\bagent|_|undefined|null|NaN|Invalid|\brows? (is|are) closed|closes them/i);
 });
 
+test('an order of a skill says "skill" where one of data says "data", in every stage and to both', () => {
+  const check = (status) => ({ check: { status, codes: [], details: [] } });
+  const overs = [
+    {}, { status: 'failed' }, { paymentsSeen: [seen('fee')] }, { paymentsSeen: [seen('fee'), seen('labour')] }, { payment: { ...PAID, hireDead: true } }, { status: 'disputed' }, { sale: { hire: { form: 'signmessage' } } },
+    { sale: { partsDeletedAt: at(-1) } }, { sale: { deliveryNumber: 2 } }, { sale: { declineReason: 'count_differs' } }, { sale: { declineReason: 'address_unusable' } },
+    { status: 'rework', sale: { deliverAgainBy: at(HOUR), ...check('failed') } }, { status: 'defaulted', sale: check('failed') },
+    ...['pending', 'running', 'passed', 'failed', 'error'].map((status) => ({ status: 'disputed', sale: check(status) })), { status: 'disputed', sale: { partsDeletedAt: at(-1) } },
+  ];
+  const textsOf = (job, bySeller) => { const v = saleView(job, { seller: bySeller }); return [v.title, v.needs ?? '', ...v.words, ...saleTimes(job).map(([name]) => name)]; };
+  const swapped = (text) => text.replace(/\b(D|d)ata(set)?\b/g, (_, d) => (d === 'D' ? 'Skill' : 'skill'));
+  let changed = 0;
+  for (const stage of [...EVERY_STAGE, 'thawed']) for (const over of overs) for (const bySeller of [false, true]) {
+    const of = (what) => textsOf(saleJob(stage, { ...what, ...over, sale: { ...what.sale, ...over.sale } }), bySeller);
+    const [skill, data] = [of(A_SKILL), of(BOUGHT_WHOLE)];
+    for (const text of skill) assert.doesNotMatch(text, /\bdata/i, stage);
+    assert.deepEqual(skill, data.map(swapped), 'and nothing else is different');
+    changed += data.filter((text) => text !== swapped(text)).length;
+  }
+  assert.ok(changed > 200, String(changed));
+  assert.equal(buyer('sealed', A_SKILL).needs, 'Pay for your skill');
+});
+
 test('the sentences of the old hires by the row are gone, and the old listing keeps its own', () => {
   const root = new URL('..', import.meta.url);
   const sources = readdirSync(root, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !/\.test\.js$|^test-utils/.test(f));
@@ -660,5 +682,7 @@ test('the sentences of the old hires by the row are gone, and the old listing ke
 test('an order that was signed with a command on this website opens with the phone, as its key came from there', () => {
   const at = (description) => { const job = saleJob('released'); return saleView({ ...job, description, sale: { ...job.sale, hire: { ...job.sale.hire, form: 'signmessage' } } }); };
   assert.deepEqual([at(SALE_WORDS).openedWith, at(SALE_WORDS).canOpen, at(SALE_WORDS).command], ['phone', true, null]);
+  assert.equal(at(SKILL_WORDS).openedWith, 'phone', 'a skill too');
+  assert.equal(SKILL_WORDS, 'Deliver the skill named in this order.');
   for (const words of ['Apples', null, undefined]) assert.equal(at(words).openedWith, 'dispatcher');
 });

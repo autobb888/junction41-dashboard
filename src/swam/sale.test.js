@@ -1,7 +1,7 @@
 // An order for a dataset in the swam manager: its name in the lists, its one card, what it asks of you and what it offers.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
+import { A_SKILL, at, BOUGHT_WHOLE, datasetTerms, EVERY_STAGE, NOW, PAID, saleJob, seen } from '../test-utils/saleJobs.js';
 import { flush, job as work, reply, swamRig } from '../test-utils/swamRig.js';
 import { rememberKey } from '../utils/saleKey.js';
 import { saleView } from '../utils/saleStage.js';
@@ -57,6 +57,8 @@ test('a dataset that is bought whole, or a file, is named as one', () => {
   assert.deepEqual(p.root.dataset, { id: 'orchard-2026', asked: 'the whole dataset', rows: 12400 });
   const file = projectFromJob(order('released', { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, rows: 0 } }));
   assert.equal(file.root.dataset.rows, null, 'a file has no rows to count');
+  const skill = projectFromJob(order('released', A_SKILL));
+  assert.deepEqual([skill.root.dataset.asked, waitsOnYou(skill)], ['the whole skill', 'Open your skill, then confirm or dispute']);
 });
 
 test('its conversation has one card for the order, in every stage, and no step of other work', () => {
@@ -334,6 +336,17 @@ test('released, the review does not speak of rows', async () => {
   await m.press(m.button('Leave a review'));
   assert.match(says(m), /Open your data first, then confirm completion on this page\./);
   assert.doesNotMatch(says(m), /any rows/);
+  m.unmount();
+  const skill = await show(order('released', A_SKILL));
+  await skill.press(skill.button('Leave a review'));
+  assert.match(says(skill), /Open your skill first, then confirm completion on this page\./);
+});
+
+test('the commands for the order of a skill speak of the skill', async () => {
+  const m = await show(order('released', A_SKILL));
+  m.change(m.box(), '/');
+  await flush();
+  assert.match(says(m), /accept the skill, once you have opened it.*something is wrong with the skill/);
 });
 
 test('an order that ended says how, with no empty box of actions', async () => {

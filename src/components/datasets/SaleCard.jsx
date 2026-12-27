@@ -5,6 +5,7 @@ import { useKeepMarks } from '../../hooks/usePaymentMark';
 import { saleLines } from '../../sovdata/shared/index.ts';
 import { fileSize } from '../../utils/chatMessage';
 import { amountText } from '../../utils/currency';
+import { isSkill } from '../../utils/goods';
 import { rowsText } from '../../utils/listing';
 import { orderCardId } from '../../utils/orderCard';
 import { AWAY } from '../../utils/paymentState';
@@ -20,21 +21,21 @@ function orderText({ sale, amount, currency, payment }) {
   const price = `for ${amountText(amount)} ${currency}${fee ? ` and ${amountText(fee)} ${currency} platform fee` : ''}`;
   if (!sale?.bytes) return `An order ${price}`;
   if (sale.buy !== 'whole') return `${rowsText(sale.rows, sale.bytes)}, ${price}`;
-  return sale.rows > 0 ? `The whole dataset (${rowsText(sale.rows, sale.bytes)}) ${price}` : `A file of ${fileSize(sale.bytes)} ${price}`;
+  return sale.rows > 0 ? `The whole dataset (${rowsText(sale.rows, sale.bytes)}) ${price}` : `A ${isSkill(sale) ? 'skill' : 'file'} of ${fileSize(sale.bytes)} ${price}`;
 }
 
 /** The lines of the terms that the buyer signed, as their wallet showed them: [name, value]. */
-function orderLines({ datasetTerms }) {
+function orderLines({ datasetTerms, sale }) {
   try {
     const terms = JSON.parse(datasetTerms.canonical);
     if (!terms.dataset) return [];
-    return saleLines(terms).map((line) => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; });
+    return saleLines(terms, sale?.kind).map((line) => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; });
   } catch {
     return [];
   }
 }
 
-/** Where to order the same dataset again: on the seller's page, with the hire window open. */
+/** Where to order the same dataset again: on the seller's page, with the hire window open. A skill has its card there, which leads to its own page. */
 function againPath({ sellerVerusId, serviceId, datasetTerms }) {
   const query = new URLSearchParams({ ...(serviceId && { listing: serviceId }), dataset: datasetTerms?.datasetId ?? '', action: 'hire' });
   return `/sovagent/${encodeURIComponent(sellerVerusId)}?${query}`;

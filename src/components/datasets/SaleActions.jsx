@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useStep } from '../../hooks/useStep';
 import { apiFetch } from '../../utils/api';
 import { jsonBody } from '../../utils/fetchWithin';
+import { saidOf } from '../../utils/goods';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { DISPUTE_UNREAD, fetchDispute } from '../../utils/readDispute';
 import { saleView } from '../../utils/saleStage';
@@ -113,9 +114,9 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
   return (
     <div {...place} className="space-y-3 outline-none">
       {error && <p role="alert" className="text-red-400 text-sm">{error}</p>}
-      {canConfirm && <p id={ends} className="dataset-first">Confirm once you have opened and checked your data. After you confirm, a dispute is no longer possible. The data stays here until it&apos;s deleted.</p>}
+      {canConfirm && <p id={ends} className="dataset-first">{saidOf(job.sale, "Confirm once you have opened and checked your data. After you confirm, a dispute is no longer possible. The data stays here until it's deleted.")}</p>}
       <div className="job-choices flex gap-2 flex-wrap">
-        {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{view.needs === 'Pay for your data' ? 'Pay' : view.needs}</button>}
+        {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{!view.parts.agent && !view.parts.fee ? 'Pay' : view.needs}</button>}
         {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>Pay, if support says so</button>}
         {choices.includes('cancel') && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={cancel}>Cancel</button>}
         {canConfirm && !open && (view.openedWith === 'phone' ? CONFIRM : [...CONFIRM].reverse()).map(({ by, label }, i) => (

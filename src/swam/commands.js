@@ -1,20 +1,21 @@
 // The commands "/" offers in the text box (spec 2026-12-15 §14.6). Each opens something the page already has.
 import { canWrite, chatIsLive } from '../utils/chatReconnect.js';
+import { saidOf } from '../utils/goods.js';
 
 /**
  * The commands that can be used now, in the order they are shown. `choices` is what can be done with an order for a dataset
- * (see saleView); other work has none, and its status says it. `dataset`: a hire of the old listing without a catalog. In a
+ * (see saleView), and `sale` what was bought; other work has none, and its status says it. `dataset`: a hire of the old listing without a catalog. In a
  * sealed one nothing is offered that can't be done without words. `isLate`: work that was promised after a complaint didn't come in time.
  */
-export function commandsFor({ status, needs, canReview, dataset, choices, sealed = false, isLate = false }) {
-  const confirms = choices ? "accept the data, once you have opened it: after that it can't be disputed"
+export function commandsFor({ status, needs, canReview, dataset, choices, sale, sealed = false, isLate = false }) {
+  const confirms = choices ? saidOf(sale, "accept the data, once you have opened it: after that it can't be disputed")
     : dataset ? 'accept the delivery, after opening any rows: it closes them' : 'accept the work';
   const all = [
     ['pay', 'what is waiting to be paid', /^(Pay|Finish paying)/.test(needs?.label ?? '')],
     ['confirm', confirms, choices ? choices.includes('confirm') : ['in_progress', 'delivered'].includes(status)],
     ['review', 'say how this hire went', canReview],
     ['time', 'ask for more time', !sealed && status === 'in_progress'],
-    ['dispute', status === 'disputed' ? 'see the dispute' : `something is wrong with the ${choices ? 'data' : 'work'}`, choices ? choices.includes('dispute') : isLate || ['in_progress', 'delivered', 'paused', 'disputed'].includes(status)],
+    ['dispute', status === 'disputed' ? 'see the dispute' : `something is wrong with the ${choices ? saidOf(sale, 'data') : 'work'}`, choices ? choices.includes('dispute') : isLate || ['in_progress', 'delivered', 'paused', 'disputed'].includes(status)],
     ['actions', 'everything you can do in this hire', choices ? choices.length > 0 : chatIsLive(status) || Boolean(needs)],
     ['attach', 'a file, or something from Junction41', !sealed && canWrite(status)],
     ['files', 'every file in this project', true],

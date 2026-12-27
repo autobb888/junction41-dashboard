@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { answer } from '../test-utils/orders.js';
 import { testId } from '../test-utils/payCodes.js';
-import { saleJob } from '../test-utils/saleJobs.js';
+import { A_SKILL, saleJob } from '../test-utils/saleJobs.js';
 import { projectFromJob } from './project.js';
 
 export const ROUTER = `
@@ -147,13 +147,20 @@ test('the map opens over the project, and a node in it opens Look inside', async
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
 });
 
-test('pressing a name in the second row goes to its card; a machine goes to its access card', async () => {
+test('pressing a name in the second row goes to its card; a machine goes to its access card, data and a skill to the order', async () => {
   const asked = [];
   globalThis.document.querySelector = (q) => { asked.push(q); return { scrollIntoView() { asked.push('scrolled'); } }; };
   setSwam([projectFromJob(job('a', { serviceType: 'gpu-rental' }))]);
   const m = await shell();
   m.click(m.byLabel('sovagent-a.agentplatform@, SovCompute, working'));
   assert.deepEqual(asked, ['[data-node="a"][data-type="machine"]', 'scrolled']);
+  for (const [over, name] of [[{}, 'SovData'], [A_SKILL, 'Skill']]) {
+    asked.length = 0;
+    setSwam([projectFromJob(saleJob('hired', { ...over, id: 'a', sellerVerusId: 'iA' }))]);
+    const order = await shell();
+    order.click(order.find((n) => n.props['aria-label']?.endsWith(`, ${name}, being prepared`)));
+    assert.deepEqual(asked, ['[data-node="a"][data-type="dataset"]', 'scrolled'], name);
+  }
 });
 
 test('a link to a project opens it; one that is not yours, or cannot be read, says so', async () => {

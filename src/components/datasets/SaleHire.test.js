@@ -225,12 +225,19 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
 test('a skill is bought as a whole dataset is, and every word says that it is a skill', async () => {
   const m = await hireWindow(skillForSale({ wholePrice: price('4'), edition: { number: 2, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: null } }));
   assert.match(m.says(), /^Buy a skill.*Tide tables Skill: tides .*tides\.zip, .*Edition 2/);
-  await until('drawn', m);
+  await steps.priced(m);
+  assert.match(m.says(), /Your wallet makes a key for this one purchase\. The skill opens with it\./);
+  for (const step of ['asked', 'keyed', 'drawn']) {
+    assert.doesNotMatch(m.says(), /\bdata(set)?\b/i, step);
+    await steps[step](m);
+  }
   assert.match(m.says(), /The skill, 61\.0 KB: 4 VRSCTEST, plus 0\.2 fee.*found the skill wrong\..*You pay once the seller has your skill ready.*You open the skill with the same phone wallet/);
   assert.match(m.says(), /Amount: 4 VRSCTEST Skill: tides Edition: 2 Buy: this edition Price: 4/);
-  assert.doesNotMatch(m.says(), /\bdataset|\brows?\b|your data\b/i);
-  const { datasetTerms } = challenges()[0];
+  assert.doesNotMatch(m.says(), /\bdata(set)?\b|\brows?\b/i);
+  assert.match(m.says(), /Junction41 can read this order, but not the skill/, 'and who can read it');
+  const { datasetTerms, description } = challenges()[0];
   assert.deepEqual([datasetTerms.dataset, datasetTerms.buy, datasetTerms.edition], ['tides', 'whole', 2]);
+  assert.equal(description, 'Deliver the skill named in this order.', 'which the phone shows');
   await steps.approved(m);
   await m.press(CONFIRM);
   assert.deepEqual(confirms(), ['hire-1'], 'it was read again as a skill before each press');

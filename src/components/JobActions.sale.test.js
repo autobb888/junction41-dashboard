@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
-import { at, FEE_TX, NOW, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
+import { A_SKILL, at, FEE_TX, NOW, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -151,6 +151,13 @@ test('an answer that got lost: the order is read again, because Junction41 may h
   await flush();
   assert.match(m.text(), /Junction41 didn't answer/);
   assert.equal(reads, 1);
+});
+
+test('an order of a skill is confirmed once the skill was looked at', async () => {
+  const m = await actions(saleJob('released', A_SKILL));
+  assert.match(m.text(), /Confirm once you have opened and checked your skill\. After you confirm, a dispute is no longer possible\. The skill stays here until it's deleted\./);
+  const pay = await actions(saleJob('sealed', A_SKILL));
+  assert.ok(pay.button('Pay'));
 });
 
 test('confirming: the same signed sentence as for other work, and what it ends', async () => {

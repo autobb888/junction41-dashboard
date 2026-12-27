@@ -2,6 +2,7 @@
 // offer, so that Junction41's own list of them is never needed.
 import { newWord, offerHash, readOffer, termsLines, termsOf } from '../offers/index.ts';
 import defaults from '../rules/defaults.json';
+import { isSkill } from './goods.js';
 
 const hexOf = (text) => Array.from(new TextEncoder().encode(text), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -33,7 +34,7 @@ const rulesOf = (edition) => defaults.editions.find((e) => e.id !== null && e.id
  * this page doesn't know: then the lines are only what the seller wrote.
  */
 export function promisesOf(listing, offer, edition) {
-  const what = offer ? read(offer) : newWord('serviceType', listing?.serviceType ?? 'agent');
+  const what = offer ? read(offer) : isSkill(listing?.dataset) ? 'skill' : newWord('serviceType', listing?.serviceType ?? 'agent');
   if (!what) return null;
   const rules = rulesOf(edition);
   const terms = termsOf(what, rules ?? defaults.editions[0].terms);

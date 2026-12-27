@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { useAuth } from '../../context/AuthContext';
 import { useNewOrder } from '../../hooks/useNewOrder';
 import { canonicalJson, saleLines } from '../../sovdata/shared/index.ts';
-import { isSkill } from '../../utils/listing';
+import { isSkill } from '../../utils/goods';
 import { listingSays, newOrderLine, orderSays, SIGN_ANEW } from '../../utils/newOrder';
 import { signMessageCommand } from '../../utils/shellQuote';
 import ListingChanged from '../ListingChanged';

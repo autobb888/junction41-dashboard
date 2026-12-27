@@ -39,8 +39,8 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="State" value={stateLabel(node)} />
         <Row label="Project" value={project.title} />
         <Row label="Who can read it" value={project.readers && sayReaders(project.readers).short} />
-        {dataset?.id && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
-        <Row label="Dataset ID" value={dataset?.id} mono />
+        {dataset?.id && node.kind !== 'skill' && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
+        <Row label={node.kind === 'skill' ? 'Skill ID' : 'Dataset ID'} value={dataset?.id} mono />
         <Row label="You asked for" value={dataset?.asked} />
         <Row label="Rows" value={dataset?.rows?.toLocaleString('en-US')} />
         <Row label="Price" value={`${node.cost.amount} ${node.cost.currency}`} />

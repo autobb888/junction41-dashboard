@@ -14,9 +14,10 @@ import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
 import { payeeText } from '../../utils/payee';
 import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
-import { contentsText, datasetListing, editionText, isSkill, listingPrice, rowsText, saidOf } from '../../utils/listing';
+import { isSkill, saidOf } from '../../utils/goods';
+import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
-import { SALE_WORDS } from '../../utils/saleStage';
+import { SALE_WORDS, SKILL_WORDS } from '../../utils/saleStage';
 import AuthenticityCard from '../AuthenticityCard';
 import Readers from '../Readers';
 import { useToast } from '../Toast';
@@ -75,7 +76,7 @@ function orderOf(dataset, question, price, key) {
   const { edition, editionSha256, rows, price: each, amount, currency } = price;
   const asked = { v: 2, dataset: dataset.datasetId, edition, editionSha256, ...question, ...(question.buy === 'rows' && { rows }), price: each, ...key };
   const { terms } = saleTerms(asked, dataset, { sha256 });
-  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: SALE_WORDS, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
+  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: isSkill(dataset) ? SKILL_WORDS : SALE_WORDS, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
 }
 
 /**
@@ -232,7 +233,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
           <RunBy runBy={promised.found?.runBy} says={false} />
-          <Readers kind="data" runBy={promised.found?.runBy} />
+          <Readers kind={goods} runBy={promised.found?.runBy} />
           {datasets.length > 1 && (
             <div className="dataset-form">
               <div>
@@ -287,7 +288,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               {user && price && (<>
                 <p>{`You pay once the seller has your ${goods} ready: first the fee, then ${payeeText(promised.found?.runBy, 'the seller')}. You open the ${goods} with the same phone wallet you buy it with.`}</p>
                 <PaidDirectly seller={dataset.seller} runBy={promised.found?.runBy} className="" />
-                <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
+                <SaleKeyStep key={newKey.times} seller={dataset.seller} of={dataset} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
                 {key && !order && (<>
                   <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>
                   <button type="button" className="btn-secondary" onClick={clear}>Back to the price</button>

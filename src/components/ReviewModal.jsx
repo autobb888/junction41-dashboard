@@ -11,6 +11,7 @@ import { MOST } from '../utils/ruleNumbers';
 import { REVIEWABLE_STATUSES } from '../utils/jobReview';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { focusOrderCard } from '../utils/orderCard';
+import { saidOf } from '../utils/goods';
 import { isSale } from '../utils/saleStage';
 import { refusalText, reviewHolds } from '../utils/sealedHire';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
@@ -316,7 +317,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
               )}
               {canSubmit && job.status === 'delivered' && (
                 <p className="text-sm text-gray-400">
-                  {sale ? 'Open your data first, then confirm completion on this page.' : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
+                  {sale ? saidOf(job.sale, 'Open your data first, then confirm completion on this page.') : isDatasetHire(job) ? 'Open any rows first, then confirm completion on this page.' : 'Confirm completion on this page first.'} Closing this keeps what you have typed.
                 </p>
               )}
 

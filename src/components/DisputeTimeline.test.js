@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { at, saleJob } from '../test-utils/saleJobs.js';
+import { A_SKILL, at, saleJob } from '../test-utils/saleJobs.js';
 import { shortTime } from '../utils/date.js';
 
 const STUBS = {
@@ -40,6 +40,14 @@ test('nobody is waited for while Junction41 checks the data', async () => {
     assert.doesNotMatch(text, /Waiting|agent/);
   }
   assert.match((await shown(order('disputed', check('failed')))).text(), /The data isn't what was ordered\. What comes next follows by itself…/);
+});
+
+test('about a skill it says "skill"', async () => {
+  const skill = (status, sale) => saleJob('released', { ...A_SKILL, status, sale: { ...A_SKILL.sale, ...sale } });
+  assert.match((await shown(skill('disputed', check('running')))).text(), /Junction41 is checking the skill…/);
+  assert.match((await shown(skill('disputed', check('failed')))).text(), /The skill isn't what was ordered\./);
+  dispute = AGAIN;
+  assert.match((await shown(skill('delivered', { deliveryNumber: 2 }))).text(), /The skill was wrong, and the seller sent it again\./);
 });
 
 test('once it is the turn of the seller, it says so to each of them', async () => {

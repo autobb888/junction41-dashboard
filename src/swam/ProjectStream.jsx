@@ -148,7 +148,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         {!closed && !sealed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
           chat={chat} disabled={closed || sealed} note={sealed ? 'Write to it with the program that made this hire.' : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sealed, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

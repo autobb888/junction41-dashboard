@@ -4,6 +4,7 @@
 import { KIND_LABELS, nodeKind } from '../swam/project.js';
 import { fileSize } from './chatMessage.js';
 import { parseLocalDate } from './date.js';
+import { isSkill } from './goods.js';
 import { shown } from './visibleText.js';
 
 export const MAX_LISTINGS = 5;
@@ -33,10 +34,6 @@ export function datasetListing(dataset) {
   };
 }
 
-/** A skill is a dataset of a kind of its own: one package, sold whole or free (GET /v1/skills). */
-export const isSkill = (dataset) => dataset.kind === 'package';
-/** A sentence about a dataset, for a skill where it is one. */
-export const saidOf = (dataset, text) => (text && isSkill(dataset) ? text.replace(/\bdataset\b/g, 'skill').replace(/\bDataset\b/g, 'Skill') : text);
 /** How many looked inside a skill, and what they said. Nobody's word is a promise. */
 export function foundText({ nothing, warnings }) {
   const people = (n) => (n === 1 ? '1 person' : `${n} people`);

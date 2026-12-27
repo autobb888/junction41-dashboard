@@ -8,6 +8,7 @@ import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
 import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
+import { isSkill, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 import { isSealed, readersOf } from '../utils/sealedHire.js';
@@ -97,13 +98,13 @@ function nodeState(job) {
 function nodeDataset(job) {
   const { datasetTerms: terms, sale } = job;
   if (!terms) return null;
-  return { id: terms.datasetId ?? null, asked: sale?.buy === 'whole' ? 'the whole dataset' : datasetQuestionText(terms), rows: sale?.rows || null };
+  return { id: terms.datasetId ?? null, asked: sale?.buy === 'whole' ? saidOf(sale, 'the whole dataset') : datasetQuestionText(terms), rows: sale?.rows || null };
 }
 
 export function projectFromJob(job, extra = {}) {
   const needs = needsYou(job, extra);
   const cost = { amount: job.amount, currency: job.currency };
-  const kind = nodeKind(job.serviceType);
+  const kind = isSkill(job.sale) ? 'skill' : nodeKind(job.serviceType);
   const stateName = isSale(job) ? saleView(job).title : owesRefund(job) ? 'Refund owed' : isDeclined(job) ? 'Declined' : null;
   const named = stateName && { stateName };
   return {
@@ -155,7 +156,7 @@ export function allNodes(project) {
   return [project.root, ...project.root.children];
 }
 
-export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', compute: 'SovCompute', model: 'SovModel' };
+export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', skill: 'Skill', compute: 'SovCompute', model: 'SovModel' };
 const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };
 /** The state of a project or a node, in a word or two. An order for a dataset has the name of its stage. */
 export const stateLabel = ({ state, stateName }) => stateName ?? STATE_LABELS[state];

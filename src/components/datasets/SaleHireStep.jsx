@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useStep } from '../../hooks/useStep';
 import { saleLines } from '../../sovdata/shared/index.ts';
-import { saidOf } from '../../utils/listing';
+import { saidOf } from '../../utils/goods';
 import { outageText } from '../../utils/saleKey';
 import SellerPromises from '../SellerPromises';
 import WalletRequest from '../WalletRequest';

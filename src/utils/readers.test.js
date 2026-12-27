@@ -77,6 +77,10 @@ test('an order for data, a computer, a model and a hire from a bounty have their
   assert.match(sale, /^Junction41 can read this order, but not its data Junction41 reads the question and the messages, and in a dispute the data too/);
   assert.match(sale, /It can't open the data without a key of the buyer/);
   assert.doesNotMatch(sale, /the delivery/);
+  const skill = text({ ...open, serviceType: 'dataset', sale: { stage: 'wait', kind: 'package' } });
+  assert.match(skill, /^Junction41 can read this order, but not the skill Junction41 reads the messages, and in a dispute the skill too/);
+  assert.match(skill, /It can't open the skill without a key of the buyer\. Everybody can read the list of its files\./);
+  assert.doesNotMatch(skill, /\bdata\b/);
   assert.equal(readersWords({ ...open, serviceType: 'dataset' }).short, 'Junction41 can read this hire'); // a dataset that isn't sold as data
   assert.match(text({ ...open, serviceType: 'gpu-rental' }), /has the login to the computer/);
   assert.match(text({ ...open, serviceType: 'api-endpoint' }), /not your calls to the seller's own address.*can read them on the way/);

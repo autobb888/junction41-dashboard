@@ -1,6 +1,7 @@
 // Who can read a hire, and what this website may say about one that Junction41 can't. Everything here comes from the job's
 // own data: `sealed` is there for a sealed hire and for no other. The website has no key and opens nothing.
 import { parseDate, shortTime } from './date.js';
+import { isSkill } from './goods.js';
 import { isSale } from './saleStage.js';
 import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
@@ -38,7 +39,7 @@ export function readersOf(job) {
   if (side) return { ...GUARDED[side], kind: 'sealed-hire', sovguard: side };
   // Somebody who isn't in the hire gets it without the buyer, and without a word on whether it is sealed.
   if (isSealed(job) || !isThing(job) || !job.buyerVerusId) return { who: 'unknown', mark: 'Readers not known', kind: null, isSealed: isSealed(job) };
-  const kind = isSale(job) ? 'data' : kindOfService(job.serviceType);
+  const kind = isSkill(job.sale) ? 'skill' : isSale(job) ? 'data' : kindOfService(job.serviceType);
   return { who: 'junction41', mark: 'Junction41 can read', kind: kind === 'hire' && job.bountyId ? 'bounty-hire' : kind };
 }
 

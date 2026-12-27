@@ -24,7 +24,7 @@ function projectInPath(pathname) {
 }
 
 // The card that answers "show me this one": a machine's access, a dataset's answer, or the hire itself.
-const NODE_CARD = { compute: 'machine', data: 'dataset' };
+const NODE_CARD = { compute: 'machine', data: 'dataset', skill: 'dataset' };
 
 function scrollToNode(node) {
   const card = (type) => document.querySelector(`[data-node="${node.id}"][data-type="${type}"]`);

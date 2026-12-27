@@ -39,4 +39,8 @@ test('/confirm on a dataset hire says what confirming does to the rows', () => {
   const says = (over) => commandsFor({ status: 'delivered', needs: null, canReview: false, ...over }).find((c) => c.name === 'confirm').says;
   assert.equal(says(), 'accept the work');
   assert.equal(says({ dataset: true }), 'accept the delivery, after opening any rows: it closes them');
+  const order = { choices: ['confirm', 'dispute'] };
+  assert.equal(says(order), "accept the data, once you have opened it: after that it can't be disputed");
+  assert.equal(says({ ...order, sale: { kind: 'package' } }), "accept the skill, once you have opened it: after that it can't be disputed");
+  assert.equal(commandsFor({ status: 'delivered', needs: null, ...order, sale: { kind: 'package' } }).find((c) => c.name === 'dispute').says, 'something is wrong with the skill');
 });

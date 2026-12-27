@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, h } from '../test-utils/mountHooks.js';
-import { saleJob } from '../test-utils/saleJobs.js';
+import { A_SKILL, saleJob } from '../test-utils/saleJobs.js';
 import { mapLayout } from './mapLayout.js';
 import { projectFromJob } from './project.js';
 
@@ -135,4 +135,9 @@ test('an order for a dataset has the name of its stage on the map and in Look in
   const p = projectFromJob(saleJob('hired'));
   assert.match((await mount('MapPanel', { project: p, onNode() {}, onClose() {} })).text(), /SovData, being prepared/);
   assert.match((await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} })).text(), /State Being prepared/);
+  const skill = projectFromJob(saleJob('hired', A_SKILL));
+  assert.match((await mount('MapPanel', { project: skill, onNode() {}, onClose() {} })).text(), /Skill, being prepared/);
+  const inside = (await mount('LookInsidePanel', { project: skill, node: skill.root, onClose() {} })).text();
+  assert.match(inside, /Kind Skill .*Skill ID orchard-2026 .*You asked for the whole skill/);
+  assert.doesNotMatch(inside, /Data|dataset/);
 });

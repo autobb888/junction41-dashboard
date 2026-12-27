@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
-import { at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, IF_BAD, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
+import { A_SKILL, at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, IF_BAD, NOW, OTHER_TX, PAID, saleJob, seen } from '../../test-utils/saleJobs.js';
 import { shortTime } from '../../utils/date.js';
 import { rememberKey } from '../../utils/saleKey.js';
 
@@ -62,6 +62,12 @@ test('what happens if the data is bad: the server\'s words, to both, until it is
     assert.ok((await card(saleJob('sealed', { sale: { ifBad: undefined } }), {}, mount)).text(), 'a server that does not say it');
     for (const stage of ['sealed', 'expired']) assert.ok(!(await card(saleJob(stage, { sale: { payUntil: null } }), {}, mount)).text().includes(IF_BAD.text), 'no data comes any more');
   }
+});
+
+test('the card of a skill says "skill": its words, what was ordered, and the lines that the wallet showed', async () => {
+  const text = (await card(saleJob('sealed', A_SKILL))).text().replace(/\s+/g, ' ');
+  assert.match(text, /Your skill is ready and stored\..*A skill of 3\.0 MB for 0\.5 VRSCTEST.*Skill orchard-2026 Edition 3 Buy this edition Price 0\.5/);
+  assert.doesNotMatch(text.replace(IF_BAD.text, ''), /\bdata(set)?\b/i);
 });
 
 test('a change of the stage is read out', async () => {

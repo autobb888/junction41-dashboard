@@ -5,6 +5,7 @@
 // by the server, and a sentence with a time in it stays true when that time has passed (see payBefore).
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
+import { isSkill, saidOf } from './goods.js';
 import { isOfSeller, isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
@@ -64,10 +65,11 @@ const OFTEN = 5_000;
 const NOW_AND_THEN = 15_000;
 
 /**
- * What an order for data says as its task, when it is made on this website. The phone shows it, and others can read it: it is true for every
- * sale, and says nothing of the question. No other program writes it, so it also tells who has the key: the wallet that made it here.
+ * What an order for data says as its task, when it is made on this website, and one for a skill. The phone shows it, and others can read it: it
+ * is true for every sale, and says nothing of the question. No other program writes it, so it also tells who has the key: the wallet that made it here.
  */
 export const SALE_WORDS = 'Deliver the data named in this order.';
+export const SKILL_WORDS = 'Deliver the skill named in this order.';
 
 /** The command that opens, on its own computer, what a dispatcher bought. BUYER is the dispatcher's name for the identity. */
 const openCommand = (jobId) => `j41-dispatcher data-open BUYER ${jobId}`;
@@ -375,7 +377,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const died = diedOf(job, parts);
   const strays = straysOf(job, false);
   const hold = strays.some(({ reason }) => reason !== 'extra');
-  const openedWith = { signdata: 'phone', signmessage: job.description === SALE_WORDS ? 'phone' : 'dispatcher' }[sale.hire?.form] ?? null;
+  const openedWith = { signdata: 'phone', signmessage: [SALE_WORDS, SKILL_WORDS].includes(job.description) ? 'phone' : 'dispatcher' }[sale.hire?.form] ?? null;
   const unpaid = !parts.agent && !parts.fee && strays.length === 0;
   const payable = Boolean(sale.payUntil) && (state === 'sealed' || state === 'expired' || (state === 'failed' && !keepsTheDead(job)));
   const facts = { job, parts, payable, hold, confirmations, unpaid, died, dispatcher: openedWith === 'dispatcher' };
@@ -387,8 +389,8 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const running = ['hired', 'failed', 'unknown'].includes(state) || (state === 'released' && ['delivered', ...IN_DISPUTE].includes(job.status));
   return {
     state, over, openedWith, money, payable,
-    title: (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state === 'sealed' && !payable ? 'expired' : state][seller ? 1 : 0],
-    words: [...(seller ? wordsForSeller : wordsForBuyer)(state, facts), ...checkWords(job, seller)].filter(Boolean),
+    title: saidOf(sale, (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state === 'sealed' && !payable ? 'expired' : state][seller ? 1 : 0]),
+    words: [...(seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean).map((text) => saidOf(sale, text)), ...checkWords(job, seller)],
     note: (state === 'declined' && sale.declineNote) || null,
     parts, died,
     part: seller ? null : next,
@@ -397,7 +399,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
     choices: choicesOf(state, job, seller ? null : next, seller),
     canOpen: opens && openedWith === 'phone',
     command: opens && openedWith === 'dispatcher' ? openCommand(job.id) : null,
-    needs: seller ? null : needsOf(state, job, next, parts, hold),
+    needs: seller ? null : saidOf(sale, needsOf(state, job, next, parts, hold)),
     askAgain: !seller && (over || Boolean(sale.partsDeletedAt)),
     every: ['sealed', 'paying', 'expired'].includes(state) || payable ? OFTEN : running || moneyMoves ? NOW_AND_THEN : 0,
   };
@@ -405,7 +407,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
 
 /** What happened to the order and when: [name, time], for the things that have happened. */
 export function saleTimes({ timestamps, sale }) {
-  return [['Ordered', timestamps?.requested ?? timestamps?.created], ['Data ready', sale?.sealedAt], ['Released', sale?.releasedAt], ['Completed', timestamps?.completed]].filter(([, time]) => time);
+  return [['Ordered', timestamps?.requested ?? timestamps?.created], [`${isSkill(sale) ? 'Skill' : 'Data'} ready`, sale?.sealedAt], ['Released', sale?.releasedAt], ['Completed', timestamps?.completed]].filter(([, time]) => time);
 }
 
 /** How many confirmations the payment of this order needs, by the server's table (GET /v1/pricing/confirmation-tiers). */
