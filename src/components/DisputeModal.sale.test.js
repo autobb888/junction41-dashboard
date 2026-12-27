@@ -136,7 +136,7 @@ test('the box is off, and says what it means before anything is sent', async () 
 });
 
 test('about a skill the window says "skill", also of the key', async () => {
-  const skill = (over) => saleJob('released', { ...A_SKILL, ...over, sale: { ...A_SKILL.sale, ifBad: null, ...over?.sale } });
+  const skill = (over) => saleJob('released', { ...A_SKILL, ...over, sale: { ...A_SKILL.sale, ...over?.sale } });
   const by = { form: 'signmessage' };
   for (const [job, found, says] of [
     [skill(), null, /Describe the issue with the skill ?\..*You haven't opened the skill on this page.*so that Junction41 checks the skill.*nobody checks the skill for you/],

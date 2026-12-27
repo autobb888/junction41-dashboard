@@ -399,7 +399,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               aria-label="Dispute reason"
             />
             <p className="flex justify-between gap-3 text-xs text-gray-400 mt-1"><span>{reason.length < REASON_MIN && `At least ${REASON_MIN} characters`}</span><span>{reason.length}/2000</span></p>
-            {isSale(job) && role === 'buyer' && !isKeyNeeded && job.sale?.ifBad && <p className="text-xs text-gray-400 mt-2">{job.sale.ifBad.text}</p>}
+            {isSale(job) && role === 'buyer' && !isKeyNeeded && job.sale?.ifBad && <p className="text-xs text-gray-400 mt-2">{saidOf(job.sale, job.sale.ifBad.text)}</p>}
             {mayAskForKey && <SaleKeyConsent job={job} on={sendsKey} onChange={setSendsKey} hasKey={hasKey} onKey={onKey} disabled={loading || phoneLocked} />}
             {!phoneFirst && reason.length >= REASON_MIN && !waitsForKey && signatureSection(fileMsg)}
             {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}

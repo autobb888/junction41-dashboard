@@ -67,7 +67,8 @@ test('what happens if the data is bad: the server\'s words, to both, until it is
 test('the card of a skill says "skill": its words, what was ordered, and the lines that the wallet showed', async () => {
   const text = (await card(saleJob('sealed', A_SKILL))).text().replace(/\s+/g, ' ');
   assert.match(text, /Your skill is ready and stored\..*A skill of 3\.0 MB for 0\.5 VRSCTEST.*Skill orchard-2026 Edition 3 Buy this edition Price 0\.5/);
-  assert.doesNotMatch(text.replace(IF_BAD.text, ''), /\bdata(set)?\b/i);
+  assert.match(text, /If the check shows that the skill is bad/, 'also where the server says "data" of it');
+  assert.doesNotMatch(text, /\bdata(set)?\b/i);
 });
 
 test('a change of the stage is read out', async () => {
