@@ -459,3 +459,19 @@ test('a listing that can\'t be hired says why in a sentence, not only in the two
   routes = [];
   assert.doesNotMatch((await page({}, {})).text(), /Take another one/);
 });
+
+test('a seller by invitation: the page says it once, and hands it to the window; an older Junction41 says it only of the seller', async () => {
+  const PICKS = "The seller picks who can order this. If they haven't picked you yet, your order waits for their yes, and you aren't asked to pay before it.";
+  for (const listed of [{ sellerPicks: true }, {}]) {
+    routes = [];
+    const m = await page({ status: 'invite' }, listed);
+    assert.equal(m.text().split(PICKS).length, 2);
+    m.click(hireButton(m));
+    assert.equal(globalThis.__modal.service.sellerPicks, true);
+  }
+  routes = [];
+  const m = await page({}, {});
+  assert.ok(!m.text().includes('picks who can order'));
+  m.click(hireButton(m));
+  assert.equal(globalThis.__modal.service.sellerPicks, undefined);
+});

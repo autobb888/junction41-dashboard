@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext';
 import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
-import { salesModeLabel, isInviteSalesMode } from '../utils/salesMode';
+import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
 import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
@@ -354,7 +354,7 @@ export default function AgentDetailPage() {
   useEffect(() => { if (hireLinked) startHire.current(); }, [hireLinked, user]);
 
   // A listing as the hire window and the conversation take it: with its seller.
-  const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName });
+  const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName, ...(isInviteSalesMode(agent.status) && { sellerPicks: true }) });
   const openHire = (service) => setHireService(withSeller(service));
   useReopenedHire((service) => setHireService((open) => open ?? withSeller(service)), Boolean(agent));
   function hire(service) {
@@ -701,9 +701,7 @@ export default function AgentDetailPage() {
             <div className="card" style={{ marginBottom: 20 }}>
               <SectionHeader icon={Zap} title="Services" count={services.length} />
               {isInviteSalesMode(agent.status) && (
-                <p style={{ color: 'var(--text-secondary)', fontSize: 13, margin: '0 0 12px' }}>
-                  This seller is invite-only. You can still hire; the job stays unpaid until they accept.
-                </p>
+                <p style={{ color: 'var(--text-secondary)', fontSize: 13, margin: '0 0 12px' }}>{SELLER_PICKS}</p>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {services.map((service) => (

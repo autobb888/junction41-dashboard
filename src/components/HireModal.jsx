@@ -26,6 +26,7 @@ import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
 import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
+import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
 import { addAmounts, canPayIn } from '../utils/currency';
 import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
 import { payeeText, upperFirst } from '../utils/payee';
@@ -183,6 +184,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const order = useNewOrder({ shown: promised.offer, wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, page: service, price: selected.price, coin: currency });
   const byCommand = signMethod === 'cli' && canPayIn(currency);
   // Who runs it for its owner, by the newest answer that is here.
+  const isPicked = sellerPicks(promised.found, service);
   const { runBy } = (byCommand && order.is === 'new' && order.facts) || promised.found || service || {};
   const payee = payeeText(runBy);
   // The page is as old as the window; the order names the listing as it is now, and so its price.
@@ -475,11 +477,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   {selected.ok ? `${amount} ${currency}` : 'No price'}
                 </p>
                 <span className="inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-900/50 text-amber-300">
-                  Pay upfront
+                  {isPicked ? 'Pay after their yes' : 'Pay upfront'}
                 </span>
               </div>
             </div>
           </div>
+
+          {isPicked && <p className="text-sm text-gray-400">{SELLER_PICKS}</p>}
 
           {/* Hire duration: the hire lasts its listing's length; idle never pauses it. */}
           {sessionLengthLabel(service) && (

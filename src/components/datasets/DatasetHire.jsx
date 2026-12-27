@@ -5,6 +5,7 @@ import { useDatasetPrice } from '../../hooks/useDatasetPrice';
 import { datasetKey, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
 import { usePromises } from '../../hooks/usePromises';
+import { sellerPicks, SELLER_PICKS } from '../../utils/salesMode';
 import { here } from '../../hooks/useReopenedHire';
 import useSaleHire from '../../hooks/useSaleHire';
 import { browserProblem } from '../../sovdata/saleWorker.js';
@@ -251,6 +252,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             <p>{`by ${opened.qualifiedName || opened.agentName}`}<WarningBadge account={dataset.seller} warning={dataset.warning} name={opened.qualifiedName || opened.agentName} /></p>
             <b>{listingPrice(service)}</b>
           </div>
+          {sellerPicks(promised.found, opened) && <p className="text-sm text-gray-400">{SELLER_PICKS}</p>}
 
           {/* Nothing new can be ordered while an earlier hire is asked about. */}
           {!hire.earlier && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{saidOf(dataset, cannot)}</p> : (<>

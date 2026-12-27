@@ -14,9 +14,10 @@ test('Settings live toggle writes platformStatus, not on-chain agent.status', ()
   assert.doesNotMatch(toggle, /agent\.status === 'active'/);
 });
 
-test('Agent detail shows Invite-only badge and hire-stacks copy', () => {
+test('Agent detail shows the Invite-only badge, and the sentence of the rules for it', () => {
   assert.match(detail, /badge-invite/);
   assert.match(detail, /Invite-only/);
-  assert.match(detail, /invite-only/);
+  assert.match(detail, /SELLER_PICKS/);
+  assert.doesNotMatch(detail, /stays unpaid until they accept/);
   assert.match(css, /\.badge-invite/);
 });

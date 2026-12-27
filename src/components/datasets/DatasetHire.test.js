@@ -93,6 +93,16 @@ test('who reads the question and the data stands in the window, before the price
   assert.match(says, /Junction41 reads the question and the messages, and in a dispute the data too/);
 });
 
+test('a seller by invitation: it stands in the window, before the price; the listing alone says it', async () => {
+  const PICKS = /The seller picks who can order this\. If they haven't picked you yet, your order waits for their yes, and you aren't asked to pay before it\./;
+  const { fetch } = globalThis;
+  globalThis.fetch = async (url, init) => (/^\/v1\/services\//.test(url) ? reply(200, { data: { id: decodeURIComponent(url.split('/').at(-1)), sellerPicks: true } }) : url === '/v1/version' ? reply(200, { version: '1' }) : fetch(url, init));
+  assert.match((await hireWindow()).says(), PICKS);
+  globalThis.fetch = fetch;
+  assert.doesNotMatch((await hireWindow()).says(), /picks who can order/);
+  assert.match((await hireWindow(orchard(), { service: { ...datasetListing(orchard()), sellerPicks: true } })).says(), PICKS, 'as the page knew it');
+});
+
 // ── What to buy ─────────────────────────────────────────────────────────────
 test('rows or everything is a choice only where both have a price; everything asks nothing more', async () => {
   for (const { dataset, says } of FOUR_KINDS) {

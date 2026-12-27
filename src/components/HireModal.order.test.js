@@ -437,3 +437,26 @@ test('a warning about the seller stands above the place to sign and stops nothin
   await m.send();
   assert.equal(hired.length, 1);
 });
+
+const PICKS = "The seller picks who can order this. If they haven't picked you yet, your order waits for their yes, and you aren't asked to pay before it.";
+test('a seller by invitation: that is said before anybody signs, and that it is paid after their yes', async () => {
+  for (const [service, now] of [[listing({ sellerPicks: true }), {}], [listing(), { sellerPicks: true }]]) {
+    found = () => answer({ ...listed(ENTRY), sellerPicks: true, ...now });
+    const m = await byCommand({ service, read: true });
+    assert.equal(m.text().split(PICKS).length, 2, 'once');
+    const all = m.hosts();
+    assert.ok(all.findIndex((n) => n.type === 'p' && m.textOf(n) === PICKS) < all.findIndex((n) => m.textOf(n) === 'Sign Your Request'));
+    assert.match(m.text(), /Pay after their yes/);
+    assert.doesNotMatch(m.text(), /Pay upfront/);
+    await m.send();
+  }
+  assert.equal(hired.length, 2, 'everybody can order');
+});
+
+test('everybody else\'s listing says nothing of an invitation, also when the seller has opened it since the page was loaded', async () => {
+  for (const service of [listing(), listing({ sellerPicks: true })]) {
+    const m = await byCommand({ service, read: true });
+    assert.ok(!m.text().includes('picks who can order'));
+    assert.match(m.text(), /Pay upfront/);
+  }
+});
