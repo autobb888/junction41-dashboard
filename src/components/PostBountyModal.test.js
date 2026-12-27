@@ -1,6 +1,7 @@
 // Posting a bounty: a line of its own where Junction41 reads one, and the text of before where it doesn't.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { loadModule } from '../test-utils/loadModule.js';
 import { testId } from '../test-utils/payCodes.js';
@@ -55,6 +56,14 @@ test('the line says who, how much, for how many and until when, and names the ti
   const it = readBountyV1(line);
   assert.deepEqual([it.from, it.amount, it.currency, it.winners, it.endsAt], [POSTER, '0.12345678', 'VRSCTEST', 2, Date.parse('2099-01-02T03:04') / 1000]);
   assert.ok(isTextOfBounty(it, 'A tide table', 'For one year') && Math.abs(it.ts - Date.now() / 1000) < 60);
+});
+
+test('a bounty is paid in the coin of the chain: the form names it as the build does, and gives no choice', async () => {
+  const m = await fill();
+  assert.match(says(m), /Amount in VRSCTEST \*/);
+  assert.equal(byId(m, 'bounty-currency'), undefined);
+  const src = readFileSync(new URL('./PostBountyModal.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /VRSC/, 'its name is in utils/currency.js');
 });
 
 test('what several winners cost says Junction41\'s part and the sum to the last digit, and nothing while no amount stands there', async () => {

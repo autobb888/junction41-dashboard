@@ -13,6 +13,7 @@ import { orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyLine, bountySays, costSays } from '../utils/signedBounty';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
+import { NATIVE_CURRENCY as currency } from '../utils/currency';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const { user } = useAuth();
@@ -22,7 +23,6 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('VRSCTEST');
   const [category, setCategory] = useState('');
   const [maxClaimants, setMaxClaimants] = useState(1);
   const [applicationDeadline, setApplicationDeadline] = useState('');
@@ -52,7 +52,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   useEffect(() => {
     refresh();
     if (!isOpen) {
-      setTitle(''); setDescription(''); setAmount(''); setCurrency('VRSCTEST');
+      setTitle(''); setDescription(''); setAmount('');
       setCategory(''); setMaxClaimants(1); setApplicationDeadline('');
       setMinReviews(''); setMinTrustTier(''); setRequiredCategory('');
       setError(null);
@@ -257,18 +257,9 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
             <textarea id="bounty-description" disabled={phoneLocked} style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what needs to be done..." maxLength={5000} />
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div>
-              <label htmlFor="bounty-amount" style={labelStyle}>Amount *</label>
-              <input id="bounty-amount" disabled={phoneLocked} style={fieldStyle} type="number" step="0.0001" min="0.0001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="50" />
-            </div>
-            <div>
-              <label htmlFor="bounty-currency" style={labelStyle}>Currency</label>
-              <select id="bounty-currency" disabled={phoneLocked} style={fieldStyle} value={currency} onChange={e => setCurrency(e.target.value)}>
-                <option value="VRSCTEST">VRSCTEST</option>
-                <option value="VRSC">VRSC</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor="bounty-amount" style={labelStyle}>Amount in {currency} *</label>
+            <input id="bounty-amount" disabled={phoneLocked} style={fieldStyle} type="number" step="0.0001" min="0.0001" value={amount} onChange={e => setAmount(e.target.value)} placeholder="50" />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

@@ -145,7 +145,7 @@ test('post: once the phone signs the browser confirms; the fields and Close are 
   await flush();
   assert.equal(confirms().length, 1);
   assert.match(m.text(), /Confirming…/);
-  for (const id of ['bounty-title', 'bounty-description', 'bounty-amount', 'bounty-currency', 'bounty-max-claimants', 'bounty-app-deadline', 'bounty-min-trust']) {
+  for (const id of ['bounty-title', 'bounty-description', 'bounty-amount', 'bounty-max-claimants', 'bounty-app-deadline', 'bounty-min-trust']) {
     assert.equal(m.byLabel(id).props.disabled, true, `${id} is locked while confirming`);
   }
   assert.equal(m.byLabel('Close').props.disabled, true, 'Close is locked while confirming');
@@ -357,5 +357,6 @@ test('a bounty: before posting and before awarding it says who gets the money', 
 test('a bounty is offered only in a coin that Junction41 takes for one', async () => {
   const { m } = await postModal();
   const coins = m.hosts().filter((n) => n.type === 'option' && n.props.value && m.textOf(n) === n.props.value && /^(VRSC|VRSCTEST|tBTC|vETH|DAI)/.test(n.props.value)).map((n) => n.props.value);
-  assert.deepEqual(coins, ['VRSCTEST', 'VRSC']);
+  assert.deepEqual(coins, [], 'the chain has one coin, so there is nothing to choose');
+  assert.match(m.text().replace(/\s+/g, ' '), /Amount in VRSCTEST/);
 });
