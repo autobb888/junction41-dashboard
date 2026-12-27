@@ -73,6 +73,8 @@ test('every reason has words of its own, and one that nobody knows yet says so',
   }
   assert.equal(blockedText('OWNER_STOPPED'), 'The owner of this sovagent takes no new hires now. Take another one, or try again later.');
   assert.equal(blockedText('SELLER_UPDATE_OPEN'), "The seller is changing what they sell and hasn't finished. Try again in a few minutes.");
+  assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: 'SELLER_PROGRAM_TOO_OLD' })).label, 'Program too old');
+  assert.equal(blockedText('SELLER_PROGRAM_TOO_OLD'), "This seller can't be hired until they have updated the program that takes their hires. Take another one, or try again later.");
   for (const code of ['UNAVAILABLE', 'SOMETHING_NEW', undefined, 'constructor']) {
     assert.equal(listingHireState(agent(), svc({ hireable: false, hireBlockedReason: code })).label, 'Not for hire now');
     assert.equal(blockedText(code), "It can't be hired now, and Junction41 didn't say why.");

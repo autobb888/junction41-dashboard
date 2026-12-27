@@ -13,6 +13,7 @@ const WORDS = {
   AGENT_OFFLINE: ['Seller offline', "This sovagent isn't there now. Try again later, or take another one."],
   AGENT_RETIRED: ['Retired', 'This sovagent takes no new work any more. Take another one.'],
   SELLER_SUSPENDED: ['Disputes not settled', "This sovagent can't be hired until it has settled its disputes. Take another one, or wait."],
+  SELLER_PROGRAM_TOO_OLD: ['Program too old', "This seller can't be hired until they have updated the program that takes their hires. Nothing was ordered: take another one, or try again later."],
   SELLER_REVOKED: ['Identity revoked by its owner', "The VerusID of this seller is revoked. Don't pay for this any more, and take another one."],
   SELLER_UPDATE_OPEN: ['Seller is changing it', "The seller is changing what they sell and hasn't finished. Nothing was ordered: try again in a few minutes."],
   SELLER_HISTORY_TOO_LONG: ["Offers can't be read", "The seller's offers go back over too many updates to be read. They have to write them anew before anybody can hire."],
