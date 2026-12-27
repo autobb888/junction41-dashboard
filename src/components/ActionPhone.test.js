@@ -318,6 +318,7 @@ test('outcomes: state refusals close, outages retry, a used code re-signs; refus
   assert.match(actionRefusedMessage('STALLED', 'bounty_award'), /nothing was changed/);
   assert.match(actionRefusedMessage('BOUNTY_CLOSED', 'bounty_apply'), /no longer taking your application/);
   assert.match(actionRefusedMessage('ANYTHING', 'bounty_post'), /not accepted/);
+  assert.equal(actionRefusedMessage('INSUFFICIENT_BALANCE', 'bounty_award'), "Your balance no longer covers these winners, with Junction41's fee for each and what your other open bounties need. So nobody was awarded, and nothing was changed.");
   assert.equal(QR_SIZE, 480);
   assert.ok(QR_MAX_CHARS > 0);
 });

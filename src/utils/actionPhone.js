@@ -165,7 +165,10 @@ export function actionRefusedMessage(code, action) {
   if (code === 'DISPUTE_CHANGED') return 'The dispute or the job amount changed after you signed. Reload the job and sign again.';
   if (code === 'IDENTITY_CHANGED') return 'That identity now points elsewhere. Reload the page and sign again.';
   if (code === 'PAYMENT_REQUIRED' || code === 'REWORK_UNPAID') return 'The job is not paid in full yet, so nothing was delivered.';
-  if (code === 'INSUFFICIENT_BALANCE') return 'Your balance no longer covers this bounty, so nothing was posted.';
+  if (code === 'INSUFFICIENT_BALANCE') {
+    return action === 'bounty_award' ? "Your balance no longer covers these winners, with Junction41's fee for each and what your other open bounties need. So nobody was awarded, and nothing was changed."
+      : 'Your balance no longer covers this bounty, so nothing was posted.';
+  }
   if (STATE_CODES.includes(code)) return CLOSED[action] || CLOSED.bounty_award;
   return 'That signed request was not accepted. Show a new phone code and approve it again.';
 }
