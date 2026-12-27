@@ -14,7 +14,7 @@ const STUBS = {
   'context/AuthContext': "const auth = { user: { verusId: 'iSeller' } }; export function useAuth() { return auth; }",
   'lucide-react': ['Copy', 'Check', 'ChevronDown', 'ChevronRight', 'ExternalLink', 'Key', 'User', 'Database', 'FileCode', 'AlertTriangle'].map((n) => `export function ${n}() { return null; }`).join('\n'),
   '/ProfileSetupForm': "import { createElement } from 'react'; export default function ProfileSetupForm(p) { (globalThis.__forms ||= []).push(p); return createElement('div', { 'data-testid': p.initial ? 'edit-form' : 'setup-form' }); }",
-  '/AuthenticityCard': none, '/MyAuthenticityPanel': none, '/Skeleton': 'export function SkeletonCard() { return null; }', '/IdentitySecurityUpdate': none,
+  '/AuthenticityCard': none, '/MyAuthenticityPanel': none, '/MyWarnings': "import { createElement } from 'react'; export default function MyWarnings() { return createElement('p', null, 'WARNED OF'); }", '/Skeleton': 'export function SkeletonCard() { return null; }', '/IdentitySecurityUpdate': none,
 };
 const dd = (message) => ({ i4GC1YGEVD21afWudGoFJVdnfjJ5XWnCQv: { version: 1, flags: 96, mimetype: 'text/plain', objectdata: { message }, label: 'k' } });
 
@@ -56,6 +56,10 @@ test('a sovagent with a profile: the edit flow, prefilled from chain; no updatei
   assert.equal(form.initial.values.name, 'Seller bot');
   assert.equal(typeof form.onDone, 'function');
   assert.equal(byTestId(m, 'setup-form'), undefined, 'not the empty-profile form');
+});
+
+test('what others are warned of stands on the page of everybody, a buyer too', async () => {
+  for (const isAgent of [true, false]) assert.match((await mountWith({ isAgent, decoded: {} })).text(), /WARNED OF/);
 });
 
 test('a sovagent with an empty profile: the setup form; a buyer: neither', async () => {

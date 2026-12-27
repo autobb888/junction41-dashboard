@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Copy, Check, ChevronDown, ChevronRight, ExternalLink, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import AuthenticityCard from '../components/AuthenticityCard';
+import MyWarnings from '../components/MyWarnings';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
 import IdentitySecurityUpdate from '../components/IdentitySecurityUpdate';
@@ -210,6 +211,8 @@ export default function ProfilePage() {
           View on Explorer <ExternalLink className="w-3.5 h-3.5" />
         </a>
       </div>
+
+      <div className="empty:hidden"><MyWarnings /></div>
 
       {/* Identity Card */}
       <div className="card">
