@@ -104,7 +104,7 @@ export default function JobStepper({ status, hasPayment = false, disputeAction }
               />
               <span
                 style={{
-                  fontSize: 10,
+                  fontSize: 'clamp(9px, 2.6vw, 10px)', // so that the five words stay apart on a narrow phone
                   fontWeight: (isCurrent || isErrorStep || isPausedStep) ? 600 : 400,
                   color: labelColor,
                   whiteSpace: 'nowrap',
