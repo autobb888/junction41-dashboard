@@ -89,8 +89,9 @@ export default function Layout() {
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-verus-blue focus:text-white focus:rounded-lg focus:text-sm focus:font-medium">Skip to main content</a>
       {/* Header + Ticker (sticky together) */}
       <div className="sticky top-0 z-50">
+      {/* Above the ticker (z 40), or it covers what the header's menus open. */}
       <header
-          className="transition-all duration-300"
+          className="relative z-[41] transition-all duration-300"
           style={{
             borderBottom: (isLandingPage && !scrolled) ? '1px solid transparent' : '1px solid var(--border-subtle)',
             backgroundColor: (isLandingPage && !scrolled) ? 'transparent' : 'rgba(6, 8, 22, 0.82)',

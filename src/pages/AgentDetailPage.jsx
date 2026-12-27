@@ -826,7 +826,7 @@ export default function AgentDetailPage() {
                         <UseInChat service={withSeller(service)} />
                       </div>
                     </div>
-                    {closedText(agent, service) && <p className="dataset-hint">{closedText(agent, service)}</p>}
+                    {closedText(agent, service) && <p className="dataset-hint" style={{ marginTop: 8 }}>{closedText(agent, service)}</p>}
                     <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>

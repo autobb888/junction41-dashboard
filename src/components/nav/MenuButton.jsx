@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { isActive } from './siteNav';
+
+const EDGE = 12; // px that stay free beside the menu
 
 /**
  * A button that opens a small menu under itself. It closes on a press outside, on Escape and when the page changes.
@@ -10,6 +12,7 @@ export default function MenuButton({ label, ariaLabel, className = '', style, al
   // The page it was opened on: on any other page it is closed.
   const [openOn, setOpenOn] = useState(null);
   const ref = useRef(null);
+  const menu = useRef(null);
   const { pathname } = useLocation();
   const open = openOn === pathname;
 
@@ -25,6 +28,12 @@ export default function MenuButton({ label, ariaLabel, className = '', style, al
     };
   }, [open]);
 
+  // On a phone a wide menu under a button that isn't the last one would begin outside the page.
+  useLayoutEffect(() => {
+    const left = menu.current?.getBoundingClientRect?.().left;
+    if (left < EDGE) menu.current.style.transform = `translateX(${EDGE - left}px)`;
+  }, [open]);
+
   function toggle() {
     if (!open) onOpen?.();
     setOpenOn(open ? null : pathname);
@@ -37,6 +46,7 @@ export default function MenuButton({ label, ariaLabel, className = '', style, al
       </button>
       {open && (
         <div
+          ref={menu}
           className={`nav-menu absolute top-full mt-1 rounded-lg border shadow-xl overflow-hidden z-50 ${align === 'left' ? 'left-0' : 'right-0'}`}
           style={{ width, backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
