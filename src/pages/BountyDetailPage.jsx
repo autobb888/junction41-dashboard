@@ -100,6 +100,15 @@ function Winner({ application, read, onGoOn, onAgain }) {
   );
 }
 
+/** The way from an awarded bounty to its hires. `ids`: only the answer to the award has them, so later it leads to all hires. */
+const NewHires = ({ ids }) => (
+  <p style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', fontSize: 14, color: 'var(--text-secondary)' }}>
+    {ids.length === 1 ? 'Your bounty is a hire now.' : 'Each winner is a hire of yours now.'}
+    {ids.length === 0 && <Link to="/jobs" style={{ color: 'var(--accent-primary)' }}>Your hires</Link>}
+    {ids.map((hire, i) => <Link key={hire} to={`/jobs/${encodeURIComponent(hire)}`} style={{ color: 'var(--accent-primary)' }}>{ids.length === 1 ? 'Open the hire' : `Open hire ${i + 1}`}</Link>)}
+  </p>
+);
+
 export default function BountyDetailPage() {
   const { id } = useParams();
   const { user, requireAuth } = useAuth();
@@ -109,6 +118,7 @@ export default function BountyDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [gone, setGone] = useState(false);
+  const [hires, setHires] = useState({}); // { of: a bounty, ids: the hires that its award made }
   const [refused, setRefused] = useState([]); // [{ applicant, message }]: the chosen ones who can't be hired
   const [applyMessage, setApplyMessage] = useState('');
   const [applying, setApplying] = useState(false);
@@ -248,6 +258,7 @@ export default function BountyDetailPage() {
     addToast?.(said);
     setSelectedApplicants([]);
     setRefused(Array.isArray(result?.refused) ? result.refused : []);
+    setHires({ of: id, ids: Array.isArray(result?.jobsCreated) ? result.jobsCreated : [] });
     fetchBounty();
   }
 
@@ -428,6 +439,8 @@ export default function BountyDetailPage() {
             </div>
           </div>
         )}
+
+        {isPoster && bounty.status === 'awarded' && <NewHires ids={hires.of === id ? hires.ids : []} />}
 
         {/* Poster actions */}
         {isPoster && (bounty.status === 'open' || bounty.status === 'reviewing') && (

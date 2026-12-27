@@ -370,7 +370,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
                   changeKey={phoneKey}
                   onDone={phoneDone}
                   onLockChange={setPhoneLocked}
-                  note="The phone shows the amount you commit and a terms id for the description, deadline and requirements on this page."
+                  note={`The phone shows what you commit, with Junction41's part, and a terms id for the description, deadline and requirements on this page. If you choose ${maxClaimants > 1 ? `${maxClaimants} winners` : 'a winner'}: ${costSays(amount, currency, maxClaimants)}`}
                 />
               )}
             </div>

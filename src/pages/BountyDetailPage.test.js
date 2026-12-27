@@ -429,3 +429,26 @@ test('a bounty that isn\'t what its poster signed is not awarded here', async ()
     assert.match(says(m), /isn't what you signed when you posted it/);
   }
 });
+
+test('after an award the page leads to the new hires, and later to all hires of its poster; nobody else sees that', async () => {
+  const links = (m) => m.hosts().filter((n) => n.type === 'a' && /^\/jobs/.test(n.props.href)).map((n) => [n.props.href, m.textOf(n).trim()]);
+  const over = { status: 'open' };
+  let made = ['j1', 'j/2'];
+  serveSigned({ 'app-1': ada(), 'app-2': bo() }, { over, award: () => { over.status = 'awarded'; return res(200, { data: { jobsCreated: made, refused: [] } }); } });
+  const m = await chooseAsPoster(0, 1);
+  assert.deepEqual(links(m), []);
+  m.change(signatureField(m), printed('one', 'two'));
+  m.click(m.button('Award Bounty'));
+  await flush();
+  assert.deepEqual(links(m), [['/jobs/j1', 'Open hire 1'], ['/jobs/j%2F2', 'Open hire 2']]);
+  assert.deepEqual(links(await open()), [['/jobs', 'Your hires']], 'opened again: it is only known that there are some');
+  over.status = 'open';
+  made = ['j1'];
+  const one = await chooseAsPoster(0);
+  one.change(signatureField(one), printed('one'));
+  one.click(one.button('Award Bounty'));
+  await flush();
+  assert.deepEqual(links(one), [['/jobs/j1', 'Open the hire']]);
+  globalThis.__user = { verusId: SELLER, identityName: 'ada' };
+  assert.deepEqual(links(await open()), []);
+});

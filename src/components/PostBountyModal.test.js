@@ -11,7 +11,7 @@ const POSTER = testId('the poster');
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user }; }', './Toast': 'export function useToast() { return () => {}; }',
-  './SignCopyButtons': none, './Readers': none, './PaidDirectly': none, './ActionPhoneSign': none, 'lucide-react': 'export function X() { return null; }',
+  './SignCopyButtons': none, './Readers': none, './PaidDirectly': none, './ActionPhoneSign': "import { createElement } from 'react'; export default function Phone(p) { return createElement('p', null, `PHONE ${p.note}`); }", 'lucide-react': 'export function X() { return null; }',
 };
 let forms, posted, answers, mounted;
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
@@ -103,4 +103,12 @@ test('an older Junction41 gets the bounty in the text of before', async () => {
   const [{ timestamp, ...body }] = posted;
   assert.deepEqual(body, { title: 'A tide table', description: 'For one year', amount: 5, currency: 'VRSCTEST', maxClaimants: 2, signature: 'sig' });
   assert.ok(Math.abs(timestamp - Date.now() / 1000) < 60);
+});
+
+test('beside the phone stands the whole that the poster commits, with Junction41\'s part, as the phone says it', async () => {
+  for (const [winners, sum] of [['1', 'If you choose a winner: They are paid 5 VRSCTEST, and Junction41 gets 0\\.25 VRSCTEST: 5\\.25 VRSCTEST in all'], ['2', 'If you choose 2 winners: Each is paid 5 VRSCTEST, and Junction41 gets 0\\.25 VRSCTEST for each: 10\\.5 VRSCTEST in all']]) {
+    const m = await fill({ amount: '5', 'max-claimants': winners });
+    m.click(m.button('Sign with Verus Mobile'));
+    assert.match(says(m), new RegExp(`PHONE The phone shows what you commit, with Junction41's part, and a terms id for the description, deadline and requirements on this page\\. ${sum}\\.`));
+  }
 });
