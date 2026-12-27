@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount, installFakeTimers } from '../../test-utils/mountHooks.js';
+import { testId } from '../../test-utils/payCodes.js';
 
 const STUBS = {
   'react-router-dom': `
@@ -180,4 +181,34 @@ test('a notice about a brand goes to one\'s own brand', async () => {
   m.click(m.byLabel('Notifications, 1 unread'));
   await flush();
   assert.equal(m.find((n) => n.type === 'a').props.href, '/my-brand');
+});
+
+test('a notice that has the address of an account shows the mark right after its name, and pressing the mark opens nothing', async () => {
+  const [host, brand, buyer, me] = ['bell host', 'bell brand', 'bell buyer', 'bell me'].map((n) => testId(n));
+  globalThis.__bellUser = { verusId: me };
+  rows = [
+    row(1, { type: 'guest.asked', jobId: null, title: 'harbor.agentplatform@ offers to run a sovagent for you', body: 'haikus.agentplatform@ would be yours.', data: { guestId: 'g1', host, name: 'haikus.agentplatform@' } }),
+    row(2, { type: 'brand.linked', jobId: null, title: `Your account belongs to the brand of ${brand} now`, body: null, data: { brand } }),
+    row(3, { title: 'New Job Request', body: `The buyer, ${buyer}, wants to hire you for 5 VRSCTEST.` }),
+    row(4, { type: 'wanted.answered', jobId: null, title: 'A seller answered your card: Tides', body: null, data: { cardId: 'c1', sellerVerusId: host } }),
+    row(5, { title: 'Job Accepted', body: `${me} was accepted`, data: { sellerVerusId: me } }),
+  ];
+  const api = globalThis.__bellApi;
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).includes('/v1/warnings')) return api(url, init);
+    asked.push(...new URLSearchParams(String(url).split('?')[1]).get('accounts').split(','));
+    return new Response(JSON.stringify({ data: [host, brand, buyer].map((account) => ({ account, warning: [{ kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer got no answer', sellerSays: null }] })) }), { status: 200 });
+  };
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 5 unread'));
+  await flush();
+  await flush();
+  assert.deepEqual(asked.sort(), [host, brand, buyer].sort(), 'each once, and not oneself');
+  const pieces = (id) => { const out = []; const walk = (n) => { if (typeof n === 'string') out.push(n); else if (Array.isArray(n)) n.forEach(walk); else if (n?.props) { if (n.props['data-warning']) out.push('▲'); else walk(n.props.children); } }; walk(m.hosts().find((n) => n.type === 'a' && m.textOf(n).includes(id))); return out.join('').replace(/\s+/g, ' '); };
+  assert.match(pieces('offers to run'), /^harbor\.agentplatform@ ▲ offers to run a sovagent for you ?haikus\.agentplatform@ would be yours\./);
+  assert.match(pieces('the brand of'), new RegExp(`the brand of ${brand} ▲ now`));
+  assert.match(pieces('New Job Request'), new RegExp(`The buyer, ${buyer} ▲, wants to hire you`));
+  assert.match(pieces('answered your card'), /^A seller answered your card: Tides ▲/);
+  assert.doesNotMatch(pieces('was accepted'), /▲/);
 });

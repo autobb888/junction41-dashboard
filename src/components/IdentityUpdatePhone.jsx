@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'react-qr-code';
 import CopyButton from './CopyButton';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
+import WarningBadge from './WarningBadge';
 import useIdentityUpdatePhone from '../hooks/useIdentityUpdatePhone';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -91,7 +92,7 @@ function Refusal({ refusal, busy, onRestore }) {
 function Target({ t }) {
   return (
     <li className="text-xs text-gray-200">
-      <span className="capitalize">{t.role}</span>: <strong className="text-white">{t.name}</strong>{' '}
+      <span className="capitalize">{t.role}</span>: <strong className="text-white">{t.name}</strong><WarningBadge account={t.iAddress} name={t.name} />{' '}
       <span className="font-mono text-gray-400 break-all">{t.iAddress}</span>
     </li>
   );

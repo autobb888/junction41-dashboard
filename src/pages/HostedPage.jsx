@@ -43,8 +43,8 @@ function Running({ guest, host, isTheirs, onDone }) {
       {waits?.length > 0 && <Part title={`Your money with ${host}`}><LandedThere guest={guest} host={host} onDone={onDone} /></Part>}
       <Warnings warning={warnings?.sovagent} about={shown(guest.name)} />
       <Warnings warning={warnings?.host} about={host} />
-      {(guest.state === 'live' || (isOwn && guest.stoppedAt)) && <OwnersStop key={guest.stoppedAt ?? 'open'} guest={guest} host={host} onDone={onDone} />}
-      {!isTheirs && <RunItMyself guest={guest} host={host} onDone={onDone} />}
+      {(guest.state === 'live' || (isOwn && guest.stoppedAt)) && <OwnersStop key={guest.stoppedAt ?? 'open'} guest={guest} onDone={onDone} />}
+      {!isTheirs && <RunItMyself guest={guest} onDone={onDone} />}
     </>
   );
 }

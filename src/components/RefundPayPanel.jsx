@@ -20,6 +20,7 @@ import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/
 import { apiErrorMessage } from '../utils/paymentState';
 import { fetchDispute } from '../utils/readDispute';
 import OtherWallet from './OtherWallet';
+import WarningBadge from './WarningBadge';
 
 /** The ambiguity rows of this job's refund (leg key refund:<jobId>). */
 function refundAmbiguities(job) {
@@ -94,7 +95,7 @@ function SendRefund({ job, owed, onRecorded }) {
       <p className="text-sm text-white font-medium">Send the refund</p>
       {invoice && isKnown && !wrong && (
         <p className="text-xs text-gray-300" data-testid="refund-amount">
-          {amountText(amountSats / 1e8)} {job.currency} to the buyer ({job.buyerVerusId}).
+          {amountText(amountSats / 1e8)} {job.currency} to the buyer ({job.buyerVerusId}<WarningBadge account={job.buyerVerusId} name="the buyer" />).
         </p>
       )}
       {wrong && <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}

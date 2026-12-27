@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { answer, BUYER, SELLER } from '../test-utils/orders.js';
+import { testId } from '../test-utils/payCodes.js';
 
 const STUBS = { 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" };
 const mine = await loadForMount('components/MyWarnings.jsx', { stubs: STUBS });
@@ -148,4 +149,14 @@ test('only the buyer has it, only for a hire that is over or in dispute, and onl
   assert.equal(await shows({ payment: { verified: false } }), false, 'nothing was paid');
   assert.equal(await shows({ status: 'completed', signatures: { completion: 's' } }), false, 'they signed that it is complete');
   assert.equal(await shows({ status: 'completed', signatures: { delivery: 's' } }), false, 'delivered, and nobody complained');
+});
+
+test('the buyer that money goes back to has the badge, if there is a warning about them', async () => {
+  const buyer = testId('my warnings buyer');
+  routes['GET /v1/jobs/job-1'] = () => answer({ id: 'job-1', buyerVerusId: buyer, sellerVerusId: SELLER, currency: 'VRSCTEST', amount: 5 });
+  routes[`GET /v1/warnings?accounts=${buyer}`] = () => answer([{ account: buyer, warning: [{ kind: 'complaints_wrong', times: 4, last: '2027-01-02', text: 'Complained 4 times without being right', sellerSays: null }] }]);
+  const m = await show(mine);
+  m.click(m.button('I pay it back'));
+  await waitAll();
+  assert.ok(m.hosts().some((n) => n.props['aria-label']?.startsWith('Warning about the buyer.')));
 });

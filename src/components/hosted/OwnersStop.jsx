@@ -4,11 +4,12 @@ import { requestStatusMessage, submitStatus } from '../../utils/agentStatusToggl
 import { signMessageCommand } from '../../utils/shellQuote';
 import ActionPhoneSign from '../ActionPhoneSign';
 import SignPanel from '../SignPanel';
+import HostName from './HostName';
 
 const NOT_SIGNED = 'The signature isn\'t right. Sign the text again with your own VerusID.';
 
 /** The owner stops new hires, or takes them again. Junction41 writes the text and says who signs it; the host can't lift a stop. */
-export default function OwnersStop({ guest, host, onDone }) {
+export default function OwnersStop({ guest, onDone }) {
   const [step, setStep] = useState({});
   const isStopped = Boolean(guest.stoppedAt);
   const next = isStopped ? 'active' : 'inactive';
@@ -27,7 +28,7 @@ export default function OwnersStop({ guest, host, onDone }) {
   if (!step.isOpen) return <div className="dataset-check"><button type="button" className={isStopped ? 'btn-primary' : 'btn-secondary'} onClick={() => setStep({ isOpen: true })}>{does}</button></div>;
   return (
     <div className="hosted-sign">
-      <p>{isStopped ? `Buyers can hire it again as soon as you have signed, if ${host} runs it then.` : `From then on nobody can hire it, and ${host} can't change that. Hires that are open go on.`}</p>
+      <p>{isStopped ? 'Buyers can hire it again as soon as you have signed, if ' : 'From then on nobody can hire it, and '}<HostName guest={guest} />{isStopped ? ' runs it then.' : " can't change that. Hires that are open go on."}</p>
       <ActionPhoneSign action="agent_status" title={does} payload={{ action: 'agent_status', agentId: guest.sovagent, status: next }} changeKey={next} note="Approve it with your own VerusID, the one that you are signed in with." onDone={onDone} />
       {step.prepared ? (
         <SignPanel

@@ -164,3 +164,11 @@ test('a refusal is told, and nothing more', async () => {
   assert.match(m.text(), /No refund is owed on this job/);
   assert.doesNotMatch(m.text(), /to the buyer|Couldn't read|doesn't match/);
 });
+
+test('the buyer that it goes to has the badge, if there is a warning about them', async () => {
+  const buyer = testId('refund buyer');
+  answers[`/v1/warnings?accounts=${buyer}`] = { data: [{ account: buyer, warning: [{ kind: 'complaints_wrong', times: 4, last: '2027-01-02', text: 'Complained 4 times without being right', sellerSays: null }] }] };
+  const { deeplink, genericRequestDeeplink, ...rest } = payCode(buyer, 10);
+  await panel({ ...rest, deeplink, genericRequestDeeplink }, { of: job({ buyerVerusId: buyer }) });
+  assert.ok(m.hosts().some((n) => n.props['aria-label']?.startsWith('Warning about the buyer.')));
+});

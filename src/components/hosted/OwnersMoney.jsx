@@ -6,8 +6,10 @@ import { haveIt, sentBack } from '../../utils/hosted';
 import { isTxid } from '../../utils/legPay';
 import { coins } from '../../utils/packs';
 import CopyButton from '../CopyButton';
+import HostName from './HostName';
 import DisputeModal from '../DisputeModal';
 import RefundPayPanel from '../RefundPayPanel';
+import WarningBadge from '../WarningBadge';
 
 /** So long has a host to pass money on. */
 const HOURS = rules.junction41['guest-pass-on'].value;
@@ -23,7 +25,7 @@ export function Complaints({ guest, host, onDone }) {
   const [open, setOpen] = useState(null);
   return (
     <>
-      <p>{`Only you can give money back or ask for more. ${host} can say no, or do the work again for nothing.`}</p>
+      <p>Only you can give money back or ask for more. <HostName guest={guest} /> can say no, or do the work again for nothing.</p>
       <ul className="pack-rows">
         {guest.hires.complaints.map((c) => (
           <li key={c.jobId}>
@@ -35,7 +37,7 @@ export function Complaints({ guest, host, onDone }) {
       </ul>
       {open && (
         <DisputeModal
-          role="seller" owner={{ host }} job={hireOf(open, guest)} dispute={{ action: 'pending', raised_by: open.raisedBy === 'sovagent' ? guest.sovagent : 'buyer' }}
+          role="seller" owner={{ host, account: guest.host, warning: guest.warnings?.host }} job={hireOf(open, guest)} dispute={{ action: 'pending', raised_by: open.raisedBy === 'sovagent' ? guest.sovagent : 'buyer' }}
           onClose={() => setOpen(null)} onAction={onDone}
         />
       )}
@@ -63,7 +65,7 @@ function Returned({ refund, onDone }) {
   }
   return (
     <div className="my-warning-pay">
-      <p>{`Send ${inCoins(refund.amount)} to`} <code>{refund.to}</code> <CopyButton text={refund.to} /></p>
+      <p>{`Send ${inCoins(refund.amount)} to`} <code>{refund.to}</code><WarningBadge account={refund.to} name={refund.to} /> <CopyButton text={refund.to} /></p>
       <label htmlFor={id}>Transaction of the payment</label>
       <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setStep({}); }} />
       <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={name}>Name the transaction</button>
@@ -98,7 +100,7 @@ export function LandedThere({ guest, host, onDone }) {
   }
   return (
     <>
-      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there. They pass it on, and Junction41 sees that on the chain. Or you say that you have it. If neither happens for ${HOURS} hours, everybody sees a warning that ${host} kept money that belongs to you.`}</p>
+      <p>These buyers paid the sovagent itself and not you. <HostName guest={guest} />{` has the key there. They pass it on, and Junction41 sees that on the chain. Or you say that you have it. If neither happens for ${HOURS} hours, everybody sees a warning that ${host} kept money that belongs to you.`}</p>
       <ul className="pack-rows">
         {guest.waits.map((w) => (
           <li key={`${w.jobId}:${w.paidAt}`}>

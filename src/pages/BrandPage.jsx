@@ -155,7 +155,7 @@ function Brand({ brand, list }) {
   return (
     <>
       <article className="card">
-        <h1>{profile?.name ? <>{shown(profile.name)} <span className="brand-id">{accountText(brand)}</span></> : accountText(brand)}</h1>
+        <h1>{profile?.name ? <>{shown(profile.name)} <span className="brand-id">{accountText(brand)}</span></> : accountText(brand)}<WarningBadge account={brand.id} warning={brand.warning} name={accountText(brand)} /></h1>
         {brand.name && <p className="dataset-id">{brand.id}</p>}
         {ENDED[state] && <p role="status" className="dataset-first">{ENDED[state]}</p>}
         <Checked checked={checked} />

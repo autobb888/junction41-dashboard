@@ -7,6 +7,7 @@ import { formatDateTime } from '../../utils/date';
 import { unreadCountFrom } from '../../utils/notifications';
 import { useSwam } from '../../swam/SwamContext';
 import MenuButton from './MenuButton';
+import Told, { marksOf } from './Told';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 /** Whoever runs a sovagent for somebody else does it with their program, and has no page here. */
@@ -82,13 +83,15 @@ export default function BellMenu() {
     return `/sovagent/${encodeURIComponent(data.sellerVerusId)}?dataset=${encodeURIComponent(data.datasetId)}`;
   }
 
-  const row = (n) => (
-    <>
-      <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>{n.title}</span>
-      {n.body && <span className="block text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>{n.body}</span>}
+  const row = (n) => {
+    const marks = marksOf(n, me);
+    const told = (part) => <Told text={n[part] ?? ''} marks={marks.filter((m) => m.in === part)} />;
+    return (<>
+      <span className="block text-sm" style={{ color: 'var(--text-primary)' }}>{told('title')}</span>
+      {n.body && <span className="block text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>{told('body')}</span>}
       <span className="block text-xs mt-0.5" style={{ color: 'var(--text-tertiary)' }}>{formatDateTime(n.createdAt, '')}</span>
-    </>
-  );
+    </>);
+  };
   const rowClass = 'hover-bg-subtle block w-full text-left px-4 py-2.5 border-b';
   const rowStyle = { borderColor: 'var(--border-subtle)' };
 

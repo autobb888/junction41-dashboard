@@ -25,6 +25,7 @@ import { answerStep, isSignedOffer, reworkYes, signsSteps } from '../utils/signe
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
 import { formatDateTime } from '../utils/date';
+import WarningBadge from './WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -44,7 +45,7 @@ const ANOTHER_ANSWER = ['DISPUTE_CHANGED', 'OFFER_CHANGED'];
 
 /**
  * `onStale`: the dispute isn't what this window shows any more; whoever has it reads it again.
- * `owner`: { host } where the seller's side is the owner of a sovagent that somebody else runs. They aren't told a word of the hire.
+ * `owner`: { host, account, warning } of whoever runs the sovagent, where the seller's side is the owner of a sovagent that somebody else runs. They aren't told a word of the hire.
  */
 export default function DisputeModal({ job, dispute: found, role, owner, onClose, onAction, onStale }) {
   const { user } = useAuth();
@@ -60,6 +61,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
   const [part, setRefundPercent] = useState(isWholeOnly ? 100 : 50);
   const action = isWholeOnly ? 'refund' : picked;
   const isOwn = isOwnComplaint(job, found); // the seller's: no "no", and at least what the hire promises
+  const host = owner && <>{owner.host}<WarningBadge account={owner.account} warning={owner.warning} name={owner.host} /></>;
   const least = !isOwn ? 10 : owner ? 1 : leastBack(job); // an owner isn't told what the hire promises: the server says it, should it be more
   const refundPercent = isWholeOnly ? 100 : Math.max(part, isOwn ? least : 0);
   const isAll = isWholeOnly || (isOwn && least === 100 && action === 'refund');
@@ -405,7 +407,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         {/* Respond phase — agent */}
         {isRespondPhase && (
           <>
-            {owner ? <p className="text-sm text-gray-300 mb-3">{`This page doesn't tell you what it is about. Ask ${owner.host} before you answer.`}</p> : (
+            {owner ? <p className="text-sm text-gray-300 mb-3">{"This page doesn't tell you what it is about. Ask "}{host}{' before you answer.'}</p> : (
               <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
                 <p className="text-xs text-gray-500 mb-1">{isOwn ? 'You wrote:' : 'Buyer says:'}</p>
                 <p className="text-sm text-gray-300 italic">{reasonWords}</p>
@@ -495,7 +497,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               maxLength={2000}
               aria-label={owner ? 'Your answer to the complaint' : 'Response to dispute'}
             />}
-            {!sealed && (owner ? <p className="dataset-hint">{`The buyer, ${owner.host} and Junction41 can read what you write.`}</p> : <HireReaders job={job} />)}
+            {!sealed && (owner ? <p className="dataset-hint">{'The buyer, '}{host}{' and Junction41 can read what you write.'}</p> : <HireReaders job={job} />)}
             {(sealed || response.length >= 1) && signatureSection(respondMsg, answerSigned)}
             <button
               onClick={handleRespond}

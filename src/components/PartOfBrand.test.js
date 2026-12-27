@@ -5,6 +5,7 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
 import { skillForSale } from '../test-utils/skills.js';
 import { card, HARBOUR, listing, PILOT } from '../test-utils/brands.js';
+import { testId } from '../test-utils/payCodes.js';
 
 const none = 'export default function Stub() { return null; }';
 const mount = await loadForMount(null, {
@@ -27,6 +28,7 @@ const mount = await loadForMount(null, {
 });
 let open = [];
 afterEach(() => { open.forEach((m) => m.mounted && m.unmount()); open = []; });
+globalThis.fetch = async () => new Response(JSON.stringify({ data: [] }), { status: 200 });
 function show(props) {
   globalThis.__went = [];
   const m = mount(props);
@@ -73,4 +75,19 @@ test('it stands on every card of a seller, of data and of a skill', () => {
   assert.equal(m.hosts().filter((n) => n.type === 'a' && String(n.props.href).startsWith('/brand/')).length, 4, 'the featured card is a link itself');
   const bare = show({ service: listing({ brand: null }), dataset: { ...dataset, brand: null }, skill: { ...skillForSale(), brand: null } });
   for (const at of ['grid', 'list', 'featured', 'dataset', 'skill']) assert.doesNotMatch(bare.at(at), /Part of/, at);
+});
+
+test('a warning about the main account stands beside the brand, as a mark; where the seller is that account, its own badge says it', async () => {
+  const main = testId('main account of a brand');
+  const asked = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response(JSON.stringify({ data: [{ account: main, warning: [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January', sellerSays: null }] }] }), { status: 200 }); };
+  try {
+    const marks = async (line) => { const m = show({ line }); for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); return m.hosts().filter((n) => n.props['data-warning']).map((n) => n.props.className); };
+    assert.deepEqual(await marks({ brand: card({ id: main }), seller: PILOT }), ['warning-badge warning-mark']);
+    assert.deepEqual(await marks({ brand: card({ id: main }), seller: PILOT, plain: true }), ['warning-badge warning-mark']);
+    assert.deepEqual(await marks({ brand: card({ id: main }), seller: main }), []);
+    assert.deepEqual(await marks({ brand: { ...card({ id: main }), warning: null }, seller: PILOT }), [], 'what Junction41 gives with the brand is taken');
+    assert.equal(asked.filter((url) => url.includes(main)).length, 1, 'one question for all of them');
+  } finally { globalThis.fetch = was; }
 });

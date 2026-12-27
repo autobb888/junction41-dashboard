@@ -289,3 +289,32 @@ test('the menu has it only for whoever has one, and an older Junction41 isn\'t a
   assert.equal((await show({ user: { verusId: 'iOwner' } }, menu)).text(), 'it is in the menu');
   assert.equal(sent('GET /v1/me/guests').length, 2, 'once for each account');
 });
+
+const hasMark = (n) => (Array.isArray(n) ? n.some(hasMark) : Boolean(n?.props) && (Boolean(n.props['data-warning']) || hasMark(n.props.children)));
+test('wherever a sentence names the host, the mark of a warning stands right after the name', async () => {
+  rows = [live({
+    warnings: { sovagent: null, host: HOST_WARNING }, waits: [{ jobId: 'j-7', amount: '3', paidAt: '2026-12-25T10:00:00.000Z' }],
+    hires: { open: 1, done: 0, paid: '10', complaints: [complaint()], refunds: [refund()] },
+  })];
+  const m = await show();
+  const marked = () => m.hosts().filter((n) => ['p', 'summary', 'li'].includes(n.type) && hasMark(n.props.children)).map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
+  for (const start of [/^Only you can give money back or ask for more\. harbor/, /^These buyers paid the sovagent itself/, /^Take it back from harbor/, /^In Verus Mobile/]) assert.ok(marked().some((t) => start.test(t)), String(start));
+  await m.press('Stop new hires');
+  assert.ok(marked().some((t) => /^From then on nobody can hire it, and harbor/.test(t)));
+  const before = m.hosts().filter((n) => n.props['data-warning']).length;
+  await m.press('Answer');
+  const said = m.hosts().filter((n) => n.type === 'p').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
+  assert.ok(said.some((t) => /^This page doesn't tell you what it is about\. Ask harbor\.agentplatform@ Warning before you answer\.$/.test(t)), said.join('\n'));
+  assert.ok(said.some((t) => /^The buyer, harbor\.agentplatform@ Warning and Junction41 can read what you write\.$/.test(t)));
+  assert.equal(m.hosts().filter((n) => n.props['data-warning']).length, before + 2);
+  assert.deepEqual(calls.filter(([w]) => w === 'GET /v1/warnings'), [], 'it came with the list');
+});
+
+test('the buyer that money goes back to has the badge too, once Junction41 says that there is a warning', async () => {
+  const buyer = testId('a buyer known for something');
+  rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund({ why: 'returned', legId: 'hire:j-back', to: buyer })] } })];
+  routes['GET /v1/warnings'] = () => res(200, { data: [{ account: buyer, warning: HOST_WARNING }] });
+  const m = await show();
+  await m.press('Pay it back');
+  assert.ok(m.hosts().some((n) => n.props['aria-label']?.startsWith(`Warning about ${buyer}.`)));
+});

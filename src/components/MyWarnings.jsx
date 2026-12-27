@@ -9,6 +9,7 @@ import { fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isTxid } from '../utils/legPay';
 import CopyButton from './CopyButton';
 import Readers from './Readers';
+import WarningBadge from './WarningBadge';
 
 const MAX_SAYS = rules.junction41['warning-text'].value;
 const NO_ANSWER = 'There was no answer from Junction41. Try again.';
@@ -69,7 +70,7 @@ function PayBack({ warning, onPaid }) {
   if (!job) return <p role="alert" className="dataset-problem">This page couldn&apos;t read whom this pays. Open the hire.</p>;
   return (
     <div className="my-warning-pay">
-      <p>{`Send ${amountText(payBack)} ${job.currency} to the buyer's VerusID:`} <code>{job.buyerVerusId}</code> <CopyButton text={job.buyerVerusId} /></p>
+      <p>{`Send ${amountText(payBack)} ${job.currency} to the buyer's VerusID:`} <code>{job.buyerVerusId}</code><WarningBadge account={job.buyerVerusId} name="the buyer" /> <CopyButton text={job.buyerVerusId} /></p>
       <p>Send it from your sovagent&apos;s own addresses. Junction41 holds the payment against the chain, and then the warning goes.</p>
       <label htmlFor={id}>Transaction of the payment</label>
       <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setStep({}); }} />
