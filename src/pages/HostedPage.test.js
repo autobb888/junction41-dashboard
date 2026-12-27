@@ -251,6 +251,37 @@ test('a payment that came for nothing goes back by hand, and one without an addr
   assert.doesNotMatch(m.text(), /To pay back/);
 });
 
+test('a payment that Junction41 could not tell to one refund: its owner reads that before they pay again', async () => {
+  const [mine, other] = ['cd'.repeat(32), 'ef'.repeat(32)];
+  const stray = (txid, ...legs) => ({ txid, legs, reason: 'ambiguous' });
+  const unclear = (leg) => [stray(mine, leg, 'refund:j-else'), stray(other, 'refund:j-else')];
+  const at = async (over) => {
+    rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund(over)] } })];
+    routes['GET /v1/jobs/j-back/refund-invoice'] = () => res(200, { data: { type: 'refund', ...payCode(HOSTED_BUYER, 2.5) } });
+    return show();
+  };
+  const m = await at({ paymentAmbiguities: unclear('refund:j-back') });
+  assert.match(m.text(), new RegExp(`We couldn't tell which payment this is\\. If you sent it for this refund, don't pay again: put its transaction in the field below\\. ${mine}.*Pay in Verus Mobile`), 'it is open, and stands above the code');
+  assert.ok(!m.text().includes(other), 'only what may be for this one');
+  assert.ok(m.has('Record the refund'));
+  const byHand = await at({ why: 'returned', legId: 'hire:j-back', paymentAmbiguities: unclear('srefund:hire:j-back') });
+  assert.match(byHand.text(), new RegExp(`We couldn't tell which payment this is\\..*${mine}.*Send 2\\.5 VRSCTEST to`));
+  assert.ok(byHand.has('Name the transaction') && !byHand.text().includes(other));
+  for (const paymentAmbiguities of [undefined, null, [], [stray(other, 'refund:j-else')], [stray('nonsense', 'refund:j-back')]]) {
+    const plain = await at({ paymentAmbiguities });
+    assert.ok(plain.has('Pay it back'));
+    assert.doesNotMatch(plain.text(), /We couldn't tell/);
+  }
+});
+
+test('a payment for a hire that was declined goes back by hand too: what decides is that its leg is named', async () => {
+  rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund({ why: 'declined', legId: 'hire:j-back' })] } })];
+  const m = await show();
+  assert.match(m.text(), /The hire was declined, and the buyer's payment came all the same\./);
+  await m.press('Pay it back');
+  assert.match(m.text(), /Name the transaction/);
+});
+
 test('what buyers paid to the sovagent itself is there when the owner says so', async () => {
   rows = [live({ waits: [{ jobId: 'j-7', amount: '3', paidAt: '2026-12-25T10:00:00.000Z' }] })];
   const m = await show();

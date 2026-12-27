@@ -99,6 +99,9 @@ export function ambiguityNotice(job) {
   return { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: list.map((a) => a.txid) };
 }
 
+/** The transactions of `list` (paymentAmbiguities) that may be for this leg. */
+export const unclearFor = (list, leg) => (Array.isArray(list) ? list : []).filter((a) => a && isTxid(a.txid) && Array.isArray(a.legs) && a.legs.includes(leg)).map((a) => a.txid);
+
 /** Fix round 1 (M2): the notice for an extra payment (paymentAmbiguities with reason 'extra'), or null. */
 export function extraPaymentNotice(job) {
   const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason === 'extra') : [];

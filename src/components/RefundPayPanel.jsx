@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { apiFetch } from '../utils/api';
 import { usePayLink } from '../hooks/usePayLink';
-import { isTxid, AMBIGUOUS_PAYMENT_MESSAGE } from '../utils/legPay';
+import { isTxid } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { refundDue } from '../utils/disputeNext';
@@ -20,13 +20,8 @@ import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/
 import { apiErrorMessage } from '../utils/paymentState';
 import { fetchDispute } from '../utils/readDispute';
 import OtherWallet from './OtherWallet';
+import UnclearRefunds from './UnclearRefunds';
 import WarningBadge from './WarningBadge';
-
-/** The ambiguity rows of this job's refund (leg key refund:<jobId>). */
-function refundAmbiguities(job) {
-  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities : [];
-  return list.filter((a) => a && isTxid(a.txid) && Array.isArray(a.legs) && a.legs.includes(`refund:${job.id}`)).map((a) => a.txid);
-}
 
 /** `owed`: what is owed, for the owner of a sovagent that somebody else runs. They can't read the dispute, only what they have to pay. */
 export default function RefundPayPanel(props) {
@@ -89,10 +84,10 @@ function SendRefund({ job, owed, onRecorded }) {
   const amountSats = isKnown ? toSats(owed ?? refundDue(job, dispute)) : null;
   const { link, other, wrong } = usePayLink(isKnown ? invoice : null, { address: job.buyerVerusId, amountSats });
   const fitsQr = link && link.length <= QR_MAX_CHARS;
-  const ambiguous = refundAmbiguities(job);
   return (
     <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }} data-testid="refund-pay">
       <p className="text-sm text-white font-medium">Send the refund</p>
+      <UnclearRefunds list={job.paymentAmbiguities} leg={`refund:${job.id}`} />
       {invoice && isKnown && !wrong && (
         <p className="text-xs text-gray-300" data-testid="refund-amount">
           {amountText(amountSats / 1e8)} {job.currency} to the buyer ({job.buyerVerusId}<WarningBadge account={job.buyerVerusId} name="the buyer" />).
@@ -119,12 +114,6 @@ function SendRefund({ job, owed, onRecorded }) {
             the payment for something else too (another refund to this buyer, or a job between you of the same amount). Then
             this page lists it and asks you to paste the transaction ID below.
           </p>
-        </div>
-      )}
-      {ambiguous.length > 0 && (
-        <div className="text-xs text-amber-300" role="status" data-testid="refund-ambiguous">
-          <p>{AMBIGUOUS_PAYMENT_MESSAGE}</p>
-          {ambiguous.map((t) => <p key={t} className="font-mono break-all">{t}</p>)}
         </div>
       )}
       <div className="space-y-2">

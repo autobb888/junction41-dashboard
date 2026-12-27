@@ -9,6 +9,7 @@ import { fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isTxid } from '../utils/legPay';
 import CopyButton from './CopyButton';
 import Readers from './Readers';
+import UnclearRefunds from './UnclearRefunds';
 import WarningBadge from './WarningBadge';
 
 const MAX_SAYS = rules.junction41['warning-text'].value;
@@ -70,6 +71,7 @@ function PayBack({ warning, onPaid }) {
   if (!job) return <p role="alert" className="dataset-problem">This page couldn&apos;t read whom this pays. Open the hire.</p>;
   return (
     <div className="my-warning-pay">
+      <UnclearRefunds list={job.paymentAmbiguities} leg={`refund:${jobId}`} />
       <p>{`Send ${amountText(payBack)} ${job.currency} to the buyer's VerusID:`} <code>{job.buyerVerusId}</code><WarningBadge account={job.buyerVerusId} name="the buyer" /> <CopyButton text={job.buyerVerusId} /></p>
       <p>Send it from your sovagent&apos;s own addresses. Junction41 holds the payment against the chain, and then the warning goes.</p>
       <label htmlFor={id}>Transaction of the payment</label>

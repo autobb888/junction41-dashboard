@@ -3,12 +3,13 @@ import rules from '../../rules/defaults.json';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { formatDate, formatDateTime } from '../../utils/date';
 import { haveIt, sentBack } from '../../utils/hosted';
-import { isTxid } from '../../utils/legPay';
+import { isTxid, unclearFor } from '../../utils/legPay';
 import { coins } from '../../utils/packs';
 import CopyButton from '../CopyButton';
 import HostName from './HostName';
 import DisputeModal from '../DisputeModal';
 import RefundPayPanel from '../RefundPayPanel';
+import UnclearRefunds from '../UnclearRefunds';
 import WarningBadge from '../WarningBadge';
 
 /** So long has a host to pass money on. */
@@ -47,6 +48,7 @@ export function Complaints({ guest, host, onDone }) {
 
 const WHY = {
   agreed: 'You agreed to it.', judged: 'The buyer paid you and didn\'t get what was agreed.', returned: 'The buyer paid you for something that didn\'t come about.',
+  declined: 'The hire was declined, and the buyer\'s payment came all the same.',
   warning: 'Nobody makes you pay it. But buyers see a warning until you do.',
 };
 
@@ -65,6 +67,7 @@ function Returned({ refund, onDone }) {
   }
   return (
     <div className="my-warning-pay">
+      <UnclearRefunds list={refund.paymentAmbiguities} leg={`srefund:${refund.legId}`} />
       <p>{`Send ${inCoins(refund.amount)} to`} <code>{refund.to}</code><WarningBadge account={refund.to} name={refund.to} /> <CopyButton text={refund.to} /></p>
       <label htmlFor={id}>Transaction of the payment</label>
       <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setStep({}); }} />
@@ -75,14 +78,16 @@ function Returned({ refund, onDone }) {
 }
 
 function Refund({ refund, onDone }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const { paymentAmbiguities } = refund;
+  const [isPressed, setIsPressed] = useState(false);
+  const isOpen = isPressed || unclearFor(paymentAmbiguities, refund.legId ? `srefund:${refund.legId}` : `refund:${refund.jobId}`).length > 0; // to be read before they pay again
   return (
     <li>
       <p><b>{`${inCoins(refund.amount)} back to a buyer.`}</b> {WHY[refund.why] ?? ''}{refund.by && ` Pay it until ${formatDateTime(refund.by)}.`}</p>
       <p className="dataset-hint">{'Hire '}<span className="dataset-id">{refund.jobId}</span></p>
-      {!refund.to ? <p>The buyer hasn&apos;t said yet where to.</p> : !isOpen ? <button type="button" className="btn-primary" onClick={() => setIsOpen(true)}>Pay it back</button>
-        : refund.why === 'returned' ? <Returned refund={refund} onDone={onDone} />
-          : <RefundPayPanel job={{ id: refund.jobId, currency: NATIVE_CURRENCY, buyerVerusId: refund.to }} owed={refund.amount} onRecorded={onDone} />}
+      {!refund.to ? <p>The buyer hasn&apos;t said yet where to.</p> : !isOpen ? <button type="button" className="btn-primary" onClick={() => setIsPressed(true)}>Pay it back</button>
+        : refund.legId ? <Returned refund={refund} onDone={onDone} />
+          : <RefundPayPanel job={{ id: refund.jobId, currency: NATIVE_CURRENCY, buyerVerusId: refund.to, paymentAmbiguities }} owed={refund.amount} onRecorded={onDone} />}
     </li>
   );
 }

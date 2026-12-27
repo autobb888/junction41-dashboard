@@ -108,6 +108,17 @@ test('paying back: the amount and the buyer of that hire, then the transaction; 
   assert.equal(n.hosts().some((x) => x.type === 'button' && n.textOf(x) === 'I pay it back'), false);
 });
 
+test('a payment that Junction41 could not tell to one refund stands above the address: nobody sends the money twice', async () => {
+  const other = 'ef'.repeat(32);
+  const job = { id: 'job-1', buyerVerusId: BUYER, sellerVerusId: SELLER, currency: 'VRSCTEST', amount: 5, paymentAmbiguities: [{ txid: TXID, legs: ['refund:job-1', 'refund:job-2'], reason: 'ambiguous' }, { txid: other, legs: ['ext:e1'], reason: 'ambiguous' }] };
+  routes['GET /v1/jobs/job-1'] = () => answer(job);
+  const m = await show(mine);
+  m.click(m.button('I pay it back'));
+  await waitAll();
+  assert.match(m.text(), new RegExp(`We couldn't tell which payment this is\\..*${TXID}.*Send 2\\.5 VRSCTEST`));
+  assert.ok(!m.text().includes(other));
+});
+
 test('a hire that cannot be read, or of another seller, gives no address to pay', async () => {
   for (const job of [answer({ code: 'INTERNAL' }, 500), answer({ id: 'job-2', buyerVerusId: BUYER, currency: 'VRSCTEST' }), answer({ id: 'job-1', buyerVerusId: 'mia', currency: 'VRSCTEST' })]) {
     routes['GET /v1/jobs/job-1'] = () => job;
