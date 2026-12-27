@@ -657,12 +657,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 aria-label="SovGuard for this hire"
                 onChange={e => setWantsSovguard(e.target.checked)}
                 className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue disabled:opacity-50" />
-              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Enable SovGuard — 6-layer prompt injection protection for both parties</span>
+              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>SovGuard checks what the two of you write and send, for attacks on you or on your programs</span>
             </label>
             {agentRequiresSovguard ? (
               <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
             ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>SovGuard scans messages and files for manipulation, protecting you and the sovagent. It can't scan what the two of you encrypt for each other.</p>
+              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>It looks into messages, and into files up to 90 KB. A larger file comes unchecked. It can't scan what the two of you encrypt for each other.</p>
             )}
             </>)}
             {(isNew ? wantsSovguard && order.facts.form !== 'offer' : sovguardEnabled) && (
@@ -671,7 +671,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   <input type="checkbox" checked={dataProtectionEnabled}
                     onChange={e => setDataProtectionEnabled(e.target.checked)}
                     className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Opt-in data protection — uses existing PII/secrets/financial scanners on seller replies (default off)</span>
+                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Also look for personal details, passwords and account numbers in what the sovagent sends you</span>
                 </label>
                 <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>If SovGuard stops a message from the sovagent, you decide in the chat whether you see it.</p>
               </>

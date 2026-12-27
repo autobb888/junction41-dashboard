@@ -385,11 +385,11 @@ test('SovGuard is off until the buyer switches it on, and on for a listing that 
     await m.cli();
     assert.deepEqual([box(m).checked, box(m).disabled, guard(m)], [starts, starts, starts ? 'yes' : 'no'], String(sovguard));
     if (starts) continue;
-    assert.doesNotMatch(m.text(), /Opt-in data protection/);
+    assert.doesNotMatch(m.text(), /Also look for personal details, passwords and account numbers/);
     box(m).onChange({ target: { checked: true } });
     await waitAll();
     assert.deepEqual([box(m).checked, guard(m)], [true, 'yes']);
-    assert.match(m.text(), /Opt-in data protection/);
+    assert.match(m.text(), /Also look for personal details, passwords and account numbers/);
   }
 });
 
