@@ -333,6 +333,11 @@ details + section.seller-promises { margin-top: 10px; }
 .dataset-hint { font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; color: var(--text-secondary); }
 .dataset-problem { font-size: var(--text-sm); overflow-wrap: anywhere; color: var(--status-error); }
 .dataset-rounded { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; color: var(--status-warning); }
+.skill-say { display: grid; gap: 14px; min-width: 0; margin-top: 12px; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; font-size: var(--text-sm); }
+.skill-say-choices { display: grid; gap: 8px; min-width: 0; }
+.skill-say-choices legend { margin-bottom: 8px; font-weight: 600; color: var(--text-primary); }
+.skill-say-choices > div { display: flex; align-items: baseline; gap: 9px; }
+.skill-say code { overflow-wrap: anywhere; }
 .skill-found { display: grid; gap: 12px; font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
 .skill-found h4 { font-weight: 600; color: var(--text-primary); }
 .skill-found ul { list-style: disc; margin-left: 18px; }

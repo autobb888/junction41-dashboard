@@ -18,14 +18,16 @@ const load = await loadForMount('pages/SkillPage.jsx', { stubs: {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, loading: false, requireAuth() { globalThis.__asked += 1; } }; }',
   'context/IdentityContext': "export function useDisplayName(v) { return v === 'iSeller' ? 'harbour@' : v; }",
   'swam/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job) }; }',
+  'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('img', { alt: 'QR', 'data-code': p.value }); }",
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => globalThis.__worker();',
   '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('dialog', null, 'WINDOW'); }",
 } });
 
-let skill; let calls; let mounted; let checked; let status;
+let skill; let calls; let mounted; let checked; let status; let phone; let sent;
 const before = {};
 beforeEach(() => {
   Object.assign(before, { document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch, sessionStorage: globalThis.sessionStorage });
+  phone = { status: 'pending' }; sent = [];
   skill = skillForSale({ page: true }); calls = []; mounted = []; checked = []; status = 200;
   Object.assign(globalThis, {
     __went: [], __asked: 0, __hired: [], __modal: null, __user: { verusId: 'iMe' }, sessionStorage: fakeStorage(),
@@ -33,8 +35,11 @@ beforeEach(() => {
     document: { title: '', activeElement: null, body: { style: {} }, addEventListener() {}, removeEventListener() {} },
     __worker: () => ({ stop() {}, async checkSkill({ file, record }) { checked.push(file.name); return checkSkill(new Uint8Array(await file.arrayBuffer()), record, sha256); } }),
   });
-  globalThis.fetch = async (url) => {
+  globalThis.fetch = async (url, init = {}) => {
     calls.push(String(url));
+    if (url === '/v1/action-consent/challenge') { sent.push(JSON.parse(init.body)); return Response.json({ data: { challengeId: 'c1', deeplink: 'verus://1/abc', message: 'J41-PACKAGE-RESULT|v:1', lines: ['You warn about it'] } }); }
+    if (url === '/v1/action-consent/status/c1') return Response.json({ data: phone });
+    if (url === '/v1/action-consent/confirm/c1') return Response.json({ data: { action: 'skill_result', updated: true } });
     if (url === '/v1/version') return Response.json({ version: '1', features: ['reports-v1', 'skills-v1'] });
     if (url === '/v1/skills/iSeller/tides') return Response.json(status === 200 ? { data: skill } : {}, { status });
     return Response.json({ data: { id: 's-skills', offer: null } });
@@ -62,7 +67,7 @@ test('everything that is known of a skill stands before the button', async () =>
   for (const { title } of Object.values(NEEDS)) assert.ok(m.says().includes(title), title);
   assert.match(m.says(), /Programs it starts python3/);
   assert.match(m.says(), /Files \(2\) 1 of them is a script, .*scripts\/tides\.py script 49 B [0-9a-f]{64} SKILL\.md \d+ B [0-9a-f]{64}/);
-  assert.match(m.says(), /What others found Nobody has said yet what they found in it\. You looked inside\? You can't say it on this site yet: a phone wallet can't sign a result so far\./);
+  assert.match(m.says(), /What others found Nobody has said yet what they found in it\. You looked inside\? Say what you found, and sign it with your phone\./);
 });
 
 test('what others found: warnings as they come, with the reason in words, who signed it and the text itself', async () => {
@@ -142,4 +147,62 @@ test('a skill that is gone says so, and one that could not be read can be tried 
   m.click(m.button('Try again'));
   await flush();
   assert.match(m.says(), /Tide tables/);
+});
+
+// ── Whoever looked inside says it, with a phone ─────────────────────────────
+const { createHash } = await import('node:crypto');
+const canSign = (m) => m.hosts().some((n) => n.type === 'button' && /Show phone code/.test(m.textOf(n)));
+async function saying() {
+  const m = await page();
+  m.click(m.button('Say what you found'));
+  return m;
+}
+
+test('nothing found: it is said for exactly this edition, and once the phone has signed the list is read again', async () => {
+  const m = await saying();
+  assert.equal(canSign(m), false, 'nothing is chosen yet');
+  assert.match(m.says(), /Everybody can read this/);
+  m.change(m.byLabel('Looked at it and found nothing. That is no promise.'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(sent, [{ action: 'skill_result', package: skill.edition.sha256, result: 'nothing-found' }]);
+  phone = { status: 'awaiting_confirm' };
+  skill = { ...skill, found: { nothing: 1, warnings: 0 }, results: [{ signer: 'iMe', result: 'nothing-found', reason: null, report: null, signedAt: 1796000000, text: 'T', signature: 'dp1:AgX', signatureScheme: 'datapacket-sha256' }] };
+  document.visibilityState = 'visible';
+  await new Promise((r) => setTimeout(r, 3200));
+  await flush();
+  assert.match(m.says(), /Junction41 keeps what you signed\./);
+  assert.match(m.says(), /1 person looked at it and found nothing/);
+  assert.match(m.says(), /Signed with a phone\. To check it yourself, take the signature without dp1:/);
+});
+
+test('a warning has its reason; "something else" needs a report, of which only the fingerprint leaves this computer', async () => {
+  const m = await saying();
+  m.change(m.byLabel('Warns about it.'));
+  assert.equal(canSign(m), false);
+  m.change(m.byLabel(RESULT_REASONS.sends));
+  m.click(m.button('Show phone code'));
+  await flush();
+  m.change(m.byLabel(RESULT_REASONS.other));
+  assert.equal(canSign(m), false);
+  const report = new File(['It calls a website at night.'], 'report.txt');
+  m.act(() => m.byLabel('Add your report').props.onChange({ target: { files: [report], value: 'x' } }));
+  await flush();
+  assert.match(m.says(), /report\.txt, fingerprint/);
+  m.click(m.button('Show phone code'));
+  await flush();
+  const said = { action: 'skill_result', package: skill.edition.sha256, result: 'warning' };
+  assert.deepEqual(sent, [{ ...said, reason: 'sends' }, { ...said, reason: 'other', report: createHash('sha256').update('It calls a website at night.').digest('hex') }]);
+  m.change(m.byLabel('Looked at it and found nothing. That is no promise.'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(sent[2], { action: 'skill_result', package: skill.edition.sha256, result: 'nothing-found' }, 'nothing of the warning is left');
+});
+
+test('nobody says it of their own skill, and who isn\'t signed in is asked to first', async () => {
+  globalThis.__user = { verusId: 'iSeller' };
+  assert.doesNotMatch((await page()).says(), /You looked inside/);
+  globalThis.__user = null;
+  await saying();
+  assert.equal(globalThis.__asked, 1);
 });

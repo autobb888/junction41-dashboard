@@ -28,6 +28,7 @@ const TITLES = {
   api_access: 'Request API access',
   brand_link: 'Offer the link',
   guest_agree: 'Say yes',
+  skill_result: 'Say what you found',
 };
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';

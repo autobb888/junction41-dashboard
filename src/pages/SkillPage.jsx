@@ -7,6 +7,7 @@ import PartOfBrand from '../components/PartOfBrand';
 import Report from '../components/Report';
 import { ListingPromises } from '../components/SellerPromises';
 import FreeSkill from '../components/skills/FreeSkill';
+import SaySkill from '../components/skills/SaySkill';
 import { SkillFiles, SkillNeeds, SkillResults } from '../components/skills/SkillFacts';
 import Warnings from '../components/Warnings';
 import { useAuth } from '../context/AuthContext';
@@ -19,7 +20,7 @@ import { canHireHere, contentsText, datasetListing, editionText, listingPrice } 
 import { shown } from '../utils/visibleText';
 import WarningBadge from '../components/WarningBadge';
 
-function Skill({ skill }) {
+function Skill({ skill, onSaid }) {
   const navigate = useNavigate();
   const { hired } = useSwam();
   const { user, loading, requireAuth } = useAuth();
@@ -57,7 +58,7 @@ function Skill({ skill }) {
       </article>
       <SkillNeeds needs={skill.needs} />
       <SkillFiles files={skill.files} />
-      <SkillResults found={skill.found} results={skill.results} />
+      <SkillResults found={skill.found} results={skill.results}><SaySkill skill={skill} onSaid={onSaid} /></SkillResults>
       {buying && (
         <HireModal
           service={buying} agent={{ name: buying.agentName, id: buying.verusId }} onClose={() => setBuying(null)}
@@ -93,7 +94,7 @@ export default function SkillPage() {
           <button type="button" className="btn-secondary" onClick={() => { setRead({}); setTurn(turn + 1); }}>Try again</button>
         </div>
       )}
-      {skill && <ListingBoundary key={place} instead={cantShow}><Skill skill={skill} /></ListingBoundary>}
+      {skill && <ListingBoundary key={place} instead={cantShow}><Skill skill={skill} onSaid={() => setTurn(turn + 1)} /></ListingBoundary>}
     </div>
   );
 }

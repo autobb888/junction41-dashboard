@@ -51,6 +51,9 @@ export function SkillFiles({ files }) {
   );
 }
 
+/** A phone doesn't sign the text itself but its fingerprint, as a data packet, and Junction41 writes that before the signature. */
+const byPhone = (signature) => signature.startsWith('dp1:');
+
 function Result({ is: { signer, result, reason, report, signedAt, text, signature } }) {
   const name = useDisplayName(signer);
   return (
@@ -61,14 +64,15 @@ function Result({ is: { signer, result, reason, report, signedAt, text, signatur
         <summary>What they signed</summary>
         <code>{shown(text)}</code>
         <code>{shown(signature)}</code>
+        {byPhone(signature) && <p className="dataset-hint">Signed with a phone. To check it yourself, take the signature without dp1: and hold it against the SHA-256 of the text (datahash of verifysignature).</p>}
         {report && <p className="dataset-hint">They wrote a report and keep it. Ask them for it: the text above has its fingerprint.</p>}
       </details>
     </li>
   );
 }
 
-/** What others found in exactly this package. They signed it, and Junction41 only keeps it. */
-export function SkillResults({ found, results }) {
+/** What others found in exactly this package. They signed it, and Junction41 only keeps it. `children`: where whoever reads this can say it too. */
+export function SkillResults({ found, results, children }) {
   const more = found.nothing + found.warnings - results.length;
   return (
     <section className="card" aria-label="What others found">
@@ -76,7 +80,7 @@ export function SkillResults({ found, results }) {
       <p>{foundText(found)}{results.length > 0 && ' Each of them signed for exactly this edition. Ask yourself whose word counts for you.'}</p>
       {results.length > 0 && <ul className="skill-results">{results.map((r) => <Result key={r.signer} is={r} />)}</ul>}
       {more > 0 && <p className="dataset-hint">{`These are the newest. There ${more === 1 ? 'is 1' : `are ${more}`} more.`}</p>}
-      <p className="dataset-hint">You looked inside? You can&apos;t say it on this site yet: a phone wallet can&apos;t sign a result so far.</p>
+      {children}
     </section>
   );
 }

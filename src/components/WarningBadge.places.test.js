@@ -51,6 +51,7 @@ const WITHOUT = {
   'components/marketplace/UseInChat.jsx': ONLY_ASKS,
   'components/nav/AccountMenu.jsx': OWN,
   'components/nav/BellMenu.jsx': 'a notice is one sentence of Junction41, and what it leads to has the badge',
+  'components/skills/SaySkill.jsx': ONLY_ASKS,
   'components/wanted/ReportWanted.jsx': ONLY_ASKS,
   'context/AuthContext.jsx': ONLY_ASKS,
   'context/IdentityContext.jsx': 'looks names up for others to show',
