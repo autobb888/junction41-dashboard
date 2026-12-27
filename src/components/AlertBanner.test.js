@@ -3,7 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const none = "export function AlertTriangle() { return null; } export const Info = AlertTriangle, XCircle = AlertTriangle, X = AlertTriangle, Flag = AlertTriangle, ChevronDown = AlertTriangle;";
+const none = "export function AlertTriangle() { return null; } export const Info = AlertTriangle, XCircle = AlertTriangle, X = AlertTriangle, Flag = AlertTriangle, ChevronDown = AlertTriangle, Lock = AlertTriangle, LockOpen = AlertTriangle;";
 let calls, mounted, answer;
 beforeEach(() => {
   calls = []; mounted = [];
