@@ -106,6 +106,22 @@ test('a look that fails doesn\'t take away what was typed, and says to wait', as
   await pass(30_000);
   assert.match(says(), /This page can't read how this refund stands, so don't send anything now\./);
   assert.equal(m.byLabel('Transaction of the payment').props.value, MINE);
+  assert.doesNotMatch(says(), /Send 2 VRSCTEST to/); // it may be paid by now
+  answers[LIST] = list(leg());
+  await pass(30_000);
+  assert.match(says(), /Send 2 VRSCTEST to iBuyer/);
+  assert.equal(m.byLabel('Transaction of the payment').props.value, MINE);
+});
+
+test('nobody is asked to pay while the list can\'t be read, and is again once it can', async () => {
+  await show();
+  assert.ok(has('Pay it back'));
+  answers[LIST] = refuse(503, 'CHAIN_UNAVAILABLE');
+  await pass(30_000);
+  assert.ok(!has('Pay it back') && !canPay());
+  answers[LIST] = list(leg());
+  await pass(30_000);
+  assert.ok(has('Pay it back'));
 });
 
 test('nothing is sent before Junction41 lists it, or while it can\'t be read', async () => {

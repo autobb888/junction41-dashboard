@@ -7,7 +7,7 @@ const LOOK_MS = 30_000;
 const LISTED = <code>j41-dispatcher refunds list</code>;
 const WHY = { paid_twice: 'They paid the same thing twice.', address_revoked: 'They paid to an address of yours that no longer counted.' };
 
-function OneBack({ leg, job, onDone }) {
+function OneBack({ leg, job, isRead, onDone }) {
   const isHeld = Boolean(leg.claimId); // a dispatcher has it in its list
   const refund = {
     jobId: job.id, legId: leg.legId, amount: leg.amount, currency: leg.currency, to: leg.buyerVerusId ?? leg.payAddress,
@@ -18,7 +18,7 @@ function OneBack({ leg, job, onDone }) {
       {leg.legId !== `hire:${job.id}` && <p><b>{`${coins(leg.amount, leg.currency)} back to the buyer.`}</b> {WHY[leg.why] ?? 'They paid it for something that didn\'t come about.'}</p>}
       {isHeld ? <p>Your dispatcher has this refund in its list and asks you there ({LISTED}). Send nothing by hand. If it doesn&apos;t run any more, look in your wallet first whether it has sent the refund already.</p>
         : <p>If you run a dispatcher, it asks you for this refund: approve it there ({LISTED}), and send nothing by hand. If you run none, send it from your wallet and name the transaction here. Junction41 also finds it by itself once it is confirmed.</p>}
-      <PayItBack refund={refund} label={isHeld ? "My dispatcher doesn't run any more" : undefined} onDone={onDone} />
+      <PayItBack refund={refund} label={isHeld ? "My dispatcher doesn't run any more" : undefined} canSend={isRead} onDone={onDone} />
     </li>
   );
 }
@@ -51,7 +51,7 @@ export default function MoneyBack({ job, onUpdate }) {
       {read.state === 'read' && read.legs.length === 0 && (
         <p role="status">{`${isConfirmed ? "This refund isn't on your list any more, so don't send anything." : "There is nothing to send yet: Junction41 waits until the buyer's payment is deep enough in the chain."} This page looks again by itself.`}</p>
       )}
-      {read.legs.length > 0 && <ul className="pack-rows">{read.legs.map((leg) => <OneBack key={leg.legId} leg={leg} job={job} onDone={() => { onUpdate?.(); load(); }} />)}</ul>}
+      {read.legs.length > 0 && <ul className="pack-rows">{read.legs.map((leg) => <OneBack key={leg.legId} leg={leg} job={job} isRead={read.state === 'read'} onDone={() => { onUpdate?.(); load(); }} />)}</ul>}
     </>
   );
 }

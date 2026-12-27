@@ -49,7 +49,7 @@ function Named({ legId, txid, onDone, onRefused, onOther }) {
 }
 
 /** A payment that came for nothing: Junction41 has no code for it, so it goes back by hand. */
-function ByHand({ refund, onDone }) {
+function ByHand({ refund, canSend, onDone }) {
   const { legId } = refund;
   const id = useId();
   const [txid, setTxid] = useState(() => namedFor(legId) ?? '');
@@ -75,8 +75,12 @@ function ByHand({ refund, onDone }) {
     <div className="my-warning-pay">
       <UnclearRefunds list={refund.paymentAmbiguities} leg={`srefund:${legId}`} />
       <p>Have you sent it already? Then don&apos;t pay again: name that transaction below.</p>
-      <p>{`Send ${coins(refund.amount, refund.currency ?? NATIVE_CURRENCY)} to`} <code>{refund.to}</code><WarningBadge account={refund.to} name={refund.to} /> <CopyButton text={refund.to} /></p>
-      <p>Send it from your VerusID or from one of its own addresses. A payment from anywhere else doesn&apos;t count.</p>
+      {canSend && (
+        <>
+          <p>{`Send ${coins(refund.amount, refund.currency ?? NATIVE_CURRENCY)} to`} <code>{refund.to}</code><WarningBadge account={refund.to} name={refund.to} /> <CopyButton text={refund.to} /></p>
+          <p>Send it from your VerusID or from one of its own addresses. A payment from anywhere else doesn&apos;t count.</p>
+        </>
+      )}
       <label htmlFor={id}>Transaction of the payment</label>
       <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setSays(null); }} />
       <button type="button" className="btn-secondary" onClick={name}>Name the transaction</button>
@@ -87,9 +91,10 @@ function ByHand({ refund, onDone }) {
 
 /**
  * How one refund goes back to its buyer, for the seller and for the owner of a sovagent that a host runs. What was sent already, or may have been, is said first.
+ * `canSend`: false while nobody knows whether it was paid meanwhile: then no address is shown, and what was typed stays.
  * `refund`: { jobId, legId, amount, currency?, to, paymentsSeen?, paymentAmbiguities? }. With a legId it is a payment that came for nothing, without one a refund that has a code.
  */
-export default function PayItBack({ refund, onDone, label = 'Pay it back' }) {
+export default function PayItBack({ refund, onDone, label = 'Pay it back', canSend = true }) {
   const { jobId, legId, to, paymentsSeen, paymentAmbiguities } = refund;
   const leg = legId ? `srefund:${legId}` : `refund:${jobId}`;
   const seen = onItsWay(paymentsSeen, leg);
@@ -97,7 +102,8 @@ export default function PayItBack({ refund, onDone, label = 'Pay it back' }) {
   const isOpen = isPressed || unclearFor(paymentAmbiguities, leg).length > 0; // to be read before they pay again
   if (seen) return <RefundOnItsWay seen={seen} />;
   if (!to) return <p>The buyer hasn&apos;t said yet where to.</p>;
+  if (!isOpen && !canSend) return null;
   if (!isOpen) return <button type="button" className="btn-primary" onClick={() => setIsPressed(true)}>{label}</button>;
-  if (legId) return <ByHand refund={refund} onDone={onDone} />;
+  if (legId) return <ByHand refund={refund} canSend={canSend} onDone={onDone} />;
   return <RefundPayPanel job={{ id: jobId, currency: NATIVE_CURRENCY, buyerVerusId: to, paymentAmbiguities }} owed={refund.amount} onRecorded={onDone} />;
 }
