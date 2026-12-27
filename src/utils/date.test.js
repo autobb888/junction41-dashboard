@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasPassed, localPassed, parseDate } from './date.js';
+import { formatDate, formatDateTime, hasPassed, localPassed, parseDate, shortTime } from './date.js';
 
 const iso = (v) => parseDate(v)?.toISOString() ?? null;
 
@@ -21,6 +21,14 @@ test('parseDate: a bare date is not read as having a zone', () => {
 
 test('parseDate: nothing readable is null', () => {
   for (const v of [null, undefined, '', 'soon']) assert.equal(parseDate(v), null);
+});
+
+test('a date has its month in words, the day first and the clock to 24, whatever the language of the browser: "1/2/2027" can be two days', () => {
+  const night = new Date(2027, 0, 2, 2, 30); // by this clock, whatever its zone
+  assert.deepEqual([formatDateTime(night), formatDate(night), shortTime(night)], ['2 January 2027, 02:30', '2 January 2027', '2 Jan, 02:30']);
+  assert.equal(formatDateTime(new Date(2027, 11, 31, 0, 5).toISOString()), '31 December 2027, 00:05');
+  assert.equal(formatDateTime(new Date(2027, 11, 31, 23, 5).getTime()), '31 December 2027, 23:05');
+  assert.deepEqual([formatDateTime('soon'), formatDate(null, '-'), shortTime('soon')], ['Unknown', '-', '']);
 });
 
 test('hasPassed: a time that has come, by this clock or another; one that cannot be read has not', () => {

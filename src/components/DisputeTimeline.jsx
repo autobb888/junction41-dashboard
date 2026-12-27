@@ -8,6 +8,7 @@ import { byJunction41, closedWords, NEVER_STARTED, nextWords, refundState } from
 import { disputeStep } from '../utils/saleCheck';
 import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
+import { formatDateTime } from '../utils/date';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -90,7 +91,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
           <div>
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-semibold text-amber-400">{neverStarted ? 'Never started' : 'Dispute Filed'}</span>
-              <span className="text-[10px] text-gray-500">{new Date(dispute.created_at).toLocaleString()}</span>
+              <span className="text-[10px] text-gray-500">{formatDateTime(dispute.created_at)}</span>
             </div>
             <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <div className="flex items-center gap-1.5 mb-1.5">
@@ -113,7 +114,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-semibold" style={{ color }}>{step.label ?? (dispute.action === 'refund' ? NOT_SENT[money] : null) ?? config.label}</span>
                 {dispute.resolved_at && (
-                  <span className="text-[10px] text-gray-500">{new Date(dispute.resolved_at).toLocaleString()}</span>
+                  <span className="text-[10px] text-gray-500">{formatDateTime(dispute.resolved_at)}</span>
                 )}
               </div>
               <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>

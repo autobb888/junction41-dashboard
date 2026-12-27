@@ -22,6 +22,7 @@ import { isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } fr
 import { answerStep, isSignedOffer, reworkYes, signsSteps } from '../utils/signedSteps';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
+import { formatDateTime } from '../utils/date';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -694,7 +695,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               <p className="text-xs text-gray-500 mb-1">Your dispute reason:</p>
               <p className="text-sm text-gray-300 italic">{reasonWords}</p>
               <p className="text-xs text-gray-500 mt-2">
-                Filed: {new Date(dispute.created_at).toLocaleString()}
+                Filed: {formatDateTime(dispute.created_at)}
               </p>
             </div>
             <div className="p-3 rounded-lg flex items-center gap-3" style={{ background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>

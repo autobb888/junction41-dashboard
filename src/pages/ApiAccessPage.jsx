@@ -9,6 +9,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import { NATIVE_CURRENCY } from '../utils/currency';
 import ApiAccessRequest from '../components/ApiAccessRequest';
 import WarningBadge from '../components/WarningBadge';
+import { formatDate } from '../utils/date';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -30,7 +31,7 @@ function formatRelative(iso) {
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   if (diff < 30 * 86400) return `${Math.floor(diff / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString();
+  return formatDate(iso);
 }
 
 function formatExpires(iso) {
@@ -41,7 +42,7 @@ function formatExpires(iso) {
   if (diff < 0) return 'expired';
   if (diff < 3600) return `expires in ${Math.floor(diff / 60)}m`;
   if (diff < 86400) return `expires in ${Math.floor(diff / 3600)}h`;
-  return `expires ${new Date(iso).toLocaleDateString()}`;
+  return `expires ${formatDate(iso)}`;
 }
 
 function StatCard({ label, value, accent }) {

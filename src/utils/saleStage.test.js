@@ -157,7 +157,7 @@ test("the visitor's computer may be years off: every order offers the same, and 
 test('a time is said on the reader\'s own clock', () => {
   const zone = process.env.TZ;
   try {
-    for (const [tz, words] of [['Pacific/Auckland', /Pay before Dec 17, 01:40/], ['America/Los_Angeles', /Pay before Dec 16, 04:40/]]) {
+    for (const [tz, words] of [['Pacific/Auckland', /Pay before 17 Dec, 01:40/], ['America/Los_Angeles', /Pay before 16 Dec, 04:40/]]) {
       process.env.TZ = tz;
       assert.match(said(buyer('sealed')), words, tz);
     }

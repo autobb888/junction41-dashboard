@@ -32,20 +32,21 @@ export function parseDate(value) {
   return isNaN(d.getTime()) ? null : d;
 }
 
-/**
- * Format a value with toLocaleString(), or return the fallback if invalid.
- */
+// Dates are written as Junction41's own words have them, in every browser: with the month as a word, because 1/2/2027 is
+// January to some and February to others. The day and the time are those of the reader's clock.
+const dayOf = (d, month = 'long') => d.toLocaleDateString('en-GB', { day: 'numeric', month, ...(month === 'long' && { year: 'numeric' }) });
+const clockOf = (d) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** "2 January 2027, 02:30", or the fallback when it can't be read. */
 export function formatDateTime(value, fallback = 'Unknown') {
   const d = parseDate(value);
-  return d ? d.toLocaleString() : fallback;
+  return d ? `${dayOf(d)}, ${clockOf(d)}` : fallback;
 }
 
-/**
- * Format a value with toLocaleDateString(), or return the fallback if invalid.
- */
+/** "2 January 2027", or the fallback when it can't be read. */
 export function formatDate(value, fallback = 'Unknown') {
   const d = parseDate(value);
-  return d ? d.toLocaleDateString() : fallback;
+  return d ? dayOf(d) : fallback;
 }
 
 /**
@@ -76,9 +77,10 @@ export function localDay(date = new Date()) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 }
 
-/** Short enough to sit at the end of a line on a phone: "Dec 1, 14:05". Empty when it cannot be read. */
+/** Short enough to sit at the end of a line on a phone: "1 Dec, 14:05". Empty when it cannot be read. */
 export function shortTime(value) {
-  return parseDate(value)?.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? '';
+  const d = parseDate(value);
+  return d ? `${dayOf(d, 'short')}, ${clockOf(d)}` : '';
 }
 
 /** Whether that time has come. One that can't be read has not. */

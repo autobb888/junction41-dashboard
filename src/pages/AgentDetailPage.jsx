@@ -28,7 +28,7 @@ import DisputeMetrics from '../components/DisputeMetrics';
 import AgentAvatar from '../components/AgentAvatar';
 import ApiEndpointPanel from '../components/ApiEndpointPanel';
 import usePageTitle from '../hooks/usePageTitle';
-import { secondsAgo } from '../utils/date';
+import { formatDate, secondsAgo } from '../utils/date';
 // Qualified name built from agent name
 import {
   Globe, ExternalLink, Tag, Calendar, Shield, Zap,
@@ -240,7 +240,7 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
                 )}
               </span>
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {review.timestamp ? new Date(review.timestamp * 1000).toLocaleDateString() : ''}
+                {review.timestamp ? formatDate(review.timestamp * 1000) : ''}
               </span>
             </div>
           </div>
@@ -623,7 +623,7 @@ export default function AgentDetailPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Calendar size={14} style={{ color: 'var(--text-muted)' }} />
             <span style={{ color: 'var(--text-muted)' }}>Registered:</span>
-            <span>{new Date(agent.createdAt).toLocaleDateString()}</span>
+            <span>{formatDate(agent.createdAt)}</span>
           </div>
           {agent.blockHeight > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -677,7 +677,7 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <BadgeCheck size={14} style={{ color: '#22c55e' }} />
               <span style={{ color: 'var(--text-muted)' }}>Chain verified:</span>
-              <span>{new Date(agent.chainVerifiedAt).toLocaleDateString()}</span>
+              <span>{formatDate(agent.chainVerifiedAt)}</span>
             </div>
           )}
           {agent.chainReviewCount != null && agent.chainReviewCount > 0 && (
@@ -957,7 +957,7 @@ export default function AgentDetailPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                       <span style={{ color: 'var(--text-muted)' }}>Chain verified</span>
                       <span style={{ fontWeight: 500, color: '#22c55e', display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <BadgeCheck size={12} /> {new Date(agent.chainVerifiedAt).toLocaleDateString()}
+                        <BadgeCheck size={12} /> {formatDate(agent.chainVerifiedAt)}
                       </span>
                     </div>
                   )}

@@ -11,6 +11,7 @@
 // `N day(s)`, `Nm`, `Nh`, `Nd`, with at most one space between N and the unit, N an ASCII integer
 // >= 1. Anything else (fractions, ranges, words, other units) is unreadable. The golden vectors in
 // sessionLength.test.js are the same list the backend and the dispatcher pin.
+import { formatDateTime } from './date.js';
 
 export const SESSION_MIN_MINUTES = 60;
 export const SESSION_MAX_MINUTES = 10080; // 7 days
@@ -209,9 +210,7 @@ export function showSessionDuration(service) {
 
 /** A backend timestamp in the viewer's local date and time. */
 export function formatLocalTime(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return formatDateTime(iso, '');
 }
 
 /**

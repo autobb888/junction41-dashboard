@@ -7,7 +7,7 @@ import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { at, BOUGHT_WHOLE, NOW, saleJob } from '../../test-utils/saleJobs.js';
 import { skillRecord } from '../../test-utils/skills.js';
-import { shortTime } from '../../utils/date.js';
+import { formatDateTime, shortTime } from '../../utils/date.js';
 import { recallKey, rememberKey } from '../../utils/saleKey.js';
 
 const STUBS = {
@@ -177,7 +177,7 @@ test('date and link of the first rows stand beside the files; the link leads out
   const at = Date.UTC(2026, 11, 24, 9, 30) / 1000;
   const m = await opened({ ...GOOD, seen: [{ no: 1, at, url: 'https://example.com/a' }, { no: 3, at, url: null }, { no: 4, at: null, url: 'http://example.com/d' }] });
   const rows = m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
-  const day = new Date(at * 1000).toLocaleString();
+  const day = formatDateTime(at * 1000);
   assert.deepEqual(rows, [`Row 1: ${day}, from https://example.com/a`, `Row 3: ${day}`, 'Row 4: from http://example.com/d']);
   const out = m.hosts().filter((n) => n.type === 'a' && !n.props.download);
   assert.deepEqual(out.map((n) => [n.props.href, n.props.target, n.props.rel]), ['https://example.com/a', 'http://example.com/d'].map((href) => [href, '_blank', 'noopener noreferrer nofollow']));

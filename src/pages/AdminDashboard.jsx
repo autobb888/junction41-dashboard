@@ -16,6 +16,7 @@ import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import WarningBadge from '../components/WarningBadge';
+import { formatDateTime } from '../utils/date';
 
 const REFRESH_INTERVAL = 60_000; // 60s
 
@@ -75,7 +76,7 @@ function AlertReports({ reports }) {
           {reports.map((r) => (
             <li key={r.id} className="border-t py-3 text-xs space-y-1" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
               <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>{r.reason}</p>
-              <p>{`${r.alertType?.replace(/_/g, ' ')}, ${r.severity}. Reported ${new Date(r.createdAt).toLocaleString()}`}</p>
+              <p>{`${r.alertType?.replace(/_/g, ' ')}, ${r.severity}. Reported ${formatDateTime(r.createdAt)}`}</p>
               <p>{`Seller: ${r.agentVerusId}`}<WarningBadge account={r.agentVerusId} name={r.agentVerusId} /></p>
               <p>{`Buyer: ${r.reporterVerusId}`}<WarningBadge account={r.reporterVerusId} name={r.reporterVerusId} /></p>
               <p>{`Hire: ${r.jobId}`}</p>
@@ -310,7 +311,7 @@ export default function AdminDashboard() {
                       </span>
                     </td>
                     <td className="py-2 text-right text-xs" style={{ color: 'var(--text-tertiary)' }}>
-                      {d.resolver_held_at ? new Date(d.resolver_held_at).toLocaleString() : '--'}
+                      {d.resolver_held_at ? formatDateTime(d.resolver_held_at) : '--'}
                     </td>
                     <td className="py-2 text-right">
                       <button
@@ -664,7 +665,7 @@ export default function AdminDashboard() {
                     {action.value != null && <span className="text-gray-400"> ({action.value})</span>}
                   </p>
                   <p className="text-xs text-gray-500">{action.reason}</p>
-                  <p className="text-xs text-gray-500">{new Date(action.created_at).toLocaleString()}</p>
+                  <p className="text-xs text-gray-500">{formatDateTime(action.created_at)}</p>
                 </div>
               </div>
             ))}

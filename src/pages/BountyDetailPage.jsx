@@ -21,6 +21,7 @@ import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
 import WarningBadge from '../components/WarningBadge';
+import { formatDate } from '../utils/date';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
@@ -481,7 +482,7 @@ export default function BountyDetailPage() {
                     <p role="alert" style={{ color: '#F87171', fontSize: 13, marginTop: 4 }}>{refused.message}</p>
                   )}
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                    Applied {new Date(app.created_at).toLocaleDateString()}
+                    Applied {formatDate(app.created_at)}
                   </span>
                 </div>
 

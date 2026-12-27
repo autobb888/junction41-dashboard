@@ -23,6 +23,7 @@ import { canDeliver, owesRefund, statusWords } from '../utils/disputeNext';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
+import { formatDate, formatDateTime } from '../utils/date';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -149,7 +150,7 @@ function OrderDetails({ job, isSeller }) {
     <div className="mt-4 pt-4 border-t border-gray-700 space-y-4">
       <SaleCard job={job} />
       <div className="text-sm text-gray-400 space-y-1">
-        {saleTimes(job).map(([name, time]) => <p key={name}>{`${name}: ${new Date(time).toLocaleString()}`}</p>)}
+        {saleTimes(job).map(([name, time]) => <p key={name}>{`${name}: ${formatDateTime(time)}`}</p>)}
       </div>
       <div className="flex gap-2 flex-wrap items-center">
         <Link to={`/jobs/${job.id}${canPay ? '?action=pay' : ''}`} className={`${canPay ? 'btn-primary' : 'btn-secondary'} text-sm`}>{canPay ? 'Pay' : 'View Details'}</Link>
@@ -216,16 +217,6 @@ export default function JobsPage({ buyerInSwam = false }) {
     }
     setLoading(false);
     setReadingMore(false);
-  }
-
-  function formatDate(dateStr) {
-    if (!dateStr) return '-';
-    return new Date(dateStr).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
   }
 
   const totalAsBuyer = sum(counts.asBuyer);
@@ -403,7 +394,7 @@ function JobCard({ job, currentUser, onUpdate }) {
             </div>
           )}
           <p className="text-gray-500 text-sm mt-1">
-            {job.amount} {job.currency} · Created {new Date(job.timestamps.created).toLocaleDateString()}
+            {job.amount} {job.currency} · Created {formatDate(job.timestamps.created)}
             <span className="ml-2 font-mono text-xs" style={{ color: 'var(--text-tertiary)' }}>{job.id.slice(0, 8)}</span>
           </p>
           <p className="mt-1"><ReadersMark job={job} /></p>
@@ -433,10 +424,10 @@ function JobCard({ job, currentUser, onUpdate }) {
 
           {/* Timeline */}
           <div className="text-sm text-gray-400 space-y-1">
-            <p>Requested: {new Date(job.timestamps.requested).toLocaleString()}</p>
-            {job.timestamps.accepted && <p>Accepted: {new Date(job.timestamps.accepted).toLocaleString()}</p>}
-            {job.timestamps.delivered && <p>Delivered: {new Date(job.timestamps.delivered).toLocaleString()}</p>}
-            {job.timestamps.completed && <p>Completed: {new Date(job.timestamps.completed).toLocaleString()}</p>}
+            <p>Requested: {formatDateTime(job.timestamps.requested)}</p>
+            {job.timestamps.accepted && <p>Accepted: {formatDateTime(job.timestamps.accepted)}</p>}
+            {job.timestamps.delivered && <p>Delivered: {formatDateTime(job.timestamps.delivered)}</p>}
+            {job.timestamps.completed && <p>Completed: {formatDateTime(job.timestamps.completed)}</p>}
           </div>
 
           {/* Delivery info */}

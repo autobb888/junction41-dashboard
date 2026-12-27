@@ -15,6 +15,7 @@ import { useHireWithoutText } from '../hooks/useHireWithoutText';
 import { useSeller } from '../hooks/useSeller';
 import { hireWords } from '../utils/datasetAnswer';
 import { isSealed, sealedCommand, sealedNote, sealedTitle } from '../utils/sealedHire';
+import { formatDate, formatDateTime } from '../utils/date';
 
 const NO_TEXT = "The text of this hire isn't shown here";
 
@@ -141,7 +142,7 @@ function JobTimeline({ item, hire }) {
               <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{step.detail}</p>
               {step.time && (
                 <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                  {new Date(step.time).toLocaleString()}
+                  {formatDateTime(step.time)}
                 </p>
               )}
             </div>
@@ -401,7 +402,7 @@ export default function InboxPage() {
                       </span>
                     </div>
                     <p style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-                      {new Date(item.createdAt).toLocaleDateString()}
+                      {formatDate(item.createdAt)}
                     </p>
                   </button>
                 );
