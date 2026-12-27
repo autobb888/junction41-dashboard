@@ -243,7 +243,8 @@ test('what buyers paid to the sovagent itself is there when the owner says so', 
   rows = [live({ waits: [{ jobId: 'j-7', amount: '3', paidAt: '2026-12-25T10:00:00.000Z' }] })];
   const m = await show();
   assert.match(m.text(), /Your money with harbor\.agentplatform@.*3 VRSCTEST, paid on/s);
-  assert.ok(m.text().includes(`After ${rules.junction41['guest-pass-on'].value / 24} days without your word`));
+  assert.ok(m.text().includes(`They pass it on, and Junction41 sees that on the chain. Or you say that you have it. If neither happens for ${rules.junction41['guest-pass-on'].value} hours, everybody sees a warning that harbor.agentplatform@ kept money that belongs to you.`), m.text());
+  assert.doesNotMatch(m.text(), /without your word/);
   routes['POST /v1/jobs/j-7/settled'] = () => res(409, { error: { code: 'NOTHING_TO_PASS_ON', message: 'Nothing waits there.' } });
   await m.press('I have it');
   assert.deepEqual(sent('POST /v1/jobs/j-7/settled'), [], 'one press is no word yet');

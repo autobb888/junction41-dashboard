@@ -10,7 +10,7 @@ import DisputeModal from '../DisputeModal';
 import RefundPayPanel from '../RefundPayPanel';
 
 /** So long has a host to pass money on. */
-const DAYS = rules.junction41['guest-pass-on'].value / 24;
+const HOURS = rules.junction41['guest-pass-on'].value;
 const inCoins = (amount) => coins(amount, NATIVE_CURRENCY);
 
 /** The hire of a complaint, with what an answer has to name and nothing else: more of it isn't told to its owner. */
@@ -86,7 +86,7 @@ function Refund({ refund, onDone }) {
 }
 export const Refunds = ({ guest, onDone }) => <ul className="pack-rows">{guest.hires.refunds.map((r) => <Refund key={r.legId ?? `${r.why}:${r.jobId}`} refund={r} onDone={onDone} />)}</ul>;
 
-/** Payments that went to the sovagent itself, where the host has the key. Only the owner knows when they have them. */
+/** Payments that went to the sovagent itself, where the host has the key. Junction41 sees on the chain that the host passed them on; else the owner says that they have them. */
 export function LandedThere({ guest, host, onDone }) {
   const [step, setStep] = useState({});
   async function say(jobId) {
@@ -98,7 +98,7 @@ export function LandedThere({ guest, host, onDone }) {
   }
   return (
     <>
-      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there and passes it on to you. After ${DAYS} days without your word, everybody sees a warning about ${host}.`}</p>
+      <p>{`These buyers paid the sovagent itself and not you. ${host} has the key there. They pass it on, and Junction41 sees that on the chain. Or you say that you have it. If neither happens for ${HOURS} hours, everybody sees a warning that ${host} kept money that belongs to you.`}</p>
       <ul className="pack-rows">
         {guest.waits.map((w) => (
           <li key={`${w.jobId}:${w.paidAt}`}>
