@@ -7,7 +7,11 @@ import SignCopyButtons from './SignCopyButtons';
 import ActionPhoneSign from './ActionPhoneSign';
 import PaidDirectly from './PaidDirectly';
 import Readers from './Readers';
+import SignedWords from './SignedWords';
+import { readsForm, useServer } from '../hooks/useServer';
+import { orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
+import { bountyLine, bountySays } from '../utils/signedBounty';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 
 export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
@@ -31,19 +35,27 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   // Signing: user signs the canonical funding commitment in their Verus wallet
   // (CLI / Desktop console) and pastes the signature, or (Task 11a, B20) signs the same string with Verus Mobile
   // (ActionPhoneSign, /v1/action-consent). The backend verifies both against the string it builds.
-  const [signature, setSignature] = useState('');
+  // It is of one text: with another text to sign, what was pasted before counts no more.
+  const [pasted, setPasted] = useState({ of: '', signature: '' });
   const [phoneOpen, setPhoneOpen] = useState(false);
   // While the phone confirm runs, the fields are what the phone signed: locked, and the modal stays open.
   const [phoneLocked, setPhoneLocked] = useState(false);
   const [timestamp, setTimestamp] = useState(() => Math.floor(Date.now() / 1000));
 
+  // A bounty is signed as a line of its own (J41-BOUNTY|v:1) where Junction41 reads one, and in the text of before where it doesn't.
+  const server = useServer();
+  const isNew = readsForm(server, 'J41-BOUNTY', 1);
+  const [nonce, setNonce] = useState(orderNonce);
+  const refresh = () => { setTimestamp(Math.floor(Date.now() / 1000)); setNonce(orderNonce()); setPasted({ of: '', signature: '' }); };
+
   // Reset form on close
   useEffect(() => {
+    refresh();
     if (!isOpen) {
       setTitle(''); setDescription(''); setAmount(''); setCurrency('VRSCTEST');
       setCategory(''); setMaxClaimants(1); setApplicationDeadline('');
       setMinReviews(''); setMinTrustTier(''); setRequiredCategory('');
-      setError(null); setSignature(''); setTimestamp(Math.floor(Date.now() / 1000));
+      setError(null);
       setPhoneOpen(false); setPhoneLocked(false);
     }
   }, [isOpen]);
@@ -108,20 +120,9 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     setSubmitting(true);
 
     try {
-      const body = {
-        title: title.trim(),
-        description: description.trim(),
-        amount: amountNum,
-        currency,
-        category: category || undefined,
-        maxClaimants,
-        applicationDeadline: deadline,
-        minReviews: minReviews ? parseInt(minReviews) : undefined,
-        minTrustTier: minTrustTier || undefined,
-        requiredCategory: requiredCategory || undefined,
-        signature: signature.trim(),
-        timestamp,
-      };
+      // What stands in the line isn't said a second time beside it.
+      const { amount: _a, currency: _c, maxClaimants: _m, applicationDeadline: _d, ...beside } = phoneBounty;
+      const body = isNew ? { line: signMessage, ...beside, signature: signature.trim() } : { ...phoneBounty, signature: signature.trim(), timestamp };
 
       const res = await apiFetch('/v1/bounties', {
         method: 'POST',
@@ -153,9 +154,12 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   // Signing the raw parseFloat ("100", "10.5") instead of "100.0000"/"10.5000" made EVERY
   // dashboard bounty post fail INVALID_SIGNATURE (backend rebuilt "100.0000" to verify).
   const amountCanonical = Number.isFinite(amountNum) ? amountNum.toFixed(4) : '';
-  const canSign = !!title.trim() && !!description.trim() && !isNaN(amountNum) && amountNum > 0;
-  const signMessage = `J41-BOUNTY|Post:${title.trim()}|Amount:${amountCanonical}|Currency:${currency}|Ts:${timestamp}|I commit to funding this bounty.`;
+  const canFill = server !== null && !!title.trim() && !!description.trim() && !isNaN(amountNum) && amountNum > 0;
+  const made = isNew && canFill ? bountyLine({ from: user?.verusId, nonce, title: title.trim(), words: description.trim(), amount: amountNum, currency, winners: maxClaimants, endsAt: deadline, ts: timestamp }) : null;
+  const signMessage = isNew ? made?.line ?? '' : `J41-BOUNTY|Post:${title.trim()}|Amount:${amountCanonical}|Currency:${currency}|Ts:${timestamp}|I commit to funding this bounty.`;
+  const canSign = canFill && !made?.error;
   const signCmd = signMessageCommand(idName, signMessage);
+  const signature = pasted.of === signMessage ? pasted.signature : '';
 
   // The phone signs the same post: the challenge body is the desktop body without the signature and timestamp (the
   // server stamps its own). Any change to it takes a drawn phone code down.
@@ -185,7 +189,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     if (val.trim().startsWith('{')) {
       try { const p = JSON.parse(val.trim()); if (p.signature) val = p.signature; } catch { /* not JSON */ }
     }
-    setSignature(val);
+    setPasted({ of: signMessage, signature: val });
   }
 
   const fieldStyle = {
@@ -323,6 +327,8 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
             </div>
           )}
 
+          {made?.error && <p role="alert" className="text-sm text-amber-300">{made.error}</p>}
+
           {/* Sign the funding commitment — sign in your Verus wallet, paste the signature */}
           {canSign && (
             <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -331,7 +337,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
                 <label htmlFor="bounty-signature" style={{ ...labelStyle, marginBottom: 0 }}>Sign funding commitment *</label>
                 <button
                   type="button"
-                  onClick={() => { setTimestamp(Math.floor(Date.now() / 1000)); setSignature(''); }}
+                  onClick={refresh}
                   style={{ background: 'none', border: 'none', color: 'var(--accent-primary)', fontSize: 12, cursor: 'pointer' }}
                 >
                   Refresh
@@ -340,6 +346,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
               <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>
                 Run this in the Verus CLI or Desktop console (Help → Debug Window → Console), then paste the signature.
               </p>
+              {isNew && <SignedWords says={bountySays(signMessage, { title: title.trim(), words: description.trim() })} text={signMessage} />}
               <div style={{ position: 'relative' }}>
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
                   <SignCopyButtons command={signCmd} message={signMessage} />

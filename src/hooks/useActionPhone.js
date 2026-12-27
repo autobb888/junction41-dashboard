@@ -69,7 +69,8 @@ export default function useActionPhone({ action, onDone, onRefused }) {
     setStale(false);
     setChallenge({
       id: r.data.challengeId, deeplink: r.data.deeplink,
-      message: r.data.message || '', lines: Array.isArray(r.data.lines) ? r.data.lines : [],
+      // An award has one more text for each further winner, and the phone signs them all in one go.
+      message: [r.data.message, ...(Array.isArray(r.data.also) ? r.data.also : [])].filter(Boolean).join('\n\n'), lines: Array.isArray(r.data.lines) ? r.data.lines : [],
     });
   }
 

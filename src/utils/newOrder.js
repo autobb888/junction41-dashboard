@@ -12,7 +12,7 @@ import { escaped, linesShown, shown } from './visibleText.js';
 
 const API_BASE = import.meta.env?.VITE_API_URL || '';
 
-const CANT_SAY = "Junction41 can't say what this listing is now, so there is nothing to sign yet. Try again in a minute.";
+export const CANT_SAY = "Junction41 can't say what this listing is now, so there is nothing to sign yet. Try again in a minute.";
 const NOT_HERE = "This listing can't be hired here yet. It stands on the chain in a new form, and the seller's program doesn't read an order for it.";
 export const WORDS_MAX = 2000;
 /** What this website can read, said with a new order and nowhere else: with a seller's requests it would be taken for the seller's program. */
@@ -46,6 +46,13 @@ function fits(facts, seller) {
 /** Is it a listing of this seller that fits together, and that this page can read? */
 export const isListing = (facts, seller) => fits(facts, seller) && canRead(offerOf(facts));
 
+/** What Junction41 says of a listing of this seller, if it fits together and this page can read it. Throws with words for the person. */
+export function checkedListing(facts, seller) {
+  if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");
+  if (!canRead(offerOf(facts))) throw new Error(CANT_READ);
+  return facts;
+}
+
 /** What a listing is now. Null: this Junction41 has no address for it. Throws with words for the person when it can't be said, or not be read here. */
 export async function askListing(serviceId, seller, ask = fetch) {
   let res, body;
@@ -57,10 +64,7 @@ export async function askListing(serviceId, seller, ask = fetch) {
   if (res.status === 404 && (!body?.error || /^Route .* not found$/.test(body.error.message))) return null;
   if (body?.error?.code === 'NOT_FOUND') throw new Error("Junction41 doesn't have this listing any more, so nobody can be hired with it.");
   if (!res.ok) throw new Error(refusalText(body, CANT_SAY));
-  const facts = body?.data;
-  if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");
-  if (!canRead(offerOf(facts))) throw new Error(CANT_READ);
-  return facts;
+  return checkedListing(body?.data, seller);
 }
 
 /**
@@ -105,15 +109,15 @@ export const orderNonce = () => Array.from(crypto.getRandomValues(new Uint8Array
 
 /**
  * The line that the buyer signs, and its number: { line, ref }. Null while there are no words; { error } for a value that can't stand in one.
- * All that the listing decides comes out of `facts`.
+ * All that the listing decides comes out of `facts`. `bountyHash`: for the winner of a bounty, whose words are the bounty's own.
  */
-export function newOrderLine({ facts, from, words, amount, sovguardToBuyer, nonce, ts, saleTermsHash = null }) {
+export function newOrderLine({ facts, from, words, amount, sovguardToBuyer, nonce, ts, saleTermsHash = null, bountyHash = null }) {
   if (!words) return null;
-  if (words.length > WORDS_MAX) return { error: 'What you write can be 2,000 characters long, with the message. Make it shorter.' };
+  if (words.length > WORDS_MAX && !bountyHash) return { error: 'What you write can be 2,000 characters long, with the message. Make it shorter.' };
   try {
     const line = buildHireV1({
       from, to: facts.seller, service: facts.service, form: facts.form, termsHash: facts.termsHash, hireNonce: nonce, wordsHash: wordsHash(nonce, words),
-      amount, fee: hireFee(amount), currency: facts.currency, payTo: facts.payTo, sovguardToBuyer, sovguardToSeller: facts.sovguardToSeller, saleTermsHash, bountyHash: null, ts,
+      amount, fee: hireFee(amount), currency: facts.currency, payTo: facts.payTo, sovguardToBuyer, sovguardToSeller: facts.sovguardToSeller, saleTermsHash, bountyHash, ts,
     });
     return { line, ref: hireRef(line) };
   } catch (err) {

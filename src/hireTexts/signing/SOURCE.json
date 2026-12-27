@@ -2,6 +2,7 @@
   "from": "j41-sovagent-sdk/src/signing",
   "files": {
     "hire-v1.ts": "e03703b4fe528c22b59626411f8136381f188d7a7af46815a5f14d4393d2de68",
-    "steps-v1.ts": "7647c4fbc80b51fc2eb6aa751d69ccf6805c220abe9a828f37002a6e281f1b23"
+    "steps-v1.ts": "7647c4fbc80b51fc2eb6aa751d69ccf6805c220abe9a828f37002a6e281f1b23",
+    "bounty-v1.ts": "c80fc9090cabbe5d8915c777e2db4cbe3e01ec56f01cbed1a0076f387325e839"
   }
 }

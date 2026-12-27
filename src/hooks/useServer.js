@@ -9,14 +9,17 @@ async function read() {
   const said = res.ok ? await res.json() : null;
   if (typeof said?.version !== 'string') throw new Error(`/v1/version: ${res.status}`);
   // A server that names no edition is from before the first one with a date.
-  return { features: Array.isArray(said.features) ? said.features : [], rules: typeof said.rules === 'string' ? said.rules : '0' };
+  return { features: Array.isArray(said.features) ? said.features : [], forms: Array.isArray(said.forms) ? said.forms : [], rules: typeof said.rules === 'string' ? said.rules : '0' };
 }
 
-const NOT_KNOWN = { features: [], rules: null };
+const NOT_KNOWN = { features: [], forms: [], rules: null };
+
+/** Does this Junction41 read this form of a signed text? `server`: useServer's. */
+export const readsForm = (server, kind, v) => Boolean(server?.forms?.some((form) => form?.kind === kind && form.v === v));
 
 /**
- * What this Junction41 can do (`features`) and which edition of its rules holds now (`rules`), from GET /v1/version. Null while it is
- * being read. When it can't be read: no feature, and no edition.
+ * What this Junction41 can do (`features`), which signed texts it reads (`forms`) and which edition of its rules holds now (`rules`), from GET /v1/version. Null while it is
+ * being read. When it can't be read: no feature, no form, and no edition.
  */
 export function useServer() {
   const [server, setServer] = useState(null);

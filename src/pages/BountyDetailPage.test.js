@@ -314,3 +314,118 @@ test('a winner that somebody runs for its owner: the owner is paid, and that sta
   assert.equal(canSign(wrong), false, 'the sovagent itself would be paid, and the host has its key');
   assert.match(says(wrong), /doesn't fit together/);
 });
+
+// ── A bounty in signed lines: an order for each winner ──────────────────────
+const { loadModule } = await import('../test-utils/loadModule.js');
+const { texts } = await import('../test-utils/orders.js');
+const lines = await loadModule('hireTexts/signing/bounty-v1.ts');
+const POSTER = (await import('../test-utils/payCodes.js')).testId('the poster');
+const lineOf = (over = {}) => {
+  const nonce = 'ab'.repeat(32);
+  return lines.buildBountyV1({ from: POSTER, nonce, titleHash: texts.wordsHash(nonce, 'A tide table'), wordsHash: texts.wordsHash(nonce, 'For one year'), amount: 5, currency: 'VRSCTEST', winners: 3, endsAt: null, ts: 1766800000, ...over });
+};
+/** `applicants`: by the id of the application, the facts of their listing or why they can't be hired. */
+function serveSigned(applicants, { award = () => res(200, { data: { jobsCreated: ['j1'], refused: [] } }), over = {} } = {}) {
+  const sent = [];
+  const applications = Object.keys(applicants).map((id, i) => ({ ...application(id, [SELLER, BUYER, POSTER][i]), service_id: `s-${id}` }));
+  answer = (url, init) => {
+    const ids = /^\/v1\/bounties\/b1\/orders\?applicantIds=(.*)$/.exec(url)?.[1].split('%2C');
+    if (ids) {
+      const [no, yes] = [true, false].map((isNo) => ids.filter((id) => (typeof applicants[id] === 'string') === isNo));
+      const who = (id) => applications.find((one) => one.id === id).applicant_verus_id;
+      return res(200, { data: { line: lineOf(), winners: yes.map((id) => ({ applicantId: id, applicant: who(id), serviceId: `s-${id}`, order: applicants[id] })), refused: no.map((id) => ({ applicantId: id, applicant: who(id), code: 'AGENT_OFFLINE', message: applicants[id] })) } });
+    }
+    if (url === '/v1/version') return res(200, { version: '1', features: [], rules: '0' });
+    if (init.method === 'POST') { sent.push([url, JSON.parse(init.body)]); return award(url, init); }
+    if (url === '/v1/bounties/b1') return res(200, { data: bounty({ poster_verus_id: POSTER, max_claimants: 3, line: lineOf(), applications, ...over }) });
+    return res(404, { error: { code: 'NOT_FOUND', message: 'not here' } });
+  };
+  return sent;
+}
+async function chooseAsPoster(...which) {
+  globalThis.__user = { verusId: POSTER, identityName: 'poster' };
+  const m = await open();
+  for (const i of which) m.change(m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox')[i]);
+  await flush();
+  return m;
+}
+const signatureField = (m) => m.find((n) => n.type === 'textarea' && /^Paste/.test(n.props.placeholder ?? ''));
+const printed = (...signatures) => signatures.map((signature) => JSON.stringify({ hash: 'cd'.repeat(32), signature }, null, 2)).join('\n');
+
+test('a bounty with a line: each winner is hired with an order of their own that names it, and all signatures are pasted in one go', async () => {
+  const sent = serveSigned({ 'app-1': ada(), 'app-2': bo() });
+  const m = await chooseAsPoster(0, 1);
+  assert.match(says(m), /Before the work begins you pay 5 VRSCTEST to the seller, at \S+, and 0\.25 VRSCTEST to Junction41/);
+  assert.match(says(m), /What each of them is hired for, word for word: \[Bounty\] A tide table For one year/);
+  m.change(signatureField(m), printed('one'));
+  assert.match(says(m), /1 of 2 signatures/);
+  assert.equal(m.button('Award Bounty').props.disabled, true);
+  m.change(signatureField(m), printed('one', 'two'));
+  m.click(m.button('Award Bounty'));
+  await flush();
+  const [[url, { orders, ...more }]] = sent;
+  assert.deepEqual([url, more], ['/v1/bounties/b1/select', {}]);
+  assert.deepEqual(orders.map(({ applicantId, signature }) => [applicantId, signature]), [['app-1', 'one'], ['app-2', 'two']]);
+  const words = '[Bounty] A tide table\n\nFor one year';
+  assert.deepEqual(orders.map(({ line }) => { const it = texts.readHireV1(line); return [it.from, it.to, it.amount, it.termsHash, it.bountyHash, it.wordsHash === texts.wordsHash(it.hireNonce, words)]; }),
+    [[POSTER, SELLER, '5', onChain(OFFER).termsHash, lines.bountyHash(lineOf()), true], [POSTER, BUYER, '5', onChain(ENTRY).termsHash, lines.bountyHash(lineOf()), true]]);
+  assert.notEqual(texts.readHireV1(orders[0].line).hireNonce, texts.readHireV1(orders[1].line).hireNonce);
+});
+
+test('who can\'t be hired any more is named before anything is signed, and the others go on without them, by command and by phone', async () => {
+  const applicants = { 'app-1': ada(), 'app-2': "bo@ can't be hired right now: it is switched off" };
+  const sent = serveSigned(applicants);
+  const m = await chooseAsPoster(0, 1);
+  assert.match(says(m), /bo@ can't be hired right now: it is switched off\. They aren't in this award\./);
+  assert.match(says(m), /Award to 1 applicant — total cost: 5 VRSCTEST/);
+  m.click(m.button('Sign with Verus Mobile'));
+  m.click(m.button('Show phone code'));
+  await flush();
+  assert.deepEqual(sent.pop(), ['/v1/action-consent/challenge', { action: 'bounty_award', bountyId: 'b1', applicationIds: ['app-1'] }]);
+  m.change(signatureField(m), 'one');
+  m.click(m.button('Award Bounty'));
+  await flush();
+  assert.deepEqual(sent[0][1].orders.map((one) => one.applicantId), ['app-1']);
+});
+
+test('nobody of the chosen can be hired: there is nothing to sign, until one of them can again', async () => {
+  const applicants = { 'app-1': "ada@ can't be hired right now: it is switched off" };
+  serveSigned(applicants);
+  const m = await chooseAsPoster(0);
+  assert.equal(canSign(m), false);
+  applicants['app-1'] = ada();
+  m.click(m.button('Ask again'));
+  await flush();
+  assert.equal(canSign(m), true);
+});
+
+test('one who falls out after the signature is named at that applicant, and the others are hired', async () => {
+  const message = "bo@ can't be hired right now: it is switched off";
+  serveSigned({ 'app-1': ada(), 'app-2': bo() }, { award: () => res(200, { data: { jobsCreated: ['j1'], refused: [{ applicantId: 'app-2', applicant: BUYER, code: 'AGENT_OFFLINE', message }] } }) });
+  const m = await chooseAsPoster(0, 1);
+  m.change(signatureField(m), printed('one', 'two'));
+  m.click(m.button('Award Bounty'));
+  await flush();
+  assert.deepEqual(globalThis.__toasts, ['Bounty awarded! 1 job(s) created.']);
+  assert.deepEqual(m.hosts().filter((n) => n.props['data-applicant'] && m.textOf(n).includes(message)).map((n) => n.props['data-applicant']), [BUYER]);
+});
+
+test('a winner whose program reads no order is awarded in the text of before, beside the orders of the others', async () => {
+  const sent = serveSigned({ 'app-1': ada(ENTRY, { reads: [] }), 'app-2': bo() });
+  const m = await chooseAsPoster(0, 1);
+  m.change(signatureField(m), printed('one', 'two'));
+  m.click(m.button('Award Bounty'));
+  await flush();
+  const [[, { orders, applicantIds, listings, signature, timestamp }]] = sent;
+  assert.deepEqual([orders.map((one) => [one.applicantId, one.signature]), applicantIds, signature, listings], [[['app-2', 'one']], ['app-1'], 'two', [{ applicantId: 'app-1', serviceId: 's-app-1', termsHash: onChain(ENTRY).termsHash }]]);
+  assert.ok(Math.abs(timestamp - Date.now() / 1000) < 60);
+});
+
+test('a bounty that isn\'t what its poster signed is not awarded here', async () => {
+  for (const over of [{ amount: 6 }, { title: 'Another' }, { description: 'For two years' }, { max_claimants: 4 }, { line: lineOf({ from: SELLER }) }]) {
+    serveSigned({ 'app-1': ada() }, { over });
+    const m = await chooseAsPoster(0);
+    assert.equal(canSign(m), false, JSON.stringify(over));
+    assert.match(says(m), /isn't what you signed when you posted it/);
+  }
+});

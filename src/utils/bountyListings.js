@@ -17,6 +17,12 @@ export function buildBountyApplyMessage(bountyId, serviceId, applicantVerusId, t
   return `J41-BOUNTY-APPLY|Bounty:${bountyId}|Service:${serviceId}|Applicant:${applicantVerusId}|Ts:${timestamp}|I apply to claim this bounty with this listing.`;
 }
 
+// The award in the form of before: one text for all winners. It names their i-addresses in order, byte for byte as the backend's
+// generateBountyAwardMessage does.
+export function buildBountyAwardMessage(bountyId, applicantVerusIds, timestamp) {
+  return `J41-BOUNTY-AWARD|Bounty:${bountyId}|Applicants:${[...applicantVerusIds].sort().join(',')}|Ts:${timestamp}|I award this bounty to the listed applicants.`;
+}
+
 // J41 1.2b minor: a failed listing fetch must read as a failure, never as "you have no listing".
 export const LISTINGS_LOAD_ERROR = "Couldn't load listings";
 

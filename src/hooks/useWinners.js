@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { askListing, isListing, whatChanged } from '../utils/newOrder';
+import { askWinner } from '../utils/signedBounty';
 
 const GONE = "Junction41 doesn't have this listing any more, so nobody can be awarded with it. Choose somebody else.";
 const keyOf = ({ id, service_id: serviceId }) => `${id} ${serviceId}`;
@@ -10,10 +11,11 @@ function rowsOf(seen, now) {
 }
 const heldAgainst = (seen, facts) => (seen && !isSame(seen, facts) ? { is: 'changed', facts, rows: rowsOf(seen, facts) } : { is: 'read', facts });
 
-/** `seen`: what the poster has read of it already. */
-async function read({ service_id: serviceId, applicant_verus_id: seller }, seen) {
+/** `seen`: what the poster has read of it already. A bounty with a line is asked who can still be hired, too. */
+async function read(bounty, application, seen) {
   try {
-    const facts = await askListing(serviceId, seller);
+    const facts = bounty.line ? await askWinner(bounty.id, application) : await askListing(application.service_id, application.applicant_verus_id);
+    if (facts?.refused) return { is: 'refused', error: facts.refused, seen };
     if (!facts) return seen ? { is: 'failed', error: GONE, seen } : { is: 'old' };
     return heldAgainst(seen, facts);
   } catch (err) { return { is: 'failed', error: err.message, seen }; }
@@ -25,43 +27,45 @@ async function read({ service_id: serviceId, applicant_verus_id: seller }, seen)
  *   asking   it is being read
  *   read     `facts` are what the page shows
  *   changed  `facts` are what it is now and `rows` what is different; goOn() is the poster's yes to it
+ *   refused  `error` says why they can't be hired any more. The others are awarded without them
  *   failed   `error` says why nobody can be awarded with it now
  *   old      this Junction41 can't say what a listing is, and takes an award without it
- *   none     they applied without a listing; Junction41 refuses that itself
- * `isReady`: there is something to sign. `listings`: for the award; undefined where Junction41 can't say.
+ *   none     they applied without a listing
+ * `hired`: those who can be awarded, as awardTexts takes them. `isReady`: there is something to sign for them.
  */
-export function useWinners(chosen) {
+export function useWinners(bounty, chosen) {
   const [known, setKnown] = useState({});
   const asked = useRef(new Set());
   const all = chosen.map(keyOf).join('\n');
+  // One who applied without a listing is refused by Junction41 itself: by a bounty with a line when it is asked, by the others at the award.
+  const isAsked = (application) => Boolean(application.service_id || bounty?.line);
   const put = (application, next) => setKnown((now) => ({ ...now, [keyOf(application)]: next }));
 
   useEffect(() => {
     for (const application of chosen) {
       const key = keyOf(application);
-      if (!application.service_id || asked.current.has(key)) continue;
+      if (!isAsked(application) || asked.current.has(key)) continue;
       asked.current.add(key);
-      read(application).then((next) => put(application, next));
+      read(bounty, application).then((next) => put(application, next));
     }
   }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const of = (application) => known[keyOf(application)] ?? { is: application.service_id ? 'asking' : 'none' };
-  const states = chosen.map(of);
+  const of = (application) => known[keyOf(application)] ?? { is: isAsked(application) ? 'asking' : 'none' };
+  const hired = chosen.map((application) => ({ application, ...of(application) })).filter(({ is }) => is !== 'refused');
   return {
     of,
-    isReady: chosen.length > 0 && states.every(({ is }) => ['read', 'old', 'none'].includes(is)),
-    listings: chosen.length > 0 && states.every(({ is }) => is === 'read')
-      ? chosen.map((application) => ({ applicantId: application.id, serviceId: application.service_id, termsHash: of(application).facts.termsHash })) : undefined,
+    hired: hired.map(({ application, is, facts }) => ({ application, facts: is === 'read' ? facts : null })),
+    isReady: hired.length > 0 && hired.every(({ is }) => ['read', 'old', 'none'].includes(is)),
     again(application) {
       const { seen } = of(application);
       put(application, { is: 'asking' });
-      read(application, seen).then((next) => put(application, next));
+      read(bounty, application, seen).then((next) => put(application, next));
     },
     goOn: (application) => put(application, { is: 'read', facts: of(application).facts }),
     /** Reads them once more. Are they all still what the page shows? What isn't stands there then. */
     async lookAgain() {
       const mine = chosen.filter((application) => of(application).is === 'read');
-      const next = await Promise.all(mine.map((application) => read(application, of(application).facts)));
+      const next = await Promise.all(mine.map((application) => read(bounty, application, of(application).facts)));
       mine.forEach((application, i) => put(application, next[i]));
       return next.every(({ is }) => is === 'read');
     },
