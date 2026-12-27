@@ -6,9 +6,10 @@ import rules from '../rules/defaults.json';
 import { amountText } from '../utils/currency';
 import { formatDate } from '../utils/date';
 import { fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
-import { isTxid } from '../utils/legPay';
+import { isTxid, onItsWay } from '../utils/legPay';
 import CopyButton from './CopyButton';
 import Readers from './Readers';
+import RefundOnItsWay from './RefundOnItsWay';
 import UnclearRefunds from './UnclearRefunds';
 import WarningBadge from './WarningBadge';
 
@@ -69,6 +70,8 @@ function PayBack({ warning, onPaid }) {
   }
   if (job === undefined) return <p role="status">Reading whom this pays…</p>;
   if (!job) return <p role="alert" className="dataset-problem">This page couldn&apos;t read whom this pays. Open the hire.</p>;
+  const seen = onItsWay(job.refundsSeen, `refund:${jobId}`);
+  if (seen) return <RefundOnItsWay seen={seen} />;
   return (
     <div className="my-warning-pay">
       <UnclearRefunds list={job.paymentAmbiguities} leg={`refund:${jobId}`} />

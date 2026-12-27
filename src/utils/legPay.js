@@ -8,7 +8,7 @@
 // that combined transaction.
 
 import { amountText } from './currency.js';
-import { payeeText, payeeUnnamed } from './payee.js';
+import { payeeText, payeeUnnamed, upperFirst } from './payee.js';
 import { FEE_RATE } from './ruleNumbers.js';
 
 /** The backend's text when the watcher could not tell which open payment a transaction was for. */
@@ -89,18 +89,34 @@ export function reactivationLegState(job) {
   return { agent: !!inv?.legsRecorded?.agent, fee: !!inv?.legsRecorded?.fee, done: Boolean(done) };
 }
 
-/**
- * The notice for transactions the watcher could not bind (the job view's paymentAmbiguities), or null. Each entry
- * names the txid; the buyer pastes it into the payment it was for.
- */
+/** Is this one of the refunds that the seller has sent, and no payment of the buyer? `a`: one of paymentAmbiguities. */
+export const isOfSeller = (a) => (a.legs ?? []).some((leg) => /^s?refund:/.test(leg));
+/** The transactions that the watcher could not bind (the job view's paymentAmbiguities): those that the seller sent, or the buyer's. */
+const unclearOf = (job, seller) => (Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities : [])
+  .filter((a) => a && isTxid(a.txid) && a.reason !== 'extra' && isOfSeller(a) === seller).map((a) => a.txid);
+
+/** The notice for those of the buyer, or null. It names each; the buyer pastes it into the payment it was for. */
 export function ambiguityNotice(job) {
-  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason !== 'extra') : [];
-  if (list.length === 0) return null;
-  return { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: list.map((a) => a.txid) };
+  const txids = unclearOf(job, false);
+  return txids.length === 0 ? null : { message: AMBIGUOUS_PAYMENT_MESSAGE, txids };
+}
+
+/** The same for whoever didn't send it, `isBuyer` or the seller: that it came, and who names it. Only the one who paid can say what it was for. */
+export function theirUnclearNotice(job, isBuyer) {
+  const txids = unclearOf(job, isBuyer);
+  if (txids.length === 0) return null;
+  return { txids, message: isBuyer
+    ? `A payment came that may be your refund, and it isn't clear yet. ${upperFirst(payeeUnnamed(job.runBy, 'the seller'))} says what it was for, so there is nothing for you to do.`
+    : "A payment of the buyer came, and it isn't clear yet what it was for. The buyer says that, so there is nothing for you to do." };
 }
 
 /** The transactions of `list` (paymentAmbiguities) that may be for this leg. */
 export const unclearFor = (list, leg) => (Array.isArray(list) ? list : []).filter((a) => a && isTxid(a.txid) && Array.isArray(a.legs) && a.legs.includes(leg)).map((a) => a.txid);
+
+/** The payment for this refund that was seen and waits for its confirmations, or null. `list`: refundsSeen of a job, or paymentsSeen of a refund. */
+export const onItsWay = (list, leg) => (Array.isArray(list) ? list : []).find((p) => p && isTxid(p.txid) && p.leg === leg) ?? null;
+/** That in words, for whoever sent it. */
+export const wayText = ({ confirmations, required }) => `${confirmations > 0 ? `Your payment is in the chain, with ${confirmations} of the ${required} confirmations that it needs.` : 'Your payment is on its way, waiting for a block.'} Don't pay again.`;
 
 /** Fix round 1 (M2): the notice for an extra payment (paymentAmbiguities with reason 'extra'), or null. */
 export function extraPaymentNotice(job) {

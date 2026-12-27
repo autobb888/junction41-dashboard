@@ -119,6 +119,22 @@ test('a payment that Junction41 could not tell to one refund stands above the ad
   assert.ok(!m.text().includes(other));
 });
 
+test('money that is on its way already: that stands there in place of the address and the field', async () => {
+  const seen = (leg) => [{ txid: TXID, leg, side: 'labour', confirmations: 0, required: 1 }];
+  const job = { id: 'job-1', buyerVerusId: BUYER, sellerVerusId: SELLER, currency: 'VRSCTEST', amount: 5 };
+  routes['GET /v1/jobs/job-1'] = () => answer({ ...job, refundsSeen: seen('refund:job-1') });
+  const m = await show(mine);
+  m.click(m.button('I pay it back'));
+  await waitAll();
+  assert.match(m.text(), new RegExp(`Your payment is on its way, waiting for a block\\. Don't pay again\\. ${TXID}`));
+  assert.ok(!m.text().includes(BUYER) && !m.hosts().some((n) => n.type === 'input'));
+  routes['GET /v1/jobs/job-1'] = () => answer({ ...job, refundsSeen: seen('refund:job-2') });
+  const n = await show(mine);
+  n.click(n.button('I pay it back'));
+  await waitAll();
+  assert.match(n.text(), /Send 2\.5 VRSCTEST/);
+});
+
 test('a hire that cannot be read, or of another seller, gives no address to pay', async () => {
   for (const job of [answer({ code: 'INTERNAL' }, 500), answer({ id: 'job-2', buyerVerusId: BUYER, currency: 'VRSCTEST' }), answer({ id: 'job-1', buyerVerusId: 'mia', currency: 'VRSCTEST' })]) {
     routes['GET /v1/jobs/job-1'] = () => job;

@@ -5,7 +5,7 @@
 // by the server, and a sentence with a time in it stays true when that time has passed (see payBefore).
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
-import { isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
+import { isOfSeller, isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
@@ -104,7 +104,7 @@ function diedOf(job, parts) {
 }
 
 /** The payments that the server couldn't match with one thing: those of the buyer, or the refunds that the seller has sent. */
-const straysOf = (job, seller) => (job.paymentAmbiguities ?? []).filter((a) => isTxid(a?.txid) && (a.legs ?? []).some((leg) => /^s?refund:/.test(leg)) === seller);
+const straysOf = (job, seller) => (job.paymentAmbiguities ?? []).filter((a) => isTxid(a?.txid) && isOfSeller(a) === seller);
 
 function stateOf(job, parts) {
   const { stage, sealedAt, partsDeletedAt } = job.sale ?? {};

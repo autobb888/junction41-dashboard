@@ -194,8 +194,15 @@ test('the job says when a payment could not be matched, and names the txid; only
   const m = await mountActions({ job: job(amb) });
   assert.match(m.text(), /We couldn't tell which payment this is\. Paste the txid into the payment it was for\./);
   assert.match(m.text(), new RegExp(T1));
-  const seller = await mountActions({ job: job({ ...amb, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
+  const theirs = { buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' };
+  const seller = await mountActions({ job: job({ ...amb, ...theirs }) });
   assert.doesNotMatch(seller.text(), /couldn't tell which payment/);
+  assert.match(seller.text(), new RegExp(`A payment of the buyer came, and it isn't clear yet what it was for\\. The buyer says that, so there is nothing for you to do\\. ${T1}`));
+  const refund = { paymentAmbiguities: [{ txid: T1, legs: ['refund:j1'], reason: 'ambiguous' }] };
+  const buyer = await mountActions({ job: job(refund) });
+  assert.match(buyer.text(), new RegExp(`A payment came that may be your refund, and it isn't clear yet\\. The seller says what it was for, so there is nothing for you to do\\. ${T1}`));
+  assert.doesNotMatch(buyer.text(), /Paste the txid/);
+  assert.doesNotMatch((await mountActions({ job: job({ ...refund, ...theirs }) })).text(), /may be your refund|A payment of the buyer/);
 });
 
 // ── Fix round 1 (I4, M2, M6, M7, I6) ──────────────────────────────────────────────────────────────

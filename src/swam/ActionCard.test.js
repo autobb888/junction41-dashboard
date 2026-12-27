@@ -196,6 +196,16 @@ test('money that was not applied is shown on a finished hire without being asked
   assert.match(m.text(), /This payment was not applied/);
 });
 
+test('a refund of the seller that isn\'t clear yet: the card is open and says so, and nobody waits for the buyer', async () => {
+  for (const status of ['disputed', 'defaulted']) {
+    const m = await rig.show([job('a', { status, paymentAmbiguities: [{ txid: 'cd'.repeat(32), legs: ['refund:a'], reason: 'ambiguous' }] })]);
+    assert.equal(head(m), 'About your refund', status);
+    assert.equal(open(m), true);
+    assert.match(m.textOf(body(m)), /A payment came that may be your refund, and it isn't clear yet\. The seller says what it was for/);
+    assert.doesNotMatch(m.text(), /Paste the txid|Tell us which payment/);
+  }
+});
+
 test('nothing waiting: one line that opens to what you may still do', async () => {
   const m = await rig.show([job('a')]);
   assert.equal(head(m), 'Actions');

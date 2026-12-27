@@ -62,11 +62,20 @@ function Guest({ guest, isTheirs, onDone }) {
   );
 }
 
+const LOOK_MS = 30_000;
+
 function Hosted() {
   usePageTitle('Run for you');
   const [read, setRead] = useState({});
   const load = () => readHosted().then((next) => setRead((was) => (next.error && was.data ? { ...was, error: next.error } : next)));
   useEffect(() => { load(); }, []);
+  // Junction41 finds a refund by itself, and the code that pays it has to go then, before it is paid twice.
+  const isOwing = Array.isArray(read.data) && read.data.some((g) => g.hires?.refunds?.length > 0);
+  useEffect(() => {
+    if (!isOwing) return undefined;
+    const timer = setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, LOOK_MS);
+    return () => clearInterval(timer);
+  }, [isOwing]);
   const rows = worthShowing(read.data);
   return (
     <div className="wanted-page brand-page">

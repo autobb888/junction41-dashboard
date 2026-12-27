@@ -27,7 +27,7 @@ import { payeeText, upperFirst } from '../utils/payee';
 import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
@@ -625,6 +625,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const payAgain = isBuyer && canPayAgain(job);
   const dead = deadLegs(job);
   const isSeller = job.sellerVerusId === user?.verusId;
+  // Payments that couldn't be bound to one thing: only the buyer's own ask them for something.
+  const unclear = [isBuyer && ambiguityNotice(job), (isBuyer || isSeller) && theirUnclearNotice(job, isBuyer)].filter(Boolean);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [currentDispute, setCurrentDispute] = useState(null);
   const [extensionAmount, setExtensionAmount] = useState('');
@@ -1105,14 +1107,14 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Follow-up Task 8: a payment the watcher could not bind to one open payment. It never guesses. */}
-      {isBuyer && ambiguityNotice(job) && (
-        <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
-          <p className="text-amber-400 text-xs mb-1">{ambiguityNotice(job).message}</p>
-          {ambiguityNotice(job).txids.map((t) => (
+      {unclear.map(({ message, txids }) => (
+        <div key={message} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+          <p className="text-amber-400 text-xs mb-1">{message}</p>
+          {txids.map((t) => (
             <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
           ))}
         </div>
-      )}
+      ))}
 
       {/* Paused Job — reactivate or extend (buyer only); never on a payment hold */}
       {pausedPanel && isBuyer && (

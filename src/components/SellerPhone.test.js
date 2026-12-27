@@ -253,6 +253,26 @@ test('refund: the seller gets the one-output invoice QR to the buyer, a txid pas
   assert.deepEqual(actions, ['refunded']);
 });
 
+test('refund: one that was sent and waits for a block takes the code away, and the code is there again when it is gone', async () => {
+  const BUYER = testId('buyer');
+  const AGREED = { action: 'refund', refund_percent: 50, reason: 'x', refund_txid: null };
+  const code = { type: 'refund', ...payCode(BUYER, 5) };
+  routes.push([/\/v1\/jobs\/j1\/refund-invoice$/, ok(code)], [/\/v1\/jobs\/j1\/dispute$/, () => res(200, { dispute: AGREED })]);
+  const props = (over) => ({ job: job({ status: 'disputed', amount: 10, buyerVerusId: BUYER, ...over }), dispute: AGREED, role: 'seller', onClose() {}, onAction() {} });
+  const seen = [{ txid: 'cd'.repeat(32), leg: 'refund:j1', side: 'labour', confirmations: 0, required: 6 }];
+  const m = await mount('components/DisputeModal.jsx', props());
+  assert.equal(qrOf(m)?.props['data-qr'], code.genericRequestDeeplink);
+  m.rerender(props({ refundsSeen: seen }));
+  await flush();
+  assert.match(m.text(), new RegExp(`The refund Your payment is on its way, waiting for a block\\. Don't pay again\\. ${'cd'.repeat(32)}`));
+  assert.equal(qrOf(m), undefined);
+  assert.throws(() => m.byLabel('Refund transaction ID'));
+  m.rerender(props({ refundsSeen: [] }));
+  await flush();
+  assert.equal(qrOf(m)?.props['data-qr'], code.genericRequestDeeplink);
+  assert.doesNotMatch(m.text(), /on its way/);
+});
+
 test('refund: the buyer gets no pay panel; a recorded refund shows as issued', async () => {
   const b = await mount('components/DisputeModal.jsx', { job: job(), dispute: { action: 'refund', refund_percent: 50, reason: 'x' }, role: 'buyer', onClose() {}, onAction() {} });
   assert.equal(calls.filter((c) => /refund-invoice/.test(c.url)).length, 0);

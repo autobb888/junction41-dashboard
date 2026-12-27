@@ -137,6 +137,7 @@ test('a payment made twice is not a question for you', () => {
   const base = { status: 'in_progress', amount: 1, payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: {} };
   assert.equal(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'extra' }] }), null);
   assert.deepEqual(needsYou({ ...base, paymentAmbiguities: [{ txid, reason: 'ambiguous' }] }), { label: 'Tell us which payment this was' });
+  assert.equal(needsYou({ ...base, paymentAmbiguities: [{ txid, legs: ['refund:j1'], reason: 'ambiguous' }] }), null, 'a refund: its seller names it');
 });
 
 // Owner 2026-12-15: a project whose review you still owe keeps its tab.

@@ -53,6 +53,31 @@ test('the ambiguity notice lists the txids the watcher would not guess', () => {
   assert.deepEqual(ambiguityNotice({ paymentAmbiguities: [{ txid: A, legs: ['ext:1', 'ext:2'] }, { txid: 'bad' }] }), { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: [A] });
 });
 
+test('an unclear payment is named by whoever sent it, and the other side only reads that it came', async () => {
+  const { theirUnclearNotice } = await import('./legPay.js');
+  const mixed = { paymentAmbiguities: [{ txid: A, legs: ['hire:j1', 'ext:1'], reason: 'ambiguous' }, { txid: B, legs: ['refund:j1'], reason: 'ambiguous' }] };
+  assert.deepEqual(ambiguityNotice(mixed).txids, [A], 'the buyer is asked for their own alone');
+  for (const leg of ['refund:j1', 'srefund:hire:j1']) {
+    const refund = { paymentAmbiguities: [{ txid: B, legs: [leg], reason: 'ambiguous' }] };
+    assert.equal(ambiguityNotice(refund), null);
+    assert.deepEqual(theirUnclearNotice(refund, true), { message: "A payment came that may be your refund, and it isn't clear yet. The seller says what it was for, so there is nothing for you to do.", txids: [B] });
+    assert.equal(theirUnclearNotice(refund, false), null);
+  }
+  assert.match(theirUnclearNotice({ ...mixed, runBy: { ownerName: 'olive@' } }, true).message, /The owner of this sovagent says what it was for/);
+  assert.deepEqual(theirUnclearNotice(mixed, false), { message: "A payment of the buyer came, and it isn't clear yet what it was for. The buyer says that, so there is nothing for you to do.", txids: [A] });
+  const extra = { paymentAmbiguities: [{ txid: A, legs: ['ext:1'], reason: 'extra' }, { txid: 'bad', legs: ['ext:1'] }] };
+  for (const isBuyer of [true, false]) for (const none of [extra, {}, null]) assert.equal(theirUnclearNotice(none, isBuyer), null);
+});
+
+test('a refund on its way: which one pays this, and how far it is', async () => {
+  const { onItsWay, wayText } = await import('./legPay.js');
+  const seen = (over) => ({ txid: A, leg: 'refund:j1', side: 'labour', confirmations: 0, required: 6, ...over });
+  assert.deepEqual(onItsWay([seen({ txid: B, leg: 'refund:j2' }), seen()], 'refund:j1'), seen());
+  for (const list of [undefined, null, [], 'x', [null, seen({ txid: 'bad' }), seen({ leg: 'srefund:hire:j1' })]]) assert.equal(onItsWay(list, 'refund:j1'), null);
+  assert.equal(wayText(seen()), "Your payment is on its way, waiting for a block. Don't pay again.");
+  assert.equal(wayText(seen({ confirmations: 2 })), "Your payment is in the chain, with 2 of the 6 confirmations that it needs. Don't pay again.");
+});
+
 test('no dashboard surface sends one txid as both legs any more', () => {
   for (const f of ['../components/JobActions.jsx', '../components/Chat.jsx', '../components/chat/BudgetCards.jsx', '../components/LegPay.jsx']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8');

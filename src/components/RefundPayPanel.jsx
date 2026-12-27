@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { apiFetch } from '../utils/api';
 import { usePayLink } from '../hooks/usePayLink';
-import { isTxid } from '../utils/legPay';
+import { isTxid, onItsWay } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { refundDue } from '../utils/disputeNext';
@@ -20,6 +20,7 @@ import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/
 import { apiErrorMessage } from '../utils/paymentState';
 import { fetchDispute } from '../utils/readDispute';
 import OtherWallet from './OtherWallet';
+import RefundOnItsWay from './RefundOnItsWay';
 import UnclearRefunds from './UnclearRefunds';
 import WarningBadge from './WarningBadge';
 
@@ -27,7 +28,14 @@ import WarningBadge from './WarningBadge';
 export default function RefundPayPanel(props) {
   // Whoever runs the sovagent for its owner was not paid, and can't pay it back.
   if (props.job.runBy && props.owed === undefined) return <p className="text-sm text-gray-300 mt-3">The owner of this sovagent pays this back. It waits for them on their page “Run for you”.</p>;
-  return <SendRefund {...props} />;
+  const seen = onItsWay(props.job.refundsSeen, `refund:${props.job.id}`);
+  if (!seen) return <SendRefund {...props} />;
+  return (
+    <div className="rounded-lg p-3 space-y-3 mt-3" style={{ background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)' }}>
+      <p className="text-sm text-white font-medium">The refund</p>
+      <RefundOnItsWay seen={seen} />
+    </div>
+  );
 }
 
 function SendRefund({ job, owed, onRecorded }) {

@@ -3,7 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { asked, complaint, guestText, HOST, HOSTED, HOSTED_BUYER, live, OWNER, refund } from '../test-utils/guests.js';
-import { loadForMount } from '../test-utils/mountHooks.js';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { payCode, testId } from '../test-utils/payCodes.js';
 import { HOST_WARNING } from '../test-utils/runBy.js';
 import rules from '../rules/defaults.json' with { type: 'json' };
@@ -274,10 +274,53 @@ test('a payment that Junction41 could not tell to one refund: its owner reads th
   }
 });
 
+test('a refund that is on its way: its owner reads that, and there is nothing left to pay it with', async () => {
+  const [mine, other] = ['cd'.repeat(32), 'ef'.repeat(32)];
+  const seen = (leg, over) => ({ txid: mine, leg, side: 'labour', confirmations: 0, required: 6, ...over });
+  const at = async (over) => {
+    rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund(over)] } })];
+    routes['GET /v1/jobs/j-back/refund-invoice'] = () => res(200, { data: { type: 'refund', ...payCode(HOSTED_BUYER, 2.5) } });
+    return show();
+  };
+  const HAND = { why: 'returned', legId: 'hire:j-back' };
+  for (const [leg, over] of [['refund:j-back', {}], ['srefund:hire:j-back', HAND]]) {
+    const m = await at({ ...over, paymentsSeen: [seen(leg)], paymentAmbiguities: [{ txid: other, legs: [leg], reason: 'ambiguous' }] });
+    assert.match(m.text(), new RegExp(`2\\.5 VRSCTEST back to a buyer.*Your payment is on its way, waiting for a block\\. Don't pay again\\. ${mine}`));
+    assert.ok(!m.has('Pay it back') && !m.has('Name the transaction') && !m.has('Record the refund'), leg);
+    assert.ok(!m.text().includes(HOSTED_BUYER) && !m.hosts().some((n) => n.type === 'input' || (n.type === 'a' && /^(verus|i5jt)/.test(n.props.href))), 'no code and no address');
+    assert.match((await at({ ...over, paymentsSeen: [seen(leg, { confirmations: 2 })] })).text(), /Your payment is in the chain, with 2 of the 6 confirmations that it needs\. Don't pay again\./);
+    for (const paymentsSeen of [undefined, null, [], [seen('refund:j-else')]]) {
+      const plain = await at({ ...over, paymentsSeen });
+      assert.ok(plain.has('Pay it back'));
+      assert.doesNotMatch(plain.text(), /on its way/);
+    }
+  }
+});
+
+test('while a refund waits, the page looks by itself: a payment that was just sent takes the code away', async (t) => {
+  const clock = installFakeTimers(Date.now());
+  t.after(clock.restore);
+  const pass = async (ms) => { clock.advance(ms); await flush(); };
+  rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund()] } })];
+  routes['GET /v1/jobs/j-back/refund-invoice'] = () => res(200, { data: { type: 'refund', ...payCode(HOSTED_BUYER, 2.5) } });
+  const m = await show();
+  await m.press('Pay it back');
+  assert.match(m.text(), /Pay in Verus Mobile/);
+  rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund({ paymentsSeen: [{ txid: 'cd'.repeat(32), leg: 'refund:j-back', side: 'labour', confirmations: 0, required: 1 }] })] } })];
+  await pass(30_000);
+  assert.match(m.text(), /Your payment is on its way/);
+  assert.doesNotMatch(m.text(), /Pay in Verus Mobile/);
+  rows = [live()];
+  await pass(30_000);
+  const before = calls.length;
+  await pass(90_000);
+  assert.equal(calls.length, before, 'with nothing to pay back it asks no more');
+});
+
 test('a payment for a hire that was declined goes back by hand too: what decides is that its leg is named', async () => {
   rows = [live({ hires: { open: 0, done: 1, paid: '10', complaints: [], refunds: [refund({ why: 'declined', legId: 'hire:j-back' })] } })];
   const m = await show();
-  assert.match(m.text(), /The hire was declined, and the buyer's payment came all the same\./);
+  assert.match(m.text(), /The sovagent said no to the hire, and the buyer has paid for it\./);
   await m.press('Pay it back');
   assert.match(m.text(), /Name the transaction/);
 });
