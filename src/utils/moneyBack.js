@@ -2,7 +2,6 @@
 import { failure, fetchBody, jsonBody, PRESS_LIMIT_MS } from './fetchWithin.js';
 import { isTxid } from './legPay.js';
 
-const LIST = '/v1/me/stranded-refunds';
 const MOST_PAGES = 50;
 
 /** What is on the seller's list for this hire. A list that can't be read to its end is an error, and never an empty one. */
@@ -10,7 +9,7 @@ export async function owedBackFor(jobId) {
   const legs = [];
   let after = '';
   for (let page = 0; page < MOST_PAGES; page++) {
-    const { data, meta } = await fetchBody(`${LIST}?limit=100${after && `&after=${encodeURIComponent(after)}`}`, { ms: PRESS_LIMIT_MS });
+    const { data, meta } = await fetchBody(`/v1/me/stranded-refunds?limit=100${after && `&after=${encodeURIComponent(after)}`}`, { ms: PRESS_LIMIT_MS });
     if (!Array.isArray(data)) throw failure('UNREACHABLE');
     legs.push(...data.filter((leg) => leg.jobId === jobId));
     const next = meta?.nextCursor;
@@ -41,7 +40,7 @@ const REFUSED = {
 /** Names the transaction that sent the money back: { isDone }, or { waits } while it may still count, or { refused } when it never will, each with the words for it. */
 export async function nameRefund(legId, txid) {
   try {
-    await fetchBody(`${LIST}/refund-txid`, { ...jsonBody({ legId, txid }), ms: PRESS_LIMIT_MS, method: 'POST' });
+    await fetchBody('/v1/me/stranded-refunds/refund-txid', { ...jsonBody({ legId, txid }), ms: PRESS_LIMIT_MS, method: 'POST' });
     return { isDone: true };
   } catch ({ code, status, says }) {
     if (code === 'ALREADY_REFUNDED') return { isDone: true };

@@ -73,7 +73,7 @@ export default function MyServicesPage() {
   const server = useServer();
   const isSelling = services.some((s) => s.status === 'active');
   useEffect(() => {
-    if (isSelling && readsNewOrder(server)) fetch(`${API_BASE}/v1/me/jobs?role=seller&limit=1`, { credentials: 'include', ...asSeller(server) }).catch(() => {});
+    if (isSelling && readsNewOrder(server)) fetch(`${API_BASE}/v1/me/jobs?role=seller&limit=1`, { credentials: 'include', ...asSeller(server), method: 'GET' }).catch(() => {});
   }, [isSelling, server]);
 
   async function fetchServices() {
