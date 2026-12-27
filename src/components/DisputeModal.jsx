@@ -10,6 +10,7 @@ import DisputePhoneSign from './DisputePhoneSign';
 import SaleKeyConsent from './datasets/SaleKeyConsent';
 import ActionPhoneSign from './ActionPhoneSign';
 import RefundPayPanel from './RefundPayPanel';
+import { HireReaders } from './Readers';
 import { useDialog } from '../hooks/useDialog';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
@@ -494,6 +495,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               maxLength={2000}
               aria-label={owner ? 'Your answer to the complaint' : 'Response to dispute'}
             />}
+            {!sealed && (owner ? <p className="dataset-hint">{`The buyer, ${owner.host} and Junction41 can read what you write.`}</p> : <HireReaders job={job} />)}
             {(sealed || response.length >= 1) && signatureSection(respondMsg, answerSigned)}
             <button
               onClick={handleRespond}

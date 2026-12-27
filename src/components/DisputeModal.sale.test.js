@@ -330,7 +330,9 @@ test('other work has no box and no word of a key; neither has the seller of an o
   const work = { id: 'j1', jobHash: 'h', status: 'delivered', currency: 'VRSCTEST', amount: 5, sellerVerusId: 'iSeller' };
   for (const m of [await open(work), await open(work, { role: 'seller' }), await open(saleJob('released', { status: 'disputed' }), { role: 'seller', dispute: PENDING })]) {
     assert.equal(box(m), undefined);
-    assert.doesNotMatch(m.text(), /\bkey\b/i);
+    // Who can read an order for data is said with its key; that line asks nobody for one.
+    const readers = m.hosts().filter((n) => /\bhire-readers\b/.test(n.props?.className ?? '')).map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
+    assert.doesNotMatch(readers.reduce((text, line) => text.replace(line, ''), m.text()), /\bkey\b/i);
   }
 });
 

@@ -171,6 +171,7 @@ test('a complaint is answered with the owner\'s signature, and what it is about 
   assert.match(m.text(), /This page doesn't tell you what it is about\. Ask harbor\.agentplatform@ before you answer\./);
   assert.doesNotMatch(m.text(), /Buyer says|undefined|null|nothing was delivered/);
   assert.match(m.text(), /Answer the complaint/);
+  assert.match(m.text(), /The buyer, harbor\.agentplatform@ and Junction41 can read what you write\./);
   await m.press('Reject');
   assert.ok(m.has('Reject the complaint'));
   assert.doesNotMatch(m.text(), /[Dd]ispute/, 'one word for one thing');
@@ -197,6 +198,7 @@ test('a complaint of the sovagent itself has no "Reject", and a sealed hire no w
   assert.equal(m.byLabel('dispute-refund-percent').props.min, 1);
   assert.doesNotMatch(m.text(), /answer with your dispatcher/);
   assert.match(m.text(), /This hire is sealed, so you answer without words\./);
+  assert.doesNotMatch(m.text(), /can read what you write/, 'nothing is written');
   assert.match(m.text(), /You give back 50% of what the buyer paid you: 5 VRSCTEST\./);
 });
 

@@ -62,6 +62,7 @@ test('a complaint of the buyer is answered as before', () => {
   assert.deepEqual(['Refund', 'Rework', 'Reject'].map(m.has), [true, true, true]);
   assert.match(m.text(), /Buyer says:/);
   assert.equal(m.byLabel('dispute-refund-percent').props.min, 10);
+  assert.match(m.text(), /Junction41 can read/, 'who reads the answer');
 });
 
 test('the buyer can complain while the seller\'s own waits: it isn\'t called theirs, they can\'t take it back, and theirs goes the usual way', async () => {
