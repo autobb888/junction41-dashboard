@@ -24,6 +24,8 @@ import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
+import { asSeller } from '../utils/sellerReads';
+import { useServer } from '../hooks/useServer';
 import { isDeclined, shownStatus } from '../utils/declined';
 import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { NO_PAYMENT } from '../utils/paymentState';
@@ -175,6 +177,7 @@ const sum = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 export default function JobsPage({ buyerInSwam = false }) {
   usePageTitle('Jobs');
   const { user } = useAuth();
+  const server = useServer();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -194,7 +197,7 @@ export default function JobsPage({ buyerInSwam = false }) {
     let url = `${API_BASE}/v1/me/jobs?`;
     if (filter !== 'all') url += `role=${filter}&`;
     if (statusFilter) url += `status=${statusFilter}&`;
-    const res = await fetch(`${url}limit=${PAGE}&offset=${page * PAGE}`, { credentials: 'include' });
+    const res = await fetch(`${url}limit=${PAGE}&offset=${page * PAGE}`, { credentials: 'include', ...(filter === 'seller' && asSeller(server)) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch jobs');
     return data;

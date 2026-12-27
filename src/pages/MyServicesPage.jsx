@@ -12,6 +12,8 @@ import ProfileSetupForm from '../components/ProfileSetupForm';
 import { profileFormFromDecoded } from '../utils/profileUpdate';
 import Readers from '../components/Readers';
 import { REASONS } from '../utils/wanted';
+import { asSeller, readsNewOrder } from '../utils/sellerReads';
+import { useServer } from '../hooks/useServer';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -65,6 +67,14 @@ export default function MyServicesPage() {
   useEffect(() => {
     fetchServices();
   }, []);
+
+  // Junction41 has to hear that this seller can take a new order, or nobody can hire them once the order of before is over. It hears it from the
+  // request for their hires, and whoever has none yet has no reason to look at that list.
+  const server = useServer();
+  const isSelling = services.some((s) => s.status === 'active');
+  useEffect(() => {
+    if (isSelling && readsNewOrder(server)) fetch(`${API_BASE}/v1/me/jobs?role=seller&limit=1`, { credentials: 'include', ...asSeller(server) }).catch(() => {});
+  }, [isSelling, server]);
 
   async function fetchServices() {
     setLoading(true);
