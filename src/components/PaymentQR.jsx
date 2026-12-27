@@ -5,7 +5,7 @@ import OtherWallet from './OtherWallet';
 import SignCopyButtons from './SignCopyButtons';
 import { usePayLink } from '../hooks/usePayLink';
 import { payConversionText } from '../utils/paymentQrCopy';
-import { amountText } from '../utils/currency';
+import { coinsText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
 import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
@@ -144,12 +144,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
     );
   }
 
-  // Four decimals, unless that would round it: the fee of a small order has more. The server asks for whole satoshis.
-  const shown = (coins) => {
-    const asked = toSats(coins) / 1e8;
-    const rounded = asked.toFixed(4);
-    return `${Number(rounded) === asked ? rounded : amountText(asked)} ${currency}`;
-  };
+  const shown = (coins) => `${coinsText(coins)} ${currency}`;
 
   // Combined type: no QR (multi-output TX), show CLI command and addresses
   if (type === 'combined') {

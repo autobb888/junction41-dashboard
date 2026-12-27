@@ -25,5 +25,12 @@ export function addAmounts(a, b) {
   return sum.slice(0, point) + (part && `.${part}`);
 }
 
+/** An amount to be paid: four decimals, unless that would round it. The fee of a small order has more, and whole satoshis are asked for. */
+export const coinsText = (coins) => {
+  const asked = Math.round(Number(coins) * 1e8) / 1e8;
+  const rounded = asked.toFixed(4);
+  return Number(rounded) === asked ? rounded : amountText(asked);
+};
+
 /** An amount as the server has it, with all its digits: a small number would print as 1e-7. */
 export const amountText = (amount) => (typeof amount === 'number' && amount > 0 && amount < 1e-6 ? amount.toFixed(8).replace(/0+$/, '') : String(amount));

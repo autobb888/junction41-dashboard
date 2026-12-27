@@ -510,6 +510,37 @@ test('the 5% goes to Junction41, and that is what step 2 says', async () => {
   assert.ok(!text.includes(PAID_DIRECTLY), 'this part is not the seller\'s');
 });
 
+test('Junction41\'s part is said to its last digit, wherever it is to be paid', async () => {
+  route(/\/payment-qr\?/, QR);
+  const amount = 1.2347;
+  const both = await mountActions({ job: job({ status: 'accepted', amount, payment: { feeAmount: 0.061735 } }) });
+  both.click(both.button('Scan QR to Pay'));
+  await flush();
+  assert.match(both.text(), /2\. Platform fee — 0\.061735 VRSCTEST/);
+  const fee = await mountActions({ job: job({ status: 'accepted', amount, payment: { txid: T1, feeAmount: 0.061735 } }) });
+  assert.match(fee.text().replace(/\s+/g, ' '), /Pay Platform Fee \( ?0\.061735 VRSCTEST ?\)/);
+  fee.click(fee.button('Pay Platform Fee'));
+  await flush();
+  assert.match(fee.text().replace(/\s+/g, ' '), /Send 0\.061735 VRSCTEST to Junction41\./);
+});
+
+test('a panel to pay closes when the work starts: the buyer finds "Confirm Complete" again, and nothing to pay twice', async () => {
+  route(/\/payment-qr\?/, QR);
+  const paid = { txid: T1, platformFeeTxid: T1, feeAmount: 0.25 };
+  const at = (status, payment) => ({ onUpdate() {}, job: job({ status, payment }) });
+  for (const [payment, button] of [[{ txid: T1, feeAmount: 0.25 }, 'Pay Platform Fee'], [{ feeAmount: 0.25 }, 'Scan QR to Pay'], [{ feeAmount: 0.25 }, 'Pay All in One TX']]) {
+    const m = await mountActions(at('accepted', payment));
+    m.click(m.button(button));
+    await flush();
+    m.rerender(at('in_progress', paid));
+    await flush();
+    m.rerender(at('delivered', paid));
+    await flush();
+    assert.doesNotMatch(m.text(), /Pay Platform Fee|Transaction ID|Pay both|One Transaction/, button);
+    assert.ok(m.button('Confirm Complete'), button);
+  }
+});
+
 test('more time, a rework, a restart and a top-up in the chat: the same is said first', async () => {
   saysFirst(await openExtension(), 'extension');
 

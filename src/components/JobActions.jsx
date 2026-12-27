@@ -23,7 +23,7 @@ import AwayNote from './AwayNote';
 import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
-import { amountText } from '../utils/currency';
+import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
@@ -114,7 +114,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
       {/* Fee leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">2. Platform fee — {feeAmount.toFixed(4)} {job.currency}</span>
+          <span className="text-sm font-medium text-white">2. Platform fee — {coinsText(feeAmount)} {job.currency}</span>
           {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {!legs.fee && (seen.fee
@@ -714,6 +714,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     }
   }
 
+  // Paid, and the work has started: a panel that asked for the payment would ask again, and it stands where the next step belongs.
+  useEffect(() => {
+    if (job.status === 'accepted' || payAgain || !PAYING.includes(signPanel?.type)) return;
+    setSignPanel(null);
+    setSignatureInput('');
+  }, [job.status, payAgain, signPanel?.type]);
+
   // Auto-open payment panel when autoOpenPayment is set
   useEffect(() => {
     if (autoOpenPayment && isBuyer && job.status === 'accepted' && !signPanel) {
@@ -903,7 +910,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             disabled={loading}
             className="btn-primary text-sm"
           >
-            Pay Platform Fee ({job.payment?.feeAmount?.toFixed(4)} {job.currency})
+            Pay Platform Fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency})
           </button>
         )}
 
@@ -1292,7 +1299,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             }}
           />
 
-          <p className="text-gray-500 text-xs">After this, you'll also pay the 5% platform fee ({job.payment?.feeAmount?.toFixed(4)} {job.currency}) in a second transaction.</p>
+          <p className="text-gray-500 text-xs">After this, you'll also pay the 5% platform fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency}) in a second transaction.</p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Transaction ID — auto-fills when payment detected</label>
             <input
@@ -1335,7 +1342,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: '100%' }}></div>
           </div>
           <p className="text-gray-400 text-xs">
-            Send <span className="text-white font-medium">{job.payment?.feeAmount?.toFixed(4)} {job.currency}</span> to Junction41. That is its fee, 5% of the price. Scan the QR or paste manually.
+            Send <span className="text-white font-medium">{coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency}</span> to Junction41. That is its fee, 5% of the price. Scan the QR or paste manually.
           </p>
 
           <PaymentQR
