@@ -3,9 +3,11 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
+import { offerMinutes } from '../offers/index.ts';
 import { listingPriceIn } from './hirePrice.js';
-import { offerOf, promisesOf } from './promises.js';
+import { CANT_READ, canRead, offerOf, promisesOf } from './promises.js';
 import { refusalText } from './sealedHire.js';
+import { formatSessionMinutes } from './sessionLength.js';
 import { linesShown, shown } from './visibleText.js';
 
 const API_BASE = import.meta.env?.VITE_API_URL || '';
@@ -53,6 +55,7 @@ export async function askOrder(serviceId, seller, ask = fetch) {
   if (!res.ok) throw new Error(refusalText(body, CANT_SAY));
   const facts = body?.data;
   if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");
+  if (!canRead(offerOf(facts))) throw new Error(CANT_READ);
   if (Array.isArray(facts.reads) && facts.reads.includes('hire-1')) return facts;
   if (facts.form === 'offer') throw new Error(NOT_HERE);
   return null;
@@ -121,10 +124,15 @@ const LABELS = {
   terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay',
 };
 const LONGEST = 300;
-const inWords = (value) => {
-  const text = shown(value === true ? 'yes' : value === false ? 'no' : typeof value === 'string' ? value : JSON.stringify(value));
-  return text.length > LONGEST ? `${text.slice(0, LONGEST)}…` : text;
-};
+const inWords = (value) => shown(value === true ? 'yes' : value === false ? 'no' : typeof value === 'string' ? value : JSON.stringify(value));
+/** A long text from shortly before the place where the other one is different. */
+function cut(text, other) {
+  if (text.length <= LONGEST) return text;
+  let at = 0;
+  while (at < text.length && text[at] === other[at]) at += 1;
+  const from = Math.max(0, at - 60);
+  return `${from > 0 ? '…' : ''}${text.slice(from, from + LONGEST)}${from + LONGEST < text.length ? '…' : ''}`;
+}
 const coins = (list) => list.map((p) => `${p?.price ?? p?.amount} ${p?.currency}`).join(', ');
 
 /** What isn't said of a change: the number of a listing and of its form, and a list that no listing on the chain has. */
@@ -143,7 +151,7 @@ function fieldsOf(listing) {
     all[kind] = Object.keys(more).length ? more : null;
     if (minutes) all.turnaround = `${minutes} minutes`;
   }
-  // In the words of the page, and never cut. What only Junction41's rules say isn't the seller's to change.
+  // In the words of the page. What only Junction41's rules say isn't the seller's to change.
   const promised = listing.form === 'offer' && promisesOf(null, offerOf(listing), null)?.lines.join(' ');
   return new Map(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => [Object.hasOwn(LABELS, name) ? LABELS[name] : shown(name), name === 'terms' && promised ? promised : inWords(value)]));
 }
@@ -151,9 +159,38 @@ function fieldsOf(listing) {
 const FIRST = ['Price', 'What the seller promises', 'Length', 'SovGuard', 'Name', 'What it says'];
 const place = (what) => (FIRST.includes(what) ? FIRST.indexOf(what) : FIRST.length);
 
-/** What is different between two states of one listing: [{ what, was, is }], the price first. */
-export function whatChanged(before, now) {
-  const [a, b] = [fieldsOf(before), fieldsOf(now)];
+const PROMISES = LABELS.terms;
+function different(a, b) {
+  const short = (text, other = '') => (text === undefined ? 'nothing' : cut(text, other));
   return [...new Set([...a.keys(), ...b.keys()])].filter((what) => a.get(what) !== b.get(what))
-    .map((what) => ({ what, was: a.get(what) ?? 'nothing', is: b.get(what) ?? 'nothing' })).sort((x, y) => place(x.what) - place(y.what));
+    // What the seller promises is never cut.
+    .map((what) => ({ what, was: what === PROMISES ? a.get(what) ?? 'nothing' : short(a.get(what), b.get(what)), is: what === PROMISES ? b.get(what) ?? 'nothing' : short(b.get(what), a.get(what)) }))
+    .sort((x, y) => place(x.what) - place(y.what));
+}
+
+/** What is different between two states of one listing: [{ what, was, is }], the price first. */
+export const whatChanged = (before, now) => different(fieldsOf(before), fieldsOf(now));
+
+/** All that the listing of an order says, whole: [[what, text]]. */
+export const listingSays = (facts) => [...fieldsOf(facts)].sort(([x], [y]) => place(x) - place(y));
+
+const ON_A_PAGE = ['name', 'description', 'turnaround', 'category', 'sovguard'];
+const pageFields = (row, names) => new Map(names.map((name) => [LABELS[name], row[name]]).filter(([, value]) => value !== undefined && value !== null && value !== '').map(([what, value]) => [what, inWords(value)]));
+/** The listing of an order as a row of GET /v1/services says it. */
+function rowOf(facts) {
+  const { said } = readListing(facts);
+  const more = { name: said.name, category: said.category, sovguard: Boolean(facts.sovguardToSeller) };
+  if (facts.form === 'entry') return { ...more, description: said.description, turnaround: said.turnaround };
+  const minutes = said.data?.turnaround ? said.data.turnaround * 60 : offerMinutes(said);
+  return { ...more, description: said.text, turnaround: minutes === null ? null : formatSessionMinutes(minutes) };
+}
+
+/**
+ * What is different between `page`, the row of GET /v1/services that somebody has read, and `now`: a later row, or the facts of an order.
+ * The price is looked at by itself. What a row doesn't have can't be compared.
+ */
+export function pageChanged(page, now) {
+  if (!page || now?.form === 'none') return [];
+  const names = ON_A_PAGE.filter((name) => page[name] !== undefined && (now.form || now[name] !== undefined));
+  return different(pageFields(page, names), pageFields(now.form ? rowOf(now) : now, names));
 }

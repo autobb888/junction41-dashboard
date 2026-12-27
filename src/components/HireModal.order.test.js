@@ -180,6 +180,59 @@ test('the price on the page is an older one: it is said, and only a yes to the n
   assert.match(m.text(), /Service Price 6 VRSCTEST.*Platform Fee \(5%\) 0\.3 VRSCTEST.*Total 6\.3 VRSCTEST/);
 });
 
+test('an entry changed after the page was loaded: its text, its length and its SovGuard are shown first, and the rest stands beside the text to sign', async () => {
+  for (const [now, says, more] of [
+    [{ ...ENTRY, description: 'I write limericks.' }, /What it says It was: I write haikus about anything\. It is now: I write limericks\./],
+    [{ ...ENTRY, turnaround: '3 days' }, /Length It was: 1 hour It is now: 3 days/],
+    [{ ...ENTRY, turnaround: undefined, category: 'poems' }, /Length It was: 1 hour It is now: nothing.*Category It was: nothing It is now: poems/],
+    [ENTRY, /SovGuard It was: no It is now: yes/, { sovguardToSeller: 'j41' }],
+  ]) {
+    order = () => answer(orderFacts(now, more));
+    const m = await byCommand({ service: listing({ category: null, sovguard: false }) });
+    assert.equal(m.command(), null);
+    assert.match(m.text(), says);
+    m.click(m.button('Go on with what it is now'));
+    await waitAll();
+    assert.equal(texts.readHireV1(m.line()).termsHash, onChain(now).termsHash);
+  }
+  const whole = { ...ENTRY, description: null, paymentTerms: 'half before' };
+  order = () => answer(orderFacts(whole));
+  const m = await byCommand({ service: listing({ description: '', category: '' }) });
+  assert.ok(m.line(), 'nothing said and an empty text are the same');
+  const listed = m.hosts().filter((n) => n.type === 'details').find((n) => /The seller's listing, as this order names it/.test(m.textOf(n)));
+  assert.match(m.textOf(listed), /When you pay half before/);
+});
+
+test('an offer that this page can\'t read: nothing is signed here, by command or by phone, and it says what to do', async () => {
+  const newer = { ...OFFER, v: 1, agent: { length: 'a while' } };
+  found = () => answer(listed(newer));
+  order = () => answer(orderFacts(newer));
+  const m = await byCommand({ read: true });
+  assert.equal(m.command(), null);
+  assert.match(m.text(), /This page can't read what the seller promises.*so nothing is signed here.*Load the page again/);
+  const n = mount({ service: listing(), agent: { name: 'grove' }, onClose: () => n.unmount(), onSuccess: (job) => hired.push(job) });
+  open.push(n);
+  await waitAll();
+  n.change(n.byLabel('hire-description'), 'A haiku');
+  for (let i = 0; i < 2; i++) { n.click(n.button('Continue with Verus Wallet')); await waitAll(); }
+  assert.deepEqual(asked.filter((a) => a.startsWith('POST')), []);
+  assert.match(n.text(), /so nothing is signed here/);
+});
+
+test('the phone: an entry whose text or length changed meanwhile is said once, before anybody signs', async () => {
+  found = () => answer({ ...listed(ENTRY), description: 'I write limericks.', turnaround: '1 hour' });
+  const m = mount({ service: listing(), agent: { name: 'grove' }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) });
+  open.push(m);
+  await waitAll();
+  m.change(m.byLabel('hire-description'), 'A haiku');
+  const go = async () => { m.click(m.button('Continue with Verus Wallet')); await waitAll(); };
+  await go();
+  assert.deepEqual(asked.filter((a) => a.startsWith('POST')), []);
+  assert.match(m.text(), /The seller has changed this listing\. What it says: I write limericks\. Read it, then go on\./);
+  await go();
+  assert.deepEqual(asked.filter((a) => a.startsWith('POST')), ['POST /v1/jobs/consent/challenge']);
+});
+
 test('OFFER_CHANGED: what is different is shown, nothing of the old signature is left, and it is asked again', async () => {
   const now = { ...ENTRY, description: 'I write limericks.', price: 7 };
   take = () => answer({ code: 'OFFER_CHANGED', message: 'x', detail: onChain(now).termsHash, now: onChain(now) }, 409);

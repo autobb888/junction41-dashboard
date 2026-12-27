@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
-import { isOtherOffer, offerOf, promisesOf } from '../utils/promises';
+import { pageChanged } from '../utils/newOrder';
+import { CANT_READ, canRead, isOtherOffer, offerOf, promisesOf } from '../utils/promises';
 import { useServer } from './useServer';
 
 const OTHER = 'The seller has changed this listing. What they promise now stands above. Read it, then go on.';
@@ -16,9 +17,9 @@ async function readListing(id) {
 
 /**
  * What the seller of a listing promises, read from its offer: lists don't have it, so the listing is asked for by itself.
- * { state: 'reading' | 'ready' | 'failed', promises, offer }; `promises` null: this page can't read the offer.
- *   look()          reads it again, for a step that doesn't name the offer itself. Null: it is the one that stands here. Else the
- *                   sentence that says why not to go on; what is new stands here then.
+ * { state: 'reading' | 'ready' | 'failed', promises, offer, found }; `promises` null: this page can't read the offer; `found`: the listing by itself.
+ *   look()          reads it again, for a step that doesn't name the listing's terms itself. Null: it is the one that stands here. Else
+ *                   the sentence that says why not to go on; what is new stands here or in it then.
  *   ofOrder(facts)  the same for the offer that an order names (utils/newOrder.js).
  * `off`: nothing is asked.
  */
@@ -37,15 +38,20 @@ export function usePromises(listing, { off = false } = {}) {
   }, [id]);
 
   const offer = offerOf(mine.found);
+  // What the person has read of it: what the page had, and after a look what that found. A dataset has a text of its own there.
+  const seen = mine.isLooked || !listing || listing.dataset ? mine.found : listing;
   async function look() {
     const now = ++turn.current;
     const next = await readListing(id);
-    if (turn.current === now && (next.found || !mine.found)) setRead(next); // what was read before stays when it can't be read again
+    if (turn.current === now && (next.found || !mine.found)) setRead({ ...next, isLooked: true }); // what was read before stays when it can't be read again
     if (!next.found) return CANT_LOOK;
-    return mine.found && !isOtherOffer(offerOf(next.found), offer) ? null : OTHER;
+    if (!canRead(offerOf(next.found))) return CANT_READ;
+    if (!mine.found || isOtherOffer(offerOf(next.found), offer)) return OTHER;
+    const news = pageChanged(seen, next.found);
+    return news.length > 0 ? `The seller has changed this listing. ${news.map(({ what, is }) => `${what}: ${is}`).join(' ')} Read it, then go on.` : null;
   }
   const of = (one, state = 'ready') => (server && state === 'ready'
     ? { state, offer: one, promises: promisesOf(mine.found ?? listing, one, server.rules), look }
     : { state: state === 'ready' ? 'reading' : state, offer: null, promises: null, look });
-  return { ...of(offer, mine.found ? 'ready' : mine.id ? 'failed' : 'reading'), ofOrder: (facts) => of(offerOf(facts)) };
+  return { ...of(offer, mine.found ? 'ready' : mine.id ? 'failed' : 'reading'), found: mine.found, ofOrder: (facts) => of(offerOf(facts)) };
 }

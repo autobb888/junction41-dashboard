@@ -106,6 +106,10 @@ test('what is different is said field by field, in both forms and from one to th
   assert.deepEqual(whatChanged(now(ENTRY), now(ENTRY)), []);
   assert.deepEqual(whatChanged(now({ ...ENTRY, description: 'a' }), now({ ...ENTRY, description: 'a\u200b' }))[0].is, 'a[hidden U+200B]');
   assert.ok(whatChanged(now(ENTRY), now({ ...ENTRY, description: 'long '.repeat(300) }))[0].is.length < 400);
+  const long = 'I write. '.repeat(100);
+  const [end] = whatChanged(now({ ...ENTRY, description: `${long}Money back.` }), now({ ...ENTRY, description: `${long}No money back.` }));
+  assert.match(end.was, /^….*Money back\.$/, 'a change far down is shown where it is');
+  assert.match(end.is, /^….*No money back\.$/);
 });
 
 test('what the new order has no room for is signed in the older one', () => {

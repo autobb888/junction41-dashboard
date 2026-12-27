@@ -30,10 +30,10 @@ const mount = await loadForMount(null, {
 });
 const waitAll = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-let facts, offer, take, posts, open, told, sold;
+let facts, offer, more, take, posts, open, told, sold;
 beforeEach(() => {
   posts = []; open = []; told = []; sold = { ...dataset, edition: { number: 3, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: null } };
-  facts = () => answer(orderFacts(ENTRY)); offer = null;
+  facts = () => answer(orderFacts(ENTRY)); offer = null; more = {};
   take = (body) => answer({ id: 'j1', jobHash: texts.hireRef(body.line) });
   Object.assign(globalThis, {
     testUser: { verusId: BUYER, identityName: 'mia' }, sessionStorage: fakeStorage(), localStorage: fakeStorage(),
@@ -43,7 +43,7 @@ beforeEach(() => {
     const what = `${init.method ?? 'GET'} ${url}`;
     if (what === 'GET /v1/services/s-data/order') { assert.equal(init.headers?.['X-J41-Reads'], undefined); return facts(); }
     if (what === 'GET /v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
-    if (what === 'GET /v1/services/s-data') return answer({ id: 's-data', serviceType: 'dataset', offer });
+    if (what === 'GET /v1/services/s-data') return answer({ id: 's-data', serviceType: 'dataset', offer, ...more });
     if (what === `GET /v1/datasets/${SELLER}/orchard-2026`) return { ...answer(sold), clone() { return this; } };
     if (what === 'POST /v1/jobs') { posts.push({ body: JSON.parse(init.body), headers: init.headers }); return { ...await take(posts.at(-1).body), clone() { return this; } }; }
     return assert.fail(`not asked for: ${what}`);
@@ -89,6 +89,21 @@ test('beside the text stands what the seller of that order promises', async () =
   const m = await byCommand();
   assert.match(m.text(), /What the seller promises No money back, even if nothing is delivered\./);
   assert.equal(texts.readHireV1(m.line()).termsHash, onChain(listing).termsHash);
+});
+
+test('the listing changed since this page read it: that is shown first; one that this page can\'t read is never signed here', async () => {
+  more = { description: 'All our apples' };
+  facts = () => answer(orderFacts({ ...ENTRY, description: 'Some of our apples' }));
+  const m = await byCommand();
+  assert.equal(m.command(), null);
+  assert.match(m.text(), /What it says It was: All our apples It is now: Some of our apples/);
+  m.click(m.button('Go on with what it is now'));
+  await waitAll();
+  assert.match(m.text(), /The seller's listing, as this order names it.*What it says Some of our apples/);
+  facts = () => answer(orderFacts({ v: 1, id: 'orchard', name: 'Orchard data', status: 'active', data: { catalog: 'none' } }));
+  const n = await byCommand();
+  assert.equal(n.command(), null);
+  assert.match(n.text(), /so nothing is signed here/);
 });
 
 test('SovGuard is off for the buyer until it is switched on', async () => {

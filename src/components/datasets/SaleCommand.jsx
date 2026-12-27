@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNewOrder } from '../../hooks/useNewOrder';
 import { canonicalJson, saleLines } from '../../sovdata/shared/index.ts';
 import { isSkill } from '../../utils/listing';
-import { newOrderLine, orderSays, SIGN_ANEW } from '../../utils/newOrder';
+import { listingSays, newOrderLine, orderSays, SIGN_ANEW } from '../../utils/newOrder';
 import { signMessageCommand } from '../../utils/shellQuote';
 import ListingChanged from '../ListingChanged';
 import SellerPromises from '../SellerPromises';
@@ -21,7 +21,7 @@ export default function SaleCommand({ order, hire, name, promised, dataset }) {
   const { user } = useAuth();
   const [signature, setSignature] = useState('');
   const [hasGuard, setHasGuard] = useState(false);
-  const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, price: null, coin: order.currency, shown: promised.offer });
+  const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, page: promised.found, price: null, coin: order.currency, shown: promised.offer });
   const { is, facts, nonce, ts } = signing;
   const words = order.description;
   const made = is === 'new' ? newOrderLine({
@@ -58,7 +58,7 @@ export default function SaleCommand({ order, hire, name, promised, dataset }) {
         <input type="checkbox" className="mt-1" checked={hasGuard} disabled={isBusy} onChange={(e) => { setHasGuard(e.target.checked); setSignature(''); }} />
         <span>SovGuard checks the messages that the seller sends you</span>
       </label>
-      <SignedWords says={orderSays(made.line, { seller: 'the seller', listing: facts.service, words, sale: saleLines(order.datasetTerms, dataset.kind), goods: isSkill(dataset) ? 'skill' : 'data' })} text={made.line} />
+      <SignedWords says={orderSays(made.line, { seller: 'the seller', listing: facts.service, words, sale: saleLines(order.datasetTerms, dataset.kind), goods: isSkill(dataset) ? 'skill' : 'data' })} text={made.line} listing={listingSays(facts)} />
       <p>Run this command in Verus CLI or in the console of Verus Desktop, and paste the signature that it prints. The text counts for 10 minutes.</p>
       <SignCopyButtons command={command} message={made.line} />
       <code className="block text-xs break-all whitespace-pre-wrap">{command}</code>

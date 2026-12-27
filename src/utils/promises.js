@@ -22,6 +22,10 @@ function read({ hex, sha256 }) {
   } catch { return null; }
 }
 
+/** Said where an order would be signed for an offer that this page can't read. */
+export const CANT_READ = "This page can't read what the seller promises in this listing, so nothing is signed here. Load the page again: a newer one may read it. If it still can't, ask the seller before you order.";
+export const canRead = (offer) => !offer || read(offer) !== null;
+
 const rulesOf = (edition) => defaults.editions.find((e) => e.id !== null && e.id === edition)?.terms ?? null;
 
 /**

@@ -26,7 +26,7 @@ import SignedWords from './SignedWords';
 import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { addAmounts, canPayIn } from '../utils/currency';
-import { forNewOrder, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
+import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
 import { refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
@@ -176,7 +176,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const selected = currencies[selectedCurrencyIdx] || currencies[0];
   const { currency } = selected;
   const promised = usePromises(service);
-  const order = useNewOrder({ shown: promised.offer, wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, price: selected.price, coin: currency });
+  const order = useNewOrder({ shown: promised.offer, wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, page: service, price: selected.price, coin: currency });
   const byCommand = signMethod === 'cli' && canPayIn(currency);
   // The page is as old as the window; the order names the listing as it is now, and so its price.
   const amount = byCommand && order.is === 'new' ? order.price : selected.ok ? selected.price : 0;
@@ -827,7 +827,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 <p className="text-gray-400 text-sm">
                   Copy the message and sign it with your VerusID to create a binding job request.
                 </p>
-                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words })} text={toSign} />}
+                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words })} text={toSign} listing={listingSays(order.facts)} />}
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400">Timestamp: {new Date((isNew ? order.ts : timestamp) * 1000).toLocaleTimeString()}. It counts for 10 minutes.</span>
                   <button type="button" onClick={isNew ? order.again : () => setTimestamp(Math.floor(Date.now() / 1000))} className="text-xs text-verus-blue hover:text-blue-400">Refresh</button>
