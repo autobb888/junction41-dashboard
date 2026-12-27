@@ -93,6 +93,13 @@ test('project state: waiting on you wins, then the job', () => {
   for (const s of ['cancelled', 'failed']) assert.equal(state({ status: s }), 'cancelled', s);
 });
 
+test('a hire that the seller declined is over, and is called so; one that waits for their yes asks nothing of you', () => {
+  const p = projectFromJob(job({ status: 'cancelled', declined: { reason: 'other', message: 'The seller said no.', note: null } }), { reviewed: false });
+  assert.deepEqual([p.state, stateLabel(p), stateLabel(p.root), p.review, p.needs], ['cancelled', 'Declined', 'Declined', null, null]);
+  assert.equal(stateLabel(projectFromJob(job({ status: 'cancelled', declined: null }))), 'Cancelled');
+  assert.equal(needsYou(job({ status: 'requested', payment: unpaid })), null);
+});
+
 test('a job is a project of one, hired by you', () => {
   const p = projectFromJob(job({ serviceType: 'gpu-rental', bountyId: 'b9' }));
   assert.equal(p.id, 'j1');

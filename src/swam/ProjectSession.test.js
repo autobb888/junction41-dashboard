@@ -227,6 +227,16 @@ test('a hire that ended without finishing says how', async () => {
   assert.match(await one({ status: 'failed', failureReason: 'PAYMENT_EXPIRED' }), /Ended this hire/);
 });
 
+test('a hire that the seller declined: their no, why, and what they wrote, and nothing to pay or to rate', async () => {
+  rig.keepTabs('a');
+  const declined = { reason: 'invite_only', message: 'The seller picks who can order this, and didn\'t say yes to you. Look for another seller.', note: 'Members only' };
+  const text = await one({ status: 'cancelled', declined, payment: { txid: null, platformFeeTxid: null, verified: false }, signatures: { request: 's', acceptance: 's' }, timestamps: { created: T(1), requested: T(1), accepted: null } });
+  assert.match(text, /Declined by the seller .*The seller picks who can order this, and didn't say yes to you\. Look for another seller\. The seller wrote: Members only/);
+  assert.doesNotMatch(text, /Cancelled|wasn't paid in time/);
+  const paid = await one({ status: 'cancelled', declined, signatures: { request: 's' } });
+  assert.doesNotMatch(paid, /Rate|Review/);
+});
+
 test('payment notices and safety alerts stay above the conversation', async () => {
   const m = await show([job('a', { payment: { txid: 't', platformFeeTxid: 'f', watchState: 'pending' }, extensionsAwaitingConfirmation: [{ legsRecorded: { agent: true, fee: true } }] })], 'a');
   assert.match(m.text(), /Payment pending .*Extension payment awaiting confirmations/);

@@ -342,9 +342,9 @@ details + section.seller-promises { margin-top: 10px; }
 .dataset-problem { font-size: var(--text-sm); overflow-wrap: anywhere; color: var(--status-error); }
 .dataset-rounded { font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; color: var(--status-warning); }
 .skill-say { display: grid; gap: 14px; min-width: 0; margin-top: 12px; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; font-size: var(--text-sm); }
-.skill-say-choices { display: grid; gap: 8px; min-width: 0; }
-.skill-say-choices legend { margin-bottom: 8px; font-weight: 600; color: var(--text-primary); }
-.skill-say-choices > div { display: flex; align-items: baseline; gap: 9px; }
+.choices { display: grid; gap: 8px; min-width: 0; }
+.choices legend { margin-bottom: 8px; font-weight: 600; color: var(--text-primary); }
+.choices > div { display: flex; align-items: baseline; gap: 9px; }
 .skill-say code { overflow-wrap: anywhere; }
 .skill-found { display: grid; gap: 12px; font-size: var(--text-sm); line-height: 1.55; overflow-wrap: anywhere; }
 .skill-found h4 { font-weight: 600; color: var(--text-primary); }
@@ -447,6 +447,16 @@ details + section.seller-promises { margin-top: 10px; }
 .sale-report [role='alert'] { color: var(--status-warning); }
 .ended-hire { display: flex; flex-direction: column; gap: 10px; max-width: 70ch; font: 400 var(--text-sm)/1.55 var(--font-sans); color: var(--text-secondary); overflow-wrap: anywhere; }
 .ended-hire.card { max-width: none; }
+.say-no { outline: none; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.say-no[data-open] { flex: 1 1 100%; min-width: 0; }
+.say-no > * { max-width: 70ch; }
+.say-no form { display: grid; gap: 14px; min-width: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; }
+.say-no form label { color: var(--text-primary); }
+.say-no .dataset-field { margin: 6px 0 4px; }
+.say-no button[aria-disabled] { opacity: 0.6; cursor: default; }
+.say-no > [role] { margin-top: 10px; color: var(--text-primary); }
+.say-no > [role='alert'] { color: var(--status-warning); }
+.ended-hire blockquote { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--border-default); color: var(--text-primary); }
 .late-payment h3 { font-size: inherit; font-weight: 600; color: var(--text-primary); }
 .late-payment summary { padding: 4px 0; cursor: pointer; }
 .late-payment summary:hover { color: var(--text-primary); }

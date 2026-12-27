@@ -76,6 +76,7 @@ test('any other request is accepted here as before, and nothing more is asked', 
   details.description = 'Write a poem';
   delete details.sealed;
   const said = await opened();
-  assert.match(said, /Write a poem.*ACCEPT HERE/);
+  assert.match(said, /Write a poem.*ACCEPT HERE.*Don't want to do it\? Open the page of this hire/);
+  assert.ok(m.hosts().some((n) => n.type === 'a' && n.props.href === '/jobs/j1'), 'where one says no');
   assert.deepEqual(asked.filter((p) => p.startsWith('/v1/jobs')), []);
 });

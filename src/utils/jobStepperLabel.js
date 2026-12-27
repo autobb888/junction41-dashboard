@@ -22,6 +22,7 @@ export function stepperTerminal(status, disputeAction) {
     if (disputeAction === 'rejected') return { label: 'Rejected', tone: 'error' };
     return { label: 'Dispute closed', tone: 'neutral' };
   }
+  if (status === 'declined') return { label: 'Declined', tone: 'neutral' }; // utils/declined.js: it counts against nobody
   if (status === 'resolved') return { label: 'Refunded', tone: 'neutral' }; // only a refund on record makes a job this
   if (LABELS[status]) return { label: LABELS[status], tone: 'error' };
   return null;

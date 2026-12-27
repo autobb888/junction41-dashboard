@@ -1,8 +1,8 @@
 export const REVIEWABLE_STATUSES = ['completed', 'delivered', 'disputed', 'cancelled'];
 
-/** A paid job can take a review once it has ended, and during the delivery window. A hire within one brand never does. */
+/** A paid job can take a review once it has ended, and during the delivery window. A hire within one brand never does, nor one that the seller declined. */
 export function isJobReviewable(job) {
-  if (!job || job.withinBrand || !REVIEWABLE_STATUSES.includes(job.status)) return false;
+  if (!job || job.withinBrand || job.declined || !REVIEWABLE_STATUSES.includes(job.status)) return false;
   if (job.status === 'delivered' && job.reviewWindowExpiresAt && new Date(job.reviewWindowExpiresAt) < new Date()) {
     return false;
   }

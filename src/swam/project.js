@@ -6,6 +6,7 @@ import { payeeUnnamed } from '../utils/payee.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
+import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
@@ -103,7 +104,8 @@ export function projectFromJob(job, extra = {}) {
   const needs = needsYou(job, extra);
   const cost = { amount: job.amount, currency: job.currency };
   const kind = nodeKind(job.serviceType);
-  const named = isSale(job) ? { stateName: saleView(job).title } : owesRefund(job) && { stateName: 'Refund owed' };
+  const stateName = isSale(job) ? saleView(job).title : owesRefund(job) ? 'Refund owed' : isDeclined(job) ? 'Declined' : null;
+  const named = stateName && { stateName };
   return {
     ...named,
     id: job.id,

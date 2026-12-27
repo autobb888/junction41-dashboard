@@ -513,12 +513,13 @@ export default function InboxPage() {
                     </Link>
                   </div>
                 )}
-                {isAsked && canAccept && (
+                {isAsked && canAccept && (<>
                   <JobAcceptPanel
                     job={selectedItem.jobDetails}
                     onAccepted={() => { fetchInbox(); setSelectedItem(null); }}
                   />
-                )}
+                  <p className="mt-4 text-sm text-gray-400">Don&apos;t want to do it? <Link to={`/jobs/${selectedItem.jobDetails.id}`} className="text-verus-blue">Open the page of this hire</Link></p>
+                </>)}
 
                 {selectedItem.jobDetails && (selectedItem.type !== 'job_request' || selectedItem.jobDetails.status !== 'requested') && (
                   <div style={{ marginTop: 20 }}>

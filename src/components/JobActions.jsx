@@ -18,6 +18,7 @@ import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
 import LegPayPanel from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
+import SayNo from './SayNo';
 import AddressUnknown from './AddressUnknown';
 import AwayNote from './AwayNote';
 import { payTo, WRONG_CODE } from '../utils/payCode';
@@ -924,6 +925,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {isSeller && job.status === 'accepted' && (
           <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
         )}
+        {isSeller && !signPanel && <SayNo job={job} onAnswered={onUpdate} />}
 
         {/* Extension request button (in-progress jobs) */}
         {(isBuyer || isSeller) && !sealed && job.status === 'in_progress' && !signPanel && (

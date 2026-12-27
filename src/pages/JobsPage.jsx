@@ -9,6 +9,8 @@ import CopyButton from '../components/CopyButton';
 import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
+import EndedHire from '../components/EndedHire';
+import SayNo from '../components/SayNo';
 import DeliveryPanel from '../components/DeliveryPanel';
 import CompletePhoneSign from '../components/CompletePhoneSign';
 import ActionPhoneSign from '../components/ActionPhoneSign';
@@ -22,6 +24,9 @@ import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
+import { isDeclined, shownStatus } from '../utils/declined';
+import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
+import { NO_PAYMENT } from '../utils/paymentState';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import { payeeUnnamed } from '../utils/payee';
 import SaleBadge from '../components/datasets/SaleBadge';
@@ -220,6 +225,13 @@ export default function JobsPage({ buyerInSwam = false }) {
     setReadingMore(false);
   }
 
+  /** Reads one job again, where it stands. It stays there, open, with what was said about it, also when its status isn't the chosen one any more. */
+  async function readOne(id) {
+    const [now, first] = await Promise.all([fetchWithin(`/v1/jobs/${id}`, { ms: PRESS_LIMIT_MS }).catch(() => null), readPage(0).catch(() => null)]);
+    if (now?.id === id) setJobs((shown) => shown.map((job) => (job.id === id ? now : job)));
+    if (first?.meta) setCounts(first.meta);
+  }
+
   const totalAsBuyer = sum(counts.asBuyer);
   const totalAsSeller = sum(counts.asSeller);
   const chosen = { all: [counts.asBuyer, counts.asSeller], buyer: [counts.asBuyer], seller: [counts.asSeller] }[filter];
@@ -280,7 +292,7 @@ export default function JobsPage({ buyerInSwam = false }) {
           <option value="attach_failed">Never started, refund owed</option>
           <option value="resolved">Refunded</option>
           <option value="resolved_rejected">Rejected</option>
-          <option value="cancelled">Cancelled</option>
+          <option value="cancelled">Cancelled or declined</option>
           <option value="failed">Payment failed</option>
         </select>
       </div>
@@ -308,6 +320,7 @@ export default function JobsPage({ buyerInSwam = false }) {
               job={job}
               currentUser={user?.verusId}
               onUpdate={() => fetchJobs()}
+              onAnswered={() => readOne(job.id)}
             />
           ))}
           {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
@@ -323,7 +336,7 @@ export default function JobsPage({ buyerInSwam = false }) {
   );
 }
 
-function JobCard({ job, currentUser, onUpdate }) {
+function JobCard({ job, currentUser, onUpdate, onAnswered }) {
   const { user } = useAuth();
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -384,7 +397,7 @@ function JobCard({ job, currentUser, onUpdate }) {
           <div className="flex items-center gap-3 flex-wrap">
             {sale ? <SaleBadge job={job} seller={isSeller} /> : (
               <span className={`badge badge-${job.status}`}>
-                {statusWords(job.status)}
+                {statusWords(shownStatus(job))}
               </span>
             )}
             <span className="text-gray-500 text-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -399,7 +412,7 @@ function JobCard({ job, currentUser, onUpdate }) {
           <p className={`${sealed ? 'text-gray-400' : 'text-white'} mt-2 line-clamp-2`}>{hireWords(job)}</p>
           {!sale && (
             <div className="mt-2">
-              <JobStepper status={job.status} hasPayment={!!job.payment?.txid} />
+              <JobStepper status={shownStatus(job)} hasPayment={!!job.payment?.txid} />
             </div>
           )}
           <p className="text-gray-500 text-sm mt-1">
@@ -422,14 +435,16 @@ function JobCard({ job, currentUser, onUpdate }) {
               {job.payment.txid ? (
                 <span className="text-green-400 ml-2">✓ Paid</span>
               ) : (
-                <span className="text-yellow-400 ml-2">· Awaiting payment</span>
+                <span className="text-yellow-400 ml-2">{`· ${NO_PAYMENT[job.status] ?? 'Awaiting payment'}`}</span>
               )}
             </p>
-            <p className="text-xs text-gray-400 mt-1">
+            {job.status !== 'cancelled' && <p className="text-xs text-gray-400 mt-1">
               {/* Every hire is paid before work starts; the API no longer sends payment terms. */}
               {isBuyer ? `You pay → ${payeeUnnamed(job.runBy, 'seller')} (before work starts)` : `Buyer pays ${payeeUnnamed(job.runBy, 'you')} (before work starts)`}
-            </p>
+            </p>}
           </div>
+
+          {isDeclined(job) && <EndedHire job={job} buyer={isBuyer} onUpdate={onAnswered} />}
 
           {/* Timeline */}
           <div className="text-sm text-gray-400 space-y-1">
@@ -500,6 +515,8 @@ function JobCard({ job, currentUser, onUpdate }) {
                 Accept with Verus Mobile
               </button>
             )}
+
+            {isSeller && !signPanel && <SayNo job={job} onAnswered={onAnswered} />}
 
             {/* Buyer: Pay now — link to detail page for guided payment flow */}
             {isBuyer && job.status === 'accepted' && !job.payment?.txid && (

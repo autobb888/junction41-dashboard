@@ -10,6 +10,7 @@ import WorkspacePanel from '../components/WorkspacePanel';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
+import { isDeclined } from '../utils/declined';
 import { endedUnpaid } from '../utils/paymentState';
 import { payeeUnnamed } from '../utils/payee';
 import { isSale, saleView } from '../utils/saleStage';
@@ -63,6 +64,12 @@ function Fold({ cards, job }) {
       </dl>
     </>
   );
+}
+
+function endWords(job) {
+  if (isDeclined(job)) return { verb: 'Declined', what: 'by the seller', tone: 'off' };
+  if (endedUnpaid(job)) return { verb: 'Ended', what: "this hire: it wasn't paid in time", tone: 'wait' };
+  return { verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' };
 }
 
 /** What each step says. `what` and `num` go on its line, `body` under it. */
@@ -126,7 +133,7 @@ const STEPS = {
   }),
   dispute: ({ job, session }) => ({ verb: 'Dispute', tone: 'wait', body: <DisputeTimeline titled={false} jobId={job.id} job={job} onLoaded={session.onDisputeLoaded} /> }),
   ended: ({ job, session }) => ({
-    ...(endedUnpaid(job) ? { verb: 'Ended', what: "this hire: it wasn't paid in time", tone: 'wait' } : { verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' }),
+    ...endWords(job),
     body: job.status === 'cancelled' && <EndedHire job={job} buyer onUpdate={session.refresh} />,
   }),
 };

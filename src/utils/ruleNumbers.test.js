@@ -17,6 +17,7 @@ const SERVERS = [
   'components/PostBountyModal.jsx: maxLength={200}', 'components/PostBountyModal.jsx: maxLength={5000}',
   'components/datasets/DatasetHireFields.jsx: maxLength={200}', 'components/wanted/WantedBoard.jsx: maxLength={80}', 'pages/GetIdPage.jsx: maxLength={32}',
   'components/AlertBanner.jsx: maxLength={2000}', // POST /v1/alerts/:id/report
+  'components/SayNo.jsx: maxLength={200}', // POST /v1/jobs/:id/decline
 ].sort();
 
 test('how long a text may be: the number of the rules, or one that only the server has', () => {

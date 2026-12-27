@@ -2,24 +2,10 @@ import { useId, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { RESULTS, RESULT_REASONS } from '../../sovskills/index.ts';
 import ActionPhoneSign from '../ActionPhoneSign';
+import Choices from '../Choices';
 import Readers from '../Readers';
 
 const fingerprint = async (file) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), (b) => b.toString(16).padStart(2, '0')).join('');
-
-function Choices({ legend, words, value, onChange }) {
-  const id = useId();
-  return (
-    <fieldset className="skill-say-choices">
-      <legend>{legend}</legend>
-      {Object.entries(words).map(([key, label]) => (
-        <div key={key}>
-          <input id={`${id}-${key}`} type="radio" name={id} checked={value === key} onChange={() => onChange(key)} />
-          <label htmlFor={`${id}-${key}`}>{label}</label>
-        </div>
-      ))}
-    </fieldset>
-  );
-}
 
 /** Whoever looked inside says what they found, for exactly this edition, and signs it with a phone. `onSaid`: it is kept, so the page reads the list again. */
 export default function SaySkill({ skill, onSaid }) {

@@ -167,3 +167,36 @@ test('the seller reads why it ended, and whether money is owed back', async () =
   await show(unpaid({ payment: { txid: TX, sellerRefund: { status: 'refunded', message: RETURN } } }), false);
   assert.match(m.text(), /You have returned the payment that came for it\./);
 });
+
+const NO = { reason: 'no_time', message: 'The seller has no time for this now. Try again later, or look for another seller.', note: "Back on Monday, don't wait" };
+const declined = (over = {}) => unpaid({ declined: NO, ...over });
+
+test('declined: the buyer reads why and what the seller wrote, and that there is nothing to pay any more', async () => {
+  await show(declined());
+  assert.match(m.text(), /^\s*The seller has no time for this now\. Try again later, or look for another seller\. The seller wrote: Back on Monday, don't wait Don't pay for it any more, also not with a code that you still have\./);
+  assert.doesNotMatch(m.text(), /came in time|cancelled/, 'also when it was accepted first');
+  assert.match(m.textOf(m.find((n) => n.type === 'details')), /I have paid for this hire.*Transaction number/);
+  m.unmount();
+  await show(declined({ declined: { ...NO, note: null } }));
+  assert.doesNotMatch(m.text(), /wrote/);
+  m.unmount();
+  await show(declined({ declined: { ...NO, note: 'Look\u202Ehere' } }));
+  assert.match(m.text(), /wrote: Look\[hidden U\+202E\]here/);
+});
+
+test('declined, and a payment came all the same: it is owed back, and nobody is told not to pay what they have paid', async () => {
+  answers[BOTH] = taken({ txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', message: RETURN } });
+  await show(declined());
+  await send();
+  assert.match(m.text(), /Junction41 has your payment on record\. It came too late for this hire\. The sovagent's part is refunded/);
+  assert.doesNotMatch(m.text(), /Don't pay/);
+});
+
+test('declined: the seller sees what the buyer reads, their own note, and a payment that is to go back', async () => {
+  await show(declined(), false);
+  assert.match(m.text(), /^\s*You said no to this hire\. There is nothing left for you to do\. The buyer reads: The seller has no time for this now\. Try again later, or look for another seller\. You wrote: Back on Monday, don't wait/);
+  m.unmount();
+  await show(declined({ payment: { txid: TX, sellerRefund: { status: 'owed', message: RETURN } } }), false);
+  assert.match(m.text(), /You said no to this hire\. Junction41 has a payment for it on record all the same\. If it reaches you, it is yours to return/);
+  assert.doesNotMatch(m.text(), /nothing left/);
+});

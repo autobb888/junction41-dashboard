@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
+import { NO_PAYMENT, paymentBanner, extensionAwaitingBanner } from '../utils/paymentState';
 import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useJobSession } from '../hooks/useJobSession';
@@ -16,6 +16,7 @@ import ReviewModal from '../components/ReviewModal';
 import { accountText, brandPath } from '../utils/brands';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
+import { shownStatus } from '../utils/declined';
 import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { payTo } from '../utils/payCode';
@@ -114,7 +115,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </Link>
         {sale ? <SaleBadge job={job} seller={isSeller} /> : (
           <span className={`badge badge-${job.status}`}>
-            {statusWords(job.status)}
+            {statusWords(shownStatus(job))}
           </span>
         )}
         <span className="font-mono text-xs px-2 py-0.5 rounded" style={{ background: 'var(--bg-inset)', color: 'var(--text-tertiary)' }}>
@@ -142,7 +143,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {/* Job Progress Stepper */}
       {!sale && (
         <div className="card" style={{ padding: '16px 24px' }}>
-          <JobStepper status={job.status} hasPayment={!!job.payment?.txid} disputeAction={disputeAction} />
+          <JobStepper status={shownStatus(job)} hasPayment={!!job.payment?.txid} disputeAction={disputeAction} />
         </div>
       )}
 
@@ -291,11 +292,11 @@ export default function JobDetailPage({ buyerInSwam = false }) {
                   {job.payment?.txid ? (
                     <span className="text-green-400">✓ Paid ({job.payment.txid.slice(0, 16)}...)</span>
                   ) : (
-                    <span className="text-yellow-400">{job.status === 'cancelled' ? 'Not paid' : 'Pending'}</span>
+                    <span className="text-yellow-400">{NO_PAYMENT[job.status] ?? 'Pending'}</span>
                   )}
                 </p>
               </div>
-              {job.payment?.address && payTo(job).agent && job.status !== 'cancelled' && (
+              {job.payment?.address && payTo(job).agent && !NO_PAYMENT[job.status] && (
                 <div className="sm:text-right">
                   <p className="text-gray-400 text-sm">Pay to</p>
                   <p className="text-white font-mono text-xs break-all">{payTo(job).agent}</p>
