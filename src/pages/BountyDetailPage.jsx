@@ -11,12 +11,13 @@ import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import ListingChanged from '../components/ListingChanged';
 import RunBy from '../components/RunBy';
-import PaidDirectly from '../components/PaidDirectly';
+import ListingSays from '../components/ListingSays';
+import PaidDirectly, { PaidLine } from '../components/PaidDirectly';
 import SellerPromises from '../components/SellerPromises';
 import { SellerWarnings } from '../components/Warnings';
 import { usePromises } from '../hooks/usePromises';
 import { useWinners } from '../hooks/useWinners';
-import { listingName } from '../utils/newOrder';
+import { listingName, listingSays } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
@@ -89,7 +90,9 @@ function Winner({ application, read, onGoOn, onAgain }) {
       {read.is === 'asking' && <p role="status" className="text-xs text-gray-300">Reading the listing…</p>}
       {read.is === 'failed' && <p role="alert" className="text-xs text-amber-300">{read.error} <button type="button" className="dataset-again" onClick={onAgain}>Try again</button></p>}
       {read.is === 'changed' ? <ListingChanged rows={read.rows} nothing="Nobody was awarded." onGoOn={onGoOn} /> : name && <p className="text-xs text-gray-300" style={{ overflowWrap: 'anywhere' }}>{`You hire them with their listing “${name}”.`}</p>}
+      {read.is === 'read' && <ListingSays rows={listingSays(read.facts)} title="All that this listing says" />}
       {(isOld || read.is === 'read') && <SellerPromises of={isOld ? promised : promised.ofOrder(read.facts)} />}
+      {read.facts?.runBy && <PaidLine runBy={read.facts.runBy} />}
     </div>
   );
 }
@@ -498,7 +501,7 @@ export default function BountyDetailPage() {
         {canSelect && selectedApplicants.length > 0 && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
             {chosen.map((app) => <Winner key={app.id} application={app} read={winners.of(app)} onGoOn={() => { winners.goOn(app); setRefused(null); }} onAgain={() => winners.again(app)} />)}
-            <PaidDirectly who="the winner" />
+            {chosen.some((app) => !winners.of(app).facts?.runBy) && <PaidDirectly who="the winner" />}
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
               Award to {selectedApplicants.length} applicant{selectedApplicants.length !== 1 ? 's' : ''} — total cost: {bounty.amount * selectedApplicants.length} {bounty.currency}
             </p>

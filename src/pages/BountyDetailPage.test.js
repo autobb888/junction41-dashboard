@@ -3,12 +3,13 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, requireAuth() { globalThis.__asked++; } }; }",
   '../components/Toast': 'export function useToast() { return (m) => globalThis.__toasts.push(m); }',
-  '/SignCopyButtons': none, '/PaidDirectly': none, '/Readers': none, 'react-qr-code': none,
+  '/SignCopyButtons': none, '/Readers': none, 'react-qr-code': none,
   'react-router-dom': `
     import { createElement } from 'react';
     export function useParams() { return { id: 'b1' }; }
@@ -164,7 +165,7 @@ function serve({ listings, award = () => res(200, { data: { jobsCreated: ['j1'] 
   };
   return sent;
 }
-const ada = (listing = OFFER) => orderFacts(listing, { seller: SELLER });
+const ada = (listing = OFFER, more = {}) => orderFacts(listing, { seller: SELLER, ...more });
 const bo = (listing = ENTRY) => orderFacts(listing, { seller: BUYER });
 const says = (m) => m.text().replace(/\s+/g, ' ');
 async function choose(...which) {
@@ -285,4 +286,31 @@ test('what a refusal says of the listing counts only when it fits together; else
   await award(m);
   assert.match(says(m), /Name It was: Haikus It is now: Sonnets/);
   assert.doesNotMatch(says(m), /No money back/);
+});
+
+test('what the listing of a winner says stands there whole, behind a click: its hash is awarded', async () => {
+  const entry = { ...ENTRY, description: 'DESCRIPTION-OF-THE-ENTRY', turnaround: '7 days', Price: 'nothing' };
+  serve({ listings: { s1: ada(entry) } });
+  const m = await choose(0);
+  const box = m.hosts().filter((n) => n.type === 'details').find((n) => /All that this listing says/.test(m.textOf(n)));
+  const all = m.textOf(box).replace(/\s+/g, ' ');
+  assert.match(all, /Price ?5 VRSCTEST/);
+  assert.match(all, /Length ?7 days/);
+  assert.match(all, /What it says ?DESCRIPTION-OF-THE-ENTRY/);
+  assert.match(all, /Seller's field “Price” ?nothing/);
+});
+
+test('a winner that somebody runs for its owner: the owner is paid, and that stands there; the others are paid themselves', async () => {
+  const listings = { s1: ada(ENTRY, { runBy: RUN_BY, payTo: RUN_BY.owner }), s2: bo() };
+  serve({ listings });
+  const one = await choose(0);
+  assert.match(says(one), /You pay mia@ ?, the owner of this sovagent, directly/);
+  assert.doesNotMatch(says(one), /You pay the winner directly/);
+  const both = await choose(0, 1);
+  assert.match(says(both), /You pay mia@ ?, the owner of this sovagent, directly/);
+  assert.match(says(both), /You pay the winner directly/);
+  listings.s1 = ada(ENTRY, { runBy: RUN_BY });
+  const wrong = await choose(0);
+  assert.equal(canSign(wrong), false, 'the sovagent itself would be paid, and the host has its key');
+  assert.match(says(wrong), /doesn't fit together/);
 });
