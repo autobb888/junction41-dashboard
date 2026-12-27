@@ -4,6 +4,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { payCode, SELLER_R, testId } from '../test-utils/payCodes.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 
 const STUBS = { 'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }" };
 const BUYER = testId('buyer');
@@ -37,6 +38,13 @@ test('the signed code first, the older one in its place for another wallet', asy
   m.click(m.button('Other wallet?'));
   assert.deepEqual(shown(), [OLDER, OLDER]);
   assert.match(m.text(), /It asks for the same payment\. Pay only once\./);
+});
+
+test('whoever runs the sovagent for its owner gets no code and no field: the owner was paid, and pays it back', async () => {
+  await panel({ ...TEN, deeplink: OLDER, genericRequestDeeplink: SIGNED }, { of: job({ runBy: RUN_BY }) });
+  assert.deepEqual(shown(), [undefined, undefined]);
+  assert.equal(m.hosts().filter((n) => n.type === 'input' || n.type === 'button').length, 0);
+  assert.match(m.text(), /The owner of this sovagent pays this back\. It waits for them on their page “Run for you”\./);
 });
 
 test('without a signed code the older one is the code', async () => {

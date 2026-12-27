@@ -28,7 +28,13 @@ function refundAmbiguities(job) {
 }
 
 /** `owed`: what is owed, for the owner of a sovagent that somebody else runs. They can't read the dispute, only what they have to pay. */
-export default function RefundPayPanel({ job, owed, onRecorded }) {
+export default function RefundPayPanel(props) {
+  // Whoever runs the sovagent for its owner was not paid, and can't pay it back.
+  if (props.job.runBy && props.owed === undefined) return <p className="text-sm text-gray-300 mt-3">The owner of this sovagent pays this back. It waits for them on their page “Run for you”.</p>;
+  return <SendRefund {...props} />;
+}
+
+function SendRefund({ job, owed, onRecorded }) {
   const [invoice, setInvoice] = useState(null);
   const [dispute, setDispute] = useState(); // null: it can't be read
   const [error, setError] = useState(null);
