@@ -58,7 +58,8 @@ function Site({ site, listing, onChanged }) {
     <li>
       <p><b>{site.origin}</b></p>
       <p>{`${listing ? `Sells the packs of ${listing}` : 'Its listing is gone'}. Your program answers at ${site.chatOrigin}.`}</p>
-      {isOn && site.line && <><p>Put this line into the website, where the button for the chat should be:</p><div className="dispatcher-command"><code>{site.line}</code><CopyButton text={site.line} label="Copy" /></div></>}
+      {isOn && !site.line && <p>There is no line to put into the website yet. Look here again later.</p>}
+      {isOn && site.line && <><p>{site.lineIsOld ? 'The chat has a new address, so the line in your website doesn’t work any more. Put this one in its place:' : 'Put this line into the website, where the button for the chat should be:'}</p><div className="dispatcher-command"><code>{site.line}</code><CopyButton text={site.line} label="Copy" /></div></>}
       {!isOn && <p>Nothing new is sold there. Whoever has bought a pack can use it up.</p>}
       {problem && <p role="alert" className="dataset-problem">{problem}</p>}
       <button type="button" className="btn-secondary" disabled={busy} aria-label={isOn ? `Stop selling there: ${site.origin}` : `Sell there again: ${site.origin}`} onClick={turn}>{isOn ? 'Stop selling there' : 'Sell there again'}</button>

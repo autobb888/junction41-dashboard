@@ -60,6 +60,15 @@ test('the websites: which listing is sold there, the line to put in, and switchi
   assert.deepEqual(sent('PATCH /v1/me/placements/p1').at(-1), { state: 'on' });
 });
 
+test('a line that names an older address of the chat is said to be one, and one that isn\'t there yet too', async () => {
+  routes['GET /v1/me/placements'] = () => res(200, { data: [placement({ lineIsOld: true })] });
+  const m = await show();
+  assert.match(m.text(), /doesn’t work any more\. Put this one in its place:/);
+  assert.ok(m.text().includes(placement().line));
+  routes['GET /v1/me/placements'] = () => res(200, { data: [placement({ line: null, lineIsOld: false })] });
+  assert.match((await show()).text(), /There is no line to put into the website yet\./);
+});
+
 test('one more website, and what Junction41 says about one it can\'t take', async () => {
   const m = await show();
   m.change(m.byLabel('Address of the website'), ' https://boats.example/ ');
