@@ -1,7 +1,8 @@
 import { useCallback, useState, useEffect, useRef } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import DeletionAttestationView, { UncheckedClaim } from '../components/DeletionAttestationView';
+import DeletionAttestationView from '../components/DeletionAttestationView';
+import UncheckedClaim from '../components/UncheckedClaim';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
