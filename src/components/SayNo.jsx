@@ -13,7 +13,7 @@ function WhatItDoes({ job }) {
   const owes = back ? '' : job.status === 'requested' ? 'Nobody owes anything, unless the buyer has paid for it already: then the whole price goes back to them. ' : 'Nobody owes anything. ';
   return (
     <>
-      {back === 'price' && <p className="say-no-price">The buyer has paid for this hire. If you say no, <PriceBack job={job} /> If the refund is late, buyers see a warning.</p>}
+      {back === 'price' && <p className="say-no-price">The buyer has paid for this hire. If you say no, <PriceBack job={job} />{job.runBy ? '' : ' If you run a dispatcher, it asks you for the refund then. If you run none, the page of this hire shows you how to send it.'} If the refund is late, buyers see a warning.</p>}
       {back === 'fee' && <p>The buyer has paid Junction41&apos;s fee for this hire, and gets it back from Junction41. You owe nothing, unless they have paid the price too: then it goes back to them.</p>}
       <p>{`The buyer reads your reason, and the hire ends. ${owes}The no counts against neither of you.`}</p>
     </>

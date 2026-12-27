@@ -458,7 +458,7 @@ details + section.seller-promises { margin-top: 10px; }
 .say-no > [role] { margin-top: 10px; color: var(--text-primary); }
 .say-no > [role='alert'] { color: var(--status-warning); }
 .ended-hire blockquote { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--border-default); color: var(--text-primary); }
-.late-payment h3 { font-size: inherit; font-weight: 600; color: var(--text-primary); }
+.ended-hire h3 { font-size: inherit; font-weight: 600; color: var(--text-primary); }
 .late-payment summary { padding: 4px 0; cursor: pointer; }
 .late-payment summary:hover { color: var(--text-primary); }
 .late-payment form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 4px 0; }

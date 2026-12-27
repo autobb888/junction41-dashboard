@@ -19,6 +19,7 @@ import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/data
 import { shownStatus } from '../utils/declined';
 import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
+import { owedParts } from '../utils/moneyBack';
 import { payTo } from '../utils/payCode';
 import { payeeUnnamed } from '../utils/payee';
 import OpenRows from '../components/datasets/OpenRows';
@@ -26,6 +27,7 @@ import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
 import WorkspacePanel from '../components/WorkspacePanel';
 import EndedHire from '../components/EndedHire';
+import MoneyBack from '../components/MoneyBack';
 import GpuRentalAccess from '../components/GpuRentalAccess';
 import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -360,6 +362,12 @@ export default function JobDetailPage({ buyerInSwam = false }) {
 
       {/* Job Actions */}
       {!sale && actions && job.status === 'cancelled' && <EndedHire className="card" job={job} buyer={isBuyer} onUpdate={fetchJob} />}
+      {!sale && isSeller && !job.runBy && job.status !== 'cancelled' && owedParts(job).length > 0 && (
+        <section className="card ended-hire">
+          <h3>Money that goes back to the buyer</h3>
+          <MoneyBack job={job} onUpdate={fetchJob} />
+        </section>
+      )}
       {!sale && actions && <div className="card">{actions}</div>}
 
       {/* Workspace Panel — buyer only, active/delivered jobs. Nothing is said of it while Junction41 runs without the jailbox. */}

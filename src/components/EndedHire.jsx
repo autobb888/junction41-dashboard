@@ -2,9 +2,11 @@ import { useId, useRef, useState } from 'react';
 import { isDeclined } from '../utils/declined';
 import { fetchBody, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isTxid } from '../utils/legPay';
+import { owedParts } from '../utils/moneyBack';
 import { endedUnpaid, takesLatePayment } from '../utils/paymentState';
-import { payeeUnnamed } from '../utils/payee';
+import { payeeUnnamed, upperFirst } from '../utils/payee';
 import { shown } from '../utils/visibleText';
+import MoneyBack from './MoneyBack';
 import PriceBack from './PriceBack';
 
 const NO_TXID = 'That is no transaction number. It has 64 characters, 0 to 9 and a to f. Your wallet shows it with the payment.';
@@ -116,28 +118,35 @@ function ForBuyer({ job, unpaid, onUpdate }) {
   );
 }
 
-function sellerWords(job, unpaid) {
+function whyEnded(job, unpaid) {
+  if (isDeclined(job)) return 'You said no to this hire.';
+  if (unpaid) return "You accepted this hire, but the buyer didn't pay for it in time. So it has ended.";
+  return job.payment?.sellerRefund ? 'This hire was cancelled.' : null;
+}
+
+/** What goes back is for the seller to send, with their dispatcher or by hand. Of a sovagent that a host runs it is its owner's. */
+function ForSeller({ job, unpaid, onUpdate }) {
+  const why = whyEnded(job, unpaid);
   const refund = job.payment?.sellerRefund;
-  const isNo = isDeclined(job);
-  const why = isNo ? 'You said no to this hire.' : unpaid ? "You accepted this hire, but the buyer didn't pay for it in time. So it has ended." : null;
-  const then = refund?.status === 'refunded' ? 'You have returned the payment that came for it.'
-    : refund ? "Junction41 has a payment for it on record all the same. If it reaches you, it is yours to return: your dispatcher asks you to approve that. Don't send it by hand."
-      : why && !job.payment?.txid ? 'There is nothing left for you to do.' : null;
-  return [why, then].filter(Boolean).join(' ');
+  const then = refund?.status === 'refunded' ? `${job.runBy ? `${upperFirst(payeeUnnamed(job.runBy))} has` : 'You have'} returned the payment that came for it.`
+    : why && !job.payment?.txid ? 'There is nothing left for you to do.' : null;
+  return (
+    <>
+      {refund?.status === 'owed' ? <p>{why} The buyer&apos;s payment for it is on record, and <PriceBack job={job} /></p>
+        : (why || then) && <p>{[why, then].filter(Boolean).join(' ')}</p>}
+      {!job.runBy && owedParts(job).length > 0 && <MoneyBack job={job} onUpdate={onUpdate} />}
+      {isDeclined(job) && <WhyDeclined declined={job.declined} />}
+    </>
+  );
 }
 
 /** A hire that Junction41 calls `cancelled`, also one that the seller declined: why it ended, how money that came for it goes back, and where the buyer reports a payment that came too late. */
 export default function EndedHire({ job, buyer, onUpdate, className = '' }) {
   const unpaid = endedUnpaid(job);
-  const isOwed = !buyer && isDeclined(job) && job.payment?.sellerRefund?.status === 'owed';
-  const words = buyer || isOwed ? null : sellerWords(job, unpaid);
-  if (!buyer && !isOwed && !words) return null;
+  if (!buyer && !whyEnded(job, unpaid) && owedParts(job).length === 0) return null;
   return (
     <div className={`ended-hire ${className}`}>
-      {buyer && <ForBuyer job={job} unpaid={unpaid} onUpdate={onUpdate} />}
-      {isOwed && <p>You said no to this hire. The buyer&apos;s payment for it is on record, and <PriceBack job={job} /></p>}
-      {words && <p>{words}</p>}
-      {!buyer && isDeclined(job) && <WhyDeclined declined={job.declined} />}
+      {buyer ? <ForBuyer job={job} unpaid={unpaid} onUpdate={onUpdate} /> : <ForSeller job={job} unpaid={unpaid} onUpdate={onUpdate} />}
     </div>
   );
 }

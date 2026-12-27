@@ -444,7 +444,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
             </p>}
           </div>
 
-          {isDeclined(job) && <EndedHire job={job} buyer={isBuyer} onUpdate={onAnswered} />}
+          {(isDeclined(job) || (!isBuyer && job.status === 'cancelled')) && <EndedHire job={job} buyer={isBuyer} onUpdate={onAnswered} />}
 
           {/* Timeline */}
           <div className="text-sm text-gray-400 space-y-1">

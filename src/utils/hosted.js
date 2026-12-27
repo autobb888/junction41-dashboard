@@ -11,8 +11,6 @@ export const agreeToHost = (id, signature) => said(apiFetch(`/v1/guests/${encode
 export const endHosting = (id) => said(apiFetch(`/v1/guests/${encodeURIComponent(id)}/end`, { method: 'POST', retry429: false }));
 /** "I have it": what a buyer paid to the sovagent itself is with its owner now. */
 export const haveIt = (jobId) => said(apiFetch(`/v1/jobs/${encodeURIComponent(jobId)}/settled`, { method: 'POST', retry429: false }));
-/** The transaction that sent back a payment that came for nothing. */
-export const sentBack = (legId, txid) => said(apiFetch('/v1/me/stranded-refunds/refund-txid', { method: 'POST', retry429: false, headers, body: JSON.stringify({ legId, txid }) }));
 
 /** Those that say something to their owner. One that was turned down, or ended before it had a VerusID, doesn't. */
 export const worthShowing = (rows) => (Array.isArray(rows) ? rows.filter((g) => ['asked', 'agreed'].includes(g.state) || (g.sovagent && g.hires)) : []);

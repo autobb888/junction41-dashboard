@@ -1,17 +1,12 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import rules from '../../rules/defaults.json';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { formatDate, formatDateTime } from '../../utils/date';
-import { haveIt, sentBack } from '../../utils/hosted';
-import { isTxid, onItsWay, unclearFor } from '../../utils/legPay';
+import { haveIt } from '../../utils/hosted';
 import { coins } from '../../utils/packs';
-import CopyButton from '../CopyButton';
-import HostName from './HostName';
 import DisputeModal from '../DisputeModal';
-import RefundOnItsWay from '../RefundOnItsWay';
-import RefundPayPanel from '../RefundPayPanel';
-import UnclearRefunds from '../UnclearRefunds';
-import WarningBadge from '../WarningBadge';
+import PayItBack from '../PayItBack';
+import HostName from './HostName';
 
 /** So long has a host to pass money on. */
 const HOURS = rules.junction41['guest-pass-on'].value;
@@ -53,47 +48,13 @@ const WHY = {
   warning: 'Nobody makes you pay it. But buyers see a warning until you do.',
 };
 
-/** A payment that came for nothing: Junction41 has no code for it, so it goes by hand. */
-function Returned({ refund, onDone }) {
-  const id = useId();
-  const [txid, setTxid] = useState('');
-  const [step, setStep] = useState({});
-  async function name() {
-    if (step.busy) return;
-    if (!isTxid(txid.trim())) { setStep({ says: 'A transaction has 64 letters and digits.' }); return; }
-    setStep({ busy: true });
-    const { error } = await sentBack(refund.legId, txid.trim());
-    if (error) setStep({ says: error.message });
-    else onDone();
-  }
-  return (
-    <div className="my-warning-pay">
-      <UnclearRefunds list={refund.paymentAmbiguities} leg={`srefund:${refund.legId}`} />
-      <p>{`Send ${inCoins(refund.amount)} to`} <code>{refund.to}</code><WarningBadge account={refund.to} name={refund.to} /> <CopyButton text={refund.to} /></p>
-      <label htmlFor={id}>Transaction of the payment</label>
-      <input id={id} type="text" className="dataset-field font-mono" value={txid} placeholder="64 letters and digits" onChange={(e) => { setTxid(e.target.value); setStep({}); }} />
-      <button type="button" className="btn-secondary" aria-disabled={Boolean(step.busy)} onClick={name}>Name the transaction</button>
-      {step.says && <p role="alert" className="dataset-problem">{step.says}</p>}
-    </div>
-  );
-}
-
-function Refund({ refund, onDone }) {
-  const { paymentAmbiguities, paymentsSeen } = refund;
-  const leg = refund.legId ? `srefund:${refund.legId}` : `refund:${refund.jobId}`;
-  const seen = onItsWay(paymentsSeen, leg);
-  const [isPressed, setIsPressed] = useState(false);
-  const isOpen = isPressed || unclearFor(paymentAmbiguities, leg).length > 0; // to be read before they pay again
-  return (
-    <li>
-      <p><b>{`${inCoins(refund.amount)} back to a buyer.`}</b> {WHY[refund.why] ?? ''}{refund.by && ` Pay it until ${formatDateTime(refund.by)}.`}</p>
-      <p className="dataset-hint">{'Hire '}<span className="dataset-id">{refund.jobId}</span></p>
-      {seen ? <RefundOnItsWay seen={seen} /> : !refund.to ? <p>The buyer hasn&apos;t said yet where to.</p> : !isOpen ? <button type="button" className="btn-primary" onClick={() => setIsPressed(true)}>Pay it back</button>
-        : refund.legId ? <Returned refund={refund} onDone={onDone} />
-          : <RefundPayPanel job={{ id: refund.jobId, currency: NATIVE_CURRENCY, buyerVerusId: refund.to, paymentAmbiguities }} owed={refund.amount} onRecorded={onDone} />}
-    </li>
-  );
-}
+const Refund = ({ refund, onDone }) => (
+  <li>
+    <p><b>{`${inCoins(refund.amount)} back to a buyer.`}</b> {WHY[refund.why] ?? ''}{refund.by && ` Pay it until ${formatDateTime(refund.by)}.`}</p>
+    <p className="dataset-hint">{'Hire '}<span className="dataset-id">{refund.jobId}</span></p>
+    <PayItBack refund={refund} onDone={onDone} />
+  </li>
+);
 export const Refunds = ({ guest, onDone }) => <ul className="pack-rows">{guest.hires.refunds.map((r) => <Refund key={r.legId ?? `${r.why}:${r.jobId}`} refund={r} onDone={onDone} />)}</ul>;
 
 /** Payments that went to the sovagent itself, where the host has the key. Junction41 sees on the chain that the host passed them on; else the owner says that they have them. */

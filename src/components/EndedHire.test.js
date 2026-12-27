@@ -20,7 +20,7 @@ const taken = (payment) => () => answer(200, { data: unpaid({ payment }), meta: 
 let calls, answers, updates, m;
 beforeEach(() => {
   calls = []; answers = {}; updates = 0; m = null;
-  globalThis.__api = async (url, init) => { const key = `${init.method} ${url}`; calls.push([key, JSON.parse(init.body)]); return (answers[key] ?? refuse(404, 'NOT_FOUND'))(); };
+  globalThis.__api = async (url, init) => { const key = `${init.method ?? 'GET'} ${url}`; calls.push([key, init.body && JSON.parse(init.body)]); return (answers[key] ?? refuse(404, 'NOT_FOUND'))(); };
 });
 afterEach(() => { if (m?.mounted) m.unmount(); });
 
@@ -165,7 +165,7 @@ test('the seller reads why it ended, and whether money is owed back', async () =
   assert.ok(!hasField());
   m.unmount();
   await show(unpaid({ payment: { txid: TX, sellerRefund: { status: 'owed', message: RETURN } } }), false);
-  assert.match(m.text(), /Junction41 has a payment for it on record all the same\. If it reaches you, it is yours to return: your dispatcher asks you to approve that\. Don't send it by hand\./);
+  assert.match(m.text(), /So it has ended\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSCTEST , to iMe/);
   assert.doesNotMatch(m.text(), /nothing left|once its owner approves/);
   m.unmount();
   await show(unpaid({ payment: { txid: TX, sellerRefund: { status: 'refunded', message: RETURN } } }), false);
@@ -201,7 +201,7 @@ test('declined: the seller sees what the buyer reads, their own note, and a paym
   assert.match(m.text(), /^\s*You said no to this hire\. There is nothing left for you to do\. The buyer reads: The seller has no time for this now\. Try again later, or look for another seller\. You wrote: Back on Monday, don't wait/);
   m.unmount();
   await show(declined({ payment: { txid: TX, sellerRefund: { status: 'owed', message: RETURN } } }), false);
-  assert.match(m.text(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSCTEST , to iMe , within the time that the listing gives for it, 72 hours at least, once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\./);
+  assert.match(m.text(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSCTEST , to iMe , within the time that the listing gives for it, 72 hours at least, once their payment is confirmed\. \S/);
   assert.doesNotMatch(m.text(), /nothing left|all the same/);
 });
 
@@ -223,5 +223,5 @@ test('declined after it was paid: the buyer reads who owes it, how long they hav
   m.unmount();
   await show(paid({}, { runBy: { host: 'iHost' } }), false);
   assert.match(m.text(), /The buyer's payment for it is on record, and the owner of this sovagent owes them the whole price back: 2 VRSCTEST , to iMe , within 96 hours once their payment is confirmed\. It waits for the owner on their page “Run for you”\./);
-  assert.doesNotMatch(m.text(), /Your dispatcher/);
+  assert.doesNotMatch(m.text(), /dispatcher/);
 });

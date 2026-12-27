@@ -29,9 +29,12 @@ const job = (over = {}) => ({ ...plain, description: 'Write my speech', status: 
 const NO = { reason: 'no_time', message: WHY, note: 'Back on Monday' };
 const declined = (over) => job({ status: 'cancelled', declined: NO, signatures: { request: 's', acceptance: 's' }, ...over });
 
-let mounted, clock, server, onNo, noes, reads;
+const LEG = { legId: 'hire:j1', kind: 'hire', why: 'declined', jobId: 'j1', buyerVerusId: 'iBuyer', payAddress: 'RSender', amount: 2, currency: 'VRSC', claimId: null };
+
+let mounted, clock, server, onNo, noes, reads, legs;
 beforeEach(() => {
-  mounted = []; noes = []; reads = 0;
+  mounted = []; noes = []; reads = 0; legs = [];
+  globalThis.localStorage = fakeStorage();
   globalThis.sessionStorage = fakeStorage();
   globalThis.__me = 'iMe'; globalThis.__search = '';
   clock = installFakeTimers(new Date(at(30)).getTime());
@@ -45,6 +48,7 @@ beforeEach(() => {
       if (path === '/v1/jobs/j1/decline') { const body = JSON.parse(init.body); noes.push([init.method, body]); return onNo(body); }
       if (path === '/v1/jobs/j1') { reads += 1; return [200, { data: server }]; }
       if (path === '/v1/me/jobs') { reads += 1; return [200, { data: !wanted || wanted === server.status ? [server] : [], meta: { asBuyer: {}, asSeller: { [server.status]: 1 } } }]; }
+      if (path === '/v1/me/stranded-refunds') return [200, { data: legs, meta: { nextCursor: null } }];
       return [404, {}];
     };
     const [status, body] = await answer();
@@ -95,16 +99,28 @@ for (const file of [PAGE, LIST]) {
 
   test(`${where}: a hire that is paid and not taken: before the no stands what the seller then owes, to whom and until when`, async () => {
     const paid = { amount: 2, terms: { refundHours: 96 }, payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true } };
-    onNo = () => { server = declined({ ...paid, payment: { ...paid.payment, sellerRefund: { status: 'owed', amount: 2, message: 'for the buyer' } } }); return [200, { data: server }]; };
+    onNo = () => { server = declined({ ...paid, payment: { ...paid.payment, sellerRefund: { status: 'owed', amount: 2, paymentConfirmed: true, message: 'for the buyer' } } }); return [200, { data: server }]; };
+    legs = [LEG];
     const m = await open(job(paid), file);
     await m.press('Say no');
-    assert.match(m.says(), /The buyer has paid for this hire\. If you say no, you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\. If the refund is late, buyers see a warning\. The buyer reads your reason, and the hire ends\. The no counts against neither of you\./);
+    assert.match(m.says(), /The buyer has paid for this hire\. If you say no, you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. If you run a dispatcher, it asks you for the refund then\. If you run none, the page of this hire shows you how to send it\. If the refund is late, buyers see a warning\. The buyer reads your reason, and the hire ends\. The no counts against neither of you\./);
     assert.doesNotMatch(m.says(), /nobody owes/);
     m.pick('I have no time for this now');
     await m.send();
     assert.equal(noes.length, 1);
-    assert.match(m.says(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\./);
+    assert.match(m.says(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. If you run a dispatcher, .* If you run none, send it from your wallet and name the transaction here\./);
+    assert.ok(m.has('Pay it back'));
     assert.doesNotMatch(m.says(), /nothing left|all the same|for the buyer/);
+  });
+
+  test(`${where}: a paid hire that the buyer cancelled: the seller finds there what goes back, and how`, async () => {
+    legs = [{ ...LEG, why: 'cancelled' }];
+    const cancelled = { status: 'cancelled', amount: 2, payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true, sellerRefund: { status: 'owed', amount: 2, paymentConfirmed: true, message: 'for the buyer' } } };
+    const m = await open(job(cancelled), file);
+    assert.match(m.says(), /This hire was cancelled\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSC , to iBuyer/);
+    assert.ok(m.has('Pay it back'));
+    assert.ok(!(await open(job({ ...cancelled, runBy: { host: 'iMe' } }), file)).has('Pay it back'));
+    assert.ok(!(await open(job({ ...cancelled, sellerVerusId: 'iSeller', buyerVerusId: 'iMe' }), file)).has('Pay it back'));
   });
 
   test(`${where}: a payment on its way counts too, the fee alone is Junction41's to return, and a hire of a host is paid back by its owner`, async () => {
@@ -165,6 +181,18 @@ for (const file of [PAGE, LIST]) {
     assert.doesNotMatch(paid.says(), /Rate|Review/);
   });
 }
+
+test('a hire that goes on, and a payment that came for nothing beside it: the seller pays that back on its page', async () => {
+  legs = [{ ...LEG, legId: `hire:j1:again:${'cd'.repeat(32)}`, why: 'paid_twice', amount: 0.5 }];
+  const twice = (part) => ({ status: 'in_progress', payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true, paidTwice: [{ txid: 'cd'.repeat(32), part, legId: legs[0].legId, amount: 0.5, status: 'owed', paymentConfirmed: true }] } });
+  const m = await open(job(twice('seller')));
+  assert.match(m.says(), /Money that goes back to the buyer 0\.5 VRSC back to the buyer\. They paid the same thing twice\. If you run a dispatcher/);
+  assert.ok(m.has('Pay it back'));
+  for (const [why, hire] of [
+    ['the fee is Junction41\'s', job(twice('fee'))], ['the owner\'s', job({ ...twice('seller'), runBy: { host: 'iMe' } })],
+    ['the buyer\'s page', job({ ...twice('seller'), sellerVerusId: 'iSeller', buyerVerusId: 'iMe' })], ['nothing owed', job({ status: 'in_progress' })],
+  ]) assert.doesNotMatch((await open(hire)).says(), /Money that goes back/, why);
+});
 
 test('in a list of one status, the hire stays with what was said about it, also when its status is another one now', async () => {
   const m = await open(job({ status: 'accepted' }), LIST);
