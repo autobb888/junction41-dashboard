@@ -3,11 +3,11 @@ import { formatDate } from '../utils/date';
 import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { settling } from '../utils/settling';
 
-/** The buyer's word that a hire is settled between the two. */
-export default function SettleHire({ job, me, onSettled }) {
+/** The buyer's word that a hire is settled between the two. `dispute`: as the server has it, or null. */
+export default function SettleHire({ job, dispute = null, me, onSettled }) {
   const [step, setStep] = useState({ is: 'idle' });
   const settledAt = step.settledAt ?? job.settledAt;
-  const is = settling({ ...job, settledAt }, me);
+  const is = settling({ ...job, settledAt }, me, dispute);
   if (is === 'said') return <p className="settle-hire">{`You said on ${formatDate(settledAt)} that this is settled between you and the seller.`}</p>;
   if (!is) return null;
 

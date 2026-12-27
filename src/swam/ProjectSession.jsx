@@ -4,6 +4,7 @@ import { PausedContext } from '../context/PausedContext';
 import { useJobChat } from '../hooks/useJobChat';
 import { useJobSession } from '../hooks/useJobSession';
 import { chatIsLive } from '../utils/chatReconnect';
+import { workIsLate } from '../utils/disputeNext';
 import { canLeaveReview } from '../utils/jobReview';
 import ActionCard from './ActionCard';
 import ProjectStream from './ProjectStream';
@@ -61,13 +62,14 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   }, [reviewAsked, reviewChecked, reviewWindow, onReviewOpened]);
 
   const { job: readJob, disputeAction, datasetResult: datasetAnswer } = session;
+  const isLate = workIsLate(readJob, session.dispute);
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);
 
   const { budgetRequests, unread } = chat;
   const { extensionRequests, extensionsToPay } = actions;
   useEffect(() => {
-    setExtra(projectId, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer, unread });
-  }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer, unread, setExtra]);
+    setExtra(projectId, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread });
+  }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread, setExtra]);
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
   const canReview = reviewChecked && !review && canLeaveReview(session.job);

@@ -12,6 +12,8 @@ test('each state offers what can be done in it', () => {
   assert.deepEqual(names({ status: 'delivered', canReview: true }), ['confirm', 'review', 'dispute', 'actions', 'attach', ...ALWAYS]);
   assert.deepEqual(names({ status: 'paused' }), ['dispute', 'actions', ...ALWAYS]);
   assert.deepEqual(names({ status: 'disputed' }), ['dispute', 'actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'rework' }), ['actions', 'attach', ...ALWAYS]);
+  assert.deepEqual(names({ status: 'rework', isLate: true }), ['dispute', 'actions', 'attach', ...ALWAYS], 'the work that was promised is late');
   assert.deepEqual(names({ status: 'completed', canReview: true }), ['review', ...ALWAYS]);
   assert.deepEqual(names({ status: 'cancelled' }), ALWAYS);
 });

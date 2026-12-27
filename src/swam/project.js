@@ -37,15 +37,15 @@ function unpaidLeg(job) {
 
 /**
  * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
- * arrive over the chat, time asked for or agreed (JobActions reads those), the dispute's current step, and the seller's
- * count for a dataset hire.
+ * arrive over the chat, time asked for or agreed (JobActions reads those), the dispute's current step, whether promised work
+ * is late (`isLate`), and the seller's count for a dataset hire.
  */
-export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null, datasetAnswer } = {}) {
-  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer });
+export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null, isLate = false, datasetAnswer } = {}) {
+  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer });
   return label ? { label } : null;
 }
 
-function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, datasetAnswer }) {
+function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer }) {
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
   if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
@@ -61,6 +61,7 @@ function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, d
   if (budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';
+  if (job.status === 'rework' && isLate) return 'Promised work is late'; // the buyer can complain again
   return null;
 }
 

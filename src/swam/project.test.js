@@ -78,6 +78,8 @@ test('needsYou: what the seller asked, and not what the buyer asked', () => {
   assert.equal(label({}, { extensionRequests: 1 }), 'Answer a request for more time');
   assert.equal(label({ status: 'disputed' }, { disputeAction: 'rework' }), 'Answer the rework offer');
   assert.equal(label({ status: 'disputed' }, { disputeAction: 'pending' }), null);
+  assert.equal(label({ status: 'rework' }, { isLate: true }), 'Promised work is late');
+  assert.equal(label({ status: 'disputed' }, { isLate: true }), null, 'they have complained since');
   assert.equal(label({}), null);
 });
 

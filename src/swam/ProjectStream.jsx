@@ -14,6 +14,7 @@ import { isDatasetHire } from '../utils/datasetOpen';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
+import { workIsLate } from '../utils/disputeNext';
 import { settling } from '../utils/settling';
 import { commandsFor } from './commands';
 import Cost from './Cost';
@@ -80,7 +81,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const isOrder = isSale(job);
   const sealed = isSealed(job);
   const sale = isOrder ? saleView(job) : null;
-  const settles = settling(job, user?.verusId);
+  const settles = settling(job, user?.verusId, session.dispute);
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
   const fileOf = useMessageFiles(job.id, messages);
@@ -137,7 +138,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
           )))}
           {sealed && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} /></div></Step>}
           <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />
-          {settles && <Step verb="Settled" what={settles === 'said' ? 'between you and the seller' : 'between you and the seller?'}><div className="swam-step-body"><SettleHire job={job} me={user?.verusId} onSettled={session.refresh} /></div></Step>}
+          {settles && <Step verb="Settled" what={settles === 'said' ? 'between you and the seller' : 'between you and the seller?'}><div className="swam-step-body"><SettleHire job={job} dispute={session.dispute} me={user?.verusId} onSettled={session.refresh} /></div></Step>}
         </div>
       </div>
 
@@ -147,7 +148,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         {!closed && !sealed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
           chat={chat} disabled={closed || sealed} note={sealed ? 'Write to it with the program that made this hire.' : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sealed })} onCommand={onCommand}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sealed, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

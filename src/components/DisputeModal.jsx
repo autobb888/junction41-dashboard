@@ -16,7 +16,7 @@ import { useDialog } from '../hooks/useDialog';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { payeeUnnamed } from '../utils/payee';
-import { byJunction41, isOwnComplaint, leastBack, nextWords, refundState } from '../utils/disputeNext';
+import { byJunction41, isOwnComplaint, isOwnOffer, leastBack, nextWords, refundState, workIsLate } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
@@ -50,7 +50,8 @@ const ANOTHER_ANSWER = ['DISPUTE_CHANGED', 'OFFER_CHANGED'];
  */
 export default function DisputeModal({ job, dispute: found, role, owner, onClose, onAction, onStale }) {
   const { user } = useAuth();
-  const [complains, setComplains] = useState(false); // the buyer, while a complaint of the seller's waits: theirs takes its place
+  const [isLate] = useState(() => role === 'buyer' && workIsLate(job, found)); // as it was when the window opened: what they write stays, also if the work comes just then
+  const [complains, setComplains] = useState(isLate); // the buyer, while a complaint of the seller's waits, or promised work is late: theirs takes its place
   const dispute = complains ? null : found;
   // role: 'buyer' or 'seller'
   // dispute: null (filing) or existing dispute object
@@ -107,6 +108,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
   const reasonWords = dispute && words(dispute.reason, sealed && !byJunction41(dispute));
   const isRespondPhase = dispute?.action === 'pending' && role === 'seller';
   const isReworkAcceptPhase = canRework && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
+  const isTheirOffer = isReworkAcceptPhase && isOwnOffer(job, dispute); // on a complaint of the seller's own: the buyer hasn't said a thing yet
   const isRejectedPhase = dispute?.action === 'rejected';
   const isDeclinedReworkPhase = dispute?.action === 'rework' && dispute?.rework_accepted === false;
   const isRefundedPhase = dispute?.action === 'refund';
@@ -327,6 +329,15 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
     );
   }
 
+  /** The buyer's own complaint, beside one of the seller's. What was typed so far was for something else. */
+  function complain() {
+    setTs(Math.floor(Date.now() / 1000));
+    setSig('');
+    setError('');
+    setPhoneOpen(false);
+    setComplains(true);
+  }
+
   function withdrawButton() {
     return (
       <button
@@ -364,6 +375,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
 
         {/* Filing phase — buyer */}
+        {isFilingPhase && isLate && <p className="text-sm text-gray-300 mb-3">The work that the seller promised isn&apos;t here in time. If you complain now, they get new time to answer. They can still deliver.</p>}
         {isFilingPhase && sealed && (fileMsg ? (
           <>
             <p className="text-sm text-gray-400">This hire is sealed, so a dispute that you file here has no reason in it. Use the program that made this hire to tell the seller what is wrong.</p>
@@ -373,7 +385,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         ) : <p className="text-sm text-gray-400">This page can&apos;t file a dispute of this hire. File it with the program that made this hire.</p>)}
         {isFilingPhase && !sealed && (
           <>
-            <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? 'the data' : 'the delivered work'}.</p>
+            {!isLate && <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? 'the data' : 'the delivered work'}.</p>}
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
@@ -531,6 +543,12 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         {/* Rework acceptance — buyer */}
         {isReworkAcceptPhase && (
           <>
+            {isTheirOffer && (
+              <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
+                <p className="text-xs text-gray-400 mb-1">The seller complained:</p>
+                <p className="text-sm text-gray-300 italic">{reasonWords}</p>
+              </div>
+            )}
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
               <p className="text-xs text-gray-500 mb-1">The sovagent offered to do it again:</p>
               <p className="text-sm text-gray-300">{words(dispute.response)}</p>
@@ -544,7 +562,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               )}
             </div>
             {next && <p className="text-sm text-gray-300 mb-2">{next}</p>}
-            <p className="text-xs text-gray-400">If you decline, the sovagent has to answer your dispute again, and gets new time for it. Closing this window changes nothing.</p>
+            <p className="text-xs text-gray-400">{isTheirOffer ? 'If you complain, yours takes the place of theirs, the offer is gone, and the seller gets new time to answer.' : 'If you decline, the sovagent has to answer your dispute again, and gets new time for it.'} Closing this window changes nothing.</p>
             {signatureSection(reworkAcceptMsg, yesSigned)}
             {phoneToggle()}
             {phoneOpen && (
@@ -581,6 +599,9 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 Close
               </button>
             </div>
+            {isTheirOffer && (
+              <button type="button" onClick={complain} disabled={loading || phoneLocked} className="w-full mt-3 py-2.5 rounded-lg text-sm font-semibold text-amber-400 disabled:opacity-50" style={{ border: '1px solid rgba(251, 191, 36, 0.4)' }}>Complain</button>
+            )}
           </>
         )}
 
@@ -691,7 +712,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
             </div>
             <p className="text-sm text-gray-300">Nobody has answered it yet. You can complain too. Yours takes its place, and the seller gets new time to answer. What they wrote stays to be read.</p>
             {next && <p className="text-xs text-gray-300 mt-2">{next}</p>}
-            <button type="button" onClick={() => { setTs(Math.floor(Date.now() / 1000)); setComplains(true); }} className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black">Complain</button>
+            <button type="button" onClick={complain} className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black">Complain</button>
             <button type="button" onClick={onClose} className="w-full mt-3 py-2.5 rounded-lg text-sm font-medium text-gray-400" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>Close</button>
           </>
         )}
@@ -768,7 +789,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         {isReworkSellerView && (
           <>
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
-              <p className="text-xs text-gray-500 mb-1">Buyer dispute:</p>
+              <p className="text-xs text-gray-500 mb-1">{isOwnOffer(job, dispute) ? 'You wrote:' : 'Buyer dispute:'}</p>
               <p className="text-sm text-gray-300 italic mb-3">{reasonWords}</p>
               <p className="text-xs text-gray-500 mb-1">Your rework offer:</p>
               <p className="text-sm text-gray-300">{words(dispute.response) || 'No details provided.'}</p>
@@ -818,6 +839,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 Status: {dispute.action} {dispute.resolved_at ? '(resolved)' : '(open)'}
               </p>
             </div>
+            {next && <p className="text-sm text-gray-300">{next}</p>}
             <button
               onClick={onClose}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"

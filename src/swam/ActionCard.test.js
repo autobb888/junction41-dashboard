@@ -143,6 +143,26 @@ test('answer a rework offer', async () => {
   assert.match(m.textOf(dialog(m)), /Rework Offer/);
 });
 
+const REDO = { action: 'rework', reason: 'Wrong size', raised_by: 'iMe', rework_cost: 0, rework_accepted: true, deadline_owner: 'seller', created_at: T(6) };
+const reads = (dispute) => { rig.answers['/v1/jobs/a/dispute'] = () => ({ ok: true, status: 200, json: async () => ({ dispute }) }); };
+test('promised work that is late: the room says so, and the buyer complains again', async () => {
+  reads({ ...REDO, deadline_at: T(10) }); // the clock of these tests stands at 12
+  const m = await rig.show([job('a', { status: 'rework' })]);
+  assert.equal(head(m), 'Promised work is late');
+  assert.match(m.textOf(m.log()), /The time to deliver again ended .+\. You can complain again\./);
+  await m.press(lastButton(m, 'Dispute'));
+  assert.match(m.textOf(dialog(m)), /File a Dispute .*isn't here in time/);
+});
+
+test('promised work that is on its way: the room says from when they can complain', async () => {
+  reads({ ...REDO, deadline_at: T(20) });
+  const m = await rig.show([job('a', { status: 'rework' })]);
+  assert.equal(head(m), 'Actions');
+  assert.match(m.textOf(m.log()), /The sovagent has until .+ to deliver again\. If the work isn't there then, you can complain again/);
+  m.click(toggle(m));
+  assert.equal(has(m, 'Dispute'), false);
+});
+
 test('pay for a rework', async () => {
   payable();
   rig.answers['/v1/jobs/a/extension-invoice'] = { cliCommand: payCommandOf('me@', 1) };

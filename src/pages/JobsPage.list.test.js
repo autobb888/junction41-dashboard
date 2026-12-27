@@ -8,7 +8,7 @@ const STUBS = {
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: 'iMe' } }; }",
   'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function Navigate() { return null; }",
   '../components/ResolvedId': none, '../components/JobStepper': none, '../components/CopyButton': none,
-  '../components/SignCopyButtons': none, '../components/DisputeModal': none,
+  '../components/SignCopyButtons': none, '../components/DisputeModal': "export default function DisputeModal(p) { globalThis.__dispute = p; return `DISPUTE as ${p.role}`; }",
   '../components/DeliveryPanel': "export default function DeliveryPanel() { return 'DELIVERY PANEL'; }",
   '../components/Skeleton': "export function SkeletonList() { return 'LOADING'; } export function EmptyState(p) { return p.title; }",
   '../hooks/usePageTitle': 'export default function usePageTitle() {}',
@@ -71,6 +71,36 @@ test('an accepted rework can be delivered from the list too, once it is paid', a
   open(unpaid);
   assert.doesNotMatch(unpaid.text(), /Deliver Again/);
   assert.match(unpaid.text(), /Waiting for the buyer to pay for the rework/);
+});
+
+test('promised work in the list: from when the buyer can complain, and the button once it is late', async () => {
+  const has = (m) => m.hosts().some((n) => n.type === 'button' && m.textOf(n) === 'Dispute');
+  const mine = { status: 'rework', reworkInvoice: null, buyerVerusId: 'iMe', sellerVerusId: 'iSeller' };
+  const promised = (deadline_at) => ({ action: 'rework', raised_by: 'iMe', rework_accepted: true, deadline_owner: 'seller', resolved_at: null, deadline_at });
+  const shows = async (dispute, over = mine) => {
+    const rows = listOf([row(over)]);
+    answer = (path) => (/\/dispute$/.test(path) ? (dispute ? [200, { dispute }] : [500, {}]) : rows(path));
+    const m = await list();
+    assert.equal(calls.some((c) => /\/dispute$/.test(c.path)), false, 'read only for a row that is open');
+    open(m);
+    await flush();
+    calls = [];
+    return m;
+  };
+  const early = await shows(promised('2099-01-01T00:00:00Z'));
+  assert.match(early.text(), /The sovagent has until .+ to deliver again\. If the work isn't there then, you can complain again/);
+  assert.equal(has(early), false);
+  const late = await shows(promised('2026-01-01T00:00:00Z'));
+  assert.match(late.text(), /The time to deliver again ended .+\. You can complain again\./);
+  late.click(late.button('Dispute'));
+  assert.match(late.text(), /DISPUTE as buyer/);
+  assert.equal(globalThis.__dispute.dispute.rework_accepted, true, 'the window knows what it is about');
+  const unread = await shows(null);
+  assert.match(unread.text(), /This dispute can't be read right now/);
+  assert.equal(has(unread), false);
+  const seller = await shows({ ...promised('2026-01-01T00:00:00Z'), raised_by: 'iBuyer' }, { status: 'rework', reworkInvoice: null });
+  assert.match(seller.text(), /The buyer can complain again\. You can still deliver again\./);
+  assert.equal(has(seller), false);
 });
 
 // Finding website-7: the claim is the seller's own offer, unless the buyer asked for it (deletionStatus of GET /v1/jobs/:id/data-terms).

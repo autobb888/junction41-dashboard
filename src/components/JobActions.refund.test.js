@@ -42,6 +42,36 @@ async function actions(over, props = {}) {
   return m;
 }
 
+// Work that was promised after a complaint and didn't come: the buyer complains anew.
+const PROMISED = { action: 'rework', raised_by: 'iBuyer', rework_accepted: true, deadline_owner: 'seller', resolved_at: null };
+const LATE = { ...PROMISED, deadline_at: '2026-01-01T00:00:00Z' };
+test('the buyer can dispute again once the promised work is late, and not before', async () => {
+  const has = (m) => m.hosts().some((n) => n.type === 'button' && m.textOf(n) === 'Dispute');
+  globalThis.__viewer = BUYER;
+  dispute = { ...LATE, id: 'as the server has it now' };
+  const m = await actions({ status: 'rework' }, { dispute: LATE });
+  m.click(m.button('Dispute'));
+  await flush();
+  assert.match(m.text(), /DISPUTE as buyer/);
+  assert.equal(globalThis.__dispute.dispute.id, 'as the server has it now');
+  for (const [why, over, d] of [['in time', {}, { ...PROMISED, deadline_at: LATER }], ['not read yet', {}, null], ['not paid yet', { reworkInvoice: { extensionId: 'e', amount: 1, status: 'approved' } }, LATE]]) {
+    assert.equal(has(await actions({ status: 'rework', ...over }, { dispute: d })), false, why);
+  }
+  globalThis.__viewer = SELLER;
+  const s = await actions({ status: 'rework' }, { dispute: LATE });
+  assert.equal(has(s), false, 'the seller delivers');
+  assert.match(s.text(), /Deliver Again/);
+});
+
+test('when the dispute can\'t be read just then, no window opens', async () => {
+  globalThis.__viewer = BUYER;
+  const m = await actions({ status: 'rework' }, { dispute: LATE });
+  m.click(m.button('Dispute'));
+  await flush();
+  assert.match(m.text(), /This dispute can't be read right now\. Try again\./);
+  assert.doesNotMatch(m.text(), /DISPUTE as/);
+});
+
 test('a refund the seller agreed to is still to be sent, and the button says so', async () => {
   dispute = { action: 'refund', refund_percent: 50, refund_txid: null, resolved_at: LATER, deadline_at: LATER };
   const m = await actions({}, { dispute });

@@ -307,6 +307,9 @@ test('the outcome mapping, the refused messages and the challenge body', () => {
   assert.equal(disputePhoneOutcome(503, { error: { code: 'VERIFICATION_UNAVAILABLE' } }, 'file').kind, 'retry');
   assert.match(disputePhoneOutcome(409, { error: { code: 'INVALID_STATUS' } }, 'file').message, /can no longer be disputed/);
   assert.match(disputeRefusedMessage('STALLED', 'file'), /nothing was changed/);
+  assert.match(disputeRefusedMessage('SELLERS_COMPLAINT', 'withdraw'), /^The seller made this complaint, so you can't take it back\. You can complain yourself/);
+  const theirs = { error: { code: 'SELLERS_COMPLAINT', message: 'The seller made this complaint.' } };
+  assert.deepEqual(disputePhoneOutcome(409, theirs, 'withdraw'), { kind: 'error', message: theirs.error.message }, 'the server\'s own sentence');
   assert.match(disputeRefusedMessage('HIRE_PAYMENT_UNSETTLED', 'rework_accept'), /hasn't settled/);
   assert.deepEqual(disputeChallengeBody('j', 'file', 'r'), { jobId: 'j', action: 'file', reason: 'r' });
   assert.deepEqual(disputeChallengeBody('j', 'withdraw', 'r'), { jobId: 'j', action: 'withdraw' }, 'a reason only for a filing');

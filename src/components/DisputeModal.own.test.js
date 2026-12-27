@@ -83,3 +83,94 @@ test('the buyer can complain while the seller\'s own waits: it isn\'t called the
   assert.ok(own.has('Withdraw dispute'));
   assert.equal(own.has('Complain'), false);
 });
+
+const OFFERED = { action: 'rework', response: 'I start over.', rework_cost: 0, rework_accepted: null };
+const filed = async (m, reason) => {
+  m.change(m.byLabel('Dispute reason'), reason);
+  m.change(m.byLabel('Paste signature'), 'AbCd=');
+  m.click(m.button('File Dispute'));
+  await wait();
+  const [what, body] = posts.pop();
+  return [what, body.reason, body.signature];
+};
+
+test('the work offered again on the seller\'s own complaint: yes, no, or a complaint of the buyer\'s', async () => {
+  for (const rework_cost of [0, 2]) {
+    const m = shown('buyer', { dispute: { ...OFFERED, rework_cost } });
+    assert.deepEqual(['Accept Rework', 'Decline', 'Complain'].map(m.has), [true, true, true]);
+    assert.match(m.text(), /The seller complained: The buyer sends me nothing to work with\./);
+    assert.match(m.text(), /You can say yes or no to the offer, or complain yourself\. If you do nothing, you lose nothing\./);
+    assert.match(m.text(), /If you complain, yours takes the place of theirs, the offer is gone, and the seller gets new time to answer\./);
+    assert.doesNotMatch(m.text(), /your dispute|the dispute closes then|counts as no answer/);
+    m.change(m.byLabel('Paste signature'), 'for-the-yes');
+    m.click(m.button('Complain'));
+    assert.equal(m.byLabel('Dispute reason').props.value, '');
+    assert.deepEqual(await filed(m, 'I never got anything.'), ['POST /v1/jobs/j1/dispute', 'I never got anything.', 'AbCd=']);
+  }
+  const m = shown('buyer', { dispute: OFFERED });
+  m.change(m.byLabel('Paste signature'), 'for-the-yes');
+  m.click(m.button('Complain'));
+  m.change(m.byLabel('Dispute reason'), 'I never got anything.');
+  assert.equal(m.byLabel('Paste signature').props.value, '', 'the signature was for the yes');
+  const own = shown('buyer', { dispute: { ...OFFERED, raised_by: BUYER } });
+  assert.equal(own.has('Complain'), false, 'they have complained already');
+  assert.match(own.text(), /If you decline, the sovagent has to answer your dispute again/);
+  const seller = shown('seller', { dispute: OFFERED });
+  assert.match(seller.text(), /You wrote: The buyer sends me nothing to work with\..*If they do nothing, nothing ends by itself\./);
+  assert.equal(seller.has('Complain'), false);
+});
+
+const LATE = { ...OFFERED, raised_by: BUYER, rework_accepted: true, deadline_owner: 'seller', deadline_at: '2026-12-20T00:00:00Z' };
+test('promised work that is late: the window opens for a new complaint, whoever complained first', async () => {
+  for (const raised_by of [BUYER, SELLER]) {
+    const m = shown('buyer', { job: { status: 'rework' }, dispute: { ...LATE, raised_by } });
+    assert.match(m.text(), /File a Dispute/);
+    assert.match(m.text(), /The work that the seller promised isn't here in time\. If you complain now, they get new time to answer\. They can still deliver\./);
+    assert.doesNotMatch(m.text(), /Describe the issue with the delivered work|Rework Offer/);
+    assert.deepEqual(await filed(m, 'It never came.'), ['POST /v1/jobs/j1/dispute', 'It never came.', 'AbCd=']);
+  }
+  const wrote = shown('buyer', { job: { status: 'rework' }, dispute: LATE });
+  wrote.change(wrote.byLabel('Dispute reason'), 'It never came.');
+  wrote.rerender({ job: { ...JOB, status: 'delivered' }, dispute: { ...THEIRS, ...LATE }, role: 'buyer', onClose() {}, onAction() {} });
+  assert.equal(wrote.byLabel('Dispute reason').props.value, 'It never came.', 'what was written stays when the work comes just then');
+});
+
+test('promised work that is late, in a sealed hire: the buyer signs without words', async () => {
+  const m = shown('buyer', { job: { status: 'rework', sealed: { v: 2 } }, dispute: LATE });
+  assert.match(m.text(), /isn't here in time/);
+  m.change(m.byLabel('Paste signature'), 'AbCd=');
+  m.click(m.button('File Dispute'));
+  await wait();
+  const [what, body] = posts.pop();
+  assert.deepEqual([what, body.v, body.text.startsWith(`J41-DISPUTE|v:2|${JOB.jobHash}|Reason:-|Ts:`), body.signature], ['POST /v1/jobs/j1/dispute', 2, true, 'AbCd=']);
+});
+
+test('promised work that is on its way, and the seller\'s side of work that is late: nothing to file, and it says from when', () => {
+  const early = shown('buyer', { job: { status: 'rework' }, dispute: { ...LATE, deadline_at: '2099-01-01T00:00:00Z' } });
+  const seller = shown('seller', { job: { status: 'rework' }, dispute: LATE });
+  for (const m of [early, seller]) assert.deepEqual(['File Dispute', 'Complain'].map(m.has), [false, false]);
+  assert.match(early.text(), /The sovagent has until .+ to deliver again\. If the work isn't there then, you can complain again/);
+  assert.match(seller.text(), /The buyer can complain again\. You can still deliver again\./);
+});
+
+test('what the server says to a complaint that comes too early, and to a "take back" that isn\'t the buyer\'s, is shown', async () => {
+  const sentences = {
+    INVALID_STATUS: "The work is being done again. If it isn't there once the seller's time for it is over, the buyer can complain anew.",
+    SELLERS_COMPLAINT: "The seller made this complaint, so you can't take it back. You can complain yourself: your complaint takes its place. If you do nothing, you lose nothing.",
+  };
+  const refuse = (code) => { globalThis.fetch = async () => ({ ok: false, status: 409, headers: { get: () => null }, json: async () => ({ error: { code, message: sentences[code] } }) }); };
+  const m = shown('buyer', { job: { status: 'rework' }, dispute: LATE });
+  refuse('INVALID_STATUS');
+  m.change(m.byLabel('Dispute reason'), 'It never came.');
+  m.change(m.byLabel('Paste signature'), 'AbCd=');
+  m.click(m.button('File Dispute'));
+  await wait();
+  assert.ok(m.text().includes(sentences.INVALID_STATUS), m.text());
+  const w = shown('buyer', { dispute: { raised_by: BUYER } });
+  refuse('SELLERS_COMPLAINT');
+  w.click(w.button('Withdraw dispute'));
+  w.change(w.byLabel('Paste signature'), 'AbCd=');
+  w.click(w.button('Withdraw Dispute'));
+  await wait();
+  assert.ok(w.text().includes(sentences.SELLERS_COMPLAINT), w.text());
+});

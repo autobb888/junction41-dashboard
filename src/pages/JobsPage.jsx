@@ -19,7 +19,8 @@ import { hireWords } from '../utils/datasetAnswer';
 import { isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
 import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
-import { canDeliver, owesRefund, statusWords } from '../utils/disputeNext';
+import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
+import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import { payeeUnnamed } from '../utils/payee';
 import SaleBadge from '../components/datasets/SaleBadge';
@@ -332,6 +333,14 @@ function JobCard({ job, currentUser, onUpdate }) {
   const [signatureInput, setSignatureInput] = useState('');
   const [showDisputeModal, setShowDisputeModal] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
+  const [dispute, setDispute] = useState(); // of work that is done again, once the row is open. Null: it can't be read
+  const isPromised = expanded && job.status === 'rework' && !job.reworkInvoice && !isSale(job);
+  useEffect(() => {
+    if (!isPromised) return undefined;
+    let isGone = false;
+    fetchDispute(job.id).then((row) => { if (!isGone) setDispute(row); });
+    return () => { isGone = true; };
+  }, [isPromised, job.id]);
 
   const isBuyer = job.buyerVerusId === currentUser;
   const isSeller = job.sellerVerusId === currentUser;
@@ -463,6 +472,7 @@ function JobCard({ job, currentUser, onUpdate }) {
 
           {/* Actions */}
           {note && <p className="text-gray-400 text-sm">{note}</p>}
+          {isPromised && dispute !== undefined && <p className="text-gray-300 text-sm">{dispute ? nextWords(job, dispute, role) : DISPUTE_UNREAD}</p>}
           <div className="flex gap-2 flex-wrap">
             {/* Seller actions */}
             {isSeller && !sealed && job.status === 'requested' && !signPanel && (
@@ -579,8 +589,8 @@ function JobCard({ job, currentUser, onUpdate }) {
               </button>
             )}
 
-            {/* Dispute — buyer only, actionable states, opens modal */}
-            {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
+            {/* Dispute — buyer only, actionable states, opens modal; again once the work that was promised is late */}
+            {isBuyer && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
               <button
                 onClick={() => setShowDisputeModal(true)}
                 disabled={loading}
@@ -602,7 +612,7 @@ function JobCard({ job, currentUser, onUpdate }) {
           {showDisputeModal && (
             <DisputeModal
               job={job}
-              dispute={null}
+              dispute={job.status === 'rework' ? dispute : null}
               role="buyer"
               onClose={() => setShowDisputeModal(false)}
               onAction={() => { setShowDisputeModal(false); onUpdate(); }}

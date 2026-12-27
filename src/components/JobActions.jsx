@@ -27,7 +27,7 @@ import { amountText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
-import { canDeliver, isOwnComplaint, owesRefund, refundState } from '../utils/disputeNext';
+import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
@@ -664,7 +664,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   }, [panelOpen, extensionRequests, extensionsToPay, extensions, onStateChange]);
 
   async function openDispute() {
-    if (job.status === 'disputed') {
+    if (['disputed', 'rework'].includes(job.status)) {
       setLoading(true);
       setError(null);
       const known = await fetchDispute(job.id);
@@ -1021,9 +1021,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </button>
         )}
 
-        {/* Dispute — buyer can file during in_progress, delivered, or paused */}
-        {isBuyer && ['in_progress', 'delivered', 'paused'].includes(job.status) && (
-          <button onClick={() => setShowDisputeModal(true)} disabled={loading} className="btn-danger text-sm">
+        {/* Dispute — buyer can file during in_progress, delivered, or paused, and again once the work that was promised is late */}
+        {isBuyer && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
+          <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
             Dispute
           </button>
         )}

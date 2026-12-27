@@ -104,6 +104,7 @@ export function disputeRefusedMessage(code, action) {
   if (code === 'STALLED') return 'That confirm stopped before it finished, and nothing was changed. Show a new phone code and approve it again.';
   if (code === 'OFFER_CHANGED') return 'The rework offer changed after you signed. Reload the job; a changed offer needs a new scan.';
   if (code === 'DISPUTE_CHANGED') return 'The dispute changed after you signed. Reload the job and sign again.';
+  if (code === 'SELLERS_COMPLAINT') return "The seller made this complaint, so you can't take it back. You can complain yourself, or say yes or no to their offer. If you do nothing, you lose nothing.";
   if (['INVALID_STATUS', 'STATE_CONFLICT', 'CONFLICT', 'DISPUTE_EXISTS', 'NOT_DISPUTED', 'DISPUTE_ANSWERED', 'DISPUTE_NOT_PENDING', 'NO_REWORK_OFFER', 'ALREADY_ACCEPTED'].includes(code)) {
     return CLOSED[action] || CLOSED.file;
   }

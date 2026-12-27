@@ -9,7 +9,7 @@ const STUBS = { 'react-router-dom': "import { createElement } from 'react'; expo
 const mine = await loadForMount('components/MyWarnings.jsx', { stubs: STUBS });
 const settle = await loadForMount('components/SettleHire.jsx', { stubs: STUBS });
 const ROW = {
-  id: 'w1', kind: 'not_delivered', jobId: 'job-1', orderCode: null, notedAt: '2027-01-03T10:00:00Z', what: 'The buyer paid and no work was delivered.',
+  id: 'w1', kind: 'not_delivered', jobId: 'job-1', orderCode: null, notedAt: '2027-01-03T10:00:00Z', what: "The buyer paid and didn't get the work.",
   goesWhen: 'It goes when you pay back 50% of the price and name the transaction, or when the buyer says that it is settled. Else it goes 90 days after the last one of its kind.', payBack: 2.5, sellerSays: null,
 };
 const TXID = 'ab'.repeat(32);
@@ -59,7 +59,7 @@ test('without one, and on a Junction41 without this call, there is nothing; when
   routes['GET /v1/me/warnings'] = () => answer([ROW]);
   m.click(m.button('Try again'));
   await waitAll();
-  assert.match(m.text(), /no work was delivered/);
+  assert.match(m.text(), /didn't get the work/);
 });
 
 test('the sentence: 280 characters as the rules say, who can read it, what the server refuses, and taking it back', async () => {
@@ -102,7 +102,7 @@ test('paying back: the amount and the buyer of that hire, then the transaction; 
   m.click(m.button('Name the transaction'));
   await waitAll();
   assert.deepEqual(sent.map(([what, body]) => [what, body.txid]), Array(2).fill(['POST /v1/jobs/job-1/dispute/refund-txid', TXID]));
-  assert.doesNotMatch(m.text(), /no work was delivered/);
+  assert.doesNotMatch(m.text(), /didn't get the work/);
   routes['GET /v1/me/warnings'] = () => answer([{ ...ROW, payBack: null }]);
   const n = await show(mine);
   assert.equal(n.hosts().some((x) => x.type === 'button' && n.textOf(x) === 'I pay it back'), false);
@@ -119,6 +119,7 @@ test('a hire that cannot be read, or of another seller, gives no address to pay'
   }
 });
 
+const STILL_RUNNING = 'This hire is still running. You can say that it is settled when it is over or in dispute, or when work that was promised after a complaint is late.';
 const JOB = { id: 'job-1', status: 'resolved', buyerVerusId: BUYER, sellerVerusId: SELLER, settledAt: null, payment: { verified: true }, signatures: {} };
 const has = (m) => m.hosts().some((n) => n.type === 'button' && m.textOf(n) === 'It is settled');
 
@@ -128,10 +129,10 @@ test('"It is settled": what it does stands beside it, it is asked once more, and
   assert.match(m.text(), /every warning about this hire goes for good\. It changes no payment and no dispute, and you can't take it back/);
   m.click(m.button('It is settled'));
   assert.deepEqual(sent, []);
-  routes['POST /v1/jobs/job-1/settled'] = () => answer({ code: 'HIRE_NOT_OVER', message: 'This hire is still running.' }, 409);
+  routes['POST /v1/jobs/job-1/settled'] = () => answer({ code: 'HIRE_NOT_OVER', message: STILL_RUNNING }, 409);
   m.click(m.button('Yes, it is settled'));
   await waitAll();
-  assert.match(m.text(), /This hire is still running\./);
+  assert.ok(m.text().includes(STILL_RUNNING));
   routes['POST /v1/jobs/job-1/settled'] = () => answer({ jobId: 'job-1', settledAt: '2027-01-05T10:00:00Z' });
   m.click(m.button('Yes, it is settled'));
   await waitAll();
@@ -143,6 +144,11 @@ test('only the buyer has it, only for a hire that is over or in dispute, and onl
   const shows = async (over, me = BUYER) => has(await show(settle, { job: { ...JOB, ...over }, me }));
   for (const status of ['disputed', 'resolved', 'resolved_rejected', 'cancelled', 'defaulted', 'attach_failed', 'completed']) assert.equal(await shows({ status }), true, status);
   for (const status of ['requested', 'accepted', 'in_progress', 'paused', 'delivered', 'rework']) assert.equal(await shows({ status }), false, status);
+  const late = { action: 'rework', raised_by: BUYER, rework_accepted: true, deadline_owner: 'seller', deadline_at: '2026-01-01T00:00:00Z' };
+  const reworks = async (dispute, me = BUYER) => has(await show(settle, { job: { ...JOB, status: 'rework' }, dispute, me }));
+  assert.equal(await reworks(late), true, 'work that was promised after a complaint is late');
+  assert.equal(await reworks({ ...late, deadline_at: '2099-01-01T00:00:00Z' }), false);
+  assert.equal(await reworks(late, SELLER), false);
   assert.equal(await shows({}, SELLER), false);
   assert.equal(await shows({ settledAt: undefined }), false, 'an older Junction41');
   assert.equal(await shows({ settledAt: '2027-01-05T10:00:00Z' }), false);

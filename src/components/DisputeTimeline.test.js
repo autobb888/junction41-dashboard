@@ -93,6 +93,18 @@ const soon = () => new Date(Date.now() + 20 * 3600_000).toISOString();
 const work = (over = {}) => ({ id: 'j-1', status: 'disputed', amount: 10, currency: 'VRSCTEST', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', delivery: null, ...over });
 const AGREED = { ...FILED, action: 'refund', refund_percent: 50, resolved_at: '2026-12-16T12:00:00Z', deadline_at: null, refund_txid: null };
 
+test('promised work: the time is read again once its price is paid, because the seller\'s begins then', async () => {
+  const [pays, delivers] = [soon(), new Date(Date.now() + 72 * 3600_000).toISOString()];
+  dispute = { ...AGAIN, rework_cost: 1, deadline_owner: 'buyer', deadline_at: pays };
+  const m = await shown(work({ status: 'rework', reworkInvoice: { extensionId: 'e', amount: 1, status: 'approved' } }));
+  assert.doesNotMatch(m.text(), /has until|You can complain/);
+  dispute = { ...dispute, deadline_owner: 'seller', deadline_at: delivers };
+  m.rerender({ jobId: 'j-sale', job: work({ status: 'rework', reworkInvoice: null }) });
+  await flush();
+  assert.equal(reads, 2);
+  assert.ok(m.text().includes(`The sovagent has until ${shortTime(delivers)} to deliver again. If the work isn't there then, you can complain again`), m.text());
+});
+
 test('a refund that was agreed and not sent is neither issued nor resolved', async () => {
   const deadline_at = soon();
   dispute = { ...AGREED, deadline_at };

@@ -2,7 +2,7 @@
 // (src/dispute/resolver-core.ts): a free offer that nobody took closes the dispute, a priced one counts as no answer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closedWords, nextWords, owesRefund, refundState, statusWords } from './disputeNext.js';
+import { closedWords, isOwnOffer, nextWords, owesRefund, refundState, statusWords, workIsLate } from './disputeNext.js';
 import { shortTime } from './date.js';
 
 const at = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
@@ -57,6 +57,74 @@ test('no answer yet, a refund that was agreed, and a rework that was taken each 
   assert.match(nextWords(job({ status: 'rework' }), again, 'seller'), new RegExp(`^Deliver again by ${until}\\.`));
   assert.match(nextWords(job({ status: 'rework' }), again, 'buyer'), new RegExp(`^The sovagent has until ${until} to deliver again\\.`));
   assert.equal(nextWords(job({ status: 'rework', reworkInvoice: { extensionId: 'e', status: 'approved' } }), again, 'buyer'), null, 'the pay panel says that one');
+});
+
+// Work that was promised after a complaint: the seller has a time for it, and once that is over the buyer can complain anew (backend: WORK_IS_LATE).
+const REWORK = { status: 'rework', ...DELIVERED };
+const promised = (over = {}) => dispute({ ...OFFER, rework_accepted: true, deadline_owner: 'seller', ...over });
+const SEALED_AWAY = { sealed: { sovguardAway: { since: GONE } } };
+
+test('promised work that is on its way: from when the buyer can complain, for both sides, also where nothing was paid', () => {
+  const until = shortTime(LATER);
+  assert.equal(nextWords(job(REWORK), promised(), 'buyer'), `The sovagent has until ${until} to deliver again. If the work isn't there then, you can complain again, and the sovagent can be made to owe you the whole amount.`);
+  assert.equal(nextWords(job(REWORK), promised(), 'seller'), `Deliver again by ${until}. If you don't, the buyer can complain again. You can then be made to owe the whole amount, and can't be hired until it's sent.`);
+  assert.equal(nextWords(job({ ...REWORK, amount: 0 }), promised(), 'buyer'), `The sovagent has until ${until} to deliver again. If the work isn't there then, you can complain again.`);
+  assert.equal(nextWords(job({ ...REWORK, amount: 0 }), promised(), 'seller'), `Deliver again by ${until}. If you don't, the buyer can complain again.`);
+  assert.match(nextWords(job(REWORK), promised({ raised_by: 'iSeller' }), 'buyer'), /you can complain yourself, and/, 'it was the seller who had complained');
+  assert.match(nextWords(job(REWORK), promised({ raised_by: 'iSeller' }), 'seller'), /the buyer can complain themselves\. You can then/);
+});
+
+test('promised work that is late: the buyer can complain now, and nothing closes by itself', () => {
+  const ended = `The time to deliver again ended ${shortTime(GONE)}.`;
+  for (const held of [null, GONE]) {
+    const late = promised({ deadline_at: GONE, resolver_held_at: held });
+    assert.equal(nextWords(job(REWORK), late, 'buyer'), `${ended} You can complain again.`);
+    assert.equal(nextWords(job(REWORK), late, 'seller'), `${ended} The buyer can complain again. You can still deliver again.`);
+  }
+  assert.equal(nextWords(job(REWORK), promised({ deadline_at: GONE, raised_by: 'iSeller' }), 'buyer'), `${ended} You can complain yourself.`);
+  assert.equal(nextWords(job(REWORK), promised({ deadline_at: GONE, raised_by: 'iSeller' }), 'seller'), `${ended} The buyer can complain themselves. You can still deliver again.`);
+  assert.equal(nextWords(job(REWORK), promised({ deadline_at: GONE, deadline_owner: 'buyer' }), 'buyer'), null, 'the time to pay for it: the seller\'s has not begun');
+});
+
+test('the work is late only once the seller\'s own time for it is over', () => {
+  const late = promised({ deadline_at: GONE });
+  assert.equal(workIsLate(job(REWORK), late), true);
+  for (const [why, j, d] of [
+    ['in time', {}, { deadline_at: LATER }], ['no time is known', {}, { deadline_at: null }], ['the buyer\'s time to pay', {}, { deadline_owner: 'buyer' }],
+    ['not paid yet', { reworkInvoice: { extensionId: 'e' } }, {}], ['no yes', {}, { rework_accepted: null }], ['another answer', {}, { action: 'pending' }], ['it is over', {}, { resolved_at: GONE }],
+    ['delivered', { status: 'delivered' }, {}], ['in dispute again', { status: 'disputed' }, {}], ['data: what follows comes by itself', { sale: { stage: 'released' } }, {}], ['the same, before its sale can be read', { datasetTerms: { v: 2 } }, {}],
+    ['the times stand still', SEALED_AWAY, {}], ['who hired themselves', { buyerVerusId: 'iSeller' }, {}],
+  ]) assert.equal(workIsLate(job({ ...REWORK, ...j }), { ...late, ...d }), false, why);
+  for (const [j, d] of [[job(REWORK), null], [null, late], [undefined, undefined]]) assert.equal(workIsLate(j, d), false);
+});
+
+test('a new complaint about work that never came: what was delivered before speaks for nobody', () => {
+  const until = shortTime(LATER);
+  const missing = dispute({ outcome: 'work_missing' });
+  assert.equal(nextWords(job(DELIVERED), missing, 'buyer'), `The sovagent has until ${until} to answer. If it doesn't, it can be made to owe you the whole amount, because the work that it promised didn't come.`);
+  assert.equal(nextWords(job(DELIVERED), missing, 'seller'), `Answer by ${until}. If you don't, you can be made to owe the buyer the whole amount, because the work that you promised didn't come, and can't be hired until it's sent.`);
+  const priced = { ...missing, ...OFFER, rework_cost: 2 };
+  assert.match(nextWords(job(DELIVERED), priced, 'buyer'), /it counts as no answer\. The work that was promised didn't come, so the sovagent can be made to owe you the whole amount\./);
+  assert.match(nextWords(job(DELIVERED), priced, 'seller'), /The work that was promised didn't come, so you can be made to owe the buyer the whole amount\./);
+});
+
+test('on a complaint of the seller\'s own the buyer\'s silence ends nothing, before the time and after it', () => {
+  const own = (over) => dispute({ raised_by: 'iSeller', ...over });
+  for (const what of [{}, DELIVERED]) {
+    assert.equal(nextWords(job(what), own(), 'buyer'), `The sovagent has until ${shortTime(LATER)} to answer. If you do nothing, you lose nothing.`);
+    assert.equal(nextWords(job(what), own({ deadline_at: GONE }), 'buyer'), `The time to answer ended ${shortTime(GONE)}. If you do nothing, you lose nothing.`);
+    assert.equal(nextWords(job(what), own(), 'seller'), `Answer by ${shortTime(LATER)}. Nothing ends by itself, and the buyer can complain too.`);
+    assert.equal(nextWords(job(what), own({ deadline_at: GONE }), 'seller'), `The time to answer ended ${shortTime(GONE)}. You can still answer. Nothing ends by itself, and the buyer can complain too.`);
+    for (const deadline_at of [LATER, GONE]) for (const rework_cost of [0, 2]) {
+      const offer = own({ ...OFFER, rework_cost, deadline_at });
+      assert.equal(nextWords(job(what), offer, 'buyer'), 'You can say yes or no to the offer, or complain yourself. If you do nothing, you lose nothing.');
+      assert.equal(nextWords(job(what), offer, 'seller'), 'The buyer can say yes or no to your offer, or complain too. If they do nothing, nothing ends by itself.');
+      assert.equal(isOwnOffer(job(what), offer), true);
+      assert.equal(isOwnOffer(job(what), { ...offer, raised_by: 'iBuyer' }), false);
+      assert.equal(isOwnOffer(job(what), { ...offer, rework_accepted: true }), false);
+      assert.equal(isOwnOffer(job({ ...what, buyerVerusId: 'iSeller' }), offer), false, 'who hired themselves is both');
+    }
+  }
 });
 
 test('after the time it says so, and that it can still be done', () => {

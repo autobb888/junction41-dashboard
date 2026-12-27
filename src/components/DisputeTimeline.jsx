@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { amountText } from '../utils/currency';
 import { byJunction41, closedWords, NEVER_STARTED, nextWords, refundState } from '../utils/disputeNext';
 import { disputeStep } from '../utils/saleCheck';
-import { isSealed, SEALED_WORDS } from '../utils/sealedHire';
+import { awayLine, isSealed, SEALED_WORDS } from '../utils/sealedHire';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { formatDateTime } from '../utils/date';
 
@@ -33,7 +33,7 @@ const NOT_SENT = { agreed: 'Refund agreed, not sent yet', owed: 'Refund owed, no
 export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, version = 0 }) {
   const { user } = useAuth();
   const sale = job?.sale ?? null;
-  const moved = [job?.status, sale?.deliveryNumber, sale?.disputeAnswer?.action, isSealed(job) && job.sealed?.last, version].join(); // then it is read again
+  const moved = [job?.status, sale?.deliveryNumber, sale?.disputeAnswer?.action, isSealed(job) && [job.sealed?.last, awayLine(job)?.isNow], Boolean(job?.reworkInvoice), version].join(); // then it is read again
   const [dispute, setDispute] = useState(null);
   const [shown, setShown] = useState(null);
   const [loading, setLoading] = useState(true);

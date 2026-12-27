@@ -148,6 +148,26 @@ test('a hire that is over with nothing delivered: the buyer can say that it is s
   assert.match(m.textOf(m.log()), /You said on .* that this is settled/);
 });
 
+test('promised work that is late: the buyer can complain by command, or say that it is settled', async () => {
+  const redo = { action: 'rework', reason: 'Wrong size', raised_by: 'iMe', rework_accepted: true, deadline_owner: 'seller', created_at: T(6) };
+  const shows = async (deadline_at) => {
+    rig.answers['/v1/jobs/a/dispute'] = () => ({ ok: true, status: 200, json: async () => ({ dispute: { ...redo, deadline_at } }) });
+    const m = await show([job('a', { status: 'rework', settledAt: null })]);
+    m.change(input(m), '/dis');
+    return m;
+  };
+  const late = await shows(T(10));
+  assert.match(late.text(), /something is wrong with the work/);
+  assert.match(late.textOf(late.log()), /Settled between you and the seller\?/);
+  const tooSoon = 'This hire is still running. You can say that it is settled when it is over or in dispute, or when work that was promised after a complaint is late.';
+  rig.answers['POST /v1/jobs/a/settled'] = () => ({ ok: false, status: 409, headers: { get: () => null }, json: async () => ({ error: { code: 'HIRE_NOT_OVER', message: tooSoon } }) });
+  late.click(late.button('It is settled'));
+  await late.press(late.button('Yes, it is settled'));
+  assert.ok(late.text().includes(tooSoon), 'the server\'s own sentence');
+  const early = await shows(T(20));
+  assert.doesNotMatch(early.text(), /something is wrong with the work|between you and the seller\?/);
+});
+
 test('a project out of sight isn\'t asked for stopped messages', async () => {
   const m = await show([job('a'), job('b')], 'a');
   const asked = (id) => rig.sent(`/v1/jobs/${id}/held-messages`, 'GET').length;
