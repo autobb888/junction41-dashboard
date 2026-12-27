@@ -75,12 +75,13 @@ export default function JobStepper({ status, hasPayment = false, disputeAction }
         }
 
         return (
-          <div key={step} style={{ display: 'flex', alignItems: 'center' }}>
+          <div key={step} style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
             {/* Connector (before dot, except first) */}
             {i > 0 && (
               <div
                 style={{
-                  width: 20,
+                  flex: '0 1 20px', // on a narrow phone the lines give way, not the words
+                  minWidth: 4,
                   height: 2,
                   background: (isCompleted || isPast || isPastPaused) ? '#34d399' : 'rgba(255,255,255,0.08)',
                   boxShadow: (isCompleted || isPast || isPastPaused) ? '0 0 8px rgba(52,211,153,0.55)' : 'none',

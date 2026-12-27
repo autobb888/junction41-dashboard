@@ -369,7 +369,7 @@ export default function BountyDetailPage() {
             </span>
           )}
 
-          <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-tertiary)', minWidth: 0, overflowWrap: 'anywhere' }}>
             Posted by {bounty.poster_verus_id}<WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
           </span>
 
