@@ -140,7 +140,7 @@ test('the map opens over the project, and a node in it opens Look inside', async
   m.click(m.byLabel('Map'));
   assert.ok(m.find((n) => n.props.role === 'dialog' && n.props['aria-label'] === 'Map'));
   assert.deepEqual(globalThis.__sessions, { a: true }, 'the project stays behind it');
-  m.click(m.find((n) => n.type === 'button' && n.props.className?.includes('swam-map-node')));
+  m.click(m.find((n) => n.type === 'button' && n.props.className?.includes('swam-map-press')));
   const dialogs = m.hosts().filter((n) => n.props.role === 'dialog').map((n) => n.props['aria-label']);
   assert.deepEqual(dialogs, ['sovagent-a']);
   m.click(m.byLabel('Close sovagent-a'));

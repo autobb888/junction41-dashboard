@@ -143,6 +143,27 @@ test('from the keyboard: Enter and the space bar open it, Escape closes it and n
   assert.deepEqual(listeners, [], 'a closed one listens to nothing');
 });
 
+test('it closes when the keyboard goes on to the next thing', async () => {
+  const m = await show([{ account: 'x', warning: TWO }]);
+  await m.act(() => m.taps()[0].props.onClick(event()));
+  await m.act(() => m.taps()[0].props.onBlur(event()));
+  assert.equal(m.at(0), 'Warning');
+});
+
+test('on the map the badge stands beside the button of a sovagent, not in it, so that both can be pressed and heard', async () => {
+  const account = testId('badge map');
+  reply = () => answer([{ account, warning: TWO }]);
+  const node = { id: 'n1', verusId: account, name: 'bot.agentplatform@', kind: 'agent', state: 'working', talkable: true, children: [] };
+  const map = await loadForMount('swam/MapPanel.jsx', { stubs: { './useSellerName': 'export function useSellerName({ name }) { return { short: name, full: name }; }', './Panel': "import { createElement } from 'react'; export default function Panel(p) { return createElement('div', null, p.children); }" } });
+  const m = map({ project: { id: 'p1', root: node }, onNode() {}, onClose() {} });
+  open.push(m);
+  await waitAll();
+  assert.equal(m.hosts().filter((n) => n.props.role === 'button').length, 1);
+  const inside = (n) => (Array.isArray(n) ? n.some(inside) : Boolean(n?.props) && (n.props.role === 'button' || inside(n.props.children)));
+  const buttons = m.hosts().filter((n) => n.type === 'button');
+  assert.deepEqual(buttons.map((n) => inside(n.props.children)), [false]);
+});
+
 test('a tap elsewhere closes it', async () => {
   const m = await show([{ account: 'x', warning: TWO }]);
   await m.act(() => m.taps()[0].props.onClick(event()));

@@ -12,14 +12,16 @@ const curve = (from, to) => {
 function MapNode({ node, at, root = false, onNode }) {
   const { short } = useSellerName(node);
   return (
-    <button type="button" className="swam-map-node" data-root={root || undefined} style={{ left: `${at.x}%`, top: at.y }} onClick={() => onNode(node.id)}>
-      <span className="swam-map-stop" data-state={node.state} aria-hidden="true" />
-      <span className="swam-map-label">
-        <b>{short}</b>
-        <WarningBadge account={node.verusId} name={short} />
-        <small>{`${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}</small>
-      </span>
-    </button>
+    <div className="swam-map-node" data-root={root || undefined} style={{ left: `${at.x}%`, top: at.y }}>
+      <button type="button" className="swam-map-press" onClick={() => onNode(node.id)}>
+        <span className="swam-map-stop" data-state={node.state} aria-hidden="true" />
+        <span className="swam-map-label">
+          <b>{short}</b>
+          <small>{`${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}</small>
+        </span>
+      </button>
+      <WarningBadge account={node.verusId} name={short} isMark />
+    </div>
   );
 }
 

@@ -62,7 +62,7 @@ export default function WarningBadge({ account, warning, name = 'this account', 
     <span ref={badge} className={`warning-badge${isMark ? ' warning-mark' : ''}`} data-warning onClick={stay} onMouseDown={stay}>
       <span
         role="button" tabIndex={0} className="warning-badge-tap" aria-expanded={isOpen} aria-controls={id} aria-label={`Warning about ${name}. ${isOpen ? 'Close it' : 'Show what it says'}`}
-        onClick={turn} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') turn(e); }}
+        onClick={turn} onBlur={close} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') turn(e); }}
       >
         <Triangle />{!isMark && ' Warning'}
       </span>
