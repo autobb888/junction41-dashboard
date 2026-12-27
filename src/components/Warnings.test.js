@@ -62,6 +62,8 @@ test('when nobody can say it, that is what stands there, and the next one asks a
   m.unmount();
   reply = () => answer({ id: seller, warning: null });
   assert.doesNotMatch((await show({ seller })).at('pay'), /[Ww]arning/);
+  reply = () => answer({ id: testId('no word of it') });
+  assert.match((await show({ seller: testId('no word of it') })).at('pay'), /couldn't look whether/, 'an answer that says nothing of it');
   reply = () => answer({ code: 'NOT_FOUND' }, 404);
   assert.doesNotMatch((await show({ seller: testId('nobody') })).at('pay'), /[Ww]arning/);
   reply = () => answer({ id: SELLER, warning: TWO });

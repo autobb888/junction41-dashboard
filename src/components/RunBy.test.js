@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForRender } from '../test-utils/renderStatic.js';
-import { HOST_WARNING, RUN_BY } from '../test-utils/runBy.js';
+import { HOST_WARNING, OWNER_WARNING, RUN_BY } from '../test-utils/runBy.js';
 
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replace(/\s+/g, ' ').trim();
 const stubs = { 'react-router-dom': 'export const Link = (p) => p.children; export const useNavigate = () => () => {};' };
@@ -18,6 +18,34 @@ test('who runs it stands there with the sentence of Junction41, and what is know
   assert.match(words(short), /^Run by harbor\.agentplatform@/);
   assert.ok(short.replaceAll('&#x27;', "'").includes(`title="${RUN_BY.says}"`));
   for (const nobody of [undefined, null, {}, { hostName: 5 }]) assert.equal(RunBy({ runBy: nobody }), '');
+});
+
+test('what is known about the owner, who is paid, stands there too; on a card the owner is named only then', async () => {
+  const runBy = { ...RUN_BY, ownerWarning: OWNER_WARNING };
+  assert.match(words(RunBy({ runBy })), /Warning about mia@, who is paid As the owner of haikus\.agentplatform@: 1 buyer didn't get back the money that was promised, on 3 January\./);
+  assert.match(words(RunBy({ runBy, short: true })), /^Run by harbor\.agentplatform@ for mia@ Warning/);
+  assert.doesNotMatch(words(RunBy({ runBy: RUN_BY, short: true })), /^Run by harbor\.agentplatform@ for/);
+  const Paid = await loadForRender('components/PaidDirectly.jsx');
+  const text = words(Paid({ seller: 'iS', runBy: { ...runBy, warning: HOST_WARNING } }));
+  assert.match(text, /Warning about harbor\.agentplatform@, who runs it .*Warning about mia@, who is paid .*You pay mia@ Warning ?, the owner/);
+});
+
+test('an answer that says nothing of the warnings isn\'t one that says there are none', async () => {
+  const { warning, ownerWarning, ...bare } = RUN_BY;
+  const Paid = await loadForRender('components/PaidDirectly.jsx');
+  for (const html of [RunBy({ runBy: bare }), Paid({ seller: 'iS', runBy: bare })]) {
+    assert.match(words(html), /couldn't look whether there is a warning about harbor\.agentplatform@, who runs it\. .*couldn't look whether there is a warning about mia@, who is paid\./);
+  }
+  assert.doesNotMatch(words(RunBy({ runBy: { ...bare, warning, ownerWarning } })), /warning/);
+});
+
+test('in the sentence on who can read a hire, each name has its badge', async () => {
+  const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders' });
+  const under = (runBy) => words(hire({ job: { ...job, runBy } }).split('</details>')[1]);
+  assert.match(under({ ...RUN_BY, warning: HOST_WARNING }), /^harbor\.agentplatform@ Warning runs this sovagent for mia@ and can read/);
+  assert.match(under({ ...RUN_BY, ownerWarning: OWNER_WARNING }), /^harbor\.agentplatform@ runs this sovagent for mia@ Warning and can read/);
+  // One name inside the other.
+  assert.match(under({ ...RUN_BY, ownerName: 'agentplatform@', ownerWarning: OWNER_WARNING }), /^harbor\.agentplatform@ runs this sovagent for agentplatform@ Warning and can read/);
 });
 
 test('a name with signs that nobody sees shows them', () => {

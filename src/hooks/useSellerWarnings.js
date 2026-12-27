@@ -9,7 +9,7 @@ function ask(seller) {
   if (before && Date.now() - before.at < MAX_AGE_MS) return before.answer;
   const mine = { at: Date.now() };
   mine.answer = fetchWithin(`/v1/agents/${encodeURIComponent(seller)}`, { ms: PRESS_LIMIT_MS })
-    .then((found) => (found?.id === seller ? { state: 'ready', warning: found.warning } : { state: 'failed' }))
+    .then((found) => (found?.id === seller && found.warning !== undefined ? { state: 'ready', warning: found.warning } : { state: 'failed' }))
     .catch((err) => (err.status === 404 ? { state: 'ready', warning: null } : { state: 'failed' })) // who isn't a seller has no warning
     .then((answer) => { if (answer.state === 'failed' && kept.get(seller) === mine) kept.delete(seller); return answer; });
   kept.set(seller, mine);

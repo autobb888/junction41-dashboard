@@ -34,13 +34,16 @@ test('each warning with its hire and what makes it go, in the words of Junction4
 });
 
 test('what is about the account and not about one hire: what it is and what makes it go, with no sentence to write and no hire to open', async () => {
+  const WRONG = '4 of 5 complaints of yours that Junction41 could check were wrong: the data was as promised.';
   const own = (kind, what) => ({ id: null, kind, jobId: null, orderCode: null, notedAt: '2027-01-03T10:00:00Z', what, goesWhen: `The way of ${kind}.`, payBack: null, sellerSays: null });
-  routes['GET /v1/me/warnings'] = () => answer([own('stopped', 'You owe 2 buyers a refund.'), own('complaints_wrong', '4 of 5 complaints of yours were wrong.'), ROW]);
+  routes['GET /v1/me/warnings'] = () => answer([own('stopped', 'You owe 2 buyers a refund.'), own('complaints_wrong', WRONG), { ...own('stopped', 'As the owner of haikus.agentplatform@: 1 buyer is owed a refund.'), as: 'owner' }, { ...own('stopped', 'As the host of haikus.agentplatform@: 1 buyer is owed a refund.'), as: 'host' }, ROW]);
   const m = await show(mine);
   const rows = m.hosts().filter((n) => n.type === 'li' && n.props.className === 'my-warning').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
   assert.match(rows[0], /^You owe 2 buyers a refund\. Noted on 3 January 2027\. The way of stopped\.$/, 'and nothing more');
-  assert.match(rows[1], /^4 of 5 complaints of yours were wrong\. Noted on 3 January 2027\. The way of complaints_wrong\.$/);
-  assert.match(rows[2], /Open the hire.*I pay it back.*One sentence of yours/);
+  assert.match(rows[1], /^4 of 5 complaints of yours that Junction41 could check were wrong: the data was as promised\. Noted on 3 January 2027\. The way of complaints_wrong\.$/);
+  assert.match(rows[2], /^As the owner of haikus/);
+  assert.match(rows[3], /^As the host of haikus/, 'one kind can stand there for each role');
+  assert.match(rows[4], /Open the hire.*I pay it back.*One sentence of yours/);
   assert.equal(m.hosts().filter((n) => n.type === 'textarea').length, 1);
 });
 

@@ -279,7 +279,11 @@ class Mounted {
   expand(node, p) {
     if (node == null || typeof node === 'boolean') return null;
     if (typeof node === 'string' || typeof node === 'number') return String(node);
-    if (Array.isArray(node)) return node.map((c, i) => this.expand(c, `${p}.${c && c.key != null ? c.key : i}`));
+    if (Array.isArray(node)) {
+      const keys = node.flatMap((c) => c?.key ?? []);
+      if (new Set(keys).size < keys.length) throw new Error(`two siblings have one key: ${keys}`); // React mixes them up, and only says so
+      return node.map((c, i) => this.expand(c, `${p}.${c && c.key != null ? c.key : i}`));
+    }
     if (!node.$$mh) return null;
     const { type, props } = node;
     if (type === FRAGMENT) return this.expand(props.children, `${p}.f`);

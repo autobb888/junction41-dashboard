@@ -1,6 +1,7 @@
 import { Lock, LockOpen } from 'lucide-react';
 import { kindOfService, readersOf, reviewHolds } from '../utils/sealedHire';
 import { readersWords, sayReaders } from '../utils/readers';
+import { RunBySays } from './RunBy';
 
 /**
  * Who can read what is written or uploaded here, in one line with a lock. A press says the rest. The lock is closed only where no server
@@ -20,13 +21,13 @@ export default function Readers({ kind, runBy, words = sayReaders({ kind, runBy 
         {kept && <p>{kept}</p>}
         {page && <p><a href={page} target="_blank" rel="noopener noreferrer">What Junction41 can see, all of it</a></p>}
       </details>
-      {aside && <p>{aside}</p>}
+      {aside && <p><RunBySays text={aside} runBy={runBy} /></p>}
     </div>
   );
 }
 
 /** Of a hire that is there. */
-export const HireReaders = ({ job, className }) => <Readers words={readersWords(job)} className={className} />;
+export const HireReaders = ({ job, className }) => <Readers words={readersWords(job)} runBy={job?.runBy} className={className} />;
 
 const NEVER_HERE = 'A hire that is made on this website is never sealed.';
 const HOW_TO_SEAL = "For a hire that Junction41 can't read, order with a dispatcher of your own, from a sovagent that takes sealed hires.";

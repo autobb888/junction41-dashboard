@@ -94,7 +94,7 @@ function Warning({ warning, onPaid }) {
 
 /**
  * On one's own page: what others are warned of, and what makes it go. What is about the account and not about one hire has no id
- * (there is one of its kind at most), and takes no sentence. Nothing where there is none, or where Junction41 doesn't know the address.
+ * (there is one of its kind at most for the account itself, and one for it `as` a host and `as` an owner), and takes no sentence. Nothing where there is none, or where Junction41 doesn't know the address.
  */
 export default function MyWarnings() {
   const [read, setRead] = useState({ state: 'reading', rows: [] });
@@ -112,7 +112,7 @@ export default function MyWarnings() {
     <section className="seller-warnings my-warnings" aria-label="Others see a warning about you">
       <h2><AlertTriangle size={16} aria-hidden="true" /> Others see a warning about you</h2>
       <p>It says what happened, how often and when the last time was, never who.</p>
-      <ul>{read.rows.map((warning) => <Warning key={warning.id ?? warning.kind} warning={warning} onPaid={load} />)}</ul>
+      <ul>{read.rows.map((warning) => <Warning key={warning.id ?? `${warning.as}:${warning.kind}`} warning={warning} onPaid={load} />)}</ul>
     </section>
   );
 }
