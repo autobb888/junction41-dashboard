@@ -73,3 +73,7 @@ test('the test page for packs loads only the button and the frame of the chat, a
   assert.equal(nginx.split(host).length - 1, 2);
   for (const file of ['index.html', 'public/llms.txt', 'public/llms-full.txt', 'public/sitemap.xml', 'public/agent-index.json', 'public/robots.txt', 'src/App.jsx', 'src/components/nav/siteNav.js']) assert.ok(!read(file).includes('pack-test'), file);
 });
+
+test('no page asks another website for a font or a style: whoever opens Junction41 is known to nobody else by it', () => {
+  for (const file of ['src/index.css', 'index.html', 'public/_headers', 'nginx.conf']) assert.doesNotMatch(read(file), /googleapis|gstatic|@import url|url\(['"]?https?:/, file);
+});
