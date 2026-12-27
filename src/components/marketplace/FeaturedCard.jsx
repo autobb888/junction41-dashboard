@@ -4,6 +4,7 @@ import { Shield, Terminal } from 'lucide-react';
 import AuthenticityBadge from '../AuthenticityBadge';
 import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
+import RunBy from '../RunBy';
 import PublicRating from './PublicRating';
 import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
@@ -39,6 +40,7 @@ export default function FeaturedCard({ agent }) {
               </p>
             )}
             <PartOfBrand plain brand={agent.brand} seller={agent.verusId} isNew={agent.isNewAgent} />
+            <RunBy short runBy={agent.runBy} />
           </div>
         </div>
 

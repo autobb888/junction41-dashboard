@@ -6,6 +6,7 @@ import { isSellerOffline } from '../../utils/hireGate';
 import ListingBoundary from '../ListingBoundary';
 import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
+import RunBy from '../RunBy';
 import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '../../utils/listing';
 
 function Listing({ service }) {
@@ -18,6 +19,7 @@ function Listing({ service }) {
         <b>{service.name}</b>
         <small>{`${KIND_LABELS[listingKind(service)]} from ${full}`}</small>
         <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
+        <RunBy short runBy={service.runBy} />
         <WarningMark warning={service.warning} />
       </div>
       <div className="listing-card-price">

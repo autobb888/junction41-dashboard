@@ -80,7 +80,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
         </div>
       )}
 
-      <div style={{ marginBottom: 12 }}><Readers kind="model" /></div>
+      <div style={{ marginBottom: 12 }}><Readers kind="model" runBy={service.runBy} /></div>
 
       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>

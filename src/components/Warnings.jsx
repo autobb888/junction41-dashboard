@@ -11,15 +11,15 @@ export function WarningMark({ warning, className = '' }) {
   return <span className={`warning-mark ${className}`} data-warning title={lines}><AlertTriangle size={11} aria-hidden="true" /> Warning<span className="sr-only">{`: ${lines}`}</span></span>;
 }
 
-/** The warnings about a seller, with the newest sentence of the seller's beside each. They stop nothing. */
-export default function Warnings({ warning }) {
+/** The warnings about a seller, or about whoever `about` names, with the newest sentence of theirs beside each. They stop nothing. */
+export default function Warnings({ warning, about = 'this seller' }) {
   const lines = linesOf(warning);
   if (lines.length === 0) return null;
   return (
-    <section className="seller-warnings" aria-label="Warning about this seller">
-      <h4><AlertTriangle size={14} aria-hidden="true" /> Warning about this seller</h4>
+    <section className="seller-warnings" aria-label={`Warning about ${about}`}>
+      <h4><AlertTriangle size={14} aria-hidden="true" /> {`Warning about ${about}`}</h4>
       <ul>
-        {lines.map((w) => <li key={w.text}>{`${w.text}.`}{w.sellerSays && <span>{` The seller says: ${w.sellerSays}`}</span>}</li>)}
+        {lines.map((w) => <li key={w.text}>{`${w.text}.`}{w.sellerSays && <span>{` ${about === 'this seller' ? 'The seller says' : 'They say'}: ${w.sellerSays}`}</span>}</li>)}
       </ul>
     </section>
   );

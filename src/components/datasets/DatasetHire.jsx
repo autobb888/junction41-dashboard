@@ -20,6 +20,7 @@ import Readers from '../Readers';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
 import PaidDirectly from '../PaidDirectly';
+import RunBy from '../RunBy';
 import SaleHireStep from './SaleHireStep';
 import SaleKeyStep from './SaleKeyStep';
 
@@ -227,7 +228,8 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           {earlierSays && <div ref={earlierRef} role="alert" className="dataset-stopped"><p>{earlierSays}</p></div>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           <AuthenticityCard identity={dataset.seller} role="seller" compact />
-          <Readers kind="data" />
+          <RunBy runBy={promised.found?.runBy} says={false} />
+          <Readers kind="data" runBy={promised.found?.runBy} />
           {datasets.length > 1 && (
             <div className="dataset-form">
               <div>
@@ -280,7 +282,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                 )}
               {user && price && (<>
                 <p>{`You pay once the seller has your ${goods} ready: first the fee, then the seller. You open the ${goods} with the same phone wallet you buy it with.`}</p>
-                <PaidDirectly seller={dataset.seller} className="" />
+                <PaidDirectly seller={dataset.seller} runBy={promised.found?.runBy} className="" />
                 <SaleKeyStep key={newKey.times} seller={dataset.seller} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
                 {key && !order && (<>
                   <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>

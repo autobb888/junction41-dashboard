@@ -15,6 +15,7 @@ import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { OrderReaders } from './Readers';
 import AuthenticityCard from './AuthenticityCard';
 import PaidDirectly from './PaidDirectly';
+import RunBy from './RunBy';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
@@ -178,6 +179,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const promised = usePromises(service);
   const order = useNewOrder({ shown: promised.offer, wanted: signMethod === 'cli' && hasListing && Boolean(sellerVerusId) && selected.ok && canPayIn(currency), serviceId: service?.id, seller: sellerVerusId, page: service, price: selected.price, coin: currency });
   const byCommand = signMethod === 'cli' && canPayIn(currency);
+  // Who runs it for its owner, by the newest answer that is here.
+  const { runBy } = (byCommand && order.is === 'new' && order.facts) || promised.found || service || {};
   // The page is as old as the window; the order names the listing as it is now, and so its price.
   const amount = byCommand && order.is === 'new' ? order.price : selected.ok ? selected.price : 0;
   // Data sharing discount — discount off agent price (data has value to the agent, not the platform)
@@ -516,7 +519,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           {currencies.filter((c) => !c.ok).map((c) => <p key={c.currency} className="text-xs text-amber-400">{noPriceText(c)}</p>)}
 
           {/* Who can read what is typed below */}
-          <OrderReaders serviceType={service?.serviceType ?? 'agent'} />
+          <RunBy runBy={runBy} says={false} />
+          <OrderReaders serviceType={service?.serviceType ?? 'agent'} runBy={runBy} />
 
           {/* Job details */}
           <div className="space-y-4">
@@ -716,7 +720,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           </div>
 
           <SellerPromises of={byCommand && order.is === 'new' ? promised.ofOrder(order.facts) : promised} />
-          <PaidDirectly seller={sellerVerusId} className="text-sm text-gray-300" />
+          <PaidDirectly seller={sellerVerusId} runBy={runBy} className="text-sm text-gray-300" />
 
           {/* Sign Your Request — scan in Verus Mobile (default) or paste a CLI signature */}
           <div className="bg-gray-900 rounded-lg p-4 space-y-4">
@@ -827,7 +831,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 <p className="text-gray-400 text-sm">
                   Copy the message and sign it with your VerusID to create a binding job request.
                 </p>
-                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words })} text={toSign} listing={listingSays(order.facts)} />}
+                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words, runBy: order.facts.runBy })} text={toSign} listing={listingSays(order.facts)} />}
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400">Timestamp: {new Date((isNew ? order.ts : timestamp) * 1000).toLocaleTimeString()}. It counts for 10 minutes.</span>
                   <button type="button" onClick={isNew ? order.again : () => setTimestamp(Math.floor(Date.now() / 1000))} className="text-xs text-verus-blue hover:text-blue-400">Refresh</button>

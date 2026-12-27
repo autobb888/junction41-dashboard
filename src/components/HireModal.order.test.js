@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { testId } from '../test-utils/payCodes.js';
 import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
+import { RUN_BY } from '../test-utils/runBy.js';
 
 const nothing = 'export default function Stub() { return null; }';
 const stubs = {
@@ -201,6 +202,31 @@ test('an entry changed after the page was loaded: its text, its length and its S
   assert.ok(m.line(), 'nothing said and an empty text are the same');
   const listed = m.hosts().filter((n) => n.type === 'details').find((n) => /The seller's listing, as this order names it/.test(m.textOf(n)));
   assert.match(m.textOf(listed), /When you pay half before/);
+});
+
+test('somebody runs it for its owner: who reads along and who is paid stand in the window, also when that is new since the page was loaded', async () => {
+  const hosted = { runBy: RUN_BY, payTo: RUN_BY.owner };
+  found = () => answer({ ...listed(ENTRY), runBy: RUN_BY });
+  order = () => answer(orderFacts(ENTRY, hosted));
+  const m = await byCommand({ service: listing({ runBy: RUN_BY }), read: true });
+  assert.match(m.text(), /Run by harbor\.agentplatform@/);
+  assert.equal(m.text().split(RUN_BY.says).length - 1, 1, 'the sentence stands there once');
+  assert.match(m.text(), new RegExp(`you pay 5 VRSCTEST to mia@, the owner of this sovagent, at ${RUN_BY.owner}`));
+  assert.match(m.text(), /You pay mia@, the owner of this sovagent, directly/);
+  assert.equal(texts.readHireV1(m.line()).payTo, RUN_BY.owner);
+  const n = await byCommand();
+  assert.equal(n.command(), null);
+  assert.match(n.text(), /Run by It was: nothing It is now: harbor\.agentplatform@/);
+  n.click(n.button('📱 Verus Wallet'));
+  assert.match(n.text(), /Run by harbor\.agentplatform@/, 'the newest answer counts, not the page');
+  const o = mount({ service: listing(), agent: { name: 'grove' }, onClose: () => o.unmount(), onSuccess() {} });
+  open.push(o);
+  o.change(o.byLabel('hire-description'), 'A haiku');
+  await waitAll();
+  o.click(o.button('Continue with Verus Wallet'));
+  await waitAll();
+  assert.deepEqual(asked.filter((a) => a.startsWith('POST')), []);
+  assert.match(o.text(), /The seller has changed this listing\. Run by: harbor\.agentplatform@ Read it, then go on/);
 });
 
 test('an offer that this page can\'t read: nothing is signed here, by command or by phone, and it says what to do', async () => {

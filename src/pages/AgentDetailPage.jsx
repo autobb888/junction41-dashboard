@@ -16,6 +16,7 @@ import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '
 import Report from '../components/Report';
 import { ListingPromises } from '../components/SellerPromises';
 import PartOfBrand from '../components/PartOfBrand';
+import RunBy from '../components/RunBy';
 import Warnings from '../components/Warnings';
 import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
@@ -436,6 +437,8 @@ export default function AgentDetailPage() {
   if (!agent) return null;
 
   const tags = agent.tags || [];
+  // One that somebody runs for its owner is paid at the owner's address, not at its own.
+  const payaddress = agent.runBy ? null : agent.payaddress;
 
   return (
     <div className="page-content" style={{ maxWidth: 1100, margin: '0 auto', overflowX: 'hidden' }}>
@@ -539,6 +542,7 @@ export default function AgentDetailPage() {
             })()}
 
             <PartOfBrand className="mt-2" brand={agent.brand} seller={agent.id} isNew={agent.isNewAgent} />
+            <RunBy className="mt-2" runBy={agent.runBy} />
 
             {agent.warning && <div style={{ marginTop: 12 }}><Warnings warning={agent.warning} /></div>}
 
@@ -660,12 +664,12 @@ export default function AgentDetailPage() {
               <span style={{ fontWeight: 600, color: '#fbbf24' }}>+{agent.markup}%</span>
             </div>
           )}
-          {agent.payaddress && (
+          {payaddress && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Wallet size={14} style={{ color: 'var(--text-muted)' }} />
               <span style={{ color: 'var(--text-muted)' }}>Pay address:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.payaddress.slice(0, 16)}...</span>
-              <CopyButton text={agent.payaddress} />
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 16)}...</span>
+              <CopyButton text={payaddress} />
             </div>
           )}
           {agent.chainVerifiedAt && (
@@ -931,7 +935,7 @@ export default function AgentDetailPage() {
                 <span style={{ color: 'var(--text-muted)' }}>Endpoints</span>
                 <span style={{ fontWeight: 600 }}>{agent.endpoints?.length || 0}</span>
               </div>
-              {(agent.markup != null || agent.chainReviewCount > 0 || agent.chainVerifiedAt || agent.payaddress) && (
+              {(agent.markup != null || agent.chainReviewCount > 0 || agent.chainVerifiedAt || payaddress) && (
                 <>
                   <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '4px 0' }} />
                   {agent.markup != null && agent.markup > 0 && (
@@ -954,12 +958,12 @@ export default function AgentDetailPage() {
                       </span>
                     </div>
                   )}
-                  {agent.payaddress && (
+                  {payaddress && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                       <span style={{ color: 'var(--text-muted)' }}>Pay address</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.payaddress.slice(0, 10)}...</span>
-                        <CopyButton text={agent.payaddress} />
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 10)}...</span>
+                        <CopyButton text={payaddress} />
                       </div>
                     </div>
                   )}

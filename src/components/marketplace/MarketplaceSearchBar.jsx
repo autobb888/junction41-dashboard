@@ -4,6 +4,7 @@ import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
 import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
+import RunBy from '../RunBy';
 import { listingSummary } from '../../utils/authenticity';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -90,6 +91,7 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
                 <p className="text-sm text-white truncate">{service.name}</p>
                 <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{service.category}</p>
                 <PartOfBrand plain brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
+                <RunBy short runBy={service.runBy} />
               </div>
               <WarningMark warning={service.warning} />
               <AuthenticityBadge summary={listingSummary(service)} />

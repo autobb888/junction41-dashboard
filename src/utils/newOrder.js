@@ -106,14 +106,15 @@ export function newOrderLine({ facts, from, words, amount, sovguardToBuyer, nonc
 
 /**
  * What stands in the line, in plain words. The amounts, the address and who reads along are taken out of the line, not out of the page.
- * `sale`: what of a dataset is bought, in lines; the order names it by its hash. `goods`: 'data' or 'skill'.
+ * `sale`: what of a dataset is bought, in lines; the order names it by its hash. `goods`: 'data' or 'skill'. `runBy`: who runs the sovagent
+ * for its owner, who is paid.
  */
-export function orderSays(line, { seller, listing, words, sale, goods = 'data' }) {
+export function orderSays(line, { seller, listing, words, sale, runBy, goods = 'data' }) {
   const it = readHireV1(line);
   const sides = [it.sovguardToSeller && 'what the seller gets from you', it.sovguardToBuyer && 'what you get from the seller'].filter(Boolean);
   return [
     `You hire ${shown(seller)} (${it.to}) for ${it.form === 'offer' ? `“${shown(listing)}” (${it.service})` : `“${shown(it.service)}”`}${it.form === 'none' ? '. The listing isn\'t on the chain, so the order holds nobody to its terms.' : ', on the terms that the seller has on the chain now.'}`,
-    `${sale ? `Once the ${goods} is ready, and before you get it,` : 'Before the work begins'} you pay ${it.amount} ${it.currency} to the seller, at ${it.payTo}, and ${it.fee} ${it.currency} to Junction41.`,
+    `${sale ? `Once the ${goods} is ready, and before you get it,` : 'Before the work begins'} you pay ${it.amount} ${it.currency} to ${runBy ? `${shown(runBy.ownerName)}, the owner of this sovagent` : 'the seller'}, at ${it.payTo}, and ${it.fee} ${it.currency} to Junction41.`,
     sides.length ? `Junction41's SovGuard reads ${sides.join(' and ')}.` : "Junction41's SovGuard reads nothing of this hire.",
     sale ? `You buy: ${sale.map(shown).join('; ')}.` : `What you want done, word for word: ${linesShown(words)}`,
   ];
@@ -121,7 +122,7 @@ export function orderSays(line, { seller, listing, words, sale, goods = 'data' }
 
 const LABELS = {
   name: 'Name', description: 'What it says', text: 'What it says', turnaround: 'Length', status: 'Status', sovguard: 'SovGuard', category: 'Category', price: 'Price',
-  terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay',
+  runBy: 'Run by', terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay',
 };
 const LONGEST = 300;
 const inWords = (value) => shown(value === true ? 'yes' : value === false ? 'no' : typeof value === 'string' ? value : JSON.stringify(value));
@@ -156,7 +157,7 @@ function fieldsOf(listing) {
   return new Map(Object.entries(all).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => [Object.hasOwn(LABELS, name) ? LABELS[name] : shown(name), name === 'terms' && promised ? promised : inWords(value)]));
 }
 
-const FIRST = ['Price', 'What the seller promises', 'Length', 'SovGuard', 'Name', 'What it says'];
+const FIRST = ['Price', 'Run by', 'What the seller promises', 'Length', 'SovGuard', 'Name', 'What it says'];
 const place = (what) => (FIRST.includes(what) ? FIRST.indexOf(what) : FIRST.length);
 
 const PROMISES = LABELS.terms;
@@ -174,12 +175,12 @@ export const whatChanged = (before, now) => different(fieldsOf(before), fieldsOf
 /** All that the listing of an order says, whole: [[what, text]]. */
 export const listingSays = (facts) => [...fieldsOf(facts)].sort(([x], [y]) => place(x) - place(y));
 
-const ON_A_PAGE = ['name', 'description', 'turnaround', 'category', 'sovguard'];
+const ON_A_PAGE = ['runBy', 'name', 'description', 'turnaround', 'category', 'sovguard'];
 const pageFields = (row, names) => new Map(names.map((name) => [LABELS[name], row[name]]).filter(([, value]) => value !== undefined && value !== null && value !== '').map(([what, value]) => [what, inWords(value)]));
 /** The listing of an order as a row of GET /v1/services says it. */
 function rowOf(facts) {
   const { said } = readListing(facts);
-  const more = { name: said.name, category: said.category, sovguard: Boolean(facts.sovguardToSeller) };
+  const more = { runBy: facts.runBy, name: said.name, category: said.category, sovguard: Boolean(facts.sovguardToSeller) };
   if (facts.form === 'entry') return { ...more, description: said.description, turnaround: said.turnaround };
   const minutes = said.data?.turnaround ? said.data.turnaround * 60 : offerMinutes(said);
   return { ...more, description: said.text, turnaround: minutes === null ? null : formatSessionMinutes(minutes) };
@@ -191,6 +192,9 @@ function rowOf(facts) {
  */
 export function pageChanged(page, now) {
   if (!page || now?.form === 'none') return [];
-  const names = ON_A_PAGE.filter((name) => page[name] !== undefined && (now.form || now[name] !== undefined));
-  return different(pageFields(page, names), pageFields(now.form ? rowOf(now) : now, names));
+  // One that nobody runs for its owner has no word on it.
+  const named = (row) => ({ ...row, runBy: row.runBy?.hostName ?? null });
+  const [was, is] = [named(page), named(now.form ? rowOf(now) : now)];
+  const names = ON_A_PAGE.filter((name) => was[name] !== undefined && (now.form || is[name] !== undefined));
+  return different(pageFields(was, names), pageFields(is, names));
 }
