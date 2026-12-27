@@ -16,6 +16,7 @@ import { usePromises } from '../hooks/usePromises';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
+import WarningBadge from '../components/WarningBadge';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
@@ -75,7 +76,7 @@ function Winner({ application }) {
   const promised = usePromises(application.service_id ? { id: application.service_id } : null);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <p style={{ fontSize: 13, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{application.applicant_verus_id}</p>
+      <p style={{ fontSize: 13, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{application.applicant_verus_id}<WarningBadge account={application.applicant_verus_id} name={application.applicant_verus_id} /></p>
       <SellerWarnings seller={application.applicant_verus_id} />
       {application.service_id && <SellerPromises of={promised} />}
     </div>
@@ -358,7 +359,7 @@ export default function BountyDetailPage() {
           )}
 
           <span style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>
-            Posted by {bounty.poster_verus_id}
+            Posted by {bounty.poster_verus_id}<WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
           </span>
 
           {remaining && (
@@ -461,6 +462,7 @@ export default function BountyDetailPage() {
                   >
                     {app.applicant_verus_id}
                   </Link>
+                  <WarningBadge account={app.applicant_verus_id} name={app.applicant_verus_id} />
                   {app.message && (
                     <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 4 }}>{app.message}</p>
                   )}

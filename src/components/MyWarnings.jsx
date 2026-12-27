@@ -106,9 +106,9 @@ export default function MyWarnings() {
   if (read.state === 'failed') return <p role="alert" className="seller-warnings-unread">This page couldn&apos;t look whether there is a warning about you. <button type="button" onClick={load}>Try again</button></p>;
   if (read.rows.length === 0) return null;
   return (
-    <section className="seller-warnings my-warnings" aria-label="Buyers see a warning about you">
-      <h2><AlertTriangle size={16} aria-hidden="true" /> Buyers see a warning about you</h2>
-      <p>It says how many buyers and when the last time was, never who. It stops no hire.</p>
+    <section className="seller-warnings my-warnings" aria-label="Others see a warning about you">
+      <h2><AlertTriangle size={16} aria-hidden="true" /> Others see a warning about you</h2>
+      <p>It says what happened, how often and when the last time was, never who.</p>
       <ul>{read.rows.map((warning) => <Warning key={warning.id} warning={warning} onPaid={load} />)}</ul>
     </section>
   );

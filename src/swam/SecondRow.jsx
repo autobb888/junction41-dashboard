@@ -1,9 +1,10 @@
 import { allNodes, KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
+import WarningBadge from '../components/WarningBadge';
 
 function NodeButton({ node, selected, chip, onNode }) {
   const { short, full } = useSellerName(node);
-  return (
+  return (<>
     <button
       type="button"
       className={chip ? 'swam-chip' : 'swam-node-tab'}
@@ -15,7 +16,8 @@ function NodeButton({ node, selected, chip, onNode }) {
       {short}
       {chip && <small> {KIND_LABELS[node.kind]}</small>}
     </button>
-  );
+    <WarningBadge account={node.verusId} name={full} />
+  </>);
 }
 
 /**

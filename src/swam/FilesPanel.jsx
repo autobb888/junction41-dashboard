@@ -8,6 +8,7 @@ import { formatDateTime } from '../utils/date';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import Panel from './Panel';
 import { useSellerName } from './useSellerName';
+import WarningBadge from '../components/WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -57,7 +58,7 @@ function OpenFilesPanel({ project, onClose }) {
       {read.files.map((f) => (
         <a key={f.id} className="swam-file" href={`${API_BASE}/v1/jobs/${project.id}/files/${f.id}`} target="_blank" rel="noopener noreferrer">
           <b>{f.filename}</b>
-          <small>{`from ${f.uploaderVerusId === project.root.verusId ? short : 'you'}, ${formatDateTime(f.createdAt, '')}`}</small>
+          <small>{f.uploaderVerusId === project.root.verusId ? <>{`from ${short}`}<WarningBadge account={project.root.verusId} name={short} /></> : 'from you'}{`, ${formatDateTime(f.createdAt, '')}`}</small>
           <span>{fileSize(f.sizeBytes)}</span>
         </a>
       ))}

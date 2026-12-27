@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
+import WarningBadge from './WarningBadge';
 
 function simpleHash(str) {
   let hash = 0;
@@ -40,7 +41,7 @@ const sizes = {
   lg: { avatar: 40, font: 13, nameSize: 16, addrSize: 13, iconSize: 16 },
 };
 
-export default function VerusIdDisplay({ address, name, size = 'md', showAddress = true, linkTo }) {
+export default function VerusIdDisplay({ address, name, size = 'md', showAddress = true, linkTo, warning }) {
   const [copied, setCopied] = useState(false);
   const s = sizes[size] || sizes.md;
 
@@ -79,8 +80,11 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
       {/* Info */}
       <div style={{ minWidth: 0, flex: 1 }}>
         {displayName && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', maxWidth: '100%' }}>
           <div
             style={{
+              minWidth: 0,
+              maxWidth: '100%',
               fontSize: s.nameSize,
               fontWeight: 600,
               color: 'var(--text-primary)',
@@ -91,6 +95,8 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
             }}
           >
             {displayName}
+          </div>
+          <WarningBadge account={address} warning={warning} name={displayName} />
           </div>
         )}
         {showAddress && address && (
@@ -109,6 +115,7 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
             {truncateAddress(address)}
           </div>
         )}
+        {!displayName &&<WarningBadge account={address} warning={warning} />}
       </div>
 
       {/* Copy button */}

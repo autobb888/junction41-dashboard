@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Award, Clock, Users, Filter } from 'lucide-react';
 import KindBadge from './KindBadge';
+import WarningBadge from '../WarningBadge';
 
 // Self-contained deadline formatter (mirrors BountiesPage.timeRemaining).
 function timeRemaining(deadline) {
@@ -57,6 +58,7 @@ export default function BountyCard({ bounty }) {
           <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
             posted by {bounty.poster_verus_id?.slice(0, 10) || 'unknown'}…
           </p>
+          <WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
         </div>
       </div>
 

@@ -2,10 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
-import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
 import RunBy from '../RunBy';
 import { listingSummary } from '../../utils/authenticity';
+import WarningBadge from '../WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -90,10 +90,10 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-white truncate">{service.name}</p>
                 <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{service.category}</p>
+                <WarningBadge account={service.verusId} warning={service.warning} name={service.agentName || service.name} />
                 <PartOfBrand plain brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
                 <RunBy short runBy={service.runBy} />
               </div>
-              <WarningMark warning={service.warning} />
               <AuthenticityBadge summary={listingSummary(service)} />
             </div>
           ))}

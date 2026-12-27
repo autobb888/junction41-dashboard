@@ -29,7 +29,7 @@ async function show(load, props = {}) { const m = load(props); open.push(m); awa
 test('each warning with its hire and what makes it go, in the words of Junction41', async () => {
   const m = await show(mine);
   const text = m.text();
-  for (const words of ['Buyers see a warning about you', ROW.what, ROW.goesWhen]) assert.ok(text.includes(words), text);
+  for (const words of ['Others see a warning about you', ROW.what, ROW.goesWhen]) assert.ok(text.includes(words), text);
   assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/jobs/job-1'));
 });
 

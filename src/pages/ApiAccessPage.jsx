@@ -8,6 +8,7 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { NATIVE_CURRENCY } from '../utils/currency';
 import ApiAccessRequest from '../components/ApiAccessRequest';
+import WarningBadge from '../components/WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -71,6 +72,7 @@ function SellerRow({ seller, sessions, onRevoke, revoking, expanded, onToggle, t
             <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
               {seller.sellerName || seller.sellerVerusId}
             </span>
+            <WarningBadge account={seller.sellerVerusId} name={seller.sellerName || seller.sellerVerusId} />
             <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded"
               style={{ background: 'rgba(56,189,248,0.1)', color: '#38BDF8', border: '1px solid rgba(56,189,248,0.2)' }}>
               API
@@ -342,7 +344,7 @@ export default function ApiAccessPage() {
           <div className="bg-[#0d0e14] rounded-xl max-w-sm w-full p-6 space-y-4">
             <h3 className="text-lg font-semibold text-white">Revoke API access</h3>
             <p className="text-gray-300 text-sm">
-              Stop using <span className="font-medium text-white">{confirmRevoke.sellerName || confirmRevoke.sellerVerusId}</span>?
+              Stop using <span className="font-medium text-white">{confirmRevoke.sellerName || confirmRevoke.sellerVerusId}</span><WarningBadge account={confirmRevoke.sellerVerusId} name={confirmRevoke.sellerName || confirmRevoke.sellerVerusId} />?
               Junction41 marks the grant as revoked and notifies the seller's dispatcher via a signed webhook so it can invalidate your API key. If the dispatcher is offline the notification will retry automatically.
             </p>
             <div className="flex gap-3">

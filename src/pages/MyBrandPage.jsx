@@ -10,6 +10,7 @@ import { usePages } from '../hooks/usePages';
 import usePageTitle from '../hooks/usePageTitle';
 import { accountText, brandPath, readBrand, readMyLinks } from '../utils/brands';
 import { formatDate, formatDateTime } from '../utils/date';
+import WarningBadge from '../components/WarningBadge';
 
 /** Where a link stands: it counts, it is still too fresh, or its main account holds it up. */
 function standing({ state, since, waitsFor, countsFromBlock, endsAtBlock }) {
@@ -67,7 +68,7 @@ function Mine({ me }) {
       )}
       {brand && (
         <section className="card" aria-label="The brand you belong to">
-          <h2>{'Your account belongs to the brand of '}<Link to={brandPath(brand.id)}>{accountText(brand)}</Link></h2>
+          <h2>{'Your account belongs to the brand of '}<Link to={brandPath(brand.id)}>{accountText(brand)}</Link><WarningBadge account={brand.id} name={accountText(brand)} /></h2>
           <p>{`${standing(brand).replace(/^./, (c) => c.toUpperCase())}. While it belongs to this one, it has no brand of its own.`}</p>
           <p>{AFTER_IT}</p>
           <EndLink open="Leave this brand" title={`Leave the brand of ${accountText(brand)}`} press="Leave the brand" target={{ kind: 'brand_leave' }} onDone={wrote} />
@@ -79,11 +80,11 @@ function Mine({ me }) {
           <ul className="brand-accounts">
             {list.rows.map((m) => (
               <li key={m.id}>
-                <Link to={`/sovagent/${encodeURIComponent(m.id)}`}>{accountText(m)}</Link> <span>{standing(m)}</span>
+                <Link to={`/sovagent/${encodeURIComponent(m.id)}`}>{accountText(m)}</Link><WarningBadge account={m.id} warning={m.warning} name={accountText(m)} /> <span>{standing(m)}</span>
                 <EndLink open={`End the link with ${accountText(m)}`} title={`End the link with ${accountText(m)}`} press="End this link" note={AFTER_IT} target={{ kind: 'brand_ended', members: [m.id] }} onDone={wrote} />
               </li>
             ))}
-            {offersByYou.map((o) => <li key={o.id}><b>{accountText({ id: o.member, name: o.name })}</b> <span>{`has your offer, and can take it until ${formatDateTime(o.expiresAt)}`}</span></li>)}
+            {offersByYou.map((o) => <li key={o.id}><b>{accountText({ id: o.member, name: o.name })}</b><WarningBadge account={o.member} name={accountText({ id: o.member, name: o.name })} /> <span>{`has your offer, and can take it until ${formatDateTime(o.expiresAt)}`}</span></li>)}
           </ul>
           {list.rows.length + offersByYou.length === 0 && <p>No other account is linked to yours.</p>}
           {list.next && <button type="button" className="btn-secondary" disabled={list.state === 'reading'} onClick={list.more}>Show more accounts</button>}

@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import { Shield, Terminal } from 'lucide-react';
 import AuthenticityBadge from '../AuthenticityBadge';
-import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
 import RunBy from '../RunBy';
 import PublicRating from './PublicRating';
@@ -10,6 +9,7 @@ import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { listingPrice } from '../../utils/listing';
+import WarningBadge from '../WarningBadge';
 
 export default function FeaturedCard({ agent }) {
   const displayName = agent.agentName || agent.name || agent.verusId;
@@ -39,6 +39,7 @@ export default function FeaturedCard({ agent }) {
                 {qualifiedName}
               </p>
             )}
+            <WarningBadge account={agent.verusId || agent.id} warning={agent.warning} name={qualifiedName || displayName} />
             <PartOfBrand plain brand={agent.brand} seller={agent.verusId} isNew={agent.isNewAgent} />
             <RunBy short runBy={agent.runBy} />
           </div>
@@ -49,9 +50,8 @@ export default function FeaturedCard({ agent }) {
           {desc}
         </p>
 
-        {/* Badges: a warning, SovGuard, JailBox */}
+        {/* Badges: SovGuard, JailBox */}
         <div className="flex items-center gap-2 mb-2">
-          <WarningMark warning={agent.warning} />
           {agent.sovguard && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
               style={{ background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)' }}>

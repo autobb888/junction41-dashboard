@@ -26,7 +26,7 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url, init) => {
-    if (url !== '/v1/version' && !String(url).startsWith('/v1/agents/')) asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (url !== '/v1/version' && !/^\/v1\/(agents|warnings)\b/.test(url)) asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (String(url).endsWith('/order')) { assert.equal(init?.headers?.['X-J41-Reads'], undefined); return order(); }
     if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
     if (url === '/v1/services/s1') return found();
@@ -212,7 +212,7 @@ test('somebody runs it for its owner: who reads along and who is paid stand in t
   assert.match(m.text(), /Run by harbor\.agentplatform@/);
   assert.equal(m.text().split(RUN_BY.says).length - 1, 1, 'the sentence stands there once');
   assert.match(m.text(), new RegExp(`you pay 5 VRSCTEST to mia@, the owner of this sovagent, at ${RUN_BY.owner}`));
-  assert.match(m.text(), /You pay mia@, the owner of this sovagent, directly/);
+  assert.match(m.text(), /You pay mia@ ?, the owner of this sovagent, directly/);
   assert.equal(texts.readHireV1(m.line()).payTo, RUN_BY.owner);
   const n = await byCommand();
   assert.equal(n.command(), null);

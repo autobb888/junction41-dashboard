@@ -15,6 +15,7 @@ import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
+import WarningBadge from '../components/WarningBadge';
 
 const REFRESH_INTERVAL = 60_000; // 60s
 
@@ -75,8 +76,8 @@ function AlertReports({ reports }) {
             <li key={r.id} className="border-t py-3 text-xs space-y-1" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>
               <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>{r.reason}</p>
               <p>{`${r.alertType?.replace(/_/g, ' ')}, ${r.severity}. Reported ${new Date(r.createdAt).toLocaleString()}`}</p>
-              <p>{`Seller: ${r.agentVerusId}`}</p>
-              <p>{`Buyer: ${r.reporterVerusId}`}</p>
+              <p>{`Seller: ${r.agentVerusId}`}<WarningBadge account={r.agentVerusId} name={r.agentVerusId} /></p>
+              <p>{`Buyer: ${r.reporterVerusId}`}<WarningBadge account={r.reporterVerusId} name={r.reporterVerusId} /></p>
               <p>{`Hire: ${r.jobId}`}</p>
             </li>
           ))}
@@ -300,8 +301,8 @@ export default function AdminDashboard() {
                     <td className="py-2 font-mono text-xs" style={{ color: 'var(--text-primary)' }} title={d.job_id}>
                       {d.job_id?.slice(0, 8)}…
                     </td>
-                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{d.seller_verus_id}</td>
-                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{d.buyer_verus_id}</td>
+                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{d.seller_verus_id}<WarningBadge account={d.seller_verus_id} name={d.seller_verus_id} /></td>
+                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{d.buyer_verus_id}<WarningBadge account={d.buyer_verus_id} name={d.buyer_verus_id} /></td>
                     <td className="py-2 text-right text-white font-medium">{d.amount != null ? `${Number(d.amount).toFixed(4)} ${d.currency || ''}`.trim() : '--'}</td>
                     <td className="py-2 text-xs">
                       <span className="px-2 py-0.5 rounded-full" style={{ backgroundColor: COLORS.redDim, color: COLORS.red }}>
@@ -355,11 +356,11 @@ export default function AdminDashboard() {
               <tbody>
                 {stuckReviews.map((r) => (
                   <tr key={r.id} className="border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{r.agent_name || r.recipient_verus_id}</td>
+                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{r.agent_name || r.recipient_verus_id}<WarningBadge account={r.recipient_verus_id} name={r.agent_name || r.recipient_verus_id} /></td>
                     <td className="py-2 font-mono text-xs" style={{ color: 'var(--text-primary)' }} title={r.job_hash}>
                       {r.job_hash?.slice(0, 8)}…
                     </td>
-                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{r.sender_verus_id}</td>
+                    <td className="py-2 text-xs" style={{ color: 'var(--text-primary)' }}>{r.sender_verus_id}<WarningBadge account={r.sender_verus_id} name={r.sender_verus_id} /></td>
                     <td className="py-2 text-xs" style={{ color: COLORS.amber }}>
                       {'★'.repeat(r.rating || 0)}{'☆'.repeat(5 - (r.rating || 0))}
                     </td>

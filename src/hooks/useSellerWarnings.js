@@ -27,24 +27,3 @@ export function useSellerWarnings(seller) {
   }, [seller]);
   return read.seller === seller && read.answer ? read.answer : { state: 'reading' };
 }
-
-/**
- * The same for several sellers: { [seller]: { state, warning } } of those that were read. One after the other, because Junction41 lets one
- * browser ask about 30 sellers a minute.
- */
-export function useWarningsOf(sellers) {
-  const which = sellers.join(' ');
-  const [read, setRead] = useState({});
-  useEffect(() => {
-    let stopped = false;
-    (async () => {
-      for (const seller of which.split(' ').filter(Boolean)) {
-        const answer = await ask(seller);
-        if (stopped) return;
-        setRead((before) => ({ ...before, [seller]: answer }));
-      }
-    })();
-    return () => { stopped = true; };
-  }, [which]);
-  return read;
-}

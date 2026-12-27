@@ -13,13 +13,13 @@ const STUBS = {
 const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 const WARNING = [{ kind: 'not_delivered', times: 2, last: '2027-01-03', text: '2 buyers paid and no work was delivered, the last on 3 January', sellerSays: null }];
-const PAGE = /^\/v1\/brands\/[^/?]+(\?|$)/, LIST = /^\/v1\/brands\/[^/]+\/listings/;
+const PAGE = /^\/v1\/brands\/[^/?]+(\?|$)/, WARNINGS = /^\/v1\/warnings\?/, LIST = /^\/v1\/brands\/[^/]+\/listings/;
 
 let asked, open, routes, before;
 beforeEach(() => {
   before = { fetch: globalThis.fetch, document: globalThis.document };
   asked = []; open = []; globalThis.__user = null; globalThis.__id = 'harbour@';
-  routes = [[PAGE, () => res(200, { data: page(), nextCursor: null })], [LIST, () => res(200, { data: [listing()], nextCursor: null })], [/^\/v1\/agents\//, (url) => res(200, { data: { id: decodeURIComponent(url.split('/')[3]), warning: null } })], [/^\/v1\/version/, () => res(200, { version: '1', features: [] })]];
+  routes = [[PAGE, () => res(200, { data: page(), nextCursor: null })], [LIST, () => res(200, { data: [listing()], nextCursor: null })], [WARNINGS, () => res(200, { data: [] })], [/^\/v1\/version/, () => res(200, { version: '1', features: [] })]];
   globalThis.fetch = async (url) => { asked.push(String(url)); for (const [re, reply] of routes) if (re.test(url)) return reply(String(url)); return res(404, { error: { code: 'NOT_FOUND', message: `Route GET:${url} not found` } }); };
 });
 afterEach(() => { open.forEach((m) => m.mounted && m.unmount()); Object.assign(globalThis, before); });
@@ -92,18 +92,21 @@ test('more accounts come page by page, each once', async () => {
 });
 
 test('a warning about one of its accounts stands at the top with the name of that account', async () => {
-  answer(new RegExp(`^/v1/agents/${TIDES}`), () => res(200, { data: { id: TIDES, warning: WARNING } }));
+  answer(PAGE, () => res(200, { data: page({ members: page().members.map((m) => (m.id === TIDES ? { ...m, warning: WARNING } : m)) }), nextCursor: null }));
+  answer(WARNINGS, () => res(200, { data: [{ account: HARBOUR, warning: [{ ...WARNING[0], text: '1 buyer got data that failed its check, on 1 January' }] }] }));
   const m = await show();
   assert.match(m.section('Warnings about its accounts'), /tides@ ?: 2 buyers paid and no work was delivered, the last on 3 January\./);
-  assert.deepEqual(asked.filter((u) => u.startsWith('/v1/agents/')).sort(), [HARBOUR, TIDES].map((id) => `/v1/agents/${id}`).sort(), 'the listings say already how it is with the one that has some');
+  assert.match(m.section('Warnings about its accounts'), /harbour@ ?: 1 buyer got data that failed its check, on 1 January\./);
+  assert.match(m.section('Accounts'), /harbour@ Warning ?Main account.*pilot\.agentplatform@ {1,2}since.*tides@ Warning ?since/, 'and each has its badge in the list');
+  assert.deepEqual(asked.filter((u) => u.includes('/warnings')), [`/v1/warnings?accounts=${HARBOUR},${LAMP}`], 'the others came with the page, and all that is left is one question');
 });
 
 test('a warning that a listing brings is said too; one that can\'t be read is not taken for none', async () => {
   answer(LIST, () => res(200, { data: [listing({ verusId: LAMP, qualifiedName: 'other@', warning: WARNING })], nextCursor: null }));
-  answer(new RegExp(`^/v1/agents/${PILOT}`), () => res(500, { error: { code: 'INTERNAL' } }));
+  answer(WARNINGS, () => res(500, { error: { code: 'INTERNAL' } }));
   const m = await show();
   assert.match(m.section('Warnings about its accounts'), /other@ ?: 2 buyers paid/);
-  assert.match(m.says(), /This page couldn't look whether there is a warning about pilot\.agentplatform@\./);
+  assert.match(m.says(), /This page couldn't look whether there is a warning about harbour@\./);
 });
 
 test('its listings, by kind where there is more than one, and more of them page by page', async () => {

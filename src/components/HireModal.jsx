@@ -31,6 +31,7 @@ import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS
 import { refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
+import WarningBadge from './WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -465,7 +466,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 <p className="text-white font-medium">{service?.name}</p>
                 <p className="text-gray-400 text-sm mt-1">{service?.description}</p>
                 <p className="text-gray-500 text-sm mt-2">
-                  by {agent?.name || service?.agentName}@{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
+                  by {agent?.name || service?.agentName}@<WarningBadge account={sellerVerusId} warning={service?.warning} name={`${agent?.name || service?.agentName}@`} />{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
                 </p>
               </div>
               <div className="text-right">

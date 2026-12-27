@@ -2,6 +2,7 @@ import { mapLayout } from './mapLayout';
 import Panel from './Panel';
 import { KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
+import WarningBadge from '../components/WarningBadge';
 
 const curve = (from, to) => {
   const bend = (from.x + to.x) / 2;
@@ -15,6 +16,7 @@ function MapNode({ node, at, root = false, onNode }) {
       <span className="swam-map-stop" data-state={node.state} aria-hidden="true" />
       <span className="swam-map-label">
         <b>{short}</b>
+        <WarningBadge account={node.verusId} name={short} />
         <small>{`${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}</small>
       </span>
     </button>

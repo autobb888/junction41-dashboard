@@ -3,12 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck } from 'lucide-react';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import Report from '../components/Report';
-import { linesOf } from '../components/Warnings';
+import WarningBadge from '../components/WarningBadge';
 import { isLive, VERTICALS } from '../config/verticals';
 import { useAuth } from '../context/AuthContext';
 import { usePages } from '../hooks/usePages';
+import { useWarnings } from '../hooks/useWarning';
+import { linesOf } from '../utils/warningLines';
 import usePageTitle from '../hooks/usePageTitle';
-import { useWarningsOf } from '../hooks/useSellerWarnings';
 import { accountText, readBrand, readBrandListings } from '../utils/brands';
 import { formatDate } from '../utils/date';
 import { shown } from '../utils/visibleText';
@@ -23,7 +24,8 @@ const KINDS = VERTICALS.map((v) => [v.idKind ?? v.listingKind, v]).filter(([kind
 
 const isWeb = (url) => typeof url === 'string' && /^https:\/\//i.test(url);
 const Away = ({ url, children }) => <a href={url} target="_blank" rel="noopener noreferrer nofollow">{children}</a>;
-const Account = ({ account }) => <Link to={`/sovagent/${encodeURIComponent(account.id)}`}>{accountText(account)}</Link>;
+const AccountLink = ({ account }) => <Link to={`/sovagent/${encodeURIComponent(account.id)}`}>{accountText(account)}</Link>;
+const Account = ({ account }) => <><AccountLink account={account} /><WarningBadge account={account.id} warning={account.warning} name={accountText(account)} /></>;
 
 function languageName(code) {
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code); } catch { return code; }
@@ -73,9 +75,10 @@ function Numbers({ numbers }) {
   );
 }
 
-/** The warnings about the accounts of the brand, each with the name of its account. `seen`: what the listings said already. */
-function AccountWarnings({ accounts, seen, moreAccounts }) {
-  const read = useWarningsOf(accounts.map((a) => a.id).filter((id) => !(id in seen)));
+/** The warnings about the accounts of the brand, each with the name of its account. `listed`: what the listings said already. */
+function AccountWarnings({ accounts, listed, moreAccounts }) {
+  const seen = { ...Object.fromEntries(accounts.filter((a) => a.warning !== undefined).map((a) => [a.id, { warning: a.warning, account: a }])), ...listed };
+  const read = useWarnings(accounts.map((a) => a.id).filter((id) => !(id in seen)));
   const names = Object.fromEntries(accounts.map((a) => [a.id, a]));
   const warned = [...Object.entries(seen).map(([id, s]) => [names[id] ?? s.account, s.warning]), ...accounts.filter((a) => !(a.id in seen)).map((a) => [a, read[a.id]?.warning])]
     .flatMap(([account, warning]) => linesOf(warning).map((w) => ({ account, text: w.text })));
@@ -85,7 +88,7 @@ function AccountWarnings({ accounts, seen, moreAccounts }) {
       {warned.length > 0 && (
         <section className="seller-warnings" aria-label="Warnings about its accounts">
           <h2><AlertTriangle size={14} aria-hidden="true" /> Warnings about its accounts</h2>
-          <ul>{warned.map(({ account, text }) => <li key={`${account.id} ${text}`}><Account account={account} />{`: ${text}.`}</li>)}</ul>
+          <ul>{warned.map(({ account, text }) => <li key={`${account.id} ${text}`}><AccountLink account={account} />{`: ${text}.`}</li>)}</ul>
         </section>
       )}
       {unread.length > 0 && <p className="seller-warnings-unread">{`This page couldn't look whether there is a warning about ${unread.map(accountText).join(', ')}.`}</p>}
@@ -162,7 +165,7 @@ function Brand({ brand, list }) {
           <Report kind="brand" id={brand.id} name={profile?.name ?? accountText(brand)} />
         </div>
       </article>
-      {isActive && seen && <AccountWarnings accounts={[brand, ...list.rows]} seen={seen} moreAccounts={Boolean(list.next)} />}
+      {isActive && seen && <AccountWarnings accounts={[brand, ...list.rows]} listed={seen} moreAccounts={Boolean(list.next)} />}
       {isActive && <Numbers numbers={brand.numbers} />}
       {isActive && <Accounts brand={brand} list={list} />}
       {formerMembers.length > 0 && (

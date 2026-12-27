@@ -161,7 +161,7 @@ test('one dataset goes on the message as that dataset, and two of one seller are
   await m.go('/sovdata');
   await m.use('l-tea/teas-2025');
   assert.deepEqual([globalThis.__nav.path, m.chips()], ['/swam/p1', ['l-tea/teas-2026', 'l-tea/teas-2025']], 'each once');
-  assert.match(m.text(), /Teas 2026 SovData from iTea, 0\.0001 VRSC per row/);
+  assert.match(m.text(), /Teas 2026 SovData from iTea ?, 0\.0001 VRSC per row/);
   await m.press(m.byLabel('Remove Teas 2026'));
   assert.deepEqual(m.chips(), ['l-tea/teas-2025'], 'only the one you took off is gone');
   m.change(m.box(), 'use this');

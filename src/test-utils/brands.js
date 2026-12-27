@@ -15,7 +15,7 @@ export const page = (over) => ({
   id: HARBOUR, name: 'harbour@', state: 'active', since: '2026-12-28T10:00:00.000Z', memberCount: 2,
   profile: { name: 'Harbour', tagline: 'Everything for a small port', about: 'We write, count and look after boats.', website: 'https://harbour.example', contact: 'help@harbour.example', links: [{ kind: 'git', url: 'https://git.example/harbour' }], languages: ['en', 'nl'] },
   numbers: { jobs: 214, buyers: 61, disputes: 2, asOf: '2027-01-04T03:00:00.000Z' }, checked: null,
-  members: [{ id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z' }, { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z' }],
+  members: [{ id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z', warning: null }, { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z', warning: null }],
   formerMembers: [{ id: LAMP, name: 'lamp@', from: '2026-12-28T10:00:00.000Z', until: '2027-01-02T10:00:00.000Z' }], ...over,
 });
 /** A row of GET /v1/brands/:id/listings. */

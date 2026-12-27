@@ -12,9 +12,9 @@ const TWO = [
 ];
 const mount = await loadForMount(null, { source: `
   import { createElement as h, Fragment } from 'react';
-  import Warnings, { WarningMark } from './components/Warnings';
+  import Warnings from './components/Warnings';
   import PaidDirectly from './components/PaidDirectly';
-  export default function Probe({ warning, seller }) { return h(Fragment, null, h('i', { id: 'mark' }, h(WarningMark, { warning })), h('i', { id: 'lines' }, h(Warnings, { warning })), h('i', { id: 'pay' }, h(PaidDirectly, { seller })), h('i', { id: 'pay-too' }, h(PaidDirectly, { seller }))); }`,
+  export default function Probe({ warning, seller }) { return h(Fragment, null, h('i', { id: 'lines' }, h(Warnings, { warning })), h('i', { id: 'pay' }, h(PaidDirectly, { seller })), h('i', { id: 'pay-too' }, h(PaidDirectly, { seller }))); }`,
 });
 const waitAll = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 let asked, open, reply;
@@ -31,18 +31,15 @@ async function show(props) {
   return m;
 }
 
-test('the lines are the words of Junction41, with what the seller says beside them; the mark on a card has them too', async () => {
+test('the lines are the words of Junction41, with what the seller says beside them', async () => {
   const m = await show({ warning: TWO });
   assert.equal(m.at('lines'), `Warning about this seller ${TWO[0].text}. The seller says: My machine was down. I pay back. ${TWO[1].text}.`);
-  assert.match(m.at('mark'), /^Warning/);
-  assert.ok(m.at('mark').includes(TWO[0].text) && m.at('mark').includes(TWO[1].text), 'somebody who hears the page gets the lines');
-  assert.equal(m.find((n) => n.props['data-warning']).props.title, `${TWO[0].text}. ${TWO[1].text}.`);
 });
 
 test('no warning, or a Junction41 that has none yet: nothing at all', async () => {
   for (const warning of [null, undefined, [], 'x', [{}]]) {
     const m = await show({ warning });
-    assert.deepEqual([m.at('mark'), m.at('lines')], ['', ''], JSON.stringify(warning));
+    assert.equal(m.at('lines'), '', JSON.stringify(warning));
   }
 });
 
@@ -71,7 +68,7 @@ test('when nobody can say it, that is what stands there, and the next one asks a
   assert.doesNotMatch((await show({ seller: testId('of another') })).at('pay'), /buyers paid/, 'an answer about somebody else');
 });
 
-test('every card of a seller with a warning has the mark, and asks nothing for it', async () => {
+test('every card of a seller with a warning has the badge, and asks nothing for it', async () => {
   const none = 'export default function Stub() { return null; }';
   const cards = (await loadForMount(null, {
     stubs: {

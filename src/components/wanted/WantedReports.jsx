@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { shown } from '../../utils/visibleText';
 import { hideCard, REASONS, showCard } from '../../utils/wanted';
+import WarningBadge from '../WarningBadge';
 
 const SAYS = Object.fromEntries(REASONS);
 
@@ -24,7 +25,7 @@ export default function WantedReports({ reports, onChanged }) {
           <li key={[r.cardId, r.reason, r.seller, r.datasetId].join(' ')}>
             <p><b>{shown(r.topic)}</b></p>
             <p>{`${SAYS[r.reason] ?? r.reason}. ${r.reports} ${r.reports === 1 ? 'report' : 'reports'}, the last on ${r.lastOn}.`}</p>
-            {r.seller && <p>{`About an answer. Seller: ${r.seller}, dataset: ${shown(r.datasetId)}`}</p>}
+            {r.seller && <p>{`About an answer. Seller: ${r.seller}`}<WarningBadge account={r.seller} name={r.seller} />{`, dataset: ${shown(r.datasetId)}`}</p>}
             {r.place && <p>{`Place: ${shown(r.place)}`}</p>}
             <p>{`Columns: ${r.columns.map(shown).join(', ')}`}</p>
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => press(r)}>{r.hidden ? 'Show it again' : 'Hide the card'}</button>

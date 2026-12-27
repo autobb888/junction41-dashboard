@@ -17,6 +17,7 @@ import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
 import { useSellerName } from './useSellerName';
+import WarningBadge from '../components/WarningBadge';
 
 /** Is the sovagent there to accept the hire? */
 function acceptText(lastSeenAt) {
@@ -29,7 +30,7 @@ function acceptText(lastSeenAt) {
 
 function SellerName({ node, onLookInside }) {
   const { short } = useSellerName(node);
-  return <button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{short}</button>;
+  return <><button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{short}</button><WarningBadge account={node.verusId} name={short} /></>;
 }
 
 function paidText({ txid, platformFeeTxid }) {

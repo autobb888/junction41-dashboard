@@ -8,6 +8,7 @@ import { KIND_LABELS, projectFromJob, stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { isDone } from './tabs';
 import { useSellerName } from './useSellerName';
+import WarningBadge from '../components/WarningBadge';
 
 const PAGE = 100;
 
@@ -18,7 +19,7 @@ function Row({ project, inTabs }) {
       <span className="swam-dot" data-state={project.state} aria-hidden="true" />
       <span className="swam-history-main">
         <b>{project.title}</b>
-        <small>{[`${KIND_LABELS[project.root.kind]} from ${short}`, formatDate(project.createdAt, '')].filter(Boolean).join(', ')}</small>
+        <small>{`${KIND_LABELS[project.root.kind]} from ${short}`}<WarningBadge account={project.root.verusId} name={short} />{project.createdAt && `, ${formatDate(project.createdAt, '')}`}</small>
         <small><ReadersMark readers={project.readers} /></small>
       </span>
       <span className="swam-history-state" data-needs={waitsOnYou(project) ? true : undefined}>

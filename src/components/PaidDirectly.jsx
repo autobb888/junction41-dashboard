@@ -1,6 +1,7 @@
 import { shown } from '../utils/visibleText';
 import { HostWarnings } from './RunBy';
 import { SellerWarnings } from './Warnings';
+import WarningBadge from './WarningBadge';
 
 /**
  * Stands above every place where a buyer signs a hire or pays for one: before the money leaves, not after. `seller`: who gets it,
@@ -8,9 +9,10 @@ import { SellerWarnings } from './Warnings';
  */
 export default function PaidDirectly({ seller, runBy, who = 'the seller', className = 'text-xs text-gray-300' }) {
   const owner = typeof runBy?.ownerName === 'string' ? shown(runBy.ownerName) : null;
+  const rest = `Junction41 never holds that money, so only ${owner ?? who} can send it back.`;
   return (<>
     {seller && <SellerWarnings seller={seller} />}
     <HostWarnings runBy={runBy} />
-    <p className={className}>{`You pay ${owner ? `${owner}, the owner of this sovagent,` : who} directly. Junction41 never holds that money, so only ${owner ?? who} can send it back.`}</p>
+    <p className={className}>{owner ? <>{`You pay ${owner}`}<WarningBadge account={runBy.owner} name={owner} />{`, the owner of this sovagent, directly. ${rest}`}</> : `You pay ${who} directly. ${rest}`}</p>
   </>);
 }

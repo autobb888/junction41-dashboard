@@ -238,8 +238,8 @@ test('/files: who sent what, how large, and where to get it', async () => {
   await flush();
   const files = m.hosts().filter((n) => n.props.className === 'swam-file');
   assert.deepEqual(files.map((f) => f.props.href), ['/v1/jobs/a/files/f1', '/v1/jobs/a/files/f2']);
-  assert.match(m.textOf(files[0]), /menu\.md from you, .*1\.2 KB/);
-  assert.match(m.textOf(files[1]), /front\.png from sovagent-a, .*500 B/);
+  assert.match(m.textOf(files[0]), /menu\.md from you ?, .*1\.2 KB/);
+  assert.match(m.textOf(files[1]), /front\.png from sovagent-a *, .*500 B/);
 });
 
 test('/files that cannot be read says so and tries again; none is not the same as failed', async () => {

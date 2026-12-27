@@ -11,10 +11,11 @@ import ChatActionBar from './chat/ChatActionBar';
 import ChatComposer from './chat/ChatComposer';
 import HeldForBuyer from './chat/HeldForBuyer';
 import SealedSession from './SealedSession';
+import WarningBadge from './WarningBadge';
 
 function TypingName({ verusId }) {
   const name = useDisplayName(verusId);
-  return <span>{name}</span>;
+  return <span>{name}<WarningBadge account={verusId} name={name} /></span>;
 }
 
 /** The job page's chat. In that of a sealed hire nothing can be read or written. */

@@ -30,6 +30,7 @@ import StrongLanguage from '../components/StrongLanguage';
 import { isSale, saleTimes } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
+import WarningBadge from '../components/WarningBadge';
 
 // Status badges now use CSS classes from index.css (badge + badge-{status})
 
@@ -270,7 +271,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         </div>
         {job.withinBrand && (
           <p className="own-review">
-            {'Buyer and seller belong to one brand, '}<Link to={brandPath(job.withinBrand.id)}>{accountText(job.withinBrand)}</Link>. This hire counts for nobody and takes no review.
+            {'Buyer and seller belong to one brand, '}<Link to={brandPath(job.withinBrand.id)}>{accountText(job.withinBrand)}</Link><WarningBadge account={job.withinBrand.id} name={accountText(job.withinBrand)} />. This hire counts for nobody and takes no review.
           </p>
         )}
 

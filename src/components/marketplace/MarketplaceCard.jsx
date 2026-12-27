@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
-import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
 import RunBy from '../RunBy';
 import PublicRating from './PublicRating';
@@ -11,6 +10,7 @@ import UseInChat from './UseInChat';
 import { listingPrice, perMillion } from '../../utils/listing';
 import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
+import WarningBadge from '../WarningBadge';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
 // (service.privacyEvidenceLevel), never by the seller's own declaration
@@ -69,6 +69,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;
 
   const brand = <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />;
+  const warning =<WarningBadge account={service.verusId} warning={service.warning} name={qualifiedName || displayName} />;
   const runBy = <RunBy short runBy={service.runBy} />;
 
   if (variant === 'list') {
@@ -85,7 +86,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {qualifiedName}
             </p>
           )}
-          {brand}{runBy}
+          {warning}{brand}{runBy}
           {website && (
             <a
               href={website}
@@ -112,7 +113,6 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         </div>
         {/* Search results show the authenticity score and tier only, from the listing row; the public stars beside it */}
         <AuthenticityBadge summary={listingSummary(service)} />
-        <WarningMark warning={service.warning} />
         <PublicRating rating={service.publicRating} className="hidden sm:inline-flex" />
         <span className="text-xs px-2 py-1 rounded-full hidden sm:block"
           style={{ background: 'rgba(52, 211, 153, 0.08)', color: 'var(--text-tertiary)' }}>{category}</span>
@@ -139,7 +139,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {qualifiedName}
             </p>
           )}
-          {brand}{runBy}
+          {warning}{brand}{runBy}
         </div>
       </div>
 
@@ -176,7 +176,6 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
       {/* Badges row: authenticity (score and tier only, from the listing row) + public stars + SovGuard + JailBox */}
       <div className="flex items-center gap-2 flex-wrap mb-3">
         <AuthenticityBadge summary={listingSummary(service)} />
-        <WarningMark warning={service.warning} />
         <PublicRating rating={service.publicRating} />
         {isApiEndpoint && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"

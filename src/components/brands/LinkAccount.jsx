@@ -6,6 +6,7 @@ import { signMessageCommand } from '../../utils/shellQuote';
 import ActionPhoneSign from '../ActionPhoneSign';
 import SignPanel from '../SignPanel';
 import LinkSays from './LinkSays';
+import WarningBadge from '../WarningBadge';
 
 /** The main account offers a link: it names the other account, reads what that means, and signs. The offer then lies in the inbox of the other. */
 export default function LinkAccount({ onOffered }) {
@@ -35,6 +36,7 @@ export default function LinkAccount({ onOffered }) {
       {!effect && <div className="dataset-check"><button type="button" className="btn-primary" disabled={busy} onClick={look}>{busy ? 'Looking…' : 'See what it means'}</button></div>}
       {effect && (
         <>
+          <p><b>{accountText(effect.member)}</b><WarningBadge account={effect.member.id} name={accountText(effect.member)} /></p>
           <LinkSays says={effect.says} />
           <ActionPhoneSign action="brand_link" payload={{ action: 'brand_link', member: effect.member.id }} changeKey={effect.member.id} onDone={done} />
           {onComputer ? (

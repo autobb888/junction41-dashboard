@@ -1,5 +1,7 @@
-import { ChevronDown, LogOut } from 'lucide-react';
+import { ChevronDown, LogOut, TriangleAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useWarning } from '../../hooks/useWarning';
+import { linesOf } from '../../utils/warningLines';
 import MenuButton, { MenuLinks } from './MenuButton';
 import { siteNav } from './siteNav';
 
@@ -10,6 +12,7 @@ export default function AccountMenu({ compact = false }) {
   // Generate avatar initials + color from name
   const displayName = user?.identityName || user?.verusId || '';
   const shortName = displayName.split('.')[0] || displayName.slice(0, 8);
+  const isWarned = linesOf(useWarning(user?.verusId)).length > 0;
   const initials = shortName.slice(0, 2).toUpperCase();
 
   return (
@@ -38,6 +41,7 @@ export default function AccountMenu({ compact = false }) {
         <p className="text-sm font-medium text-white truncate">{displayName}</p>
         <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{user?.verusId}</p>
       </div>
+      {isWarned && <MenuLinks items={[{ path: '/selling', label: 'Others see a warning about you', icon: TriangleAlert }]} />}
       <MenuLinks items={siteNav({ user, isAdmin }).account} />
       <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
         <button

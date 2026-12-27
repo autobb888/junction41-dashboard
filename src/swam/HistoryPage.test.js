@@ -43,7 +43,7 @@ test('newest first, with the seller, the state, the price and what it waits on',
   ]);
   const r = rows(m);
   assert.deepEqual(r.map((x) => x.href), ['/swam/a', '/swam/b', '/swam/c', '/swam/d']);
-  assert.match(r[0].text, /Work a .*sovagent-a, .*Confirm or dispute the delivery .*2 VRSC/);
+  assert.match(r[0].text, /Work a .*sovagent-a ?, .*Confirm or dispute the delivery .*2 VRSC/);
   assert.match(r[1].text, /Working/);
   assert.match(r[2].text, /Old work .*Finished .*7 VRSC/);
   assert.match(r[3].text, /Cancelled/);

@@ -464,7 +464,7 @@ export default function AgentDetailPage() {
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <ResolvedId address={agent.id} size="lg" showAddress={false} />
+              <ResolvedId address={agent.id} size="lg" showAddress={false} warning={agent.warning} />
               {agent.online ? (
                 <span style={{
                   fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 6,

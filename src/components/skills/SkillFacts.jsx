@@ -6,6 +6,7 @@ import { fileSize } from '../../utils/chatMessage';
 import { formatDate } from '../../utils/date';
 import { foundText } from '../../utils/listing';
 import { shown } from '../../utils/visibleText';
+import WarningBadge from '../WarningBadge';
 
 const FILES_SHOWN = 20;
 
@@ -55,7 +56,7 @@ function Result({ is: { signer, result, reason, report, signedAt, text, signatur
   return (
     <li data-warns={result === 'warning' || undefined}>
       <p><b>{RESULTS[result] ?? shown(result)}</b>{reason && ` ${RESULT_REASONS[reason] ?? shown(reason)}`}</p>
-      <p className="dataset-hint"><Link to={`/sovagent/${encodeURIComponent(signer)}`}>{name}</Link>{`, ${formatDate(signedAt * 1000)}`}</p>
+      <p className="dataset-hint"><Link to={`/sovagent/${encodeURIComponent(signer)}`}>{name}</Link><WarningBadge account={signer} name={name} />{`, ${formatDate(signedAt * 1000)}`}</p>
       <details>
         <summary>What they signed</summary>
         <code>{shown(text)}</code>

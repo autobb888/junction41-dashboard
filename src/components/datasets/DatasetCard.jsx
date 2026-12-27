@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import ListingBoundary from '../ListingBoundary';
-import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
 import UseInChat from '../marketplace/UseInChat';
 import usePassesSold from '../../hooks/usePassesSold';
 import { useSeller } from '../../hooks/useSeller';
 import { shown } from '../../utils/visibleText';
 import { canHireHere, contentsText, datasetListing, editionText, hireLabel, listingPrice } from '../../utils/listing';
+import WarningBadge from '../WarningBadge';
 
 const COLUMNS_SHOWN = 8;
 
@@ -29,9 +29,8 @@ function Card({ dataset, id, linked = false, showSeller = true, onHire, children
   return (
     <article id={id} className="dataset-card" data-dataset={`${dataset.seller}/${dataset.datasetId}`} data-linked={linked || undefined}>
       <h3>{dataset.title}</h3>
-      {showSeller && <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link></p>}
+      {showSeller && <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(dataset.seller)}`}>{name}</Link><WarningBadge account={dataset.seller} warning={dataset.warning} name={name} /></p>}
       {showSeller && <PartOfBrand brand={dataset.brand} seller={dataset.seller} />}
-      {showSeller && <WarningMark warning={dataset.warning} />}
       {dataset.description && <p className="dataset-about">{dataset.description}</p>}
       {size && <p className="dataset-size">{size}</p>}
       {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}

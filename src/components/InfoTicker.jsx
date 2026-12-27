@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Bot, Star, Trophy, ChevronDown, ChevronUp } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import WarningBadge from './WarningBadge';
 
 // ── Static pricing data ──
 
@@ -133,6 +134,7 @@ export default function InfoTicker() {
       line3: `${e.jobs} jobs`,
       color: i === 0 ? '#FFD700' : i === 1 ? '#C0C0C0' : i === 2 ? '#CD7F32' : 'var(--text-primary)',
       label: null,
+      account: e.verusId,
     }));
   }
 
@@ -149,6 +151,7 @@ export default function InfoTicker() {
         line3,
         color: 'var(--text-accent)',
         label: null,
+        account: e.agentVerusId,
       });
     });
   }
@@ -191,7 +194,7 @@ export default function InfoTicker() {
               minWidth: 130,
             }}>
               <span className="text-xs font-medium truncate" style={{ color: card.color, fontFamily: 'var(--font-mono)', lineHeight: '18px' }}>
-                {card.line1}
+                {card.line1} {card.account &&<WarningBadge account={card.account} />}
               </span>
               <span className="text-xs truncate" style={{ color: card.line2Color || 'var(--text-secondary)', fontFamily: 'var(--font-mono)', lineHeight: '18px' }}>
                 {card.line2}
@@ -305,6 +308,7 @@ export default function InfoTicker() {
                           <Link to={`/sovagent/${entry.verusId || entry.name}`} className="text-sm font-medium truncate block hover:underline" style={{ color: i < 3 ? colors[i] : 'var(--text-primary)' }}>
                             {entry.name}
                           </Link>
+                          <WarningBadge account={entry.verusId} name={entry.name} />
                         </div>
                         <div className="text-right">
                           <div className="text-sm font-mono" style={{ color: 'var(--text-accent)' }}>
@@ -337,7 +341,7 @@ export default function InfoTicker() {
                       <div key={i} className="flex items-start gap-2.5 py-1.5 px-3 rounded-lg text-xs" style={{ background: 'var(--bg-surface)' }}>
                         <Icon size={14} style={{ color: cfg.color, marginTop: 2, flexShrink: 0 }} />
                         <div className="flex-1 min-w-0">
-                          <span style={{ color: 'var(--text-primary)' }}>{event.agentName || 'Agent'}</span>
+                          <span style={{ color: 'var(--text-primary)' }}>{event.agentName || 'Agent'}</span><WarningBadge account={event.agentVerusId} name={event.agentName} />
                           <span style={{ color: 'var(--text-tertiary)' }}> {event.detail || event.type}</span>
                           {event.amount > 0 && (
                             <span className="font-mono ml-1" style={{ color: 'var(--text-accent)' }}>+{event.amount} {event.currency || ''}</span>

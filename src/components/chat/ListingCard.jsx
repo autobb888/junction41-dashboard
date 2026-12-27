@@ -4,10 +4,10 @@ import { KIND_LABELS } from '../../swam/project';
 import { useSellerName } from '../../swam/useSellerName';
 import { isSellerOffline } from '../../utils/hireGate';
 import ListingBoundary from '../ListingBoundary';
-import { WarningMark } from '../Warnings';
 import PartOfBrand from '../PartOfBrand';
 import RunBy from '../RunBy';
 import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '../../utils/listing';
+import WarningBadge from '../WarningBadge';
 
 function Listing({ service }) {
   const { full } = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
@@ -17,10 +17,9 @@ function Listing({ service }) {
     <>
       <div className="listing-card-what">
         <b>{service.name}</b>
-        <small>{`${KIND_LABELS[listingKind(service)]} from ${full}`}</small>
+        <small>{`${KIND_LABELS[listingKind(service)]} from ${full}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={full} />
         <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
         <RunBy short runBy={service.runBy} />
-        <WarningMark warning={service.warning} />
       </div>
       <div className="listing-card-price">
         {listingPrice(service)}

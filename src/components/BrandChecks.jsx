@@ -6,6 +6,7 @@ import { accountText, brandText, readBrand, readOpenChecks, signCheck, takeCheck
 import { formatDate } from '../utils/date';
 import { shown } from '../utils/visibleText';
 import CopyButton from './CopyButton';
+import WarningBadge from './WarningBadge';
 
 const LASTS = rules.junction41['brand-check'].value.toLocaleString('en-US');
 /** The sentence at the end of the text that is signed. */
@@ -53,7 +54,7 @@ export default function BrandChecks() {
         <ul className="wanted-reports">
           {rows.map((r) => (
             <li key={r.id}>
-              <p><b>{brandText(r)}</b></p>
+              <p><b>{brandText(r)}</b><WarningBadge account={r.id} name={accountText(r)} /></p>
               {r.name && <p className="dataset-id">{r.id}</p>}
               <p>{r.website ? <>Website: <a href={r.website} target="_blank" rel="noopener noreferrer">{r.website}</a>, which names this VerusID</> : 'No website'}</p>
               <p>{`${r.members} other ${r.members === 1 ? 'account' : 'accounts'}. Asked on ${formatDate(r.askedAt)}.`}</p>

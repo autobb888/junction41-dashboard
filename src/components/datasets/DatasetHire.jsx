@@ -23,6 +23,7 @@ import PaidDirectly from '../PaidDirectly';
 import RunBy from '../RunBy';
 import SaleHireStep from './SaleHireStep';
 import SaleKeyStep from './SaleKeyStep';
+import WarningBadge from '../WarningBadge';
 
 // What was refused because the page has an older dataset than the server: the button that reads it again.
 const READ_AGAIN = {
@@ -246,7 +247,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             {dataset.description && <p className="whitespace-pre-line">{dataset.description}</p>}
             <p className="dataset-size">{contentsText(dataset)}</p>
             {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}
-            <p>{`by ${opened.qualifiedName || opened.agentName}`}</p>
+            <p>{`by ${opened.qualifiedName || opened.agentName}`}<WarningBadge account={dataset.seller} warning={dataset.warning} name={opened.qualifiedName || opened.agentName} /></p>
             <b>{listingPrice(service)}</b>
           </div>
 

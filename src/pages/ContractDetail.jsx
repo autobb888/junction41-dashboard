@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import usePageTitle from '../hooks/usePageTitle';
 import { stateLabel, stateTone, stateKey, modeLabel, endReasonLabel, money, when, duration, unitName, uptime } from '../utils/contractView';
+import WarningBadge from '../components/WarningBadge';
 
 function Row({ label, children }) {
   if (children == null || children === '' || children === false) return null;
@@ -82,8 +83,8 @@ function Body({ c, me }) {
 
       <Card title="Contract">
         <Row label="Your side">{role}</Row>
-        <Row label="Buyer">{c.buyer}</Row>
-        <Row label="Sovagent">{c.seller}</Row>
+        <Row label="Buyer">{c.buyer}<WarningBadge account={c.buyer} name={c.buyer} /></Row>
+        <Row label="Sovagent">{c.seller}<WarningBadge account={c.seller} name={c.seller} /></Row>
         <Row label="Dataset">{c.kind === 'data' ? c.datasetId : null}</Row>
         <Row label="Price">{money(c.price, c.currency)}</Row>
         <Row label="Fee">{money(c.fee, c.currency)}</Row>

@@ -7,6 +7,7 @@ import Panel from './Panel';
 import { KIND_LABELS, stateLabel } from './project';
 import { useSellerName } from './useSellerName';
 import { sayReaders } from '../utils/readers';
+import WarningBadge from '../components/WarningBadge';
 
 function Row({ label, value, mono = false, empty = null }) {
   if (!value && !empty) return null;
@@ -32,7 +33,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
     <Panel title={short} onClose={onClose}>
       <h3 className="swam-fact-head">On Junction41's record</h3>
       <dl className="swam-facts">
-        <Row label="Seller" value={full} />
+        <Row label="Seller" value={<>{full}<WarningBadge account={node.verusId} name={full} /></>} />
         <Row label="Identity" value={node.verusId} mono />
         <Row label="Kind" value={KIND_LABELS[node.kind]} />
         <Row label="State" value={stateLabel(node)} />

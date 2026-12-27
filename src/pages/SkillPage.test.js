@@ -54,7 +54,7 @@ test('everything that is known of a skill stands before the button', async () =>
   skill.warning = [{ kind: 'x', text: 'A buyer complained', sellerSays: null }];
   const m = await page();
   assert.deepEqual(calls.filter((c) => /datasets|skills/.test(c)), ['/v1/skills/iSeller/tides']);
-  assert.match(m.says(), /Tide tables by harbour@ Warning about this seller A buyer complained\. Says when the water is high\. Edition 2 \([^)]*\)\. You get this edition\. A later one isn't included\. tides\.zip, \d+ B Licence: MIT/);
+  assert.match(m.says(), /Tide tables by harbour@ Warning Warning about this seller A buyer complained\. Says when the water is high\. Edition 2 \([^)]*\)\. You get this edition\. A later one isn't included\. tides\.zip, \d+ B Licence: MIT/);
   assert.ok(m.says().includes(SAYS.notLookedAt));
   assert.match(m.says(), /0\.5 VRSCTEST Buy this skill You buy the zip as it is described here\./);
   assert.ok(m.byLabel('Report this skill: Tide tables'));

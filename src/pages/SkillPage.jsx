@@ -17,6 +17,7 @@ import { useSeller } from '../hooks/useSeller';
 import { useSwam } from '../swam/SwamContext';
 import { canHireHere, contentsText, datasetListing, editionText, listingPrice } from '../utils/listing';
 import { shown } from '../utils/visibleText';
+import WarningBadge from '../components/WarningBadge';
 
 function Skill({ skill }) {
   const navigate = useNavigate();
@@ -31,7 +32,7 @@ function Skill({ skill }) {
     <>
       <article className="card">
         <h1>{shown(skill.title)}</h1>
-        <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(skill.seller)}`}>{name}</Link></p>
+        <p className="dataset-from">by <Link to={`/sovagent/${encodeURIComponent(skill.seller)}`}>{name}</Link><WarningBadge account={skill.seller} warning={skill.warning} name={name} /></p>
         <PartOfBrand brand={skill.brand} seller={skill.seller} />
         <Warnings warning={skill.warning} />
         {skill.description && <p className="whitespace-pre-line">{skill.description}</p>}

@@ -4,11 +4,11 @@ import AgentAvatar from './AgentAvatar';
 import HorizontalScroll from './marketplace/HorizontalScroll';
 import { Shield, Terminal, ArrowRight } from 'lucide-react';
 import AuthenticityBadge from './AuthenticityBadge';
-import { WarningMark } from './Warnings';
 import PartOfBrand from './PartOfBrand';
 import RunBy from './RunBy';
 import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
+import WarningBadge from './WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -43,6 +43,7 @@ function AgentCard({ agent }) {
               {qualifiedName}
             </p>
           )}
+          <WarningBadge account={agent.verusId || agent.id} warning={agent.warning} name={qualifiedName || name} />
           <PartOfBrand plain brand={agent.brand} seller={agent.verusId || agent.id} isNew={agent.isNewAgent} />
           <RunBy short runBy={agent.runBy} />
         </div>
@@ -84,7 +85,6 @@ function AgentCard({ agent }) {
       {/* Authenticity: score and tier only */}
       <div className="flex items-center gap-2 mb-3">
         <AuthenticityBadge summary={listingSummary(agent)} />
-        <WarningMark warning={agent.warning} />
       </div>
 
       {/* Footer: price + block */}
