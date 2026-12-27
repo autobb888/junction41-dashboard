@@ -409,6 +409,9 @@ details + section.seller-promises { margin-top: 10px; }
 .sale-open h3, .sale-open b { color: var(--text-primary); }
 .sale-open b { font-weight: 600; }
 .sale-open ul { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; list-style: disc; color: var(--text-primary); }
+.sale-seen summary { cursor: pointer; color: var(--text-primary); }
+.sale-seen ul { margin: 6px 0; overflow-wrap: anywhere; }
+.sale-seen a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .sale-open progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--bg-elevated); color: var(--accent); }
 .sale-open progress::-webkit-progress-bar { background: var(--bg-elevated); }
 .sale-open progress::-webkit-progress-value { background: var(--accent); }
