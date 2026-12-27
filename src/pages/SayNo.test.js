@@ -1,4 +1,4 @@
-// The seller says no to a hire that nobody has paid, on its page and in the list, and what both sides see afterwards. The real parts, a made-up server.
+// The seller says no to a hire that they haven't taken, or that nobody has paid, on its page and in the list, and what both sides see afterwards. The real parts, a made-up server.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
@@ -76,7 +76,7 @@ for (const file of [PAGE, LIST]) {
       noes = [];
       const m = await open(job({ status }), file);
       await m.press('Say no');
-      assert.match(m.says(), /Why do you say no\?.*It counts against neither of you\./);
+      assert.match(m.says(), /Why do you say no\?.*The no counts against neither of you\./);
       assert.match(m.says(), /Your note.*Junction41 can read this hire/, 'who reads it stands where it is written');
       await m.send();
       assert.deepEqual(noes, [], 'not without a reason');
@@ -91,6 +91,32 @@ for (const file of [PAGE, LIST]) {
       assert.equal(m.has('Say no'), false);
       assert.doesNotMatch(m.says().replace('Cancelled or declined', ''), /Why do you say no|cancelled/i);
     }
+  });
+
+  test(`${where}: a hire that is paid and not taken: before the no stands what the seller then owes, to whom and until when`, async () => {
+    const paid = { amount: 2, terms: { refundHours: 96 }, payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true } };
+    onNo = () => { server = declined({ ...paid, payment: { ...paid.payment, sellerRefund: { status: 'owed', amount: 2, message: 'for the buyer' } } }); return [200, { data: server }]; };
+    const m = await open(job(paid), file);
+    await m.press('Say no');
+    assert.match(m.says(), /The buyer has paid for this hire\. If you say no, you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\. If the refund is late, buyers see a warning\. The buyer reads your reason, and the hire ends\. The no counts against neither of you\./);
+    assert.doesNotMatch(m.says(), /nobody owes/);
+    m.pick('I have no time for this now');
+    await m.send();
+    assert.equal(noes.length, 1);
+    assert.match(m.says(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSC , to iBuyer , within 96 hours once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\./);
+    assert.doesNotMatch(m.says(), /nothing left|all the same|for the buyer/);
+  });
+
+  test(`${where}: a payment on its way counts too, the fee alone is Junction41's to return, and a hire of a host is paid back by its owner`, async () => {
+    const says = async (over) => { const m = await open(job(over), file); await m.press('Say no'); return m.says(); };
+    assert.match(await says({ paymentsSeen: [{ txid: 'aa', side: 'labour', leg: 'hire:j1', confirmations: 0, required: 1 }] }), /you owe them the whole price back/);
+    const fee = await says({ payment: { platformFeeTxid: 'bb' } });
+    assert.match(fee, /The buyer has paid only Junction41's fee for this hire, and gets it back from Junction41\. You owe nothing\. The buyer reads your reason, and the hire ends\./);
+    assert.doesNotMatch(fee, /whole price|refund is late/);
+    assert.match(await says({ payment: { txid: 'aa' }, runBy: { host: 'iHost' } }), /If you say no, the owner of this sovagent owes them the whole price back: .* once their payment is confirmed\. It waits for the owner on their page “Run for you”\./);
+    const none = await says({});
+    assert.match(none, /The buyer reads your reason, and the hire ends\. Nobody owes anything, unless the buyer has paid for it already: then the whole price goes back to them\. The no counts against neither of you\./);
+    assert.match(await says({ status: 'accepted' }), /and the hire ends\. Nobody owes anything\. The no counts against neither of you\./);
   });
 
   test(`${where}: a payment came first: that is said, and stays when the hire is read again`, async () => {
@@ -118,7 +144,7 @@ for (const file of [PAGE, LIST]) {
     assert.deepEqual(noes, [['POST', { reason: 'not_mine' }]]);
   });
 
-  test(`${where}: no such button for a hire that is paid or runs, for the buyer, and with an older Junction41`, async () => {
+  test(`${where}: no such button for a hire that was taken and is paid, or runs, for the buyer, and with an older Junction41`, async () => {
     const { declined: gone, ...older } = job();
     assert.equal(gone, null);
     for (const [why, hire] of [
@@ -135,6 +161,7 @@ for (const file of [PAGE, LIST]) {
     assert.doesNotMatch(m.says().replace('Cancelled or declined', ''), /cancelled|Awaiting payment|You pay|wasn't paid|came in time/i);
     const paid = await open(declined({ ...mine, payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true, sellerRefund: { status: 'owed', message: 'The sovagent owes it back to you.' } } }), file);
     assert.match(paid.says(), /The sovagent owes it back to you\./);
+    assert.match(paid.says(), /Requested Declined Funded/, 'nobody accepted it, also if it is paid');
     assert.doesNotMatch(paid.says(), /Rate|Review/);
   });
 }

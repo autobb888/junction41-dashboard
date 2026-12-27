@@ -147,6 +147,10 @@ test('a payment on record: how it comes back, and no field', async () => {
   await show(unpaid({ payment: { txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'refunded', message: 'The sovagent refunded its part (transaction ff).' } } }));
   assert.match(m.text(), /The sovagent refunded its part \(transaction ff\)\./);
   assert.ok(!hasField());
+  m.unmount();
+  await show(withdrawn({ payment: { txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', message: RETURN } } }));
+  assert.match(m.text(), /Junction41 has your payment on record\. The sovagent's part is refunded/, 'one that the buyer cancelled');
+  assert.doesNotMatch(m.text(), /said no|owe/);
 });
 
 test('a hire that ended before the server took such reports: who to ask instead', async () => {
@@ -188,8 +192,8 @@ test('declined, and a payment came all the same: it is owed back, and nobody is 
   answers[BOTH] = taken({ txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', message: RETURN } });
   await show(declined());
   await send();
-  assert.match(m.text(), /Junction41 has your payment on record\. It came too late for this hire\. The sovagent's part is refunded/);
-  assert.doesNotMatch(m.text(), /Don't pay/);
+  assert.match(m.text(), /Junction41 has your payment on record\. The seller said no to this hire, so they owe you the whole price back\. The sovagent's part is refunded/);
+  assert.doesNotMatch(m.text(), /Don't pay|too late/);
 });
 
 test('declined: the seller sees what the buyer reads, their own note, and a payment that is to go back', async () => {
@@ -197,6 +201,27 @@ test('declined: the seller sees what the buyer reads, their own note, and a paym
   assert.match(m.text(), /^\s*You said no to this hire\. There is nothing left for you to do\. The buyer reads: The seller has no time for this now\. Try again later, or look for another seller\. You wrote: Back on Monday, don't wait/);
   m.unmount();
   await show(declined({ payment: { txid: TX, sellerRefund: { status: 'owed', message: RETURN } } }), false);
-  assert.match(m.text(), /You said no to this hire\. Junction41 has a payment for it on record all the same\. If it reaches you, it is yours to return/);
-  assert.doesNotMatch(m.text(), /nothing left/);
+  assert.match(m.text(), /You said no to this hire\. The buyer's payment for it is on record, and you owe them the whole price back: 2 VRSCTEST , to iMe , within the time that the listing gives for it, 72 hours at least, once their payment is confirmed\. Your dispatcher asks you to approve that, so don't send it by hand\./);
+  assert.doesNotMatch(m.text(), /nothing left|all the same/);
+});
+
+test('declined after it was paid: the buyer reads who owes it, how long they have, and once it is back only that', async () => {
+  const paid = (over, more) => declined({ terms: { refundHours: 96 }, payment: { txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', amount: 2, message: RETURN, ...over } }, ...more });
+  await show(paid());
+  assert.match(m.text(), /^\s*The seller has no time for this now\..*Junction41 has your payment on record\. The seller said no to this hire, so they owe you the whole price back, within 96 hours once your payment is confirmed\. The sovagent's part is refunded once its owner approves it/);
+  assert.doesNotMatch(m.text(), /too late|Don't pay|I have paid/);
+  m.unmount();
+  await show(paid({}, { runBy: { ownerName: 'olive@' } }));
+  assert.match(m.text(), /said no to this hire, so the owner of this sovagent owes you the whole price back, within 96 hours/);
+  m.unmount();
+  await show(paid({ status: 'refunded', message: 'The sovagent refunded its part (transaction ff).' }));
+  assert.match(m.text(), /Junction41 has your payment on record\. The sovagent refunded its part \(transaction ff\)\./);
+  assert.doesNotMatch(m.text(), /owe/);
+  m.unmount();
+  await show(paid({ status: 'refunded' }), false);
+  assert.match(m.text(), /You said no to this hire\. You have returned the payment that came for it\./);
+  m.unmount();
+  await show(paid({}, { runBy: { host: 'iHost' } }), false);
+  assert.match(m.text(), /The buyer's payment for it is on record, and the owner of this sovagent owes them the whole price back: 2 VRSCTEST , to iMe , within 96 hours once their payment is confirmed\. It waits for the owner on their page “Run for you”\./);
+  assert.doesNotMatch(m.text(), /Your dispatcher/);
 });

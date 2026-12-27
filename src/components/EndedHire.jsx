@@ -5,6 +5,7 @@ import { isTxid } from '../utils/legPay';
 import { endedUnpaid, takesLatePayment } from '../utils/paymentState';
 import { payeeUnnamed } from '../utils/payee';
 import { shown } from '../utils/visibleText';
+import PriceBack from './PriceBack';
 
 const NO_TXID = 'That is no transaction number. It has 64 characters, 0 to 9 and a to f. Your wallet shows it with the payment.';
 
@@ -78,6 +79,21 @@ function ReportLate({ job, onTaken, onUpdate }) {
 
 /** What the seller wrote with their no. `intro` says whose words they are. */
 const Note = ({ intro, note }) => note && <div><p>{intro}</p><blockquote>{shown(note)}</blockquote></div>;
+/** Why the seller said no, for one of the two. `declined`: as the hire has it. */
+export const WhyDeclined = ({ declined, buyer }) => (
+  <>
+    <p>{buyer ? declined.message : `The buyer reads: ${declined.message}`}</p>
+    <Note intro={buyer ? 'The seller wrote:' : 'You wrote:'} note={declined.note} />
+  </>
+);
+
+/** What a buyer with a payment on record reads before how it comes back. The payment of a declined hire may have been there before the no, or have come after it. */
+function whyBack(job, payment, unpaid) {
+  if (unpaid) return 'It came too late for this hire. ';
+  if (!isDeclined(job) || payment.sellerRefund?.status !== 'owed') return '';
+  const hours = job.terms?.refundHours;
+  return `The seller said no to this hire, so ${job.runBy ? `${payeeUnnamed(job.runBy)} owes` : 'they owe'} you the whole price back${hours ? `, within ${hours} hours once your payment is confirmed` : ''}. `;
+}
 
 function ForBuyer({ job, unpaid, onUpdate }) {
   const [taken, setTaken] = useState(null); // the payment of a report that Junction41 took, until the hire is read again
@@ -87,11 +103,10 @@ function ForBuyer({ job, unpaid, onUpdate }) {
   const declined = isDeclined(job) ? job.declined : null;
   return (
     <>
-      {declined && <p>{declined.message}</p>}
-      {declined && <Note intro="The seller wrote:" note={declined.note} />}
+      {declined && <WhyDeclined declined={declined} buyer />}
       {declined && !payment?.txid && <p>Don&apos;t pay for it any more, also not with a code that you still have.</p>}
       {unpaid && <p>The sovagent accepted this hire, but no confirmed payment for it came in time. So it has ended. Don&apos;t pay for it any more, also not with a code that you still have.</p>}
-      {(back || payment?.txid) && <p role="status">{`${payment.txid ? `Junction41 has your payment on record. ${unpaid || declined ? 'It came too late for this hire. ' : ''}` : ''}${back ?? ''}`.trim()}</p>}
+      {(back || payment?.txid) && <p role="status">{`${payment.txid ? `Junction41 has your payment on record. ${whyBack(job, payment, unpaid)}` : ''}${back ?? ''}`.trim()}</p>}
       {payment?.txid && !payment.platformFeeTxid && <p>Did you also pay Junction41&apos;s fee, in a payment of its own? Contact support to get it back.</p>}
       {!payment?.txid && takesLatePayment(job) && (unpaid
         ? <section className="late-payment"><h3>Did you pay for it?</h3>{form}</section>
@@ -114,17 +129,15 @@ function sellerWords(job, unpaid) {
 /** A hire that Junction41 calls `cancelled`, also one that the seller declined: why it ended, how money that came for it goes back, and where the buyer reports a payment that came too late. */
 export default function EndedHire({ job, buyer, onUpdate, className = '' }) {
   const unpaid = endedUnpaid(job);
-  const words = buyer ? null : sellerWords(job, unpaid);
-  if (!buyer && !words) return null;
+  const isOwed = !buyer && isDeclined(job) && job.payment?.sellerRefund?.status === 'owed';
+  const words = buyer || isOwed ? null : sellerWords(job, unpaid);
+  if (!buyer && !isOwed && !words) return null;
   return (
     <div className={`ended-hire ${className}`}>
-      {buyer ? <ForBuyer job={job} unpaid={unpaid} onUpdate={onUpdate} /> : <p>{words}</p>}
-      {!buyer && isDeclined(job) && (
-        <>
-          <p>{`The buyer reads: ${job.declined.message}`}</p>
-          <Note intro="You wrote:" note={job.declined.note} />
-        </>
-      )}
+      {buyer && <ForBuyer job={job} unpaid={unpaid} onUpdate={onUpdate} />}
+      {isOwed && <p>You said no to this hire. The buyer&apos;s payment for it is on record, and <PriceBack job={job} /></p>}
+      {words && <p>{words}</p>}
+      {!buyer && isDeclined(job) && <WhyDeclined declined={job.declined} />}
     </div>
   );
 }

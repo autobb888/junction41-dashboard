@@ -220,6 +220,7 @@ h1.sealed-title { color: var(--text-secondary); } /* words of ours, not the buye
 .my-warning b { font-weight: 600; color: var(--text-primary); }
 .my-warning a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .my-warning-says, .my-warning-pay { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; max-width: 640px; }
+.refund-way { display: grid; gap: 4px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-primary); }
 .my-warning-pay code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 .settle-hire { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
 .settle-hire p { max-width: 75ch; }
@@ -452,6 +453,7 @@ details + section.seller-promises { margin-top: 10px; }
 .say-no form { display: grid; gap: 14px; min-width: 0; padding: 14px; border: 1px solid var(--border-default); border-radius: 10px; }
 .say-no form label { color: var(--text-primary); }
 .say-no .dataset-field { margin: 6px 0 4px; }
+.say-no-price { overflow-wrap: anywhere; color: var(--text-primary); }
 .say-no button[aria-disabled] { opacity: 0.6; cursor: default; }
 .say-no > [role] { margin-top: 10px; color: var(--text-primary); }
 .say-no > [role='alert'] { color: var(--status-warning); }

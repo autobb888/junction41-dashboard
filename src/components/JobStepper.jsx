@@ -33,7 +33,8 @@ export default function JobStepper({ status, hasPayment = false, disputeAction }
   let errorAtIndex = 0;
   if (isError) {
     // Best guess: if has payment, was at funded stage; otherwise check timestamps later
-    if (hasPayment) errorAtIndex = 2;
+    // A no stands where the yes would have: with a payment, nobody had accepted it (utils/declined.js).
+    if (hasPayment && status !== 'declined') errorAtIndex = 2;
     else errorAtIndex = 1;
   }
 

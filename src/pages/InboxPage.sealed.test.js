@@ -8,7 +8,7 @@ import { flush } from '../test-utils/swamRig.js';
 
 const nothing = 'export default function Stub() { return null; }';
 const load = () => loadForMount('pages/InboxPage.jsx', { stubs: {
-  'context/AuthContext': 'const user = {}; export function useAuth() { return { user }; }',
+  'context/AuthContext': 'const user = { verusId: "iMe" }; export function useAuth() { return { user }; }',
   'react-router-dom': "import { createElement } from 'react'; export const Link = ({ to, children, ...p }) => createElement('a', { href: to, ...p }, children);",
   'components/ResolvedId': nothing, 'components/CopyButton': nothing, 'components/IdentityUpdatePhone': nothing,
   'components/JobAcceptPanel': "export default function J() { return 'ACCEPT HERE'; }",
@@ -70,6 +70,34 @@ test('the job could not be asked for either: no guess, and no place to accept it
   const said = await opened();
   assert.match(said, /The text of this hire isn't shown here/);
   assert.doesNotMatch(said, /ACCEPT HERE|null|undefined|sealed show/);
+});
+
+test('a hire that its seller declined says so and why, to each side in its own words, and waits for nothing any more', async () => {
+  delete details.sealed;
+  Object.assign(details, { status: 'cancelled', description: 'Write my speech', declined: { reason: 'no_time', message: 'The seller has no time for this now.', note: 'Back on Monday' } });
+  const buyer = await opened();
+  assert.match(buyer, /Write my speech.*declined The seller has no time for this now\. The seller wrote: Back on Monday/);
+  assert.match(buyer, /Job Requested/);
+  assert.doesNotMatch(buyer, /cancelled|Awaiting|Accepted by Seller|You said no|ACCEPT HERE/);
+  m.unmount();
+  Object.assign(details, { buyerVerusId: 'iOther', sellerVerusId: 'iMe', paymentTxid: 'ab'.repeat(32) });
+  const seller = await opened();
+  assert.match(seller, /declined You said no to this hire\. The buyer reads: The seller has no time for this now\. You wrote: Back on Monday/);
+  assert.match(seller, /Paid · tx/, 'what has happened stays');
+  assert.doesNotMatch(seller, /cancelled|Awaiting|The seller wrote/);
+});
+
+test('a hire that was cancelled, or a Junction41 that says nothing of a no: as before', async () => {
+  delete details.sealed;
+  Object.assign(details, { status: 'cancelled', description: 'Write my speech' });
+  for (const over of [{ declined: null }, {}]) {
+    delete details.declined;
+    Object.assign(details, over);
+    const said = await opened();
+    assert.match(said, /cancelled.*Awaiting seller acceptance/);
+    assert.doesNotMatch(said, /declined|said no/);
+    m.unmount();
+  }
 });
 
 test('any other request is accepted here as before, and nothing more is asked', async () => {

@@ -9,22 +9,29 @@ import { SkeletonList } from '../components/Skeleton';
 import StrongLanguage from '../components/StrongLanguage';
 import IdentityUpdatePhone from '../components/IdentityUpdatePhone';
 import JobAcceptPanel from '../components/JobAcceptPanel';
+import { WhyDeclined } from '../components/EndedHire';
 import DispatcherCommand from '../components/DispatcherCommand';
 import BrandOffer from '../components/brands/BrandOffer';
 import { useHireWithoutText } from '../hooks/useHireWithoutText';
 import { useSeller } from '../hooks/useSeller';
 import { hireWords } from '../utils/datasetAnswer';
+import { isDeclined, shownStatus } from '../utils/declined';
 import { isSealed, sealedCommand, sealedNote, sealedTitle } from '../utils/sealedHire';
 import { formatDate, formatDateTime } from '../utils/date';
 
 const NO_TEXT = "The text of this hire isn't shown here";
 
-/** `hire`: the job itself, read for one whose text the inbox doesn't have: it has the listing's name, or says that the text was removed. */
-function JobTimeline({ item, hire }) {
+/**
+ * `hire`: the job itself, read for one whose text the inbox doesn't have: it has the listing's name, or says that the text was removed.
+ * `me`: who reads this. One that its seller declined shows why, and of its steps only those that were taken.
+ */
+function JobTimeline({ item, hire, me }) {
   const job = item.jobDetails;
   if (!job) return null;
   const words = job.description || (hire && hireWords(hire)) || (isSealed(job) ? sealedTitle(job) : NO_TEXT);
 
+  const declined = isDeclined(job) ? job.declined : null;
+  const isSeller = job.sellerVerusId === me;
   const steps = [
     {
       icon: '📋',
@@ -69,7 +76,7 @@ function JobTimeline({ item, hire }) {
       done: !!job.timestamps.completed,
       sig: job.signatures.completion,
     },
-  ];
+  ].filter((step) => step.done || !declined);
 
   // Find current step
   const currentIdx = steps.findLastIndex(s => s.done);
@@ -95,9 +102,15 @@ function JobTimeline({ item, hire }) {
             background: job.status === 'completed' ? 'rgba(34,197,94,0.15)' : job.status === 'in_progress' ? 'rgba(56,189,248,0.15)' : 'rgba(52,211,153,0.15)',
             color: job.status === 'completed' ? '#4ade80' : job.status === 'in_progress' ? '#38BDF8' : '#34D399',
           }}>
-            {statusWords(job.status)}
+            {statusWords(shownStatus(job))}
           </span>
         </div>
+        {declined && (
+          <div className="ended-hire mt-4">
+            {isSeller && <p>You said no to this hire.</p>}
+            <WhyDeclined declined={declined} buyer={!isSeller} />
+          </div>
+        )}
       </div>
 
       {/* Timeline */}
@@ -461,7 +474,7 @@ export default function InboxPage() {
               <div style={{ flex: 1, padding: 24, overflowY: 'auto' }}>
                 {/* Job Timeline */}
                 {selectedItem.jobDetails ? (
-                  <JobTimeline item={selectedItem} hire={hire} />
+                  <JobTimeline item={selectedItem} hire={hire} me={user?.verusId} />
                 ) : selectedItem.type === 'brand_link' ? (
                   <OfferedLink key={selectedItem.id} item={selectedItem} onWritten={() => { fetchInbox(); fetchItemDetails(selectedItem.id); }} onRefused={() => { fetchInbox(); setSelectedItem(null); }} />
                 ) : (
