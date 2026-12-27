@@ -39,7 +39,8 @@ test('who they are, always with the VerusID, and what they say about themselves'
   const m = await show();
   assert.match(m.says(), /Harbour harbour@.*Everything for a small port.*We write, count and look after boats\./);
   assert.ok(m.says().includes(HARBOUR), 'the i-address too');
-  const web = m.find((n) => n.type === 'a' && n.props.href === 'https://harbour.example');
+  const web = m.find((n) => n.type === 'a' && n.props.href === 'https://harbour.example/');
+  assert.equal(m.textOf(web).trim(), 'harbour.example');
   assert.match(web.props.rel, /noopener/);
   assert.match(m.says(), /help@harbour\.example.*English, Dutch/);
 });

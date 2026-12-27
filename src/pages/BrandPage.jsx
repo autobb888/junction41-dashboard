@@ -13,6 +13,8 @@ import usePageTitle from '../hooks/usePageTitle';
 import { accountText, readBrand, readBrandListings } from '../utils/brands';
 import { formatDate } from '../utils/date';
 import { shown } from '../utils/visibleText';
+import { leadsTo } from '../utils/leadsTo';
+import AwayLink from '../components/AwayLink';
 
 const ACCOUNTS_SHOWN = 10;
 const LISTINGS_SHOWN = 12;
@@ -22,8 +24,6 @@ const ENDED = {
 };
 const KINDS = VERTICALS.map((v) => [v.idKind ?? v.listingKind, v]).filter(([kind]) => kind);
 
-const isWeb = (url) => typeof url === 'string' && /^https:\/\//i.test(url);
-const Away = ({ url, children }) => <a href={url} target="_blank" rel="noopener noreferrer nofollow">{children}</a>;
 const AccountLink = ({ account }) => <Link to={`/sovagent/${encodeURIComponent(account.id)}`}>{accountText(account)}</Link>;
 const Account = ({ account }) => <><AccountLink account={account} /><WarningBadge account={account.id} warning={account.warning} name={accountText(account)} /></>;
 
@@ -33,15 +33,15 @@ function languageName(code) {
 
 /** What the brand says about itself. All of it is the brand's own words, shown as text. */
 function Profile({ profile }) {
-  const links = (profile.links ?? []).filter((l) => isWeb(l.url));
+  const links = (profile.links ?? []).filter((l) => leadsTo(l.url));
   return (
     <>
       {profile.tagline && <p className="brand-tagline">{shown(profile.tagline)}</p>}
       {profile.about && <p className="whitespace-pre-line">{profile.about}</p>}
       <dl className="brand-facts">
-        {isWeb(profile.website) && <div><dt>Website</dt><dd><Away url={profile.website}>{shown(profile.website)}</Away></dd></div>}
+        {leadsTo(profile.website) && <div><dt>Website</dt><dd><AwayLink address={profile.website} /></dd></div>}
         {profile.contact && <div><dt>Contact</dt><dd>{shown(profile.contact)}</dd></div>}
-        {links.length > 0 && <div><dt>Links</dt><dd>{links.map((l) => <span key={l.url}><Away url={l.url}>{`${shown(l.kind)}: ${shown(l.url)}`}</Away></span>)}</dd></div>}
+        {links.length > 0 && <div><dt>Links</dt><dd>{links.map((l) => <span key={l.url}>{`${shown(l.kind)}: `}<AwayLink address={l.url} words={l.url} /></span>)}</dd></div>}
         {profile.languages?.length > 0 && <div><dt>Languages</dt><dd>{profile.languages.map(languageName).join(', ')}</dd></div>}
       </dl>
     </>

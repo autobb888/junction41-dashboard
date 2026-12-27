@@ -21,14 +21,14 @@ test('a link says in words where it leads', () => {
 });
 
 test('the words of a link are no other address', () => {
-  for (const words of ['https://junction41.io/jobs', 'junction41.io', 'Junction41.io: jobs', 'www.junction41', 'junction41\u3002io', 'junction41\u200B.io', 'http:\\/\\/junction41']) {
+  for (const words of ['https://other.example/jobs', 'other.example', 'Other.example: jobs', 'www.other', 'other\u3002example', 'other\u200B.example', 'http:\\/\\/other']) {
     assert.equal(draw(`[${words}](https://notes.example/a)`), `<p>${link('https://notes.example/a', 'https://notes.example/a')}</p>`, words);
   }
   assert.match(draw('[the\u202Enotes](https://notes.example/a)'), />the\[hidden U\+202E\]notes \(notes\.example\)</);
 });
 
 test('what leads nowhere on the web, or not where it says, is words and no link', () => {
-  for (const to of ['/jobs/1', '#here', 'mailto:a@notes.example', 'verus://1/x', 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x', 'javascript:alert(1)', 'data:text/html,hi', 'https://junction41.io@notes.example/', 'https://a:b@notes.example/', 'https://']) {
+  for (const to of ['/jobs/1', '#here', 'mailto:a@notes.example', 'verus://1/x', 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x', 'javascript:alert(1)', 'data:text/html,hi', 'https://someone@notes.example/', 'https://a:b@notes.example/', 'https://']) {
     const html = draw(`[the notes](${to})`);
     assert.doesNotMatch(html, /<a|href/, to);
     assert.match(html, /the notes/, to);

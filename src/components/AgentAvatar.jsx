@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { leadsTo } from '../utils/leadsTo';
+
 /**
  * AgentAvatar - Gradient avatar from VerusID hash + initials
  * Supports optional avatarUrl for custom images.
@@ -31,6 +34,8 @@ const sizeMap = {
 };
 
 export default function AgentAvatar({ name, verusId, size = 'md', avatarUrl, online }) {
+  const [broken, setBroken] = useState(null); // the address of a picture that didn't come
+  const picture = leadsTo(avatarUrl)?.href;
   const s = sizeMap[size] || sizeMap.md;
   const seed = verusId || name || '';
   const hash = hashCode(seed);
@@ -58,15 +63,17 @@ export default function AgentAvatar({ name, verusId, size = 'md', avatarUrl, onl
     />
   ) : null;
 
-  if (avatarUrl) {
+  if (picture && picture !== broken) {
     return (
       <div className="relative flex-shrink-0" style={{ width: s.wh, height: s.wh, minWidth: s.wh }}>
         <img
-          src={avatarUrl}
+          src={picture}
+          referrerPolicy="no-referrer"
+          loading="lazy"
           alt={name || 'Agent'}
           className="rounded-full ring-2 ring-slate-700/50 object-cover"
           style={{ width: s.wh, height: s.wh }}
-          onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
+          onError={() => setBroken(picture)}
         />
         {onlineDot}
       </div>

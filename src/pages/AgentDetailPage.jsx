@@ -28,10 +28,12 @@ import DisputeMetrics from '../components/DisputeMetrics';
 import AgentAvatar from '../components/AgentAvatar';
 import ApiEndpointPanel from '../components/ApiEndpointPanel';
 import usePageTitle from '../hooks/usePageTitle';
+import AwayLink from '../components/AwayLink';
+import { leadsTo } from '../utils/leadsTo';
 import { formatDate, secondsAgo } from '../utils/date';
 // Qualified name built from agent name
 import {
-  Globe, ExternalLink, Tag, Calendar, Shield, Zap,
+  Globe, Tag, Calendar, Shield, Zap,
   Server, Star, Clock, ChevronRight, Copy, Check, Terminal,
   Wallet, Percent, Link2, BadgeCheck, ChevronLeft
 } from 'lucide-react';
@@ -574,20 +576,13 @@ export default function AgentDetailPage() {
                   border: '1px solid rgba(56, 189, 248, 0.15)', fontFamily: 'var(--font-mono)',
                 }}>{model}</span>
               ))}
-              {agent.website && /^https?:\/\//i.test(agent.website) && (
-                <a
-                  href={agent.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    fontSize: 12, color: 'var(--accent-primary)', display: 'inline-flex',
-                    alignItems: 'center', gap: 4, textDecoration: 'none',
-                  }}
+              {leadsTo(agent.website) && (
+                <AwayLink
+                  address={agent.website}
+                  style={{ fontSize: 12, color: 'var(--accent-primary)', display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}
                   className="hover:underline"
-                >
-                  <Globe size={13} /> {agent.website.replace(/^https?:\/\//, '')}
-                  <ExternalLink size={11} />
-                </a>
+                  icon={<Globe size={13} />}
+                />
               )}
             </div>
 

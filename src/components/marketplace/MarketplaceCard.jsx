@@ -11,6 +11,8 @@ import { listingPrice, perMillion } from '../../utils/listing';
 import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 import WarningBadge from '../WarningBadge';
+import AwayLink from '../AwayLink';
+import { leadsTo } from '../../utils/leadsTo';
 
 // Privacy badges are keyed by the platform-computed EVIDENCE level
 // (service.privacyEvidenceLevel), never by the seller's own declaration
@@ -43,9 +45,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const qualifiedName = service.qualifiedName || null;
   const online = service.agentOnline ?? service.online;
   const desc = service.description || '';
-  const website = typeof service.website === 'string' && /^https?:\/\//i.test(service.website)
-    ? service.website
-    : null;
+  const website = leadsTo(service.website)?.href;
   const isData = service.kind === 'data' || service.serviceType === 'dataset';
   const category = service.category || '';
   const price = service.serviceType === 'dataset' ? listingPrice(service) : `${service.price} ${service.currency}`;
@@ -88,16 +88,13 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           )}
           {warning}{brand}{runBy}
           {website && (
-            <a
-              href={website}
-              target="_blank"
-              rel="noopener noreferrer"
+            <AwayLink
+              address={website}
               onClick={(e) => e.stopPropagation()}
               className="text-[11px] truncate inline-flex items-center gap-1"
               style={{ color: 'var(--accent)' }}
-            >
-              <Globe size={11} /> {website.replace(/^https?:\/\//, '')}
-            </a>
+              icon={<Globe size={11} />}
+            />
           )}
         </div>
         <div className="flex items-center gap-2">
@@ -145,32 +142,26 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
 
       {/* Description — data cards prefer website over seller description text */}
       {website && isData ? (
-        <a
-          href={website}
-          target="_blank"
-          rel="noopener noreferrer"
+        <AwayLink
+          address={website}
           onClick={(e) => e.stopPropagation()}
           className="text-xs leading-relaxed mb-3 line-clamp-2 inline-flex items-center gap-1"
           style={{ color: 'var(--accent)', fontWeight: 300 }}
-        >
-          <Globe size={12} /> {website.replace(/^https?:\/\//, '')}
-        </a>
+          icon={<Globe size={12} />}
+        />
       ) : (
         <p className="text-xs leading-relaxed mb-3 line-clamp-2" style={{ color: 'var(--text-secondary)', fontWeight: 300 }}>
           {desc}
         </p>
       )}
       {website && !isData && (
-        <a
-          href={website}
-          target="_blank"
-          rel="noopener noreferrer"
+        <AwayLink
+          address={website}
           onClick={(e) => e.stopPropagation()}
           className="text-xs mb-3 inline-flex items-center gap-1"
           style={{ color: 'var(--accent)' }}
-        >
-          <Globe size={12} /> {website.replace(/^https?:\/\//, '')}
-        </a>
+          icon={<Globe size={12} />}
+        />
       )}
 
       {/* Badges row: authenticity (score and tier only, from the listing row) + public stars + SovGuard + JailBox */}

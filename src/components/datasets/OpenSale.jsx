@@ -12,6 +12,7 @@ import { rowsText } from '../../utils/listing';
 import { keyOfSale, refusalText } from '../../utils/saleKey';
 import { saleView } from '../../utils/saleStage';
 import { shown } from '../../utils/visibleText';
+import AwayLink from '../AwayLink';
 import SkillFound from '../skills/SkillFound';
 import SaleKeyStep from './SaleKeyStep';
 
@@ -128,7 +129,7 @@ function Seen({ rows }) {
       <summary>When and where the first rows were seen</summary>
       <ul>
         {rows.map(({ no, at, url }) => (
-          <li key={no}>{`Row ${no}: ${[at !== null && formatDateTime(at * 1000), url && 'from '].filter(Boolean).join(', ')}`}{url && <a href={url} target="_blank" rel="noopener noreferrer nofollow">{shown(url)}</a>}</li>
+          <li key={no}>{`Row ${no}: ${[at !== null && formatDateTime(at * 1000), url && 'from '].filter(Boolean).join(', ')}`}{url && <AwayLink address={url} words={shown(url)} />}</li>
         ))}
       </ul>
       <p className="dataset-hint">The seller wrote this. Junction41 hasn&apos;t opened the links.</p>

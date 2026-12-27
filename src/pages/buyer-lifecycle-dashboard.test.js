@@ -111,8 +111,5 @@ test('developers page names our packages, and no fixed version of the dispatcher
 });
 
 test('live http(s) endpoint is not labeled Pending solely for verified=false', () => {
-  assert.doesNotMatch(detail, /epVerify\?\.status \|\| 'Pending'/);
-  const badge = detail.slice(detail.indexOf('{ep.verified ?'), detail.indexOf('{ep.verified ?') + 500);
-  assert.match(detail, /https\?:/);
-  assert.ok(!/Pending/.test(badge) || /https\?:/.test(badge));
+  assert.doesNotMatch(detail, /Pending/, 'the page says nothing about whether an endpoint is verified');
 });
