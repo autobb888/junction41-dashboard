@@ -11,7 +11,7 @@ const PROBE = `
   import SwamShell from './swam/SwamShell';
   import MarketplaceCard from './components/marketplace/MarketplaceCard';
   import FeaturedCard from './components/marketplace/FeaturedCard';
-  globalThis.__page = () => globalThis.__listings.map((s) => createElement('article', { key: s.id, 'data-listing': s.id },
+  globalThis.__page = () => globalThis.__listings.map((s, i) => createElement('article', { key: i, 'data-listing': s.id },
     createElement(MarketplaceCard, { service: s, variant: globalThis.__variant }), createElement(FeaturedCard, { agent: s })));
   function Inner() { const s = useSwam(); globalThis.__swam = s; useEffect(() => { s.ensureLoaded(); }, []); return s.status === 'ready' ? createElement(SwamShell) : null; }
   export default function Probe() { return createElement(SwamProvider, null, createElement(Inner)); }`;

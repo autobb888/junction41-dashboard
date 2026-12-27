@@ -25,7 +25,7 @@ const STUBS = {
     import { createElement } from 'react';
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
   'socket.io-client': 'export function io() { return { on() {}, emit() {}, disconnect() {} }; }',
-  'lucide-react': ['Cpu', 'Trash2', 'ExternalLink', 'Activity', 'Clock', 'ChevronDown', 'ChevronRight', 'Terminal', 'Copy', 'Check', 'Shield', 'Eye', 'XCircle', 'Lock', 'LockOpen']
+  'lucide-react': ['Cpu', 'Trash2', 'ExternalLink', 'Activity', 'Clock', 'ChevronDown', 'ChevronRight', 'Terminal', 'Copy', 'Check', 'Shield', 'Eye', 'XCircle', 'Lock', 'LockOpen', 'AlertTriangle']
     .map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 
