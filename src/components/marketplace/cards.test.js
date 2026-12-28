@@ -1,6 +1,7 @@
 // A card of a list: its title is the name of the listing and a real link, and the seller's name stands on it once.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadForMount } from '../../test-utils/mountHooks.js';
 
 const STUBS = {
@@ -59,6 +60,10 @@ test("a card says that it can't be hired now, where the server says so, but not 
     assert.match(show(what, { ...service, hireable: false, agentOnline: true }).text(), /Can't be hired now/, what);
     for (const hireable of [true, undefined]) assert.doesNotMatch(show(what, { ...service, hireable, agentOnline: false }).text(), /hired now/, what);
   }
+});
+
+test('a long title is cut after three lines: Tailwind finds a class only where it stands by itself', () => {
+  assert.match(readFileSync(new URL('./CardNames.jsx', import.meta.url), 'utf8'), /[ '"]line-clamp-3[ '"]/);
 });
 
 test('a bounty says who posted it as the rest of the site does', () => {

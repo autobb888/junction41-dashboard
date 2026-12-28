@@ -15,7 +15,7 @@ export default function CardNames({ service, to, hasCorner = false }) {
   const account = service.verusId || service.id;
   return (
     <div className="min-w-0 flex-1">
-      <h3 className={`font-semibold text-white line-clamp-3${hasCorner ? ' pr-16' : ''}`} style={{ fontSize: 15 }}>
+      <h3 className={`font-semibold text-white line-clamp-3 ${hasCorner ? 'pr-16' : ''}`} style={{ fontSize: 15 }}>
         {to ? <Link to={to} onClick={(e) => e.stopPropagation()} className="text-white hover:underline">{service.name}</Link> : service.name}
       </h3>
       {seller && <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>{seller}</p>}
