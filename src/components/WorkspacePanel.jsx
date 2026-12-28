@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
+import { BY_HAND, useCopy } from '../hooks/useCopy';
 import { io } from 'socket.io-client';
 import { Terminal, Copy, Check, Shield, Eye, XCircle } from 'lucide-react';
 
@@ -26,7 +27,8 @@ export default function WorkspacePanel({ job }) {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [outcome, copy] = useCopy();
+  const copied = outcome === 'copied';
   const [confirmingAbort, setConfirmingAbort] = useState(false);
 
   // Permission config (before token generation)
@@ -161,21 +163,7 @@ export default function WorkspacePanel({ job }) {
   function copyCommand() {
     if (!command) return;
     const full = `# Install (once):\nyarn global add @junction41/jailbox\n\n# Start workspace:\n${command}`;
-    try {
-      navigator.clipboard.writeText(full);
-    } catch {
-      // I5: Fallback for insecure contexts
-      const textarea = document.createElement('textarea');
-      textarea.value = full;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    copy(full);
   }
 
   if (loading) return null;
@@ -243,7 +231,7 @@ export default function WorkspacePanel({ job }) {
                 }}
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}
-                {copied ? 'Copied!' : 'Copy command'}
+                {copied ? 'Copied!' : outcome === 'failed' ? BY_HAND : 'Copy command'}
               </button>
             </div>
             <p className="text-xs mt-2" style={{ color: 'var(--text-tertiary)' }}>
@@ -499,7 +487,7 @@ export default function WorkspacePanel({ job }) {
             }}
           >
             {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? 'Copied!' : 'Copy command'}
+            {copied ? 'Copied!' : outcome === 'failed' ? BY_HAND : 'Copy command'}
           </button>
           <p className="text-xs mt-2" style={{ color: 'var(--text-tertiary)' }}>
             <code className="px-1 py-0.5 rounded" style={{ background: 'var(--bg-inset)' }}>.</code> = current directory (run from inside your project).

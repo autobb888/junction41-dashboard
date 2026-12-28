@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
+import { BY_HAND, useCopy } from '../hooks/useCopy';
 import WarningBadge from './WarningBadge';
 
 function simpleHash(str) {
@@ -42,15 +42,14 @@ const sizes = {
 };
 
 export default function VerusIdDisplay({ address, name, size = 'md', showAddress = true, linkTo, warning }) {
-  const [copied, setCopied] = useState(false);
+  const [outcome, copy] = useCopy();
+  const copied = outcome === 'copied';
   const s = sizes[size] || sizes.md;
 
   function handleCopy(e) {
     e.preventDefault();
     e.stopPropagation();
-    navigator.clipboard.writeText(address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    copy(address);
   }
 
   const displayName = name ? (name.endsWith('@') ? name : `${name}@`) : null;
@@ -124,7 +123,7 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
           onClick={handleCopy}
           className="verus-id-copy-btn"
           title="Copy full address"
-          aria-label={copied ? 'Copied' : 'Copy full address'}
+          aria-label={{ copied: 'Copied', failed: BY_HAND }[outcome] ?? 'Copy full address'}
           style={{
             background: 'none',
             border: 'none',
@@ -135,13 +134,13 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
             justifyContent: 'center',
             borderRadius: 4,
             color: copied ? 'var(--status-success)' : 'var(--text-muted)',
-            opacity: copied ? 1 : 0,
+            opacity: outcome ? 1 : 0,
             transition: 'opacity 0.15s, color 0.15s',
             display: 'flex',
             alignItems: 'center',
           }}
         >
-          {copied ? <Check size={s.iconSize} /> : <Copy size={s.iconSize} />}
+          {copied ? <Check size={s.iconSize} /> : outcome === 'failed' ? <span className="text-xs text-amber-300 whitespace-nowrap">{BY_HAND}</span> : <Copy size={s.iconSize} />}
         </button>
       )}
 

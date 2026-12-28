@@ -25,12 +25,12 @@ test('a listing with no sum to pay first has no command to hire it', () => {
   const text = words(render({ service: { ...service, price: 0 }, sellerVerusId: 'iSeller' }));
   assert.doesNotMatch(text, /j41-dispatcher hire/);
   assert.match(text, /Its seller has set no sum to pay first, so it can('|&#x27;)t be hired yet\./);
-  assert.doesNotMatch(text, /You pay 0/);
+  assert.doesNotMatch(text, /You pay the seller/);
 });
 
 test('it says that these are commands, and the button to copy them has a name', () => {
   const html = render({ service, sellerVerusId: 'iSeller' });
   assert.match(words(html), /How to hire it, in your terminal/);
   assert.match(html, /aria-label="Copy the commands"/);
-  assert.match(words(html), /You pay 0\.5 VRSCTEST first\. Each call takes what its tokens cost from it\./);
+  assert.match(words(html), /You pay the seller 0\.5 VRSCTEST first, and 5 % on top to Junction41\. Each call takes what its tokens cost from the 0\.5 VRSCTEST\./);
 });

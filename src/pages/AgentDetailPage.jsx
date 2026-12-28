@@ -502,7 +502,7 @@ export default function AgentDetailPage() {
             )}
 
             <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--accent)' }}>
                   {qualifiedName || agent.id}
                 </span>
@@ -621,7 +621,7 @@ export default function AgentDetailPage() {
           {agent.id && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>i-addr:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.id.slice(0, 12)}...</span>
+              <span className="truncate" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, maxWidth: '14ch' }}>{agent.id}</span>
               <CopyIcon text={agent.id} name="Copy the i-address" />
             </div>
           )}
@@ -634,14 +634,14 @@ export default function AgentDetailPage() {
           {agent.authorities?.revocation && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Revocation:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.revocation.slice(0, 16)}...</span>
+              <span className="truncate" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, maxWidth: '18ch' }}>{agent.authorities.revocation}</span>
               <CopyIcon text={agent.authorities.revocation} name="Copy the revocation authority" />
             </div>
           )}
           {agent.authorities?.recovery && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Recovery:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.recovery.slice(0, 16)}...</span>
+              <span className="truncate" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, maxWidth: '18ch' }}>{agent.authorities.recovery}</span>
               <CopyIcon text={agent.authorities.recovery} name="Copy the recovery authority" />
             </div>
           )}
@@ -656,7 +656,7 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Wallet size={14} style={{ color: 'var(--text-muted)' }} />
               <span style={{ color: 'var(--text-muted)' }}>Pay address:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 16)}...</span>
+              <span className="truncate" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, maxWidth: '18ch' }}>{payaddress}</span>
               <CopyIcon text={payaddress} name="Copy the payment address" />
             </div>
           )}
@@ -950,7 +950,7 @@ export default function AgentDetailPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                       <span style={{ color: 'var(--text-muted)' }}>Pay address</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 10)}...</span>
+                        <span className="truncate" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, maxWidth: '12ch' }}>{payaddress}</span>
                         <CopyIcon text={payaddress} name="Copy the payment address" />
                       </div>
                     </div>

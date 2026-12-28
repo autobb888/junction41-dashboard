@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Cpu, Copy, Check, Terminal, BookOpen } from 'lucide-react';
+import { Cpu, Terminal, BookOpen } from 'lucide-react';
 import { perMillion } from '../utils/listing';
+import { FEE_PERCENT } from '../utils/ruleNumbers';
+import CopyButton from './CopyButton';
 import Readers from './Readers';
 
 /**
@@ -9,17 +10,8 @@ import Readers from './Readers';
  * model and use it. Both run on the buyer's own machine: they need the buyer's key.
  */
 export default function ApiEndpointPanel({ service, sellerVerusId }) {
-  const [copied, setCopied] = useState(null);
-
   const models = Array.isArray(service.modelPricing) ? service.modelPricing : [];
   const rl = service.rateLimits || {};
-
-  function copy(snippet, key) {
-    navigator.clipboard.writeText(snippet).then(() => {
-      setCopied(key);
-      setTimeout(() => setCopied(null), 1600);
-    }).catch(() => {});
-  }
 
   // Only Junction41's own values go into the commands (ids and the price), never a name the seller typed.
   const sdkSnippet = Number(service.price) > 0
@@ -81,7 +73,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
       )}
 
       {Number(service.price) > 0 && (
-        <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>{`You pay ${service.price} ${service.currency} first. Each call takes what its tokens cost from it.`}</p>
+        <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>{`You pay the seller ${service.price} ${service.currency} first, and ${FEE_PERCENT} % on top to Junction41. Each call takes what its tokens cost from the ${service.price} ${service.currency}.`}</p>
       )}
 
       <div style={{ marginBottom: 12 }}><Readers kind="model" runBy={service.runBy} /></div>
@@ -91,20 +83,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
             <Terminal size={11} /> How to hire it, in your terminal
           </div>
-          <button
-            onClick={() => copy(sdkSnippet, 'sdk')}
-            aria-label="Copy the commands"
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 4,
-              fontSize: 11, fontWeight: 500, minHeight: 24, padding: '3px 8px', borderRadius: 4,
-              background: copied === 'sdk' ? 'rgba(52,211,153,0.12)' : 'rgba(255,255,255,0.04)',
-              color: copied === 'sdk' ? 'var(--accent)' : 'var(--text-secondary)',
-              border: '1px solid var(--border-subtle)',
-              cursor: 'pointer',
-            }}
-          >
-            {copied === 'sdk' ? <><Check size={10} /> Copied</> : <><Copy size={10} /> Copy</>}
-          </button>
+          <CopyButton text={sdkSnippet} label="Copy" name="Copy the commands" />
         </div>
         <pre style={{
           fontSize: 11, lineHeight: 1.5,

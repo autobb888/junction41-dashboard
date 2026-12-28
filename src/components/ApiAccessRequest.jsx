@@ -11,17 +11,12 @@ import { useEffect, useState } from 'react';
 import ActionPhoneSign from './ActionPhoneSign';
 import Readers from './Readers';
 import { apiFetch } from '../utils/api';
+import { BY_HAND, useCopy } from '../hooks/useCopy';
 import {
   isEphemeralPubKey, keyFingerprint, accessPhonePayload, accessOpenSnippet, accessSdkSnippet, snippetNetwork, ACCESS_KEY_SNIPPET,
 } from '../utils/apiAccess';
 
 const PHONE_NOTE = "The seller's dispatcher checks your phone signature itself. If it can't yet, you are told before you sign: then use the SDK below.";
-
-function copy(text, done) {
-  try {
-    navigator.clipboard.writeText(text).then(done, () => {});
-  } catch { /* no clipboard: the text is on screen to select */ }
-}
 
 function Code({ children, testId }) {
   return (
@@ -36,7 +31,7 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
   const [key, setKey] = useState('');
   const [locked, setLocked] = useState(false);
   const [granted, setGranted] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [outcome, copy] = useCopy();
   // The deployment's platform signer and network (GET /v1/config), which the snippets pin for the SDK (fix round 1, I-1).
   const [config, setConfig] = useState(null);
 
@@ -66,7 +61,6 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
   function reset() {
     setGranted(null);
     setKey('');
-    setCopied(false);
   }
 
   const result = granted && granted.result && granted.result.envelope ? granted.result : null;
@@ -92,8 +86,8 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
               </p>
               <Code testId="api-access-envelope">{JSON.stringify(result.envelope, null, 2)}</Code>
               <div className="flex gap-2 flex-wrap">
-                <button type="button" onClick={() => copy(JSON.stringify(result.envelope), () => setCopied(true))} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">
-                  {copied ? 'Copied' : 'Copy envelope'}
+                <button type="button" onClick={() => copy(JSON.stringify(result.envelope))} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">
+                  {{ copied: 'Copied', failed: BY_HAND }[outcome] ?? 'Copy envelope'}
                 </button>
                 <button type="button" onClick={reset} className="text-xs px-3 py-1.5 rounded-lg font-medium text-white bg-white/[0.06]">
                   Request another
