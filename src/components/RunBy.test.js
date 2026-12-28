@@ -1,6 +1,7 @@
 // A sovagent that somebody runs for its owner: said on each card, on its page, and wherever a hire of it is read, signed or paid.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { loadModule } from '../test-utils/loadModule.js';
 import { loadForRender } from '../test-utils/renderStatic.js';
 import { HOST_WARNING, OWNER_WARNING, RUN_BY } from '../test-utils/runBy.js';
 
@@ -8,6 +9,7 @@ const words = (html) => html.replace(/<[^>]+>/g, ' ').replaceAll('&#x27;', "'").
 const stubs = { 'react-router-dom': 'export const Link = (p) => p.children; export const useNavigate = () => () => {};' };
 beforeEach(() => { globalThis.fetch = () => new Promise(() => {}); });
 
+const { OTHER_SIDE } = await loadModule('readers/index.ts');
 const RunBy = await loadForRender('components/RunBy.jsx');
 
 test('who runs it stands there with the sentence of Junction41, and what is known about them', () => {
@@ -71,9 +73,9 @@ const sealed = { ...job, sealed: { v: 2, accepted: true, sovguard: { toBuyer: nu
 
 test('who can read a hire of it: the host stands under the line and is the first of the others, however well it is sealed', async () => {
   const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders' });
-  for (const one of [job, sealed]) {
+  for (const [one, more] of [[job, ''], [sealed, ` ${OTHER_SIDE}`]]) {
     const html = hire({ job: one });
-    assert.equal(words(html.split('</details>')[1]), RUN_BY.says);
+    assert.equal(words(html.split('</details>')[1]), `${RUN_BY.says}${more}`);
     assert.match(words(html), /Who else can read it: harbor\.agentplatform@, who runs this sovagent for mia@\. It is opened on their computer/);
   }
   assert.doesNotMatch(words(hire({ job: { ...job, runBy: undefined } })), /harbor/);

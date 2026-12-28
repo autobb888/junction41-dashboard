@@ -138,7 +138,7 @@ function Price({ offer: { amount, fee, currency, owner }, payee }) {
       <div><dt>{`To ${payee}`}</dt><dd>{amount} {currency}</dd></div>
       <div><dt>Junction41&apos;s fee</dt><dd>{fee} {currency}</dd></div>
       <div data-total="true"><dt>Together</dt><dd>{addAmounts(amount, fee)} {currency}</dd></div>
-      {owner && <p>{"The owner's VerusID: "}<code>{owner}</code></p>}
+      {owner && <p>{"The owner's VerusID: "}<code>{owner}</code><WarningBadge account={owner} name={owner} /></p>}
       <p>You pay once the seller has taken your order, before the work begins. Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.</p>
     </dl>
   );
