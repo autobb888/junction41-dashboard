@@ -90,16 +90,38 @@ for (const [path, ends, words] of PAGES) {
   });
 }
 
-test('SovSkills has no address while it is announced, and both of its pages once it is live', async () => {
+test('while SovSkills is announced its addresses say so, and both of its pages are there once it is live', async () => {
   const announced = readFileSync(new URL('../config/verticals.js', import.meta.url), 'utf8')
     .replace(/import \{([^}]*)\} from 'lucide-react';/, (_, icons) => `const [${icons}] = Array(20).fill(() => null);`);
   const live = await loadForMount(null, { source: ENTRY, stubs: { ...STUBS, 'config/verticals': announced.replace("status: 'soon'", "status: 'live'") } });
   for (const [path, words] of [['/sovskills', /1 skill .*Tide tables/], ['/sovskills/iSeller/tides', /Tide tables.*Buy this skill.*What it needs/]]) {
-    assert.match((await visit(path)).text(), /Page not found/, path);
+    assert.match((await visit(path)).text(), /SovSkills isn't open yet/, path);
     assert.ok(!calls.some((call) => call.startsWith('/v1/skills')), 'and nothing is asked');
     assert.match((await visit(path, live)).text(), words, path);
     calls = [];
   }
+});
+
+test("an address that leads nowhere says so, with a way home", async () => {
+  const m = await visit('/no/such/page');
+  assert.match(m.text(), /This page doesn't exist/);
+  assert.equal(m.find((n) => n.type === 'a' && m.textOf(n) === 'To the front page').props.href, '/');
+});
+
+test('every page has a title of its own', async () => {
+  const titles = {};
+  for (const path of ['/get-id', '/developers', '/listings', '/sovcompute', '/sovdata', '/sovmodel', '/sovskills', '/sovagent/iSeller', '/sovbounties', '/bounties/b1', '/wanted/w1', '/rules/authenticity', '/sign-demo',
+    '/swam', '/selling', '/register', '/inbox', '/services', '/jobs', '/jobs/j1', '/settings', '/profile', '/admin', '/no/such/page']) {
+    const m = await visit(path);
+    titles[path] = document.title;
+    m.unmount();
+  }
+  for (const [path, title] of Object.entries(titles)) assert.match(title, /^\S.* \| Junction41$/, path);
+  const same = Object.entries(titles).filter(([, title], i, all) => all.findIndex(([, other]) => other === title) !== i);
+  assert.deepEqual(same, []);
+  assert.equal(titles['/bounties/b1'], 'A tide table for my harbour | Junction41');
+  await visit('/');
+  assert.equal(document.title, 'Junction41');
 });
 
 test('signed out, a swam address asks you to sign in', async () => {

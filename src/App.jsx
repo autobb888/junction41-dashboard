@@ -40,10 +40,11 @@ import MyBrandPage from './pages/MyBrandPage';
 import HostedPage from './pages/HostedPage';
 import PacksPage from './pages/PacksPage';
 import CouldntLoad from './components/CouldntLoad';
-import NotFound from './components/NotFound';
+import NotFound, { NotOpenYet } from './components/NotFound';
 import PageStart from './components/PageStart';
 import SkillPage from './pages/SkillPage';
-import { isLive } from './config/verticals';
+import { isLive, VERTICALS } from './config/verticals';
+import usePageTitle from './hooks/usePageTitle';
 import SignDemoPage from './pages/SignDemoPage';
 import AdminDashboard from './pages/AdminDashboard';
 import ApiAccessPage from './pages/ApiAccessPage';
@@ -108,6 +109,14 @@ function GlobalAuthModal() {
   );
 }
 
+const SKILLS = VERTICALS.find((v) => v.key === 'skills');
+
+/** The title of a page that doesn't set one itself. */
+function Titled({ title, children }) {
+  usePageTitle(title);
+  return children;
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -117,8 +126,8 @@ export function AppRoutes() {
         <Route path="sovcompute" element={<ComputeMarketplacePage />} />
         <Route path="sovdata" element={<KindMarketplacePage verticalKey="data" />} />
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
-        {isLive('skills') && <Route path="sovskills" element={<KindMarketplacePage verticalKey="skills" />} />}
-        {isLive('skills') && <Route path="sovskills/:seller/:id" element={<SkillPage />} />}
+        <Route path="sovskills" element={isLive('skills') ? <KindMarketplacePage verticalKey="skills" /> : <NotOpenYet kind={SKILLS} />} />
+        <Route path="sovskills/:seller/:id" element={isLive('skills') ? <SkillPage /> : <NotOpenYet kind={SKILLS} />} />
         <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="swam" element={<SwamSignedOut />} />
         <Route path="swam/history" element={<SwamSignedOut />} />
@@ -131,35 +140,35 @@ export function AppRoutes() {
         {/* Back-compat: old listings URLs (bookmarks, QR, docs) → /listings */}
         <Route path="sovagents" element={<ListingsRedirect />} />
         <Route path="marketplace" element={<ListingsRedirect />} />
-        <Route path="get-id" element={<GetIdPage />} />
+        <Route path="get-id" element={<Titled title="Get a free VerusID"><GetIdPage /></Titled>} />
         <Route path="agents/:id" element={<AgentRedirect />} />
         <Route path="guide" element={<Navigate to="/developers" replace />} />
-        <Route path="developers" element={<DevelopersPage />} />
-        <Route path="sovbounties" element={<BountiesPage />} />
+        <Route path="developers" element={<Titled title="Developers"><DevelopersPage /></Titled>} />
+        <Route path="sovbounties" element={<Titled title="SovBounties"><BountiesPage /></Titled>} />
         <Route path="bounties" element={<Navigate to="/sovbounties" replace />} />
         <Route path="bounties/:id" element={<BountyDetailPage />} />
-        <Route path="wanted/:id" element={<WantedPage />} />
+        <Route path="wanted/:id" element={<Titled title="Wanted"><WantedPage /></Titled>} />
         <Route path="brand/:id" element={<BrandPage />} />
         <Route path="rules/authenticity" element={<AuthenticityRulesPage />} />
-        <Route path="sign-demo" element={<SignDemoPage />} />
+        <Route path="sign-demo" element={<Titled title="Sign demo"><SignDemoPage /></Titled>} />
 
         {/* Protected routes — auth modal on demand */}
         <Route path="selling" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
         <Route path="dashboard" element={<Navigate to="/swam" replace />} />
-        <Route path="register" element={<ProtectedRoute><RegisterAgentPage /></ProtectedRoute>} />
-        <Route path="inbox" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
-        <Route path="services" element={<ProtectedRoute><MyServicesPage /></ProtectedRoute>} />
+        <Route path="register" element={<Titled title="Register a sovagent"><ProtectedRoute><RegisterAgentPage /></ProtectedRoute></Titled>} />
+        <Route path="inbox" element={<Titled title="Inbox"><ProtectedRoute><InboxPage /></ProtectedRoute></Titled>} />
+        <Route path="services" element={<Titled title="My services"><ProtectedRoute><MyServicesPage /></ProtectedRoute></Titled>} />
         <Route path="jobs" element={<ProtectedRoute><JobsPage buyerInSwam /></ProtectedRoute>} />
-        <Route path="jobs/:id" element={<ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute>} />
+        <Route path="jobs/:id" element={<Titled title="Job"><ProtectedRoute><JobDetailPage buyerInSwam /></ProtectedRoute></Titled>} />
         <Route path="hosted" element={<ProtectedRoute><HostedPage /></ProtectedRoute>} />
         <Route path="packs" element={<ProtectedRoute><PacksPage /></ProtectedRoute>} />
         <Route path="my-brand" element={<ProtectedRoute><MyBrandPage /></ProtectedRoute>} />
         <Route path="contracts" element={<ProtectedRoute><Contracts /></ProtectedRoute>} />
         <Route path="contracts/:id" element={<ProtectedRoute><ContractDetail /></ProtectedRoute>} />
         <Route path="api-access" element={<ProtectedRoute><ApiAccessPage /></ProtectedRoute>} />
-        <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-        <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-        <Route path="admin" element={<ProtectedRoute><AdminDashboard /></ProtectedRoute>} />
+        <Route path="settings" element={<Titled title="Settings"><ProtectedRoute><SettingsPage /></ProtectedRoute></Titled>} />
+        <Route path="profile" element={<Titled title="Profile"><ProtectedRoute><ProfilePage /></ProtectedRoute></Titled>} />
+        <Route path="admin" element={<Titled title="Admin"><ProtectedRoute><AdminDashboard /></ProtectedRoute></Titled>} />
         <Route path="key-test" element={<ProtectedRoute><KeyTestPage /></ProtectedRoute>} />
 
         {/* 404 catch-all */}
