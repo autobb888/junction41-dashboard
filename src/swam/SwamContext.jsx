@@ -39,11 +39,12 @@ function swamActions(initial, setStored) {
     setStored(next);
   }
 
-  async function load() {
+  /** `isAsked`: by a person, who then sees that it is being read. Otherwise the page stays as it is: with what is open and written on it. */
+  async function load(isAsked) {
     const startedAt = Date.now();
     const forMe = latest.me;
     loadedAt = startedAt;
-    commit((s) => (s.status === 'ready' ? s : { ...s, status: 'loading' }));
+    commit((s) => (s.status === 'ready' || (s.status === 'error' && !isAsked) ? s : { ...s, status: 'loading' }));
     const { data: rows } = await readSoon((within) => apiFetch('/v1/me/jobs?role=buyer&limit=100', within));
     if (latest.me !== forMe) return;
     if (!Array.isArray(rows)) {
@@ -61,13 +62,13 @@ function swamActions(initial, setStored) {
   }
 
   function ensureLoaded() {
-    if (latest.me && latest.status === 'idle') load();
+    if (latest.me && latest.status === 'idle') load(true);
   }
 
   /** Read the list again, at most once in ten seconds. `now` is for a person pressing "Try again". */
   function refresh({ now = false } = {}) {
     if (!latest.me || latest.status === 'idle') return;
-    if (now || Date.now() - loadedAt >= REFRESH_GAP_MS) load();
+    if (now || Date.now() - loadedAt >= REFRESH_GAP_MS) load(now);
   }
 
   function setJob(job) {

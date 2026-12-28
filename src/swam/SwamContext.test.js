@@ -218,6 +218,20 @@ test('coming back to the window reads the list again, at most once in ten second
   assert.equal(urls.length, 3);
 });
 
+test('while it is read again after an error the page stays: a spinner in its place would throw away what is open on it', async () => {
+  list = no(503);
+  const m = await open();
+  let answer;
+  list = [];
+  const real = globalThis.__api;
+  globalThis.__api = (url) => new Promise((ok) => { answer = async () => ok(await real(url)); });
+  now += 11_000;
+  await focus();
+  assert.equal(m.text(), 'error');
+  await answer(); await flush();
+  assert.equal(m.text(), 'ready');
+});
+
 test('a window that never opened the swam asks for nothing on focus', async () => {
   await open({ load: false });
   await focus();
