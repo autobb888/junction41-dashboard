@@ -6,12 +6,13 @@ const EDGE = 12; // px that stay free beside the menu
 
 /**
  * A button that opens a small menu under itself. It closes on a press outside, on Escape and when the page changes.
- * `children` is what the menu holds: nodes, or a function given `close`.
+ * `children` is what the menu holds: nodes, or a function given `close`. `label` may be a function given whether it is open.
  */
 export default function MenuButton({ label, ariaLabel, className = '', style, align = 'right', width = 224, onOpen, children }) {
   // The page it was opened on: on any other page it is closed.
   const [openOn, setOpenOn] = useState(null);
   const ref = useRef(null);
+  const button = useRef(null);
   const menu = useRef(null);
   const { pathname } = useLocation();
   const open = openOn === pathname;
@@ -19,7 +20,11 @@ export default function MenuButton({ label, ariaLabel, className = '', style, al
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpenOn(null); };
-    const onKey = (e) => { if (e.key === 'Escape') setOpenOn(null); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setOpenOn(null);
+      button.current?.focus();
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -41,13 +46,13 @@ export default function MenuButton({ label, ariaLabel, className = '', style, al
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" onClick={toggle} aria-label={ariaLabel} aria-expanded={open} aria-haspopup="true" className={className} style={style}>
-        {label}
+      <button ref={button} type="button" onClick={toggle} aria-label={ariaLabel} aria-expanded={open} aria-haspopup="true" className={className} style={style}>
+        {typeof label === 'function' ? label(open) : label}
       </button>
       {open && (
         <div
           ref={menu}
-          className={`nav-menu absolute top-full mt-1 rounded-lg border shadow-xl overflow-hidden z-50 ${align === 'left' ? 'left-0' : 'right-0'}`}
+          className={`nav-menu absolute top-full mt-1 rounded-lg border shadow-xl max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain z-50 ${align === 'left' ? 'left-0' : 'right-0'}`}
           style={{ width, backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
           {typeof children === 'function' ? children(() => setOpenOn(null)) : children}

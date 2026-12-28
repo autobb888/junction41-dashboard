@@ -16,17 +16,11 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 export default function Layout() {
   const { user, requireAuth, isAdmin } = useAuth();
   const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileEmpty, setProfileEmpty] = useState(false);
   const [profileBannerDismissed, setProfileBannerDismissed] = useState(() => sessionStorage.getItem('profileBannerDismissed') === 'true');
   const [showToast, setShowToast] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const isLandingPage = location.pathname === '/';
-
-  // Close menus on navigation
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
 
   // Check if profile/contentmultimap is empty — only warn registered agents, not buyers
   useEffect(() => {
@@ -63,7 +57,7 @@ export default function Layout() {
   }, []);
 
   const nav = siteNav({ user, isAdmin, features: useServer()?.features, ownsHosted: useOwnsHosted(user) });
-  // All items for mobile menu
+  // The phone's menu holds them all
   const mobileNav = [
     ...nav.main,
     ...(user ? [{ path: '/inbox', label: 'Inbox', icon: Mail }, ...nav.selling, ...nav.account] : []),
@@ -101,15 +95,18 @@ export default function Layout() {
         >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
           <div className="flex items-center gap-4 md:gap-6 min-w-0">
-            {/* Mobile hamburger */}
-            <button
-              className="md:hidden p-1.5 rounded-lg transition-colors"
-              style={{ color: 'var(--text-secondary)' }}
-              onClick={() => setMobileMenuOpen(o => !o)}
-              aria-label="Toggle menu"
-            >
-              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
+            {/* On a phone everything is in here */}
+            <div className="md:hidden">
+              <MenuButton align="left" ariaLabel="Menu" className="p-1.5 rounded-lg transition-colors block" style={{ color: 'var(--text-secondary)' }} label={(open) => (open ? <X size={20} /> : <Menu size={20} />)}>
+                <MenuLinks items={mobileNav} />
+                <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <a href="https://sovguard.io" target="_blank" rel="noopener noreferrer" className="hover-bg-subtle flex items-center gap-3 px-4 py-2.5 text-sm transition-colors" style={{ color: 'var(--text-secondary)' }}>
+                    <Shield size={16} />
+                    SovGuard
+                  </a>
+                </div>
+              </MenuButton>
+            </div>
 
             <Link to="/" className="flex items-center gap-2 shrink-0">
               <StreetSignLogo size="sm" />
@@ -179,42 +176,6 @@ export default function Layout() {
       </header>
       <InfoTicker />
       </div>
-
-      {/* Mobile Navigation Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-b" style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}>
-          <nav className="max-w-6xl mx-auto px-4 py-2 flex flex-col gap-1">
-            {mobileNav.map(item => {
-              const Icon = item.icon;
-              const isActive = onPage(item, location.pathname);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
-                  style={{
-                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                    backgroundColor: isActive ? 'rgba(255, 255, 255, 0.08)' : 'transparent',
-                  }}
-                >
-                  <Icon size={18} style={{ opacity: isActive ? 1 : 0.7 }} />
-                  {item.label}
-                </Link>
-              );
-            })}
-            <a
-              href="https://sovguard.io"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              <Shield size={18} style={{ opacity: 0.7 }} />
-              SovGuard
-            </a>
-          </nav>
-        </div>
-      )}
 
       {/* Empty Profile Banner */}
       {user && profileEmpty && !profileBannerDismissed && (
