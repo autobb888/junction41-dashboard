@@ -136,3 +136,16 @@ test("a seller's own page shows no numbers of the whole marketplace", async () =
   assert.deepEqual([...new Set(calls.map((c) => c.path))].filter((p) => /stats/.test(p)), []);
   assert.doesNotMatch(m.text(), /All sovagents/);
 });
+
+test('a search that finds something in another kind says where, and leads there with the same words', async () => {
+  answer = (params) => (params.has('serviceType') ? Response.json({ data: [], meta: { total: 0 } }) : Response.json({ data: [{ ...row(1), serviceType: 'gpu-rental' }], meta: { total: 1 } }));
+  const m = await page('pages/MarketplacePage.jsx', 'q=big gpu');
+  const wait = async () => { await new Promise((r) => setTimeout(r, 350)); await flush(); };
+  await wait();
+  const link = m.find((n) => n.type === 'a' && /^\/sovcompute/.test(n.props.href));
+  assert.equal(link.props.href, '/sovcompute?q=big%20gpu');
+  assert.match(m.text(), /Also found in SovCompute/);
+  const there = await page(kind('compute'), 'q=big gpu');
+  assert.equal(there.find((n) => n.type === 'input').props.value, 'big gpu');
+  assert.equal(calls.at(-1).params.get('q'), 'big gpu');
+});

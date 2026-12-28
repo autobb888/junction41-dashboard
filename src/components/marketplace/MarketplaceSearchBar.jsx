@@ -9,9 +9,10 @@ import WarningBadge from '../WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-export default function MarketplaceSearchBar({ value, onChange, agentCount, loading }) {
+/** The search field, with the first few listings of every kind under it; `onFound` gets them too. */
+export default function MarketplaceSearchBar({ value, onChange, agentCount, loading, onFound }) {
   const [focused, setFocused] = useState(false);
-  const [results, setResults] = useState([]);
+  const [results, show] = useState([]);
   const [debouncedValue, setDebouncedValue] = useState('');
   const navigate = useNavigate();
   const blurTimeout = useRef(null);
@@ -24,6 +25,7 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
 
   // Fetch instant results
   useEffect(() => {
+    const setResults = (rows) => { show(rows); onFound?.(rows); };
     if (!debouncedValue || debouncedValue.length < 2) {
       setResults([]);
       return;
@@ -32,14 +34,13 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
     async function search() {
       try {
         const res = await fetch(`${API_BASE}/v1/services?q=${encodeURIComponent(debouncedValue)}&limit=5&status=active`);
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = res.ok ? await res.json() : {};
         if (!cancelled) setResults(data.data || []);
-      } catch { /* ignore */ }
+      } catch { if (!cancelled) setResults([]); }
     }
     search();
     return () => { cancelled = true; };
-  }, [debouncedValue]);
+  }, [debouncedValue, onFound]);
 
   const showDropdown = focused && value.length >= 2 && results.length > 0;
 

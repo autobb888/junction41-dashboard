@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import { SkeletonList } from '../components/Skeleton';
 import MarketplaceFrame from '../components/marketplace/MarketplaceFrame';
@@ -31,7 +31,8 @@ export function KindMarketplacePage({ verticalKey }) {
 function ListingMarketplace({ vertical }) {
   const noun = vertical?.noun || 'listing';
 
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(() => params.get('q') ?? '');
   const [sortBy, setSortBy] = useState('created_at');
   const [viewMode, setViewMode] = useState('grid');
 

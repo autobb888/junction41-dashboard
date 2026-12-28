@@ -17,6 +17,7 @@ import { useServices } from '../hooks/useServices';
 import { apiFetch } from '../utils/api';
 import { listedText } from '../utils/listing';
 import { readSoon } from '../utils/said';
+import { isLive, VERTICALS } from '../config/verticals';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -71,6 +72,8 @@ export default function MarketplacePage() {
   const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
   const { rows: services, meta, state } = list;
   const loading = state === 'reading' && services.length === 0;
+  const [found, setFound] = useState([]); // what the search field shows under it: listings of every kind
+  const elsewhere = VERTICALS.filter((kind) => kind.serviceType && isLive(kind.key) && found.some((row) => row.serviceType === kind.serviceType));
   // The sidebar says how many there are in all: the list itself knows, as long as nothing narrows it.
   const all = Object.keys(narrowed).length === 0 ? meta.total : undefined;
   if (all !== undefined && all !== allAgentsTotal) setAllAgentsTotal(all);
@@ -117,19 +120,6 @@ export default function MarketplacePage() {
     return () => { cancelled = true; };
   }, [expandedCategory]);
 
-  // Active filter pills
-  const activeFilters = [];
-  if (selectedCategory) {
-    if (inCategory) activeFilters.push({ key: 'category', label: inCategory, clear: () => { setSelectedCategory(null); setSelectedSub(null); } });
-  }
-  if (selectedSub) activeFilters.push({ key: 'sub', label: selectedSub, clear: () => setSelectedSub(null) });
-  if (filters.minRating) activeFilters.push({ key: 'rating', label: `★ ${filters.minRating}+`, clear: () => setFilters(f => ({ ...f, minRating: null })) });
-  if (filters.onlineOnly) activeFilters.push({ key: 'online', label: 'Online only', clear: () => setFilters(f => ({ ...f, onlineOnly: false })) });
-  if (filters.minPrice) activeFilters.push({ key: 'minPrice', label: `Min: ${filters.minPrice}`, clear: () => setFilters(f => ({ ...f, minPrice: '' })) });
-  if (filters.maxPrice) activeFilters.push({ key: 'maxPrice', label: `Max: ${filters.maxPrice}`, clear: () => setFilters(f => ({ ...f, maxPrice: '' })) });
-  if (filters.sovguard) activeFilters.push({ key: 'sovguard', label: 'SovGuard', clear: () => setFilters(f => ({ ...f, sovguard: false })) });
-  if (filters.authenticityTier) activeFilters.push({ key: 'authenticity', label: `Authenticity: ${filters.authenticityTier}`, clear: () => setFilters(f => ({ ...f, authenticityTier: null })) });
-
   // The list route has no parameter for the authenticity tier: this filters what is loaded.
   let filteredServices = services;
   if (filters.authenticityTier) filteredServices = filteredServices.filter(s => s.authenticity?.tier === filters.authenticityTier);
@@ -156,7 +146,7 @@ export default function MarketplacePage() {
 
         {/* Search + controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
-          <MarketplaceSearchBar value={search} onChange={setSearch} agentCount={meta.total} loading={loading} />
+          <MarketplaceSearchBar value={search} onChange={setSearch} agentCount={meta.total} loading={loading} onFound={setFound} />
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Mobile filter button */}
             <button onClick={() => setMobileFilterOpen(true)}
@@ -190,33 +180,6 @@ export default function MarketplacePage() {
           </div>
         </div>
 
-        {/* Legacy active filter pills — hidden, replaced by FilterChips */}
-        {false && activeFilters.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-6">
-            {activeFilters.map(f => (
-              <span key={f.key}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer"
-                style={{ background: 'rgba(52, 211, 153, 0.12)', color: 'var(--accent)', border: '1px solid rgba(52, 211, 153, 0.2)' }}
-                onClick={f.clear}>
-                {f.label} <span className="opacity-60">&#10005;</span>
-              </span>
-            ))}
-            {activeFilters.length > 1 && (
-              <button
-                className="text-xs px-3 py-1.5 rounded-full"
-                style={{ color: 'var(--text-tertiary)' }}
-                onClick={() => {
-                  setSelectedCategory(null);
-                  setSelectedSub(null);
-                  setFilters({ minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, sovguard: false, authenticityTier: null });
-                }}
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-        )}
-
         {/* The route's order: by all the paid hires that a seller ever delivered. Hidden when a category is chosen. */}
         {!selectedCategory && trending.length > 0 && (
           <div className="mb-10">
@@ -234,6 +197,11 @@ export default function MarketplacePage() {
           <p className="text-xs mt-1" role="status" style={{ color: 'var(--text-tertiary)' }}>
             {loading ? 'Loading listings…' : meta.total !== undefined && listedText(meta, inCategory)}
           </p>
+          {debouncedSearch && elsewhere.length > 0 && (
+            <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
+              Also found in {elsewhere.map((kind, i) => <span key={kind.key}>{i > 0 && ', '}<Link className="text-verus-blue hover:underline" to={`${kind.route}?q=${encodeURIComponent(debouncedSearch)}`}>{kind.label}</Link></span>)}
+            </p>
+          )}
         </div>
 
         {/* Sidebar + Grid layout */}
