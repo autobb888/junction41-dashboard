@@ -211,6 +211,11 @@ test('another browser opens it with the same wallet, and one with another wallet
   await scan('another wallet');
   await later(3000);
   assert.match(text(), /It was made with another wallet\./);
+  assert.doesNotMatch(text(), /another key/, 'the first one of this browser');
+  await press('Use another wallet');
+  await scan('a third wallet');
+  await later(3000);
+  assert.match(text(), /This is another key than this browser had for December 2026, and it doesn't open this hire either\. If both scans were with the wallet that you ordered with, tell us\./);
   await press('Use another wallet');
   await scan();
   await later(3000);

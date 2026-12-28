@@ -9,13 +9,14 @@ const NO_ANSWER_AFTER_MS = 60_000;
 
 /**
  * The key that opens this person's hires in this browser (src/hires/key.js): that of this month, or with a `jobId` that of the month of this hire.
+ * With `isTry` it is only tried and not kept (tryKey.js): then there are `marks` and `opens` too.
  *
  *   is        looking → none → making → asked → here; ended: nobody answered in time; failed, with `problem`, an error with a code
  *   number    of its month, once it is known; deeplink, note, outage, isOthers: while the wallet has to answer
  *   look()    looks again: a new month needs a new key
  *   ask(how)  asks the wallet. `{ isAnother: true }`: for the key of another wallet, beside the one that is here
  */
-export default function useHireKey({ jobId } = {}) {
+export default function useHireKey({ jobId, isTry = false } = {}) {
   const { user, refreshUser } = useAuth();
   const alarm = useAlarm();
   const [state, setState] = useState(() => {
@@ -46,7 +47,7 @@ export default function useHireKey({ jobId } = {}) {
     if (isAboutWho(next.problem)) refreshUser();
   }, [alarm, refreshUser, jobId]);
 
-  const look = () => { if (!isBusy.current) run('key'); };
+  const look = () => { if (!isBusy.current) run(isTry ? 'tryKey' : 'key'); };
 
   const isPossible = Boolean(person) && !hireProblem();
   useEffect(() => {
@@ -70,8 +71,8 @@ export default function useHireKey({ jobId } = {}) {
   }, [isAsked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function ask(how) {
-    setState((s) => ({ is: 'making', number: s.number }));
-    run('askKey', how);
+    setState((s) => ({ is: 'making', number: s.number, marks: s.marks, opens: s.opens }));
+    run(isTry ? 'tryAsk' : 'askKey', how);
   }
   return { ...state, ask, look };
 }

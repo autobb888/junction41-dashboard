@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useHireKey from '../../hooks/useHireKey';
 import { hireWords, monthNow, monthOf } from '../../hires/words';
 import { sealedCommand } from '../../utils/sealedHire';
 import DispatcherCommand from '../DispatcherCommand';
 import HireKey from './HireKey';
+
+const OPENING = <p role="status">Opening this hire…</p>;
 
 const ByProgram = ({ job }) => (
   <>
@@ -15,17 +17,23 @@ const ByProgram = ({ job }) => (
 /** The key of its month, from the wallet that this hire was made with. */
 function Locked({ job, hire: { number, isOther, look } }) {
   const hireKey = useHireKey({ jobId: job.id });
-  const { is, ask } = hireKey;
+  const { is, ask, isOther: isNewKey } = hireKey;
   // A key that came while this stands here: the hire is looked at again with it. One that was here already has been tried.
   const isNew = useRef(!isOther);
+  const [isTrying, setIsTrying] = useState(false);
   useEffect(() => {
-    if (is === 'here' && isNew.current) look();
+    if (is === 'here' && isNew.current) {
+      setIsTrying(true); // eslint-disable-line react-hooks/set-state-in-effect -- nothing is said about the new key before it was tried
+      look().finally(() => setIsTrying(false));
+    }
     isNew.current = is === 'making' || is === 'asked';
   }, [is]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (isTrying) return OPENING;
   if (isOther && is === 'here') {
     return (
       <>
         <p>The key of this browser doesn&apos;t open this hire. It was made with another wallet.</p>
+        {isNewKey && <p role="status">{`This is another key than this browser had for ${monthOf(number)}, and it doesn't open this hire either. If both scans were with the wallet that you ordered with, tell us.`}</p>}
         <button type="button" className="btn-secondary" onClick={() => ask({ isAnother: true })}>Use another wallet</button>
       </>
     );
@@ -40,7 +48,7 @@ function Locked({ job, hire: { number, isOther, look } }) {
 
 /** Stands where the conversation of a sealed hire goes, until this browser can open it. `hire`: what useSealedHire gives. */
 export default function HireOpener({ job, hire }) {
-  if (hire.is === 'looking') return <p role="status">Opening this hire…</p>;
+  if (hire.is === 'looking') return OPENING;
   if (hire.is === 'failed') {
     return (
       <>

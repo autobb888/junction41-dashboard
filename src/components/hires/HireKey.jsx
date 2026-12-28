@@ -6,8 +6,8 @@ import WalletRequest from '../WalletRequest';
 
 const IN_THE_MIDDLE = { looking: 'Looking for the key in this browser…', making: 'Making the request…' };
 
-/** The key of this browser for the person's hires, until it is here. `hireKey`: what useHireKey gives. */
-export default function HireKey({ hireKey }) {
+/** The key of this browser for the person's hires, until it is here. `hireKey`: what useHireKey gives. `isTry`: it isn't kept (the key test page). */
+export default function HireKey({ hireKey, isTry = false }) {
   const { user } = useAuth();
   const title = useId();
   const { is, deeplink, note, outage, isOthers, problem, ask } = hireKey;
@@ -17,7 +17,7 @@ export default function HireKey({ hireKey }) {
   return (
     <section aria-labelledby={title} className="dataset-step">
       <h3 id={title}>Open your hires</h3>
-      {is !== 'asked' && (
+      {is !== 'asked' && !isTry && (
         <>
           <p>What you write in a hire is locked in this browser. Your wallet makes the key: one scan, once a month in each browser. The browser keeps it until you sign out. On a computer that isn&apos;t yours, sign out when you are done.</p>
           <p className="dataset-hint">The key comes from the Z seed of your wallet. Keep its words: with them a new phone opens your hires again.</p>

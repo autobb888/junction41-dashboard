@@ -8,6 +8,7 @@ import { enter as enterStore } from './keep.js';
 import { createHires } from './hire.js';
 import { createKeys } from './key.js';
 import { createOrders } from './order.js';
+import { createTry } from './tryKey.js';
 import { personKeyNumber, useVerusLib as giveLibrary } from './sdk/browser-hire/index.ts';
 
 /** `loadRaw` fetches the WebAssembly file. Returns `handle(message)`, a promise of the answer; an error is one too. */
@@ -26,12 +27,15 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
   const keys = createKeys({ network, me, library, locks, now });
   const orders = createOrders({ network, me, derives: keys.derives, library, locks, now });
   const hires = createHires({ network, me, derives: keys.derives, library, locks, now });
+  const tried = createTry({ network, me, library, locks, now });
   /** The month whose key it is about: that of a hire, or this one. The page never says a number. */
   const monthOf = async (jobId) => (jobId ? hires.numberOf(jobId) : personKeyNumber(Math.floor(now() / 1000)));
 
   const handlers = {
     key: async ({ jobId }) => keys.look(await monthOf(jobId)),
     askKey: async ({ jobId, isAnother }) => keys.ask(await monthOf(jobId), { isAnother }),
+    tryKey: tried.look,
+    tryAsk: tried.ask,
     seller: orders.look,
     order: orders.order,
     orderOf: orders.waiting,

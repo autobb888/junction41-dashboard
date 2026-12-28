@@ -8,7 +8,6 @@ const REQUEST_LASTS_MS = 30 * 60_000; // by this browser's clock. When the serve
 const POLL_LIMIT_MS = 15_000;
 const MOST_KEYS = 5; // of one month: more than one only for somebody with more than one wallet
 
-
 /** So that the server deletes the wallet's answer now. If this doesn't arrive, it does so when the request ends. */
 function forget(challengeId) {
   fetchWithin(`/v1/me/hire-key/${encodeURIComponent(challengeId)}`, { method: 'DELETE', ms: PRESS_LIMIT_MS }).catch(() => {});
@@ -16,7 +15,7 @@ function forget(challengeId) {
 
 /**
  * `me()` gives `{ person, store }`, `library()` waits until the Verus library can be used. How it stands is one of
- *   { is: 'here' }                         the key is in this browser
+ *   { is: 'here' }                         the key is in this browser. `isOther`: it has just come, and isn't the one that this browser had for this month
  *   { is: 'none' }                         it has to be asked for
  *   { is: 'asked', deeplink, until, … }    the wallet has to answer. `note`: why an answer didn't count; `outage`: why the server doesn't
  *                                          say how it stands; `isOthers`: another tab had asked already
@@ -35,8 +34,12 @@ export function createKeys({ network, me, library, locks, now }) {
     await library(); // before anything goes: a download that failed costs nobody a scan
     try {
       const { root: key, mark } = await openKeyAnswer({ keep: fromBytes(await store.unlock(keep)), requestId: challengeId, sealed, subtle: crypto.subtle });
-      await store.change(root(number), (saved) => ({ value: { keys: [{ root: key, mark }, ...(saved?.keys ?? []).filter((other) => other.mark !== mark)].slice(0, MOST_KEYS) } }));
-      return { is: 'here', number };
+      const isOther = await store.change(root(number), (saved) => {
+        const had = saved?.keys ?? [];
+        const others = had.filter((one) => one.mark !== mark);
+        return { value: { keys: [{ root: key, mark }, ...others].slice(0, MOST_KEYS) }, result: had.length > 0 && others.length === had.length };
+      });
+      return { is: 'here', number, ...(isOther && { isOther }) };
     } finally {
       await store.drop(asked(number));
       forget(challengeId);
@@ -87,13 +90,15 @@ export function createKeys({ network, me, library, locks, now }) {
     });
   }
 
-  /** What the secrets of this month's hires are made with. The newest key comes first. */
-  async function derives(number) {
-    const { store } = await me();
-    const saved = await store.get(root(number));
+  async function all(number) {
+    const saved = await (await me()).store.get(root(number));
     if (!saved) throw failure('NO_KEY');
-    return saved.keys.map((one) => deriveWith(crypto.subtle, one.root));
+    return saved.keys;
   }
+  /** What the secrets of this month's hires are made with. The newest key comes first. */
+  const derives = async (number) => (await all(number)).map((one) => deriveWith(crypto.subtle, one.root));
+  /** The short sign of each of them, which tells one key from another and isn't secret. */
+  const marks = async (number) => (await all(number)).map(({ mark }) => mark);
 
-  return { look, ask, derives };
+  return { look, ask, derives, marks };
 }
