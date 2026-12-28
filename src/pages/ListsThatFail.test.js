@@ -132,6 +132,20 @@ test('a next page that fails leaves the list, and "Try again" reads that page', 
   }
 });
 
+test('what can be hired now comes first only in the newest: an order that you choose stays whole', async () => {
+  answer = () => Response.json({ data: [{ ...row(1), hireable: false }, { ...row(2), hireable: true }], meta: { total: 2, hasMore: false } });
+  for (const what of ['pages/MarketplacePage.jsx', kind('compute')]) {
+    const m = await page(what);
+    assert.match(m.text(), /Thing 2.*Thing 1/, what);
+    for (const order of ['price', 'name']) {
+      m.change(m.find((n) => n.type === 'select'), order);
+      await flush();
+      assert.equal(calls.at(-1).params.get('sort'), order);
+      assert.match(m.text(), /Thing 1.*Thing 2/, `${what} ${order}`);
+    }
+  }
+});
+
 test("a seller's own page shows no numbers of the whole marketplace", async () => {
   answer = () => Response.json({ data: [{ id: 'iMe', name: 'mine', status: 'active' }], agents: { total: 9 } });
   const m = await page('pages/DashboardPage.jsx', 'mine');
