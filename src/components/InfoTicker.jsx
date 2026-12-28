@@ -144,9 +144,8 @@ export default function InfoTicker() {
             animated belt. The belt is ~15000px wide and GPU-animated; masking that
             moving layer anchored the transparent edge to the belt's box, so the fog
             drifted across and grew each scroll cycle then snapped back on loop. */}
-        <div style={{
+        <div className="ticker-window" style={{
           height: TICKER_HEIGHT,
-          overflow: 'hidden',
           WebkitMaskImage: 'linear-gradient(90deg, transparent, #000 5%, #000 92%, transparent)',
           maskImage: 'linear-gradient(90deg, transparent, #000 5%, #000 92%, transparent)',
         }}>
@@ -155,8 +154,8 @@ export default function InfoTicker() {
           }}>
             {/* Three rounds, and the belt moves by one: no seam */}
             {[...round, ...round, ...round].map((card, i) => (
-            <div key={i} className="inline-flex flex-col justify-center flex-shrink-0 px-4" style={{
-              height: TICKER_HEIGHT,
+            <div key={i} data-again={i >= cards.length || undefined} className="inline-flex flex-col justify-center flex-shrink-0 px-4" style={{
+              height: '100%',
               borderRight: '1px solid var(--border-subtle)',
               minWidth: 130,
             }}>

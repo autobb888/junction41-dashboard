@@ -78,8 +78,8 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
               <div style={{ fontSize: 13, color: 'var(--chat-text, #d1d5db)', marginBottom: 4 }}>
                 {req.requester === 'agent' ? 'The sovagent' : 'The buyer'} asks for {req.amount} {req.currency || NATIVE_CURRENCY}
               </div>
-              {req.reason && <div style={{ fontSize: 12, color: 'var(--chat-dim, #6b7280)', marginBottom: 4 }}>{req.reason}</div>}
-              {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #4b5563)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
+              {req.reason && <div style={{ fontSize: 12, color: 'var(--chat-dim, #838C9C)', marginBottom: 4 }}>{req.reason}</div>}
+              {req.breakdown && <div style={{ fontSize: 11, color: 'var(--chat-dim, #838C9C)', marginBottom: 8, fontStyle: 'italic' }}>{req.breakdown}</div>}
               {toSign?.id === req.id ? (
                 <SignPanel
                   action="say yes to it" says={toSign.says} message={toSign.text} busy={busy}

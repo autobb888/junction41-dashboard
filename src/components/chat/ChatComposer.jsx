@@ -67,7 +67,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
       {signsAsk && <div style={{ padding: '10px 14px', borderTop: '1px solid var(--chat-line, #1a1a2e)' }}>{signsAsk}</div>}
       {addBudgetOpen && !signsAsk && (
         <div style={{ padding: '8px 14px', borderTop: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', display: 'flex', gap: 8, alignItems: 'center', fontFamily: 'inherit' }}>
-          <span style={{ color: 'var(--chat-dim, #4b5563)', fontSize: 11 }}>add budget:</span>
+          <span style={{ color: 'var(--chat-dim, #838C9C)', fontSize: 11 }}>add budget:</span>
           <input type="number" value={addBudgetAmount} onChange={e => setAddBudgetAmount(e.target.value)} placeholder="amount"
             style={{ width: 80, background: 'transparent', border: '1px solid var(--chat-line, #1a1a2e)', borderRadius: 3, padding: '4px 6px', color: 'var(--chat-text, #d1d5db)', fontSize: 12, fontFamily: 'inherit', outline: 'none' }}
           />
@@ -80,7 +80,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
             style={{ padding: '4px 10px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(52,211,153,0.1)', color: '#34d399', border: '1px solid rgba(52,211,153,0.3)', borderRadius: 3 }}
           >{signsSteps(job) ? 'sign' : 'send'}</button>
           <button onClick={() => { setAddBudgetOpen(false); setAddBudgetAmount(''); setAddBudgetReason(''); }}
-            style={{ background: 'none', border: 'none', color: 'var(--chat-dim, #4b5563)', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit' }}
+            style={{ background: 'none', border: 'none', color: 'var(--chat-dim, #838C9C)', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit' }}
           >[x]</button>
         </div>
       )}
@@ -113,7 +113,7 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
           title="Add budget"
           style={{
             background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer',
-            padding: '8px 4px 8px 14px', color: addBudgetOpen ? '#A78BFA' : 'var(--chat-dim, #4b5563)',
+            padding: '8px 4px 8px 14px', color: addBudgetOpen ? '#A78BFA' : 'var(--chat-dim, #838C9C)',
             opacity: disabled ? 0.3 : 0.7, fontSize: 12, fontFamily: 'inherit',
             flexShrink: 0,
           }}
@@ -127,12 +127,12 @@ export default function ChatComposer({ chat, job, user, disabled, draft, onDraft
           aria-label="Attach"
           style={{
             background: 'none', border: 'none', cursor: disabled ? 'default' : 'pointer',
-            padding: '8px 6px 8px 14px', color: 'var(--chat-dim, #4b5563)',
+            padding: '8px 6px 8px 14px', color: 'var(--chat-dim, #838C9C)',
             opacity: disabled || uploading ? 0.3 : 0.7,
             fontSize: 14, lineHeight: 1, flexShrink: 0, fontFamily: 'inherit',
           }}
           onMouseEnter={e => { if (!disabled) { e.target.style.opacity = 1; e.target.style.color = '#34d399'; } }}
-          onMouseLeave={e => { e.target.style.opacity = disabled ? 0.3 : 0.7; e.target.style.color = 'var(--chat-dim, #4b5563)'; }}
+          onMouseLeave={e => { e.target.style.opacity = disabled ? 0.3 : 0.7; e.target.style.color = 'var(--chat-dim, #838C9C)'; }}
         >
           {uploading ? '...' : '+'}
         </button>

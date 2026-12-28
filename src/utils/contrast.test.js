@@ -21,3 +21,33 @@ test('the greys of text on the backgrounds of the site', () => {
     }
   }
 });
+
+test('the faint greys of the front page and of /developers, which stand on their own grounds', () => {
+  for (const text of ['--lp-text-dim', '--lp-text-ultra-dim']) {
+    for (const ground of ['--lp-bg', '--lp-surface', '--lp-surface-2']) {
+      const ratio = contrast(colour(text), colour(ground));
+      assert.ok(ratio >= 4.5, `${text} on ${ground}: ${ratio.toFixed(2)}`);
+    }
+  }
+});
+
+test('no page writes text in a grey of its own that is too dark to read', () => {
+  const src = new URL('../', import.meta.url);
+  for (const file of fs.readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.jsx'))) {
+    for (const [, hex] of fs.readFileSync(new URL(file, src), 'utf8').matchAll(/\bcolor: ?'(?:var\([\w-]+, )?(#[0-9A-Fa-f]{6})\)?'/g)) {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      const isGrey = Math.max(r, g, b) - Math.min(r, g, b) < 50 && Math.max(r, g, b) > 0x33;
+      if (isGrey) assert.ok(contrast(hex, colour('--bg-base')) >= 4.5, `${hex} in ${file}`);
+    }
+  }
+});
+
+test('whoever asked for less motion gets none that is endless, and can still read the belt', () => {
+  const parts = css.split('@media (prefers-reduced-motion: reduce) {');
+  assert.equal(parts.length, 2, 'one rule for all of them');
+  const rule = parts[1].slice(0, parts[1].indexOf('\n}'));
+  const all = rule.slice(rule.indexOf('*, *::before, *::after {'), rule.indexOf('}'));
+  for (const line of ['animation-duration: 0.01ms !important', 'animation-iteration-count: 1 !important', 'transition-duration: 0.01ms !important']) assert.ok(all.includes(line), line);
+  assert.match(rule, /\.ticker-window \{ overflow-x: auto;/);
+  assert.match(rule, /\.ticker-track > \[data-again\] \{ display: none; \}/);
+});

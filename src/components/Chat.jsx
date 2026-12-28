@@ -73,14 +73,14 @@ function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted
             background: !connected ? '#ef4444' : peerOnline ? '#34d399' : '#f59e0b',
             display: 'inline-block', boxShadow: connected ? `0 0 6px ${peerOnline ? '#34d39966' : '#f59e0b66'}` : 'none',
           }} title={!connected ? 'Disconnected' : peerOnline ? 'Peer online' : 'Peer offline'} />
-          <span style={{ fontSize: 12, color: '#6b7280', fontWeight: 500, letterSpacing: '0.03em' }}>
+          <span style={{ fontSize: 12, color: '#838C9C', fontWeight: 500, letterSpacing: '0.03em' }}>
             session
           </span>
         </div>
         <button
           onClick={() => setExpanded(!expanded)}
           style={{
-            background: 'none', border: 'none', color: '#4b5563',
+            background: 'none', border: 'none', color: '#838C9C',
             cursor: 'pointer', fontSize: 11, fontFamily: 'inherit',
             letterSpacing: '0.05em',
           }}
@@ -98,17 +98,17 @@ function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted
           <button
             type="button"
             onClick={chat.loadEarlier}
-            style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit', padding: '6px 0' }}
+            style={{ background: 'none', border: 'none', color: '#838C9C', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit', padding: '6px 0' }}
           >
             load earlier messages
           </button>
         )}
         {messages.length === 0 ? (
           <div style={{ padding: '40px 16px', textAlign: 'center' }}>
-            <p style={{ color: '#374151', fontSize: 12, fontFamily: 'inherit', marginBottom: 4 }}>
+            <p style={{ color: '#838C9C', fontSize: 12, fontFamily: 'inherit', marginBottom: 4 }}>
               -- no messages --
             </p>
-            <p style={{ color: '#1f2937', fontSize: 11, fontFamily: 'inherit' }}>
+            <p style={{ color: '#838C9C', fontSize: 11, fontFamily: 'inherit' }}>
               waiting for input...
             </p>
           </div>
@@ -139,7 +139,7 @@ function OpenChat({ jobId, job, datasetAnswer, onJobStatusChanged, onJobAccepted
       {/* Typing indicator */}
       {typingUser && (
         <div style={{
-          padding: '3px 14px', fontSize: 11, color: '#374151',
+          padding: '3px 14px', fontSize: 11, color: '#838C9C',
           fontFamily: 'inherit',
         }}>
           <TypingName verusId={typingUser} /> typing<span style={{ animation: 'blink 1s step-end infinite' }}>_</span>

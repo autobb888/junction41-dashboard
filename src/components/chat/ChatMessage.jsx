@@ -102,8 +102,8 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         }}>
           {isMe ? 'you' : isSeller ? 'buyer' : (job.seller?.name || 'seller')}
         </span>
-        <span style={{ color: '#2a2a3a', fontSize: 11 }}>&rsaquo;</span>
-        <span style={{ fontSize: 10, color: 'var(--chat-dim, #374151)', fontFamily: 'inherit' }}>
+        <span style={{ color: '#838C9C', fontSize: 11 }}>&rsaquo;</span>
+        <span style={{ fontSize: 10, color: 'var(--chat-dim, #838C9C)', fontFamily: 'inherit' }}>
           <ResolvedId address={msg.senderVerusId} size="sm" showAddress={false} />
         </span>
         {msg.signed && (
@@ -113,11 +113,11 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
         {isFlagged && (
           <span style={{ fontSize: 9, color: '#eab308', fontFamily: 'inherit' }}>flagged</span>
         )}
-        <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--chat-dim, #1f2937)', fontFamily: 'inherit' }}>
+        <span style={{ marginLeft: 'auto', fontSize: 10, color: 'var(--chat-dim, #838C9C)', fontFamily: 'inherit' }}>
           {sentAt ? sentAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
         </span>
         {isMe && (
-          <span style={{ fontSize: 10, color: 'var(--chat-dim, #374151)' }}>
+          <span style={{ fontSize: 10, color: 'var(--chat-dim, #838C9C)' }}>
             {Object.keys(readReceipts).length > 0 ? '\u2713\u2713' : '\u2713'}
           </span>
         )}
@@ -132,7 +132,7 @@ export default function ChatMessage({ msg, job, user, readReceipts, jobId }) {
           <span style={{ flexShrink: 0 }}>!</span>
           <span>
             {reason.what}
-            {reason.flags && <span style={{ color: '#a16207', marginLeft: 6 }}>({reason.flags})</span>}
+            {reason.flags && <span style={{ color: '#CA8A04', marginLeft: 6 }}>({reason.flags})</span>}
           </span>
         </div>
       )}

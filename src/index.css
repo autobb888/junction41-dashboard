@@ -896,8 +896,8 @@ details + section.seller-promises { margin-top: 10px; }
   --lp-warm-dim: rgba(245, 158, 11, 0.07);
   --lp-warm-glow: rgba(245, 158, 11, 0.15);
   --lp-text: #F0F2F5;
-  --lp-text-dim: #64748B;
-  --lp-text-ultra-dim: #334155;
+  --lp-text-dim: #94A3B8;
+  --lp-text-ultra-dim: #7886A0;
   --lp-border: rgba(255, 255, 255, 0.06);
   --lp-border-accent: rgba(52, 211, 153, 0.20);
   --lp-border-green: rgba(56, 189, 248, 0.15);
@@ -1263,10 +1263,23 @@ details + section.seller-promises { margin-top: 10px; }
 }
 @keyframes j41-shimmer { to { background-position: 200% center; } }
 
+/* The belt with prices (InfoTicker.jsx) */
+.ticker-window { overflow: hidden; }
+
+/* Somebody asked their computer for less motion: every movement is at its end at once, and no endless one goes round. It counts for
+   the ones that stand at an element too. What moves must be readable where it ends. */
 @media (prefers-reduced-motion: reduce) {
-  .marketplace-card:hover::after, .card:hover::after, .featured-card:hover::after,
-  .j41-step-pulse, .j41-hero-orb, .j41-shimmer { animation: none; }
-  .ticker-track { animation: none !important; } /* its own rule stands at the element */
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+  /* The belt stands still, holds each card once, and is moved by hand. */
+  .ticker-window { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+  .ticker-track > [data-again] { display: none; }
 }
 
 /* ── Swam manager ───────────────────────────────────────────────────────────────────────────────
@@ -1479,7 +1492,6 @@ button.swam-fold:hover { color: var(--text-primary); }
   .swam-under button { padding: 7px 0; }
   .swam-commands button { padding: 9px; }
 }
-@media (prefers-reduced-motion: reduce) { .swam-spin::before { animation: none; } }
 
 /* A listing: the button that puts it on a message, the message being written, and the card in the conversation */
 .use-in-chat { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 4px 9px; border-radius: 7px; font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--accent); background: var(--bg-elevated); border: 1px solid var(--border-accent); }
@@ -1548,9 +1560,6 @@ button.swam-fold:hover { color: var(--text-primary); }
   .swam-backdrop[data-size='large'] { padding: 0; }
   .swam-panel[data-size='large'] { border: none; border-radius: 0; }
   .swam-fact { grid-template-columns: 96px minmax(0, 1fr); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .swam-map > svg path[data-state='working'] { animation: none; }
 }
 
 /* The action card */

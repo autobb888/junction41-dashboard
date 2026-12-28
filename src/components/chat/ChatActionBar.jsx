@@ -380,7 +380,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           <span style={{ marginRight: 4 }}>err:</span> {actionError}
           <button
             onClick={() => setActionError(null)}
-            style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--chat-dim, #4b5563)', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit' }}
+            style={{ marginLeft: 'auto', background: 'none', border: 'none', color: 'var(--chat-dim, #838C9C)', cursor: 'pointer', fontSize: 11, fontFamily: 'inherit' }}
           >
             [x]
           </button>

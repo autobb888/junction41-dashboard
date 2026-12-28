@@ -60,3 +60,10 @@ test('each price names the page of its maker where it was read, and the examples
   const of = (name) => LLM_MODELS.find((row) => row.name === name).output * 50;
   assert.ok(said(m).includes(`$${of('claude-opus-5-6').toFixed(2)}`));
 });
+
+test('each card stands once without the mark that takes it away where the belt stands still', async (t) => {
+  const m = await ticker(t);
+  const cards = m.hosts().filter((n) => n.type === 'div' && m.textOf(n).includes(LLM_MODELS[0].name) && /flex-shrink-0/.test(n.props.className ?? ''));
+  assert.ok(cards.length >= 3);
+  assert.equal(cards.filter((n) => !n.props['data-again']).length, 1);
+});

@@ -53,7 +53,7 @@ export default function SignDemoPage() {
       >
         Sign Border Variants
       </h1>
-      <p style={{ color: '#64748B', textAlign: 'center', marginBottom: '48px', fontSize: '14px' }}>
+      <p style={{ color: '#94A3B8', textAlign: 'center', marginBottom: '48px', fontSize: '14px' }}>
         No post. No rotation. Pick your border treatment.
       </p>
 
