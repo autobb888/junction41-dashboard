@@ -11,6 +11,7 @@ import usePageTitle from './hooks/usePageTitle';
 import SwamGate, { SwamSignedOut } from './swam/SwamGate';
 import { SwamProvider } from './swam/SwamContext';
 import { ToastProvider } from './components/Toast';
+import AlarmProvider from './components/Alarms';
 import ErrorBoundary from './components/ErrorBoundary';
 import { WindowPart } from './components/Part';
 import { later } from './utils/later';
@@ -200,10 +201,12 @@ export default function App() {
         <AuthProvider>
           <IdentityProvider>
             <ToastProvider>
-              <SwamProvider>
-                <AppRoutes />
-              </SwamProvider>
-              <GlobalAuthModal />
+              <AlarmProvider>
+                <SwamProvider>
+                  <AppRoutes />
+                </SwamProvider>
+                <GlobalAuthModal />
+              </AlarmProvider>
             </ToastProvider>
           </IdentityProvider>
         </AuthProvider>

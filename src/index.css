@@ -253,6 +253,10 @@ details + section.seller-promises { margin-top: 10px; }
 
 /* What lies in a sealed hire, and the command that reads it */
 .sealed-contents { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.alarms { position: fixed; z-index: 9998; top: 0; left: 0; right: 0; display: grid; justify-items: center; gap: 8px; padding: 12px; pointer-events: none; }
+.alarms > div { pointer-events: auto; width: 100%; max-width: 640px; padding: 14px 16px; border: 2px solid #F87171; border-radius: 12px; background: #3B1113; color: #FEE2E2; font-size: var(--text-base); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.alarms > div > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.alarm-code { margin-top: 6px; font-size: var(--text-sm); overflow-wrap: anywhere; user-select: all; }
 .sealed-more { align-self: flex-start; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .sealed-list { font-size: var(--text-sm); max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
 .swam-stream .sealed-list { max-height: 70vh; font-size: inherit; }

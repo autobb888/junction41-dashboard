@@ -1,8 +1,10 @@
 // Who is signed in. Everything open in the swam manager hangs on this, so only an answer from the server signs you out.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { enter } from '../hires/keep.js';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
+import { tinyIdb } from '../test-utils/tinyIdb.js';
 
 const PROBE = `
   import { createElement } from 'react';
@@ -248,4 +250,29 @@ test('a page that the browser kept aside and shows again looks whether somebody 
   m.act(() => shown.forEach((look) => look()));
   assert.equal(m.text(), 'out');
   assert.deepEqual(owners(), []);
+});
+
+test('sealed hires: what is kept of them is this person\'s alone, and signing out empties it first, then tells the server', async () => {
+  const idb = globalThis.indexedDB = tinyIdb();
+  try {
+    await (await enter('iOther')).put('root/11', { root: 'theirs' });
+    const m = await openWithKeys();
+    const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
+    await settle();
+    assert.equal(m.text(), 'iMe');
+    assert.equal('root/11' in idb.all(), false, 'somebody else had signed in here before');
+    const keep = await enter('iMe');
+    await keep.put('root/11', { root: 'mine' });
+    globalThis.__expire();
+    await settle();
+    assert.equal('root/11' in idb.all(), true, 'a session that ends removes nothing');
+    await globalThis.__auth.refreshUser();
+    let atTheServer;
+    globalThis.fetch = async () => { atTheServer = Object.keys(idb.all()); throw new TypeError('network'); };
+    assert.equal(await globalThis.__auth.logout(), true);
+    assert.deepEqual(atTheServer, []);
+    await assert.rejects(keep.put('root/11', { root: 'late' }), { code: 'FORGOTTEN' });
+    globalThis.indexedDB = { open() { throw new Error('broken'); } };
+    assert.equal(await globalThis.__auth.logout(), false, 'and whoever signs out is told');
+  } finally { delete globalThis.indexedDB; }
 });

@@ -1,13 +1,18 @@
 import { ChevronDown, LogOut, TriangleAlert } from 'lucide-react';
+import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
 import { useWarning } from '../../hooks/useWarning';
 import { linesOf } from '../../utils/warningLines';
 import MenuButton, { MenuLinks } from './MenuButton';
 import { siteNav } from './siteNav';
 
+const CANT_FORGET = "You are signed out, but this browser couldn't delete the key of your hires. Delete the data of this website in its settings.";
+
 /** Who you are signed in as, your own pages, and Sign Out. `compact` shows only the round initials. */
 export default function AccountMenu({ compact = false }) {
   const { user, logout, isAdmin } = useAuth();
+  const alarm = useAlarm();
+  const signOut = async () => { if (!await logout()) alarm(CANT_FORGET, 'KEY_NOT_DELETED'); };
 
   // Generate avatar initials + color from name
   const displayName = user?.identityName || user?.verusId || '';
@@ -46,7 +51,7 @@ export default function AccountMenu({ compact = false }) {
       <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
         <button
           type="button"
-          onClick={logout}
+          onClick={signOut}
           className="hover-danger flex items-center gap-3 px-4 py-2.5 text-sm w-full transition-colors"
           style={{ color: 'var(--text-secondary)' }}
         >

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState, useEffect } f
 import { setSessionExpiredHandler } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
+import { forgetAll, keepOnly } from '../hires/keep';
 
 const AuthContext = createContext(null);
 
@@ -89,7 +90,9 @@ export function AuthProvider({ children }) {
 
   // A sale's key is its buyer's alone. A session that ended says nothing new: its owner may sign in again and go on.
   useEffect(() => {
-    if (user) forgetKeys(user.verusId);
+    if (!user) return;
+    forgetKeys(user.verusId);
+    keepOnly(user.verusId); // the same for what is kept of sealed hires
   }, [user]);
 
   // Signing out forgets every key, but after the next draw: until then the page still works, and could store one.
@@ -191,7 +194,9 @@ export function AuthProvider({ children }) {
     await checkSession();
   }
 
+  /** False when this browser couldn't delete what it keeps of sealed hires. That goes first: the server may not answer. */
   async function logout() {
+    const hasForgotten = await forgetAll();
     try {
       await fetch(`${API_BASE}/auth/logout`, {
         method: 'POST',
@@ -202,6 +207,7 @@ export function AuthProvider({ children }) {
     }
     signedOut();
     saySignOut();
+    return hasForgotten;
   }
 
   return (
