@@ -217,6 +217,17 @@ const set = (datasetId, over = {}) => ({
 const datasets = (rows, sellerCatalogState = 'verified', nextCursor = null) => routes.push([/\/v1\/datasets\?/, json({ data: rows, nextCursor, sellerCatalogState })]);
 const hireSet = (m, id) => m.hosts().find((n) => n.type === 'button' && n.props['aria-label'] === `Hire Set ${id}`);
 
+test('a model says what its tokens cost, and its icons to copy have names', async () => {
+  const model = { serviceType: 'api-endpoint', modelPricing: [{ model: 'x', inputTokenRate: 0.0000005, outputTokenRate: 0.000001 }] };
+  const m = await page({}, model);
+  const text = m.text().replace(/\s+/g, ' ');
+  assert.match(text, /from 0\.5 VRSCTEST per 1M tokens/);
+  assert.doesNotMatch(text, /per 1M tok\b|API Provider/);
+  for (const button of m.hosts().filter((n) => n.type === 'button')) assert.ok(m.textOf(button).trim() || button.props['aria-label'] || button.props.title, 'a button without a name');
+  routes.length = 0;
+  assert.match((await page({}, { ...model, price: 0, modelPricing: [] })).text().replace(/\s+/g, ' '), /named no price for its tokens/);
+});
+
 test('a seller that sells by dataset shows its datasets, and the listing leads to them, not to a dead button', async () => {
   const focused = [];
   globalThis.document.getElementById = (id) => ({ scrollIntoView() {}, focus: () => focused.push(id) });
@@ -474,15 +485,4 @@ test('a seller by invitation: the page says it once, and hands it to the window;
   assert.ok(!m.text().includes('picks who can order'));
   m.click(hireButton(m));
   assert.equal(globalThis.__modal.service.sellerPicks, undefined);
-});
-
-test('a model says what its tokens cost, and its icons to copy have names', async () => {
-  const model = { serviceType: 'api-endpoint', modelPricing: [{ model: 'x', inputTokenRate: 0.0000005, outputTokenRate: 0.000001 }] };
-  const m = await page({}, model);
-  const text = m.text().replace(/\s+/g, ' ');
-  assert.match(text, /from 0\.5 VRSCTEST per 1M tokens/);
-  assert.doesNotMatch(text, /per 1M tok\b|API Provider/);
-  for (const button of m.hosts().filter((n) => n.type === 'button')) assert.ok(m.textOf(button).trim() || button.props['aria-label'] || button.props.title, 'a button without a name');
-  routes.length = 0;
-  assert.match((await page({}, { ...model, price: 0, modelPricing: [] })).text().replace(/\s+/g, ' '), /named no price for its tokens/);
 });
