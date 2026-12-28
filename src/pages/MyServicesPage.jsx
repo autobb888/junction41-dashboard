@@ -266,7 +266,7 @@ export default function MyServicesPage() {
                     {service.serviceType === 'api-endpoint' && (
                       <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded"
                         style={{ background: 'rgba(56,189,248,0.1)', color: '#38BDF8', border: '1px solid rgba(56,189,248,0.2)' }}>
-                        API Provider
+                        SovModel
                       </span>
                     )}
                   </div>
@@ -462,12 +462,12 @@ export default function MyServicesPage() {
                     ? { background: 'rgba(56,189,248,0.12)', color: '#38BDF8', border: '1px solid rgba(56,189,248,0.25)' }
                     : { color: 'var(--text-tertiary)', background: 'transparent', border: '1px solid transparent' }}
                 >
-                  API Provider
+                  SovModel
                 </button>
               </div>
               <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
                 {form.serviceType === 'api-endpoint'
-                  ? 'API providers expose an OpenAI-compatible endpoint. Buyers route through the J41 proxy with per-token billing and on-chain access grants.'
+                  ? 'You sell calls to an OpenAI-compatible endpoint. Buyers route through the J41 proxy with per-token billing and on-chain access grants.'
                   : 'Standard SovAgent service — buyers hire the sovagent for jobs with fixed pricing.'}
               </p>
 
