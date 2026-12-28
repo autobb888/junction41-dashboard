@@ -9,7 +9,7 @@ import { RUN_BY } from '../test-utils/runBy.js';
 const nothing = 'export default function Stub() { return null; }';
 const stubs = {
   'context/AuthContext': `export function useAuth() { return { user: globalThis.testUser }; }`,
-  './Toast': 'export function useToast() { return () => {}; }', './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing, 'react-qr-code': nothing,
+  './Toast': 'export function useToast() { return (words) => globalThis.testToasts.push(words); }', './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing, 'react-qr-code': nothing,
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => {};',
 };
 const waitAll = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -17,7 +17,7 @@ const mount = await loadForMount('components/HireModal.jsx', { stubs });
 
 let warning, order, found, take, asked, posts, open, hired;
 beforeEach(() => {
-  warning = null; asked = []; posts = []; open = []; hired = [];
+  warning = null; globalThis.testToasts = []; asked = []; posts = []; open = []; hired = [];
   found = () => answer(listed(ENTRY));
   order = () => answer(orderFacts());
   take = (body) => answer({ id: 'j1', jobHash: body.line ? texts.hireRef(body.line) : 'aa' });
@@ -70,6 +70,7 @@ test('the new order: what is signed is what is sent, with what this page reads, 
   assert.deepEqual(posts.map((p) => p.body), [{ line, words: 'A haiku about rain', signature: 'AbCd=' }]);
   assert.match(posts[0].headers['X-J41-Reads'], /(^| )hire-1( |$)/);
   assert.equal(hired.length, 1);
+  assert.deepEqual(globalThis.testToasts, ['Your order is sent']);
 });
 
 test('before it is signed the page says it in plain words, and the text itself can be opened', async () => {
@@ -419,6 +420,7 @@ test('the phone: an offer that changed meanwhile stands here before anybody sign
   assert.match(n.text(), /The seller has changed this listing\./);
   await confirm();
   assert.equal(wrote().at(-1), 'POST /v1/jobs/consent/confirm/c1');
+  assert.deepEqual(globalThis.testToasts, ['Your order is sent']);
   const o = await byPhone();
   found = () => answer({ code: 'NOT_FOUND' }, 503);
   await o.go();

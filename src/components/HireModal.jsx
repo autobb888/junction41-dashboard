@@ -305,7 +305,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       if (isNew && data.data?.jobHash !== newLine.ref) throw new Error("Junction41 answered with another hire than the one that you signed. Don't pay anything. Look at your jobs first.");
 
       clearDraft();
-      addToast?.('Job created successfully');
+      addToast?.('Your order is sent');
       onSuccess?.(data.data);
       onClose();
     } catch (err) {
@@ -428,7 +428,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Could not complete the hire');
       clearDraft();
-      addToast?.('Job created successfully');
+      addToast?.('Your order is sent');
       onSuccess?.(data.data);
       onClose();
     } catch (err) {
