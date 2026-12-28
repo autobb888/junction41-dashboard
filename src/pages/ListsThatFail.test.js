@@ -10,15 +10,16 @@ const STUBS = {
   'react-router-dom': `
     import { createElement } from 'react';
     export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); }
+    export function Navigate() { return null; }
     export function useNavigate() { return () => {}; }
     export function useLocation() { return { pathname: '/listings' }; }
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), () => {}]; }
     export function useParams() { return { id: 'b1' }; }`,
-  'context/AuthContext': 'export function useAuth() { return { user: null, loading: false, requireAuth() {} }; }',
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.__me, loading: false, requireAuth() {} }; }',
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'swam/SwamContext': 'export function useSwam() { return { hired() {} }; }',
   '/Toast': 'export function useToast() { return () => {}; }',
-  '/VerticalSwitcher': none, '/AgentAvatar': none, '/AuthenticityBadge': none, '/PostBountyModal': none, '/HireModal': none, '/UseInChat': none,
+  '/VerticalSwitcher': none, '/AgentAvatar': none, '/AuthenticityBadge': none, '/PostBountyModal': none, '/HireModal': none, '/UseInChat': none, '/MyWarnings': none, '/MyAuthenticityPanel': none,
 };
 const kind = (key) => `import { createElement } from 'react'; import { KindMarketplacePage } from './pages/ComputeMarketplacePage'; export default function P() { return createElement(KindMarketplacePage, { verticalKey: '${key}' }); }`;
 const row = (n) => ({ id: `s${n}`, verusId: 'iSeller', name: `Thing ${n}`, title: `Thing ${n}`, agentName: 'Seller', price: 1, amount: 1, currency: 'VRSCTEST', status: 'open', hireable: true });
@@ -30,18 +31,25 @@ const LISTS = [
   [kind('data'), /are for sale right now/, '/v1/datasets'],
   ['pages/BountiesPage.jsx', /No open bounties yet/, '/v1/bounties'],
   ['pages/BountiesPage.jsx', /Nobody asks for data right now/, '/v1/wanted', 'kind=data'],
+  // Your own, signed in.
+  ['pages/DashboardPage.jsx', /No sovagents yet/, '/v1/agents', 'mine'],
+  ['pages/MyServicesPage.jsx', /No services yet/, '/v1/me/services', 'mine'],
+  ['pages/InboxPage.jsx', /No pending items/, '/v1/me/inbox', 'mine'],
+  ['pages/JobsPage.jsx', /No jobs yet/, '/v1/me/jobs', 'mine'],
 ];
+const ME = { verusId: 'iMe', identityName: 'me' }; // one object, as the site keeps it
 
 let answer, calls, mounted;
 beforeEach(() => {
   calls = []; mounted = [];
   globalThis.window = { location: { origin: 'http://x', pathname: '/listings' }, history: { state: null } };
   globalThis.document = { title: '', visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: { style: {} } };
+  Object.assign(globalThis.window, { innerWidth: 1200, addEventListener() {}, removeEventListener() {} });
   globalThis.sessionStorage = globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.fetch = async (url, init = {}) => {
     const [path, query] = String(url).split('?');
     const params = new URLSearchParams(query);
-    if (path.startsWith('/v1/services/')) return Response.json({ data: [] });
+    if (path.startsWith('/v1/services/') || path.startsWith('/v1/me/authenticity') || path === '/v1/version') return Response.json({ data: [] });
     calls.push({ path, params });
     const got = answer(params, init.signal);
     return got instanceof Promise ? got : got.clone();
@@ -51,6 +59,7 @@ afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
 async function page(what, search = '') {
   globalThis.__search = search;
+  globalThis.__me = search === 'mine' ? ME : null;
   const m = (await loadForMount(what.endsWith('.jsx') ? what : null, { source: what.endsWith('.jsx') ? null : what, stubs: STUBS }))({});
   mounted.push(m);
   await flush();
@@ -64,12 +73,12 @@ for (const [what, empty, path, search] of LISTS) {
     answer = () => Response.json({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, { status: 429 });
     const m = await page(what, search);
     assert.equal(alerts(m).length, 1, m.text());
-    assert.match(m.textOf(alerts(m)[0]), /Couldn.t load the .*Try again/s);
+    assert.match(m.textOf(alerts(m)[0]), /Couldn.t load (the|your) .*Try again/s);
     assert.doesNotMatch(m.text(), empty);
-    assert.doesNotMatch(m.text(), /Be the first|0 .* available|Loading|\b0 listed/);
+    assert.doesNotMatch(m.text(), /Be the first|0 .* available|Loading|\b0 (listed|as buyer)/);
     assert.equal(calls.filter((c) => c.path === path).length, 1, 'asked once');
 
-    answer = () => Response.json({ data: [], meta: { total: 0 } });
+    answer = () => Response.json({ data: [], meta: { total: 0, asBuyer: {}, asSeller: {} } });
     m.click(m.button('Try again'));
     await flush();
     assert.equal(alerts(m).length, 0);
@@ -119,4 +128,11 @@ test('a next page that fails leaves the list, and "Try again" reads that page', 
     assert.match(m.text(), /Thing 1.*Thing 2/, `${what}: added, not in its place`);
     assert.equal(alerts(m).length, 0);
   }
+});
+
+test("a seller's own page shows no numbers of the whole marketplace", async () => {
+  answer = () => Response.json({ data: [{ id: 'iMe', name: 'mine', status: 'active' }], agents: { total: 9 } });
+  const m = await page('pages/DashboardPage.jsx', 'mine');
+  assert.deepEqual([...new Set(calls.map((c) => c.path))].filter((p) => /stats/.test(p)), []);
+  assert.doesNotMatch(m.text(), /All sovagents/);
 });

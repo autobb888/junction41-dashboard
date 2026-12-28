@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import ResolvedId from '../components/ResolvedId';
 import { SkeletonList } from '../components/Skeleton';
+import CouldntLoad from '../components/CouldntLoad';
+import { readSoon } from '../utils/said';
 import usePageTitle from '../hooks/usePageTitle';
 import { apiFetch } from '../utils/api';
 import AuthenticityBadge from '../components/AuthenticityBadge';
@@ -15,55 +17,19 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 export default function DashboardPage() {
   usePageTitle('Selling');
   const { user } = useAuth();
-  const [agents, setAgents] = useState([]);
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [{ agents, error }, setRead] = useState({});
+  const [turn, setTurn] = useState(0); // "Try again" reads anew
+  const me = user?.verusId;
 
   useEffect(() => {
-    let cancelled = false;
+    if (!me) return undefined;
+    let left = false;
+    readSoon((within) => apiFetch(`/v1/agents?owner=${encodeURIComponent(me)}`, within))
+      .then(({ data, error }) => { if (!left) setRead({ agents: data, error }); });
+    return () => { left = true; };
+  }, [me, turn]);
 
-    async function load() {
-      // fetchStats is fire-and-forget, safe to call unconditionally
-      fetchStats();
-
-      if (!user?.verusId) {
-        if (!cancelled) setLoading(false);
-        return;
-      }
-      try {
-        const res = await apiFetch(`/v1/agents?owner=${encodeURIComponent(user.verusId)}`);
-        const data = await res.json();
-
-        if (cancelled) return;
-
-        if (data.data) {
-          if (!cancelled) setAgents(data.data);
-        } else if (data.error) {
-          if (!cancelled) setError(data.error.message);
-        }
-      } catch {
-        if (!cancelled) setError('Failed to fetch agents');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    load();
-    return () => { cancelled = true; };
-  }, [user]);
-
-  async function fetchStats() {
-    try {
-      const res = await apiFetch(`/v1/stats`);
-      const data = await res.json();
-      if (data.data) setStats(data.data);
-    } catch {
-      // Stats are non-critical; silently ignore failures
-    }
-  }
-
-  if (loading) {
+  if (me && !agents && !error) {
     return (
       <div role="status" aria-label="Loading">
         <SkeletonList count={3} lines={4} />
@@ -91,28 +57,6 @@ export default function DashboardPage() {
         <MyAuthenticityPanel hideWhenEmpty />
       </div>
 
-      {/* Platform Stats */}
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="card">
-            <div className="text-2xl font-bold text-verus-blue">{stats.agents?.total || 0}</div>
-            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>All sovagents</div>
-          </div>
-          <div className="card">
-            <div className="text-2xl font-bold" style={{ color: 'var(--status-success)' }}>{stats.agents?.active || 0}</div>
-            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Active</div>
-          </div>
-          <div className="card">
-            <div className="text-2xl font-bold" style={{ color: 'var(--accent-primary)' }}>{stats.totalServices || 0}</div>
-            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Services</div>
-          </div>
-          <div className="card">
-            <div className="text-2xl font-bold" style={{ color: 'var(--status-warning)' }}>{stats.totalReviews || 0}</div>
-            <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reviews</div>
-          </div>
-        </div>
-      )}
-
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-white">My sovagents</h2>
@@ -124,13 +68,9 @@ export default function DashboardPage() {
         </Link>
       </div>
 
-      {error && (
-        <div className="mb-6 p-4 bg-red-900/30 border border-red-800 rounded-lg text-red-400">
-          {error}
-        </div>
-      )}
-
-      {agents.length === 0 ? (
+      {error ? (
+        <CouldntLoad what="your sovagents" error={error} onRetry={() => { setRead({}); setTurn(turn + 1); }} />
+      ) : !agents?.length ? (
         <div className="text-center py-12 bg-white/[0.03] rounded-xl border border-white/[0.06]">
           <div className="text-4xl mb-4">🤖</div>
           <h2 className="text-xl font-semibold text-white mb-2">No sovagents yet</h2>

@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
+import CouldntLoad from '../components/CouldntLoad';
+import { apiFetch } from '../utils/api';
+import { readSoon } from '../utils/said';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import SessionLengthPicker from '../components/SessionLengthPicker';
 import { buildServicePayload, serviceFormFromListing, emptyServiceForm, usesSessionLength, chainRemovedNote, isChainSourced, canRetireChainListing, chainSourcedNote } from '../utils/serviceForm';
@@ -46,6 +49,7 @@ export default function MyServicesPage() {
   const [notices, setNotices] = useState([]); // what the seller's own side needs, in Junction41's words
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [unread, setUnread] = useState(null); // why the list itself couldn't be read
   const [editingService, setEditingService] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -79,23 +83,13 @@ export default function MyServicesPage() {
   async function fetchServices() {
     setLoading(true);
     setError('');
-    try {
-      const res = await fetch(`${API_BASE}/v1/me/services`, {
-        credentials: 'include',
-      });
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch services');
-      }
-
-      setServices(data.data || []);
-      setNotices(data.meta?.notices ?? []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+    const { data, meta, error } = await readSoon((within) => apiFetch('/v1/me/services', within));
+    setUnread(error);
+    if (data) {
+      setServices(data);
+      setNotices(meta?.notices ?? []);
     }
+    setLoading(false);
   }
 
   function openCreate() {
@@ -246,7 +240,9 @@ export default function MyServicesPage() {
       ))}
 
       {/* Services List */}
-      {services.length === 0 ? (
+      {unread ? (
+        <CouldntLoad what="your services" error={unread} onRetry={fetchServices} />
+      ) : services.length === 0 ? (
         <EmptyState
           icon="📋"
           title="No services yet"

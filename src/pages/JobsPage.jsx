@@ -6,6 +6,7 @@ import UncheckedClaim from '../components/UncheckedClaim';
 import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import CopyButton from '../components/CopyButton';
+import CouldntLoad from '../components/CouldntLoad';
 import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import DisputeModal from '../components/DisputeModal';
@@ -31,6 +32,7 @@ import { fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { NO_PAYMENT } from '../utils/paymentState';
 import { isSale, saleTimes, saleView } from '../utils/saleStage';
 import { payeeUnnamed } from '../utils/payee';
+import { readSoon } from '../utils/said';
 import SaleBadge from '../components/datasets/SaleBadge';
 import SaleCard from '../components/datasets/SaleCard';
 import { formatDate, formatDateTime } from '../utils/date';
@@ -197,10 +199,9 @@ export default function JobsPage({ buyerInSwam = false }) {
     let url = `${API_BASE}/v1/me/jobs?`;
     if (filter !== 'all') url += `role=${filter}&`;
     if (statusFilter) url += `status=${statusFilter}&`;
-    const res = await fetch(`${url}limit=${PAGE}&offset=${page * PAGE}`, { credentials: 'include', ...(filter === 'seller' && asSeller(server)) });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch jobs');
-    return data;
+    const read = await readSoon(({ signal }) => fetch(`${url}limit=${PAGE}&offset=${page * PAGE}`, { credentials: 'include', signal, ...(filter === 'seller' && asSeller(server)) }));
+    if (read.error) throw read.error;
+    return read;
   }
 
   /** Reads the pages that are shown again, or with `from` the ones after them. */
@@ -222,7 +223,7 @@ export default function JobsPage({ buyerInSwam = false }) {
     } catch (err) {
       if (mine !== asked.current) return;
       if (!more) setJobs([]);
-      setError(err.message);
+      setError(err);
     }
     setLoading(false);
     setReadingMore(false);
@@ -250,7 +251,7 @@ export default function JobsPage({ buyerInSwam = false }) {
         <div>
           <h1 className="text-2xl font-bold text-white">Jobs</h1>
           <p className="text-gray-400 mt-1">
-            {totalAsBuyer} as buyer · {totalAsSeller} as seller
+            {counted && `${totalAsBuyer} as buyer · ${totalAsSeller} as seller`}
             {pendingAsSeller > 0 && (
               <span className="text-yellow-400 ml-2">
                 ({pendingAsSeller} pending requests)
@@ -304,10 +305,7 @@ export default function JobsPage({ buyerInSwam = false }) {
       {loading ? (
         <SkeletonList count={3} lines={3} />
       ) : error && jobs.length === 0 ? (
-        <div role="alert" className="bg-red-900/50 border border-red-700 rounded-lg p-4 text-red-300">
-          <p>{error}</p>
-          <button type="button" className="btn-secondary text-sm mt-3" onClick={() => fetchJobs()}>Try again</button>
-        </div>
+        <CouldntLoad what="your jobs" error={error} onRetry={() => fetchJobs()} />
       ) : jobs.length === 0 ? (
         <EmptyState
           icon="💼"
@@ -326,8 +324,8 @@ export default function JobsPage({ buyerInSwam = false }) {
               onAnswered={() => readOne(job.id)}
             />
           ))}
-          {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-          {pages * PAGE < total && (
+          {error && <CouldntLoad what="more of your jobs" error={error} onRetry={() => fetchJobs({ from: pages, to: pages + 1 })} />}
+          {!error && pages * PAGE < total && (
             <div className="flex items-center gap-3">
               <button type="button" className="btn-secondary text-sm" disabled={readingMore} onClick={() => fetchJobs({ from: pages, to: pages + 1 })}>{readingMore ? 'Loading…' : 'Show more'}</button>
               <span className="text-sm text-gray-400">{jobs.length} of {total}</span>
