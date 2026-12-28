@@ -39,6 +39,7 @@ import BrandPage from './pages/BrandPage';
 import MyBrandPage from './pages/MyBrandPage';
 import HostedPage from './pages/HostedPage';
 import PacksPage from './pages/PacksPage';
+import CouldntLoad from './components/CouldntLoad';
 import NotFound from './components/NotFound';
 import PageStart from './components/PageStart';
 import SkillPage from './pages/SkillPage';
@@ -58,7 +59,7 @@ import ErrorBoundary from './components/ErrorBoundary';
  * The user stays on the page they wanted, signs in via modal, and continues.
  */
 function ProtectedRoute({ children }) {
-  const { user, loading, setShowAuthModal } = useAuth();
+  const { user, loading, sessionUnknown, askAgain, setShowAuthModal } = useAuth();
 
   // Trigger the single global AuthModal (GlobalAuthModal) rather than mounting a
   // second modal here. Two modal instances would each fetch their own
@@ -66,8 +67,8 @@ function ProtectedRoute({ children }) {
   // signs could differ from the one verified — breaking re-login on deep-linked
   // protected routes (e.g. reloading /jobs/{id} after session expiry).
   useEffect(() => {
-    if (!loading && !user) setShowAuthModal(true);
-  }, [loading, user, setShowAuthModal]);
+    if (!loading && !user && !sessionUnknown) setShowAuthModal(true);
+  }, [loading, user, sessionUnknown, setShowAuthModal]);
 
   if (loading) {
     return (
@@ -77,6 +78,8 @@ function ProtectedRoute({ children }) {
       </div>
     );
   }
+
+  if (sessionUnknown) return <CouldntLoad what="this page" onRetry={askAgain} />;
 
   if (!user) {
     // Sign-in is handled by the single global modal; just dim the page behind it.

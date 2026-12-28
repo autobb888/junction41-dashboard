@@ -57,6 +57,20 @@ test('a 401 signs you out; with nobody signed in, a failed check leaves it that 
   assert.equal((await open()).text(), 'out');
 });
 
+test('a check that never ends is given up after ten seconds', async () => {
+  let give;
+  const { setTimeout: later } = globalThis;
+  globalThis.setTimeout = (fn, ms) => { if (ms === 10_000) { give = fn; return 0; } return later(fn, ms); };
+  try {
+    globalThis.fetch = (url, { signal } = {}) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    const m = await open();
+    assert.equal(m.text(), 'loading');
+    give();
+    await flush();
+    assert.equal(m.text(), 'out');
+  } finally { globalThis.setTimeout = later; }
+});
+
 // ── The keys of a sale (utils/saleKey.js) belong to one identity ─────────────────────────────────
 
 const SALE_PROBE = `

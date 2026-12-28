@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
+import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
 
 const AuthContext = createContext(null);
@@ -11,6 +12,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isUnsure, setUnsure] = useState(false); // the last check got no answer
   const [signInWhy, setSignInWhy] = useState(null); // null: the sign-in window is closed; else what it says first, or ''
   const setShowAuthModal = useCallback((isShown) => setSignInWhy(isShown ? '' : null), []);
   const [isAdmin, setIsAdmin] = useState(() => sessionStorage.getItem('j41_isAdmin') === 'true');
@@ -19,6 +21,20 @@ export function AuthProvider({ children }) {
   // Components can use: const { requireAuth } = useAuth(); then requireAuth(), or requireAuth(WHY_SIGN_IN.hire) to say why.
   function requireAuth(why) {
     if (!user) setSignInWhy(typeof why === 'string' ? why : ''); // as an onClick it gets the event
+  }
+
+  const checkSession = () => readSoon(({ signal }) => fetch(`${API_BASE}/auth/session`, { credentials: 'include', signal })).then(({ data, error }) => {
+    if (data?.authenticated) setUser({ verusId: data.verusId, identityName: data.identityName });
+    else if (data || error.status === 401) setUser(null);
+    // Else no network, or no answer from the server: that says nothing about the session. The next check asks again.
+    setUnsure(!data && error.status !== 401);
+    setLoading(false);
+  });
+
+  /** "Try again", on a page that could not know who you are. */
+  function askAgain() {
+    setLoading(true);
+    checkSession();
   }
 
   // Check session on mount + register 401 handler
@@ -90,28 +106,6 @@ export function AuthProvider({ children }) {
       sessionStorage.setItem('j41_isAdmin_checked', 'true');
     })();
   }, [user]);
-
-  async function checkSession() {
-    try {
-      const res = await fetch(`${API_BASE}/auth/session`, {
-        credentials: 'include',
-      });
-      const data = res.status === 401 ? {} : await res.json();
-      
-      if (data.data?.authenticated) {
-        setUser({ 
-          verusId: data.data.verusId,
-          identityName: data.data.identityName 
-        });
-      } else if (res.ok || res.status === 401) {
-        setUser(null);
-      }
-    } catch {
-      // No network, or no answer from the server: that says nothing about the session. The next check asks again.
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function getChallenge() {
     const res = await fetch(`${API_BASE}/auth/consent/challenge?protocol=genreq`, {
@@ -185,7 +179,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
+    <AuthContext.Provider value={{ user, loading, sessionUnknown: isUnsure && !user, askAgain, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
+import { readSoon } from '../utils/said';
 import { projectFromJob } from './project';
 import { browserStorage, closeTab, loadTabs, nextActive, openTab, saveTabs, syncTabs } from './tabs';
 
@@ -43,11 +44,7 @@ function swamActions(initial, setStored) {
     const forMe = latest.me;
     loadedAt = startedAt;
     commit((s) => (s.status === 'ready' ? s : { ...s, status: 'loading' }));
-    let rows = null;
-    try {
-      const res = await apiFetch('/v1/me/jobs?role=buyer&limit=100');
-      if (res.ok) rows = (await res.json()).data;
-    } catch { /* handled as a failed read below */ }
+    const { data: rows } = await readSoon((within) => apiFetch('/v1/me/jobs?role=buyer&limit=100', within));
     if (latest.me !== forMe) return;
     if (!Array.isArray(rows)) {
       commit((s) => (s.status === 'ready' ? s : { ...s, status: 'error' }));
@@ -81,16 +78,11 @@ function swamActions(initial, setStored) {
   async function open(id) {
     const forMe = latest.me;
     if (!latest.jobs.some((j) => j.id === id)) {
-      let res;
-      let job = null;
-      try {
-        res = await apiFetch(`/v1/jobs/${encodeURIComponent(id)}`);
-        if (res.ok) job = (await res.json()).data;
-      } catch { return 'error'; }
+      const { data: job, error } = await readSoon((within) => apiFetch(`/v1/jobs/${encodeURIComponent(id)}`, within));
       if (latest.me !== forMe) return 'error';
-      if (!res.ok) return res.status === 403 || res.status === 404 ? 'not-yours' : 'error';
+      if (error) return error.status === 403 || error.status === 404 ? 'not-yours' : 'error';
       // Someone else's job comes back without its buyer.
-      if (!job || job.buyerVerusId !== forMe) return 'not-yours';
+      if (job.buyerVerusId !== forMe) return 'not-yours';
       touched.set(id, Date.now());
       commit((s) => ({ ...s, jobs: withJob(s.jobs, job) }));
     }
@@ -103,12 +95,9 @@ function swamActions(initial, setStored) {
   async function owesReview(id) {
     const project = projectsOf(latest).find((p) => p.id === id);
     if (project?.review !== 'unknown') return project?.review === 'pending';
-    let reviewed;
-    try {
-      const res = await apiFetch(`/v1/reviews/job/${project.root.record.jobHash}`);
-      if (res.ok) reviewed = [(await res.json()).data].flat().some(Boolean);
-      else if (res.status === 404) reviewed = false;
-    } catch { /* not read */ }
+    const { data, error } = await readSoon((within) => apiFetch(`/v1/reviews/job/${project.root.record.jobHash}`, within));
+    // An answer without a review in it, or a 404: there is none. Anything else says nothing.
+    const reviewed = data ? [data].flat().some(Boolean) : [200, 404].includes(error.status) ? false : undefined;
     if (reviewed !== undefined) setExtra(id, { reviewed });
     return reviewed === false;
   }

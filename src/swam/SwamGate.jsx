@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import CouldntLoad from '../components/CouldntLoad';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
+import usePageTitle from '../hooks/usePageTitle';
 import { swamView } from './gate';
 import SwamShell from './SwamShell';
 import { useSwam } from './SwamContext';
@@ -12,12 +14,12 @@ import { browserStorage, hasSavedTabs } from './tabs';
  * address moves between them, so does the swam manager.
  */
 export default function SwamGate() {
-  const { user, loading, setShowAuthModal } = useAuth();
+  const { user, loading, sessionUnknown, setShowAuthModal } = useAuth();
   const { status, projects, ensureLoaded } = useSwam();
   const { pathname } = useLocation();
   const me = user?.verusId;
   const view = swamView({
-    authLoading: loading, user, status, hasProjects: projects.length > 0, savedTabs: hasSavedTabs(browserStorage()), path: pathname,
+    authLoading: loading, user, sessionUnknown, status, hasProjects: projects.length > 0, savedTabs: hasSavedTabs(browserStorage()), path: pathname,
   });
 
   useEffect(() => { if (me) ensureLoaded(); }, [me, ensureLoaded]);
@@ -38,7 +40,9 @@ export default function SwamGate() {
 
 /** What a signed-out visitor sees at a swam address, behind the sign-in window. */
 export function SwamSignedOut() {
-  const { requireAuth } = useAuth();
+  const { requireAuth, sessionUnknown, askAgain } = useAuth();
+  usePageTitle('SWAM');
+  if (sessionUnknown) return <CouldntLoad what="your SWAM" onRetry={askAgain} />;
   return (
     <div className="swam-notice">
       <h1>Sign in to open your SWAM</h1>
