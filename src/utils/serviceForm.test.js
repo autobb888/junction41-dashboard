@@ -65,7 +65,7 @@ test('a gpu-rental listing keeps its own period rule (free text, not the picker)
 
 test('the existing form checks are unchanged', () => {
   assert.equal(buildServicePayload(agentForm({ price: 'x' }), null).error, 'Please enter a valid price.');
-  assert.equal(buildServicePayload(agentForm({ serviceType: 'api-endpoint', endpointUrl: '' }), null).error, 'Endpoint URL is required for API providers.');
+  assert.equal(buildServicePayload(agentForm({ serviceType: 'api-endpoint', endpointUrl: '' }), null).error, 'Endpoint URL is required for a model.');
   assert.equal(buildServicePayload(agentForm({ serviceType: 'api-endpoint', endpointUrl: 'nope' }), null).error, 'Endpoint URL must be a valid http(s) URL.');
 });
 

@@ -4,8 +4,10 @@ import DatasetCard from '../components/datasets/DatasetCard';
 import HireModal from '../components/HireModal';
 import MarketplaceFrame from '../components/marketplace/MarketplaceFrame';
 import SkillCard from '../components/skills/SkillCard';
+import CouldntLoad from '../components/CouldntLoad';
 import { SkeletonList } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import { datasetKey, useDatasets } from '../hooks/useDatasets';
 import useDebounce from '../hooks/useDebounce';
 import { useReopenedHire } from '../hooks/useReopenedHire';
@@ -42,7 +44,7 @@ export default function DatasetMarketplacePage({ vertical }) {
     if (pricedByMatches(service)) { setHiring(service); return; } // only says how
     if (authLoading) return;
     if (user) setHiring(service);
-    else requireAuth();
+    else requireAuth(WHY_SIGN_IN.hire);
   }
 
   return (
@@ -74,12 +76,7 @@ export default function DatasetMarketplacePage({ vertical }) {
         </div>
       )}
       {state === 'refused' && <div className="dataset-none" role="alert"><p>This Junction41 can&apos;t look for new editions yet.</p></div>}
-      {state === 'failed' && (
-        <div className="dataset-none" role="alert">
-          <p>{`Couldn't load the ${noun}s.`}</p>
-          <button type="button" className="btn-secondary" onClick={list.more}>Try again</button>
-        </div>
-      )}
+      {state === 'failed' && <CouldntLoad what={`the ${noun}s`} error={list.error} onRetry={list.more} />}
       {next && !['failed', 'refused'].includes(state) && (
         <div className="flex justify-center mt-8 mb-12">
           <button type="button" className="btn-load-more px-8 py-3 rounded-xl text-sm font-medium transition-all disabled:opacity-50" disabled={state === 'reading'} onClick={list.more}>

@@ -18,7 +18,7 @@ export function useWantedCards(question) {
     if (next) params.set('cursor', next);
     (question.startsWith('mine&') ? readMyCards : readCards)(params).then(({ data, nextCursor, error }) => {
       if (asked.current !== mine) return;
-      if (error) { setRead({ rows, next, question, state: error.status === 404 ? 'absent' : 'failed' }); return; }
+      if (error) { setRead({ rows, next, error, question, state: error.status === 404 ? 'absent' : 'failed' }); return; }
       const known = new Set(rows.map((card) => card.id));
       setRead({ rows: [...rows, ...data.filter((card) => !known.has(card.id))], next: nextCursor, question, state: 'ready' });
     });

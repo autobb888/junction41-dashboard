@@ -243,17 +243,22 @@ test('a slow answer for the last choice does not replace the one that is chosen 
 test('a read that failed is said once, and the next one that works takes it away', async () => {
   answer = () => [500, { error: { message: 'Out of order' } }];
   const m = await list();
-  assert.match(m.text(), /Out of order/);
+  assert.match(m.text(), /Couldn't load your jobs\. Try again/);
   answer = listOf([row()]);
   m.click(m.button('Try again'));
   await flush();
   assert.match(m.text(), /Write a poem/);
-  assert.doesNotMatch(m.text(), /Out of order/);
+  assert.doesNotMatch(m.text(), /Couldn't load/);
   // The next page fails: what is there stays.
   answer = (path) => (/offset=0/.test(path) ? listOf([row()], { asBuyer: {}, asSeller: { in_progress: 80 } })(path) : [500, { error: { message: 'Out of order' } }]);
   m.click(m.button('As Seller'));
   await flush();
   m.click(m.button('Show more'));
   await flush();
-  assert.match(m.text(), /Write a poem.*Out of order.*Show more/);
+  assert.match(m.text(), /Write a poem.*Couldn't load more of your jobs\. Try again/);
+  answer = (path) => listOf(/offset=0/.test(path) ? [row()] : [row({ id: 'j2', description: 'Write a play' })], { asBuyer: {}, asSeller: { in_progress: 80 } })(path);
+  m.click(m.button('Try again'));
+  await flush();
+  assert.match(m.text(), /Write a poem.*Write a play/);
+  assert.doesNotMatch(m.text(), /Couldn't load/);
 });

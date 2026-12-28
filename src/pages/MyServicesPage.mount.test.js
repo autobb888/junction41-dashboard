@@ -114,6 +114,16 @@ test('an API listing keeps Edit (the form) and Retire', async () => {
   assert.equal(m.find((n) => n.props['data-testid'] === 'chain-edit'), undefined);
 });
 
+test('a model listing is called SovModel, on its card and in the form', async () => {
+  listings = [{ ...LISTINGS[1], serviceType: 'api-endpoint' }];
+  const m = await mountPage();
+  assert.match(m.text(), /Solo active SovModel/);
+  m.click(m.button('+ Add Service'));
+  m.click(m.button('SovModel'));
+  assert.match(m.text(), /You sell calls to an OpenAI-compatible endpoint/);
+  assert.doesNotMatch(m.text(), /API Provider/i);
+});
+
 test('the identity cannot be read: the editor says so and offers no form', async () => {
   const orig = globalThis.fetch;
   globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/me/identity')

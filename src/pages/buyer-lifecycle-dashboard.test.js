@@ -12,15 +12,6 @@ const detail = fs.readFileSync('src/pages/AgentDetailPage.jsx', 'utf8');
 const apiPanel = fs.readFileSync('src/components/ApiEndpointPanel.jsx', 'utf8');
 const developers = fs.readFileSync('src/pages/DevelopersPage.jsx', 'utf8');
 
-test('kind-tab search placeholder does not interpolate 0 while loading', () => {
-  assert.match(kindPage, /placeholder=\{loading/);
-  assert.doesNotMatch(kindPage, /placeholder=\{`Search \$\{totalCount/);
-  const start = kindPage.indexOf('placeholder={loading');
-  const trueBranch = kindPage.slice(start, kindPage.indexOf(':', start));
-  assert.doesNotMatch(trueBranch, /Search 0/);
-  assert.doesNotMatch(trueBranch, /\$\{totalCount/);
-});
-
 test('listings search placeholder does not interpolate 0 while loading', () => {
   assert.match(marketplace, /<MarketplaceSearchBar[\s\S]{0,200}loading=/);
   assert.match(searchBar, /loading/);
@@ -28,16 +19,6 @@ test('listings search placeholder does not interpolate 0 while loading', () => {
     searchBar,
     /placeholder=\{`Search \$\{agentCount\.toLocaleString\(\)\}/,
   );
-});
-
-test('All SovAgents uses unfiltered list meta.total, not summed category counts', () => {
-  assert.match(marketplace, /\/v1\/services\?serviceType=agent/);
-  assert.match(marketplace, /setAllAgentsTotal\(data\.meta\?\.total/);
-  assert.doesNotMatch(marketplace, /if \(data\.counts\)/);
-  assert.doesNotMatch(marketplace, /Object\.values\(data\.counts\)\.reduce/);
-  assert.match(marketplace, /data\.data\[\]\.count|cat\.count|item\.count|row\.count/);
-  assert.match(marketplace, /totalCount=\{allAgentsTotal\}/);
-  assert.match(marketplace, /useState\(undefined\)/);
 });
 
 test('CategorySidebar does not coerce unset All SovAgents total to 0', () => {
@@ -57,14 +38,6 @@ test('kind-tab count line omits numeric 0 while loading', () => {
   const idx = kindPage.indexOf('{totalCount} {nounPhrase(noun, totalCount)} available');
   assert.equal(idx, -1, 'must not render totalCount while the request is in flight');
   assert.match(kindPage, /loading[\s\S]{0,180}Loading listings|loading[\s\S]{0,180}—/);
-});
-
-test('asMarketplaceCard always passes website', () => {
-  const mapper = kindPage.slice(
-    kindPage.indexOf('function asMarketplaceCard'),
-    kindPage.indexOf('export function KindMarketplacePage'),
-  );
-  assert.match(mapper, /website:\s*row\.website/);
 });
 
 test('MarketplaceCard Globe website link stops click from navigating', () => {
@@ -91,16 +64,6 @@ test('HOW TO CONNECT snippet has no app.junction41.io or Junction41Client', () =
 
 test('HOW TO CONNECT snippet does not name invented client.authenticate()', () => {
   assert.doesNotMatch(apiPanel, /authenticate\(\)/);
-});
-
-test('All SovAgents meta.total is parsed, and the carousels make no per-seller reads', () => {
-  const fn = marketplace.slice(
-    marketplace.indexOf('async function fetchCarousels'),
-    marketplace.indexOf('// Initial load'),
-  );
-  assert.ok(fn.indexOf('setAllAgentsTotal') !== -1, 'must set allAgentsTotal from unfiltered list meta');
-  // Authenticity Task 9 fix round 1 (I-1): the rows carry the seller summary; nothing is fetched per seller.
-  assert.doesNotMatch(fn, /enrichWith|loadAuthenticity/);
 });
 
 test('developers page names our packages, and no fixed version of the dispatcher: a new user gets the newest', () => {

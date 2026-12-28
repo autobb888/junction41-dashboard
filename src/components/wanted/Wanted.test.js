@@ -89,7 +89,7 @@ test('the list: search, country, order, the next page, and your own cards', asyn
 test('a list that can’t be read says so, and an older server has no cards', async () => {
   answer = () => res(500, {});
   const m = await open('components/wanted/WantedBoard.jsx');
-  assert.match(m.text(), /Couldn’t load/);
+  assert.match(m.text(), /Couldn't load the cards/);
   answer = () => res(200, { data: [card()], nextCursor: null });
   await press(m, 'Try again');
   assert.deepEqual(links(m), ['/wanted/c1']);

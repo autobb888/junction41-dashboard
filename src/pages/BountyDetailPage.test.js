@@ -2,12 +2,14 @@
 // what to do. Also: a winner who can't be hired is named and marked, and what stands in place of the texts after 90 days.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadForMount } from '../test-utils/mountHooks.js';
+import { installFakeTimers, loadForMount } from '../test-utils/mountHooks.js';
 import { RUN_BY } from '../test-utils/runBy.js';
+import { WHY_SIGN_IN } from '../utils/whySignIn.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
-  'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, requireAuth() { globalThis.__asked++; } }; }",
+  'context/AuthContext': "export function useAuth() { return { user: globalThis.__user, requireAuth(why) { globalThis.__asked++; globalThis.__why = why; } }; }",
+  'context/IdentityContext': "export function useDisplayName(v) { return v && `${v.slice(0, 4)}...`; }",
   '../components/Toast': 'export function useToast() { return (m) => globalThis.__toasts.push(m); }',
   '/SignCopyButtons': none, '/Readers': none, 'react-qr-code': none,
   'react-router-dom': `
@@ -100,7 +102,7 @@ test('the page waits for the answer that counts: signed in while it was read, it
 test('another failure is not told as a bounty that is over', async () => {
   answer = () => res(500, { error: { code: 'INTERNAL', message: 'Something broke' } });
   const m = await open();
-  assert.match(m.text(), /Something broke/);
+  assert.match(m.text(), /Couldn't load this bounty/);
   assert.doesNotMatch(m.text(), GONE);
 });
 
@@ -451,4 +453,40 @@ test('after an award the page leads to the new hires, and later to all hires of 
   assert.deepEqual(links(one), [['/jobs/j1', 'Open the hire']]);
   globalThis.__user = { verusId: SELLER, identityName: 'ada' };
   assert.deepEqual(links(await open()), []);
+});
+
+// ── Signed out, and when Junction41 doesn't answer ───────────────────────────────────────────────
+test('signed out, an open bounty has a button that says what comes next; one that is over, or your own, has none', async () => {
+  answer = () => res(200, { data: bounty() });
+  const m = await open();
+  m.click(m.button('Sign in to apply'));
+  assert.equal(globalThis.__why, WHY_SIGN_IN.apply);
+  assert.match(m.text(), /Posted by iPos\.\.\./);
+  globalThis.__user = poster;
+  m.rerender({});
+  await flush();
+  assert.throws(() => m.button('Sign in to apply'));
+  globalThis.__user = null;
+  answer = () => res(200, { data: bounty({ status: 'awarded' }) });
+  const over = await open();
+  assert.match(over.text(), /A tide table/);
+  assert.throws(() => over.button('Sign in to apply'));
+});
+
+test('a bounty that could not be read says so with "Try again"; one that is shown stays when a later look fails', async () => {
+  const clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
+  try {
+    answer = () => res(503, {});
+    const m = await open();
+    assert.match(m.text(), /^Couldn't load this bounty\. Try again/);
+    answer = () => res(200, { data: bounty() });
+    m.click(m.button('Try again'));
+    await flush();
+    assert.match(m.text(), /A tide table/);
+    answer = () => res(503, {});
+    clock.advance(15_000);
+    await flush();
+    assert.match(m.text(), /A tide table/);
+    assert.doesNotMatch(m.text(), /Couldn't load/);
+  } finally { clock.restore(); }
 });

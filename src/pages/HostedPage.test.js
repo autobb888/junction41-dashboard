@@ -45,7 +45,7 @@ const sent = (what) => calls.filter(([w]) => w === what).map(([, body]) => body)
 
 test('without hosting on this Junction41 there is no such page, and nothing is asked', async () => {
   globalThis.__server = { features: ['jobs.hire-v1'], rules: '1' };
-  assert.match((await show()).text(), /Page not found/);
+  assert.match((await show()).text(), /This page doesn't exist/);
   globalThis.__server = null;
   assert.equal((await show()).text().trim(), '', 'not known yet');
   assert.deepEqual(calls, []);

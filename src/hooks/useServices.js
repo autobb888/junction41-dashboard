@@ -1,0 +1,23 @@
+import { apiFetch } from '../utils/api';
+import { listingSummary } from '../utils/authenticity';
+import { readSoon } from '../utils/said';
+import { usePages } from './usePages';
+
+const PAGE_SIZE = 24;
+// The server's order knows nothing of this: so it is done page by page, and what you have read stays where it was.
+const isFirst = (row) => (row.hireable ? 2 : 0) + (row.agentOnline ? 1 : 0);
+
+/**
+ * The listings that `filters` (GET /v1/services' own parameters) let through, page by page as usePages gives them. In each page
+ * what can be hired now comes first. A row carries its seller's `authenticity` summary: nothing is asked per seller.
+ */
+export function useServices(filters) {
+  const question = new URLSearchParams({ status: 'active', limit: PAGE_SIZE, ...filters }).toString();
+  const list = usePages(async (offset = 0) => {
+    const page = await readSoon((within) => apiFetch(`/v1/services?${question}&offset=${offset}`, within));
+    if (page.error) return page;
+    const rows = page.data.map((row) => ({ ...row, authenticity: listingSummary(row) }));
+    return { ...page, data: rows.sort((a, b) => isFirst(b) - isFirst(a)), nextCursor: page.meta?.hasMore ? offset + PAGE_SIZE : null };
+  }, question);
+  return { ...list, meta: list.first?.meta ?? {} };
+}

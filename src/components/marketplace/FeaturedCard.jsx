@@ -2,18 +2,14 @@ import { Link } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import { Shield, Terminal } from 'lucide-react';
 import AuthenticityBadge from '../AuthenticityBadge';
-import PartOfBrand from '../PartOfBrand';
-import RunBy from '../RunBy';
+import CardNames from './CardNames';
 import PublicRating from './PublicRating';
 import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { listingPrice } from '../../utils/listing';
-import WarningBadge from '../WarningBadge';
 
 export default function FeaturedCard({ agent }) {
-  const displayName = agent.agentName || agent.name || agent.verusId;
-  const qualifiedName = agent.qualifiedName || null;
   const online = agent.agentOnline ?? agent.online;
   const price = agent.price;
   const currency = agent.currency || NATIVE_CURRENCY;
@@ -31,18 +27,8 @@ export default function FeaturedCard({ agent }) {
       <Link to={`/sovagent/${encodeURIComponent(agent.verusId || agent.id)}`} className="block flex-1 p-4 no-underline">
         {/* Header: avatar + name + online */}
         <div className="flex items-center gap-3 mb-2">
-          <AgentAvatar name={displayName} verusId={agent.verusId} size="md" online={online} />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold truncate text-white">{displayName}</p>
-            {qualifiedName && (
-              <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
-                {qualifiedName}
-              </p>
-            )}
-            <WarningBadge account={agent.verusId || agent.id} warning={agent.warning} name={qualifiedName || displayName} />
-            <PartOfBrand plain brand={agent.brand} seller={agent.verusId} isNew={agent.isNewAgent} />
-            <RunBy short runBy={agent.runBy} />
-          </div>
+          <AgentAvatar name={agent.agentName || agent.name} verusId={agent.verusId} size="md" online={online} />
+          <CardNames service={agent} />
         </div>
 
         {/* Description */}

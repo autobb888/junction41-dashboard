@@ -7,6 +7,7 @@ import { useWantedCards } from '../../hooks/useWantedCards';
 import { WANTED } from '../../sovdata/shared/index.ts';
 import { shown } from '../../utils/visibleText';
 import { COUNTRIES } from '../../utils/wanted';
+import CouldntLoad from '../CouldntLoad';
 import { SkeletonList } from '../Skeleton';
 import CardFacts from './CardFacts';
 import PostWanted from './PostWanted';
@@ -42,7 +43,7 @@ export default function WantedBoard() {
   const [posting, setPosting] = useState(false);
   const q = useDebounce(search.trim(), 300);
   const mine = onlyMine && Boolean(user);
-  const { rows, next, state, more } = useWantedCards(questionOf({ q, country, sort, mine }));
+  const { rows, next, state, error, more } = useWantedCards(questionOf({ q, country, sort, mine }));
 
   return (
     <>
@@ -76,12 +77,7 @@ export default function WantedBoard() {
         </div>
       )}
       {state === 'absent' && <div className="dataset-none"><p>This server has no wanted cards yet.</p></div>}
-      {state === 'failed' && (
-        <div className="dataset-none" role="alert">
-          <p>Couldn’t load the cards.</p>
-          <button type="button" className="btn-secondary" onClick={more}>Try again</button>
-        </div>
-      )}
+      {state === 'failed' && <CouldntLoad what="the cards" error={error} onRetry={more} />}
       {next && ['ready', 'reading'].includes(state) && (
         <div className="wanted-more"><button type="button" className="btn-secondary" disabled={state === 'reading'} onClick={more}>{state === 'reading' ? 'Loading…' : 'Show more'}</button></div>
       )}

@@ -67,7 +67,7 @@ const WITHOUT = {
   'pages/JobDetailPage.jsx': { 'name ×2': LABEL },
   'pages/JobsPage.jsx': { 'user?.identityName': ME, name: LABEL, 'job.buyerVerusId': SIGNED },
   'pages/KeyTestPage.jsx': { 'name ×3': ME, 'answer.seller': 'the report of our own test page, to be copied' },
-  'pages/MarketplacePage.jsx': { 'getCategoryById(selectedCategory)?.name ×5': THING },
+  'components/marketplace/CardNames.jsx': { 'service.name': THING },
   'pages/MyServicesPage.jsx': { 'user.identityName': ME, 'user?.verusId': ME, 'service.name': THING, 'chainEdit.service.name': THING, 'confirmDelete.name': THING },
   'pages/ProfilePage.jsx': { iAddress: 'the address of a key name', 'identity.iAddress': ME },
   'pages/RegisterAgentPage.jsx': { 'payload.verusId ×3': ME, 'cat.name': THING, 'CATEGORIES.find(c => c.id === formData.categories[0])?.name': THING },

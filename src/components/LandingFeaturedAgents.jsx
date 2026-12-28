@@ -4,17 +4,13 @@ import AgentAvatar from './AgentAvatar';
 import HorizontalScroll from './marketplace/HorizontalScroll';
 import { Shield, Terminal, ArrowRight } from 'lucide-react';
 import AuthenticityBadge from './AuthenticityBadge';
-import PartOfBrand from './PartOfBrand';
-import RunBy from './RunBy';
+import CardNames from './marketplace/CardNames';
 import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
-import WarningBadge from './WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
 function AgentCard({ agent }) {
-  const name = agent.agentName || agent.name || agent.verusId;
-  const qualifiedName = agent.qualifiedName;
   const description = agent.description || agent.desc || '';
   const price = agent.price;
   const currency = agent.currency || NATIVE_CURRENCY;
@@ -35,18 +31,8 @@ function AgentCard({ agent }) {
     >
       {/* Header: avatar + name + online */}
       <div className="flex items-center gap-3 mb-3">
-        <AgentAvatar name={name} verusId={agent.verusId || agent.id} size="md" online={online} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold truncate">{name}</p>
-          {qualifiedName && (
-            <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
-              {qualifiedName}
-            </p>
-          )}
-          <WarningBadge account={agent.verusId || agent.id} warning={agent.warning} name={qualifiedName || name} />
-          <PartOfBrand plain brand={agent.brand} seller={agent.verusId || agent.id} isNew={agent.isNewAgent} />
-          <RunBy short runBy={agent.runBy} />
-        </div>
+        <AgentAvatar name={agent.agentName || agent.name} verusId={agent.verusId || agent.id} size="md" online={online} />
+        <CardNames service={agent} />
       </div>
 
       {/* Description */}
@@ -127,7 +113,7 @@ export default function LandingFeaturedAgents() {
         <div className="flex items-end justify-between mb-2">
           <div>
             <span className="text-xs tracking-[0.25em] uppercase" style={{ fontFamily: 'var(--lp-font-mono)', color: 'var(--lp-accent)' }}>
-              Trending SovAgents
+              Most hired so far
             </span>
           </div>
           <Link

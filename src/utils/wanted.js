@@ -3,15 +3,15 @@
 import { checkWantedCard, WANTED, WANTED_COUNTRIES } from '../sovdata/shared/index.ts';
 import { apiFetch } from './api.js';
 import { parseLocalDate } from './date.js';
-import { said } from './said.js';
+import { readSoon, said } from './said.js';
 import { shown, spaced } from './visibleText.js';
 
 // Who has done all that a day allows is told to come back tomorrow: never wait for that here (retry429).
 const headers = { 'Content-Type': 'application/json' };
 const at = encodeURIComponent;
-export const readCards = (params) => said(apiFetch(`/v1/wanted?${params}`, { retry429: false }));
-export const readMyCards = (params) => said(apiFetch(`/v1/me/wanted?${params}`, { retry429: false }));
-export const readOneCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}`, { retry429: false }));
+export const readCards = (params) => readSoon((within) => apiFetch(`/v1/wanted?${params}`, within));
+export const readMyCards = (params) => readSoon((within) => apiFetch(`/v1/me/wanted?${params}`, within));
+export const readOneCard = (id) => readSoon((within) => apiFetch(`/v1/wanted/${at(id)}`, within));
 export const postCard = (card) => said(apiFetch('/v1/wanted', { method: 'POST', retry429: false, headers, body: JSON.stringify(card) }));
 export const joinCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}/me-too`, { method: 'POST', retry429: false }));
 export const leaveCard = (id) => said(apiFetch(`/v1/wanted/${at(id)}/me-too`, { method: 'DELETE', retry429: false }));

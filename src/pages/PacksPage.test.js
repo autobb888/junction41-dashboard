@@ -41,7 +41,7 @@ const sent = (what) => calls.filter(([w]) => w === what).map(([, body]) => body)
 
 test('packs are switched off: there is no such page, and nothing is asked', async () => {
   globalThis.__server = { features: ['jobs.hire-v1'], rules: '1' };
-  assert.match((await show()).text(), /Page not found/);
+  assert.match((await show()).text(), /This page doesn't exist/);
   globalThis.__server = null;
   const m = await show();
   assert.doesNotMatch(m.text(), /pack|not found/i, 'not known yet');

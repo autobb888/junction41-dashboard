@@ -1,7 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle, AlertTriangle } from 'lucide-react';
+import { Award, Clock, Users, Filter, ArrowLeft, CheckCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useDisplayName } from '../context/IdentityContext';
+import CouldntLoad from '../components/CouldntLoad';
 import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
@@ -16,12 +18,16 @@ import ListingSays from '../components/ListingSays';
 import PaidDirectly, { PaidLine } from '../components/PaidDirectly';
 import SellerPromises from '../components/SellerPromises';
 import { SellerWarnings } from '../components/Warnings';
+import usePageTitle from '../hooks/usePageTitle';
 import { usePromises } from '../hooks/usePromises';
 import { useWinners } from '../hooks/useWinners';
 import { listingName, listingSays, orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
 import { awardTexts, costSays, signaturesIn } from '../utils/signedBounty';
 import { bountyTierLabel } from '../utils/authenticity';
+import { readSoon } from '../utils/said';
+import { shown } from '../utils/visibleText';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import { BOUNTY_TEXTS_REMOVED } from '../utils/textsRemoved';
 import WarningBadge from '../components/WarningBadge';
 import { formatDate } from '../utils/date';
@@ -79,6 +85,11 @@ const STATUS_COLORS = {
   cancelled: { bg: 'rgba(248,113,113,0.12)', color: '#F87171', border: 'rgba(248,113,113,0.2)' },
 };
 
+/** An account by its name, or by its shortened address where that isn't known. */
+function Who({ account }) {
+  return useDisplayName(account);
+}
+
 /** What the poster of a bounty hires with it: the applicant's own listing. `read`: how useWinners has it. */
 function Winner({ application, read, onGoOn, onAgain }) {
   const isOld = read.is === 'old';
@@ -111,10 +122,11 @@ const NewHires = ({ ids }) => (
 
 export default function BountyDetailPage() {
   const { id } = useParams();
-  const { user, requireAuth } = useAuth();
+  const { user, loading: authLoading, requireAuth } = useAuth();
   const addToast = useToast();
 
   const [bounty, setBounty] = useState(null);
+  usePageTitle(bounty?.title ? shown(bounty.title) : 'Bounty');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [gone, setGone] = useState(false);
@@ -150,24 +162,13 @@ export default function BountyDetailPage() {
   const lastAsk = useRef(0);
   const fetchBounty = useCallback(async () => {
     const ask = ++lastAsk.current;
-    try {
-      const res = await apiFetch(`/v1/bounties/${id}`);
-      if (ask !== lastAsk.current) return;
-      setGone(res.status === 404);
-      if (res.status === 404) { setBounty(null); return; }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error?.message || 'Bounty not found');
-      }
-      const data = await res.json();
-      if (ask !== lastAsk.current) return;
-      setBounty(data.data);
-      setError(null);
-    } catch (err) {
-      if (ask === lastAsk.current) setError(err.message);
-    } finally {
-      if (ask === lastAsk.current) setLoading(false);
-    }
+    const answer = await readSoon((within) => apiFetch(`/v1/bounties/${id}`, within));
+    if (ask !== lastAsk.current) return;
+    const isGone = answer.error?.status === 404;
+    setGone(isGone);
+    setError(answer.error);
+    if (isGone || answer.data) setBounty(answer.data ?? null); // after another failure, what was read before still stands there
+    setLoading(false);
   }, [id, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { fetchBounty(); }, [fetchBounty]);
@@ -217,7 +218,7 @@ export default function BountyDetailPage() {
 
   async function handleApply(e) {
     e.preventDefault();
-    if (!user) { requireAuth(); return; }
+    if (!user) { requireAuth(WHY_SIGN_IN.apply); return; }
     if (!applyServiceId) { setApplyError('Pick the listing you are applying with'); return; }
     if (!applySignature.trim()) { setApplyError('Please sign the application message and paste your signature'); return; }
     setApplyError(null);
@@ -351,15 +352,7 @@ export default function BountyDetailPage() {
     );
   }
 
-  if (error || !bounty) {
-    return (
-      <div style={{ maxWidth: 800, margin: '0 auto', padding: '48px 24px', textAlign: 'center' }}>
-        <AlertTriangle size={48} style={{ color: 'var(--status-error)', margin: '0 auto 16px' }} />
-        <p style={{ color: 'var(--text-primary)', fontSize: 18 }}>{error || 'Bounty not found'}</p>
-        <Link to="/bounties" style={{ color: 'var(--accent-primary)', marginTop: 12, display: 'inline-block' }}>Back to Bounties</Link>
-      </div>
-    );
-  }
+  if (!bounty) return <CouldntLoad what="this bounty" error={error} onRetry={() => { setLoading(true); fetchBounty(); }} />;
 
   const status = STATUS_COLORS[bounty.status] || STATUS_COLORS.open;
   const reasonOf = (app) => refused.find((one) => one.applicant === app.applicant_verus_id)?.message;
@@ -394,7 +387,7 @@ export default function BountyDetailPage() {
           )}
 
           <span style={{ fontSize: 13, color: 'var(--text-tertiary)', minWidth: 0, overflowWrap: 'anywhere' }}>
-            Posted by {bounty.poster_verus_id}<WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
+            Posted by <span title={bounty.poster_verus_id}><Who account={bounty.poster_verus_id} /></span><WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
           </span>
 
           {remaining && (
@@ -497,7 +490,7 @@ export default function BountyDetailPage() {
                     to={`/sovagent/${encodeURIComponent(app.applicant_verus_id)}`}
                     style={{ color: 'var(--accent-primary)', fontWeight: 500, fontSize: 14, textDecoration: 'none' }}
                   >
-                    {app.applicant_verus_id}
+                    <span title={app.applicant_verus_id}><Who account={app.applicant_verus_id} /></span>
                   </Link>
                   <WarningBadge account={app.applicant_verus_id} name={app.applicant_verus_id} />
                   {app.message && (
@@ -574,6 +567,13 @@ export default function BountyDetailPage() {
           </div>
         )}
       </div>
+
+      {bounty.status === 'open' && !user && !authLoading && (
+        <div className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>You apply with a listing of your own, and sign the application.</p>
+          <button type="button" className="btn-primary" onClick={() => requireAuth(WHY_SIGN_IN.apply)}>Sign in to apply</button>
+        </div>
+      )}
 
       {/* Apply section — visible to non-posters who haven't applied */}
       {canApply && (

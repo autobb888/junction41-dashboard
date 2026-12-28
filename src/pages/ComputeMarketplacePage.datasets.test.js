@@ -17,7 +17,8 @@ const STUBS = {
     import { createElement } from 'react';
     export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); }
     export function useNavigate() { return (to) => globalThis.__went.push(to); }
-    export function useLocation() { return { pathname: '/sovdata' }; }`,
+    export function useLocation() { return { pathname: '/sovdata' }; }
+    export function useSearchParams() { return [new URLSearchParams(), () => {}]; }`,
   '/VerticalSwitcher': none, '/usePageTitle': none, '/AgentAvatar': none, '/AuthenticityBadge': none,
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, loading: globalThis.__authLoading, requireAuth: () => { globalThis.__asked += 1; } }; }',
   'context/IdentityContext': "export function useDisplayName(v) { return { iTea: 'harbour.agentplatform@' }[v] ?? 'iLon...ress'; }",

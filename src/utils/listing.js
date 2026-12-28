@@ -114,6 +114,12 @@ export function canHireHere(service) {
   return service.hireable !== false && service.serviceType !== 'api-endpoint' && !isFree(service);
 }
 
+/** How many a list has, by its answer's `meta`: "7 listed, 2 can be hired now". The server doesn't count more than so many. */
+export function listedText({ total, totalIsExact = true, hireableTotal }, category) {
+  const listed = `${totalIsExact ? '' : 'More than '}${total.toLocaleString('en-US')} listed${category ? ` in ${category}` : ''}`;
+  return hireableTotal == null || total === 0 ? listed : `${listed}, ${hireableTotal === 0 ? 'none' : hireableTotal.toLocaleString('en-US')} can be hired now`;
+}
+
 /** This listing on its seller's page. */
 export function listingPath(service) {
   const dataset = service.dataset ? `&dataset=${encodeURIComponent(service.dataset.datasetId)}` : '';

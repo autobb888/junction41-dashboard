@@ -10,7 +10,7 @@ const PROBE = `
   export default function Probe() { return createElement(SwamProvider, null, createElement(Read)); }`;
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user }; }',
-  'utils/api': 'export async function apiFetch(url) { return globalThis.__api(url); }',
+  'utils/api': 'export async function apiFetch(url, within) { return globalThis.__api(url, within); }',
 };
 const LIST = '/v1/me/jobs?role=buyer&limit=100';
 const job = (id, over = {}) => ({ id, jobHash: `h-${id}`, status: 'in_progress', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', serviceType: 'agent', description: `Work ${id}`, amount: 1, currency: 'VRSC', payment: { txid: 't', platformFeeTxid: 'f' }, timestamps: { created: '2026-12-01T10:00:00Z' }, ...over });
@@ -283,4 +283,29 @@ test('whether a hire owes a review: known from its screen, else asked, and no an
   await m.do((s) => s.setExtra('d', { reviewed: false }));
   assert.equal(await m.do((s) => s.owesReview('d')), true);
   assert.equal(urls.length, 3, 'an answer is kept, and what the screen knows is not asked again');
+});
+
+test('a server that never answers: the list, a project and the look for a review are given up, not waited for', async () => {
+  const later = globalThis.setTimeout;
+  let limits = [];
+  globalThis.setTimeout = (fn, ms) => { if (ms === 10_000) { limits.push(fn); return 0; } return later(fn, ms); };
+  const giveUp = () => { const due = limits; limits = []; due.forEach((fn) => fn()); };
+  const hangs = (url, { signal } = {}) => new Promise((resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  try {
+    const answering = globalThis.__api;
+    globalThis.__api = hangs;
+    const m = await open();
+    assert.equal(m.text(), 'loading');
+    giveUp();
+    await flush();
+    assert.equal(m.text(), 'error');
+    globalThis.__api = answering;
+    list = [job('a', { status: 'completed' })];
+    await m.do((s) => s.refresh({ now: true }));
+    globalThis.__api = hangs;
+    const results = Promise.all([swam().open('b'), swam().owesReview('a')]);
+    await flush();
+    giveUp();
+    assert.deepEqual(await results, ['error', false]);
+  } finally { globalThis.setTimeout = later; }
 });

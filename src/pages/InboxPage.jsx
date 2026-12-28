@@ -5,6 +5,7 @@ import { apiFetch } from '../utils/api';
 import { statusWords } from '../utils/disputeNext';
 import ResolvedId from '../components/ResolvedId';
 import CopyButton from '../components/CopyButton';
+import CouldntLoad from '../components/CouldntLoad';
 import { SkeletonList } from '../components/Skeleton';
 import StrongLanguage from '../components/StrongLanguage';
 import IdentityUpdatePhone from '../components/IdentityUpdatePhone';
@@ -18,6 +19,7 @@ import { hireWords } from '../utils/datasetAnswer';
 import { isDeclined, shownStatus } from '../utils/declined';
 import { isSealed, sealedCommand, sealedNote, sealedTitle } from '../utils/sealedHire';
 import { formatDate, formatDateTime } from '../utils/date';
+import { readSoon } from '../utils/said';
 
 const NO_TEXT = "The text of this hire isn't shown here";
 
@@ -171,6 +173,7 @@ export default function InboxPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [unread, setUnread] = useState(null); // why the list itself couldn't be read
   const [selectedItem, setSelectedItem] = useState(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
@@ -191,21 +194,13 @@ export default function InboxPage() {
   async function fetchInbox() {
     setLoading(true);
     setError('');
-    try {
-      const res = await apiFetch('/v1/me/inbox');
-      const data = await res.json();
-      
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch inbox');
-      }
-      
-      setItems(data.data || []);
-      setPendingCount(data.meta?.pendingCount || 0);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+    const { data, meta, error } = await readSoon((within) => apiFetch('/v1/me/inbox', within));
+    setUnread(error);
+    if (data) {
+      setItems(data);
+      setPendingCount(meta?.pendingCount || 0);
     }
+    setLoading(false);
   }
 
   async function fetchItemDetails(id) {
@@ -284,8 +279,10 @@ export default function InboxPage() {
         </div>
       )}
 
-      {/* Unified Panel */}
-      <div
+      {unread && <CouldntLoad what="your inbox" error={unread} onRetry={fetchInbox} />}
+
+      {/* Unified Panel. An inbox that couldn't be read isn't an empty one. */}
+      {(!unread || items.length > 0) && <div
         style={{
           display: 'flex',
           background: 'var(--bg-surface)',
@@ -644,7 +641,7 @@ export default function InboxPage() {
           )}
         </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

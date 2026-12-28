@@ -20,12 +20,14 @@ const STUBS = {
 let calls;
 let routes;
 let mounted;
+let toTop;
 const realNow = Date.now;
 beforeEach(() => {
   calls = [];
   routes = [];
   mounted = [];
-  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
+  toTop = 0;
+  globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo: (x, y) => { if (y === 0) toTop++; } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url) => {
     const u = String(url);
@@ -73,6 +75,15 @@ test('name claim: Continue asks the 1.1 endpoint for JSON and draws the QR it re
   assert.match(genreqCalls()[0], /\?name=alice&kind=agent&format=json$/);
   assert.equal(m.find((n) => n.type === 'img' && n.props.alt === 'Provisioning QR')?.props.src, 'data:image/png;base64,QQ');
   assert.match(m.text(), /Scan to Claim/);
+});
+
+test('every step begins at the top of the page, and typing a name moves nothing', async () => {
+  routes.push([/\/provision\/genreq/, reply(200, { data: { qrDataUrl: 'data:image/png;base64,QQ', deeplink: 'verus://x', identity: 'alice.agentplatform@' } })]);
+  routes.push([/\/provision\/status/, reply(200, { data: { status: 'pending' } })]);
+  const m = await claim();
+  assert.equal(toTop, 1, 'from the wallet to the name, once');
+  await submit(m);
+  assert.equal(toTop, 2, 'and to the code');
 });
 
 test('name claim: a paused testnet node is named, with when to try again (503 CHAIN_CATCHING_UP)', async () => {

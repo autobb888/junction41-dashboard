@@ -152,7 +152,7 @@ test('while it is asked, and when nobody can say it, there is nothing to sign', 
   const m = await byCommand();
   assert.equal(m.command(), null);
   assert.match(m.text(), /Asking Junction41 what this listing is now/);
-  assert.equal(m.button('Submit Job Request').props.disabled, true);
+  assert.equal(m.button('Send the signed order').props.disabled, true);
   reply(answer({ code: 'RPC_UNAVAILABLE' }, 503));
   await waitAll();
   assert.equal(m.command(), null);
@@ -178,7 +178,7 @@ test('the price on the page is an older one: it is said, and only a yes to the n
   await waitAll();
   const read = texts.readHireV1(m.line());
   assert.deepEqual([read.amount, read.fee, read.termsHash], ['6', '0.3', onChain(now).termsHash]);
-  assert.match(m.text(), /Service Price 6 VRSCTEST.*Platform Fee \(5%\) 0\.3 VRSCTEST.*Total 6\.3 VRSCTEST/);
+  assert.match(m.text(), /Service Price 6 VRSCTEST.*Junction41's fee \(5%\) 0\.3 VRSCTEST.*Total 6\.3 VRSCTEST/);
 });
 
 test('an entry changed after the page was loaded: its text, its length and its SovGuard are shown first, and the rest stands beside the text to sign', async () => {

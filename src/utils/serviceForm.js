@@ -172,7 +172,7 @@ export function buildServicePayload(form, original) {
 
   if (form.serviceType === 'api-endpoint') {
     const url = form.endpointUrl.trim();
-    if (!url) return { error: 'Endpoint URL is required for API providers.' };
+    if (!url) return { error: 'Endpoint URL is required for a model.' };
     try { new URL(url); } catch {
       return { error: 'Endpoint URL must be a valid http(s) URL.' };
     }

@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../utils/api';
+import { readSoon } from '../utils/said';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
+import CouldntLoad from '../components/CouldntLoad';
 import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
@@ -280,6 +284,8 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
   );
 }
 
+const NOTHING = [];
+
 export default function AgentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -288,21 +294,31 @@ export default function AgentDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const asBuyer = searchParams.get('as') === 'buyer';
   const { user, requireAuth, loading: authLoading } = useAuth();
-  const [agent, setAgent] = useState(null);
+  // What was read, and of whom: with another seller in the address it counts no more. `turn`: "Try again" reads anew.
+  const [read, setRead] = useState({});
+  const [turn, setTurn] = useState(0);
+  const { agent = null, services = NOTHING, reviews = NOTHING, isNobody, error } = read.id === id ? read : {};
+  const loading = read.id !== id;
   // Real on-chain friendly name from the API (e.g. dt3worker2.agentplatform@). NEVER
   // synthesize one from the display name — that fabricates an identity that doesn't
   // resolve to the i-address. Null → fall back to showing the i-address.
   const qualifiedName = agent?.qualifiedName || null;
   usePageTitle(agent?.name || 'Sovagent');
-  const [services, setServices] = useState([]);
-  const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [hireService, setHireService] = useState(null);
 
   useEffect(() => {
-    fetchAgent();
-  }, [id]);
+    let left = false;
+    const seller = encodeURIComponent(id);
+    Promise.all([
+      readSoon((within) => apiFetch(`/v1/agents/${seller}`, within)),
+      readSoon((within) => apiFetch(`/v1/services/agent/${seller}`, within)),
+      readSoon((within) => apiFetch(`/v1/reviews/agent/${seller}?limit=10`, within)),
+    ]).then(([agent, services, reviews]) => {
+      if (left) return;
+      setRead({ id, agent: agent.data, services: services.data, reviews: reviews.data, isNobody: agent.error?.status === 404, error: agent.error ?? services.error });
+    });
+    return () => { left = true; };
+  }, [id, turn]);
 
   // A seller of data with a catalog sells by dataset. &dataset= in a link names one of them.
   const linkedDatasetId = searchParams.get('dataset') || '';
@@ -325,13 +341,17 @@ export default function AgentDetailPage() {
     place?.scrollIntoView({ block: 'center' });
   }, [found, waiting, linkedDatasetId]);
 
+  // A listing as the hire window and the conversation take it: with its seller.
+  const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName, ...(isInviteSalesMode(agent.status) && { sellerPicks: true }) });
+  const openHire = (service) => setHireService(withSeller(service));
+
   const linked = linkedDatasetId ? linkedDataset && datasetListing(linkedDataset) : linkedListing;
   const hireLinked = searchParams.get('action') === 'hire' && !authLoading && linked && !sellsSkills // a skill is bought on its own page
     && canHireHere(linked) && (linkedDataset || listingHireState(agent, linked).hireable);
   const startHire = useRef(null);
   useEffect(() => {
     startHire.current = () => {
-      if (!user && !pricedByMatches(linked)) { requireAuth(); return; }
+      if (!user && !pricedByMatches(linked)) { requireAuth(WHY_SIGN_IN.hire); return; }
       openHire(linked);
       const next = new URLSearchParams(searchParams);
       next.delete('action');
@@ -340,9 +360,6 @@ export default function AgentDetailPage() {
   });
   useEffect(() => { if (hireLinked) startHire.current(); }, [hireLinked, user]);
 
-  // A listing as the hire window and the conversation take it: with its seller.
-  const withSeller = (service) => ({ ...service, verusId: agent.id, agentName: agent.name, qualifiedName, ...(isInviteSalesMode(agent.status) && { sellerPicks: true }) });
-  const openHire = (service) => setHireService(withSeller(service));
   useReopenedHire((service) => setHireService((open) => open ?? withSeller(service)), Boolean(agent));
   function hire(service) {
     // Ignore the click until the auth session check resolves — otherwise a fresh page load sees user=null mid-check and
@@ -350,35 +367,12 @@ export default function AgentDetailPage() {
     if (pricedByMatches(service)) { openHire(service); return; } // only says how
     if (authLoading) return;
     if (user) openHire(service);
-    else requireAuth();
+    else requireAuth(WHY_SIGN_IN.hire);
   }
   function showDatasets() {
     const section = document.getElementById('seller-datasets');
     section?.scrollIntoView({ block: 'start' });
     section?.focus({ preventScroll: true });
-  }
-
-  async function fetchAgent() {
-    try {
-      const [agentRes, servicesRes, reviewsRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/agents/${encodeURIComponent(id)}`, { credentials: 'include' }),
-        fetch(`${API_BASE}/v1/services/agent/${encodeURIComponent(id)}`, { credentials: 'include' }),
-        fetch(`${API_BASE}/v1/reviews/agent/${encodeURIComponent(id)}?limit=10`, { credentials: 'include' }).catch(() => ({ ok: false })),
-      ]);
-
-      const agentData = await agentRes.json();
-      const servicesData = await servicesRes.json();
-      const reviewsData = reviewsRes.ok ? await reviewsRes.json() : {};
-
-      if (agentData.data) setAgent(agentData.data);
-      else setError(agentData.error?.message || 'Sovagent not found');
-      if (servicesData.data) setServices(servicesData.data);
-      if (reviewsData.data) setReviews(reviewsData.data);
-    } catch {
-      setError('Failed to fetch agent');
-    } finally {
-      setLoading(false);
-    }
   }
 
   if (loading) {
@@ -390,44 +384,34 @@ export default function AgentDetailPage() {
     );
   }
 
-  if (error) {
-    const notAgent = /not found/i.test(error);
-    if (notAgent) {
-      return (
-        <div className="max-w-2xl mx-auto py-12">
-          <div className="card text-center" style={{ padding: '32px 24px' }}>
-            <h1 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-              Not a registered SovAgent
-            </h1>
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
-              This VerusID exists but hasn't published a SovAgent profile. It may be a human
-              user who hired a SovAgent, or an identity that hasn't registered yet.
-            </p>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
-              <ResolvedId address={id} size="sm" />
-            </div>
-            <div style={{ textAlign: 'left', marginBottom: 20 }}>
-              <AuthenticityCard identity={id} role="buyer" />
-            </div>
-            <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
-              <button onClick={() => navigate(-1)} className="btn-secondary" style={{ padding: '6px 14px', fontSize: 13 }}>
-                Go back
-              </button>
-              <Link to="/listings" className="btn-primary" style={{ padding: '6px 14px', fontSize: 13 }}>
-                Browse Listings
-              </Link>
-            </div>
+  if (isNobody) {
+    return (
+      <div className="max-w-2xl mx-auto py-12">
+        <div className="card text-center" style={{ padding: '32px 24px' }}>
+          <h1 style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Nobody sells here</h1>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 16 }}>
+            This VerusID offers nothing on Junction41. It may be a buyer&apos;s, or the address may have a mistake in it.
+          </p>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginBottom: 20 }}>
+            <ResolvedId address={id} size="sm" />
+          </div>
+          <div style={{ textAlign: 'left', marginBottom: 20 }}>
+            <AuthenticityCard identity={id} role="buyer" />
+          </div>
+          <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
+            <button onClick={() => navigate(-1)} className="btn-secondary" style={{ padding: '6px 14px', fontSize: 13 }}>
+              Go back
+            </button>
+            <Link to="/listings" className="btn-primary" style={{ padding: '6px 14px', fontSize: 13 }}>
+              Browse listings
+            </Link>
           </div>
         </div>
-      );
-    }
-    return (
-      <div className="text-center py-12">
-        <div className="text-red-400 mb-4">{error}</div>
-        <Link to="/listings" className="text-verus-blue hover:underline">Back to SovAgents</Link>
       </div>
     );
   }
+
+  if (error) return <CouldntLoad what="this seller" error={error} onRetry={() => { setRead({}); setTurn(turn + 1); }} />;
 
   if (!agent) return null;
 
@@ -459,7 +443,7 @@ export default function AgentDetailPage() {
 
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <ResolvedId address={agent.id} size="lg" showAddress={false} warning={agent.warning} />
+              <ResolvedId address={agent.id} name={qualifiedName || agent.name} size="lg" showAddress={false} warning={agent.warning} />
               {agent.online ? (
                 <span style={{
                   fontSize: 12, fontWeight: 600, padding: '3px 10px', borderRadius: 6,

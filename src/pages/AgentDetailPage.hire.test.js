@@ -486,3 +486,25 @@ test('a seller by invitation: the page says it once, and hands it to the window;
   m.click(hireButton(m));
   assert.equal(globalThis.__modal.service.sellerPicks, undefined);
 });
+
+// ── When Junction41 doesn't answer, and when nobody is there ─────────────────────────────────────
+test('a seller that could not be read: "Try again", and it comes; that nothing is offered is never said by mistake', async () => {
+  const refuse = () => ({ ok: false, status: 429, json: async () => ({ error: { code: 'RATE_LIMITED', message: 'x' } }) });
+  for (const what of [/\/v1\/agents\/iSeller$/, /\/v1\/services\/agent\/iSeller$/]) {
+    routes = [[what, refuse]];
+    const m = await page({}, {});
+    assert.match(m.text(), /^Couldn't load this seller\. Many requests/);
+    routes.shift();
+    m.click(m.button('Try again'));
+    await flush();
+    assert.ok(hireButton(m), m.text());
+  }
+});
+
+test('an address that nobody sells at says so, and claims nothing about the address', async () => {
+  const m = (await loadForMount('pages/AgentDetailPage.jsx', { stubs: STUBS }))({});
+  mounted.push(m);
+  await flush();
+  assert.match(m.text(), /Nobody sells here This VerusID offers nothing on Junction41\. It may be a buyer's, or the address may have a mistake in it\./);
+  assert.doesNotMatch(m.text(), /exists|SovAgent profile/);
+});

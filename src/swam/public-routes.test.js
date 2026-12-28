@@ -29,8 +29,9 @@ const STUBS = {
 const service = { id: 's1', verusId: 'iSeller', name: 'Plain-words copy', agentName: 'Harbour', qualifiedName: 'harbour.agentplatform@', serviceType: 'agent', kind: 'agent', price: 4, currency: 'VRSC', status: 'active', online: true, hireable: true, acceptedCurrencies: [] };
 const bounty = { id: 'b1', title: 'A tide table for my harbour', description: 'For one year', amount: 5, currency: 'VRSC', status: 'open', posterVerusId: 'iPoster', createdAt: '2026-12-01T10:00:00Z', applications: [] };
 
-let calls, mounted, saved;
+let calls, mounted, saved, sessionAnswer;
 beforeEach(() => {
+  sessionAnswer = null;
   calls = []; mounted = []; saved = { window: globalThis.window, document: globalThis.document, sessionStorage: globalThis.sessionStorage, localStorage: globalThis.localStorage };
   const store = { length: 0, getItem: () => null, setItem() {}, removeItem() {}, key: () => null };
   const el = { style: {}, setAttribute() {}, appendChild() {}, classList: { add() {}, remove() {} } };
@@ -42,6 +43,7 @@ beforeEach(() => {
   globalThis.fetch = async (url) => {
     const path = String(url).split('?')[0];
     calls.push(path);
+    if (path === '/auth/session' && sessionAnswer) return sessionAnswer();
     const data = path === '/auth/session' ? { authenticated: false }
       : path === '/v1/services' || path === '/v1/services/agent/iSeller' ? [service]
       : path === '/v1/agents/iSeller' ? { id: 'iSeller', name: 'Harbour', status: 'active', platformStatus: 'active', online: true, hireable: true }
@@ -88,20 +90,56 @@ for (const [path, ends, words] of PAGES) {
   });
 }
 
-test('SovSkills has no address while it is announced, and both of its pages once it is live', async () => {
+test('while SovSkills is announced its addresses say so, and both of its pages are there once it is live', async () => {
   const announced = readFileSync(new URL('../config/verticals.js', import.meta.url), 'utf8')
     .replace(/import \{([^}]*)\} from 'lucide-react';/, (_, icons) => `const [${icons}] = Array(20).fill(() => null);`);
   const live = await loadForMount(null, { source: ENTRY, stubs: { ...STUBS, 'config/verticals': announced.replace("status: 'soon'", "status: 'live'") } });
   for (const [path, words] of [['/sovskills', /1 skill .*Tide tables/], ['/sovskills/iSeller/tides', /Tide tables.*Buy this skill.*What it needs/]]) {
-    assert.match((await visit(path)).text(), /Page not found/, path);
+    assert.match((await visit(path)).text(), /SovSkills isn't open yet/, path);
     assert.ok(!calls.some((call) => call.startsWith('/v1/skills')), 'and nothing is asked');
     assert.match((await visit(path, live)).text(), words, path);
     calls = [];
   }
 });
 
+test("an address that leads nowhere says so, with a way home", async () => {
+  const m = await visit('/no/such/page');
+  assert.match(m.text(), /This page doesn't exist/);
+  assert.equal(m.find((n) => n.type === 'a' && m.textOf(n) === 'To the front page').props.href, '/');
+});
+
+test('every page has a title of its own', async () => {
+  const titles = {};
+  for (const path of ['/get-id', '/developers', '/listings', '/sovcompute', '/sovdata', '/sovmodel', '/sovskills', '/sovagent/iSeller', '/sovbounties', '/bounties/b1', '/wanted/w1', '/rules/authenticity', '/sign-demo',
+    '/swam', '/selling', '/register', '/inbox', '/services', '/jobs', '/jobs/j1', '/settings', '/profile', '/admin', '/no/such/page']) {
+    const m = await visit(path);
+    titles[path] = document.title;
+    m.unmount();
+  }
+  for (const [path, title] of Object.entries(titles)) assert.match(title, /^\S.* \| Junction41$/, path);
+  const same = Object.entries(titles).filter(([, title], i, all) => all.findIndex(([, other]) => other === title) !== i);
+  assert.deepEqual(same, []);
+  assert.equal(titles['/bounties/b1'], 'A tide table for my harbour | Junction41');
+  await visit('/');
+  assert.equal(document.title, 'Junction41');
+});
+
 test('signed out, a swam address asks you to sign in', async () => {
   const m = await visit('/swam/p1');
   assert.match(m.text(), /Sign in to open your SWAM/);
   assert.equal(calls.includes('/v1/me/jobs'), false);
+});
+
+test('when nobody can say whether you are signed in, your own pages say that they could not be loaded, and "Try again" asks', async () => {
+  for (const [path, what] of [['/swam', 'your SWAM'], ['/swam/p1', 'your SWAM'], ['/settings', 'this page']]) {
+    sessionAnswer = async () => { throw new TypeError('no network'); };
+    const m = await visit(path);
+    assert.match(m.text(), new RegExp(`Couldn't load ${what}\\. Try again`), path);
+    assert.doesNotMatch(m.text(), /Sign in to open your SWAM/);
+    sessionAnswer = null;
+    m.click(m.button('Try again'));
+    for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0));
+    assert.doesNotMatch(m.text(), /Couldn't load/, 'now it is known that nobody is signed in');
+    m.unmount();
+  }
 });
