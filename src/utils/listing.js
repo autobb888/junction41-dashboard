@@ -114,6 +114,11 @@ export function canHireHere(service) {
   return service.hireable !== false && service.serviceType !== 'api-endpoint' && !isFree(service);
 }
 
+// Nobody hires these listings themselves: datasets are bought out of the seller's catalog, and a model is paid for by use.
+const SOLD_IN_ANOTHER_WAY = ['SOLD_BY_DATASET', 'MODEL_NOT_A_LABOUR_JOB'];
+/** Does the server say that nobody can have this now? */
+export const isClosedNow = (service) => service.hireable === false && !SOLD_IN_ANOTHER_WAY.includes(service.hireBlockedReason);
+
 /** How many a list has, by its answer's `meta`: "7 listed, 2 can be hired now". The server doesn't count more than so many. */
 export function listedText({ total, totalIsExact = true, hireableTotal }, category) {
   const listed = `${totalIsExact ? '' : 'More than '}${total.toLocaleString('en-US')} listed${category ? ` in ${category}` : ''}`;

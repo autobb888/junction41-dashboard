@@ -53,6 +53,14 @@ test('the title is a link that Tab and a new tab can use, and the mouse can pres
   assert.equal(featured.hosts().filter((n) => n.type === 'a').length, 1, 'this one is a link as a whole');
 });
 
+test("a card says that it can't be hired now, where the server says so, but not of what is sold in another way", () => {
+  for (const what of ['grid', 'list', 'featured']) {
+    for (const hireBlockedReason of ['SOLD_BY_DATASET', 'MODEL_NOT_A_LABOUR_JOB']) assert.doesNotMatch(show(what, { ...service, hireable: false, hireBlockedReason }).text(), /hired now/, `${what} ${hireBlockedReason}`);
+    assert.match(show(what, { ...service, hireable: false, agentOnline: true }).text(), /Can't be hired now/, what);
+    for (const hireable of [true, undefined]) assert.doesNotMatch(show(what, { ...service, hireable, agentOnline: false }).text(), /hired now/, what);
+  }
+});
+
 test('a bounty says who posted it as the rest of the site does', () => {
   assert.match(show('bounty', { id: 'b1', title: 'A logo', status: 'open', poster_verus_id: 'iPosterPosterPoster' }).text(), /posted by iPos\.\.\.ster/);
 });
