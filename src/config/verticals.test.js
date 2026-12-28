@@ -90,6 +90,6 @@ test('SovData promises no origin for every dataset, and says where the data lies
   assert.match(data, /The data stays with the seller until you order it\./);
 });
 
-test('SovModel says that hiring one takes the dispatcher', () => {
-  assert.match(src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'")), /Hiring one takes the dispatcher\./);
+test('SovModel says that you pay a sum first, with the dispatcher, and that the calls use it up', () => {
+  assert.match(src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'")), /You pay a sum first, with the dispatcher on your own computer\. Each call takes what its tokens cost from it\./);
 });

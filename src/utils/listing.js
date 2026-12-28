@@ -83,12 +83,15 @@ function scaled(rate, by) {
   return Number((Number(rate) * by).toPrecision(12));
 }
 
+/** What a model asks for its tokens, or null when its seller named no rate. */
+export function modelRate({ modelPricing, currency }) {
+  const rates = (Array.isArray(modelPricing) ? modelPricing : []).map((m) => perMillion(m.inputTokenRate)).filter((r) => r !== null);
+  return rates.length > 0 ? `from ${Math.min(...rates)} ${currency} per 1M tokens` : null;
+}
+
 export function listingPrice(service) {
   if (isCatalogEntry(service)) return 'priced per dataset';
-  if (service.serviceType === 'api-endpoint') {
-    const rates = (Array.isArray(service.modelPricing) ? service.modelPricing : []).map((m) => perMillion(m.inputTokenRate)).filter((r) => r !== null);
-    if (rates.length > 0) return `from ${Math.min(...rates)} ${service.currency} per 1M tokens`;
-  }
+  if (service.serviceType === 'api-endpoint' && modelRate(service)) return modelRate(service);
   if (isFree(service)) return 'Free';
   if (service.dataset) return datasetPrice(service.dataset);
   return `${service.price} ${service.currency}${service.serviceType === 'dataset' ? ' per row' : ''}`;

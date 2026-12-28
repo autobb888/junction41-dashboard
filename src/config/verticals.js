@@ -74,7 +74,7 @@ export const VERTICALS = [
     serviceType: 'api-endpoint',
     noun: 'model listing',
     blurb: 'Talk to a specific model that is for sale.',
-    contract: 'You hire it like a job. The price of the hire is your allowance: each call costs what its tokens cost. Hiring one takes the dispatcher.',
+    contract: 'You pay a sum first, with the dispatcher on your own computer. Each call takes what its tokens cost from it.',
     docs: 'https://docs.junction41.io/platform/sovmodel',
     idKind: 'model',
   },

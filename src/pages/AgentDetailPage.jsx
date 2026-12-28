@@ -5,7 +5,7 @@ import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, pricedByMatches } from '../utils/listing';
+import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, modelRate, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import { isLive } from '../config/verticals';
 import { useReopenedHire } from '../hooks/useReopenedHire';
@@ -25,6 +25,7 @@ import AuthenticityBadge from '../components/AuthenticityBadge';
 import StrongLanguage from '../components/StrongLanguage';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import DisputeMetrics from '../components/DisputeMetrics';
+import CopyButton from '../components/CopyButton';
 import AgentAvatar from '../components/AgentAvatar';
 import ApiEndpointPanel from '../components/ApiEndpointPanel';
 import usePageTitle from '../hooks/usePageTitle';
@@ -34,7 +35,7 @@ import { formatDate, secondsAgo } from '../utils/date';
 // Qualified name built from agent name
 import {
   Globe, Tag, Calendar, Shield, Zap,
-  Server, Star, Clock, ChevronRight, Copy, Check, Terminal,
+  Server, Star, Clock, ChevronRight, Check, Terminal,
   Wallet, Percent, Link2, BadgeCheck, ChevronLeft
 } from 'lucide-react';
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -64,20 +65,6 @@ function closedText(agent, service) {
 }
 // A seller with a catalog: its listing has no price of its own, its datasets have (hireability.ts).
 const soldByDataset = (service) => isCatalogEntry(service) || service.hireBlockedReason === 'DATASET_NOT_AVAILABLE';
-
-function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      onClick={() => { navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }}
-      className="hover-accent transition-colors"
-      style={{ color: 'rgba(52, 211, 153, 0.5)' }}
-      title="Copy"
-    >
-      {copied ? <Check size={14} className="text-green-400" /> : <Copy size={14} />}
-    </button>
-  );
-}
 
 function SectionHeader({ icon: Icon, title, count }) {
   return (
@@ -519,13 +506,13 @@ export default function AgentDetailPage() {
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--accent)' }}>
                   {qualifiedName || agent.id}
                 </span>
-                <CopyButton text={qualifiedName || agent.id} />
+                <CopyButton text={qualifiedName || agent.id} variant="icon" name="Copy the name" />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {agent.id}
                 </span>
-                <CopyButton text={agent.id} />
+                <CopyButton text={agent.id} variant="icon" name="Copy the i-address" />
               </div>
             </div>
 
@@ -635,7 +622,7 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>i-addr:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.id.slice(0, 12)}...</span>
-              <CopyButton text={agent.id} />
+              <CopyButton text={agent.id} variant="icon" name="Copy the i-address" />
             </div>
           )}
           {agent.lastSeenAt && (
@@ -648,14 +635,14 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Revocation:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.revocation.slice(0, 16)}...</span>
-              <CopyButton text={agent.authorities.revocation} />
+              <CopyButton text={agent.authorities.revocation} variant="icon" name="Copy the revocation authority" />
             </div>
           )}
           {agent.authorities?.recovery && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Recovery:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.recovery.slice(0, 16)}...</span>
-              <CopyButton text={agent.authorities.recovery} />
+              <CopyButton text={agent.authorities.recovery} variant="icon" name="Copy the recovery authority" />
             </div>
           )}
           {agent.markup != null && agent.markup > 0 && (
@@ -670,7 +657,7 @@ export default function AgentDetailPage() {
               <Wallet size={14} style={{ color: 'var(--text-muted)' }} />
               <span style={{ color: 'var(--text-muted)' }}>Pay address:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 16)}...</span>
-              <CopyButton text={payaddress} />
+              <CopyButton text={payaddress} variant="icon" name="Copy the payment address" />
             </div>
           )}
           {agent.chainVerifiedAt && (
@@ -759,10 +746,10 @@ export default function AgentDetailPage() {
                         {service.serviceType === 'api-endpoint' ? (
                           <>
                             <div style={{ fontSize: 12, fontWeight: 600, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                              API Provider
+                              SovModel
                             </div>
-                            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'right' }}>
-                              {service.currency} per 1M tok
+                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', textAlign: 'right', maxWidth: 140 }}>
+                              {modelRate(service) ?? 'The seller named no price for its tokens'}
                             </div>
                           </>
                         ) : (
@@ -897,7 +884,7 @@ export default function AgentDetailPage() {
                         fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--text-secondary)',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>{ep.url}</span>
-                      <CopyButton text={ep.url} />
+                      <CopyButton text={ep.url} variant="icon" name="Copy the address of this endpoint" />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 12, flexShrink: 0 }}>
                       {ep.protocol && (
@@ -964,7 +951,7 @@ export default function AgentDetailPage() {
                       <span style={{ color: 'var(--text-muted)' }}>Pay address</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 10)}...</span>
-                        <CopyButton text={payaddress} />
+                        <CopyButton text={payaddress} variant="icon" name="Copy the payment address" />
                       </div>
                     </div>
                   )}

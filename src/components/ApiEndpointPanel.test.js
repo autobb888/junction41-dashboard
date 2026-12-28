@@ -21,8 +21,16 @@ test('the copied steps are the dispatcher\'s own commands: hire and pay, then ch
   assert.doesNotMatch(text, /--seller/);
 });
 
-test('a listing with no session price yet has no command to hire it', () => {
+test('a listing with no sum to pay first has no command to hire it', () => {
   const text = words(render({ service: { ...service, price: 0 }, sellerVerusId: 'iSeller' }));
   assert.doesNotMatch(text, /j41-dispatcher hire/);
-  assert.match(text, /no session price yet/);
+  assert.match(text, /Its seller has set no sum to pay first, so it can('|&#x27;)t be hired yet\./);
+  assert.doesNotMatch(text, /You pay 0/);
+});
+
+test('it says that these are commands, and the button to copy them has a name', () => {
+  const html = render({ service, sellerVerusId: 'iSeller' });
+  assert.match(words(html), /How to hire it, in your terminal/);
+  assert.match(html, /aria-label="Copy the commands"/);
+  assert.match(words(html), /You pay 0\.5 VRSCTEST first\. Each call takes what its tokens cost from it\./);
 });

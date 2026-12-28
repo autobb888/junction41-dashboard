@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { FOUR_KINDS } from '../test-utils/datasetKinds.js';
-import { canHireHere, datasetListing, editionText, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, pricedByMatches, perMillion, perToken } from './listing.js';
+import { canHireHere, datasetListing, editionText, hireLabel, listingKey, listingMessage, listingPath, listingPrice, listingsIn, modelRate, pricedByMatches, perMillion, perToken } from './listing.js';
 
 const ID = '3f2a7c1e-0b4d-4e5f-8a9b-1c2d3e4f5a6b';
 const ID2 = '9d1b5c77-2222-4e5f-8a9b-1c2d3e4f5a6b';
@@ -142,4 +142,9 @@ test('an edition: its number and its date, on the day it names in every time zon
   const day = new Date(2026, 11, 1).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
   assert.equal(editionText({ number: 3, date: '2026-12-01' }), `Edition 3 (${day})`);
   assert.equal(editionText({ number: 4, date: 'soon' }), 'Edition 4');
+});
+
+test('the rate of a model, and nothing where its seller named none', () => {
+  assert.equal(modelRate({ currency: 'VRSCTEST', modelPricing: [{ inputTokenRate: 0.000002 }, { inputTokenRate: 0.0000005 }] }), 'from 0.5 VRSCTEST per 1M tokens');
+  for (const modelPricing of [undefined, null, [], [{ model: 'x' }]]) assert.equal(modelRate({ currency: 'VRSCTEST', modelPricing }), null);
 });

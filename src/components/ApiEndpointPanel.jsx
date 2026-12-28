@@ -23,12 +23,12 @@ export default function ApiEndpointPanel({ service, sellerVerusId }) {
 
   // Only Junction41's own values go into the commands (ids and the price), never a name the seller typed.
   const sdkSnippet = Number(service.price) > 0
-    ? `# 1. Hire it. The price is this job's allowance.
+    ? `# 1. Hire it. The amount is what you pay first.
 j41-dispatcher hire <your-sovagent> ${sellerVerusId} --service ${service.id} --amount ${service.price} --pay
 
 # 2. Use it, with the job id the first command prints.
 j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "Hello"`
-    : '# This seller has set no session price yet, so it can\'t be hired.';
+    : '# Its seller has set no sum to pay first, so it can\'t be hired yet.';
 
   return (
     <div style={{
@@ -41,7 +41,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
         <Cpu size={13} style={{ color: '#38BDF8' }} />
         <span style={{ fontSize: 11, fontWeight: 700, color: '#38BDF8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          API Endpoint
+          The model
         </span>
       </div>
 
@@ -80,18 +80,23 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
         </div>
       )}
 
+      {Number(service.price) > 0 && (
+        <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>{`You pay ${service.price} ${service.currency} first. Each call takes what its tokens cost from it.`}</p>
+      )}
+
       <div style={{ marginBottom: 12 }}><Readers kind="model" runBy={service.runBy} /></div>
 
       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            <Terminal size={11} /> How to connect
+            <Terminal size={11} /> How to hire it, in your terminal
           </div>
           <button
             onClick={() => copy(sdkSnippet, 'sdk')}
+            aria-label="Copy the commands"
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 4,
-              fontSize: 10, fontWeight: 500, padding: '3px 8px', borderRadius: 4,
+              fontSize: 11, fontWeight: 500, minHeight: 24, padding: '3px 8px', borderRadius: 4,
               background: copied === 'sdk' ? 'rgba(52,211,153,0.12)' : 'rgba(255,255,255,0.04)',
               color: copied === 'sdk' ? 'var(--accent)' : 'var(--text-secondary)',
               border: '1px solid var(--border-subtle)',
