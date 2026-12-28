@@ -17,6 +17,7 @@ const QR_STUB = "import { createElement } from 'react'; export default function 
 const none = 'export default function Stub() { return null; }';
 const toasts = [];
 const STUBS = {
+  'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AuthContext': "export function useAuth() { return { user: { identityName: 'poster', verusId: 'iPoster' }, requireAuth() {} }; }",
   'react-qr-code': QR_STUB,
   './SignCopyButtons': "import { createElement } from 'react'; export default function S() { return createElement('span', null, 'Copy for CLI / GUI'); }",
