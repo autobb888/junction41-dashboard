@@ -40,6 +40,7 @@ import MyBrandPage from './pages/MyBrandPage';
 import HostedPage from './pages/HostedPage';
 import PacksPage from './pages/PacksPage';
 import NotFound from './components/NotFound';
+import PageStart from './components/PageStart';
 import SkillPage from './pages/SkillPage';
 import { isLive } from './config/verticals';
 import SignDemoPage from './pages/SignDemoPage';
@@ -171,6 +172,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <PageStart />
         <AuthProvider>
           <IdentityProvider>
             <ToastProvider>

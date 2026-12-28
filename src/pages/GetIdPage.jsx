@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import CopyButton from '../components/CopyButton';
@@ -49,6 +49,14 @@ export default function GetIdPage() {
   const [pollStatus, setPollStatus] = useState('');
   // Live name availability for step 2: 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error'
   const [availability, setAvailability] = useState({ state: 'idle', reason: null });
+
+  // Every step begins at the top of the page: the button that leads to it stands far down.
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    window.scrollTo(0, 0);
+  }, [step]);
 
   const addressValid = /^R[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
   const parentName = hostingKinds?.[kind]?.parent || 'agentplatform@';
