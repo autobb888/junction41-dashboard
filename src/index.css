@@ -1277,6 +1277,8 @@ details + section.seller-promises { margin-top: 10px; }
     transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+  /* A ring that stands still looks stuck: the word beside it, which else only a screen reader says, is shown. */
+  .animate-spin + .sr-only { position: static; width: auto; height: auto; margin: 0.5rem; overflow: visible; clip-path: none; color: var(--text-secondary); }
   /* The belt stands still, holds each card once, and is moved by hand. */
   .ticker-window { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
   .ticker-track > [data-again] { display: none; }

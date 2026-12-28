@@ -603,7 +603,6 @@ export default function GetIdPage() {
               <div className="flex items-center gap-3 mb-3">
                 <div role="status" aria-label="Loading" className="inline-flex items-center">
                   <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-verus-blue"></div>
-                  <span className="sr-only">Loading...</span>
                 </div>
                 <span className="text-gray-300">
                   {pollStatus === 'committing' && 'Committing name reservation...'}

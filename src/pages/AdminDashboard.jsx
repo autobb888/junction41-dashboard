@@ -185,6 +185,7 @@ export default function AdminDashboard() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: COLORS.green }}></div>
+        <span className="sr-only">Loading…</span>
       </div>
     );
   }

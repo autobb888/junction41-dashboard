@@ -334,6 +334,7 @@ export default function BountyDetailPage() {
     return (
       <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div className="animate-spin rounded-full h-8 w-8 border-b-2" style={{ borderColor: 'var(--accent-primary)' }} />
+        <span className="sr-only">Loading…</span>
       </div>
     );
   }

@@ -51,3 +51,19 @@ test('whoever asked for less motion gets none that is endless, and can still rea
   assert.match(rule, /\.ticker-window \{ overflow-x: auto;/);
   assert.match(rule, /\.ticker-track > \[data-again\] \{ display: none; \}/);
 });
+
+test('a ring that turns has a word beside it, which is shown where it stands still', () => {
+  assert.match(css.split('@media (prefers-reduced-motion: reduce) {')[1], /\.animate-spin \+ \.sr-only \{ position: static; width: auto; height: auto;[^}]*clip-path: none;/);
+  const src = new URL('../', import.meta.url);
+  let rings = 0;
+  for (const file of fs.readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.jsx'))) {
+    const code = fs.readFileSync(new URL(file, src), 'utf8');
+    for (const { index: at } of code.matchAll(/animate-spin/g)) {
+      rings++;
+      // The words that come next: in the markup, or in a string of an expression in it. The end of a component ends the search.
+      const next = code.slice(code.indexOf('>', at) + 1, at + 1200).split(/\n {2}\}\n|\n\}\n/)[0];
+      assert.match(next.replace(/<[^>]*>/g, '\n'), /^\s*(Loading|Checking|Waiting|Verifying|\{said\})|\?? ?'[A-Z][a-z]+ [^']+'/m, `${file}: a ring without a word`);
+    }
+  }
+  assert.ok(rings > 15);
+});
