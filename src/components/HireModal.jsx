@@ -234,6 +234,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // A signature is for one text only.
   useEffect(() => { setSignature(''); }, [toSign]);
 
+  // Why the button is still grey, in the order of the form. A press on it goes to the field.
+  const [emptyField, saysMissing] = !description.trim() ? ['hire-description', 'First write what you want done.']
+    : signMethod === 'cli' && toSign && !signature.trim() ? ['hire-signature', 'Run the command, then paste the signature.'] : [];
+  const missing = emptyField && (
+    <p id="hire-missing" className="mt-2 text-sm text-amber-300"><label htmlFor={emptyField} className="cursor-pointer underline">{saysMissing}</label></p>
+  );
+
   async function handleSubmit(e) {
     e.preventDefault();
     // The wallet (QR) path has its own buttons — Enter in a field must not submit here.
@@ -708,7 +715,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
               <p className="text-xs font-medium mt-3 mb-1" style={{ color: 'var(--text-muted)' }}>To Junction41</p>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--text-secondary)' }}>Platform Fee (5%)</span>
+                <span style={{ color: 'var(--text-secondary)' }}>Junction41&apos;s fee (5%)</span>
                 <span style={{ color: 'var(--text-primary)' }}>{feeAmount} {currency}</span>
               </div>
 
@@ -793,10 +800,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                       Continue to get a code to scan with <strong>Verus Mobile</strong>. With Verus Desktop, use the command under <strong>Advanced (CLI)</strong>.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()}
+                      disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()} aria-describedby={missing ? 'hire-missing' : undefined}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
                       {consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>
+                    {missing}
                   </>
                 )}
                 {!sellerVerusId && (
@@ -881,6 +889,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           )}
 
           {/* Actions */}
+          {signMethod === 'cli' && !loading && missing}
           <div className="flex gap-3 justify-end">
             <button
               type="button"
@@ -893,9 +902,10 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               <button
                 type="submit"
                 disabled={loading || !hasListing || !toSign || !signature.trim() || !sellerVerusId || !description.trim()}
+                aria-describedby={missing ? 'hire-missing' : undefined}
                 className="px-6 py-2 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? 'Submitting...' : 'Submit Job Request'}
+                {loading ? 'Sending…' : 'Send the signed order'}
               </button>
             )}
           </div>

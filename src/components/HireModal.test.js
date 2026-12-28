@@ -185,7 +185,23 @@ const GUIDE = 'https://docs.junction41.io/dispatcher/hiring#hiring-a-dataset';
 
 test('where the fee stands it says that a refund does not bring it back', async () => {
   const m = await hireForm({ service: listing({}) });
-  assert.match(m.text().replace(/\s+/g, ' '), /Platform Fee \(5%\).*Junction41's fee isn't returned if a dispute ends in a refund\./);
+  assert.match(m.text().replace(/\s+/g, ' '), /Junction41's fee \(5%\).*Junction41's fee isn't returned if a dispute ends in a refund\./);
+});
+
+test('while the button is grey it says what is missing, and a press on that goes to the field', async () => {
+  const m = await hireForm({ service: listing({}) });
+  const missing = () => m.find((n) => n.props.id === 'hire-missing');
+  const says = () => [m.textOf(missing()).trim(), missing().props.children.props.htmlFor];
+  assert.equal(m.button('Continue with Verus Wallet').props.disabled, true);
+  assert.deepEqual(says(), ['First write what you want done.', 'hire-description']);
+  assert.equal(m.button('Continue with Verus Wallet').props['aria-describedby'], 'hire-missing');
+  await m.cli();
+  assert.deepEqual(says(), ['First write what you want done.', 'hire-description']);
+  m.fill('hire-description', 'Write a haiku');
+  assert.deepEqual(says(), ['Run the command, then paste the signature.', 'hire-signature']);
+  m.fill('hire-signature', 'AbCd=');
+  assert.equal(missing(), undefined);
+  assert.equal(m.button('Send the signed order').props.disabled, false);
 });
 
 test('a hire of anything else does not speak of rows', async () => {
