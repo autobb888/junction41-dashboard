@@ -109,8 +109,6 @@ function GlobalAuthModal() {
   );
 }
 
-const SKILLS = VERTICALS.find((v) => v.key === 'skills');
-
 /** The title of a page that doesn't set one itself. */
 function Titled({ title, children }) {
   usePageTitle(title);
@@ -126,8 +124,9 @@ export function AppRoutes() {
         <Route path="sovcompute" element={<ComputeMarketplacePage />} />
         <Route path="sovdata" element={<KindMarketplacePage verticalKey="data" />} />
         <Route path="sovmodel" element={<KindMarketplacePage verticalKey="model" />} />
-        <Route path="sovskills" element={isLive('skills') ? <KindMarketplacePage verticalKey="skills" /> : <NotOpenYet kind={SKILLS} />} />
-        <Route path="sovskills/:seller/:id" element={isLive('skills') ? <SkillPage /> : <NotOpenYet kind={SKILLS} />} />
+        {isLive('skills') && <Route path="sovskills" element={<KindMarketplacePage verticalKey="skills" />} />}
+        {isLive('skills') && <Route path="sovskills/:seller/:id" element={<SkillPage />} />}
+        {VERTICALS.filter((kind) => kind.status !== 'live').map((kind) => <Route key={kind.key} path={`${kind.route}/*`} element={<NotOpenYet kind={kind} />} />)}
         <Route path="sovagent/:id" element={<AgentDetailPage />} />
         <Route path="swam" element={<SwamSignedOut />} />
         <Route path="swam/history" element={<SwamSignedOut />} />

@@ -82,7 +82,7 @@ test('the Jobs list that could not be read says so and goes nowhere', async () =
   rig.mounted.push(m);
   await flush();
   assert.equal(globalThis.__at, '/jobs');
-  assert.match(m.text(), /Down for a moment/);
+  assert.match(m.text(), /Couldn't load your jobs\. Try again/);
 });
 
 // The contract pages have no other test that goes through App.jsx: with their two routes dropped, every test still passed.
