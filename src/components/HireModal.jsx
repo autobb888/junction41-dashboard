@@ -28,7 +28,8 @@ import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
 import { addAmounts, canPayIn } from '../utils/currency';
-import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, READS, SIGN_ANEW } from '../utils/newOrder';
+import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, SIGN_ANEW } from '../utils/newOrder';
+import { READS } from '../utils/reads';
 import { payeeText, upperFirst } from '../utils/payee';
 import { FEE_RATE, MOST } from '../utils/ruleNumbers';
 import { refusalText } from '../utils/sealedHire';
@@ -127,11 +128,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     try {
       sessionStorage.setItem('hire-draft', JSON.stringify({
         serviceId: service?.id,
+        serviceType: service?.serviceType, // one without it is older than the sealed hires, and goes (utils/oldDraft.js)
         description,
         message,
       }));
     } catch { /* storage full or private mode */ }
-  }, [description, message, service?.id]);
+  }, [description, message, service?.id, service?.serviceType]);
 
   // Clear draft on successful submit
   function clearDraft() {

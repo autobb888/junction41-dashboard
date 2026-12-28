@@ -8,7 +8,7 @@ import { datasetRefusalText, hireGoesBackTo, isSoldAs } from '../utils/datasetFo
 import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/saleKey';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
-import { READS } from '../utils/newOrder';
+import { READS } from '../utils/reads';
 import { readDataset } from './useDatasets';
 
 const REQUEST_LASTS_MS = 10 * 60_000;

@@ -16,6 +16,9 @@ const URLS = /https?:\/\/[^\s<>()[\]"'`]+/g;
 // A line that is only a link: bare, <in brackets>, or [named](like this), perhaps in a list.
 const ONLY_A_LINK = /^\s*(?:[-*]\s+)?(?:\[[^\]]*\]\(\s*(https?:\/\/[^\s<>()]+)\s*\)|<?(https?:\/\/[^\s<>()]+?)>?)\s*$/;
 
+/** The work of a sovagent, as Junction41 tells it from data, computers and models: it is only hired sealed. */
+export const isWork = (service) => (service?.serviceType ?? 'agent') === 'agent' && !service?.dataset;
+
 /** 'agent', 'data', 'compute' or 'model'. */
 export function listingKind(service) {
   const kind = nodeKind(service.serviceType);

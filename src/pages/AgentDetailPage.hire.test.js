@@ -332,6 +332,18 @@ test('loaded again while a hire window was open: it opens again once the seller 
   assert.deepEqual([globalThis.__modal.service.dataset.datasetId, globalThis.__modal.service.qualifiedName], ['far', 'grove.agentplatform@']);
 });
 
+test('loaded again while the window for a sovagent\'s work was open: it opens again, and only at that place', async () => {
+  Object.assign(globalThis.window.location, { pathname: '/sovagent/iSeller' });
+  globalThis.window.history = { state: null };
+  for (const [at, serviceId, opens] of [['/sovagent/iSeller undefined', 's1', true], ['/sovagent/iSeller undefined', 's9', false], ['/sovagent/iSeller earlier', 's1', false]]) {
+    sessionStorage.setItem('j41-sale-key:iBuyer/work', JSON.stringify({ about: { at, serviceId } }));
+    globalThis.__modal = null;
+    const m = await page({ qualifiedName: 'grove.agentplatform@' }, {});
+    assert.deepEqual([/HIRE-WINDOW-OPEN/.test(m.text()), globalThis.__modal?.service.verusId], [opens, opens ? 'iSeller' : undefined]);
+    m.unmount();
+  }
+});
+
 test('loaded again, and another Hire is pressed while the dataset is read: the window that is open stays', async () => {
   Object.assign(globalThis.window.location, { pathname: '/sovagent/iSeller' });
   globalThis.window.history = { state: null };

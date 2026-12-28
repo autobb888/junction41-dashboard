@@ -12,7 +12,7 @@ import { blockedText, listingHireState } from '../utils/hireGate';
 import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, modelRate, pricedByMatches } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import { isLive } from '../config/verticals';
-import { useReopenedHire } from '../hooks/useReopenedHire';
+import { useReopenedHire, useReopenedWork } from '../hooks/useReopenedHire';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
 import { refundsNotice } from '../utils/sellerRefunds';
@@ -361,6 +361,10 @@ export default function AgentDetailPage() {
   useEffect(() => { if (hireLinked) startHire.current(); }, [hireLinked, user]);
 
   useReopenedHire((service) => setHireService((open) => open ?? withSeller(service)), Boolean(agent));
+  useReopenedWork((serviceId) => {
+    const work = services.find(({ id }) => id === serviceId);
+    if (work) setHireService((open) => open ?? withSeller(work));
+  }, Boolean(agent));
   function hire(service) {
     // Ignore the click until the auth session check resolves — otherwise a fresh page load sees user=null mid-check and
     // wrongly pops the login modal, so the hire modal only opened on the SECOND click (P7).

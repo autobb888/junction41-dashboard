@@ -23,3 +23,12 @@ export function useReopenedHire(open, ready = true) {
     return () => { left = true; };
   }, [buyer, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 }
+
+/** The same for a sovagent's work, whose window SealedHire keeps: `open` gets the id of the listing. */
+export function useReopenedWork(open, ready) {
+  const buyer = useAuth().user?.verusId;
+  useEffect(() => {
+    const work = ready && buyer && recall(`${buyer}/work`);
+    if (work && work.at === here()) open(work.serviceId);
+  }, [buyer, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+}

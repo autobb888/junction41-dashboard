@@ -1,27 +1,44 @@
 // Test-only: as much of Junction41's server as the worker of the hires asks. Each question is kept, so that a test can search all of them.
-import { idOf, keyLink } from './phone.js';
+import { Buffer } from 'node:buffer';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { idOf, keyLink, signLink } from './phone.js';
+import { person as signer, sellerKit } from './hireSeller.js';
 
 const refusal = (status, code) => ({ status, body: { error: { code, message: `the server's words for ${code}` } } });
 
-/** `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. */
-export function hireServer({ person, now }) {
+const RAIL = '/v1/jobs/sealed-consent';
+const PART = 8 * 1024 * 1024;
+const PAGE = 100;
+
+/**
+ * `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
+ * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing.
+ */
+export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, asked: [], requests: new Map(), change: {},
+    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
-    async fetch(url, { method = 'GET', body } = {}) {
+    /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
+    async phoneSigns(name, id = [...server.orders.keys()].at(-1)) {
+      const [order, kit] = [server.orders.get(id), await sellerKit()];
+      Object.assign(order, { status: 'signed', signature: signer(name, kit).phone(order.text), ref: kit.jobRef(order.text) });
+    },
+    async fetch(url, { method = 'GET', body, headers } = {}) {
       const path = String(url);
-      server.asked.push({ method, path, body: body ?? null });
+      server.asked.push({ method, path, body: body ?? null, headers: headers ?? {} });
       const route = `${method} ${path}`;
       const own = Object.entries(server.change).find(([start]) => route.startsWith(start))?.[1];
-      const { status = 200, body: answer } = (own && await own(body && JSON.parse(body), path)) ?? handle(route, body && JSON.parse(body));
-      return new Response(JSON.stringify(answer), { status });
+      const isJson = typeof body === 'string';
+      const { status = 200, body: answer, bytes } = (own && await own(isJson ? JSON.parse(body) : body, path)) ?? await files(route, body, headers) ?? handle(route, isJson ? JSON.parse(body) : undefined);
+      return bytes ? new Response(bytes, { status }) : new Response(JSON.stringify(answer), { status });
     },
   };
   let made = 0;
 
   function handle(route, body) {
-    if (route === 'GET /auth/session') return { body: { data: server.person ? { authenticated: true, verusId: server.person, identityName: 'a person@' } : { authenticated: false } } };
+    if (route === 'GET /auth/session') return { body: { data: server.person ? { authenticated: true, verusId: server.person, identityName: 'a person' } : { authenticated: false } } };
     if (!server.person) return refusal(401, 'UNAUTHORIZED');
     if (route === 'POST /v1/me/hire-key') {
       const requestId = idOf(`request ${made += 1}`);
@@ -39,9 +56,144 @@ export function hireServer({ person, now }) {
       const { sealed, lastError } = request;
       return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }) } } };
     }
-    return refusal(404, 'NOT_FOUND');
+    return orders(route, body) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
+  }
+
+  /** What everybody can read of a seller. */
+  function listing(route) {
+    const [, kind, id] = route.match(/^GET \/v1\/(services|identity|keys\/bindings)\/(\w+)(?:\/(?:order|keys))?$/) ?? [];
+    const seller = kind === 'services' ? server.listings[id] : Object.values(server.listings).find((s) => s.id === id || s.owner?.id === id);
+    if (!seller) return null;
+    if (kind === 'services') return { body: { data: seller.order() } };
+    if (kind === 'identity') return { body: { data: (seller.id === id ? seller : seller.owner).keys } };
+    const binding = seller.binding();
+    return binding ? { body: { data: binding } } : refusal(404, 'KEY_BINDING_NOT_FOUND');
+  }
+
+  /** The order of a sealed hire by phone. */
+  function orders(route, body) {
+    if (route === `POST ${RAIL}/challenge` && body.action === 'order') {
+      const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
+      const { action, ...parts } = body;
+      const lines = [`Hire: ${seller.name}@`, 'What you wrote goes to the seller sealed. The page shows it.'];
+      const deeplink = signLink({ requestId: id, person: server.person, texts: [text], lines });
+      const expiresAt = now() + 585_000;
+      server.orders.set(id, { person: server.person, action, body: parts, text, status: 'pending', expiresAt, seller });
+      return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, timestamp: Math.floor(now() / 1000), message: text, lines } } };
+    }
+    const [, step, id] = route.match(/^(?:GET|POST) \/v1\/jobs\/sealed-consent\/(status|confirm)\/(\w+)$/) ?? [];
+    if (!step) return null;
+    const order = server.orders.get(id);
+    if (order?.person !== server.person) return refusal(404, 'NOT_FOUND');
+    const { action, jobId, code } = order;
+    if (['pending', 'signed'].includes(order.status) && order.expiresAt <= now()) order.status = 'expired';
+    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }) } } };
+    if (order.status === 'completed') return { body: { data: { action, jobId, updated: false } } };
+    if (order.status === 'expired') return refusal(400, 'EXPIRED');
+    if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');
+    const hire = newHire(order);
+    Object.assign(order, { status: 'completed', jobId: hire.id });
+    return { body: { data: { action, jobId: hire.id, updated: true, result: { data: { id: hire.id, jobHash: hire.ref, status: hire.status } } } } };
+  }
+
+  function newHire({ body, ref, signature, seller, person }) {
+    const hire = {
+      id: `job-${server.hires.size + 1}`, ref, body, signature, seller, buyer: person, status: 'requested', log: [], stored: new Map(), uploads: new Map(), said: [], view: {},
+      paid() { hire.isPaid = true; hire.status = 'in_progress'; },
+      /** One entry of the log: `{ frame }` or `{ event }`. Gives where it stands. */
+      add(by, what) {
+        const no = hire.log.length + 1;
+        hire.log.push({ no, by, at: new Date(now()).toISOString(), ...what });
+        return { no };
+      },
+    };
+    server.hires.set(hire.id, hire);
+    return hire;
+  }
+
+  /** GET /v1/jobs/:id. `hire.view` lies about it. */
+  function viewOf(hire) {
+    const { line, packet, wrap, buyerJobKey, buyerSigKey } = hire.body;
+    const field = (name) => line.match(new RegExp(`\\|${name}:([^|]*)`))[1];
+    const [amount, currency] = field('Amt').split(' ');
+    const { payment, ...more } = hire.view;
+    return structuredClone({
+      id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, status: hire.status, signedSteps: true,
+      deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
+      hire: { text: line, signature: hire.signature, form: 'signdata' }, timestamps: {},
+      payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
+      sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: { packet, wrap, buyerJobKey, buyerSigKey }, accept: hire.accept ?? null, delivery: hire.delivered ?? null }, ...more,
+    });
+  }
+
+  const mine = (id) => { const hire = server.hires.get(id); return hire && [hire.buyer, hire.seller.id].includes(server.person) ? hire : null; };
+
+  /** The hire that is there: its view, its messages and sending the work back. */
+  function hires(route, body) {
+    const [, method, id, rest = ''] = route.match(/^(GET|POST) \/v1\/jobs\/(job-\d+)(\/[^?]*)?(?:\?.*)?$/) ?? [];
+    if (!method) return null;
+    const hire = mine(id);
+    if (!hire) return refusal(404, 'NOT_FOUND');
+    if (`${method} ${rest}` === 'GET ') return { body: { data: viewOf(hire) } };
+    if (`${method} ${rest}` === 'GET /frames') {
+      const after = Number(new URL(route.split(' ')[1], 'http://x').searchParams.get('after') ?? 0);
+      const data = hire.log.filter((e) => e.no > after).slice(0, PAGE);
+      const next = data.at(-1)?.no ?? after;
+      return { body: { data: structuredClone(data), meta: { next, more: data.length > 0 && next < hire.log.length, last: hire.log.length } } };
+    }
+    if (`${method} ${rest}` === 'POST /frames') {
+      if (!hire.accept) return refusal(409, 'ACCEPT_PENDING');
+      const [device, seq, kind] = placeOf(body.frame);
+      if (hire.status === 'paused' && kind === 'chat') return refusal(409, 'SESSION_PAUSED');
+      const there = hire.log.find((e) => e.by === server.person && e.frame && String(placeOf(e.frame).slice(0, 2)) === String([device, seq]));
+      if (there) return there.frame === body.frame ? { body: { data: { no: there.no } } } : refusal(409, 'FRAME_NUMBER_TAKEN');
+      return { status: 201, body: { data: hire.add(server.person, { frame: body.frame }) } };
+    }
+    if (`${method} ${rest}` === 'POST /reject-delivery') {
+      if (hire.status !== 'delivered') return refusal(400, 'INVALID_STATUS');
+      hire.status = 'in_progress';
+      hire.add(server.person, { event: 'delivery_rejected' });
+      return { body: { data: { status: hire.status } } };
+    }
+    return null;
+  }
+
+  /** The files of a hire, in parts. */
+  async function files(route, body, headers) {
+    const [, method, id, stored, no] = route.match(/^(GET|POST|PUT) \/v1\/jobs\/(job-\d+)\/sealed-files(?:\/([0-9a-f]{32}))?(?:\/parts\/(\d+))?$/) ?? [];
+    const hire = method && server.person && mine(id);
+    if (!hire) return null;
+    if (method === 'POST') {
+      const about = JSON.parse(body);
+      if (hire.status === 'accepted') return refusal(409, 'HIRE_NOT_PAID');
+      if (!hire.uploads.has(about.stored)) hire.uploads.set(about.stored, { ...about, parts: new Map() });
+      return { status: 201, body: { data: view(hire, about.stored) } };
+    }
+    if (method === 'PUT') {
+      const [one, bytes] = [hire.uploads.get(stored), new Uint8Array(await new Response(body).arrayBuffer())];
+      if (bytesToHex(sha256(bytes)) !== headers['x-part-sha256']) return refusal(400, 'PART_HASH');
+      one.parts.set(Number(no), bytes);
+      if (one.parts.size === Math.ceil(one.bytes / PART)) {
+        const all = Buffer.concat([...one.parts].sort(([a], [b]) => a - b).map(([, part]) => part));
+        if (all.length !== one.bytes || bytesToHex(sha256(all)) !== one.sha256) return refusal(409, 'FILE_HASH');
+        hire.stored.set(stored, new Uint8Array(all));
+      }
+      return { status: 201, body: { data: view(hire, stored) } };
+    }
+    if (!stored) return { body: { data: [...hire.stored.keys()].map((name) => ({ stored: name, complete: true })) } };
+    return hire.stored.has(stored) ? { bytes: hire.stored.get(stored) } : refusal(404, 'FILE_NOT_FOUND');
+  }
+  function view(hire, stored) {
+    const { bytes, sha256: hash, parts } = hire.uploads.get(stored);
+    return { stored, bytes, sha256: hash, by: server.person, complete: hire.stored.has(stored), partBytes: PART, parts: Math.ceil(bytes / PART), have: [...parts.keys()] };
   }
   return server;
+}
+
+/** Device, number and kind of a message, as everybody at Junction41 can read them. */
+function placeOf(frame) {
+  const { device, seq, kind } = JSON.parse(frame).h;
+  return [device, seq, kind];
 }
 
 /** Web Locks for Node, which has none before version 24. */

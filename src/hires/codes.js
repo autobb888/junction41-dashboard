@@ -1,5 +1,5 @@
 const CODE = /^[A-Z][A-Z0-9_]{1,60}$/;
-const FIELD = /^[\w .-]{1,40}$/;
+const FIELD = /^[\w .'-]{1,40}$/;
 
 /** A code, whoever it comes from. Anything else is no code, and isn't passed on. */
 export const codeOf = (value) => (CODE.test(value) ? value : 'OTHER');

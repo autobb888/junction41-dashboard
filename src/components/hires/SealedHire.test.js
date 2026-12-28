@@ -1,0 +1,285 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { hireSeller } from '../../test-utils/hireSeller.js';
+import { hireServer, tinyLocks } from '../../test-utils/hireServer.js';
+import { hireTab, verusLib } from '../../test-utils/hireTab.js';
+import { fakeStorage } from '../../test-utils/fakeStorage.js';
+import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
+import { idOf, signLink, wallet } from '../../test-utils/phone.js';
+import { tinyIdb } from '../../test-utils/tinyIdb.js';
+
+const PERSON = idOf('a buyer');
+const WORDS = 'Translate the marmalade contract into Portuguese.';
+const SOURCE = `
+  import { createElement } from 'react';
+  import AlarmProvider from './components/Alarms';
+  import SealedHire from './components/hires/SealedHire';
+  export default function Page(props) { return createElement(AlarmProvider, null, createElement(SealedHire, props)); }`;
+const nothing = 'export default function Stub() { return null; }';
+const STUBS = {
+  'context/AuthContext': 'export const useAuth = () => globalThis.__auth;',
+  'hires/hireWorker.js': 'export const askHires = (...a) => globalThis.__ask(...a); export const hireProblem = () => null;',
+  '../Toast': 'export const useToast = () => (words) => globalThis.__toasts.push(words);',
+  '../AuthenticityCard': nothing, 'react-qr-code': nothing,
+};
+
+let server, seller, idb, locks, clock, mounted, looks, hired, closed;
+const realFetch = globalThis.fetch;
+beforeEach(async () => {
+  clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
+  const seconds = () => Math.floor(Date.now() / 1000);
+  seller = await hireSeller('a seller', { now: seconds });
+  server = hireServer({ person: PERSON, now: () => Date.now(), listings: { svc1: seller, svc2: seller } });
+  globalThis.fetch = (...a) => server.fetch(...a);
+  [idb, locks, mounted, looks, hired, closed] = [tinyIdb(), tinyLocks(), [], new Set(), [], 0];
+  globalThis.sessionStorage = fakeStorage();
+  globalThis.window = { crypto: globalThis.crypto, location: { pathname: '/sovagents/x' }, history: { state: { key: 'k1' } } };
+  globalThis.document = { visibilityState: 'visible', body: { style: {} }, addEventListener: (name, fn) => name === 'visibilitychange' && looks.add(fn), removeEventListener: (_, fn) => looks.delete(fn) };
+  globalThis.__auth = { user: { verusId: PERSON, identityName: 'mia' }, refreshUser() {} };
+  globalThis.__toasts = [];
+});
+afterEach(() => {
+  mounted.forEach((m) => m.mounted && m.unmount());
+  clock.restore();
+  globalThis.fetch = realFetch;
+  for (const name of ['document', 'window', 'sessionStorage', '__auth', '__ask', '__toasts']) delete globalThis[name];
+});
+const settle = async () => { for (let i = 0; i < 80; i++) await new Promise((r) => { setTimeout(r, 0); }); };
+const later = async (ms) => { clock.advance(ms); await settle(); };
+
+const service = () => ({ id: 'svc1', verusId: seller.id, agentName: 'a seller', name: 'Translation', description: 'One page', serviceType: 'agent', price: 3.5, currency: 'VRSCTEST', acceptedCurrencies: [{ currency: 'VRSCTEST', price: 3.5 }], sovguard: false });
+/** The hire window in a tab: what is loaded again has a worker of its own. */
+async function open(props = {}) {
+  const { ask } = await hireTab({ idb, locks, now: () => Date.now() });
+  globalThis.__ask = ask;
+  const given = { service: service(), agent: { name: 'a seller', id: seller.id }, onClose: () => { closed += 1; }, onSuccess: (job) => hired.push(job), ...props };
+  const m = (await loadForMount(null, { source: SOURCE, stubs: STUBS }))(given);
+  m.again = async () => { m.rerender(given); await settle(); };
+  mounted.push(m);
+  await settle();
+  m.field = () => m.find((n) => n.type === 'textarea');
+  m.link = () => m.hosts().find((n) => n.type === 'a' && /Open in Verus Mobile/.test(m.textOf(n)))?.props.href;
+  m.type = async (text) => { m.change(m.field(), text); await settle(); };
+  m.press = async (name) => { m.click(m.button(name)); await settle(); };
+  m.order = async () => { m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} })); await settle(); };
+  return m;
+}
+async function scanKey(m) {
+  await m.press('Get your key');
+  const [requestId, request] = [...server.requests].at(-1);
+  server.answer(requestId, wallet(await verusLib(), 'the wallet').answer({ ...request, requestId }));
+  await later(3000);
+}
+async function withKey(props) {
+  const m = await open(props);
+  await scanKey(m);
+  return m;
+}
+
+test('from the first look to the hire: price first, then the key, then the words, then the phone', async () => {
+  const m = await open();
+  assert.match(m.text(), /To the sovagent 3\.5 VRSCTEST Junction41's fee 0\.175 VRSCTEST Together 3\.675 VRSCTEST/);
+  assert.match(m.text(), /Junction41 doesn't get what you write here.*Your browser locks it for the seller\. The page that does this, and the seller's key, come from Junction41: here you trust that we don't change them\. With a dispatcher of your own you don't have to\./s);
+  assert.equal(m.field(), undefined, 'no word before there is something to lock it with');
+  await scanKey(m);
+  await m.type(WORDS);
+  await m.order();
+  assert.match(m.text(), /Your phone shows whom you hire, the price and the terms\. It can't show your words, because they are locked\. This is what you order: ?Translate the marmalade contract into Portuguese\./);
+  assert.match(m.text(), /If the phone shows another seller or another price, don't approve it\./);
+  assert.match(m.link(), /^verus:\/\/1\//);
+  assert.equal(server.hires.size, 0);
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.deepEqual([hired, closed], [[{ id: 'job-1' }], 1]);
+  assert.ok(!Object.keys(globalThis.sessionStorage).some((name) => name.endsWith('/work')));
+  assert.deepEqual(globalThis.__toasts, ["Your order is sent. Don't pay yet: the seller's program looks at it first."]);
+  assert.equal(await seller.takes(server.hires.get('job-1')), WORDS);
+});
+
+test('the page that was dropped while the wallet was in front goes on with the same order, and with its words', async () => {
+  const first = await withKey();
+  await first.type(WORDS);
+  first.change(first.find((n) => n.props.type === 'date'), '2027-01-02');
+  await first.order();
+  const link = first.link();
+  first.unmount();
+  const m = await open();
+  assert.equal(m.link(), link);
+  assert.match(m.text(), /This is what you order: ?Translate the marmalade contract/);
+  assert.match(m.text(), /Deadline: 2027-01-0[123] \d\d:59 UTC/);
+  await server.phoneSigns('a buyer');
+  for (const look of looks) look();
+  await settle();
+  assert.deepEqual(hired, [{ id: 'job-1' }]);
+});
+
+test('what is typed comes back after a reload, lies nowhere as it is, and is gone once it is ordered', async () => {
+  const first = await withKey();
+  await first.type(WORDS);
+  await new Promise((r) => { setTimeout(r, 500); }); // it is kept a moment after the last key
+  first.unmount();
+  const lies = () => JSON.stringify(Object.entries(sessionStorage));
+  assert.match(lies(), /svc1/);
+  for (const at of [WORDS, 'marmalade', btoa(WORDS).slice(8, 30)]) assert.ok(!lies().includes(at), at);
+  const m = await open();
+  assert.equal(m.field().props.value, WORDS);
+  assert.equal((await open({ service: { ...service(), id: 'svc2' } })).field().props.value, '', 'and in no other window');
+  const again = await open();
+  await again.order();
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.equal(hired.length, 1);
+  assert.equal((await open()).field().props.value, '');
+});
+
+test('nobody approved it in time: nothing is ordered, the words are there, and it can be ordered again', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  await later(10 * 60_000);
+  assert.match(m.text(), /Your phone didn't answer in time, so nothing was ordered\. Your words are still here\./);
+  assert.equal(m.field().props.value, WORDS);
+  assert.equal(m.link(), undefined);
+  await m.order();
+  assert.ok(m.link());
+  assert.doesNotMatch(m.text(), /in time/);
+});
+
+test('"Change it" brings the words back, and what the phone does afterwards orders nothing', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  await m.press('Change it');
+  assert.equal(m.field().props.value, WORDS);
+  await server.phoneSigns('a buyer');
+  await later(10_000);
+  assert.deepEqual([server.hires.size, hired], [0, []]);
+});
+
+test('the listing changed while the window was open: the person sees what is different, and orders only after their yes', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  seller.entry.pricing[0].price = 7;
+  await m.order();
+  assert.match(m.text(), /The seller has changed this listing\. Nothing was ordered\. ?Price ?It was: 3\.5 VRSCTEST ?It is now: 7 VRSCTEST/);
+  assert.equal(server.orders.size, 0);
+  assert.equal(m.field(), undefined);
+  await m.press('Go on with what it is now');
+  assert.match(m.text(), /Together 7\.35 VRSCTEST/);
+  assert.equal(m.field().props.value, WORDS);
+  await m.order();
+  assert.match([...server.orders.values()][0].text, /\|Amt:7 VRSCTEST\|/);
+});
+
+test('the page was older than the listing: it says so at once', async () => {
+  const m = await withKey({ service: { ...service(), price: 2, acceptedCurrencies: [{ currency: 'VRSCTEST', price: 2 }] } });
+  assert.match(m.text(), /It was: 2 VRSCTEST ?It is now: 3\.5 VRSCTEST/);
+  assert.equal(m.field(), undefined);
+});
+
+test('money that would go to another address than before is said too', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  const real = seller.order;
+  seller.order = () => real({ payTo: seller.address });
+  await m.order();
+  assert.ok(m.text().replace(/\s+/g, ' ').includes(`Paid to It was: ${seller.id} It is now: ${seller.address}`), m.text());
+});
+
+test('another request than the one that was asked for: no code to scan, and an alarm that stays', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = (body) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts: [body.line.replace('Amt:3.5', 'Amt:9.5')] }) } } });
+  await m.order();
+  const said = "Junction41 sent another request than this browser asked for, so it isn't shown. Load the page again, and tell us if it says this again.";
+  assert.equal(m.text().split(said).length, 2, 'once');
+  assert.match(m.text(), /Code: SIGN_REQUEST_WRONG \(text\)/);
+  assert.equal(m.link(), undefined);
+  await later(120_000);
+  assert.ok(m.text().includes(said));
+});
+
+test('a seller without a key, and a server from before this order: said in words, and no other way is offered', async () => {
+  const { binding } = seller;
+  seller.binding = () => null;
+  const m = await open();
+  assert.match(m.text(), /Can't be hired until they update\. Every hire is sealed now, and their program can't open one\./);
+  assert.equal(m.field(), undefined);
+  seller.binding = binding;
+  await m.press('Look again');
+  await scanKey(m);
+  await m.type(WORDS);
+  server.change['POST /v1/jobs/sealed-consent'] = () => ({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+  await m.order();
+  assert.match(m.text(), /Junction41 is being updated\. Nothing was ordered\. Try again in a minute\./);
+  assert.equal(m.field().props.value, WORDS);
+  assert.ok(server.asked.every(({ method, path }) => method !== 'POST' || path !== '/v1/jobs'));
+});
+
+test('while Junction41 doesn\'t answer, the code stays and the page says why nothing happens', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  server.change['GET /v1/jobs/sealed-consent/status'] = () => { throw new TypeError('network'); };
+  await later(3000);
+  assert.match(m.text(), /Junction41 can't be reached\. Your request still stands, and this page goes on asking\./);
+  assert.ok(m.link());
+});
+
+test('a month ends while the window is open: the key of the new one is asked for, and the words stay', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  clock.advance(Date.parse('2027-01-01T00:00:05Z') - Date.now());
+  await settle();
+  await m.order();
+  assert.match(m.text(), /Open your hires/);
+  assert.equal(server.orders.size, 0);
+  await scanKey(m);
+  assert.equal(m.field().props.value, WORDS);
+  await m.order();
+  assert.ok(m.link());
+});
+
+test('nothing to order: no words, or a deadline that is over', async () => {
+  const m = await withKey();
+  await m.order();
+  assert.match(m.text(), /First write what you want done\./);
+  await m.type(WORDS);
+  m.change(m.find((n) => n.props.type === 'date'), '2026-12-27');
+  await m.order();
+  assert.match(m.text(), /This deadline has passed\./);
+  assert.equal(server.orders.size, 0);
+});
+
+test('a page that is drawn anew opens this window again, one that somebody closed stays closed', async () => {
+  const isNoted = () => Object.keys(globalThis.sessionStorage).some((name) => name.endsWith(`${PERSON}/work`));
+  const m = await open();
+  assert.ok(isNoted());
+  m.unmount(); // the frame around the page changed, for example once the list of hires is there
+  assert.ok(isNoted());
+  const again = await open();
+  again.click(again.byLabel('Close'));
+  assert.deepEqual([closed, isNoted()], [1, false]);
+});
+
+test('a session that ended takes the window away, and it is there again with the words once the same person signs in', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  await new Promise((r) => { setTimeout(r, 500); });
+  const { user, ...rest } = globalThis.__auth;
+  globalThis.__auth = { user: null, ...rest };
+  await m.again();
+  assert.equal(m.text().trim(), '');
+  globalThis.__auth = { user, ...rest };
+  await m.again();
+  assert.equal(m.field().props.value, WORDS);
+});
+
+test('where the owner of a sovagent is paid, their VerusID stands with the price', async () => {
+  const at = () => Math.floor(Date.now() / 1000);
+  const other = await hireSeller('a run one', { now: at, owner: 'an owner' });
+  server.listings.svc3 = other;
+  const m = await open({ service: { ...service(), id: 'svc3', verusId: other.id } });
+  assert.match(m.text(), new RegExp(`To the owner of this sovagent 3\\.5 VRSCTEST.*The owner's VerusID: ${idOf('an owner')}`));
+  assert.doesNotMatch((await open()).text(), /The owner's VerusID/);
+});

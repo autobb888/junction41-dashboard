@@ -1,0 +1,113 @@
+// Test-only: people with a VerusID that really sign, and a seller's program that takes sealed hires, with the SDK's own functions.
+import { Buffer } from 'node:buffer';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { ripemd160 } from '@noble/hashes/legacy.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
+import { verusLib } from './hireTab.js';
+import { loadModule } from './loadModule.js';
+import { idOf } from './phone.js';
+
+let kit;
+export const sellerKit = () => (kit ??= (async () => { const all = await loadModule('test-utils/sellerKit.js'); all.useVerusLib(await verusLib()); return all; })());
+
+const base64 = (bytes) => Buffer.from(bytes).toString('base64');
+const HEIGHT = 1_234_567;
+
+/** A VerusID with one key. `phone` signs as Verus Mobile does (signdata), `program` as a program does (signmessage). */
+export function person(name, { magicHash, signdataHash, encodeBase58check }) {
+  const key = sha256(utf8ToBytes(`key of ${name}`));
+  const id = idOf(name);
+  const address = encodeBase58check(concatBytes(Uint8Array.of(60), ripemd160(sha256(secp256k1.getPublicKey(key, true)))));
+  const compact = (hash) => { const s = secp256k1.sign(hash, key, { lowS: true }); return concatBytes(Uint8Array.of(s.recovery + 31), s.toCompactRawBytes()); };
+  const height = Uint8Array.of(HEIGHT & 255, (HEIGHT >> 8) & 255, (HEIGHT >> 16) & 255, 0);
+  return {
+    id, address, name,
+    /** As GET /v1/identity/:id/keys answers. */
+    keys: { iaddress: id, name: `${name}@`, primaryAddresses: [address], minimumSignatures: 1 },
+    phone: (text) => base64(concatBytes(Uint8Array.of(2, 5), height, Uint8Array.of(1, 65), compact(signdataHash('verustest', id, HEIGHT, sha256(utf8ToBytes(text)))))),
+    program: (text) => base64(compact(magicHash(text))),
+  };
+}
+
+/** Notes in memory, written whole each time, as a database does. */
+function memoryStore() {
+  let saved = null;
+  return { async update(change) { const { state, result } = change(saved && JSON.parse(saved)); saved = JSON.stringify(state); return result; } };
+}
+
+const hashText = (text) => bytesToHex(sha256(utf8ToBytes(text)));
+
+/**
+ * A seller with one listing. `now`: seconds. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
+ * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `asks`, `answers`.
+ */
+export async function hireSeller(name, { now, price = 3.5, owner = null } = {}) {
+  const k = await sellerKit();
+  const me = person(name, k);
+  const boss = owner && person(owner, k);
+  const intake = await k.generateSealKeys(sha256(utf8ToBytes(`intake of ${name}`)), { fromIAddr: me.id, toIAddr: me.id, index: 1 });
+  const seller = {
+    ...me, owner: boss,
+    entry: { name: 'Translation', description: 'One page', pricing: [{ currency: 'VRSCTEST', price }], status: 'active' },
+    binding({ caps = 'seal-v2,hires-v2,sovguard-off', epoch = 5, exp = now() + 6 * 86_400 } = {}) {
+      const { pub } = intake;
+      const binding = `J41-KEY-V2|intake|j41-seal-v2|${me.id}|-|${epoch}|${bytesToHex(pub.verusAddress)}|${bytesToHex(sha256(pub.ek))}|${caps}|${exp}|${now() - 7200}`;
+      const fresh = `J41-FRESH|${me.id}|${hashText(binding)}|${epoch}|${now() - 3600}`;
+      return { owner: me.id, kind: 'intake', epoch, binding, bindingSig: me.phone(binding), fresh, freshSig: me.phone(fresh), ek: Buffer.from(pub.ek).toString('base64url'), exp };
+    },
+    order: (part = {}) => ({
+      seller: me.id, service: seller.entry.name, form: 'entry', termsHash: k.listingTermsHash(seller.entry), value: JSON.stringify(seller.entry), payTo: boss?.id ?? me.id, currency: 'VRSCTEST', sovguardToSeller: null,
+      reads: ['hire-1', 'steps-1'], ...(boss && { runBy: { owner: boss.id } }), ...part,
+    }),
+
+    /** Opens the order of this hire, takes it, and gives its words. */
+    async takes(hire) {
+      const { line, packet, wrap, buyerJobKey, buyerSigKey } = hire.body;
+      const opened = await k.openHirePacket({ line, packet, wrap, buyerJobKey, buyerSigKey }, [intake]);
+      const { send, keep, keys } = await k.sealAccept({ line, buyerJobKey, kHire: opened.kHire, ts: now() });
+      hire.accept = { ...send, signature: me.program(send.text) };
+      hire.frames = new k.HireFrames({ keys, role: 'seller', signSecret: keep.signSecret, otherSigKey: buyerSigKey, store: memoryStore(), now });
+      hire.status = 'accepted';
+      return opened.text;
+    },
+    async says(hire, kind, text, about) {
+      const { frame, hash, commit } = await hire.frames.seal(kind, text, about);
+      return { hash, commit, ...hire.add(me.id, { frame }) };
+    },
+    /** What came from the buyer, opened as a seller's program does it; what it has read before doesn't come again. */
+    async hears(hire) {
+      const got = [];
+      for (const { frame } of hire.log) {
+        if (!frame || k.parseHireFrame(frame).header.sender !== 'buyer') continue;
+        try { got.push(await hire.frames.open(frame)); await hire.frames.done(k.hireFrameHash(frame)); } catch (e) { if (e.code !== 'HIRE_FRAME_DONE') throw e; }
+      }
+      return got;
+    },
+    async uploads(hire, fileName, content) {
+      const { sealed, file } = k.sealFile([content], { name: fileName });
+      const parts = [];
+      for await (const part of sealed) parts.push(part);
+      hire.stored.set(file().stored, new Uint8Array(Buffer.concat(parts)));
+      return file();
+    },
+    async delivers(hire, text, files = []) {
+      let manifest = null;
+      if (files.length) {
+        const list = await hire.frames.sealManifest(files);
+        hire.add(me.id, { frame: list.frame });
+        manifest = list.hash;
+      }
+      const { hash } = await seller.says(hire, 'delivery', text, { manifest });
+      const line = k.buildDeliver({ ref: hire.ref, delivery: hash, ts: now() });
+      Object.assign(hire, { delivered: { text: line, signature: me.program(line) }, status: 'delivered' });
+      return hash;
+    },
+    /** Opens a file that the buyer sent. */
+    async opens(hire, file) {
+      const parts = [];
+      return k.openFileInto([hire.stored.get(file.stored)], file, { write: async (bytes) => { parts.push(bytes.slice()); }, finish: async () => Buffer.concat(parts), discard: async () => {} });
+    },
+  };
+  return seller;
+}

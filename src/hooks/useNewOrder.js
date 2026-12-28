@@ -7,7 +7,7 @@ const seconds = () => Math.floor(Date.now() / 1000);
  * What is different from what the page shows: `page`, the listing as the page has it, its price, and `shown`, the offer whose promises stand
  * there. They were read at different times, so each is looked at by itself.
  */
-function differences({ page, price, coin, shown }, facts) {
+export function differences({ page, price, coin, shown }, facts) {
   const now = priceNow(facts);
   const other = shown && shown.sha256 !== facts.termsHash;
   const rows = other ? whatChanged({ form: 'offer', value: shown.hex, termsHash: shown.sha256 }, facts) : [];

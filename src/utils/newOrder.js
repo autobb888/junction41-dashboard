@@ -16,8 +16,6 @@ const API_BASE = import.meta.env?.VITE_API_URL || '';
 export const CANT_SAY = "Junction41 can't say what this listing is now, so there is nothing to sign yet. Try again in a minute.";
 const NOT_HERE = "This listing can't be hired here yet. It stands on the chain in a new form, and the seller's program doesn't read an order for it.";
 export const WORDS_MAX = 2000;
-/** What this website can read for a buyer, said with a new order. What it says for a seller is in sellerReads.js. */
-export const READS = 'hire-1 steps-1';
 /** After one of these refusals the text to sign is made anew: the listing or the time isn't what the signed one says. */
 export const SIGN_ANEW = ['SOVGUARD_NOT_SAID', 'SOVGUARD_REQUIRED', 'INVALID_TIMESTAMP', 'HIRE_WORDS_CHANGED'];
 

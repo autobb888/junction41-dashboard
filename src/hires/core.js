@@ -2,9 +2,11 @@
 // gives it wishes and draws what comes back. No key, no secret of a hire and no sentence of an error goes out of it.
 import { libraryFrom } from '../sovdata/library.js';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { fromBytes, packed, toBytes, unpacked } from './bytes.js';
 import { errorOut } from './codes.js';
 import { enter as enterStore } from './keep.js';
 import { createKeys } from './key.js';
+import { createOrders } from './order.js';
 import { personKeyNumber, useVerusLib as giveLibrary } from './sdk/browser-hire/index.ts';
 
 /** `loadRaw` fetches the WebAssembly file. Returns `handle(message)`, a promise of the answer; an error is one too. */
@@ -21,17 +23,31 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
   })().catch((e) => { mine = undefined; throw e; }));
 
   const keys = createKeys({ network, me, library, locks, now });
-  const thisMonth = () => personKeyNumber(Math.floor(now() / 1000));
+  const orders = createOrders({ network, me, derives: keys.derives, library, locks, now });
+  /** The month whose key it is about. The page never says a number. */
+  const month = () => personKeyNumber(Math.floor(now() / 1000));
 
   const handlers = {
-    key: () => keys.look(thisMonth()),
-    askKey: ({ isAnother }) => keys.ask(thisMonth(), { isAnother }),
+    key: async () => keys.look(month()),
+    askKey: async ({ isAnother }) => keys.ask(month(), { isAnother }),
+    seller: orders.look,
+    order: orders.order,
+    orderOf: orders.waiting,
+    orderAt: orders.at,
+    dropOrder: orders.drop,
+    // What somebody types before they order. The page keeps it for this tab, and can't read it itself.
+    lock: async ({ draft }) => ({ kept: packed(await (await me()).store.lock(toBytes(draft))) }),
+    unlock: async ({ kept }) => {
+      const { store } = await me();
+      return { draft: await store.unlock(unpacked(kept)).then(fromBytes, () => null) };
+    },
   };
 
-  return async function handle({ type, ...fields }) {
+  /** `tell(progress)`: how far a long one is. */
+  return async function handle({ type, ...fields }, tell) {
     try {
       if (!Object.hasOwn(handlers, type)) throw new Error('no such message');
-      return await handlers[type](fields);
+      return await handlers[type](fields, tell);
     } catch (e) {
       return { error: errorOut(e) };
     }

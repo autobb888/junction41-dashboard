@@ -1,14 +1,13 @@
 // The key of the person for their hires, one for each month: asked of their wallet, opened, and kept in this browser until they sign out.
 import { failure, fetchBody, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
-import { askForKey, checkKeyRequest, openKeyAnswer } from './sdk/browser-hire/index.ts';
+import { askForKey, checkKeyRequest, deriveWith, openKeyAnswer } from './sdk/browser-hire/index.ts';
+import { fromBytes, toBytes } from './bytes.js';
 import { codeOf } from './codes.js';
 
 const REQUEST_LASTS_MS = 30 * 60_000; // by this browser's clock. When the server ends it earlier, it says so
 const POLL_LIMIT_MS = 15_000;
 const MOST_KEYS = 5; // of one month: more than one only for somebody with more than one wallet
 
-const toBytes = (keep) => new TextEncoder().encode(JSON.stringify(keep));
-const fromBytes = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 
 /** So that the server deletes the wallet's answer now. If this doesn't arrive, it does so when the request ends. */
 function forget(challengeId) {
@@ -88,5 +87,13 @@ export function createKeys({ network, me, library, locks, now }) {
     });
   }
 
-  return { look, ask };
+  /** What the secrets of this month's hires are made with. The newest key comes first. */
+  async function derives(number) {
+    const { store } = await me();
+    const saved = await store.get(root(number));
+    if (!saved) throw failure('NO_KEY');
+    return saved.keys.map((one) => deriveWith(crypto.subtle, one.root));
+  }
+
+  return { look, ask, derives };
 }

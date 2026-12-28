@@ -4,6 +4,7 @@
 //   root/<number>     the key of a month, which can't be taken out of the browser
 //   ask/<number>      the request for one, with the one-time key for its answer, locked
 //   order/<listing>   an order that waits for the phone. Its words are in it as the sealed packet and in no other form
+//   made/<hire>       which order it is, for a hire that was ordered in this browser
 //   step/<ref>        a later step that waits for the phone
 //   notes/<ref>       numbers and hashes of a hire's messages; those that weren't sent yet are sealed
 //   seen/<seller>     the number of the key that a seller had last

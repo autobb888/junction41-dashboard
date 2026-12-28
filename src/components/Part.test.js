@@ -71,7 +71,7 @@ test('the hire window: it comes with all that the page gave it, and can be close
     import { createElement } from 'react';
     export default function HireModal(props) { globalThis.__modal = props; return createElement('button', { onClick: () => props.onSuccess({ id: 'job-1' }) }, 'Hire ' + props.service.name); }` } });
   const said = [];
-  const props = { service: { name: 'Haiku' }, agent: { id: 'iSeller' }, onClose: () => said.push('closed'), onSuccess: (job) => said.push(job.id) };
+  const props = { service: { name: 'Haiku', serviceType: 'gpu-rental' }, agent: { id: 'iSeller' }, onClose: () => said.push('closed'), onSuccess: (job) => said.push(job.id) };
   const m = HIRE(props);
   m.click(m.button('Close'));
   await turn();
@@ -79,4 +79,17 @@ test('the hire window: it comes with all that the page gave it, and can be close
   m.click(m.button('Hire Haiku'));
   assert.deepEqual(said, ['closed', 'job-1']);
   assert.deepEqual(globalThis.__modal, props);
+});
+
+test('a sovagent\'s work is only hired sealed; a computer, data and a skill keep their window', async () => {
+  const window_ = (name) => `import { createElement } from 'react'; export default function ${name}() { return createElement('p', null, '${name}'); }`;
+  const HIRE = await loadForMount('components/HireWindow.jsx', { stubs: { './HireModal': window_('Readable'), './hires/SealedHire': window_('Sealed') } });
+  const kinds = [[{ serviceType: 'agent' }, 'Sealed'], [{}, 'Sealed'], [{ serviceType: null }, 'Sealed'], [{ serviceType: 'gpu-rental' }, 'Readable'], [{ serviceType: 'dataset' }, 'Readable'], [{ serviceType: 'dataset', dataset: {} }, 'Readable'], [{ serviceType: 'api-endpoint' }, 'Readable']];
+  for (const [service, which] of kinds) {
+    const m = HIRE({ service, onClose() {} });
+    await turn();
+    await turn();
+    assert.match(m.text(), new RegExp(which), JSON.stringify(service));
+    m.unmount();
+  }
 });

@@ -12,6 +12,7 @@ const NO_ANSWER_AFTER_MS = 60_000;
  *
  *   is        looking → none → making → asked → here; ended: nobody answered in time; failed, with `problem`, an error with a code
  *   number    of its month, once it is known; deeplink, note, outage, isOthers: while the wallet has to answer
+ *   look()    looks again: a new month needs a new key
  *   ask(how)  asks the wallet. `{ isAnother: true }`: for the key of another wallet, beside the one that is here
  */
 export default function useHireKey() {
@@ -72,5 +73,5 @@ export default function useHireKey() {
     setState((s) => ({ is: 'making', number: s.number }));
     run('askKey', how);
   }
-  return { ...state, ask };
+  return { ...state, ask, look };
 }
