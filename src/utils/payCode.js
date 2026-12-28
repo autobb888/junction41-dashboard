@@ -13,22 +13,22 @@ export const WRONG_CODE = "This payment code doesn't match your order. Don't pay
 export const NO_RIGHT_CODE = "You can't pay right now: Junction41's code for this payment didn't come out right, so it isn't shown. Don't pay another way.";
 export const ADDRESS_UNKNOWN = "The seller's address can't be checked at the moment, so you can't pay yet. This page looks again by itself.";
 
-const INVOICE = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/iEETy7La3FTN2Sd2hNRgepek5S8x8eeUeQ/';
-const REQUEST = 'verus://1/';
+export const INVOICE = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/iEETy7La3FTN2Sd2hNRgepek5S8x8eeUeQ/';
+export const REQUEST = 'verus://1/';
 
-const COINS = { iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq: 'VRSCTEST', i5w5MuNik5NtLcYmNzcvaoixooEebB6MGV: 'VRSC' };
+export const COINS = { iJhCezBExJHvtyH3fGhNnt2NhU4Ztkf2yq: 'VRSCTEST', i5w5MuNik5NtLcYmNzcvaoixooEebB6MGV: 'VRSC' };
 /** The marks of an invoice for one amount to one address, and of the signed request around it. */
 const INVOICE_KINDS = new Map([[1, [false, false]], [1 | 128, [false, true]], [1 | 8, [true, false]], [1 | 8 | 128, [true, true]]]); // [has an end, testnet]
 const REQUEST_MARKS = 1 | 2 | 4 | 32, REQUEST_ANSWER = 128, REQUEST_TESTNET = 16; // signed, with an id, a time and a salt; an answer address
 /** Who signs the codes of Junction41, by the coin that they ask for: agentplatform@. It is written here and never taken from an answer. */
 const SIGNERS = { VRSCTEST: 'i7xKUpKQDSriYFfgHYfRpFc2uzRKWLDkjW' };
 /** The two kinds of address that a payment goes to, and how each begins: R… and i… */
-const ADDRESS_VERSION = { 2: 60, 4: 102 };
+export const ADDRESS_VERSION = { 2: 60, 4: 102 };
 const VERUS_ID = 102;
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** An address as people see it (base58check). */
-function addressOf(version, hash) {
+export function addressOf(version, hash) {
   const body = Uint8Array.of(version, ...hash);
   let n = [...body, ...sha256(sha256(body)).subarray(0, 4)].reduce((sum, byte) => sum * 256n + BigInt(byte), 0n);
   let text = '';
