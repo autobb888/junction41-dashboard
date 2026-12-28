@@ -1,4 +1,5 @@
 // The page's side of the sale worker, which opens and seals with the Verus library away from the page.
+import { talkTo } from '../utils/talkToWorker.js';
 
 /** An older browser starts a module as an ordinary script, which fails. It also never reads `type`. */
 function knowsModuleWorkers() {
@@ -17,50 +18,17 @@ export function browserProblem() {
   return null;
 }
 
-const failure = ({ code, message }) => Object.assign(new Error(message), { code });
-
-/**
- * A promise method per message of workerCore.js. It rejects with an error whose `code` is the worker's, or
- * WORKER_FAILED (the worker didn't start, or died) or STOPPED. After either of those two, start another worker.
- */
+/** A promise method per message of workerCore.js (utils/talkToWorker.js says how they fail). */
 export function startSaleWorker() {
-  const worker = new Worker(new URL('./sale.worker.js', import.meta.url), { type: 'module' });
-  const asked = new Map();
-  let lastId = 0;
-  let ended = null;
-
-  function end(code, message) {
-    ended ??= failure({ code, message });
-    worker.terminate();
-    for (const { reject } of asked.values()) reject(ended);
-    asked.clear();
-  }
-  worker.onerror = () => end('WORKER_FAILED', 'The worker did not start, or stopped because of an error.');
-  worker.onmessage = ({ data: { id, progress, error, ...answer } }) => {
-    const { resolve, reject, onProgress } = asked.get(id);
-    if (progress) {
-      onProgress?.(progress);
-      return;
-    }
-    asked.delete(id);
-    if (error) reject(failure(error));
-    else resolve(answer);
-  };
-
-  const ask = (type) => (fields, onProgress) => new Promise((resolve, reject) => {
-    if (ended) throw ended;
-    lastId += 1;
-    asked.set(lastId, { resolve, reject, onProgress });
-    worker.postMessage({ ...fields, type, id: lastId });
-  });
-
+  const { ask, stop } = talkTo(new Worker(new URL('./sale.worker.js', import.meta.url), { type: 'module' }));
+  const asks = (type) => (fields, onProgress) => ask(type, fields, onProgress);
   return {
-    load: ask('load'),
-    newOneTimeKey: ask('newOneTimeKey'),
-    openAnswer: ask('openAnswer'),
-    roundTrip: ask('roundTrip'),
-    openSale: ask('openSale'), // the one that also says how far it is
-    checkSkill: ask('checkSkill'),
-    stop: () => end('STOPPED', 'The worker was stopped.'),
+    load: asks('load'),
+    newOneTimeKey: asks('newOneTimeKey'),
+    openAnswer: asks('openAnswer'),
+    roundTrip: asks('roundTrip'),
+    openSale: asks('openSale'), // the one that also says how far it is
+    checkSkill: asks('checkSkill'),
+    stop,
   };
 }

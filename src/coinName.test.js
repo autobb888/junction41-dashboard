@@ -10,8 +10,7 @@ import { emptyServiceForm } from './utils/serviceForm.js';
 const SRC = new URL('./', import.meta.url);
 /** Where both names have to stand, and in how many lines at most. */
 const BOTH = {
-  'utils/currency.js': 2, // the name itself, and what may be paid here
-  'utils/apiAccess.js': 1, // which chain it is
+  'utils/currency.js': 3, // the name itself, which chain it is, and what may be paid here
   'utils/payCode.js': 2, // which chain a payment code is for
   'components/wanted/AnswerWanted.jsx': 1, // a price can have either
   'pages/MyServicesPage.jsx': 2, // the list to choose from

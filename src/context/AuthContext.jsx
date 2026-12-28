@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState, useEffect } f
 import { setSessionExpiredHandler } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
+import { stopHires } from '../hires/hireWorker';
 import { forgetAll, keepOnly } from '../hires/keep';
 
 const AuthContext = createContext(null);
@@ -89,9 +90,12 @@ export function AuthProvider({ children }) {
   }, [user, checkSession]);
 
   // A sale's key is its buyer's alone. A session that ended says nothing new: its owner may sign in again and go on.
+  const lastHere = useRef(null);
   useEffect(() => {
     if (!user) return;
     forgetKeys(user.verusId);
+    if (lastHere.current && lastHere.current !== user.verusId) stopHires();
+    lastHere.current = user.verusId;
     keepOnly(user.verusId); // the same for what is kept of sealed hires
   }, [user]);
 
@@ -103,6 +107,7 @@ export function AuthProvider({ children }) {
 
   /** Here, or in another tab: the session is the same one. */
   const signedOut = useCallback(() => {
+    stopHires();
     know(null);
     setIsAdmin(false);
     setSignOuts((n) => n + 1);
@@ -196,6 +201,7 @@ export function AuthProvider({ children }) {
 
   /** False when this browser couldn't delete what it keeps of sealed hires. That goes first: the server may not answer. */
   async function logout() {
+    stopHires(); // it holds what is about to go
     const hasForgotten = await forgetAll();
     try {
       await fetch(`${API_BASE}/auth/logout`, {

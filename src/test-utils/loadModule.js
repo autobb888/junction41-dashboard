@@ -20,7 +20,7 @@ export async function loadModule(modulePath) {
       format: 'esm',
       platform: 'neutral',
       loader: { '.wasm': 'dataurl' }, // .ts needs no entry
-      define: { 'import.meta.env': '{"VITE_API_URL":""}' },
+      define: { 'import.meta.env': '{"VITE_API_URL":"","VITE_NATIVE_CURRENCY":"VRSCTEST"}' },
       logLevel: 'silent',
     });
     return await import(pathToFileURL(outfile).href);

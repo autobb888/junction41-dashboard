@@ -60,11 +60,11 @@ function buildHeaders(mode, env) {
   };
 }
 
-// The sale worker's file: as built, and as `vite dev` serves it.
-const SALE_WORKER = /^\/(assets\/sale-worker-[\w-]+|src\/sovdata\/sale\.worker)\.js(\?|$)/;
+// The files of the two workers that hold keys: as built, and as `vite dev` serves them.
+const KEY_WORKER = /^\/(assets\/(sale|hire)-worker-[\w-]+|src\/(sovdata\/sale|hires\/hire)\.worker)\.js(\?|$)/;
 
-// It runs WebAssembly, which no page may: the same exception, word for word, as in nginx.conf.
-const SALE_WORKER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.junction41.io";
+// They run WebAssembly, which no page may: the same exception, word for word, as in nginx.conf.
+const KEY_WORKER_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://api.junction41.io";
 
 // Plugin to inject security headers in both dev and preview modes.
 function securityHeadersPlugin(headers) {
@@ -73,7 +73,7 @@ function securityHeadersPlugin(headers) {
       for (const [key, value] of Object.entries(headers)) {
         res.setHeader(key, value);
       }
-      if (SALE_WORKER.test(req.url)) res.setHeader('Content-Security-Policy', SALE_WORKER_CSP);
+      if (KEY_WORKER.test(req.url)) res.setHeader('Content-Security-Policy', KEY_WORKER_CSP);
       next();
     });
   };
@@ -93,9 +93,9 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: false,
     },
-    // nginx.conf knows the sale worker, the only worker here, by this name.
+    // nginx.conf knows the two workers by these names: sale-worker-… and hire-worker-….
     worker: {
-      rollupOptions: { output: { entryFileNames: 'assets/sale-worker-[hash].js' } },
+      rollupOptions: { output: { entryFileNames: ({ name }) => `assets/${name.replace('.', '-')}-[hash].js` } },
     },
     server: {
       port: 5173,

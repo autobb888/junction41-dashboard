@@ -11,7 +11,10 @@
     "og:generate": "node scripts/generate-og-image.mjs"
   },
   "dependencies": {
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.7",
     "@noble/hashes": "1.8.0",
+    "@noble/post-quantum": "0.4.1",
     "lucide-react": "^0.563.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

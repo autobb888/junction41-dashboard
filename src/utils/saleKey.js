@@ -196,7 +196,7 @@ export function refusalText(code, identity, next) {
       '3. That profile has a Z seed. The wallet needs one to make keys.',
     ].join('\n');
   }
-  return REASONS[code] ?? `That did not work (${code}). Try again.`;
+  return Object.hasOwn(REASONS, code) ? REASONS[code] : `That did not work (${code}). Try again.`;
 }
 
 /** Why there is no answer of use: "Junction41 can't be reached." */

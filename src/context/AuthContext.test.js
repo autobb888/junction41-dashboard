@@ -252,6 +252,33 @@ test('a page that the browser kept aside and shows again looks whether somebody 
   assert.deepEqual(owners(), []);
 });
 
+test('signing out ends the worker of the hires before the keys go, also from another tab, and so does another person', async () => {
+  const idb = globalThis.indexedDB = tinyIdb();
+  const steps = globalThis.__steps = [];
+  const stubs = { ...STUBS, 'hires/hireWorker': `export const stopHires = () => { globalThis.__steps.push('worker ends'); };`, 'hires/keep': `export const keepOnly = async (person) => { globalThis.__steps.push('keep only ' + person); }; export const forgetAll = async () => { globalThis.__steps.push('empty'); return true; };` };
+  const source = PROBE.replace('return loading', 'globalThis.__auth = useAuth(); return loading');
+  try {
+    mounted = (await loadForMount(null, { source, stubs }))({});
+    await flush();
+    assert.deepEqual(steps.splice(0), ['keep only iMe']);
+    await globalThis.__auth.refreshUser();
+    await flush();
+    assert.ok(!steps.splice(0).includes('worker ends'), 'the same person goes on');
+    session = answer(200, { authenticated: true, verusId: 'iYou', identityName: 'you' });
+    await globalThis.__auth.refreshUser();
+    await flush();
+    assert.deepEqual(steps.splice(0), ['worker ends', 'keep only iYou']);
+    globalThis.fetch = async () => { steps.push('server'); return { ok: true, status: 200, json: async () => ({}) }; };
+    await globalThis.__auth.logout();
+    assert.deepEqual(steps.splice(0, 3), ['worker ends', 'empty', 'server']);
+    await flush();
+    steps.length = 0;
+    localStorage.setItem('j41-signed-out', String(Date.now() + 1));
+    for (const hear of otherTabs) hear({ key: 'j41-signed-out' });
+    assert.ok(steps.includes('worker ends'));
+  } finally { delete globalThis.indexedDB; delete globalThis.__steps; void idb; }
+});
+
 test('sealed hires: what is kept of them is this person\'s alone, and signing out empties it first, then tells the server', async () => {
   const idb = globalThis.indexedDB = tinyIdb();
   try {

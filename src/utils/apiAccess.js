@@ -5,10 +5,11 @@
 // the API makes it and keeps the private half; this page takes only the public half. The phone approves the request
 // (the server builds the J41-ACCESS-REQUEST bytes the SDK signs); the page gets the envelope back, and the program
 // opens it. Nothing here builds a message, sees a signature or sees the API key.
+import { NETWORK } from './currency.js';
 
 export const API_URL_FOR_SNIPPETS = import.meta.env.VITE_API_URL || 'https://api.junction41.io';
 /** The network the build names, for when /v1/config can't be read. */
-export const SDK_NETWORK = (import.meta.env.VITE_NATIVE_CURRENCY || 'VRSC') === 'VRSCTEST' ? 'verustest' : 'verus';
+export const SDK_NETWORK = NETWORK;
 
 /**
  * Fix round 1 (review I-1): the SDK checks the seller's signature on the envelope with the seller's keys from

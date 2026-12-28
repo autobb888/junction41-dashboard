@@ -2,47 +2,18 @@
 // makes keys, opens a wallet's answer, tries a key and opens a purchase with it. Every message gets an answer; an error is
 // one too.
 import {
-  SealError, equalBytes, fromHex, openPart, openWalletAnswer, sealPart, toHex, wrapRawLib,
+  SealError, equalBytes, fromHex, openPart, openWalletAnswer, sealPart, toHex,
 } from './shared/index.ts';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { libraryFrom } from './library.js';
 import { openSale } from './openSale.js';
 import { checkSkill, isSkillRecord } from './skillCheck.js';
-import { runGlue } from './verusGlue.js';
-
-// This catches a damaged or half-updated file. It can't protect from whoever serves the site: they serve this line too.
-const WASM_SHA256 = 'c13568dde37dce899f24dbb5dd19d90bf1c8a077311e08d63454f7864d34da4b';
 
 const since = (start) => Math.round(performance.now() - start);
 
-function startLibrary(wasm) {
-  const lib = {};
-  try {
-    runGlue(lib, () => ({ readFileSync: () => wasm }), {}, '');
-  } catch (e) {
-    throw new SealError('SEAL_LIB', `The Verus library could not be started (${e.message}).`);
-  }
-  return lib;
-}
-
 /** `loadRaw` fetches the WebAssembly file. Returns `handle(message, tell)`, a promise of the answer; `tell` hears how far it is. */
 export function createCore({ loadRaw }) {
-  async function fetchLibrary() {
-    const wasm = await loadRaw().catch((e) => {
-      // Not a code of the SDK's: there the library is never downloaded.
-      throw new SealError('LIB_DOWNLOAD', `The Verus library could not be downloaded (${e.message}).`);
-    });
-    if (toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', wasm))) !== WASM_SHA256) {
-      throw new SealError('SEAL_LIB_HASH', 'The Verus library is not the expected file.');
-    }
-    return wrapRawLib(() => startLibrary(wasm));
-  }
-
-  let loading;
-  const library = () => (loading ??= fetchLibrary().catch((e) => {
-    loading = undefined; // so that the next call tries again
-    throw e;
-  }));
-
+  const library = libraryFrom(loadRaw);
   const partsHere = new Map(); // of a purchase whose download broke off (openSale.js)
   const handlers = {
     async load() {
