@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
@@ -23,13 +23,28 @@ export function AuthProvider({ children }) {
     if (!user) setSignInWhy(typeof why === 'string' ? why : ''); // as an onClick it gets the event
   }
 
-  const checkSession = () => readSoon(({ signal }) => fetch(`${API_BASE}/auth/session`, { credentials: 'include', signal })).then(({ data, error }) => {
-    if (data?.authenticated) setUser({ verusId: data.verusId, identityName: data.identityName });
-    else if (data || error.status === 401) setUser(null);
-    // Else no network, or no answer from the server: that says nothing about the session. The next check asks again.
-    setUnsure(!data && error.status !== 401);
+  // Only the answer to the last question counts, and none that was asked before somebody signed in or out here.
+  const question = useRef(0);
+  const know = useCallback((who) => {
+    question.current += 1;
+    setUser(who);
+    setUnsure(false);
     setLoading(false);
-  });
+  }, []);
+  const askedAt = useRef(0);
+  const checkSession = useCallback(() => {
+    const mine = ++question.current;
+    askedAt.current = Date.now();
+    return readSoon(({ signal }) => fetch(`${API_BASE}/auth/session`, { credentials: 'include', signal })).then(({ data, error }) => {
+      if (question.current !== mine) return;
+      if (data?.authenticated) know({ verusId: data.verusId, identityName: data.identityName });
+      else if (data || error.status === 401) know(null);
+      else { // no network, or no answer from the server: that says nothing about the session, and it is asked again
+        setUnsure(true);
+        setLoading(false);
+      }
+    });
+  }, [know]);
 
   /** "Try again", on a page that could not know who you are. */
   function askAgain() {
@@ -41,12 +56,23 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     checkSession();
     setSessionExpiredHandler(() => {
-      setUser(null);
+      know(null);
       setIsAdmin(false);
       sessionStorage.removeItem('j41_isAdmin');
       setShowAuthModal(true);
     });
-  }, [setShowAuthModal]);
+  }, [checkSession, know, setShowAuthModal]);
+
+  // While nobody can say whether somebody is signed in, it is asked again, 15 seconds after the last question, or as soon as
+  // somebody looks at the page after that. Any answer ends it.
+  const isLost = isUnsure && !user;
+  useEffect(() => {
+    if (!isLost) return undefined;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - askedAt.current >= 15_000) checkSession();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isLost, checkSession]);
 
   // P5: keep an active-but-idle session alive. Each poll hits /auth/session, which
   // re-slides both the DB session and the browser cookie, so a user who leaves the
@@ -59,7 +85,7 @@ export function AuthProvider({ children }) {
       if (document.visibilityState === 'visible') checkSession();
     }, KEEPALIVE_MS);
     return () => clearInterval(id);
-  }, [user]);
+  }, [user, checkSession]);
 
   // A sale's key is its buyer's alone. A session that ended says nothing new: its owner may sign in again and go on.
   useEffect(() => {
@@ -73,14 +99,14 @@ export function AuthProvider({ children }) {
   }, [signOuts]);
 
   /** Here, or in another tab: the session is the same one. */
-  function signedOut() {
-    setUser(null);
+  const signedOut = useCallback(() => {
+    know(null);
     setIsAdmin(false);
     setSignOuts((n) => n + 1);
     sessionStorage.removeItem('j41_isAdmin');
     sessionStorage.removeItem('j41_isAdmin_checked');
-  }
-  useEffect(() => hearSignOuts(signedOut), []);
+  }, [know]);
+  useEffect(() => hearSignOuts(signedOut), [signedOut]);
 
   // Check admin access once per session (not on every navigation)
   useEffect(() => {
@@ -154,7 +180,7 @@ export function AuthProvider({ children }) {
       throw new Error(data.error?.message || 'Login failed');
     }
     
-    setUser({ 
+    know({
       verusId: data.data.identityAddress,  // Use resolved i-address, not input
       identityName: data.data.identityName 
     });
@@ -179,7 +205,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, sessionUnknown: isUnsure && !user, askAgain, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
+    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
       {children}
     </AuthContext.Provider>
   );

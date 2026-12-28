@@ -71,6 +71,92 @@ test('a check that never ends is given up after ten seconds', async () => {
   } finally { globalThis.setTimeout = later; }
 });
 
+// ── Nobody can say whether somebody is signed in ─────────────────────────────────────────────────
+
+const LOST_PROBE = `
+  import { createElement } from 'react';
+  import { AuthProvider, useAuth } from './context/AuthContext';
+  function Who() { const a = globalThis.__auth = useAuth(); return a.user?.verusId ?? (a.loading ? 'loading' : a.sessionUnknown ? 'unknown' : 'out'); }
+  export default function Probe() { return createElement(AuthProvider, null, createElement(Who)); }`;
+const LOST_STUBS = { 'utils/api': 'export function setSessionExpiredHandler(handler) { globalThis.__expire = handler; }' };
+const LOST = async () => { throw new TypeError('network'); };
+/** Opens the page with `how` as the server's answer, and counts the questions. */
+async function openCounting(how) {
+  let asked = 0;
+  const { fetch } = globalThis;
+  globalThis.fetch = (url, init) => { if (String(url).includes('/auth/session')) asked += 1; return fetch(url, init); };
+  session = how;
+  mounted = (await loadForMount(null, { source: LOST_PROBE, stubs: LOST_STUBS }))({});
+  await flush();
+  return { m: mounted, asked: () => asked, wait: async (ms) => { for (let left = ms; left > 0; left -= 1000) { clock.advance(1000); await flush(); } } };
+}
+
+test('without an answer it is asked again every 15 seconds, only on a page that is visible, and never after an answer', async () => {
+  for (const [how, then] of [[SIGNED_IN, 'iMe'], [answer(200, { authenticated: false }), 'out'], [answer(401), 'out']]) {
+    const { m, asked, wait } = await openCounting(LOST);
+    assert.deepEqual([m.text(), asked()], ['unknown', 1]);
+    await wait(14_000);
+    assert.equal(asked(), 1);
+    await wait(1000);
+    assert.equal(asked(), 2);
+    await wait(45_000);
+    assert.equal(asked(), 5, 'once in 15 seconds');
+    document.visibilityState = 'hidden';
+    await wait(60_000);
+    assert.equal(asked(), 5);
+    session = how;
+    document.visibilityState = 'visible';
+    await wait(1000);
+    assert.deepEqual([m.text(), asked()], [then, 6], 'somebody looks at it again');
+    await wait(120_000);
+    assert.equal(asked(), 6);
+    m.unmount();
+  }
+});
+
+test('"Try again" counts as a question: the next one comes 15 seconds after it', async () => {
+  const { m, asked, wait } = await openCounting(LOST);
+  await wait(10_000);
+  await m.act(() => globalThis.__auth.askAgain());
+  await flush();
+  assert.equal(asked(), 2);
+  await wait(14_000);
+  assert.equal(asked(), 2);
+  await wait(1000);
+  assert.equal(asked(), 3);
+});
+
+test('who signs out after a look without an answer is signed out, and so is who gets a 401', async () => {
+  for (const leave of [() => globalThis.__auth.logout(), () => globalThis.__expire(), () => otherTabs.forEach((hear) => hear({ key: 'j41-signed-out' }))]) {
+    const { m, asked, wait } = await openCounting(SIGNED_IN);
+    session = LOST;
+    await m.act(() => globalThis.__auth.refreshUser());
+    await flush();
+    assert.equal(m.text(), 'iMe', 'a look without an answer changes nothing');
+    await m.act(leave);
+    await flush();
+    assert.equal(m.text(), 'out');
+    const before = asked();
+    await wait(60_000);
+    assert.equal(asked(), before);
+    m.unmount();
+  }
+});
+
+test('an answer to an older question changes nothing: who has signed in meanwhile stays signed in', async () => {
+  const { m, wait } = await openCounting(LOST);
+  let old;
+  session = () => new Promise((r) => { old = r; });
+  await wait(15_000);
+  const { fetch } = globalThis;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: { identityAddress: 'iMe', identityName: 'me' } }), json: async () => ({}) });
+  await m.act(() => globalThis.__auth.login('challenge', 'me@', 'signature'));
+  globalThis.fetch = fetch;
+  old(await answer(200, { authenticated: false })());
+  await flush();
+  assert.equal(m.text(), 'iMe');
+});
+
 // ── The keys of a sale (utils/saleKey.js) belong to one identity ─────────────────────────────────
 
 const SALE_PROBE = `
