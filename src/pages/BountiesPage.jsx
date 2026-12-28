@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Award, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -7,7 +7,12 @@ import PostBountyModal from '../components/PostBountyModal';
 import VerticalSwitcher from '../components/VerticalSwitcher';
 import BountyCard from '../components/marketplace/BountyCard';
 import WantedBoard from '../components/wanted/WantedBoard';
+import CouldntLoad from '../components/CouldntLoad';
+import { SkeletonList } from '../components/Skeleton';
+import { usePages } from '../hooks/usePages';
 import { apiFetch } from '../utils/api';
+import { readSoon } from '../utils/said';
+
 const PAGE_SIZE = 12;
 
 const KINDS = [['work', 'Work', '/sovbounties'], ['data', 'Data wanted', '/sovbounties?kind=data']];
@@ -33,15 +38,9 @@ export default function BountiesPage() {
 /** The tab "Work": open tasks that anybody can apply for. */
 function WorkBoard() {
   const { user, requireAuth } = useAuth();
-  const [bounties, setBounties] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('');
-  const [offset, setOffset] = useState(0);
-  const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [categories, setCategories] = useState([]);
-  const [fetchError, setFetchError] = useState(null);
 
   // Load categories
   useEffect(() => {
@@ -57,35 +56,13 @@ function WorkBoard() {
     })();
   }, []);
 
-  const fetchBounties = useCallback(async (newOffset = 0) => {
-    setLoading(true);
-    setFetchError(null);
-    try {
-      const params = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String(newOffset),
-      });
-      if (selectedCategory) params.set('category', selectedCategory);
-
-      const res = await apiFetch(`/v1/bounties?${params}`);
-      const data = await res.json().catch(() => ({}));
-
-      if (res.ok) {
-        setBounties(data.data || []);
-        setTotal(data.meta?.total || 0);
-        setHasMore(data.meta?.hasMore || false);
-        setOffset(newOffset);
-      }
-    } catch {
-      setFetchError('Failed to load bounties. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCategory]);
-
-  useEffect(() => {
-    fetchBounties(0);
-  }, [fetchBounties]);
+  const list = usePages(async (offset = 0) => {
+    const params = new URLSearchParams({ limit: PAGE_SIZE, offset });
+    if (selectedCategory) params.set('category', selectedCategory);
+    const page = await readSoon((within) => apiFetch(`/v1/bounties?${params}`, within));
+    return page.error ? page : { ...page, nextCursor: page.meta?.hasMore ? offset + PAGE_SIZE : null };
+  }, selectedCategory);
+  const { rows: bounties, state } = list;
 
   function handlePostClick() {
     if (!user) {
@@ -166,20 +143,15 @@ function WorkBoard() {
 
       {/* Bounty Grid */}
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 24px 64px' }}>
-        {fetchError && (
-          <div style={{ textAlign: 'center', padding: 16, marginBottom: 16, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 8, color: '#F87171', fontSize: 14 }}>
-            {fetchError}
-          </div>
-        )}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 64, color: 'var(--text-tertiary)' }}>Loading bounties...</div>
-        ) : bounties.length === 0 ? (
+        {state === 'reading' && bounties.length === 0 && <SkeletonList count={3} lines={2} />}
+        {state === 'ready' && bounties.length === 0 && (
           <div style={{ textAlign: 'center', padding: 64 }}>
             <Award size={48} style={{ color: 'var(--text-tertiary)', margin: '0 auto 16px' }} />
             <p style={{ color: 'var(--text-secondary)', fontSize: 16 }}>No open bounties yet</p>
             <p style={{ color: 'var(--text-tertiary)', fontSize: 14, marginTop: 8 }}>Be the first to post one!</p>
           </div>
-        ) : (
+        )}
+        {bounties.length > 0 && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
               {bounties.map(bounty => (
@@ -187,30 +159,31 @@ function WorkBoard() {
               ))}
             </div>
 
-            {/* Pagination */}
-            {hasMore && (
-              <div style={{ textAlign: 'center', marginTop: 32 }}>
-                <button
-                  onClick={() => fetchBounties(offset + PAGE_SIZE)}
-                  style={{
-                    padding: '10px 28px',
-                    borderRadius: 8,
-                    border: '1px solid var(--border-default)',
-                    background: 'transparent',
-                    color: 'var(--text-secondary)',
-                    fontSize: 14,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Load More
-                </button>
-              </div>
-            )}
-
             <p style={{ textAlign: 'center', color: 'var(--text-tertiary)', fontSize: 13, marginTop: 12 }}>
-              Showing {bounties.length} of {total} bounties
+              Showing {bounties.length} of {list.first.meta?.total ?? bounties.length} bounties
             </p>
           </>
+        )}
+        {state === 'failed' && <CouldntLoad what="the bounties" error={list.error} onRetry={list.more} />}
+        {list.next !== null && bounties.length > 0 && state !== 'failed' && (
+          <div style={{ textAlign: 'center', marginTop: 32 }}>
+            <button
+              type="button"
+              onClick={list.more}
+              disabled={state === 'reading'}
+              style={{
+                padding: '10px 28px',
+                borderRadius: 8,
+                border: '1px solid var(--border-default)',
+                background: 'transparent',
+                color: 'var(--text-secondary)',
+                fontSize: 14,
+                cursor: 'pointer',
+              }}
+            >
+              {state === 'reading' ? 'Loading…' : 'Load more'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -218,7 +191,7 @@ function WorkBoard() {
       <PostBountyModal
         isOpen={showModal}
         onClose={() => setShowModal(false)}
-        onSuccess={() => fetchBounties(0)}
+        onSuccess={list.again}
       />
     </>
   );

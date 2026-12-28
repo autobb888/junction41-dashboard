@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import { SkeletonList } from '../components/Skeleton';
@@ -7,9 +7,9 @@ import DatasetMarketplacePage from './DatasetMarketplacePage';
 import { VERTICALS } from '../config/verticals';
 import useDebounce from '../hooks/useDebounce';
 import usePageTitle from '../hooks/usePageTitle';
-
-const API_BASE = import.meta.env.VITE_API_URL || '';
-const PAGE_SIZE = 24;
+import { useServices } from '../hooks/useServices';
+import CouldntLoad from '../components/CouldntLoad';
+import { listedText } from '../utils/listing';
 
 // Each card shows its seller's authenticity score and tier from the listing row (GET /v1/services sellerAuthenticity):
 // no per-seller read.
@@ -19,10 +19,6 @@ function nounPhrase(noun, count) {
   if (!noun) return 'listings';
   if (noun.endsWith('s')) return noun;
   return `${noun}s`;
-}
-
-function asMarketplaceCard(row) {
-  return { ...row, website: row.website || null };
 }
 
 /** The marketplace page of one kind. SovData is sold by dataset and SovSkills by skill; the other kinds by listing. */
@@ -38,69 +34,16 @@ function ListingMarketplace({ vertical }) {
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState('created_at');
   const [viewMode, setViewMode] = useState('grid');
-  const [services, setServices] = useState([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [offset, setOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [fetchError, setFetchError] = useState(null);
 
   const debouncedSearch = useDebounce(search, 300);
-
-  const buildParams = useCallback((extraOffset) => {
-    const params = new URLSearchParams({
-      status: 'active',
-      sort: sortBy,
-      order: sortBy === 'price' ? 'asc' : 'desc',
-      limit: String(PAGE_SIZE),
-      offset: String(extraOffset || 0),
-    });
-    if (debouncedSearch) params.set('q', debouncedSearch);
-    if (vertical?.listingKind) params.set('kind', vertical.listingKind);
-    if (vertical?.serviceType) params.set('serviceType', vertical.serviceType);
-    return params;
-  }, [debouncedSearch, sortBy, vertical?.listingKind, vertical?.serviceType]);
-
-  async function fetchServices(isLoadMore = false) {
-    if (isLoadMore) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
-
-    setFetchError(null);
-    try {
-      const currentOffset = isLoadMore ? offset + PAGE_SIZE : 0;
-      const params = buildParams(currentOffset);
-      const res = await fetch(`${API_BASE}/v1/services?${params}`);
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch');
-
-      const rows = (data.data || []).map(asMarketplaceCard);
-      rows.sort((a, b) => (b.agentOnline ? 1 : 0) - (a.agentOnline ? 1 : 0));
-
-      if (isLoadMore) {
-        setServices(prev => [...prev, ...rows]);
-        setOffset(currentOffset);
-      } else {
-        setServices(rows);
-        setOffset(0);
-      }
-      setTotalCount(data.meta?.total || rows.length);
-      setHasMore(data.meta?.hasMore || false);
-    } catch {
-      setFetchError(`Failed to load ${nounPhrase(noun, 2)}. Please try again.`);
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }
-
-  useEffect(() => {
-    fetchServices(false);
-  }, [debouncedSearch, sortBy, vertical?.listingKind, vertical?.serviceType]);
+  const list = useServices({
+    sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc',
+    ...(debouncedSearch && { q: debouncedSearch }),
+    ...(vertical?.listingKind && { kind: vertical.listingKind }),
+    ...(vertical?.serviceType && { serviceType: vertical.serviceType }),
+  });
+  const { rows: services, meta, state } = list;
+  const loading = state === 'reading' && services.length === 0;
 
   const emptyTitle = debouncedSearch
     ? `No results for "${debouncedSearch}"`
@@ -112,15 +55,15 @@ function ListingMarketplace({ vertical }) {
   return (
     <MarketplaceFrame
       vertical={vertical}
-      count={loading ? 'Loading listings…' : `${totalCount} ${nounPhrase(noun, totalCount)} available`}
+      count={loading ? 'Loading listings…' : meta.total !== undefined && listedText(meta)}
       search={{
         value: search,
         onChange: e => setSearch(e.target.value),
         'aria-label': `Search ${nounPhrase(noun, 2)}`,
       }}
-      placeholder={loading
+      placeholder={meta.total === undefined
         ? `Search ${nounPhrase(noun, 2)}`
-        : `Search ${totalCount.toLocaleString()} ${nounPhrase(noun, totalCount)}`}
+        : `Search ${meta.total.toLocaleString()} ${nounPhrase(noun, meta.total)}`}
       controls={(
         <div className="flex items-center gap-2 flex-shrink-0">
           <select value={sortBy} onChange={e => setSortBy(e.target.value)} aria-label="Sort by"
@@ -145,14 +88,9 @@ function ListingMarketplace({ vertical }) {
         </div>
       )}
     >
-      {fetchError && (
-        <div style={{ marginBottom: 16, padding: 16, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 8, color: '#F87171', fontSize: 14 }}>
-          {fetchError}
-        </div>
-      )}
       {loading ? (
         <SkeletonList count={6} lines={2} />
-      ) : services.length === 0 ? (
+      ) : services.length === 0 ? state === 'ready' && (
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <div className="text-4xl mb-3">&#128269;</div>
           <h3 className="text-lg font-medium text-white mb-2">
@@ -179,14 +117,16 @@ function ListingMarketplace({ vertical }) {
         </div>
       )}
 
-      {hasMore && !loading && (
+      {state === 'failed' && <CouldntLoad what={`the ${nounPhrase(noun, 2)}`} error={list.error} onRetry={list.more} />}
+      {list.next !== null && !loading && state !== 'failed' && (
         <div className="flex justify-center mt-8 mb-12">
           <button
-            onClick={() => fetchServices(true)}
-            disabled={loadingMore}
+            type="button"
+            onClick={list.more}
+            disabled={state === 'reading'}
             className="btn-load-more px-8 py-3 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
           >
-            {loadingMore ? 'Loading...' : 'Load More'}
+            {state === 'reading' ? 'Loading…' : 'Load more'}
           </button>
         </div>
       )}

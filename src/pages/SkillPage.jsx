@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import CouldntLoad from '../components/CouldntLoad';
 import HireModal from '../components/HireModal';
 import ListingBoundary from '../components/ListingBoundary';
 import PartOfBrand from '../components/PartOfBrand';
@@ -89,12 +90,7 @@ export default function SkillPage() {
       <Link to="/sovskills" className="wanted-back"><ArrowLeft size={14} aria-hidden="true" /> Skills</Link>
       {!skill && !gone && !failed && <p role="status" className="dataset-note">Loading…</p>}
       {gone && <div className="dataset-none" role="alert"><p>This skill isn&apos;t for sale right now.</p></div>}
-      {failed && (
-        <div className="dataset-none" role="alert">
-          <p>Couldn&apos;t load this skill.</p>
-          <button type="button" className="btn-secondary" onClick={() => { setRead({}); setTurn(turn + 1); }}>Try again</button>
-        </div>
-      )}
+      {failed && <CouldntLoad what="this skill" onRetry={() => { setRead({}); setTurn(turn + 1); }} />}
       {skill && <ListingBoundary key={place} instead={cantShow}><Skill skill={skill} onSaid={() => setTurn(turn + 1)} /></ListingBoundary>}
     </div>
   );

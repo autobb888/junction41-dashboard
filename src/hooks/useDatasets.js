@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readSoon } from '../utils/said';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const NOTHING = { rows: [], next: null, catalogState: null, state: 'reading' }; // state: 'reading' | 'ready' | 'failed' | 'refused'
@@ -11,17 +12,12 @@ export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
  * { failed: true } when that could not be read.
  */
 export async function readDataset(seller, datasetId, skill = false) {
-  try {
-    // Both addresses in full: the map of what calls what reads them here.
-    const res = await (skill
-      ? fetch(`${API_BASE}/v1/skills/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
-      : fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) }));
-    if (res.status === 404) return { gone: true };
-    const dataset = res.ok ? (await res.json()).data : null;
-    return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice || dataset.free) ? { dataset } : { failed: true };
-  } catch {
-    return { failed: true };
-  }
+  // Both addresses in full: the map of what calls what reads them here.
+  const { data: dataset, error } = await readSoon(({ signal }) => (skill
+    ? fetch(`${API_BASE}/v1/skills/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal })
+    : fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal })));
+  if (error?.status === 404) return { gone: true };
+  return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice || dataset.free) ? { dataset } : { failed: true };
 }
 
 /**
@@ -29,7 +25,7 @@ export async function readDataset(seller, datasetId, skill = false) {
  * be read leaves what there is, 'failed'. 'refused': this Junction41 can't look since a day, so asking again is no use.
  */
 async function withNextPage({ q, seller, since, limit, until, skills }, { rows, next, catalogState }) {
-  let found, status;
+  let found;
   try {
     do {
       const params = new URLSearchParams({ limit: String(limit) });
@@ -37,10 +33,8 @@ async function withNextPage({ q, seller, since, limit, until, skills }, { rows, 
       if (seller) params.set('seller', seller);
       if (since) params.set('since', since);
       if (next) params.set('cursor', next);
-      const res = await (skills ? fetch(`${API_BASE}/v1/skills?${params}`) : fetch(`${API_BASE}/v1/datasets?${params}`));
-      status = res.status;
-      if (!res.ok) throw new Error(`datasets: ${res.status}`);
-      const page = await res.json();
+      const page = await readSoon(({ signal }) => (skills ? fetch(`${API_BASE}/v1/skills?${params}`, { signal }) : fetch(`${API_BASE}/v1/datasets?${params}`, { signal })));
+      if (page.error) return { rows, next, catalogState, error: page.error, state: since && page.error.status === 400 ? 'refused' : 'failed' };
       const known = new Set(rows.map(datasetKey));
       found = page.data.filter((d) => !known.has(datasetKey(d)));
       rows = [...rows, ...found];
@@ -49,7 +43,7 @@ async function withNextPage({ q, seller, since, limit, until, skills }, { rows, 
     } while (until && next && found.length > 0 && !rows.some((d) => d.datasetId === until));
     return { rows, next, catalogState, state: 'ready' };
   } catch {
-    return { rows, next, catalogState, state: since && status === 400 ? 'refused' : 'failed' };
+    return { rows, next, catalogState, state: 'failed' };
   }
 }
 

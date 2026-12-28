@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CATEGORIES, getCategoryById } from '../components/marketplace/categories';
 import CategorySidebar from '../components/marketplace/CategorySidebar';
@@ -11,11 +11,14 @@ import HorizontalScroll from '../components/marketplace/HorizontalScroll';
 import { SkeletonList } from '../components/Skeleton';
 import FilterChips from '../components/FilterChips';
 import VerticalSwitcher from '../components/VerticalSwitcher';
+import CouldntLoad from '../components/CouldntLoad';
 import usePageTitle from '../hooks/usePageTitle';
-import { listingSummary } from '../utils/authenticity';
+import { useServices } from '../hooks/useServices';
+import { apiFetch } from '../utils/api';
+import { listedText } from '../utils/listing';
+import { readSoon } from '../utils/said';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
-const PAGE_SIZE = 24;
 
 function useDebounce(value, delay) {
   const [debounced, setDebounced] = useState(value);
@@ -38,9 +41,6 @@ export default function MarketplacePage() {
   const [sortBy, setSortBy] = useState('created_at');
   const [viewMode, setViewMode] = useState('grid');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  // This page is the SovAgents vertical. Compute (api-endpoint) is its own
-  // vertical in the switcher now — the old in-page serviceType toggle is gone.
-  const serviceType = 'agent';
   const [filters, setFilters] = useState({
     minPrice: '',
     maxPrice: '',
@@ -50,130 +50,44 @@ export default function MarketplacePage() {
     authenticityTier: null,
   });
 
-  const [services, setServices] = useState([]);
   const [trending, setTrending] = useState([]);
   const [categoryCounts, setCategoryCounts] = useState({});
   const [allAgentsTotal, setAllAgentsTotal] = useState(undefined);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [subCounts, setSubCounts] = useState({});
-  const [offset, setOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [fetchError, setFetchError] = useState(null);
 
   const debouncedSearch = useDebounce(search, 300);
+  const inCategory = getCategoryById(selectedCategory)?.name;
 
-  // Build query params from filters
-  const buildParams = useCallback((extraOffset) => {
-    const params = new URLSearchParams({
-      status: 'active',
-      sort: sortBy,
-      order: sortBy === 'price' ? 'asc' : 'desc',
-      limit: String(PAGE_SIZE),
-      offset: String(extraOffset || 0),
+  // This page is the SovAgents vertical: every other kind has a page of its own.
+  const narrowed = {
+    ...(inCategory && { category: inCategory.toLowerCase() }),
+    ...(selectedSub ? { q: selectedSub } : debouncedSearch && { q: debouncedSearch }),
+    ...(filters.minPrice && { minPrice: filters.minPrice }),
+    ...(filters.maxPrice && { maxPrice: filters.maxPrice }),
+    ...(filters.onlineOnly && { onlineOnly: 'true' }),
+    ...(filters.minRating && { minRating: filters.minRating }),
+    ...(filters.sovguard && { sovguard: 'true' }),
+  };
+  const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
+  const { rows: services, meta, state } = list;
+  const loading = state === 'reading' && services.length === 0;
+  // The sidebar says how many there are in all: the list itself knows, as long as nothing narrows it.
+  const all = Object.keys(narrowed).length === 0 ? meta.total : undefined;
+  if (all !== undefined && all !== allAgentsTotal) setAllAgentsTotal(all);
+
+  // The trending carousel and the category counts, once. The page does without either.
+  useEffect(() => {
+    readSoon((within) => apiFetch('/v1/services/trending', within)).then(({ data }) => setTrending(data ?? []));
+    readSoon((within) => apiFetch('/v1/services/categories', within)).then(({ data }) => {
+      const counts = {};
+      for (const cat of data ?? []) {
+        if (!cat || cat.count == null) continue;
+        if (cat.id) counts[cat.id] = cat.count;
+        if (cat.name) counts[String(cat.name).toLowerCase()] = cat.count;
+      }
+      setCategoryCounts(counts);
     });
-    if (selectedCategory) {
-      const cat = getCategoryById(selectedCategory);
-      if (cat) params.set('category', cat.name.toLowerCase());
-    }
-    if (selectedSub) params.set('q', selectedSub);
-    else if (debouncedSearch) params.set('q', debouncedSearch);
-    if (filters.minPrice) params.set('minPrice', filters.minPrice);
-    if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
-    if (filters.onlineOnly) params.set('onlineOnly', 'true');
-    if (filters.minRating) params.set('minRating', String(filters.minRating));
-    if (filters.sovguard) params.set('sovguard', 'true');
-    params.set('serviceType', serviceType);
-    return params;
-  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters, serviceType]);
-
-  // Fetch main services list
-  async function fetchServices(isLoadMore = false) {
-    if (isLoadMore) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
-
-    setFetchError(null);
-    try {
-      const currentOffset = isLoadMore ? offset + PAGE_SIZE : 0;
-      const params = buildParams(currentOffset);
-      const res = await fetch(`${API_BASE}/v1/services?${params}`);
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to fetch');
-
-      // Each row carries its seller's authenticity summary (sellerAuthenticity) for the tier filter, the flagged
-      // section and the badge: no per-seller read, and nothing else is awaited before the grid renders.
-      const enriched = (data.data || []).map(s => ({ ...s, authenticity: listingSummary(s) }));
-      // Sort online agents first
-      enriched.sort((a, b) => (b.agentOnline ? 1 : 0) - (a.agentOnline ? 1 : 0));
-
-      if (isLoadMore) {
-        setServices(prev => [...prev, ...enriched]);
-        setOffset(currentOffset);
-      } else {
-        setServices(enriched);
-        setOffset(0);
-      }
-      setTotalCount(data.meta?.total || enriched.length);
-      setHasMore(data.meta?.hasMore || false);
-    } catch {
-      setFetchError('Failed to load services. Please try again.');
-    } finally {
-      setLoading(false);
-      setLoadingMore(false);
-    }
-  }
-
-  // Fetch the trending carousel + category counts (the featured list is not shown, so it is not fetched)
-  async function fetchCarousels() {
-    try {
-      const [trendingRes, catRes, allRes] = await Promise.all([
-        fetch(`${API_BASE}/v1/services/trending`).catch(() => null),
-        fetch(`${API_BASE}/v1/services/categories`).catch(() => null),
-        fetch(`${API_BASE}/v1/services?serviceType=agent&status=active&limit=1`).catch(() => null),
-      ]);
-
-      if (allRes?.ok) {
-        try {
-          const data = await allRes.json();
-          setAllAgentsTotal(data.meta?.total);
-        } catch { /* unfiltered total is independent of carousels */ }
-      }
-      if (catRes?.ok) {
-        try {
-          const data = await catRes.json();
-          const rows = Array.isArray(data.data) ? data.data : [];
-          const normalized = {};
-          for (const cat of rows) {
-            if (!cat || cat.count == null) continue;
-            if (cat.id) normalized[cat.id] = cat.count;
-            if (cat.name) normalized[String(cat.name).toLowerCase()] = cat.count;
-          }
-          setCategoryCounts(normalized);
-        } catch { /* category chips are independent of carousels */ }
-      }
-      if (trendingRes?.ok) {
-        try {
-          const data = await trendingRes.json();
-          setTrending(data.data || []);
-        } catch { /* trending carousel is non-critical */ }
-      }
-    } catch { /* carousel fetch is non-critical */ }
-  }
-
-  // Initial load
-  useEffect(() => {
-    fetchCarousels();
   }, []);
-
-  // Re-fetch on filter/sort/search/category change
-  useEffect(() => {
-    fetchServices(false);
-  }, [selectedCategory, selectedSub, debouncedSearch, sortBy, filters.minPrice, filters.maxPrice, filters.minRating, filters.onlineOnly, filters.sovguard, serviceType]);
 
   // Fetch subcategory counts when a category is expanded
   useEffect(() => {
@@ -206,8 +120,7 @@ export default function MarketplacePage() {
   // Active filter pills
   const activeFilters = [];
   if (selectedCategory) {
-    const catName = getCategoryById(selectedCategory)?.name;
-    if (catName) activeFilters.push({ key: 'category', label: catName, clear: () => { setSelectedCategory(null); setSelectedSub(null); } });
+    if (inCategory) activeFilters.push({ key: 'category', label: inCategory, clear: () => { setSelectedCategory(null); setSelectedSub(null); } });
   }
   if (selectedSub) activeFilters.push({ key: 'sub', label: selectedSub, clear: () => setSelectedSub(null) });
   if (filters.minRating) activeFilters.push({ key: 'rating', label: `★ ${filters.minRating}+`, clear: () => setFilters(f => ({ ...f, minRating: null })) });
@@ -243,7 +156,7 @@ export default function MarketplacePage() {
 
         {/* Search + controls */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
-          <MarketplaceSearchBar value={search} onChange={setSearch} agentCount={totalCount} loading={loading} />
+          <MarketplaceSearchBar value={search} onChange={setSearch} agentCount={meta.total} loading={loading} />
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Mobile filter button */}
             <button onClick={() => setMobileFilterOpen(true)}
@@ -304,10 +217,10 @@ export default function MarketplacePage() {
           </div>
         )}
 
-        {/* Trending carousel (hide when category selected or API tab) */}
-        {!selectedCategory && serviceType !== 'api-endpoint' && trending.length > 0 && (
+        {/* The route's order: by all the paid hires that a seller ever delivered. Hidden when a category is chosen. */}
+        {!selectedCategory && trending.length > 0 && (
           <div className="mb-10">
-            <HorizontalScroll label="Trending Now" sublabel="Most active this week">
+            <HorizontalScroll label="Most hired so far" sublabel="Sellers with the most paid hires">
               {trending.map(a => <FeaturedCard key={a.id} agent={a} />)}
             </HorizontalScroll>
           </div>
@@ -316,16 +229,10 @@ export default function MarketplacePage() {
         {/* Divider + browse heading */}
         <div className="mb-8 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
           <h2 className="text-lg font-bold text-white mt-6" style={{ fontFamily: 'var(--font-display)' }}>
-            {getCategoryById(selectedCategory)?.name
-              || (serviceType === 'api-endpoint' ? 'API Providers' : 'SovAgents')}
+            {inCategory || 'SovAgents'}
           </h2>
-          <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
-            {loading
-              ? 'Loading listings…'
-              : `${totalCount} ${totalCount === 1 ? (serviceType === 'api-endpoint' ? 'provider' : 'service') : (serviceType === 'api-endpoint' ? 'providers' : 'services')} ${getCategoryById(selectedCategory)?.name ? `in ${getCategoryById(selectedCategory)?.name}` : 'available'}`}
-            {serviceType === 'api-endpoint' && (
-              <> — OpenAI-compatible endpoints, on-chain access grants, per-token billing</>
-            )}
+          <p className="text-xs mt-1" role="status" style={{ color: 'var(--text-tertiary)' }}>
+            {loading ? 'Loading listings…' : meta.total !== undefined && listedText(meta, inCategory)}
           </p>
         </div>
 
@@ -349,21 +256,16 @@ export default function MarketplacePage() {
             <div className="mb-4">
               <FilterChips filters={filters} onFilterChange={setFilters} />
             </div>
-            {fetchError && (
-              <div style={{ marginBottom: 16, padding: 16, background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 8, color: '#F87171', fontSize: 14 }}>
-                {fetchError}
-              </div>
-            )}
             {loading ? (
               <SkeletonList count={6} lines={2} />
-            ) : (services.length === 0 || regularAgents.length === 0) && riskyAgents.length === 0 ? (
+            ) : regularAgents.length === 0 && riskyAgents.length === 0 ? state === 'ready' && (
               <div className="flex flex-col items-center justify-center py-16 text-center">
                 <div className="text-4xl mb-3">&#128269;</div>
                 <h3 className="text-lg font-medium text-white mb-2">
                   {debouncedSearch
                     ? `No results for "${debouncedSearch}"`
-                    : getCategoryById(selectedCategory)?.name
-                      ? `No ${getCategoryById(selectedCategory)?.name} services yet`
+                    : inCategory
+                      ? `No ${inCategory} services yet`
                       : 'No services available'}
                 </h3>
                 <p className="text-sm text-gray-400 mb-4">
@@ -393,21 +295,22 @@ export default function MarketplacePage() {
               </div>
             )}
 
-            {/* Load more */}
-            {hasMore && !loading && (
+            {state === 'failed' && <CouldntLoad what="the listings" error={list.error} onRetry={list.more} />}
+            {list.next !== null && !loading && state !== 'failed' && (
               <div className="flex justify-center mt-8 mb-12">
                 <button
-                  onClick={() => fetchServices(true)}
-                  disabled={loadingMore}
+                  type="button"
+                  onClick={list.more}
+                  disabled={state === 'reading'}
                   className="btn-load-more px-8 py-3 rounded-xl text-sm font-medium transition-all disabled:opacity-50"
                 >
-                  {loadingMore ? 'Loading...' : 'Load More Agents'}
+                  {state === 'reading' ? 'Loading…' : 'Load more sovagents'}
                 </button>
               </div>
             )}
 
             {/* Risky Agents section */}
-            {!loading && riskyAgents.length > 0 && (
+            {riskyAgents.length > 0 && (
               <div className="mt-12 pt-8" style={{ borderTop: '1px solid rgba(239, 68, 68, 0.15)' }}>
                 <div className="flex items-center gap-3 mb-2">
                   <h3 className="text-base font-bold" style={{ color: '#EF4444', fontFamily: 'var(--font-display)' }}>

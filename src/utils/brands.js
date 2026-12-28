@@ -1,7 +1,7 @@
 // Brands: one owner names a main account and links the other accounts to it. What the site asks Junction41 about them, and how it says
 // their names. The rules are those of src/brands (the SDK's) and part 18 of the terms.
 import { apiFetch } from './api.js';
-import { said } from './said.js';
+import { readSoon, said } from './said.js';
 import { shown } from './visibleText.js';
 
 export const brandPath = (id) => `/brand/${encodeURIComponent(id)}`;
@@ -14,19 +14,19 @@ export const brandText = (brand) => (brand.displayName ? `${shown(brand.displayN
 export const NO_BRANDS_YET = "Brands can't be used on Junction41 yet.";
 const NOT_FOUND = ['BRAND_NOT_FOUND', 'MEMBER_NOT_FOUND', 'BRAND_CHECK_NOT_FOUND'];
 /** An answer as `said` gives it. `notThere`: this Junction41 is from before brands, or their key names aren't on the chain yet. */
-async function asked(call) {
-  const answer = await said(call);
+async function asked(call, read = said) {
+  const answer = await read(call);
   const { status, code } = answer.error ?? {};
   const notThere = code === 'BRANDS_NOT_THERE' || (status === 404 && !NOT_FOUND.includes(code));
   return notThere ? { error: { status, code, message: NO_BRANDS_YET, notThere } } : answer;
 }
 
 const at = encodeURIComponent;
-export const readBrand = (id, params) => asked(apiFetch(`/v1/brands/${at(id)}?${params}`, { retry429: false }));
-export const readBrandListings = (id, params) => asked(apiFetch(`/v1/brands/${at(id)}/listings?${params}`, { retry429: false }));
+export const readBrand = (id, params) => asked((within) => apiFetch(`/v1/brands/${at(id)}?${params}`, within), readSoon);
+export const readBrandListings = (id, params) => asked((within) => apiFetch(`/v1/brands/${at(id)}/listings?${params}`, within), readSoon);
 
 // One's own brand. `other`: the VerusID on the other side; `side`: 'main' for the one that offers, 'member' for the one that takes it.
-export const readMyLinks = (params) => asked(apiFetch(`/v1/me/brand/links?${params}`, { retry429: false }));
+export const readMyLinks = (params) => asked((within) => apiFetch(`/v1/me/brand/links?${params}`, within), readSoon);
 export const readLinkEffect = (other, side) => asked(apiFetch(`/v1/me/brand/links/${at(other)}/effect?as=${side}`, { retry429: false }));
 const headers = { 'Content-Type': 'application/json' };
 /** { member, signature, form } */
