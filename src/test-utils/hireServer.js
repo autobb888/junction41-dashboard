@@ -28,7 +28,7 @@ export function hireServer({ person, now }) {
       const expiresAt = now() + 30 * 60_000;
       const deeplink = keyLink({ requestId, person: server.person, address: body.encryptToAddressHex, number: body.number });
       server.requests.set(requestId, { person: server.person, address: body.encryptToAddressHex, number: body.number, expiresAt, deeplink });
-      return { body: { data: { challengeId: requestId, deeplink, qrDataUrl: 'data:', expiresAt, expectedSigner: server.person, derivationNumber: body.number, isTestnet: true } } };
+      return { body: { challengeId: requestId, deeplink, qrDataUrl: 'data:', expiresAt, expectedSigner: server.person, derivationNumber: body.number, isTestnet: true } }; // without `data` around it
     }
     const [, method, challengeId] = route.match(/^(GET|DELETE) \/v1\/me\/hire-key\/(\w+)$/) ?? [];
     if (challengeId) {

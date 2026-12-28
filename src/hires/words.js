@@ -21,7 +21,7 @@ const WORDS = {
   HIRE_KEY_NOT_HERE: "Junction41 can't ask for your key right now. That is our fault. Try again later.",
 };
 
-/** Those that nobody may miss: they stand over every page until the person closes them (useAlarm). */
+/** Those that nobody may miss: each stands over every page until the person has closed it (useAlarm). */
 const ALARMS = ['KEY_REQUEST_WRONG'];
 export const isAlarm = ({ code }) => ALARMS.includes(code);
 

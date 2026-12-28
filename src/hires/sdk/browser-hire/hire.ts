@@ -134,7 +134,7 @@ export async function openBuyerHire(o: OpenHire): Promise<BuyerHire> {
   if (differs) throw new BuyerHireError('HIRE_VIEW_DIFFERS', differs);
   if (o.ref !== undefined && o.ref !== jobRef(text)) throw new BuyerHireError('HIRE_VIEW_DIFFERS', 'the order');
   const secrets = await hireSecrets(o.derive, line);
-  
+  if (hashOf(ed25519.getPublicKey(secrets.signSecret)) !== line.buyerSigKeyHash) throw new BuyerHireError('HIRE_OTHER_KEY');
   return new BuyerHire(o, text, line, secrets);
 }
 

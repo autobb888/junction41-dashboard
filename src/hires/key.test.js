@@ -108,7 +108,7 @@ test('the first tab took the answer while the second was asking: the key is ther
   let arrive;
   server.change['GET /v1/me/hire-key'] = () => { delete server.change['GET /v1/me/hire-key']; return new Promise((r) => { arrive = r; }); };
   const slow = two('key');
-  while (!arrive) await new Promise((r) => { setTimeout(r, 0); });
+  for (let i = 0; i < 500 && !arrive; i++) await new Promise((r) => { setTimeout(r, 0); });
   assert.equal((await one('key')).is, 'here');
   arrive({ body: { data: { status: 'gone' } } });
   assert.deepEqual(await slow, { is: 'here', number: 11 });
@@ -157,7 +157,7 @@ test('a request that isn\'t the one asked for is never shown, and nothing of it 
   for (const [field, link] of Object.entries(wrong)) {
     server.change['POST /v1/me/hire-key'] = (body) => {
       const requestId = idOf(`wrong ${field}`);
-      return { body: { data: { challengeId: requestId, deeplink: link({ requestId, address: body.encryptToAddressHex }), expiresAt: now + 60_000, expectedSigner: PERSON } } };
+      return { body: { challengeId: requestId, deeplink: link({ requestId, address: body.encryptToAddressHex }), expiresAt: now + 60_000, expectedSigner: PERSON } };
     };
     assert.deepEqual(await tab()('askKey'), { error: { code: 'KEY_REQUEST_WRONG', field } });
     assert.deepEqual(await tab()('key'), { is: 'none', number: 11 }, field);
@@ -166,7 +166,7 @@ test('a request that isn\'t the one asked for is never shown, and nothing of it 
 });
 
 test('the server names another request than the one in the link: not shown', async () => {
-  server.change['POST /v1/me/hire-key'] = (body) => ({ body: { data: { challengeId: idOf('one'), deeplink: keyLink({ requestId: idOf('another'), person: PERSON, number: 11, address: body.encryptToAddressHex }), expiresAt: now + 60_000, expectedSigner: PERSON } } });
+  server.change['POST /v1/me/hire-key'] = (body) => ({ body: { challengeId: idOf('one'), deeplink: keyLink({ requestId: idOf('another'), person: PERSON, number: 11, address: body.encryptToAddressHex }), expiresAt: now + 60_000, expectedSigner: PERSON } });
   assert.deepEqual(await tab()('askKey'), { error: { code: 'KEY_REQUEST_WRONG', field: 'request' } });
 });
 

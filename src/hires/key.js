@@ -1,5 +1,5 @@
 // The key of the person for their hires, one for each month: asked of their wallet, opened, and kept in this browser until they sign out.
-import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { failure, fetchBody, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { askForKey, checkKeyRequest, openKeyAnswer } from './sdk/browser-hire/index.ts';
 import { codeOf } from './codes.js';
 
@@ -74,7 +74,7 @@ export function createKeys({ network, me, library, locks, now }) {
       if (!isAnother && await store.get(root(number))) return { is: 'here', number };
       await library();
       const { body, keep } = await askForKey({ network, person, number });
-      const { challengeId, deeplink, expectedSigner } = await fetchWithin('/v1/me/hire-key', { method: 'POST', ...jsonBody(body), ms: PRESS_LIMIT_MS });
+      const { challengeId, deeplink, expectedSigner } = await fetchBody('/v1/me/hire-key', { method: 'POST', ...jsonBody(body), ms: PRESS_LIMIT_MS });
       try {
         if (expectedSigner !== person) throw failure('OTHER_PERSON');
         if (checkKeyRequest(deeplink, keep).requestId !== challengeId) throw failure('KEY_REQUEST_WRONG', { field: 'request' });

@@ -95,7 +95,7 @@ test('a second tab that asks shows the same request and says so; one that is loo
 });
 
 test('a request that isn\'t the one asked for: never shown, and the alarm stays until the person closes it', async () => {
-  server.change['POST /v1/me/hire-key'] = (body) => ({ body: { data: { challengeId: idOf('r'), deeplink: keyLink({ requestId: idOf('r'), person: PERSON, number: 10, address: body.encryptToAddressHex }), expectedSigner: PERSON } } });
+  server.change['POST /v1/me/hire-key'] = (body) => ({ body: { challengeId: idOf('r'), deeplink: keyLink({ requestId: idOf('r'), person: PERSON, number: 10, address: body.encryptToAddressHex }), expectedSigner: PERSON } });
   const m = await page();
   await press(m, 'Get your key');
   const said = "Junction41 sent another request than this browser asked for, so it isn't shown. Load the page again, and tell us if it says this again.";

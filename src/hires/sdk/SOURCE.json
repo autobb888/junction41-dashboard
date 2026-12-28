@@ -8,7 +8,7 @@
   },
   "files": {
     "browser-hire/errors.ts": "e698c44befe2b35c5c0ab9d6a5fcce6135c5033bf0aedda15f46f8de35af6c29",
-    "browser-hire/hire.ts": "a879bef56c6c71f33a151ea69b2fb8edfe720104c5cd5760d00f9d3f2bd5b8a8",
+    "browser-hire/hire.ts": "698065ad3ce827704f3f1bf842a51ef7db72000b66626fd5269e1ac2a0a485d0",
     "browser-hire/index.ts": "f8b92116d9eceda56ce4ff93dbfe38e8709c986bbf9e59ec10a5bc525c84cb5d",
     "browser-hire/lost.ts": "b735a4bb2bf22f12e1c831170f811f8fa515db86bf4c4cc447570340ab7e8370",
     "browser-hire/order.ts": "d205f4a3032b34221e5cb89c9404ca063a1de704392cd0890701de59e7206398",

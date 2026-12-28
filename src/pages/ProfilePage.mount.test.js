@@ -111,7 +111,7 @@ test('the key names, their owner and their number are those the API gives: the o
 });
 
 test('no key name is written down in the website: they come from the API', () => {
-  const files = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|ts)$/.test(f) && !/\.test\.js$/.test(f));
+  const files = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|ts)$/.test(f) && !/\.test\.js$/.test(f) && !f.startsWith('hires/sdk/')); // that folder is a copy of the SDK (copies.test.js)
   assert.ok(files.length > 200);
   assert.deepEqual(files.filter((f) => /\b(agentplatform|junction41)(\.\w+)?::/i.test(fs.readFileSync(`src/${f}`, 'utf8'))), []);
 });
