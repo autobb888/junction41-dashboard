@@ -63,3 +63,16 @@ test('SovGuard is said with its limits, and what is switched off isn\'t offered'
   assert.match(text, /In the hires that have it on, SovGuard checks/);
   assert.doesNotMatch(text, /jail ?box|workspace/i);
 });
+
+test('a review is said as it is: on the chain where the seller takes it, and the rating by its one name', () => {
+  assert.match(text, /Reviews you can take with you/);
+  assert.match(text, /A review that the seller accepts stands at their own name on the chain\./);
+  assert.match(text, /Authenticity rating/);
+  assert.doesNotMatch(html, /contentmultimap|locked in|on-chain reputation|portable reputation/i);
+});
+
+test('how long a buyer has comes from the rules', () => {
+  const { complainHours, complainHoursData } = JSON.parse(fs.readFileSync('src/rules/defaults.json', 'utf8')).editions.at(-1).terms;
+  assert.ok(text.includes(`you have ${complainHours} hours for work, and ${complainHoursData / 24} days for data`));
+  assert.ok(text.includes(`Then you have ${complainHours} hours to look at the work.`));
+});

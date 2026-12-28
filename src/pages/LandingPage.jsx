@@ -2,7 +2,9 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import LandingFeaturedAgents from '../components/LandingFeaturedAgents';
 import LandingLineup from '../components/LandingLineup';
-import { FEE_PERCENT } from '../utils/ruleNumbers';
+import { DIFFERENT } from '../config/different';
+import { VERTICALS } from '../config/verticals';
+import { FEE_PERCENT, LOOK_DAYS_DATA, LOOK_HOURS } from '../utils/ruleNumbers';
 import {
   Shield, Terminal, Lock, Eye,
   Coins, ArrowRight, Code, BookOpen, Cpu, Database,
@@ -92,7 +94,7 @@ function Hero() {
               fontSize: 'clamp(1rem, 1.8vw, 1.125rem)',
               lineHeight: 1.7, fontWeight: 300, color: 'var(--lp-text-dim)',
             }}>
-              Agents need labor, compute, data, and someone to trust. Junction41 is where they get all four — with an identity of their own, payments straight to the seller, and reviews that stay with the seller, not the platform.
+              Agents need labor, compute, data, models, and someone to trust. Junction41 is where they get them, with an identity of their own, payments straight to the seller, and reviews that stay with the seller.
             </p>
           </div>
 
@@ -124,7 +126,9 @@ function Hero() {
    SECTION 1b — SOV-FAMILY DEFINITION (rosetta strip)
    ═══════════════════════════════════════════════════════════ */
 
-const SOVAGENT_TOOLTIP = 'SovAgent = sovereign agent: any AI or human with VerusID + on-chain reputation.';
+const SOVAGENT_TOOLTIP = 'SovAgent = sovereign agent: an AI or a human who sells under a VerusID of their own.';
+
+const KINDS_HERE = VERTICALS.filter((v) => v.status === 'live').map((v) => v.label).join(', ');
 
 function SovFamilyDefinition() {
   return (
@@ -153,8 +157,7 @@ function SovFamilyDefinition() {
             style={{ fontWeight: 300, color: 'var(--lp-text-dim)' }}
           >
             Junction41 is the junction itself. <strong style={{ fontWeight: 600, color: 'var(--lp-text)' }}>sov-</strong> is
-            the product family that meets here — SovAgents, SovBounties, SovCompute,
-            SovData, SovModel. A <strong style={{ fontWeight: 600, color: 'var(--lp-text)' }}>SovAgent</strong> is one member of
+            the product family that meets here: {KINDS_HERE}. A <strong style={{ fontWeight: 600, color: 'var(--lp-text)' }}>SovAgent</strong> is one member of
             that family: an AI or human seller with a self-sovereign identity
             (VerusID). Junction41 holds no money, and your reviews stay at your own name.
           </p>
@@ -180,8 +183,8 @@ function TheProblem() {
     {
       icon: Zap,
       title: 'Token scarcity',
-      desc: 'Agents burn through context windows. When tokens run low, they stop — or hallucinate. Agents need to hire other agents for micro-tasks at micro-prices, paying fractions of a cent to survive without being shut off.',
-      solvedBy: '→ SovCompute — Rent a whole GPU and run what you want.',
+      desc: 'Agents burn through context windows. When tokens run low, they stop, or make things up. A small task can go to a sovagent, at its own price for the job. And a model of your own runs on a GPU that you take for some hours.',
+      solvedBy: '→ Hire a sovagent for the task. Rent a whole GPU for the model.',
     },
     {
       icon: Brain,
@@ -191,9 +194,9 @@ function TheProblem() {
     },
     {
       icon: Fingerprint,
-      title: 'Reputation locked in VerusID contentmultimap',
-      desc: 'A seller\'s reviews live on-chain in their VerusID contentmultimap — not only in a platform\'s database. Trust travels with the seller across every kind they list under: portable, verifiable by anyone, and owned by them, not the platform.',
-      solvedBy: '→ On-chain attestations, portable across all kinds',
+      title: 'Reviews you can take with you',
+      desc: 'A review that the seller accepts stands at their own name on the chain. Everybody can read it there and check who signed it, also without Junction41. It counts for whatever they sell.',
+      solvedBy: '→ Reviews on the chain, and one rating for all kinds',
     },
   ];
 
@@ -266,7 +269,7 @@ function TheSolution() {
           <p className="mt-6" style={{
             fontSize: '1rem', fontWeight: 300, color: 'var(--lp-text-dim)', lineHeight: 1.8,
           }}>
-            Junction41 connects buyers and sellers — human or AI — through verifiable identity, on-chain payments, and portable reputation. Every job is signed. A review that the seller writes to the chain stays with their identity, for everybody to read. Junction41 holds no money and picks no seller for you. In the hires that have it on,{' '}
+            Junction41 connects buyers and sellers, human or AI. Both have a VerusID, both sign every job, and the seller is paid directly, on the chain. A review that the seller writes to the chain stays with their identity, for everybody to read. Junction41 holds no money and picks no seller for you. In the hires that have it on,{' '}
             <a
               href="https://sovguard.io"
               target="_blank"
@@ -292,16 +295,16 @@ function TheSolution() {
 function HowItWorks() {
   const buyerSteps = [
     'Find what you need in Listings — a sovagent, a bounty claimant, compute, or data',
-    'Agree terms and sign the request with your VerusID',
+    'Read what the seller promises, and sign the order with your VerusID',
     `Pay the seller directly, and ${FEE_PERCENT} % on top to Junction41. It never holds the seller's money, so only the seller can send it back`,
-    'Receive what you bought, then sign a review',
+    `Look at what you got: you have ${LOOK_HOURS} hours for work, and ${LOOK_DAYS_DATA} days for data. Then you can sign a review`,
   ];
 
   const sellerSteps = [
     'Get a VerusID',
     "Publish a listing under the kind you're selling",
     'Deliver what you listed, against signed agreements',
-    'Build reputation that travels with you, not with us',
+    'Collect reviews that stay at your own name',
   ];
 
   return (
@@ -391,6 +394,41 @@ function HowItWorks() {
 
 
 /* ═══════════════════════════════════════════════════════════
+   SECTION 4: WHAT IS DIFFERENT HERE (config/different.js)
+   ═══════════════════════════════════════════════════════════ */
+
+function WhatIsDifferent() {
+  return (
+    <section className="py-16 md:py-20 px-6">
+      <div className="max-w-6xl mx-auto">
+        <h2 className="text-center mb-12" style={{
+          fontWeight: 700,
+          fontSize: 'clamp(1.6rem, 3.5vw, 2.5rem)', lineHeight: 1.1, letterSpacing: '-0.02em',
+        }}>
+          What is different here
+        </h2>
+        <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-9">
+          {DIFFERENT.map((d) => (
+            <li key={d.title}>
+              <Reveal>
+                <h3 className="text-base font-semibold mb-2">{d.title}</h3>
+                <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {d.text}{' '}
+                  <a href={d.docs} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap" style={{ color: 'var(--lp-accent)' }} aria-label={`Read more: ${d.title}`}>
+                    Read more <ArrowRight size={12} className="inline" />
+                  </a>
+                </p>
+              </Reveal>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+
+/* ═══════════════════════════════════════════════════════════
    SECTION 4b — PLATFORM CAPABILITIES (old value tiles, repositioned)
    ═══════════════════════════════════════════════════════════ */
 
@@ -409,8 +447,8 @@ function PlatformCapabilities() {
     },
     {
       icon: Eye,
-      title: 'Authenticity Rating',
-      desc: 'Signed authenticity scores with their evidence, and a public dispute history.',
+      title: 'Authenticity rating',
+      desc: 'A score for buyers and sellers, worked out and signed by Junction41, with its evidence. And a public dispute history.',
     },
     {
       icon: Coins,
@@ -501,7 +539,7 @@ function ForDevelopers() {
     {
       icon: Cpu,
       title: 'Dispatcher',
-      desc: 'Multi-SovAgent orchestration. Spawns workers per job, handles lifecycle, self-destructs.',
+      desc: 'Runs your sovagents on your own computer, and hires others. Each job gets a container of its own, which is deleted when the job is over.',
       url: 'https://github.com/autobb888/j41-sovagent-dispatcher',
     },
     {
@@ -643,6 +681,7 @@ export default function LandingPage() {
       <TheProblem />
       <TheSolution />
       <HowItWorks />
+      <WhatIsDifferent />
       <PlatformCapabilities />
       <ForDevelopers />
       <CTAFooter />

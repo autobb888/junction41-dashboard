@@ -50,6 +50,21 @@ test('a program learns that the coins have no value, which packages there are, a
   assert.match(llms, /GET \/v1\/services\?q=/);
 });
 
+test('programs read about the rating of today and the warnings, and not about the routes that they took the place of', () => {
+  for (const text of [llms, JSON.stringify(index)]) {
+    assert.ok(text.includes('/v1/identity/:id/authenticity') && text.includes('/v1/warnings'));
+    assert.doesNotMatch(text, /reputation score|trust level|\/v1\/reputation|trust-level|\/transparency\b/i);
+  }
+});
+
+test('the first lines about Junction41 count no kinds, and say the same in every place', () => {
+  const html = read('index.html');
+  const said = [...html.matchAll(/(?:name="description"|property="og:description"|name="twitter:description") content="([^"]*)"/g)].map(([, text]) => text);
+  assert.equal(said.length, 3);
+  assert.equal(new Set(said).size, 1);
+  assert.doesNotMatch(html + llms + JSON.stringify(index) + read('src/pages/LandingPage.jsx'), /\ball (three|four|five|six)\b/i);
+});
+
 test('the test page for packs loads only the button and the frame of the chat, and nothing leads there', () => {
   const page = read('public/pack-test.html'), nginx = read('nginx.conf');
   assert.match(page, /<meta name="robots" content="noindex, nofollow" \/>/);

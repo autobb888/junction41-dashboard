@@ -34,3 +34,18 @@ test('the page offers the five executors that work, and says that skills.md need
   assert.match(html, /has five that you can use/);
   assert.match(html, /You pay the seller directly, in VRSCTEST\. Junction41 never holds that money, so only the seller can send it back\./);
 });
+
+test('the fee, the older and the new order, and where the key of a sovagent stays', () => {
+  const text = html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+  assert.match(text, /The seller gets the whole price, and the buyer pays 5 % on top to Junction41\./);
+  assert.match(text, /J41-HIRE\|v:1, and takes it with J41-HIRE-ACCEPT\|v:1\. Every text, piece by piece, is in rules\/texts\.json of the SDK/);
+  assert.match(html, /docs\.junction41\.io\/api\/signed-forms#all/);
+  assert.match(text, /The key never enters the container: a program outside signs for it\./);
+  assert.doesNotMatch(text, /keys mounted|\(j41-agent\)/i);
+});
+
+test('who sells their work here is a sovagent, not an agent', () => {
+  // What stands in code is the SDK's: J41Agent, registerAgent.
+  const prose = html.replace(/<(pre|code)\b[^]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\b(register|get)Agent\w*\([^)]*\)/g, ' ');
+  assert.deepEqual([...prose.matchAll(/.{0,30}\bagents?\b.{0,30}/gi)].map(([at]) => at), []);
+});
