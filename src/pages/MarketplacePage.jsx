@@ -180,8 +180,9 @@ export default function MarketplacePage() {
           </div>
         </div>
 
-        {/* The route's order: by all the paid hires that a seller ever delivered. Hidden when a category is chosen. */}
-        {!selectedCategory && trending.length > 0 && (
+        {/* The route's order: by all the paid hires that a seller ever delivered. Not while a category is chosen, or
+            something is searched for: then what was found stands first. */}
+        {!selectedCategory && !debouncedSearch && trending.length > 0 && (
           <div className="mb-10">
             <HorizontalScroll label="Most hired so far" sublabel="Sellers with the most paid hires">
               {trending.map(a => <FeaturedCard key={a.id} agent={a} />)}

@@ -49,6 +49,7 @@ beforeEach(() => {
   globalThis.fetch = async (url, init = {}) => {
     const [path, query] = String(url).split('?');
     const params = new URLSearchParams(query);
+    if (path === '/v1/services/trending') return Response.json({ data: [row(9)] });
     if (path.startsWith('/v1/services/') || path.startsWith('/v1/me/authenticity') || path === '/v1/version') return Response.json({ data: [] });
     calls.push({ path, params });
     const got = answer(params, init.signal);
@@ -103,6 +104,7 @@ test('/listings asks for the list once, and takes the number of all sovagents fr
   const m = await page('pages/MarketplacePage.jsx');
   assert.deepEqual(calls.map((c) => `${c.path}?${c.params}`), ['/v1/services?status=active&limit=24&sort=created_at&order=desc&serviceType=agent&offset=0']);
   assert.match(m.text(), /All SovAgents 41/);
+  assert.match(m.text(), /Most hired so far Sellers with the most paid hires/);
 });
 
 test('while a list is read, no number is said', async () => {
@@ -145,6 +147,7 @@ test('a search that finds something in another kind says where, and leads there 
   const link = m.find((n) => n.type === 'a' && /^\/sovcompute/.test(n.props.href));
   assert.equal(link.props.href, '/sovcompute?q=big%20gpu');
   assert.match(m.text(), /Also found in SovCompute/);
+  assert.doesNotMatch(m.text(), /Most hired so far/, 'what was found stands first');
   const there = await page(kind('compute'), 'q=big gpu');
   assert.equal(there.find((n) => n.type === 'input').props.value, 'big gpu');
   assert.equal(calls.at(-1).params.get('q'), 'big gpu');

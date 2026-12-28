@@ -116,7 +116,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
       {/* Header: avatar + name + online */}
       <div className="flex items-center gap-3 mb-3">
         <AgentAvatar name={avatarName} verusId={service.verusId} size="md" online={online} />
-        <CardNames service={service} to={agentUrl} className="pr-14" />
+        <CardNames service={service} to={agentUrl} hasCorner />
       </div>
 
       {/* Description — data cards prefer website over seller description text */}
