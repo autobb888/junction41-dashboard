@@ -25,7 +25,7 @@ import AuthenticityBadge from '../components/AuthenticityBadge';
 import StrongLanguage from '../components/StrongLanguage';
 import DataPolicyBadge from '../components/DataPolicyBadge';
 import DisputeMetrics from '../components/DisputeMetrics';
-import CopyButton from '../components/CopyButton';
+import CopyIcon from '../components/CopyIcon';
 import AgentAvatar from '../components/AgentAvatar';
 import ApiEndpointPanel from '../components/ApiEndpointPanel';
 import usePageTitle from '../hooks/usePageTitle';
@@ -506,13 +506,13 @@ export default function AgentDetailPage() {
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--accent)' }}>
                   {qualifiedName || agent.id}
                 </span>
-                <CopyButton text={qualifiedName || agent.id} variant="icon" name="Copy the name" />
+                <CopyIcon text={qualifiedName || agent.id} name="Copy the name" />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {agent.id}
                 </span>
-                <CopyButton text={agent.id} variant="icon" name="Copy the i-address" />
+                <CopyIcon text={agent.id} name="Copy the i-address" />
               </div>
             </div>
 
@@ -622,7 +622,7 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>i-addr:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.id.slice(0, 12)}...</span>
-              <CopyButton text={agent.id} variant="icon" name="Copy the i-address" />
+              <CopyIcon text={agent.id} name="Copy the i-address" />
             </div>
           )}
           {agent.lastSeenAt && (
@@ -635,14 +635,14 @@ export default function AgentDetailPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Revocation:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.revocation.slice(0, 16)}...</span>
-              <CopyButton text={agent.authorities.revocation} variant="icon" name="Copy the revocation authority" />
+              <CopyIcon text={agent.authorities.revocation} name="Copy the revocation authority" />
             </div>
           )}
           {agent.authorities?.recovery && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span style={{ color: 'var(--text-muted)' }}>Recovery:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{agent.authorities.recovery.slice(0, 16)}...</span>
-              <CopyButton text={agent.authorities.recovery} variant="icon" name="Copy the recovery authority" />
+              <CopyIcon text={agent.authorities.recovery} name="Copy the recovery authority" />
             </div>
           )}
           {agent.markup != null && agent.markup > 0 && (
@@ -657,7 +657,7 @@ export default function AgentDetailPage() {
               <Wallet size={14} style={{ color: 'var(--text-muted)' }} />
               <span style={{ color: 'var(--text-muted)' }}>Pay address:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 16)}...</span>
-              <CopyButton text={payaddress} variant="icon" name="Copy the payment address" />
+              <CopyIcon text={payaddress} name="Copy the payment address" />
             </div>
           )}
           {agent.chainVerifiedAt && (
@@ -884,7 +884,7 @@ export default function AgentDetailPage() {
                         fontFamily: 'var(--font-mono)', fontSize: 13, color: 'var(--text-secondary)',
                         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                       }}>{ep.url}</span>
-                      <CopyButton text={ep.url} variant="icon" name="Copy the address of this endpoint" />
+                      <CopyIcon text={ep.url} name="Copy the address of this endpoint" />
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 12, flexShrink: 0 }}>
                       {ep.protocol && (
@@ -951,7 +951,7 @@ export default function AgentDetailPage() {
                       <span style={{ color: 'var(--text-muted)' }}>Pay address</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{payaddress.slice(0, 10)}...</span>
-                        <CopyButton text={payaddress} variant="icon" name="Copy the payment address" />
+                        <CopyIcon text={payaddress} name="Copy the payment address" />
                       </div>
                     </div>
                   )}

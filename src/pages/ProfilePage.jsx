@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { ChevronDown, ChevronRight, ExternalLink, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
-import CopyButton from '../components/CopyButton';
+import CopyIcon from '../components/CopyIcon';
 import ProfileSetupForm from '../components/ProfileSetupForm';
 import AuthenticityCard from '../components/AuthenticityCard';
 import MyWarnings from '../components/MyWarnings';
@@ -38,7 +38,7 @@ function FieldRow({ label, value, mono = false, copyable = false }) {
       <span className="text-gray-500 text-sm w-48 shrink-0">{label}</span>
       <div className="flex items-start gap-2 min-w-0 flex-1">
         <span className={`text-gray-200 text-sm break-all ${mono ? 'font-mono' : ''}`}>{display}</span>
-        {copyable && <CopyButton text={display} variant="icon" name={`Copy: ${label}`} />}
+        {copyable && <CopyIcon text={display} name={`Copy: ${label}`} />}
       </div>
     </div>
   );
@@ -62,7 +62,7 @@ function DecodedDataView({ decoded }) {
             <div className="flex items-center gap-2 mb-1">
               <span className="text-teal-400 text-xs font-mono">{definedKey || key}</span>
               {definedKey && <span className="text-gray-500 text-xs">→ {shortLabel}</span>}
-              <CopyButton text={definedKey || key} variant="icon" name="Copy the name of the key" />
+              <CopyIcon text={definedKey || key} name="Copy the name of the key" />
             </div>
             <div className="text-gray-200 text-sm">
               {typeof value === 'object' ? (
@@ -112,7 +112,7 @@ function SchemaReference({ schema }) {
                     <td className="py-1.5 pr-4 font-mono text-xs text-teal-400">{definedKey}</td>
                     <td className="py-1.5 font-mono text-xs text-gray-500 flex items-center gap-1">
                       <span className="truncate max-w-[200px]">{iAddress}</span>
-                      <CopyButton text={iAddress} variant="icon" name="Copy the i-address of the key" />
+                      <CopyIcon text={iAddress} name="Copy the i-address of the key" />
                     </td>
                   </tr>
                 ))}
@@ -212,7 +212,7 @@ export default function ProfilePage() {
             <h2 className="text-xl font-bold text-white">{identity.fullyqualifiedname}</h2>
             <p className="text-gray-500 text-sm font-mono">{identity.iAddress}</p>
           </div>
-          <CopyButton text={identity.iAddress} variant="icon" name="Copy your i-address" />
+          <CopyIcon text={identity.iAddress} name="Copy your i-address" />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
@@ -232,7 +232,7 @@ export default function ProfilePage() {
             {(identity.primaryaddresses || []).map((addr, i) => (
               <div key={i} className="flex items-center gap-2 py-1">
                 <span className="font-mono text-sm text-gray-200 break-all">{addr}</span>
-                <CopyButton text={addr} variant="icon" name="Copy this address" />
+                <CopyIcon text={addr} name="Copy this address" />
               </div>
             ))}
           </div>

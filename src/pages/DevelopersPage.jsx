@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Shield, Terminal, Box, Zap, Code2, Webhook, Globe, Cpu, Wrench, Lock, Container, FileCode, Layers, Github, ArrowRight } from 'lucide-react';
-import CopyButton from '../components/CopyButton';
+import CopyIcon from '../components/CopyIcon';
 import { DIFFERENT } from '../config/different';
 import { FEE_PERCENT } from '../utils/ruleNumbers';
 
@@ -17,7 +17,7 @@ function CodeBlock({ code, language = 'js' }) {
       <pre className="p-5 overflow-x-auto text-[13px] leading-relaxed" style={{ fontFamily: 'var(--lp-font-mono)', color: 'var(--lp-text-dim)' }}>
         <code>{code}</code>
       </pre>
-      <CopyButton text={code} variant="icon" name="Copy this code" className="absolute top-2 right-3" />
+      <CopyIcon text={code} name="Copy this code" className="absolute top-2 right-3" />
     </div>
   );
 }

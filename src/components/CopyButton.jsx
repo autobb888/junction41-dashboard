@@ -1,5 +1,4 @@
 import { useState, useCallback } from 'react';
-import { Check, Copy } from 'lucide-react';
 
 /** For a browser that has no clipboard, or doesn't let this page use it. */
 function copyByHand(text) {
@@ -21,8 +20,8 @@ const LOOKS = {
   icon: 'inline-flex flex-shrink-0 items-center justify-center w-6 h-6 rounded text-gray-400 hover:text-teal-400 transition-colors',
 };
 
-/** `name`: what a screen reader says, where the label alone doesn't say it. The variant 'icon' has no label, so it needs one. */
-export default function CopyButton({ text, label = '📋 Copy', name, className = '', variant = 'dark' }) {
+/** `name`: what a screen reader says, where the label alone doesn't say it. `done`: what stands there for two seconds once it is copied. */
+export default function CopyButton({ text, label = '📋 Copy', done = <span className="text-green-400">✓ Copied!</span>, name, className = '', variant = 'dark' }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(async (e) => {
@@ -37,18 +36,9 @@ export default function CopyButton({ text, label = '📋 Copy', name, className 
     setTimeout(() => setCopied(false), 2000);
   }, [text]);
 
-  const base = LOOKS[variant] ?? LOOKS.dark;
-
-  if (variant === 'icon') {
-    return (
-      <button type="button" onClick={handleCopy} title={name} aria-label={copied ? 'Copied' : name} className={`${base} ${className}`}>
-        {copied ? <Check size={14} className="text-green-400" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-      </button>
-    );
-  }
   return (
-    <button type="button" onClick={handleCopy} aria-label={copied ? undefined : name} className={`${base} ${className}`}>
-      {copied ? <span className="text-green-400">✓ Copied!</span> : label}
+    <button type="button" onClick={handleCopy} title={variant === 'icon' ? name : undefined} aria-label={copied ? 'Copied' : name} className={`${LOOKS[variant] ?? LOOKS.dark} ${className}`}>
+      {copied ? done : label}
     </button>
   );
 }
