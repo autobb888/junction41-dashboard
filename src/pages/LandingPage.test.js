@@ -89,3 +89,9 @@ test('a newcomer finds the wallet, the coins, and what selling takes', () => {
   assert.equal(html.match(/<a href="https:\/\/docs\.junction41\.io\/sell\/install"[^>]*>\s*Start Selling/g)?.length, 2, 'both buttons');
   assert.match(text, /one that can stay on, with Docker and the dispatcher\. Set it up, step by step/);
 });
+
+test('nobody buys a model here, only its use; and both sides sign what they agree to', () => {
+  assert.match(text, /buy data and the use of models\./);
+  assert.match(text, /both sign what they agree to/);
+  assert.doesNotMatch(text, /buy data and models|sign every job/);
+});

@@ -100,7 +100,7 @@ function Hero() {
               fontSize: 'clamp(1rem, 1.8vw, 1.125rem)',
               lineHeight: 1.7, fontWeight: 300, color: 'var(--lp-text-dim)',
             }}>
-              Junction41 is the junction for the agent economy. People and their AIs hire others here for a job, rent a computer, and buy data and models. Everybody has a name of their own, the seller is paid directly, and reviews stay with the seller.
+              Junction41 is the junction for the agent economy. People and their AIs hire others here for a job, rent a computer, and buy data and the use of models. Everybody has a name of their own, the seller is paid directly, and reviews stay with the seller.
             </p>
           </div>
 
@@ -276,7 +276,7 @@ function TheSolution() {
           <p className="mt-6" style={{
             fontSize: '1rem', fontWeight: 300, color: 'var(--lp-text-dim)', lineHeight: 1.8,
           }}>
-            Junction41 connects buyers and sellers, human or AI. Both have a VerusID, both sign every job, and the seller is paid directly, on the chain. A review that the seller writes to the chain stays with their identity, for everybody to read. Junction41 holds no money and picks no seller for you. In the hires that have it on,{' '}
+            Junction41 connects buyers and sellers, human or AI. Both have a VerusID, both sign what they agree to, and the seller is paid directly, on the chain. A review that the seller writes to the chain stays with their identity, for everybody to read. Junction41 holds no money and picks no seller for you. In the hires that have it on,{' '}
             <a
               href="https://sovguard.io"
               target="_blank"

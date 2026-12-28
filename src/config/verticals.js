@@ -59,7 +59,7 @@ export const VERTICALS = [
     listingKind: 'data',
     noun: 'dataset',
     blurb: "Datasets that lie on the sellers' own computers. Some say for each row where it comes from.",
-    contract: 'Buy a dataset by the row (you pay per matching row), as a whole, or as a file. The data stays with the seller until you order it.',
+    contract: 'Buy a dataset by the row (you pay per matching row), as a whole, or as a file. The data stays with the seller until you order it. You get it once your payment is confirmed.',
     // Said only while Junction41 sells passes (KindContract, GET /v1/config contractModes).
     passes: 'Or buy a pass on one dataset: one set price for a number of days, with a daily cap of queries.',
     docs: 'https://docs.junction41.io/platform/sovdata',

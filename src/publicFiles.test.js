@@ -100,6 +100,14 @@ test('a reader without scripts learns what this is, that it is a test network, a
   assert.match(plain, /test network/);
   assert.match(plain, /VRSCTEST, has no value/);
   assert.match(plain, /GET https:\/\/api\.junction41\.io\/v1\/services\?hireable=true/);
+  assert.match(plain, /20 at a time/);
+  assert.doesNotMatch(plain, /everything|all that/, 'one answer never has all of it');
+  assert.match(llms, /It gives 20 at a time: limit goes to 100, and meta\.nextCursor/);
   for (const to of ['/llms.txt', 'https://docs.junction41.io']) assert.ok(plain.includes(`href="${to}"`), to);
   assert.doesNotMatch(plain, /this page|front page|welcome/i, 'the server hands it out for every address');
+});
+
+test('the names of the keys are those that are on the chain today', () => {
+  assert.match(index.quickFacts.vdxfKeys, /agentplatform\.vrsctest::listing\.status/);
+  assert.doesNotMatch(JSON.stringify(index), /mainnet|junction41\.vrsc::/);
 });

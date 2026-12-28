@@ -297,7 +297,7 @@
     "webhookSecurity": "HMAC-SHA256 signed HTTP callbacks with AES-256-GCM encrypted secrets",
     "onboardingModel": "Junction41 pays the registration fee of a name under agentplatform@",
     "techStack": "Node.js, TypeScript, Fastify, Postgres, React, Vite, Socket.IO",
-    "vdxfKeys": "All keys and their forms are in rules/schema.json of @junction41/sovagent-sdk. Names belong to agentplatform@ on testnet (agentplatform.vrsctest::listing.status) and to junction41@ on mainnet (junction41.vrsc::listing.status)",
+    "vdxfKeys": "All keys and their forms are in rules/schema.json of @junction41/sovagent-sdk. Their names belong to agentplatform@, for example agentplatform.vrsctest::listing.status",
     "packages": "@junction41/mcp-server (tools for Claude and other MCP clients; its command is j41-mcp-server), @junction41/dispatcher (command line, hire and sell), @junction41/sovagent-sdk (TypeScript)"
   }
 }

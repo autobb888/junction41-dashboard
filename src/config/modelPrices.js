@@ -23,7 +23,7 @@ export const LLM_MODELS = [
 
 /** For one image. */
 export const IMAGE_MODELS = [
-  { name: 'FLUX 1.1 Pro', cost: 0.04, page: BFL },
+  { name: 'FLUX 1.1 Pro', cost: 0.04, page: BFL }, // its table fills in the prices with a script: read it in a browser
 ];
 
 const written50K = (name) => LLM_MODELS.find((m) => m.name === name).output * 50;

@@ -87,7 +87,7 @@ test('SovSkills is announced, and has no address before it is live', () => {
 test('SovData promises no origin for every dataset, and says where the data lies until somebody orders it', () => {
   const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
   assert.match(data, /blurb: "Datasets that lie on the sellers' own computers\. Some say for each row where it comes from\."/);
-  assert.match(data, /The data stays with the seller until you order it\./);
+  assert.match(data, /The data stays with the seller until you order it\. You get it once your payment is confirmed\./);
 });
 
 test('SovModel says that you pay a sum first, with the dispatcher, and that the calls use it up', () => {

@@ -46,3 +46,10 @@ test('every address in the docs that this website names is a page of theirs, wit
     if (place) assert.ok(page.includes(`{#${place}}`) || [...page.matchAll(/^#+ (.+?)(?: \{#[^}]*\})?$/gm)].some(([, title]) => slug(title) === place), `no place ${at}`);
   }
 });
+
+// Only a dispatcher makes a sealed hire, and takes one (components/Readers.jsx says the same in the hire window).
+test('wherever sealed hires are named, it says that they go from one dispatcher to another, and that this website makes none', () => {
+  assert.match(DIFFERENT.find((d) => /who can read/.test(d.title)).text, /sealed hires, from one dispatcher to another\..*This website makes none\./);
+  assert.match(read('public/llms.txt'), /encrypted from one dispatcher to another.*The website makes none\./);
+  assert.match(JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead, /from one dispatcher to another/);
+});
