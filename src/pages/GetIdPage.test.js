@@ -42,3 +42,11 @@ test('verticals.js names an idKind for every listing kind, not bounties', () => 
   const bounties = verticals.slice(verticals.indexOf("key: 'bounties'"), verticals.indexOf("key: 'compute'"));
   assert.doesNotMatch(bounties, /idKind:/);
 });
+
+// The server refuses a payment that the buyer's VerusID didn't pay (SENDER_MISMATCH in its src/api/routes/jobs.ts), and private payments are off.
+test('before the first hire: which wallet pays, and where coins come from', () => {
+  const part = src.slice(src.indexOf('Before your first hire'), src.indexOf('Secure Your Identity')).replace(/\s+/g, ' ');
+  assert.match(part, /Pay from the wallet that holds this VerusID\. A payment from another wallet doesn&apos;t count for the hire\./);
+  assert.match(part, /href="https:\/\/docs\.junction41\.io\/start\/coins"[^>]*> ?Get test coins/);
+  assert.doesNotMatch(src, /any wallet|Ready to hire/i);
+});

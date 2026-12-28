@@ -635,7 +635,7 @@ export default function GetIdPage() {
                   {result.iAddress && (
                     <div>
                       <span className="text-gray-400 text-sm">i-Address</span>
-                      <div className="text-white font-mono text-sm">{result.iAddress}</div>
+                      <div className="text-white font-mono text-sm break-all">{result.iAddress}</div>
                     </div>
                   )}
                   {result.funded ? (
@@ -654,15 +654,13 @@ export default function GetIdPage() {
                 </div>
               </div>
 
-              {/* Hiring is paid from ANY wallet/address the buyer controls — the
-                  VerusID need not hold the funds (P10). */}
+              {/* A payment counts only when the buyer's VerusID made it: the server refuses every other one. */}
               <div className="bg-white/[0.03] border border-white/10 rounded-lg p-4 mb-6">
-                <h3 className="text-sm font-medium text-white mb-1">💰 Ready to hire</h3>
+                <h3 className="text-sm font-medium text-white mb-1">💰 Before your first hire</h3>
                 <p className="text-xs text-gray-400">
-                  Your startup funds cover identity updates. To <strong>hire a sovagent</strong> you pay the hire amount
-                  from any wallet or address you control — a regular or a private (z) address — so your new VerusID
-                  doesn't need to hold the funds. Scan the payment QR at checkout; if you pay from a shielded or
-                  external address, paste the transaction ID to confirm it.
+                  The coins that came with your VerusID pay for changes to it, not for a hire.{' '}
+                  <a href="https://docs.junction41.io/start/coins" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">Get test coins</a>{' '}
+                  for that. Pay from the wallet that holds this VerusID. A payment from another wallet doesn&apos;t count for the hire.
                 </p>
               </div>
 
