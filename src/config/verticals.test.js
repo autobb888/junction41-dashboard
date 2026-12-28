@@ -82,3 +82,14 @@ test('SovSkills is announced, and has no address before it is live', () => {
   assert.equal(routes.length, 2);
   for (const line of routes) assert.match(line, /isLive\('skills'\) && </);
 });
+
+// Rules, 4.7: both columns that say where a row comes from are optional. And 4.2: the data lies sealed at Junction41 once it is ordered.
+test('SovData promises no origin for every dataset, and says where the data lies until somebody orders it', () => {
+  const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
+  assert.match(data, /blurb: "Datasets that lie on the sellers' own computers\. Some say for each row where it comes from\."/);
+  assert.match(data, /The data stays with the seller until you order it\./);
+});
+
+test('SovModel says that hiring one takes the dispatcher', () => {
+  assert.match(src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'")), /Hiring one takes the dispatcher\./);
+});
