@@ -22,8 +22,8 @@ export default function SignCopyButtons({ command, message, className = '' }) {
   return (
     <span className={`inline-flex flex-wrap items-center gap-1.5 ${className}`}>
       {signing && typeof message === 'string' && <CopyButton text={message} label="Copy message" />}
-      {guiCmd && <CopyButton text={guiCmd} label="GUI" />}
-      <CopyButton text={cliCmd} label="CLI" />
+      {guiCmd && <CopyButton text={guiCmd} label="GUI" name="GUI: copy it for Verus Desktop" />}
+      <CopyButton text={cliCmd} label="CLI" name="CLI: copy it for a terminal" />
       {signing && !guiCmd && <span className="text-[11px] text-amber-300/80">{GUI_UNSAFE_NOTE}</span>}
       {signing && <span className="text-[11px] text-gray-500">{SHELL_HINT}</span>}
     </span>

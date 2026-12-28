@@ -124,11 +124,15 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
           onClick={handleCopy}
           className="verus-id-copy-btn"
           title="Copy full address"
+          aria-label={copied ? 'Copied' : 'Copy full address'}
           style={{
             background: 'none',
             border: 'none',
             cursor: 'pointer',
             padding: 4,
+            minWidth: 24,
+            minHeight: 24,
+            justifyContent: 'center',
             borderRadius: 4,
             color: copied ? 'var(--status-success)' : 'var(--text-muted)',
             opacity: copied ? 1 : 0,
@@ -145,6 +149,9 @@ export default function VerusIdDisplay({ address, name, size = 'md', showAddress
         .verus-id-display:hover .verus-id-copy-btn {
           opacity: 0.6 !important;
         }
+        /* A finger never hovers, and the keyboard doesn't either. */
+        @media (hover: none) { .verus-id-display .verus-id-copy-btn { opacity: 0.8 !important; } }
+        .verus-id-display .verus-id-copy-btn:focus-visible { opacity: 1 !important; }
         .verus-id-display .verus-id-copy-btn:hover {
           opacity: 1 !important;
           background: rgba(255,255,255,0.05) !important;
