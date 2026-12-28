@@ -282,7 +282,7 @@ test('a payment you closed stays closed when its first part arrives', async () =
   rig.jobs.a = job('a', { status: 'accepted', payment: { txid: 'aaaa1111bbbb2222' } });
   m.act(() => rig.socket(m, 'a').fire('job_status_changed', { status: 'in_progress' }));
   await flush();
-  assert.equal(head(m), 'Pay the platform fee');
+  assert.equal(head(m), "Pay Junction41's fee");
   assert.equal(m.find((n) => n.type === 'input' && n.props.placeholder === 'Paste txid...'), undefined, 'no panel opened by itself');
 });
 
@@ -395,7 +395,7 @@ const aMinute = async (path) => { const n = asks(path); for (let i = 0; i < 30; 
 test('with one part left to pay, the open code asks nothing out of sight', async () => {
   payable();
   const m = await rig.show([job('a', { status: 'accepted', payment: { txid: 'aaaa1111bbbb2222' } }), job('b')], 'a');
-  await m.press(m.button('Pay Platform Fee'));
+  await m.press(lastButton(m, "Pay Junction41's fee"));
   assert.ok(m.find((n) => n.props['data-qr']), 'the code is on screen');
   assert.ok(await aMinute('/v1/jobs/a') > 0);
   await m.show('b');
@@ -514,7 +514,7 @@ test('finishing a half-paid extension shows its payment and no empty signature f
   rig.answers['/v1/jobs/a/extension-invoice'] = { cliCommand: payCommandOf('me@', 1) };
   const half = { extensionId: 'e1', amount: 1, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: {}, paymentLate: false };
   const m = await rig.show([job('a', { extensionsAwaitingConfirmation: [half] })]);
-  await m.press(lastButton(m, 'Pay the platform fee'));
+  await m.press(lastButton(m, "Pay Junction41's fee"));
   assert.match(m.textOf(body(m)), /Extension Payment/);
   assert.doesNotMatch(m.textOf(body(m)), /Sign to|Paste Signature/);
 });

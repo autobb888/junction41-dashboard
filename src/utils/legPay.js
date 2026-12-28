@@ -138,7 +138,7 @@ export function missingLeg(legsRecorded) {
 }
 
 /** `payee`: who gets the first part (payee.js payeeText). */
-export const scansText = (payee) => `Pay with Verus Mobile: two scans, ${payee} first, then the 5% platform fee. Either order works.`;
+export const scansText = (payee) => `Pay with Verus Mobile: two scans, ${payee} first, then Junction41's fee of 5%. Either order works.`;
 
 /** Fix round 1 (I4): "Fee payment still needed." / "Payment to the sovagent still needed.", or null. */
 export function missingLegText(legsRecorded, payee = payeeText()) {
@@ -170,8 +170,8 @@ export function openFromRecorded(legsRecorded) {
 export const wentToRevoked = ({ amount, revokedIn }, currency, runBy) => `You paid ${amountText(amount)} ${currency ?? ''} to an address that no longer counts: ${runBy ? `the VerusID of ${payeeUnnamed(runBy)}` : "the seller's VerusID"} was revoked in block ${revokedIn}, before your payment was in a block. So it doesn't count here.`;
 
 /** How a stranded payment comes back, when the backend sent no message (final fix wave, T5: never "contact support"). */
-export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and the platform fee by the platform. The transactions are listed below.";
-const strandedReturn = (runBy) => (runBy ? `What you paid to ${payeeUnnamed(runBy)} comes back from them, and the platform fee from Junction41. The transactions are listed below.` : STRANDED_RETURN_FALLBACK);
+export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and Junction41's fee by Junction41. The transactions are listed below.";
+const strandedReturn = (runBy) => (runBy ? `What you paid to ${payeeUnnamed(runBy)} comes back from them, and Junction41's fee from Junction41. The transactions are listed below.` : STRANDED_RETURN_FALLBACK);
 
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];

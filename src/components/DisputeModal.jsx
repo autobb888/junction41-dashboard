@@ -571,7 +571,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 <DisputePhoneSign jobId={job.id} action="rework_accept" onLockChange={setPhoneLocked} onDone={() => phoneDone('rework_accepted')} />
                 {dispute.rework_cost > 0 && (
                   <p className="text-xs text-gray-400 mt-2" data-testid="dispute-phone-rework-pay">
-                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for {payeeUnnamed(job.runBy)} and one for the platform fee.
+                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for {payeeUnnamed(job.runBy)} and one for Junction41's fee.
                   </p>
                 )}
               </>

@@ -34,7 +34,7 @@ const TIERS = [{ maxAmountExclusive: 2, confirmations: 1 }, { minAmountInclusive
 const CODES = { fee: payCode(FEE_R, 0.00107), agent: payCode(SELLER_R, 0.0214) };
 /** The code of a part: 'fee' or 'agent', and 'older-…' for a wallet that reads no signed one. */
 const code = (type) => CODES[type]?.genericRequestDeeplink ?? CODES[type.replace('older-', '')].deeplink;
-const PLATFORM = /1 of 2: the platform fee, 0\.00107 VRSCTEST/;
+const PLATFORM = /1 of 2: Junction41's fee, 0\.00107 VRSCTEST/;
 const FAILED = /Your payment of it failed, so it is paid once more\./;
 const SELLER = /2 of 2: the seller, 0\.0214 VRSCTEST/;
 
@@ -165,7 +165,7 @@ test('first the fee, then the seller, then they are confirmed, and the data clos
   shop.set('sealed', { paymentsSeen: [seen('fee')] });
   await later(5);
   assert.match(says(m), SELLER);
-  assert.match(says(m), /The platform fee is here\./);
+  assert.match(says(m), /Junction41's fee is here\./);
   shows(m, 'agent');
   shop.set('sealed', { paymentsSeen: [seen('fee', 1, 1)] });
   await later(5);
@@ -350,8 +350,8 @@ const PASSES = ['LEG_SEEN', 'LEG_ALREADY_RECORDED', 'FEE_FIRST'];
 const STAYS = ['SALE_NOT_SEALED', 'SELLER_REVOKED', 'JOB_FAILED', 'PAYMENT_RETRY_USED', 'INVALID_ADDRESS', 'A_NEW_ONE'];
 // Where the words of Junction41 aren't enough.
 const OWN = {
-  FEE_FIRST: "Junction41 doesn't see your platform fee at the moment, so there is no code for this part yet. This page looks again by itself.",
-  SELLER_REVOKED: "The seller's VerusID has been revoked, so this order can't be paid. If you have paid the platform fee already, it is owed back to you when the order ends.",
+  FEE_FIRST: "Junction41 doesn't see the payment of its fee at the moment, so there is no code for this part yet. This page looks again by itself.",
+  SELLER_REVOKED: "The seller's VerusID has been revoked, so this order can't be paid. If you have paid Junction41's fee already, it is owed back to you when the order ends.",
 };
 const wordsOf = (refused) => OWN[refused] ?? `Words of ${refused}.`;
 test('a refusal when the panel opens: the words of Junction41 in place of a code', async () => {
@@ -395,11 +395,11 @@ test('the fee is here for the order and not for the invoice: no two sentences sa
   const m = await page();
   assert.match(says(m), SELLER);
   assert.ok(says(m).includes(OWN.FEE_FIRST), says(m));
-  assert.doesNotMatch(says(m), /The platform fee is here|Words of/);
+  assert.doesNotMatch(says(m), /Junction41's fee is here|Words of/);
   shop.set('sealed', { paymentsSeen: [seen('fee')] });
   await later(15);
   shows(m, 'agent');
-  assert.match(says(m), /The platform fee is here\./);
+  assert.match(says(m), /Junction41's fee is here\./);
 });
 
 test('another order in the same panel: never the code of the one before it', async () => {
@@ -611,7 +611,7 @@ test('a payment that Junction41 does not see any more is asked for again, with a
   shop.set('sealed');
   await later(5);
   assert.match(says(m), PLATFORM);
-  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\. Another order of yours at the same price may have it: if that one shows it, pay this one too\. If not, look in your wallet first: if it's still there, don't pay again\. Open “I have paid, but it isn't shown here” above\./);
+  assert.match(says(m), /Junction41 doesn't see your payment of its fee any more\. Another order of yours at the same price may have it: if that one shows it, pay this one too\. If not, look in your wallet first: if it's still there, don't pay again\. Open “I have paid, but it isn't shown here” above\./);
   assert.match(m.text(), /I have paid, but it isn't shown here What did you pay\?/, 'and that is there');
   shows(m, 'fee');
   shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
@@ -638,7 +638,7 @@ test('a payment that Junction41 does not see any more is asked for again, with a
   const swapped = await page();
   shop.set('sealed', { paymentsSeen: [seen('labour')] });
   await later(5);
-  assert.match(says(swapped), /your payment of the platform fee any more/, 'also when the other one comes at the same time');
+  assert.match(says(swapped), /your payment of its fee any more/, 'also when the other one comes at the same time');
 });
 
 /** Tells of a payment in the card, above the panel. */
@@ -781,7 +781,7 @@ test('a browser that keeps nothing: the payment goes on, and the page remembers 
     shop.set('sealed');
     await later(5);
     assert.equal(waits(m), 'below', 'the fee was there, so nobody is on the way with it');
-    assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
+    assert.match(says(m), /Junction41 doesn't see your payment of its fee any more\./);
     m.unmount();
   }
 });
@@ -798,7 +798,7 @@ test('what is here is remembered while the payment is closed too', async () => {
   await later(5);
   m.click(m.button('Pay'));
   await flush();
-  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more\./);
+  assert.match(says(m), /Junction41 doesn't see your payment of its fee any more\./);
   assert.equal(waits(m), 'below');
 });
 
@@ -1064,7 +1064,7 @@ test('a payment failed: the words stand at the part that it was', async () => {
   shop.set('sealed', died);
   await later(5);
   assert.match(says(m), PLATFORM);
-  assert.match(says(m), /Junction41 doesn't see your payment of the platform fee any more/);
+  assert.match(says(m), /Junction41 doesn't see your payment of its fee any more/);
 });
 
 test('the seller is never shown a way to pay', async () => {
@@ -1080,6 +1080,6 @@ test('above the code of each part it says who gets the money, and who alone can 
   shop.set('sealed');
   const m = await page();
   if (!panel(m)) { m.click(m.button('Pay')); await flush(); }
-  assert.match(says(m), /^1 of 2: the platform fee.* You pay the seller directly\. Junction41 never holds that money, so only the seller can send it back\./);
+  assert.match(says(m), /^1 of 2: Junction41's fee.* You pay the seller directly\. Junction41 never holds that money, so only the seller can send it back\./);
   assert.ok(m.hosts().findIndex((n) => /^You pay the seller directly/.test(m.textOf(n).trim()) && n.type === 'p') < m.hosts().findIndex((n) => n.props['data-qr']));
 });

@@ -91,10 +91,10 @@ test('the job page: what it has on record about the payment and the times', asyn
   const m = await open('JobDetailPage', saleJob('released', { status: 'completed', timestamps: { created: at(-60), requested: at(-60), accepted: at(-20), delivered: at(-5), completed: at(-1) } }));
   const text = says(m);
   assert.ok(text.includes(`Payment to the seller: ${SELLER_TX}`));
-  assert.ok(text.includes(`Platform fee: ${FEE_TX}`));
+  assert.ok(text.includes(`Junction41's fee: ${FEE_TX}`));
   for (const [name, time] of [['Ordered', -60], ['Data ready', -20], ['Released', -5], ['Completed', -1]]) assert.ok(text.includes(`${name}: ${formatDateTime(at(time))}`), name);
   const before = says(await open('JobDetailPage', saleJob('hired')));
-  assert.doesNotMatch(before, /Payment to the seller:|Platform fee:|Data ready:|Released:|Completed:/);
+  assert.doesNotMatch(before, /Payment to the seller:|Junction41's fee:|Data ready:|Released:|Completed:/);
 });
 
 test('the dataset has the id that was signed, not what it is called today, and what was asked is shown for what it is', async () => {

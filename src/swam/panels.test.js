@@ -108,7 +108,7 @@ test('Look inside: what is on Junction41’s record, and nothing that signs it',
 test('Look inside: a payment that is not made yet is said so; a deletion claim is only asked for once the hire is complete', async () => {
   const p = projectFromJob(job({ status: 'accepted', payment: {} }));
   const m = await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} });
-  assert.match(m.text(), /Paid to the sovagent Not yet .*Platform fee Not yet/);
+  assert.match(m.text(), /Paid to the sovagent Not yet .*Junction41's fee Not yet/);
   assert.deepEqual(urls, []);
 });
 

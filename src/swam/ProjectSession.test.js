@@ -78,8 +78,8 @@ test('not accepted yet: whether the sovagent is there to answer', async () => {
 
 test('paid: each part, and the one that is missing', async () => {
   assert.match(await one({}), /accepted, paid (?!the)/);
-  assert.match(await one({ status: 'accepted', payment: { txid: 't' } }), /accepted, paid the sovagent but not the platform fee/);
-  assert.match(await one({ status: 'accepted', payment: { platformFeeTxid: 't' } }), /accepted, paid the platform fee but not the sovagent/);
+  assert.match(await one({ status: 'accepted', payment: { txid: 't' } }), /accepted, paid the sovagent but not Junction41's fee/);
+  assert.match(await one({ status: 'accepted', payment: { platformFeeTxid: 't' } }), /accepted, paid Junction41's fee but not the sovagent/);
 });
 
 test('started, and how long is left; the project is read again while the clock runs', async () => {

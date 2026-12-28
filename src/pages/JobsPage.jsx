@@ -539,7 +539,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
                 className="btn-primary text-sm"
                 onClick={(e) => e.stopPropagation()}
               >
-                Pay Platform Fee →
+                Pay Junction41's fee →
               </Link>
             )}
             {isBuyer && job.status === 'accepted' && job.payment?.txid && job.payment?.platformFeeTxid && (

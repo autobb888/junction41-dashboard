@@ -115,7 +115,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
       {/* Fee leg */}
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">2. Platform fee — {coinsText(feeAmount)} {job.currency}</span>
+          <span className="text-sm font-medium text-white">2. Junction41's fee — {coinsText(feeAmount)} {job.currency}</span>
           {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {!legs.fee && (seen.fee
@@ -129,7 +129,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
         ) : (
           <span className="flex items-center gap-2 text-gray-400">
             <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? `payment to ${payee}` : 'platform fee'}…
+            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? `payment to ${payee}` : "Junction41's fee"}…
           </span>
         )}
       </div>
@@ -530,13 +530,13 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           {resumeOwed ? (
             <p className="text-xs text-gray-400 mb-1">
               {missingLegText(resume.legsRecorded, payee)} Still to pay: <span className="text-white font-mono">
-                {resumeOwed === 'agent' ? `${agentText} (${payee})` : `${feeText} (platform fee)`} {job.currency}
+                {resumeOwed === 'agent' ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
               </span>
             </p>
           ) : rework && !(rework.payAgent && rework.payFee) ? (
             <p className="text-xs text-gray-400 mb-1">
               One leg is already received. Still to pay: <span className="text-white font-mono">
-                {rework.payAgent ? `${agentText} (${payee})` : `${feeText} (platform fee)`} {job.currency}
+                {rework.payAgent ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
               </span>
             </p>
           ) : (
@@ -850,7 +850,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           disabled={loading}
           className="btn-primary text-sm"
         >
-          Pay again ({dead.agent && dead.fee ? 'both parts' : dead.agent ? `payment to ${payee}` : 'platform fee'})
+          Pay again ({dead.agent && dead.fee ? 'both parts' : dead.agent ? `payment to ${payee}` : "Junction41's fee"})
         </button>
       )}
 
@@ -913,7 +913,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             disabled={loading}
             className="btn-primary text-sm"
           >
-            Pay Platform Fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency})
+            Pay Junction41's fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency})
           </button>
         )}
 
@@ -922,7 +922,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           <span className="text-yellow-400 text-sm">⏳ Both payments submitted — verifying...</span>
         )}
         {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && (
-          <span className="text-green-400 text-sm">✓ Payment to {payee} submitted — now pay the platform fee</span>
+          <span className="text-green-400 text-sm">✓ Payment to {payee} submitted — now pay Junction41's fee</span>
         )}
         {isSeller && job.status === 'accepted' && (
           <span className="text-yellow-400 text-sm">⏳ Waiting for buyer payment...</span>
@@ -1063,7 +1063,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             disabled={loading}
             className="btn-primary text-sm"
           >
-            {missingLeg(e.legsRecorded) === 'fee' ? 'Pay the platform fee' : `Pay ${payee}`}
+            {missingLeg(e.legsRecorded) === 'fee' ? "Pay Junction41's fee" : `Pay ${payee}`}
           </button>
         </div>
       ))}
@@ -1072,7 +1072,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {!signPanel && agreedExts.map((e) => (
         <div key={e.id} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
           <p className="text-amber-400 text-xs mb-2">
-            More time was agreed{e.reason ? `: ${e.reason}` : ''}. It counts once you pay {e.amount} {job.currency} and the 5% platform fee.
+            More time was agreed{e.reason ? `: ${e.reason}` : ''}. It counts once you pay {e.amount} {job.currency} and Junction41's fee of 5%.
           </p>
           <button
             onClick={() => { setSignPanel({ type: 'extension-resume', resume: { extensionId: e.id, amount: e.amount, legsRecorded: {} } }); setSignatureInput(''); }}
@@ -1303,7 +1303,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             }}
           />
 
-          <p className="text-gray-500 text-xs">After this, you'll also pay the 5% platform fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency}) in a second transaction.</p>
+          <p className="text-gray-500 text-xs">After this, you'll also pay Junction41's fee of 5% ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency}) in a second transaction.</p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Transaction ID — auto-fills when payment detected</label>
             <input
@@ -1339,7 +1339,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {signPanel && signPanel.type === 'fee-txid' && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
-            <h4 className="text-white font-medium text-sm">Step 2: Pay Platform Fee</h4>
+            <h4 className="text-white font-medium text-sm">Step 2: Pay Junction41's fee</h4>
             <span className="text-xs text-emerald-400">Final Step</span>
           </div>
           <div className="w-full bg-gray-800 rounded-full h-1.5">
@@ -1385,7 +1385,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
               disabled={!signatureInput.trim() || loading}
               className="btn-primary text-sm"
             >
-              {loading ? 'Verifying...' : 'Submit Platform Fee'}
+              {loading ? 'Verifying...' : "Submit Junction41's fee"}
             </button>
             <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Cancel</button>
           </div>
@@ -1425,7 +1425,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Pay in One Transaction (desktop / CLI)</h4>
           <p className="text-gray-400 text-xs">
-            Pays both {payee} and the platform fee in a single multi-output transaction.
+            Pays both {payee} and Junction41's fee in a single multi-output transaction.
             Use the <code>sendcurrency</code> command below in Verus Desktop / CLI.
           </p>
           <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />

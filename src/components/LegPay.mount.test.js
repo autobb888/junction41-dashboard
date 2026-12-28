@@ -215,13 +215,13 @@ test('I4 job page: a half-paid extension reopens on its fee leg, with no new ext
   route(/\/extensions\/e5\/payment$/, ok({ id: 'e5', status: 'paid' }), 'POST');
   const m = await mountActions({ job: job({ extensionsAwaitingConfirmation: [HALF] }), onUpdate() { updated += 1; } });
   assert.match(m.text(), /Extension of 2 VRSCTEST\s*:\s*Fee payment still needed\./);
-  m.click(m.button('Pay the platform fee'));
+  m.click(m.button("Pay Junction41's fee"));
   await flush();
   assert.deepEqual(posts(/\/v1\/jobs\/j1\/extensions$/), [], 'no new extension request');
   assert.deepEqual(qrCalls(), ['type=fee&leg=extension&legId=e5'], 'only the fee leg is offered');
   assert.equal(input(m, 'txid-agent'), undefined);
   assert.doesNotMatch(m.text(), /Or pay from your wallet with this command/, 'the both-outputs command would pay the labour again');
-  assert.match(m.text(), /Still to pay: 0\.1 \(platform fee\) VRSCTEST/);
+  assert.match(m.text(), /Still to pay: 0\.1 \(Junction41's fee\) VRSCTEST/);
   m.change(input(m, 'txid-fee'), T2);
   m.click(m.button('Submit Extension Payment'));
   await flush();
@@ -232,7 +232,7 @@ test('I4 job page: a half-paid extension reopens on its fee leg, with no new ext
 
 test('I4 job page: the half-paid button is the buyer\'s only; the seller sees no pay button', async () => {
   const m = await mountActions({ job: job({ extensionsAwaitingConfirmation: [HALF], buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
-  assert.doesNotMatch(m.text(), /Pay the platform fee/);
+  assert.doesNotMatch(m.text(), /Pay Junction41's fee/);
 });
 
 test('I4 extension: a one-leg paste keeps the panel open on the other leg and says which one is still needed', async () => {
@@ -339,7 +339,7 @@ test('I4 chat: a half-paid top-up reopens on its fee leg (no new request); a pas
   m.act(() => globalThis.__sock.fire('connect'));
   await flush();
   assert.match(m.text(), /top-up of 2 VRSCTEST\s*:\s*Fee payment still needed\./);
-  m.click(m.button('pay the platform fee'));
+  m.click(m.button("pay Junction41's fee"));
   await flush();
   assert.deepEqual(posts(/\/v1\/jobs\/j1\/extensions$/), []);
   assert.deepEqual(qrCalls(), ['type=fee&leg=extension&legId=e5']);
@@ -380,7 +380,7 @@ test('A-I3 chat: an approved budget top-up shows the invoice amounts on the card
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
   assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
   assert.match(text, /1\. The sovagent — 2 VRSCTEST/);
-  assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
+  assert.match(text, /2\. Junction41's fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e7', 'type=fee&leg=extension&legId=e7'].sort());
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
 });
@@ -452,7 +452,7 @@ test('A-I3 chat: an extension approved from the session-ending bar shows the inv
   assert.match(text, /Send 2\.1 VRSCTEST \( 2 \+ 0\.1 fee\)/);
   assert.equal(m.textOf(m.find((n) => n.type === 'pre')).trim(), INVOICE.cliCommand);
   assert.match(text, /1\. The sovagent — 2 VRSCTEST/);
-  assert.match(text, /2\. Platform fee — 0\.1 VRSCTEST/);
+  assert.match(text, /2\. Junction41's fee — 0\.1 VRSCTEST/);
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e8', 'type=fee&leg=extension&legId=e8'].sort());
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
 });
@@ -509,7 +509,7 @@ test('a hire: both codes, one transaction, or step by step, it is said first who
 test('the 5% goes to Junction41, and that is what step 2 says', async () => {
   route(/\/payment-qr\?/, QR);
   const m = await mountActions({ job: job({ status: 'accepted', payment: { txid: T1, feeAmount: 0.25 } }) });
-  m.click(m.button('Pay Platform Fee'));
+  m.click(m.button("Pay Junction41's fee"));
   await flush();
   const text = m.text().replace(/\s+/g, ' ');
   assert.match(text, /Send 0\.2500 VRSCTEST to Junction41\. That is its fee, 5% of the price\./);
@@ -523,10 +523,10 @@ test('Junction41\'s part is said to its last digit, wherever it is to be paid', 
   const both = await mountActions({ job: job({ status: 'accepted', amount, payment: { feeAmount: 0.061735 } }) });
   both.click(both.button('Scan QR to Pay'));
   await flush();
-  assert.match(both.text(), /2\. Platform fee — 0\.061735 VRSCTEST/);
+  assert.match(both.text(), /2\. Junction41's fee — 0\.061735 VRSCTEST/);
   const fee = await mountActions({ job: job({ status: 'accepted', amount, payment: { txid: T1, feeAmount: 0.061735 } }) });
-  assert.match(fee.text().replace(/\s+/g, ' '), /Pay Platform Fee \( ?0\.061735 VRSCTEST ?\)/);
-  fee.click(fee.button('Pay Platform Fee'));
+  assert.match(fee.text().replace(/\s+/g, ' '), /Pay Junction41's fee \( ?0\.061735 VRSCTEST ?\)/);
+  fee.click(fee.button("Pay Junction41's fee"));
   await flush();
   assert.match(fee.text().replace(/\s+/g, ' '), /Send 0\.061735 VRSCTEST to Junction41\./);
 });
@@ -535,7 +535,7 @@ test('a panel to pay closes when the work starts: the buyer finds "Confirm Compl
   route(/\/payment-qr\?/, QR);
   const paid = { txid: T1, platformFeeTxid: T1, feeAmount: 0.25 };
   const at = (status, payment) => ({ onUpdate() {}, job: job({ status, payment }) });
-  for (const [payment, button] of [[{ txid: T1, feeAmount: 0.25 }, 'Pay Platform Fee'], [{ feeAmount: 0.25 }, 'Scan QR to Pay'], [{ feeAmount: 0.25 }, 'Pay All in One TX']]) {
+  for (const [payment, button] of [[{ txid: T1, feeAmount: 0.25 }, "Pay Junction41's fee"], [{ feeAmount: 0.25 }, 'Scan QR to Pay'], [{ feeAmount: 0.25 }, 'Pay All in One TX']]) {
     const m = await mountActions(at('accepted', payment));
     m.click(m.button(button));
     await flush();
@@ -543,7 +543,7 @@ test('a panel to pay closes when the work starts: the buyer finds "Confirm Compl
     await flush();
     m.rerender(at('delivered', paid));
     await flush();
-    assert.doesNotMatch(m.text(), /Pay Platform Fee|Transaction ID|Pay both|One Transaction/, button);
+    assert.doesNotMatch(m.text(), /Pay Junction41's fee|Transaction ID|Pay both|One Transaction/, button);
     assert.ok(m.button('Confirm Complete'), button);
   }
 });

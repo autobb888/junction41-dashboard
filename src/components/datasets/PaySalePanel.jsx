@@ -15,8 +15,8 @@ import OtherWallet from '../OtherWallet';
 import PaidDirectly from '../PaidDirectly';
 import WalletRequest from '../WalletRequest';
 
-const PAYMENT = { fee: () => 'of the platform fee', agent: (payee) => `to ${payee}` };
-const HERE = { fee: () => 'The platform fee is here.', agent: (payee) => `The payment to ${payee} is here.` };
+const PAYMENT = { fee: () => "of Junction41's fee", agent: (payee) => `to ${payee}` };
+const HERE = { fee: () => "Junction41's fee is here.", agent: (payee) => `The payment to ${payee} is here.` };
 const WAIT = "Have you paid? Then wait, and don't pay again: Junction41 sees it after a minute or so, and this page goes on by itself.";
 
 /** It comes into view again when `state` changes: a code takes more room than the line that stands for it until it is there. */
@@ -56,10 +56,10 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
   const news = refusal?.kind === 'news'; // Junction41 knows more of the payments than this page, which reads the order again
   return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
     <div role="status">
-      <h3>{fee ? `1 of 2: the platform fee, ${coins(order.amount)}` : `2 of 2: ${payee}, ${coins(order.amount)}`}</h3>
+      <h3>{fee ? `1 of 2: Junction41's fee, ${coins(order.amount)}` : `2 of 2: ${payee}, ${coins(order.amount)}`}</h3>
       {parts[other] && !news && <p>{HERE[other](payee)}</p>}
       {died.includes(part) && <p className="sale-warning">Your payment of it failed, so it is paid once more.</p>}
-      {gone && !died.includes(part) && !news && <p className="sale-warning">{`Junction41 doesn't see your payment ${PAYMENT[part](payee)} any more. Another order of yours at the same price may have it: if that one shows it, pay this one too. If not, look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
+      {gone && !died.includes(part) && !news && <p className="sale-warning">{`Junction41 doesn't see your payment ${part === 'fee' ? 'of its fee' : PAYMENT[part](payee)} any more. Another order of yours at the same price may have it: if that one shows it, pay this one too. If not, look in your wallet first: if it's still there, don't pay again. Open “I have paid, but it isn't shown here” above.`}</p>}
       {went && !away && (!refusal || refusal.kind === 'trouble') && <p className="sale-warning">{WAIT}</p>}
     </div>
     <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} className="" />

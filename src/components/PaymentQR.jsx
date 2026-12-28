@@ -153,7 +153,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
     return (
       <div className="flex flex-col items-center gap-3">
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          Send a single transaction paying both {payee} and the platform fee ({shown(Number(amount) + Number(fee.amount))} total)
+          Send a single transaction paying both {payee} and Junction41's fee ({shown(Number(amount) + Number(fee.amount))} total)
         </p>
         <div className="w-full space-y-2">
           <div className="bg-gray-950 rounded p-2">
@@ -161,7 +161,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
             <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
           </div>
           <div className="bg-gray-950 rounded p-2">
-            <p className="text-xs text-gray-400 mb-1">Platform fee: {shown(fee.amount)}</p>
+            <p className="text-xs text-gray-400 mb-1">Junction41's fee: {shown(fee.amount)}</p>
             <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{fee.address}</p>
           </div>
         </div>

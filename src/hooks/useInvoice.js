@@ -13,8 +13,8 @@ const NEWS = ['LEG_SEEN', 'LEG_ALREADY_RECORDED', 'FEE_FIRST'];
 
 /** Where Junction41's own words would contradict the page, or leave out what becomes of the money. */
 const WORDS = {
-  FEE_FIRST: "Junction41 doesn't see your platform fee at the moment, so there is no code for this part yet. This page looks again by itself.",
-  SELLER_REVOKED: "The seller's VerusID has been revoked, so this order can't be paid. If you have paid the platform fee already, it is owed back to you when the order ends.",
+  FEE_FIRST: "Junction41 doesn't see the payment of its fee at the moment, so there is no code for this part yet. This page looks again by itself.",
+  SELLER_REVOKED: "The seller's VerusID has been revoked, so this order can't be paid. If you have paid Junction41's fee already, it is owed back to you when the order ends.",
 };
 
 function refusalOf({ code, status, says }) {

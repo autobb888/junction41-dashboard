@@ -51,7 +51,7 @@ function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, d
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
   if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
-  if (leg === 'fee') return 'Pay the platform fee';
+  if (leg === 'fee') return "Pay Junction41's fee";
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
   if (job.status === 'delivered') return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
   const rework = reworkPayment(job, true);

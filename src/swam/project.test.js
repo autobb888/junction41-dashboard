@@ -30,7 +30,7 @@ const label = (over, extra) => needsYou(job(over), extra)?.label ?? null;
 
 test('needsYou: the hire payment, one leg at a time', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid }), 'Pay the sovagent');
-  assert.equal(label({ status: 'accepted', payment: { txid: 't', platformFeeTxid: null } }), 'Pay the platform fee');
+  assert.equal(label({ status: 'accepted', payment: { txid: 't', platformFeeTxid: null } }), "Pay Junction41's fee");
   assert.equal(label({ status: 'accepted' }), null, 'both legs sent: nothing to do but wait');
 });
 
@@ -42,7 +42,7 @@ test('needsYou: of a sovagent that somebody runs for its owner, the owner is pai
 
 test('needsYou: a payment seen on the chain is not asked for again', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }, { side: 'fee' }] }), null);
-  assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }] }), 'Pay the platform fee');
+  assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }] }), "Pay Junction41's fee");
 });
 
 test('needsYou: a free hire asks for no payment', () => {

@@ -48,7 +48,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="Job" value={record.jobId} mono />
         <Row label="Job hash" value={record.jobHash} mono />
         <Row label={`Paid to ${record.payee}`} value={record.agentTxid} mono empty="Not yet" />
-        <Row label="Platform fee" value={record.feeTxid} mono empty="Not yet" />
+        <Row label="Junction41's fee" value={record.feeTxid} mono empty="Not yet" />
       </dl>
       <div className="swam-inside-more">
         <AuthenticityCard identity={node.verusId} role="seller" compact />

@@ -142,7 +142,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeTe
       </div>
       <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
         <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">2. Platform fee — {fee} {currency}</span>
+          <span className="text-sm font-medium text-white">2. Junction41's fee — {fee} {currency}</span>
           {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
         </div>
         {leg && openNow.fee && (seen.fee
@@ -180,7 +180,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeTe
             : (
               <>
                 {openNow.agent && txidBox(`Txid of the payment to ${payee}`, agentTxid, setAgentTxid, 'txid-agent')}
-                {openNow.fee && txidBox('Platform fee txid', feeTxid, setFeeTxid, 'txid-fee')}
+                {openNow.fee && txidBox("Junction41's fee txid", feeTxid, setFeeTxid, 'txid-fee')}
               </>
             )}
           {entryError && <p className="text-xs text-red-400" role="alert">{entryError}</p>}

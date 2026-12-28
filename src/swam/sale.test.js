@@ -109,7 +109,7 @@ test('what you asked for stands at the top, with the id that you signed: what th
 
 test('ready to pay: the payment opens by itself and the words say until when', async () => {
   const m = await show(order('sealed'));
-  assert.match(says(m), /Ready to pay Your data is ready and stored\. Pay before .* 1 of 2: the platform fee/);
+  assert.match(says(m), /Ready to pay Your data is ready and stored\. Pay before .* 1 of 2: Junction41's fee/);
   assert.equal(says(m).match(/Your data is ready and stored/g).length, 1, 'said once');
   assert.doesNotMatch(says(m), /Confirm Payment|txid|All in One|Accepted/i);
 });

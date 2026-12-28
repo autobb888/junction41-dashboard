@@ -281,7 +281,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         )}
 
         {/* Payment Status */}
-        {sale ? [[`Payment to ${payeeUnnamed(job.runBy, 'the seller')}`, job.payment?.txid], ['Platform fee', job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
+        {sale ? [[`Payment to ${payeeUnnamed(job.runBy, 'the seller')}`, job.payment?.txid], ["Junction41's fee", job.payment?.platformFeeTxid]].filter(([, txid]) => txid).map(([name, txid]) => (
           <p key={name} className="text-gray-300 text-sm">
             <span className="text-gray-500">{`${name}:`}</span> <span className="font-mono text-xs break-all">{txid}</span>
           </p>

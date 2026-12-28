@@ -37,7 +37,7 @@ function SellerName({ node, onLookInside }) {
 
 function paidText({ payment: { txid, platformFeeTxid }, runBy }) {
   if (txid && platformFeeTxid) return '';
-  return txid ? `${payeeUnnamed(runBy)} but not the platform fee` : `the platform fee but not ${payeeUnnamed(runBy)}`;
+  return txid ? `${payeeUnnamed(runBy)} but not Junction41's fee` : `Junction41's fee but not ${payeeUnnamed(runBy)}`;
 }
 
 /** The small steps of a hire: what each says in a fold, and its rows when the fold is open. */
@@ -45,7 +45,7 @@ const SMALL = {
   accepted: { said: () => 'accepted', rows: (job, at) => [['Accepted', shortTime(at)]] },
   paid: {
     said: (job) => `paid ${paidText(job)}`.trim(),
-    rows: ({ payment: { txid, platformFeeTxid }, runBy }) => [txid && [`Paid ${payeeUnnamed(runBy)}`, txid], platformFeeTxid && ['Paid the platform fee', platformFeeTxid]].filter(Boolean),
+    rows: ({ payment: { txid, platformFeeTxid }, runBy }) => [txid && [`Paid ${payeeUnnamed(runBy)}`, txid], platformFeeTxid && ["Paid Junction41's fee", platformFeeTxid]].filter(Boolean),
   },
   started: { said: () => 'started', rows: (job, at) => [['Started', shortTime(at)]] },
 };
@@ -87,7 +87,7 @@ const STEPS = {
     ),
   }),
   accepted: ({ node, onLookInside }) => ({ verb: 'Accepted', what: <>by <SellerName node={node} onLookInside={onLookInside} /></> }),
-  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamed(job.runBy)} and the platform fee` }),
+  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamed(job.runBy)} and Junction41's fee` }),
   started: () => ({ verb: 'Started', what: 'the work' }),
   'more-time': ({ job, card: { extension: e } }) => ({
     verb: 'More time',

@@ -15,10 +15,10 @@ import CopyButton from '../CopyButton';
 import OpenSale from './OpenSale';
 import ReportPayment from './ReportPayment';
 
-/** "214 rows, 61.0 KB, for 0.0214 VRSC and 0.00107 VRSC platform fee", as the server has it. */
+/** "214 rows, 61.0 KB, for 0.0214 VRSC and Junction41's fee of 0.00107 VRSC", as the server has it. */
 function orderText({ sale, amount, currency, payment }) {
   const fee = payment?.feeAmount;
-  const price = `for ${amountText(amount)} ${currency}${fee ? ` and ${amountText(fee)} ${currency} platform fee` : ''}`;
+  const price = `for ${amountText(amount)} ${currency}${fee ? ` and Junction41's fee of ${amountText(fee)} ${currency}` : ''}`;
   if (!sale?.bytes) return `An order ${price}`;
   if (sale.buy !== 'whole') return `${rowsText(sale.rows, sale.bytes)}, ${price}`;
   return sale.rows > 0 ? `The whole dataset (${rowsText(sale.rows, sale.bytes)}) ${price}` : `A ${isSkill(sale) ? 'skill' : 'file'} of ${fileSize(sale.bytes)} ${price}`;

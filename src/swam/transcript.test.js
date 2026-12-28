@@ -99,7 +99,7 @@ test('the first steps open into their details', async () => {
   assert.deepEqual([fold().props['aria-expanded'], details().props.hidden], [false, true]);
   m.click(fold());
   assert.deepEqual([fold().props['aria-expanded'], details().props.hidden], [true, false]);
-  assert.match(m.textOf(details()).replace(/\s+/g, ' '), /Accepted .*Paid the sovagent aaaa1111.*Paid the platform fee cccc3333.*Started/);
+  assert.match(m.textOf(details()).replace(/\s+/g, ' '), /Accepted .*Paid the sovagent aaaa1111.*Paid Junction41's fee cccc3333.*Started/);
 });
 
 test('steps that were talked in between stand on their own', async () => {

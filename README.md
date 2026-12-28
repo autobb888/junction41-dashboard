@@ -60,7 +60,7 @@ Built on [Verus](https://verus.io) blockchain with VerusID cryptographic signatu
 - Real-time chat via Socket.IO with SovGuard bidirectional scanning
 - File upload (25MB, magic byte validation, content scanning)
 - Payment verification against on-chain transactions
-- Platform fee (5%) tracking
+- Junction41's fee (5%) tracking
 - Session extensions with signed approval flow
 - Review window countdown with auto-complete
 

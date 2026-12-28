@@ -112,7 +112,7 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   const ext = m.strandedNotices({ currency: 'VRSCTEST', strandedExtensionPayments: [{ id: 'e1', paid: 3, agentTxid: 'd'.repeat(64), feeTxid: null }, { id: 'e2', paid: 1, agentTxid: null, feeTxid: null, message: 'From the backend.' }] });
   assert.equal(ext[0].message, `You paid 3 VRSCTEST toward a top-up that can no longer be finished because the job moved on. It was not applied. ${m.STRANDED_RETURN_FALLBACK}`);
   assert.equal(ext[1].message, 'From the backend.');
-  assert.match(m.STRANDED_RETURN_FALLBACK, /returned by the sovagent and the platform fee by the platform/);
+  assert.match(m.STRANDED_RETURN_FALLBACK, /returned by the sovagent and Junction41's fee by Junction41/);
   assert.doesNotMatch(`${ext[0].message} ${m.strandedNotices(job)[0].message}`, /contact support/i);
   assert.deepEqual(m.strandedNotices({}), []);
   // Paid to an address that no longer counts: not paid twice, and what became of it is the server's own message.
@@ -128,6 +128,6 @@ test('a hosted hire: what is still needed, and what comes back, names the owner'
   assert.equal(m.missingLegText({ agent: false, fee: true }), 'Payment to the sovagent still needed.');
   const job = { currency: 'VRSCTEST', runBy: { ownerName: 'mia@' }, strandedReactivationPayments: [{ id: 'r1', paid: 2 }], payment: { paidTwice: [{ txid: 'a'.repeat(64), amount: 2, revokedIn: 9 }] } };
   const [back, revoked] = m.strandedNotices(job).map(({ message }) => message);
-  assert.match(back, /What you paid to the owner of this sovagent comes back from them, and the platform fee from Junction41\./);
+  assert.match(back, /What you paid to the owner of this sovagent comes back from them, and Junction41's fee from Junction41\./);
   assert.match(revoked, /the VerusID of the owner of this sovagent was revoked in block 9/);
 });

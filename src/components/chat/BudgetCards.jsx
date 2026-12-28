@@ -122,7 +122,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             }}
             style={{ padding: '4px 12px', fontSize: 11, fontFamily: 'inherit', cursor: 'pointer', background: 'rgba(251,191,36,0.1)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.3)', borderRadius: 3 }}
           >
-            {missingLeg(e.legsRecorded) === 'fee' ? 'pay the platform fee' : `pay ${payee}`}
+            {missingLeg(e.legsRecorded) === 'fee' ? "pay Junction41's fee" : `pay ${payee}`}
           </button>}
         </div>
       ))}
@@ -137,7 +137,7 @@ export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
             {missingLeg(budgetPayment.legsRecorded) ? (
               // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
               <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                {missingLegText(budgetPayment.legsRecorded, payee)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (platform fee)` : `${amountText(toPay)} (${payee})`} {job?.currency}
+                {missingLegText(budgetPayment.legsRecorded, payee)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (Junction41's fee)` : `${amountText(toPay)} (${payee})`} {job?.currency}
               </div>
             ) : (
               <>

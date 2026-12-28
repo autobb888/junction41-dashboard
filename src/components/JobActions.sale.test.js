@@ -46,7 +46,7 @@ test('each stage has its buttons, for the buyer and for the seller', async () =>
     ['hired', { paymentsSeen: [seen('labour')] }, ['Cancel'], []],
     ['sealed', {}, ['Pay'], []],
     ['sealed', { paymentsSeen: [seen('fee')] }, ['Pay the seller'], []],
-    ['sealed', { payment: { txid: SELLER_TX } }, ['Pay the platform fee'], []],
+    ['sealed', { payment: { txid: SELLER_TX } }, ["Pay Junction41's fee"], []],
     ['sealed', { payment: { ...PAID, verified: false } }, [], []],
     ['expired', {}, ['Pay'], []],
     ['released', {}, ['Confirm with Verus Mobile', 'Confirm with a command', 'Dispute'], []],

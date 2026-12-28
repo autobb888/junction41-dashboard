@@ -78,7 +78,7 @@ test('hired with a payment seen or on record: it counts later, and comes back if
   const both = /^Waiting for the seller to get your data ready\. Both payments are here already\. They count once the data is ready, and are owed back to you if the order ends before that\. If/;
   for (const [over, words] of [
     [{ paymentsSeen: [seen('labour')] }, one('The payment to the seller')], [{ payment: { txid: SELLER_TX } }, one('The payment to the seller')],
-    [{ paymentsSeen: [seen('fee')] }, one('The platform fee')], [{ paymentsSeen: [seen('fee'), seen('labour')] }, both], [{ payment: PAID }, both],
+    [{ paymentsSeen: [seen('fee')] }, one("Junction41's fee")], [{ paymentsSeen: [seen('fee'), seen('labour')] }, both], [{ payment: PAID }, both],
   ]) {
     assert.match(said(buyer('hired', over)), words);
     assert.match(said(seller('hired', over)), /The buyer has paid something already\. It counts once the data is ready\./);
@@ -99,8 +99,8 @@ test('the fee is the part to pay first, then the seller, then nothing', () => {
     [{}, 'fee', 'Pay for your data'],
     [{ paymentsSeen: [seen('fee')] }, 'agent', 'Pay the seller'],
     [{ payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } }, 'agent', 'Pay the seller'],
-    [{ paymentsSeen: [seen('labour')] }, 'fee', 'Pay the platform fee'],
-    [{ payment: { txid: SELLER_TX } }, 'fee', 'Pay the platform fee'],
+    [{ paymentsSeen: [seen('labour')] }, 'fee', "Pay Junction41's fee"],
+    [{ payment: { txid: SELLER_TX } }, 'fee', "Pay Junction41's fee"],
     [{ paymentsSeen: [seen('fee'), seen('labour')] }, null, null],
     [{ payment: { platformFeeTxid: FEE_TX }, paymentsSeen: [seen('labour')] }, null, null],
     [{ payment: { txid: SELLER_TX, platformFeeTxid: FEE_TX } }, null, null],
@@ -139,12 +139,12 @@ test('a sovagent that somebody runs for its owner: whoever is paid, and owes mon
 
 test('sealed with one part here: which is here, which is missing, and the confirmations it has', () => {
   const half = said(buyer('sealed', { paymentsSeen: [seen('fee', 2, 6)] }));
-  assert.equal(half, `Your data is ready and stored. Pay before ${t(40)}. The platform fee is here, with 2 of 6 confirmations. The payment to the seller is still missing. ${JUST}`);
-  assert.match(said(buyer('sealed', { payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } })), /The platform fee is here\. The payment to the seller is still missing\./);
-  assert.match(said(buyer('sealed', { payment: { txid: SELLER_TX } })), /The payment to the seller is here\. The platform fee is still missing\./);
-  assert.match(said(buyer('sealed', { paymentsSeen: [seen('labour', 0, 1)] })), /The payment to the seller is here, with 0 of 1 confirmation\. The platform fee is still missing\./);
-  assert.match(said(seller('sealed', { payment: { platformFeeTxid: FEE_TX } })), /The platform fee is here\. The payment to you is still missing\./);
-  assert.match(said(seller('sealed', { paymentsSeen: [seen('labour', 1, 6)] })), /The payment to you is here, with 1 of 6 confirmations\. The platform fee is still missing\./);
+  assert.equal(half, `Your data is ready and stored. Pay before ${t(40)}. Junction41's fee is here, with 2 of 6 confirmations. The payment to the seller is still missing. ${JUST}`);
+  assert.match(said(buyer('sealed', { payment: { platformFeeTxid: FEE_TX, platformFeeVerified: true } })), /Junction41's fee is here\. The payment to the seller is still missing\./);
+  assert.match(said(buyer('sealed', { payment: { txid: SELLER_TX } })), /The payment to the seller is here\. Junction41's fee is still missing\./);
+  assert.match(said(buyer('sealed', { paymentsSeen: [seen('labour', 0, 1)] })), /The payment to the seller is here, with 0 of 1 confirmation\. Junction41's fee is still missing\./);
+  assert.match(said(seller('sealed', { payment: { platformFeeTxid: FEE_TX } })), /Junction41's fee is here\. The payment to you is still missing\./);
+  assert.match(said(seller('sealed', { paymentsSeen: [seen('labour', 1, 6)] })), /The payment to you is here, with 1 of 6 confirmations\. Junction41's fee is still missing\./);
 });
 
 test('both parts here: what is awaited, and not to pay again', () => {
@@ -193,7 +193,7 @@ test('a time is said on the reader\'s own clock', () => {
 test('expired: until when to pay, and by when both payments must be confirmed', () => {
   const view = buyer('expired');
   assert.equal(said(view), `The hour to pay is over, but you can still get your data. Pay before ${t(23 * HOUR - 5)}: both payments must be confirmed by ${t(23 * HOUR)}. ${JUST}`);
-  assert.match(said(buyer('expired', { paymentsSeen: [seen('fee', 1, 6)] })), /must be confirmed by .*\. The platform fee is here, with 1 of 6 confirmations\. The payment to the seller is still missing\./);
+  assert.match(said(buyer('expired', { paymentsSeen: [seen('fee', 1, 6)] })), /must be confirmed by .*\. Junction41's fee is here, with 1 of 6 confirmations\. The payment to the seller is still missing\./);
   assert.equal(said(seller('expired')), `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${t(23 * HOUR)}. There's nothing to press.`);
 });
 
@@ -205,7 +205,7 @@ test('Junction41 gives no invoice any more, or doesn\'t say: nothing to pay, wha
       assert.match(said(none), /Junction41 takes no payment for this order any more\. It ends by itself\.$/, stage);
       assert.doesNotMatch(said(none), /Pay before|you can still/, stage);
       const half = buyer(stage, { sale: { payUntil }, paymentsSeen: [seen('fee', 2, 6)] });
-      assert.match(said(half), /The platform fee is here, with 2 of 6 confirmations\. Junction41 takes no payment for this order any more\. What has arrived is owed back to you once it ends\.$/, stage);
+      assert.match(said(half), /Junction41's fee is here, with 2 of 6 confirmations\. Junction41 takes no payment for this order any more\. What has arrived is owed back to you once it ends\.$/, stage);
       assert.equal(half.canPay, false);
       assert.match(said(seller(stage, { sale: { payUntil } })), /Junction41 takes no payment for this order any more\. It ends by itself\.$/, stage);
       const both = buyer(stage, { sale: { payUntil }, paymentsSeen: [seen('fee'), seen('labour')] });
@@ -301,7 +301,7 @@ test('the right data never came: the money is owed back, by whom, and what it st
   const owed = { amount: 0.0214, status: 'owed', paymentConfirmed: true, refundTxid: null };
   const job = { status: 'defaulted', sale: { check: WRONG }, payment: { sellerRefund: owed, platformFeeReturnNote: 'a note' } };
   assert.match(said(buyer('released', job)), /The seller didn't send the right data, so the whole amount is owed back to you\.$/);
-  assert.match(money(buyer('released', job)), /0\.0214 VRSCTEST comes back to you from the seller.*Junction41 owes you the platform fee of 0\.00107 VRSCTEST/);
+  assert.match(money(buyer('released', job)), /0\.0214 VRSCTEST comes back to you from the seller.*Junction41 owes you its fee of 0\.00107 VRSCTEST/);
   assert.match(said(seller('released', job)), /The right data didn't come, so you owe the buyer the whole amount\. You can't sell anything until it is returned\.$/);
   assert.match(money(seller('released', job)), /You owe the buyer 0\.0214 VRSCTEST: it is in your dispatcher's refund list/);
   assert.doesNotMatch(said(buyer('released', { status: 'defaulted' })), /right data/, 'owed for another reason');
@@ -439,7 +439,7 @@ test('money owed back: how much, from whom, and that nothing has to be done for 
 
 test('the fee comes back through support, with its transaction', () => {
   const view = buyer('declined', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: END } });
-  assert.deepEqual(view.money, [{ text: 'Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', txids: [FEE_TX] }]);
+  assert.deepEqual(view.money, [{ text: "Junction41 owes you its fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.", txids: [FEE_TX] }]);
   assert.doesNotMatch(said(view), /No payment/);
   const both = buyer('closed', { payment: { ...PAID, sellerRefund: refund(), platformFeeReturnNote: END } });
   assert.equal(both.money.length, 2);
@@ -451,11 +451,11 @@ test('paid twice: each one comes back, the seller\'s from the seller and the fee
   const view = buyer('released', { payment: { paidTwice: [{ ...again, part: 'seller', legId: 'hire2:x' }, { ...again, part: 'fee', legId: null, amount: 0.00107 }] } });
   assert.deepEqual(view.money, [
     { text: "You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once they have approved it. You don't have to do anything.", txids: [OTHER_TX] },
-    { text: 'You paid the platform fee twice. Junction41 owes you 0.00107 VRSCTEST. Ask support for it, with this transaction.', txids: [OTHER_TX] },
+    { text: "You paid Junction41's fee twice. Junction41 owes you 0.00107 VRSCTEST. Ask support for it, with this transaction.", txids: [OTHER_TX] },
   ]);
   assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, legId: 'hire2:x' }] } })), /^You paid the seller twice/, 'a server that does not say the part yet');
   assert.deepEqual(buyer('released', { payment: { paidTwice: [{ ...again, part: 'seller', status: 'refunded', refundTxid: FEE_TX }] } }).money, [{ text: 'You paid the seller twice. The seller has sent the second payment, 0.0214 VRSCTEST, back to you.', txids: [FEE_TX] }]);
-  assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, part: 'fee', status: 'refunded', refundTxid: FEE_TX }] } })), /^You paid the platform fee twice\. Junction41 has sent 0\.0214 VRSCTEST back to you\.$/);
+  assert.match(money(buyer('released', { payment: { paidTwice: [{ ...again, part: 'fee', status: 'refunded', refundTxid: FEE_TX }] } })), /^You paid Junction41's fee twice\. Junction41 has sent 0\.0214 VRSCTEST back to you\.$/);
 });
 
 test('money that came to an address that no longer counts was not paid twice, and both sides read what happened', () => {
@@ -474,9 +474,9 @@ test('money that came to an address that no longer counts was not paid twice, an
 test('the fee paid twice on an order that is over: one line, with the sums and the total', () => {
   const again = (txid, over) => ({ txid, part: 'fee', legId: null, amount: 0.00107, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm', ...over });
   const owed = (paidTwice) => buyer('closed', { payment: { platformFeeTxid: FEE_TX, platformFeeReturnNote: END, paidTwice } }).money;
-  assert.deepEqual(owed([again(OTHER_TX)]), [{ text: 'You paid the platform fee more than once, and the order is over. Junction41 owes you all of it: 0.00107 + 0.00107 = 0.00214 VRSCTEST. Ask support for it, with these transactions.', txids: [FEE_TX, OTHER_TX] }]);
+  assert.deepEqual(owed([again(OTHER_TX)]), [{ text: "You paid Junction41's fee more than once, and the order is over. Junction41 owes you all of it: 0.00107 + 0.00107 = 0.00214 VRSCTEST. Ask support for it, with these transactions.", txids: [FEE_TX, OTHER_TX] }]);
   assert.match(owed([again(OTHER_TX), again(SELLER_TX)])[0].text, /0\.00107 \+ 0\.00107 \+ 0\.00107 = 0\.00321 VRSCTEST/);
-  assert.deepEqual(owed([again(OTHER_TX, { status: 'refunded', refundTxid: SELLER_TX })]).map(({ text }) => text), ['Junction41 owes you the platform fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.', 'You paid the platform fee twice. Junction41 has sent 0.00107 VRSCTEST back to you.'], 'what came back already is none of the sum');
+  assert.deepEqual(owed([again(OTHER_TX, { status: 'refunded', refundTxid: SELLER_TX })]).map(({ text }) => text), ["Junction41 owes you its fee of 0.00107 VRSCTEST. Ask support for it, with this transaction.", "You paid Junction41's fee twice. Junction41 has sent 0.00107 VRSCTEST back to you."], 'what came back already is none of the sum');
 });
 
 test('paid too much, or too little to count: each side reads its own sentence of Junction41, and the seller none about the fee', () => {
@@ -498,7 +498,7 @@ test('a payment seen for an order that is over: what becomes of it', () => {
     const view = buyer(stage, { paymentsSeen: [seen('labour', 1, 6), seen('fee', 2, 6)] });
     assert.deepEqual(view.money, [
       { text: "Your payment to the seller was seen, with 1 of 6 confirmations, but the order is over. Once it's confirmed, the seller owes it back to you. You don't have to do anything.", txids: [SELLER_TX] },
-      { text: "Your platform fee was seen, with 2 of 6 confirmations, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.", txids: [FEE_TX] },
+      { text: "Your payment of Junction41's fee was seen, with 2 of 6 confirmations, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.", txids: [FEE_TX] },
     ], stage);
     assert.doesNotMatch(said(view), /No payment/, stage);
   }

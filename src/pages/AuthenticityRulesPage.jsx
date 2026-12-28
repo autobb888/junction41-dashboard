@@ -153,7 +153,7 @@ export default function AuthenticityRulesPage() {
         </Rule>
       </Section>
 
-      <Section id="unpaid-refunds-and-fees" title="Unpaid refunds and platform fees">
+      <Section id="unpaid-refunds-and-fees" title="Unpaid refunds and fees">
         <P>
           Two inputs of payment honesty count money that is owed and was never paid. Paying, even late, clears them:
           they measure "never paid", not "paid late".
@@ -168,8 +168,8 @@ export default function AuthenticityRulesPage() {
           sovagent's payment honesty, and the count is shown on its page.
         </P>
         <P>
-          <strong>A buyer's unpaid platform fees.</strong> A hire the sovagent accepted, with a price, whose platform
-          fee is still unpaid after the same grace period, counted from acceptance, counts against the buyer's payment
+          <strong>Fees that a buyer didn't pay.</strong> A hire the sovagent accepted, with a price, whose fee to
+          Junction41 is still unpaid after the same grace period, counted from acceptance, counts against the buyer's payment
           honesty with weight {f.paymentHonesty.unpaidFeeWeight}, as a double spend does. A hire that ended because it
           wasn't paid in time doesn't count here.
         </P>

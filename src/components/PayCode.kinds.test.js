@@ -73,7 +73,7 @@ const KINDS = {
     await press(m, 'Scan QR to Pay');
     asked = [];
     await press(m, /Enter txids manually/);
-    await press(await actions({ status: 'accepted', amount, ...over, payment: { ...payment, txid: 't' } }), 'Pay Platform Fee');
+    await press(await actions({ status: 'accepted', amount, ...over, payment: { ...payment, txid: 't' } }), "Pay Junction41's fee");
   }],
   'more time': ['e1', async (amount, over) => {
     answers.unshift(['POST /v1/jobs/j1/extensions', () => ({ id: 'e1', status: 'approved' })]);
@@ -243,7 +243,7 @@ test('one transaction for both parts has no code; the addresses and amounts stan
   serveInvoice(null, 5);
   await COMMANDS['a hire, in one transaction'](5);
   assert.deepEqual([codes(), links()], [[], []]);
-  for (const said of [SELLER_R, FEE_R, '5.2500 VRSCTEST total', 'The sovagent: 5.0000 VRSCTEST', 'Platform fee: 0.2500 VRSCTEST']) assert.ok(text().includes(said), said);
+  for (const said of [SELLER_R, FEE_R, '5.2500 VRSCTEST total', 'The sovagent: 5.0000 VRSCTEST', "Junction41's fee: 0.2500 VRSCTEST"]) assert.ok(text().includes(said), said);
 });
 
 test('a rework with one part paid: the command is for the other part alone, and only from a right one for both', async () => {
@@ -252,7 +252,7 @@ test('a rework with one part paid: the command is for the other part alone, and 
     serveInvoice(null, 2, undefined, (right) => ({ ...right, agentPayment: { address: 'x', amount: 777 }, feePayment: { address: 'x', amount: 777 } }));
     await half(paid);
     assert.deepEqual([copied(), inText()], [[left], [left]]);
-    assert.match(text(), paid === 'agent' ? /Still to pay: 0\.1 \(platform fee\) VRSCTEST/ : /Still to pay: 2 \(the sovagent\) VRSCTEST/);
+    assert.match(text(), paid === 'agent' ? /Still to pay: 0\.1 \(Junction41's fee\) VRSCTEST/ : /Still to pay: 2 \(the sovagent\) VRSCTEST/);
     for (const m of mounted.splice(0)) m.unmount();
     serveInvoice(null, 2, (right) => right.replace('"amount":2', '"amount":20'));
     await half(paid);
@@ -278,8 +278,8 @@ test('the part of an extension that is still owed, on the job page and in the ch
   const half = { extensionId: 'e1', amount: 1.23456789, status: 'approved', legsRecorded: { agent: true, fee: false }, legsVerified: { agent: true, fee: false } };
   const right = payCode(FEE_R, fee(1.23456789)).genericRequestDeeplink;
   for (const open of [
-    async () => press(await actions({ extensionsAwaitingConfirmation: [half] }), 'Pay the platform fee'),
-    async () => { const [, tap] = await chat({}, { extensionsAwaitingConfirmation: [half] }); await tap('pay the platform fee'); },
+    async () => press(await actions({ extensionsAwaitingConfirmation: [half] }), "Pay Junction41's fee"),
+    async () => { const [, tap] = await chat({}, { extensionsAwaitingConfirmation: [half] }); await tap("pay Junction41's fee"); },
   ]) {
     serve(1.23456789, (path) => codeOf(job(), path, { e1: 1.23456789 }));
     await open();
@@ -367,7 +367,7 @@ test('opened while the address can\'t be told: nothing is asked for that can\'t 
     ['one transaction', () => COMMANDS['a hire, in one transaction'](5, { payment: HIDDEN }), 1],
     ['a rework', () => KINDS['a rework'][1](5, { payment: HIDDEN }), 3],
     ['a restart', () => KINDS['a restart after a pause'][1](5, { payment: HIDDEN }), 3],
-    ['the part still owed', async () => press(await actions({ extensionsAwaitingConfirmation: [half], payment: HIDDEN }), 'Pay the platform fee'), 1],
+    ['the part still owed', async () => press(await actions({ extensionsAwaitingConfirmation: [half], payment: HIDDEN }), "Pay Junction41's fee"), 1],
   ]) {
     const paths = [];
     const { fetch } = globalThis;
@@ -404,7 +404,7 @@ test('a half-paid top-up in the chat waits for the address too', async () => {
   assert.ok(text().includes(UNKNOWN));
   assert.deepEqual(buttons(), []);
   await readAgain(SHOWN);
-  assert.deepEqual(buttons(), ['pay the platform fee']);
+  assert.deepEqual(buttons(), ["pay Junction41's fee"]);
 });
 
 test('what the buyer asked for counts, not what the invoice says they asked for', async () => {

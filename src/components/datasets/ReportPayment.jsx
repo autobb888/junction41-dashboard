@@ -66,7 +66,7 @@ export default function ReportPayment({ job, view: { parts, canPay }, onUpdate }
       <form onSubmit={send}>
         <fieldset>
           <legend>What did you pay?</legend>
-          {choice('fee', 'The platform fee', job.payment.feeAmount)}
+          {choice('fee', "Junction41's fee", job.payment.feeAmount)}
           {choice('agent', 'The seller', job.amount)}
         </fieldset>
         <label htmlFor={`${id}-txid`}>Transaction</label>
