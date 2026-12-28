@@ -69,9 +69,9 @@ test('public/llms.txt SovCompute copy is Cat-1, not per-token', () => {
   assertCat1Copy('public/llms.txt', fs.readFileSync('public/llms.txt', 'utf8'));
 });
 
-test('SovData says the three ways to buy a dataset: by the row, as a whole, as a file', () => {
+test('SovData says both ways to pay: by the row, or one price for all of it', () => {
   const contract = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'")).match(/contract: '([^']*)'/)[1];
-  assert.match(contract, /^Buy a dataset by the row \(you pay per matching row\), as a whole, or as a file\./);
+  assert.match(contract, /^Pay per matching row, or one price for all of it\.$/);
 });
 
 test('SovSkills is announced, and has no address before it is live', () => {
@@ -84,12 +84,13 @@ test('SovSkills is announced, and has no address before it is live', () => {
 });
 
 // Rules, 4.7: both columns that say where a row comes from are optional. And 4.2: the data lies sealed at Junction41 once it is ordered.
-test('SovData promises no origin for every dataset, and says where the data lies until somebody orders it', () => {
+test('SovData is about asking for data, and promises no origin for every dataset; where the data lies stands in llms.txt', () => {
   const data = src.slice(src.indexOf("key: 'data'"), src.indexOf("key: 'model'"));
-  assert.match(data, /blurb: "Datasets that lie on the sellers' own computers\. Some say for each row where it comes from\."/);
-  assert.match(data, /The data stays with the seller until you order it\. You get it once your payment is confirmed\./);
+  assert.match(data, /blurb: 'Ask for exactly the data you need, instead of searching through websites\./);
+  assert.doesNotMatch(data, /where it comes from|provenance/i);
+  assert.match(fs.readFileSync('public/llms.txt', 'utf8'), /stays on the seller's computer until you order it, and you get it once your payment is confirmed\. Some datasets say/);
 });
 
 test('SovModel says that you pay a sum first, with the dispatcher, and that the calls use it up', () => {
-  assert.match(src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'")), /You pay a sum first, with the dispatcher on your own computer\. Each call takes what its tokens cost from it\./);
+  assert.match(src.slice(src.indexOf("key: 'model'"), src.indexOf("key: 'skills'")), /Pay a sum first, and your calls use it up\. You need the dispatcher\./);
 });

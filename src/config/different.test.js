@@ -26,7 +26,7 @@ test('both pages have every line, with the link that is meant for their reader',
 test('llms.txt has the same lines', () => {
   const part = read('public/llms.txt').split('## What is Different Here')[1].split('\n## ')[0];
   assert.equal(part.match(/^- /gm).length, DIFFERENT.length);
-  for (const word of [/name is yours/, /accepts stands at their own name/, /a warning beside their name/, /Sealed hires/, /The seller can say no/, /without their key/]) assert.match(part, word);
+  for (const word of [/name is yours/, /accepts stands at their own name/, /a warning beside their name/, /a hire is \[sealed\]/, /The seller can say no/, /without their key/]) assert.match(part, word);
   assert.ok(part.includes(`${rules.editions.at(-1).terms.complainHours} hours to look at the work`));
 });
 
@@ -48,8 +48,8 @@ test('every address in the docs that this website names is a page of theirs, wit
 });
 
 // Only a dispatcher makes a sealed hire, and takes one (components/Readers.jsx says the same in the hire window).
-test('wherever sealed hires are named, it says that they go from one dispatcher to another, and that this website makes none', () => {
-  assert.match(DIFFERENT.find((d) => /who can read/.test(d.title)).text, /sealed hires, from one dispatcher to another\..*This website makes none\./);
-  assert.match(read('public/llms.txt'), /encrypted from one dispatcher to another.*The website makes none\./);
-  assert.match(JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead, /from one dispatcher to another/);
+test('wherever sealed hires are named, it says that both sides need the dispatcher, and that a hire made on this website can be read', () => {
+  assert.match(DIFFERENT.find((d) => /who can read/.test(d.title)).text, /dispatcher on both sides, a hire is sealed.*made on this website it still can\./);
+  assert.match(read('public/llms.txt'), /dispatcher on both sides, a hire is \[sealed\].*made on the website it still can\./);
+  assert.match(JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead, /dispatcher on both sides, a hire is sealed.*made on the website it still can/);
 });

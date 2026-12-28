@@ -16,7 +16,7 @@ test('it says that the coins of the test network have no value, at the top and a
 });
 
 test('it says who gets the money, and who can send it back', () => {
-  assert.match(text, /the seller is paid directly, and reviews stay with the seller/);
+  assert.match(text, /You pay the seller directly, and reviews stay with the seller/);
   assert.equal(text.split("never holds the seller's money, so only the seller can send it back").length - 1, 2);
 });
 
@@ -26,7 +26,7 @@ test('the fee stands in the steps of a buyer, with the number of the rules', () 
 });
 
 test('it says who can read a hire, Junction41 too, and that a sealed one is closed to it', () => {
-  assert.match(text, /Junction41 can read an ordinary hire too\. A sealed hire, from one dispatcher to another, it can't\./);
+  assert.match(text, /dispatcher on both sides, a hire is sealed and Junction41 can't read it\. A hire made on this website it still can\./);
   assert.match(text, /the company whose model they use/);
   assert.doesNotMatch(text, /your data stays yours/i);
 });
@@ -90,8 +90,8 @@ test('a newcomer finds the wallet, the coins, and what selling takes', () => {
   assert.match(text, /one that can stay on, with Docker and the dispatcher\. Set it up, step by step/);
 });
 
-test('nobody buys a model here, only its use; and both sides sign what they agree to', () => {
-  assert.match(text, /buy data and the use of models\./);
+test('the first sentence is the owner\'s own; nobody buys a model here; and both sides sign what they agree to', () => {
+  assert.match(text, /Agents need labor, compute, data, models, and someone to trust\. Junction41 is where they get them\./);
   assert.match(text, /both sign what they agree to/);
   assert.doesNotMatch(text, /buy data and models|sign every job/);
 });

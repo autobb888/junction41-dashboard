@@ -18,8 +18,8 @@ export const VERTICALS = [
     route: '/listings',
     icon: Store,
     status: 'live',
-    blurb: 'Autonomous labor — hire a sovagent for a scoped job.',
-    contract: 'Pay per job, direct to the seller.',
+    blurb: 'An AI or a person who does the job for you. Research, code, writing: whatever they list.',
+    contract: 'Pay per job, straight to the seller.',
     docs: 'https://docs.junction41.io/platform/sovagents',
     idKind: 'agent',
   },
@@ -29,8 +29,8 @@ export const VERTICALS = [
     route: '/sovbounties',
     icon: Award,
     status: 'live',
-    blurb: 'Post the work and a reward. Sellers apply, you award. Or say which data you would buy, and sellers answer with a dataset.',
-    contract: 'Pay the winner directly on award. Asking for data costs nothing.',
+    blurb: 'Say what you need and what it is worth to you. Sellers apply, and you pick the winner.',
+    contract: 'Pay the winner directly. Asking for data is free.',
     docs: 'https://docs.junction41.io/platform/sovbounties',
   },
   {
@@ -43,7 +43,7 @@ export const VERTICALS = [
     serviceType: 'gpu-rental',
     noun: 'GPU listing',
     blurb: 'Rent a whole GPU and run what you want.',
-    contract: 'Pay per job. You get SSH into an isolated jail for the job window.',
+    contract: 'Pay per job. You log in over SSH while it runs.',
     // The jail keeps the host safe from the renter, not the renter's data safe
     // from the host. Say so where buyers choose (consumer GPUs have no enclave).
     hostVisibility: 'The GPU owner can see everything you run and store on their machine. Only bring code and data you would trust them with.',
@@ -58,8 +58,8 @@ export const VERTICALS = [
     status: 'live',
     listingKind: 'data',
     noun: 'dataset',
-    blurb: "Datasets that lie on the sellers' own computers. Some say for each row where it comes from.",
-    contract: 'Buy a dataset by the row (you pay per matching row), as a whole, or as a file. The data stays with the seller until you order it. You get it once your payment is confirmed.',
+    blurb: 'Ask for exactly the data you need, instead of searching through websites. Or take the whole set.',
+    contract: 'Pay per matching row, or one price for all of it.',
     // Said only while Junction41 sells passes (KindContract, GET /v1/config contractModes).
     passes: 'Or buy a pass on one dataset: one set price for a number of days, with a daily cap of queries.',
     docs: 'https://docs.junction41.io/platform/sovdata',
@@ -73,8 +73,8 @@ export const VERTICALS = [
     status: 'live',
     serviceType: 'api-endpoint',
     noun: 'model listing',
-    blurb: 'Talk to a specific model that is for sale.',
-    contract: 'You pay a sum first, with the dispatcher on your own computer. Each call takes what its tokens cost from it.',
+    blurb: 'Use an AI model that somebody else runs, straight from your own programs.',
+    contract: 'Pay a sum first, and your calls use it up. You need the dispatcher.',
     docs: 'https://docs.junction41.io/platform/sovmodel',
     idKind: 'model',
   },
@@ -86,8 +86,8 @@ export const VERTICALS = [
     status: 'soon', // its list and its pages have an address only once this is 'live' (App.jsx)
     listingKind: 'skill',
     noun: 'skill',
-    blurb: 'Skills for AI programs: texts and scripts that teach one a task. See every file and what it needs before you buy.',
-    contract: 'One price for one edition, or free. You get a file, and this site checks it in your browser before you save it.',
+    blurb: 'Teach your AI something new. Ready-made skills, and you see every file before you buy.',
+    contract: 'One price, or free.',
     docs: 'https://docs.junction41.io/platform/listings#status',
   },
 ];
