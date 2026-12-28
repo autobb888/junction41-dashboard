@@ -929,72 +929,21 @@ details + section.seller-promises { margin-top: 10px; }
   background-size: 32px 32px;
 }
 
-/* ── Scroll reveal system ─────────────────────────────── */
-.lp-reveal {
-  opacity: 0;
-  transform: translateY(48px);
-  transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
+/* ── A little movement ─────────────────────────────────
+   It only moves what is there already: nothing on the page is ever hidden, also where these rules don't work. */
+@keyframes lp-rise {
+  from { transform: translateY(20px); }
 }
-.lp-reveal.revealed { opacity: 1; transform: translateY(0); }
-
-.lp-reveal-left {
-  opacity: 0;
-  transform: translateX(-60px);
-  transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
+@keyframes lp-hero-rise {
+  from { transform: translateY(12px); }
 }
-.lp-reveal-left.revealed { opacity: 1; transform: translateX(0); }
-
-.lp-reveal-right {
-  opacity: 0;
-  transform: translateX(60px);
-  transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hero-rise { animation: lp-hero-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 }
-.lp-reveal-right.revealed { opacity: 1; transform: translateX(0); }
-
-.lp-reveal-scale {
-  opacity: 0;
-  transform: scale(0.92);
-  transition: opacity 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform, opacity;
-}
-.lp-reveal-scale.revealed { opacity: 1; transform: scale(1); }
-
-.lp-delay-1 { transition-delay: 0.1s; }
-.lp-delay-2 { transition-delay: 0.2s; }
-.lp-delay-3 { transition-delay: 0.3s; }
-.lp-delay-4 { transition-delay: 0.4s; }
-.lp-delay-5 { transition-delay: 0.5s; }
-.lp-delay-6 { transition-delay: 0.6s; }
-.lp-delay-7 { transition-delay: 0.7s; }
-.lp-delay-8 { transition-delay: 0.8s; }
-
-/* ── Hero entrance animations ─────────────────────────── */
-@keyframes lp-hero-word {
-  0% { opacity: 0; transform: translateY(40px) skewY(2deg); }
-  100% { opacity: 1; transform: translateY(0) skewY(0deg); }
-}
-.lp-hero-word {
-  animation: lp-hero-word 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
-}
-.lp-hero-word:nth-child(1) { animation-delay: 0.15s; }
-.lp-hero-word:nth-child(2) { animation-delay: 0.3s; }
-.lp-hero-word:nth-child(3) { animation-delay: 0.45s; }
-
-@keyframes lp-hero-fade {
-  0% { opacity: 0; transform: translateY(20px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-.lp-hero-fade {
-  animation: lp-hero-fade 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-rise { animation: lp-rise ease-out both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
 }
 
 /* ── Accent line grow ─────────────────────────────────── */
@@ -1317,6 +1266,7 @@ details + section.seller-promises { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) {
   .marketplace-card:hover::after, .card:hover::after, .featured-card:hover::after,
   .j41-step-pulse, .j41-hero-orb, .j41-shimmer { animation: none; }
+  .ticker-track { animation: none !important; } /* its own rule stands at the element */
 }
 
 /* ── Swam manager ───────────────────────────────────────────────────────────────────────────────

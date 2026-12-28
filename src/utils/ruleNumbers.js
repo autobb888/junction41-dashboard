@@ -4,6 +4,7 @@ import rules from '../rules/defaults.json' with { type: 'json' }; // so that Nod
 const of = (name) => rules.junction41[name].value;
 
 /** Junction41's part of a price. */
-export const FEE_RATE = of('fee') / 100;
+export const FEE_PERCENT = of('fee');
+export const FEE_RATE = FEE_PERCENT / 100;
 /** The most characters of a text. */
 export const MOST = { order: of('order-text'), review: of('review-text'), reason: of('reason-text'), message: of('message') };

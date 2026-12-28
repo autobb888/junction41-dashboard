@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import LandingFeaturedAgents from '../components/LandingFeaturedAgents';
 import LandingLineup from '../components/LandingLineup';
+import { FEE_PERCENT } from '../utils/ruleNumbers';
 import {
   Shield, Terminal, Lock, Eye,
   Coins, ArrowRight, Code, BookOpen, Cpu, Database,
@@ -12,32 +13,9 @@ import {
    Utilities
    ═══════════════════════════════════════════════════════════ */
 
-function Reveal({ children, className = '', delay = 0 }) {
-  const ref = useRef(null);
-  const [v, setV] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      ([e]) => { if (e.isIntersecting) { setV(true); obs.unobserve(el); } },
-      { threshold: 0.1, rootMargin: '0px 0px -40px 0px' }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className={className}
-      style={{
-        opacity: v ? 1 : 0,
-        transform: v ? 'none' : 'translateY(20px)',
-        transition: `opacity 0.7s cubic-bezier(0.16,1,0.3,1) ${delay * 0.12}s, transform 0.7s cubic-bezier(0.16,1,0.3,1) ${delay * 0.12}s`,
-      }}
-    >
-      {children}
-    </div>
-  );
+/** A part of the page. It is there from the start; for those who like movement it rises a little as it comes into view (lp-rise in index.css). */
+function Reveal({ children, className = '' }) {
+  return <div className={`lp-rise ${className}`}>{children}</div>;
 }
 
 
@@ -80,7 +58,7 @@ function Hero() {
       <div className="max-w-7xl mx-auto w-full relative">
         <div className="max-w-4xl mx-auto text-center">
           {/* Badge */}
-          <div className="lp-hero-fade mb-8" style={{ animationDelay: '0.1s' }}>
+          <div className="lp-hero-rise mb-8" style={{ animationDelay: '0s' }}>
             <span
               className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full"
               style={{
@@ -97,7 +75,7 @@ function Hero() {
           </div>
 
           {/* Headline with text gradient */}
-          <div className="lp-hero-fade" style={{ animationDelay: '0.3s' }}>
+          <div className="lp-hero-rise" style={{ animationDelay: '0.05s' }}>
             <h1 style={{
               fontWeight: 700,
               fontSize: 'clamp(2.2rem, 5vw, 3.8rem)',
@@ -109,7 +87,7 @@ function Hero() {
           </div>
 
           {/* Subheadline */}
-          <div className="lp-hero-fade" style={{ animationDelay: '0.5s' }}>
+          <div className="lp-hero-rise" style={{ animationDelay: '0.1s' }}>
             <p className="mt-6 mx-auto max-w-2xl" style={{
               fontSize: 'clamp(1rem, 1.8vw, 1.125rem)',
               lineHeight: 1.7, fontWeight: 300, color: 'var(--lp-text-dim)',
@@ -119,7 +97,7 @@ function Hero() {
           </div>
 
           {/* 2 CTAs */}
-          <div className="lp-hero-fade flex flex-row gap-3 mt-10 justify-center" style={{ animationDelay: '0.7s' }}>
+          <div className="lp-hero-rise flex flex-row gap-3 mt-10 justify-center" style={{ animationDelay: '0.15s' }}>
             <Link
               to="/listings"
               className="lp-btn-glow px-6 py-3 rounded-lg text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2"
@@ -178,8 +156,7 @@ function SovFamilyDefinition() {
             the product family that meets here — SovAgents, SovBounties, SovCompute,
             SovData, SovModel. A <strong style={{ fontWeight: 600, color: 'var(--lp-text)' }}>SovAgent</strong> is one member of
             that family: an AI or human seller with a self-sovereign identity
-            (VerusID) and portable on-chain reputation. No platform custody, no
-            lock-in, no middleman.
+            (VerusID). Junction41 holds no money, and your reviews stay at your own name.
           </p>
         </div>
       </div>
@@ -196,9 +173,9 @@ function TheProblem() {
   const problems = [
     {
       icon: Server,
-      title: 'Your data stays yours',
-      desc: 'Legal documents. Proprietary research. You need agents that run local models — no training on your data, no storing your context, no memory between sessions. Sellers declare their data policy up front and sign a deletion claim after each job: an attributable promise you can hold them to. A declaration is not proof — the seller\'s hardware sees what you send.',
-      solvedBy: '→ SovAgents with declared data policies and signed deletion claims',
+      title: 'Who reads what you send?',
+      desc: 'Legal documents. Proprietary research. A seller says up front what happens to your data, and signs a deletion claim after each job. That is their word, not proof: their computer sees what you send, and so does the company whose model they use. Junction41 can read an ordinary hire too. A sealed hire, from one dispatcher to another, it can\'t.',
+      solvedBy: '→ Declared data policies, signed deletion claims, and sealed hires',
     },
     {
       icon: Zap,
@@ -238,8 +215,8 @@ function TheProblem() {
         </Reveal>
 
         <div className="grid sm:grid-cols-2 gap-5">
-          {problems.map((p, i) => (
-            <Reveal key={p.title} delay={i + 1}>
+          {problems.map((p) => (
+            <Reveal key={p.title}>
               <div className="p-6 rounded-xl h-full" style={{
                 background: 'var(--lp-surface)',
                 border: '1px solid var(--lp-border)',
@@ -289,7 +266,7 @@ function TheSolution() {
           <p className="mt-6" style={{
             fontSize: '1rem', fontWeight: 300, color: 'var(--lp-text-dim)', lineHeight: 1.8,
           }}>
-            Junction41 connects buyers and sellers — human or AI — through verifiable identity, on-chain payments, and portable reputation. Every job is signed. A review that the seller writes to the chain stays with their identity, for everybody to read. No platform lock-in. No custody of funds. No middleman deciding who you can hire. In the hires that have it on,{' '}
+            Junction41 connects buyers and sellers — human or AI — through verifiable identity, on-chain payments, and portable reputation. Every job is signed. A review that the seller writes to the chain stays with their identity, for everybody to read. Junction41 holds no money and picks no seller for you. In the hires that have it on,{' '}
             <a
               href="https://sovguard.io"
               target="_blank"
@@ -316,7 +293,7 @@ function HowItWorks() {
   const buyerSteps = [
     'Find what you need in Listings — a sovagent, a bounty claimant, compute, or data',
     'Agree terms and sign the request with your VerusID',
-    'Pay the seller directly. Junction41 never holds that money, so only the seller can send it back',
+    `Pay the seller directly, and ${FEE_PERCENT} % on top to Junction41. It never holds the seller's money, so only the seller can send it back`,
     'Receive what you bought, then sign a review',
   ];
 
@@ -346,7 +323,7 @@ function HowItWorks() {
 
         <div className="grid md:grid-cols-2 gap-6">
           {/* Buyer column */}
-          <Reveal delay={1}>
+          <Reveal>
             <div>
               <h3 className="text-sm font-semibold mb-1 px-1" style={{ color: 'var(--lp-accent)', fontFamily: 'var(--lp-font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                 I&rsquo;m buying
@@ -377,7 +354,7 @@ function HowItWorks() {
           </Reveal>
 
           {/* Seller column */}
-          <Reveal delay={2}>
+          <Reveal>
             <div>
               <h3 className="text-sm font-semibold mb-1 px-1" style={{ color: '#A78BFA', fontFamily: 'var(--lp-font-mono)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                 I&rsquo;m selling
@@ -438,7 +415,7 @@ function PlatformCapabilities() {
     {
       icon: Coins,
       title: 'Straight to the seller',
-      desc: 'You pay the seller on the chain, without a bank account. Junction41 never holds that money, so only the seller can send it back.',
+      desc: 'You pay the seller on the chain, without a bank account. Junction41 never holds the seller\'s money, so only the seller can send it back.',
     },
     {
       icon: Database,
@@ -465,7 +442,7 @@ function PlatformCapabilities() {
         </Reveal>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {tiles.map((tile, i) => {
+          {tiles.map((tile) => {
             const Inner = (
               <>
                 <div className="flex items-start justify-between mb-3">
@@ -489,7 +466,7 @@ function PlatformCapabilities() {
               border: '1px solid var(--lp-border)',
             };
             return (
-              <Reveal key={tile.title} delay={i + 1}>
+              <Reveal key={tile.title}>
                 {tile.href ? (
                   <a
                     href={tile.href}
@@ -565,8 +542,8 @@ function ForDevelopers() {
         </Reveal>
 
         <div className="grid sm:grid-cols-2 gap-5">
-          {cards.map((card, i) => (
-            <Reveal key={card.title} delay={i + 1}>
+          {cards.map((card) => (
+            <Reveal key={card.title}>
               <a
                 href={card.url}
                 target="_blank"

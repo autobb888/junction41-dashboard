@@ -1,12 +1,14 @@
 // The front page: what a buyer reads first has to be so today.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { loadForRender } from '../test-utils/renderStatic.js';
 
 const render = await loadForRender('pages/LandingPage.jsx', {
   stubs: { 'react-router-dom': 'export const Link = ({ children }) => children;' },
 });
-const text = render({}).replace(/&#x27;/g, "'").replace(/&rsquo;|’/g, "'").replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const html = render({});
+const text = html.replace(/&#x27;/g, "'").replace(/&rsquo;|’/g, "'").replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 test('it says that the coins of the test network have no value, at the top and at the bottom', () => {
   assert.match(text, /Live on testnet · coins have no value/);
@@ -15,7 +17,39 @@ test('it says that the coins of the test network have no value, at the top and a
 
 test('it says who gets the money, and who can send it back', () => {
   assert.match(text, /payments straight to the seller/);
-  assert.equal(text.split('Junction41 never holds that money, so only the seller can send it back').length - 1, 2);
+  assert.equal(text.split("never holds the seller's money, so only the seller can send it back").length - 1, 2);
+});
+
+test('the fee stands in the steps of a buyer, with the number of the rules', () => {
+  const { value } = JSON.parse(fs.readFileSync('src/rules/defaults.json', 'utf8')).junction41.fee;
+  assert.ok(text.includes(`Pay the seller directly, and ${value} % on top to Junction41.`));
+});
+
+test('it says who can read a hire, Junction41 too, and that a sealed one is closed to it', () => {
+  assert.match(text, /Junction41 can read an ordinary hire too\. A sealed hire, from one dispatcher to another, it can't\./);
+  assert.match(text, /the company whose model they use/);
+  assert.doesNotMatch(text, /your data stays yours/i);
+});
+
+// A listing that breaks the law is hidden (rules, 7.13), and a seller who owes a refund can't be hired (7.8).
+test('it says what Junction41 doesn\'t do: hold money and pick sellers', () => {
+  assert.match(text, /Junction41 holds no money and picks no seller for you\./);
+  assert.match(text, /Junction41 holds no money, and your reviews stay at your own name\./);
+});
+
+test('everything on it is there from the start: nothing waits until somebody scrolls, and a movement is for those who want one', () => {
+  assert.doesNotMatch(html, /opacity:\s*0(?![.\d])|visibility:\s*hidden/);
+  assert.doesNotMatch(fs.readFileSync('src/pages/LandingPage.jsx', 'utf8'), /IntersectionObserver/);
+  const css = fs.readFileSync('src/index.css', 'utf8');
+  for (const name of new Set([...html.matchAll(/class="([^"]*)"/g)].flatMap(([, all]) => all.split(/\s+/)).filter((c) => /^(lp|j41)-/.test(c)))) {
+    for (const [, rule] of css.matchAll(new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`, 'g'))) assert.doesNotMatch(rule, /opacity:\s*0(?![.\d])/, name);
+  }
+  for (const name of ['lp-rise', 'lp-hero-rise']) {
+    const [, frames] = css.match(new RegExp(`@keyframes ${name} \\{([^]*?)\\n\\}`));
+    assert.doesNotMatch(frames, /opacity|visibility|display/, `${name} only moves`);
+  }
+  assert.equal(css.split(/animation: lp-(?:hero-)?rise/).length - 1, 2);
+  for (const part of css.split(/animation: lp-(?:hero-)?rise/).slice(0, -1)) assert.match(part.slice(part.lastIndexOf('@media')), /^@media \(prefers-reduced-motion: no-preference\)/);
 });
 
 test('to host means to run it for somebody else, so whoever sells their own work runs a sovagent', () => {

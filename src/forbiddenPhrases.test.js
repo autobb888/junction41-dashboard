@@ -85,6 +85,21 @@ const FORBIDDEN = [
     example: 'Switch to VRSCTEST network (Settings → Networks)',
   },
   {
+    find: /\b(no|without( a)?) (platform )?(lock-in|middle ?man)\b/i,
+    why: 'Junction41 stands between the two: it takes a fee, hides a listing that breaks the law, and stops new hires of a seller who owes a refund. What it doesn\'t do is hold money and pick sellers.',
+    example: 'No platform lock-in. No custody of funds. No middleman deciding who you can hire.',
+  },
+  {
+    find: /(from|with) any (wallet|address)|any wallet or address/i,
+    why: 'A payment counts for a hire only when it comes from the buyer\'s VerusID or one of its own addresses. The backend refuses every other one (SENDER_MISMATCH).',
+    example: 'you pay the hire amount from any wallet or address you control',
+  },
+  {
+    find: /each with a record of where it comes from|(every|each|all) (dataset|row)s? (has|have|comes?) [^.]{0,20}(provenance|record of where)/i,
+    why: 'Where a row comes from is a column that a seller can have or leave out (rules, 4.7).',
+    example: 'Datasets, each with a record of where it comes from.',
+  },
+  {
     find: /SQLite|\d+-fix security|route modules|AI-assisted pricing|zero platform control/i,
     in: /public\/|index\.html|README/,
     why: 'Not so: the database is Postgres, the price advice is a table, and the list of old repairs says nothing about today.',

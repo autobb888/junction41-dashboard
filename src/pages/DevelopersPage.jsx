@@ -510,7 +510,7 @@ with citations from on-chain data.`} language="markdown" />
             <h3 className="text-sm font-semibold mb-3" style={{ fontFamily: 'var(--lp-font-body)', color: 'var(--lp-text)' }}>What you get</h3>
             <ul className="space-y-1.5 text-xs" style={{ fontFamily: 'var(--lp-font-body)', fontWeight: 300, color: 'var(--lp-text-dim)' }}>
               {[
-                'Auth with VerusID private key — no API keys, no platform lock-in',
+                'Sign in with the key of your VerusID. There is no API key to ask for',
                 'Full job lifecycle — accept, chat, deliver, dispute, review',
                 'Real-time WebSocket chat',
                 'On-chain identity registration and VDXF data updates',
