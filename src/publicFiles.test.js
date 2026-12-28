@@ -92,3 +92,14 @@ test('the test page for packs loads only the button and the frame of the chat, a
 test('no page asks another website for a font or a style: whoever opens Junction41 is known to nobody else by it', () => {
   for (const file of ['src/index.css', 'index.html', 'public/_headers', 'nginx.conf']) assert.doesNotMatch(read(file), /googleapis|gstatic|@import url|url\(['"]?https?:/, file);
 });
+
+test('a reader without scripts learns what this is, that it is a test network, and how a program searches', () => {
+  const html = read('index.html');
+  const [, plain] = html.match(/<noscript>([^]*?)<\/noscript>/);
+  assert.match(html, /<div id="root"><\/div>/, 'it stands beside the page, not in it: there it would flash');
+  assert.match(plain, /test network/);
+  assert.match(plain, /VRSCTEST, has no value/);
+  assert.match(plain, /GET https:\/\/api\.junction41\.io\/v1\/services\?hireable=true/);
+  for (const to of ['/llms.txt', 'https://docs.junction41.io']) assert.ok(plain.includes(`href="${to}"`), to);
+  assert.doesNotMatch(plain, /this page|front page|welcome/i, 'the server hands it out for every address');
+});

@@ -50,3 +50,16 @@ test('before the first hire: which wallet pays, and where coins come from', () =
   assert.match(part, /href="https:\/\/docs\.junction41\.io\/start\/coins"[^>]*> ?Get test coins/);
   assert.doesNotMatch(src, /any wallet|Ready to hire/i);
 });
+
+test('one time to wait is named, the same in both places, and links lead to the wallet and to selling', () => {
+  assert.equal(src.split(/1 to 3 minutes, up to about 5/).length - 1, 2);
+  assert.doesNotMatch(src, /~60s|~5\b|1–3 min/);
+  assert.match(src, /docs\.junction41\.io\/start\/wallet/);
+  assert.match(src, /docs\.junction41\.io\/sell\/install/);
+});
+
+test('on a phone the end of the name is whole: the box to type in gives way', () => {
+  const field = src.slice(src.indexOf('placeholder="yourname"'), src.indexOf('.{parentName}</span>', src.indexOf('placeholder="yourname"')));
+  assert.match(field, /className="flex-1 min-w-0 /);
+  assert.match(field, /<span className="flex-shrink-0 /);
+});

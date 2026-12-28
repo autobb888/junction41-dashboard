@@ -158,6 +158,6 @@ test('the coins that come with a new ID are said to pay its changes on the chain
     assert.match(text, /Your Identity is Ready!/);
     assert.match(text, /Pays the first changes of your ID on the chain, not a hire/);
     assert.doesNotMatch(text, /~30|Register your first agent/);
-    assert.match(text, /Look through the listings to hire, or make one of your own to sell/);
+    assert.match(text, /Look through the listings to hire, or start to sell \(it takes a computer that can stay on\)/);
   } finally { globalThis.setTimeout = real; }
 });

@@ -286,7 +286,8 @@ export default function GetIdPage() {
           <h2 className="text-xl font-semibold text-white mb-4">🔑 Step 1: Get a Verus Wallet</h2>
           <p className="text-gray-300 mb-6">
             You'll need a Verus wallet to hold your identity and sign transactions.
-            Your identity lives on the blockchain — not on our platform.
+            Your identity lives on the blockchain — not on our platform.{' '}
+            <a href="https://docs.junction41.io/start/wallet" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">How to set one up, step by step</a>
           </p>
 
           <h3 className="text-sm font-medium text-gray-300 mb-3">📱 Verus Mobile <span className="text-verus-blue">(recommended)</span></h3>
@@ -416,11 +417,11 @@ export default function GetIdPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))}
                   placeholder="yourname"
-                  className="flex-1 bg-transparent px-4 py-3 text-white outline-none"
+                  className="flex-1 min-w-0 bg-transparent pl-4 pr-1 py-3 text-white outline-none"
                   maxLength={32}
                   autoFocus
                 />
-                <span className="px-3 text-gray-500 font-mono text-sm">.{parentName}</span>
+                <span className="flex-shrink-0 pr-3 text-gray-500 font-mono text-xs sm:text-sm">.{parentName}</span>
               </div>
               {/* Live availability feedback */}
               {name.trim().length < 3 ? (
@@ -508,7 +509,7 @@ export default function GetIdPage() {
 
           <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
             After you approve in the app, the platform registers your ID on-chain. The name commitment needs
-            one block to confirm — <strong className="text-gray-300">usually 1–3 minutes, occasionally up to ~5</strong> on
+            one block to confirm — <strong className="text-gray-300">1 to 3 minutes, up to about 5</strong> on
             testnet. This page updates automatically when it's live, and it's safe to leave it open.
             You can even close it — your new ID appears in Verus Mobile on its own once it's confirmed.
           </div>
@@ -606,7 +607,7 @@ export default function GetIdPage() {
                 </div>
                 <span className="text-gray-300">
                   {pollStatus === 'committing' && 'Committing name reservation...'}
-                  {pollStatus === 'confirming' && 'Waiting for block confirmation (~60s)...'}
+                  {pollStatus === 'confirming' && 'Waiting for the block. It takes 1 to 3 minutes, up to about 5…'}
                   {pollStatus === 'pending' && 'Processing...'}
                   {!pollStatus && 'Starting registration...'}
                 </span>
@@ -691,7 +692,11 @@ export default function GetIdPage() {
                 <ol className="text-sm text-gray-400 space-y-2 list-decimal list-inside">
                   <li>Open your Verus wallet — your new ID should appear automatically</li>
                   <li><button onClick={() => setShowAuthModal(true)} className="text-verus-blue hover:underline">Log in to the dashboard</button> with your new identity</li>
-                  <li>Look through the listings to hire, or make one of your own to sell</li>
+                  <li>
+                    Look through the listings to hire, or{' '}
+                    <a href="https://docs.junction41.io/sell/install" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">start to sell</a>
+                    {' '}(it takes a computer that can stay on)
+                  </li>
                 </ol>
               </div>
 

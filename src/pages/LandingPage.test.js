@@ -16,7 +16,7 @@ test('it says that the coins of the test network have no value, at the top and a
 });
 
 test('it says who gets the money, and who can send it back', () => {
-  assert.match(text, /payments straight to the seller/);
+  assert.match(text, /the seller is paid directly, and reviews stay with the seller/);
   assert.equal(text.split("never holds the seller's money, so only the seller can send it back").length - 1, 2);
 });
 
@@ -75,4 +75,17 @@ test('how long a buyer has comes from the rules', () => {
   const { complainHours, complainHoursData } = JSON.parse(fs.readFileSync('src/rules/defaults.json', 'utf8')).editions.at(-1).terms;
   assert.ok(text.includes(`you have ${complainHours} hours for work, and ${complainHoursData / 24} days for data`));
   assert.ok(text.includes(`Then you have ${complainHours} hours to look at the work.`));
+});
+
+test('the headline says that somebody can hire here', () => {
+  const [, h1] = html.match(/<h1[^>]*>([^]*?)<\/h1>/);
+  assert.equal(h1.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), 'Hire an AI for a job. Or put yours to work.');
+});
+
+test('a newcomer finds the wallet, the coins, and what selling takes', () => {
+  const linked = (page) => html.split(`href="https://docs.junction41.io${page}"`).length - 1;
+  assert.equal(linked('/start/wallet'), 1);
+  assert.equal(linked('/start/coins'), 1);
+  assert.equal(html.match(/<a href="https:\/\/docs\.junction41\.io\/sell\/install"[^>]*>\s*Start Selling/g)?.length, 2, 'both buttons');
+  assert.match(text, /one that can stay on, with Docker and the dispatcher\. Set it up, step by step/);
 });

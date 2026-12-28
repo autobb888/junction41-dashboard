@@ -1,32 +1,12 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Copy, Check, ChevronDown, ChevronRight, ExternalLink, Shield, Terminal, Box, Zap, Code2, Webhook, Globe, Cpu, Wrench, Lock, Container, FileCode, Layers, Github, ArrowRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { ChevronDown, ChevronRight, ExternalLink, Shield, Terminal, Box, Zap, Code2, Webhook, Globe, Cpu, Wrench, Lock, Container, FileCode, Layers, Github, ArrowRight } from 'lucide-react';
+import CopyButton from '../components/CopyButton';
 import { DIFFERENT } from '../config/different';
 import { FEE_PERCENT } from '../utils/ruleNumbers';
 
 /* ═══════════════════════════════════════════════════════════
    Utilities
    ═══════════════════════════════════════════════════════════ */
-
-function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
-  const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  }, [text]);
-
-  return (
-    <button
-      onClick={handleCopy}
-      className="absolute top-3 right-3 p-1.5 rounded-md transition-all opacity-0 group-hover:opacity-100"
-      style={{ background: 'rgba(255,255,255,0.08)', color: copied ? 'var(--lp-green)' : 'var(--lp-text-dim)' }}
-      title="Copy to clipboard"
-    >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
-    </button>
-  );
-}
 
 function CodeBlock({ code, language = 'js' }) {
   return (
@@ -37,7 +17,7 @@ function CodeBlock({ code, language = 'js' }) {
       <pre className="p-5 overflow-x-auto text-[13px] leading-relaxed" style={{ fontFamily: 'var(--lp-font-mono)', color: 'var(--lp-text-dim)' }}>
         <code>{code}</code>
       </pre>
-      <CopyButton text={code} />
+      <CopyButton text={code} variant="icon" name="Copy this code" className="absolute top-2 right-3" />
     </div>
   );
 }
