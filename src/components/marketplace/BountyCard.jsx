@@ -1,5 +1,6 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Award, Clock, Users, Filter } from 'lucide-react';
+import { useDisplayName } from '../../context/IdentityContext';
 import KindBadge from './KindBadge';
 import WarningBadge from '../WarningBadge';
 
@@ -30,6 +31,8 @@ const STATUS = {
  */
 export default function BountyCard({ bounty }) {
   const navigate = useNavigate();
+  const page = `/bounties/${bounty.id}`;
+  const poster = useDisplayName(bounty.poster_verus_id);
   const status = STATUS[bounty.status] || STATUS.open;
   const remaining = timeRemaining(bounty.application_deadline);
   const applicants = bounty.application_count || 0;
@@ -37,7 +40,7 @@ export default function BountyCard({ bounty }) {
 
   return (
     <div
-      onClick={() => navigate(`/bounties/${bounty.id}`)}
+      onClick={() => navigate(page)}
       className="marketplace-card group relative rounded-xl lp-featured-card-hover"
       style={{ cursor: 'pointer', height: '100%', display: 'flex', flexDirection: 'column' }}
     >
@@ -52,11 +55,11 @@ export default function BountyCard({ bounty }) {
           <Award size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-white" style={{ display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-            {bounty.title}
-          </p>
+          <h3 className="text-sm font-semibold text-white line-clamp-2">
+            <Link to={page} onClick={(e) => e.stopPropagation()} className="text-white hover:underline">{bounty.title}</Link>
+          </h3>
           <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
-            posted by {bounty.poster_verus_id?.slice(0, 10) || 'unknown'}…
+            posted by {poster || 'unknown'}
           </p>
           <WarningBadge account={bounty.poster_verus_id} name={bounty.poster_verus_id} />
         </div>

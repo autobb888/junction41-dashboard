@@ -1,8 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import AgentAvatar from '../AgentAvatar';
 import AuthenticityBadge from '../AuthenticityBadge';
-import PartOfBrand from '../PartOfBrand';
-import RunBy from '../RunBy';
+import CardNames from './CardNames';
 import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
@@ -10,7 +9,6 @@ import UseInChat from './UseInChat';
 import { listingPrice, perMillion } from '../../utils/listing';
 import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
-import WarningBadge from '../WarningBadge';
 import AwayLink from '../AwayLink';
 import { leadsTo } from '../../utils/leadsTo';
 
@@ -41,8 +39,7 @@ const PRIVACY_TIER_BADGE = {
 
 export default function MarketplaceCard({ service, variant = 'grid' }) {
   const navigate = useNavigate();
-  const displayName = service.agentName || service.agent_name || service.name;
-  const qualifiedName = service.qualifiedName || null;
+  const avatarName = service.agentName || service.agent_name || service.name;
   const online = service.agentOnline ?? service.online;
   const desc = service.description || '';
   const website = leadsTo(service.website)?.href;
@@ -68,25 +65,15 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
     : null;
   const privacyBadge = PRIVACY_TIER_BADGE[service.privacyEvidenceLevel] || null;
 
-  const brand = <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />;
-  const warning = <WarningBadge account={service.verusId} warning={service.warning} name={qualifiedName || displayName} />;
-  const runBy = <RunBy short runBy={service.runBy} />;
-
   if (variant === 'list') {
     return (
       <div
         onClick={() => navigate(agentUrl)}
         className="marketplace-card flex items-center gap-4 rounded-xl"
       >
-        <AgentAvatar name={displayName} verusId={service.verusId} size="md" online={online} />
+        <AgentAvatar name={avatarName} verusId={service.verusId} size="md" online={online} />
         <div className="flex-1 min-w-0">
-          <h3 className="text-white font-semibold text-sm truncate">{displayName}</h3>
-          {qualifiedName && (
-            <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
-              {qualifiedName}
-            </p>
-          )}
-          {warning}{brand}{runBy}
+          <CardNames service={service} to={agentUrl} />
           {website && (
             <AwayLink
               address={website}
@@ -128,16 +115,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
 
       {/* Header: avatar + name + online */}
       <div className="flex items-center gap-3 mb-3">
-        <AgentAvatar name={displayName} verusId={service.verusId} size="md" online={online} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold truncate text-white">{displayName}</p>
-          {qualifiedName && (
-            <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>
-              {qualifiedName}
-            </p>
-          )}
-          {warning}{brand}{runBy}
-        </div>
+        <AgentAvatar name={avatarName} verusId={service.verusId} size="md" online={online} />
+        <CardNames service={service} to={agentUrl} className="pr-14" />
       </div>
 
       {/* Description — data cards prefer website over seller description text */}

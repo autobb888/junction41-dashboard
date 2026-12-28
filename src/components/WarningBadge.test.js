@@ -196,7 +196,7 @@ test('names on the page: beside a VerusID, a bounty\'s poster, a card and in SWA
   assert.deepEqual(accountsOf(asked[0]).sort(), [buyer, poster, seller, sovagent].sort());
   const at = (id) => m.textOf(m.find((n) => n.props.id === id)).replace(/\s+/g, ' ');
   assert.match(at('name'), new RegExp(`name of ${buyer.slice(0, 5)}@ Warning`), 'right after the name');
-  assert.match(at('bounty'), /posted by \S+ ?… Warning/);
+  assert.match(at('bounty'), new RegExp(`posted by name of ${poster.slice(0, 5)} Warning`));
   assert.match(at('card'), /Haiku Warning/);
   assert.match(at('swam'), /Warning/);
 });

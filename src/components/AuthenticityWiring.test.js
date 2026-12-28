@@ -61,13 +61,13 @@ test('search results show the score and tier only (the badge, never the card), f
 });
 
 test('I-1: list pages make no per-seller authenticity read, and the marketplace drops the unused featured fetch', () => {
-  for (const f of ['src/pages/MarketplacePage.jsx', 'src/pages/ComputeMarketplacePage.jsx', 'src/components/marketplace/MarketplaceSearchBar.jsx', 'src/components/LandingFeaturedAgents.jsx']) {
+  for (const f of ['src/hooks/useServices.js', 'src/pages/MarketplacePage.jsx', 'src/pages/ComputeMarketplacePage.jsx', 'src/components/marketplace/MarketplaceSearchBar.jsx', 'src/components/LandingFeaturedAgents.jsx']) {
     const src = read(f);
     assert.doesNotMatch(src, /loadAuthenticity|useAuthenticity|\/authenticity`|enrichWith/, f);
   }
   const market = read('src/pages/MarketplacePage.jsx');
   assert.doesNotMatch(market, /\/v1\/services\/featured/);
-  assert.match(market, /authenticity: listingSummary\(s\)/, 'the tier filter and the flagged split read the row');
+  assert.match(read('src/hooks/useServices.js'), /authenticity: listingSummary\(row\)/, 'the tier filter and the flagged split read the row');
 });
 
 test('I-1: listing cards show the public star rating from the row, labelled as the public rating', () => {
