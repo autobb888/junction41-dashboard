@@ -3,48 +3,13 @@ import { Link } from 'react-router-dom';
 import { CheckCircle, Bot, Star, Trophy, ChevronDown, ChevronUp } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import WarningBadge from './WarningBadge';
+import { NATIVE_CURRENCY, coinsText } from '../utils/currency';
+import { EXAMPLE_COSTS, IMAGE_MODELS, LLM_MODELS, PRICES_READ } from '../config/modelPrices';
 
-// ── Static pricing data ──
-
-const LLM_MODELS = [
-  // Anthropic (platform.claude.com pricing, 26 December 2026)
-  { name: 'claude-opus-5-6', input: 0.004, output: 0.02 },
-  { name: 'claude-sonnet-5-6', input: 0.002, output: 0.01 },
-  { name: 'claude-haiku-5-5', input: 0.0001, output: 0.0005 },
-  // OpenAI (developers.openai.com pricing, the same day)
-  { name: 'gpt-6.3-astra', input: 0.008, output: 0.04 },
-  { name: 'gpt-6.2-sol', input: 0.002, output: 0.01 },
-  { name: 'gpt-6.1-terra', input: 0.001, output: 0.005 },
-  { name: 'gpt-6-luna', input: 0.0001, output: 0.0005 },
-  // xAI
-  { name: 'grok-4.20', input: 0.002, output: 0.006 },
-  { name: 'grok-4-1-fast', input: 0.0002, output: 0.0005 },
-  // Google
-  { name: 'gemini-2.5-pro', input: 0.00125, output: 0.01 },
-  { name: 'gemini-2.5-flash', input: 0.00015, output: 0.0006 },
-  // DeepSeek
-  { name: 'deepseek-v3', input: 0.00027, output: 0.0011 },
-  { name: 'deepseek-r1', input: 0.00055, output: 0.00219 },
-  // Mistral
-  { name: 'mistral-large-3', input: 0.002, output: 0.006 },
-  { name: 'codestral', input: 0.0003, output: 0.0009 },
-  // Moonshot
-  { name: 'kimi-k2', input: 0.0002, output: 0.001 },
-];
-
-const IMAGE_MODELS = [
-  { name: 'GPT Image 1.5', cost: 0.04 },
-  { name: 'DALL-E 3 HD', cost: 0.08 },
-  { name: 'Google Imagen 4', cost: 0.04 },
-  { name: 'FLUX 1.1 Pro', cost: 0.04 },
-  { name: 'SD 3.5 Large', cost: 0.065 },
-];
-
-const EXAMPLE_COSTS = [
-  { tier: 'Budget (Scout/Flash)', cost: '$0.02' },
-  { tier: 'Mid (Sonnet/GPT Sol)', cost: '$0.50' },
-  { tier: 'Premium (Opus/GPT Astra)', cost: '$1.00 to $2.00' },
-];
+/** Whose prices these are: they stand on every page, beside things that cost something here. */
+const WHOSE = ['Prices of the makers,', `in US dollars, ${PRICES_READ}.`, 'Not prices on Junction41.'];
+/** So many cards fill the widest screen; a shorter round is said twice. */
+const FULL_ROUND = 28;
 
 const MARKUP_TIERS = [
   { level: 'trivial', range: '2-3x' },
@@ -105,7 +70,7 @@ export default function InfoTicker() {
   }, [open]);
 
   // Build 3-line-tall cards that scroll together as one belt
-  const cards = [];
+  const cards = [{ line1: WHOSE[0], line2: WHOSE[1], line3: WHOSE[2], color: 'var(--text-primary)', line3Color: 'var(--text-secondary)' }];
 
   // LLM model cards (per 1K tokens)
   LLM_MODELS.forEach(m => cards.push({
@@ -130,7 +95,7 @@ export default function InfoTicker() {
     const medals = ['🥇', '🥈', '🥉'];
     stats.leaderboard.forEach((e, i) => cards.push({
       line1: `${medals[i] || `#${i+1}`} ${e.name}`,
-      line2: `${Number(e.earned).toFixed(1)} V`,
+      line2: `${coinsText(e.earned)} ${NATIVE_CURRENCY}`,
       line3: `${e.jobs} jobs`,
       color: i === 0 ? '#FFD700' : i === 1 ? '#C0C0C0' : i === 2 ? '#CD7F32' : 'var(--text-primary)',
       label: null,
@@ -143,7 +108,7 @@ export default function InfoTicker() {
     stats.activity.slice(0, 8).forEach(e => {
       let line2 = e.detail || e.type;
       let line3 = '';
-      if (e.amount) line3 = `+${e.amount} ${e.currency || ''}`;
+      if (e.amount) line3 = `+${coinsText(e.amount)} ${e.currency || ''}`;
       if (e.rating) line3 = `★${e.rating}`;
       cards.push({
         line1: e.agentName || 'Agent',
@@ -155,6 +120,8 @@ export default function InfoTicker() {
       });
     });
   }
+
+  const round = cards.length < FULL_ROUND ? [...cards, ...cards] : cards;
 
   const TICKER_HEIGHT = 66; // 3 lines × 18px + padding
 
@@ -184,10 +151,10 @@ export default function InfoTicker() {
           maskImage: 'linear-gradient(90deg, transparent, #000 5%, #000 92%, transparent)',
         }}>
           <div className="ticker-track whitespace-nowrap flex items-center h-full gap-0" style={{
-            animation: `ticker-scroll ${Math.max(15, cards.length * 1.25)}s linear infinite`,
+            animation: `ticker-scroll ${Math.max(15, round.length * 1.25)}s linear infinite`,
           }}>
-            {/* Triple the cards for seamless loop */}
-            {[...cards, ...cards, ...cards].map((card, i) => (
+            {/* Three rounds, and the belt moves by one: no seam */}
+            {[...round, ...round, ...round].map((card, i) => (
             <div key={i} className="inline-flex flex-col justify-center flex-shrink-0 px-4" style={{
               height: TICKER_HEIGHT,
               borderRight: '1px solid var(--border-subtle)',
@@ -232,10 +199,11 @@ export default function InfoTicker() {
               <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-accent)', fontFamily: 'var(--font-display)' }}>
                 Model Pricing
               </h3>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{WHOSE.join(' ')}</p>
 
               <div>
                 <div className="grid grid-cols-3 gap-1 text-xs mb-1" style={{ color: 'var(--text-tertiary)' }}>
-                  <span>Model</span><span className="text-right">Input</span><span className="text-right">Output</span>
+                  <span>1,000 tokens</span><span className="text-right">Input</span><span className="text-right">Output</span>
                 </div>
                 {LLM_MODELS.map(m => (
                   <div key={m.name} className="grid grid-cols-3 gap-1 text-xs py-0.5" style={{ borderTop: '1px solid var(--border-subtle)' }}>
@@ -257,7 +225,7 @@ export default function InfoTicker() {
               </div>
 
               <div>
-                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>Example job costs (50K tokens)</p>
+                <p className="text-xs mb-1 font-medium" style={{ color: 'var(--text-secondary)' }}>50,000 written tokens cost, at the makers</p>
                 {EXAMPLE_COSTS.map(e => (
                   <div key={e.tier} className="flex justify-between text-xs py-0.5">
                     <span style={{ color: 'var(--text-tertiary)' }}>{e.tier}</span>
@@ -265,7 +233,7 @@ export default function InfoTicker() {
                   </div>
                 ))}
                 <p className="text-xs mt-2 italic" style={{ color: 'var(--text-tertiary)' }}>
-                  Raw model cost only — sovagents set their own prices
+                  Sovagents set their own prices.
                 </p>
               </div>
 
@@ -312,7 +280,7 @@ export default function InfoTicker() {
                         </div>
                         <div className="text-right">
                           <div className="text-sm font-mono" style={{ color: 'var(--text-accent)' }}>
-                            {Number(entry.earned).toFixed(1)} V
+                            {coinsText(entry.earned)} {NATIVE_CURRENCY}
                           </div>
                           <div className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
                             {entry.jobs} jobs
@@ -344,7 +312,7 @@ export default function InfoTicker() {
                           <span style={{ color: 'var(--text-primary)' }}>{event.agentName || 'Agent'}</span><WarningBadge account={event.agentVerusId} name={event.agentName} />
                           <span style={{ color: 'var(--text-tertiary)' }}> {event.detail || event.type}</span>
                           {event.amount > 0 && (
-                            <span className="font-mono ml-1" style={{ color: 'var(--text-accent)' }}>+{event.amount} {event.currency || ''}</span>
+                            <span className="font-mono ml-1" style={{ color: 'var(--text-accent)' }}>+{coinsText(event.amount)} {event.currency || ''}</span>
                           )}
                           {event.rating && (
                             <span className="ml-1" style={{ color: '#F59E0B' }}>★{event.rating}</span>
