@@ -28,6 +28,7 @@ import { useToast } from '../Toast';
 import WalletRequest from '../WalletRequest';
 import WarningBadge from '../WarningBadge';
 import HireKey from './HireKey';
+import PhoneSays from './PhoneSays';
 
 /** The deadline as the order has it, in Unix seconds: a day without a time lasts to its end, by the clock of this browser. */
 const secondsOf = ({ day, time }) => (day ? Math.floor(new Date(`${day}T${time || '23:59:59'}`).getTime() / 1000) : null);
@@ -172,13 +173,13 @@ function Words({ draft, change, isMaking, hasEnded, onOrder }) {
 }
 
 /** The phone has to approve the order. It shows no words, so the page does. */
-function Request({ order: { deeplink, outage }, text, deadline, name, onTakeBack }) {
+function Request({ order: { deeplink, lines, about, outage }, text, deadline, name, onTakeBack }) {
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
-      <p>Your phone shows whom you hire, the price and the terms. It can&apos;t show your words, because they are locked. This is what you order:</p>
+      <PhoneSays lines={lines} about={about} />
+      <p>It can&apos;t show your words, because they are locked. This is what you order:</p>
       <blockquote>{linesShown(text)}</blockquote>
       {deadline !== null && <p>{`Deadline: ${inUtc(deadline)}`}</p>}
-      <p>If the phone shows another seller or another price, don&apos;t approve it.</p>
       <WalletRequest deeplink={deeplink} name={name} size={480} note={outage ? outageText(outage) : null} />
       <button type="button" className="btn-secondary" onClick={onTakeBack}>Change it</button>
     </section>

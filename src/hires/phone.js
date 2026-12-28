@@ -1,0 +1,98 @@
+// What the person signs on their phone, by way of Junction41: an order, or a later step of a hire. No link goes out before it was held against what
+// this browser asked for. A request that waits is kept, so that another tab, or this one after it was loaded again, goes on with it.
+import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { READS } from '../utils/reads.js';
+import { codeOf } from './codes.js';
+
+const RAIL = '/v1/jobs/sealed-consent';
+const POLL_LIMIT_MS = 15_000;
+const KEPT_MS = 15 * 60_000; // longer than Junction41 lets a request wait
+
+const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || status === 429 || status >= 500;
+
+/**
+ * Who the two are, as the page shows it beside the code and as the phone's lines say it. Something that Junction41 doesn't say stays missing: then no line can be
+ * made of it, and nothing is asked.
+ */
+const aboutOf = (given) => given && { sellerName: given.sellerName, buyerName: given.buyerName, runBy: given.runBy, warning: given.warning };
+
+/** `check(deeplink, about)` is one of the SDK's: it throws where the request isn't the one, and else gives the lines. */
+function held(check, deeplink, about) {
+  try { return check(deeplink, about).lines; } catch (e) { throw e.code === 'HIRE_VALUE' ? failure('SIGN_REQUEST_WRONG', { field: e.field }) : e; }
+}
+
+/**
+ * A request has a name in the store, and stands as one of
+ *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands
+ *   { is: 'refused', code }                      it can't be done any more, and nothing was
+ *   { is: 'ended' }                              nobody approved it in time, or it was taken back
+ *   or what `done` made of it.
+ */
+export function createPhone({ locks, now }) {
+  const shown = ({ page, deeplink, lines, about }) => ({ is: 'asked', ...page, deeplink, lines, about });
+
+  /** `page` goes to the page each time, `rest` stays here. Null: this very text was signed and done before. */
+  async function ask(store, name, { body, reads = READS, check, page, rest }) {
+    const asking = jsonBody(body);
+    const headers = { ...asking.headers, 'X-J41-Reads': reads };
+    const given = await fetchWithin(`${RAIL}/challenge`, { method: 'POST', ...asking, headers, ms: PRESS_LIMIT_MS });
+    if (body.jobId && !given.challengeId) return null;
+    if (!given.deeplink) throw failure('SIGN_REQUEST_WRONG', { field: 'request' });
+    const about = aboutOf(given.about);
+    const { challengeId, deeplink } = given;
+    const made = { ...rest, page, reads, challengeId, deeplink, lines: held(check, deeplink, about), about, at: now(), until: now() + KEPT_MS };
+    await store.put(name, made);
+    return shown(made);
+  }
+
+  /** How it stands now. Once the phone has approved it, this does what was signed. `done(kept, { jobId, result })` gives what is said of it from then on. */
+  async function at(store, name, done) {
+    const one = await store.get(name);
+    if (!one) return { is: 'ended' };
+    if (one.end) return one.end;
+    try {
+      const is = await fetchWithin(`${RAIL}/status/${encodeURIComponent(one.challengeId)}`, { ms: POLL_LIMIT_MS });
+      if (is.status === 'completed') return await finish(store, name, one, done, is);
+      if (is.status === 'refused') return await gone(store, name, one, { is: 'refused', code: codeOf(is.code) });
+      if (is.status === 'expired') return await gone(store, name, one, { is: 'ended' });
+      if (is.status !== 'awaiting_confirm') return shown(one);
+      return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done));
+    } catch (e) {
+      if (isTrouble(e)) return { ...shown(one), outage: codeOf(e.code) };
+      if (e.status === 404 || e.code === 'EXPIRED') return gone(store, name, one, { is: 'ended' });
+      throw e;
+    }
+  }
+
+  async function confirm(store, name, { challengeId }, done) {
+    const one = await store.get(name);
+    if (one?.end) return one.end; // another tab was first
+    if (one?.challengeId !== challengeId) return { is: 'ended' }; // it was taken back
+    let made;
+    try {
+      made = await fetchWithin(`${RAIL}/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST', headers: { 'X-J41-Reads': one.reads }, ms: PRESS_LIMIT_MS });
+    } catch (e) {
+      if (isTrouble(e) || [401, 404].includes(e.status) || e.code === 'EXPIRED') throw e;
+      if (e.code === 'CHALLENGE_USED' || e.code === 'NOT_READY') return shown(one); // the next look says what became of it
+      return gone(store, name, one, { is: 'refused', code: codeOf(e.code) });
+    }
+    return finish(store, name, one, done, made);
+  }
+
+  /** What became of it stays for a moment, for a tab that slept. */
+  async function finish(store, name, one, done, made) {
+    const end = await done(one, made).catch(async (e) => { await store.drop(name); throw e; });
+    await store.put(name, { end, until: now() + KEPT_MS });
+    return end;
+  }
+  /** Only this request goes: another one can have its name by now. */
+  const gone = (store, name, { challengeId }, how) => store.change(name, (saved) => ({ value: saved?.challengeId === challengeId ? undefined : saved, result: how }));
+
+  /** The person takes it back: nobody confirms it any more, whatever the phone does. Unless it was done first. */
+  const drop = (store, name) => locks.request(`j41-hires/${name}`, () => store.change(name, (saved) => (saved?.end ? { value: saved, result: saved.end } : { value: undefined, result: { is: 'ended' } })));
+
+  /** The one that waits under this name, or null. */
+  const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId ? { ...one, shown: shown(one) } : null; };
+
+  return { ask, at, drop, waiting };
+}

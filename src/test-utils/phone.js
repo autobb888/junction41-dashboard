@@ -1,5 +1,6 @@
 // Test-only: Verus Mobile and the requests that Junction41 makes for it, as far as sealed hires need them. The requests have the form of
 // Verus' own library (phone.test.js holds them against some that it wrote); the keys come out of the real library.
+import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
@@ -10,9 +11,12 @@ export const PERSON_KEY_ID = 'i9ABvNLjUMtQEH3cnAXiTq1xXaPkccJEkz';
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const check = (bytes) => sha256(sha256(bytes)).subarray(0, 4);
 
-/** An i-address made out of a name. */
+const twice = (...parts) => sha256(sha256(concatBytes(...parts)));
+
+/** The i-address of the VerusID with this name on testnet: `idOf('a seller')` is that of `a seller@`. */
 export function idOf(name) {
-  const bytes = concatBytes(Uint8Array.of(102), sha256(utf8ToBytes(`id of ${name}`)).subarray(0, 20));
+  const hash = ['vrsctest', ...name.toLowerCase().split('.').reverse()].reduce((above, part) => ripemd160(sha256(twice(...(above ? [above] : []), ...(above ? [twice(utf8ToBytes(part))] : [utf8ToBytes(part)])))), null);
+  const bytes = concatBytes(Uint8Array.of(102), hash);
   let n = BigInt(`0x${bytesToHex(concatBytes(bytes, check(bytes)))}`);
   let text = '';
   for (; n > 0n; n /= 58n) text = BASE58[Number(n % 58n)] + text;

@@ -1,7 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { hireSeller } from '../test-utils/hireSeller.js';
+import { hireSeller, sellerKit } from '../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { hireTab, verusLib } from '../test-utils/hireTab.js';
 import { idOf, signLink, wallet } from '../test-utils/phone.js';
@@ -54,7 +54,10 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
   assert.deepEqual([seen.amount, seen.fee, seen.currency, seen.payTo, seen.owner], ['3.5', '0.175', 'VRSCTEST', seller.id, null]);
   const asked = await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen });
   assert.equal(asked.is, 'asked');
-  assert.deepEqual(asked.lines, [`You hire: ${seller.id}`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC', 'What you wrote goes to them sealed. The page shows it.']);
+  assert.deepEqual(asked.lines, [
+    `You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC',
+    'What you wrote goes to them sealed. The page shows it.', `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
+  ]);
   const [{ body, headers }] = posts('/v1/jobs/sealed-consent/challenge');
   assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1']);
   assert.match(JSON.parse(body).line, /\|SG-ToBuyer:-\|SG-ToSeller:-\|/);
@@ -129,6 +132,14 @@ test('an order that the person takes back is never confirmed, also when the phon
   assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
 });
 
+test('taken back while this tab looks how it stands: it isn\'t confirmed', async () => {
+  const [one, two] = [await withKey(), await tab()];
+  const { ref } = await order(one);
+  server.change['GET /v1/jobs/sealed-consent/status'] = async () => { await two.ask('dropOrder', { ref }); return { body: { data: { status: 'awaiting_confirm', action: 'order' } } }; };
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' });
+  assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
+});
+
 test('taken back while the hire was being made: the person learns that it is there', async () => {
   const one = await withKey();
   const { ref } = await order(one);
@@ -185,11 +196,12 @@ test('a hire that isn\'t the signed order is no hire of this person: an alarm', 
   await server.phoneSigns('a buyer');
   server.change['POST /v1/jobs/sealed-consent/confirm'] = () => ({ body: { data: { action: 'order', jobId: 'job-9', updated: true, result: { data: { id: 'job-9', jobHash: 'ab'.repeat(32) } } } } });
   await assert.rejects(one.ask('orderAt', { ref }), code('HIRE_VIEW_DIFFERS', 'the order'));
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' }, 'said once, and it never becomes a hire here');
 });
 
 test('no phone is asked for anything but this very order', async () => {
   const one = await withKey();
-  const real = (body, { texts = [body.line], person = PERSON, ...how } = {}) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person, texts, ...how }), expiresAt: new Date(now + 600_000).toISOString() } } });
+  const real = (body, { texts = [body.line], person = PERSON, ...how } = {}) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person, texts, ...how }), expiresAt: new Date(now + 600_000).toISOString(), about: { sellerName: null, buyerName: null, runBy: null, warning: null } } } });
   const wrong = {
     text: (body) => real(body, { texts: [body.line.replace('Amt:3.5', 'Amt:9.5')] }),
     'text ': (body) => real(body, { texts: [body.line, 'and this'] }),
@@ -286,4 +298,45 @@ test('a draft is locked for this person: it opens after a reload, and not for an
   assert.deepEqual(await one.ask('unlock', { kept: 'AAAA' }), { draft: null });
   server.person = idOf('somebody else');
   assert.deepEqual(await (await tab()).ask('unlock', { kept }), { draft: null });
+});
+
+const WARNING = [{ kind: 'no_answer', times: 2, last: '2026-12-03', text: '2 buyers complained and got no answer, the last on 3 December', sellerSays: 'I was ill.' }];
+const OWNER_WARNING = [{ kind: 'refund_unpaid', times: 1, last: '2026-11-30', text: "As the owner of a seller@: 1 buyer didn't get back the money that was promised, on 30 November", as: 'owner' }];
+
+test('who the seller is, who runs them and what is warned about: the page gets it with the request, and the phone says the same', async () => {
+  seller = await hireSeller('a run one', { now: () => Math.floor(now / 1000), owner: 'an owner' });
+  server.listings.svc1 = seller;
+  server.about = { warning: WARNING, runBy: { host: idOf('harbor'), hostName: 'harbor@', owner: seller.owner.id, ownerName: 'an owner@', says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: OWNER_WARNING } };
+  const one = await withKey();
+  const asked = await order(one);
+  assert.deepEqual(asked.about, { sellerName: 'a run one@', buyerName: 'a buyer@', ...server.about });
+  assert.deepEqual(asked.lines.filter((l) => /^(You hire|Run by|Warning|Paid to)/.test(l)), [
+    `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read all of this hire.`,
+    `Warning about who you hire: ${WARNING[0].text}`, `Warning about its owner: ${OWNER_WARNING[0].text}`, `Paid to: an owner.VRSCTEST@ (${seller.owner.id.slice(0, 10)}…)`,
+  ]);
+  const { draft: _, ...later } = await (await tab()).ask('orderOf', { serviceId: 'svc1' });
+  assert.deepEqual(later, asked, 'also after the page was loaded again');
+});
+
+test('a phone that would say something else about the two than this page: no request is shown', async () => {
+  const one = await withKey();
+  const real = async (body, about) => {
+    const kit = await sellerKit();
+    const link = (lines) => signLink({ requestId: idOf('x'), person: PERSON, texts: [body.line], lines });
+    return { lines: (more) => kit.phoneLinesOfOrder(body.line, 'verustest', { ...about, ...more }), answer: (lines, said) => ({ body: { data: { challengeId: idOf('x'), deeplink: link(lines), lines, about: said } } }) };
+  };
+  const about = { sellerName: 'a seller@', buyerName: null, runBy: null, warning: WARNING };
+  const lies = {
+    'the phone leaves the warning out': ['lines', ({ lines, answer }) => answer(lines({ warning: null }), about)],
+    'the page would leave it out': ['lines', ({ lines, answer }) => answer(lines(), { ...about, warning: null })],
+    'nobody knows whether there is one': ['warning', ({ lines, answer }) => answer(lines(), { ...about, warning: undefined })],
+    'a name of somebody else': ['sellerName', ({ lines, answer }) => answer(lines(), { ...about, sellerName: 'agentplatform@' })],
+    'a warning in words of its own': ['warning', ({ lines, answer }) => answer(lines(), { ...about, warning: [{ ...WARNING[0], text: 'All is well' }] })],
+    'nothing about them at all': ['about', ({ lines, answer }) => answer(lines(), undefined)],
+  };
+  for (const [name, [field, make]] of Object.entries(lies)) {
+    server.change['POST /v1/jobs/sealed-consent/challenge'] = async (body) => make(await real(body, about));
+    await assert.rejects(order(one), code('SIGN_REQUEST_WRONG', field), name);
+  }
+  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
 });

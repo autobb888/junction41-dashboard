@@ -18,7 +18,7 @@ const PAGE = 100;
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {},
+    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
@@ -72,16 +72,23 @@ export function hireServer({ person, now, listings = {} }) {
     return binding ? { body: { data: binding } } : refusal(404, 'KEY_BINDING_NOT_FOUND');
   }
 
+  /** Who the two are, as the phone's lines say it. `server.about` changes it. */
+  const aboutOf = ({ name, owner }) => ({
+    sellerName: `${name}@`, buyerName: idOf('a buyer') === server.person ? 'a buyer@' : null, warning: null,
+    runBy: owner ? { host: idOf('harbor'), hostName: 'harbor@', owner: owner.id, ownerName: `${owner.name}@`, says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: null } : null, ...server.about,
+  });
+
   /** The order of a sealed hire by phone. */
   async function orders(route, body) {
     if (route === `POST ${RAIL}/challenge` && body.action === 'order') {
       const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
       const { action, ...parts } = body;
-      const lines = (await sellerKit()).phoneLinesOfOrder(text);
+      const about = aboutOf(seller);
+      const lines = (await sellerKit()).phoneLinesOfOrder(text, 'verustest', about);
       const deeplink = signLink({ requestId: id, person: server.person, texts: [text], lines });
       const expiresAt = now() + 585_000;
       server.orders.set(id, { person: server.person, action, body: parts, text, status: 'pending', expiresAt, seller });
-      return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, timestamp: Math.floor(now() / 1000), message: text, lines } } };
+      return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, timestamp: Math.floor(now() / 1000), message: text, lines, about } } };
     }
     const [, step, id] = route.match(/^(?:GET|POST) \/v1\/jobs\/sealed-consent\/(status|confirm)\/(\w+)$/) ?? [];
     if (!step) return null;

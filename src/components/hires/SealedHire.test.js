@@ -84,8 +84,9 @@ test('from the first look to the hire: price first, then the key, then the words
   await scanKey(m);
   await m.type(WORDS);
   await m.order();
-  assert.match(m.text(), /Your phone shows whom you hire, the price and the terms\. It can't show your words, because they are locked\. This is what you order: ?Translate the marmalade contract into Portuguese\./);
-  assert.match(m.text(), /If the phone shows another seller or another price, don't approve it\./);
+  assert.ok(m.text().replace(/\s+/g, ' ').includes(`Beside the text to sign, your phone shows this: You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…) Listing: Translation Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee`), m.text());
+  assert.match(m.text(), /You sign as: a buyer\.VRSCTEST@ \(\w{10}…\) ?If one of these lines is another one on your phone, don't approve it\./);
+  assert.match(m.text(), /It can't show your words, because they are locked\. This is what you order: ?Translate the marmalade contract into Portuguese\./);
   assert.match(m.link(), /^verus:\/\/1\//);
   assert.equal(server.hires.size, 0);
   await server.phoneSigns('a buyer');
@@ -189,7 +190,7 @@ test('money that would go to another address than before is said too', async () 
 test('another request than the one that was asked for: no code to scan, and an alarm that stays', async () => {
   const m = await withKey();
   await m.type(WORDS);
-  server.change['POST /v1/jobs/sealed-consent/challenge'] = (body) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts: [body.line.replace('Amt:3.5', 'Amt:9.5')] }) } } });
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = (body) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts: [body.line.replace('Amt:3.5', 'Amt:9.5')] }), about: { sellerName: null, buyerName: null, runBy: null, warning: null } } } });
   await m.order();
   const said = "Junction41 sent another request than this browser asked for, so it isn't shown. Load the page again, and tell us if it says this again.";
   assert.equal(m.text().split(said).length, 2, 'once');
@@ -197,6 +198,29 @@ test('another request than the one that was asked for: no code to scan, and an a
   assert.equal(m.link(), undefined);
   await later(120_000);
   assert.ok(m.text().includes(said));
+});
+
+test('while the phone is asked, the page says who the two are and what is warned about: the same lines, and what the seller says to it', async () => {
+  const many = [
+    { kind: 'no_answer', times: 2, last: '2026-12-03', text: '2 buyers complained and got no answer, the last on 3 December', sellerSays: 'I was ill.' },
+    { kind: 'refund_unpaid', times: 1, last: '2026-11-30', text: "1 buyer didn't get back the money that was promised, on 30 November" },
+  ];
+  server.about = { warning: many };
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  const said = () => m.text().replace(/\s+/g, ' ');
+  assert.match(said(), /Warning about who you hire: 2 buyers complained and got no answer, the last on 3 December They say: I was ill\. Warning about who you hire: 1 buyer didn't get back/);
+  assert.equal(said().split('2 buyers complained').length, 2, 'once');
+  await m.press('Change it');
+  // So many that the phone has no room for the sentences: it says how many there are, and the page has all of them.
+  const host = { host: idOf('harbor'), hostName: 'harbor@', owner: idOf('an owner'), ownerName: 'an owner@', says: 'harbor@ runs this sovagent.', warning: many, ownerWarning: many };
+  server.about = { warning: [...many, { kind: 'data_failed', times: 3, last: '2026-10-01', text: '3 buyers got data that failed its check, the last on 1 October' }], runBy: host };
+  await m.order();
+  assert.match(said(), /Warning about who you hire: 3 facts, which the page shows/);
+  assert.match(said(), /3 buyers got data that failed its check, the last on 1 October\./);
+  assert.match(said(), /Warning about harbor@, who runs it .*They say: I was ill\./);
+  assert.match(said(), /Warning about an owner@, who is paid/);
 });
 
 test("a key that isn't the seller's, or an older one than before: nothing can be ordered, and the alarm stays until the person closes it", async () => {
