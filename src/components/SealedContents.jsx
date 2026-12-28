@@ -44,9 +44,9 @@ function howMuch({ entries, files }) {
 
 /**
  * In place of the conversation of a sealed hire: that it is sealed, what lies in it with time and size, and where to read
- * it. Everybody at Junction41 can see this much. `news` counts up when something came in.
+ * it. Everybody at Junction41 can see this much. `news` counts up when something came in. `opener` is what opens it here, for the buyer.
  */
-export default function SealedContents({ job, me, news = 0 }) {
+export default function SealedContents({ job, me, news = 0, opener = null }) {
   const contents = useSealedContents(job, { news });
   const { entries, files, isRead, hasFailed, readAgain } = contents;
   const lines = inOrder(entries, files);
@@ -58,7 +58,7 @@ export default function SealedContents({ job, me, news = 0 }) {
   return (
     <div className="sealed-contents">
       <p>The order, the messages, the files and the delivery of this hire are sealed.</p>
-      <WhereToRead job={job} me={me} />
+      {opener ?? <WhereToRead job={job} me={me} />}
       {!isRead && !hasFailed && <p role="status">Reading what is in it…</p>}
       {hasFailed && <p role="alert">Couldn&apos;t read what is in this hire just now. <button type="button" className="sealed-more" onClick={readAgain}>Try again</button></p>}
       {isRead && <p role="status">{howMuch(contents)}</p>}

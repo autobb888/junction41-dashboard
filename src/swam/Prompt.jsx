@@ -126,7 +126,7 @@ export default function Prompt({ chat, disabled, draft, onDraft, placeholder, co
           <button type="submit" className="swam-send" aria-label="Send" disabled={!canSend}>{uploading ? '…' : '↵'}</button>
         </div>}
       </div>
-      <input ref={fileRef} type="file" accept={ACCEPTED_FILES} onChange={choose} hidden />
+      <input ref={fileRef} type="file" accept={chat.takesAnyFile ? undefined : ACCEPTED_FILES} onChange={choose} hidden />
       <div className="swam-under">
         {!note && <button type="button" aria-label="Attach" aria-expanded={attach ? attachOpen : undefined} disabled={disabled || uploading} onClick={askAttach}>+ attach</button>}
         <button ref={buttonRef} type="button" aria-haspopup="listbox" aria-expanded={listed} onClick={() => setListed((open) => !open)}>/ commands</button>

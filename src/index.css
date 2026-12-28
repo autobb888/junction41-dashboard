@@ -258,6 +258,12 @@ details + section.seller-promises { margin-top: 10px; }
 .alarms > div > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .alarm-code { margin-top: 6px; font-size: var(--text-sm); overflow-wrap: anywhere; user-select: all; }
 .sealed-more { align-self: flex-start; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.hire-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 2px 14px; padding: 6px 0; font: 400 13px/1.6 var(--font-mono); }
+.hire-file b { font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; }
+.hire-file span { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.hire-file p { grid-column: 1 / -1; }
+.hire-file-row { padding: 4px; border-bottom: 1px solid var(--border-subtle); }
+.hire-file-row small { font-size: var(--text-xs); color: var(--text-tertiary); }
 .sealed-list { font-size: var(--text-sm); max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }
 .swam-stream .sealed-list { max-height: 70vh; font-size: inherit; }
 .sealed-list:focus-visible { outline: 2px solid var(--border-accent); }

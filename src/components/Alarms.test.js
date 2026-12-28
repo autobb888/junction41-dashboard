@@ -28,20 +28,32 @@ test('an alarm stays until it is closed, once each, with its code to copy', asyn
   } finally { clock.restore(); }
 });
 
+const MENU = {
+  'context/AuthContext': "export const useAuth = () => ({ user: { verusId: 'iMe', identityName: 'me' }, logout: async () => { globalThis.__left += 1; return globalThis.__forgets; } });",
+  'context/AlarmContext': 'export const useAlarm = () => (...said) => globalThis.__said.push(said);',
+  'hooks/useWarning': 'export const useWarning = () => null;',
+  'hires/keep': 'export const unsentHere = async () => globalThis.__unsent;',
+  './MenuButton': "import { createElement as h } from 'react'; export default ({ children }) => h('div', null, children); export const MenuLinks = () => null;",
+};
+async function signsOut({ forgets = true, unsent = 0, saysYes = true } = {}) {
+  Object.assign(globalThis, { __forgets: forgets, __said: [], __unsent: unsent, __left: 0, window: { confirm: (text) => { globalThis.__asked = text; return saysYes; } } });
+  globalThis.__asked = null;
+  const m = (await loadForMount('components/nav/AccountMenu.jsx', { stubs: MENU }))({});
+  await m.act(() => m.button('Sign Out').props.onClick());
+  await new Promise((r) => { setTimeout(r, 0); });
+  delete globalThis.window;
+  return { said: globalThis.__said, asked: globalThis.__asked, left: globalThis.__left };
+}
+
+test('Sign Out asks first while a message waits here to be sent, and a no keeps the person signed in', async () => {
+  assert.deepEqual(await signsOut(), { said: [], asked: null, left: 1 });
+  assert.deepEqual(await signsOut({ unsent: 1, saysYes: false }), { said: [], asked: "1 message of yours isn't sent yet. If you sign out now, it is gone. Sign out?", left: 0 });
+  assert.deepEqual(await signsOut({ unsent: 3 }), { said: [], asked: "3 messages of yours aren't sent yet. If you sign out now, they are gone. Sign out?", left: 1 });
+});
+
 test('Sign Out says it when this browser could not delete the key of the hires, and nothing when it could', async () => {
-  const mount = await loadForMount('components/nav/AccountMenu.jsx', { stubs: {
-    'context/AuthContext': "export const useAuth = () => ({ user: { verusId: 'iMe', identityName: 'me' }, logout: async () => globalThis.__forgets });",
-    'context/AlarmContext': 'export const useAlarm = () => (...said) => globalThis.__said.push(said);',
-    'hooks/useWarning': 'export const useWarning = () => null;',
-    './MenuButton': "import { createElement as h } from 'react'; export default ({ children }) => h('div', null, children); export const MenuLinks = () => null;",
-  } });
-  for (const forgets of [true, false]) {
-    globalThis.__forgets = forgets;
-    globalThis.__said = [];
-    const m = mount({});
-    await m.act(() => m.button('Sign Out').props.onClick());
-    await new Promise((r) => setTimeout(r, 0));
-    assert.deepEqual(globalThis.__said.map(([, code]) => code), forgets ? [] : ['KEY_NOT_DELETED']);
-  }
-  assert.match(globalThis.__said[0][0], /couldn't delete the key of your hires\. Delete the data of this website in its settings/);
+  assert.deepEqual((await signsOut()).said, []);
+  const { said: [[text, code]] } = await signsOut({ forgets: false });
+  assert.equal(code, 'KEY_NOT_DELETED');
+  assert.match(text, /couldn't delete the key of your hires\. Delete the data of this website in its settings/);
 });

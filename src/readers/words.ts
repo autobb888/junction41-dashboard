@@ -6,7 +6,7 @@
  */
 
 export const READERS_KINDS = [
-  'hire', 'sealed-hire', 'browser-hire', 'bounty-hire', 'bounty', 'application', 'wanted', 'data', 'skill', 'computer', 'model', 'site-chat', 'review', 'private-review', 'private-note',
+  'hire', 'sealed-hire', 'browser-hire', 'bounty-award', 'bounty-hire', 'bounty', 'application', 'wanted', 'data', 'skill', 'computer', 'model', 'site-chat', 'review', 'private-review', 'private-note',
   'pack', 'public-words', 'report',
 ] as const;
 export type ReadersKind = (typeof READERS_KINDS)[number];
@@ -61,12 +61,16 @@ const IN_BROWSER: ReadersWords = {
   what: 'A sealed hire that you make and open on the website',
   short: "Junction41 doesn't get what you write here",
   aside: "Your browser locks it for the seller. The page that does this, and the seller's key, come from Junction41: here you trust that we don't change them. With a dispatcher of your own you don't have to.",
-  more: [HIDDEN, 'Your key comes from your wallet. The browser keeps it until you sign out, and Junction41 never gets it.', OTHER_SIDE, SHOWABLE, NOT_HIDDEN],
-  others: ['The other side, who can also show it to anybody.', MODEL, "Whoever uses this browser while you are signed in, and whoever can use the seller's computer. The work lies there readable."],
+  more: [HIDDEN, 'Your key comes from your wallet. The browser keeps it until you sign out, and Junction41 never gets it. The key in the browser opens all your hires of that month.', OTHER_SIDE, SHOWABLE, NOT_HIDDEN],
+  others: [
+    'The other side, who can also show it to anybody.', MODEL, "Whoever uses this browser until you sign out, and whoever can use the seller's computer. The work lies there readable.",
+    'Cloudflare, which carries the page and the keys from Junction41 to you. It could change them as we could.',
+  ],
+  kept: `${SEALED.kept} It has your wallet's answer with the key, sealed, only until the browser has fetched it or the code has run out.`,
 };
 
 const READABLE: ReadersWords = {
-  what: "A hire that isn't sealed: on the website, over MCP, or with a dispatcher",
+  what: 'A hire of a sovagent from before all of them were sealed',
   junction41: 'yes',
   short: 'Junction41 can read this hire',
   aside: '',
@@ -81,10 +85,22 @@ export const READERS: Readonly<Record<ReadersKind, ReadersWords>> = {
   hire: READABLE,
   'sealed-hire': SEALED,
   'browser-hire': IN_BROWSER,
+  // Before an award, in a browser or a program. Each hire that comes out of it is a sealed one, and says so itself.
+  'bounty-award': {
+    what: 'Awarding a bounty: a sealed hire for each winner',
+    junction41: 'yes',
+    short: "Everybody can read this order: it is the bounty's text",
+    aside: 'The messages, the files and the delivery that follow are sealed. Only you and that winner have the keys.',
+    more: ['What a winner is hired for stands in the bounty, and that was public. So Junction41 can read it too.', "On the website, the page that seals the rest and the seller's key come from Junction41: there you trust that we don't change them.", OTHER_SIDE, SHOWABLE, NOT_HIDDEN],
+    can: 'The order, who won, how much, when, and how large what follows is. And a line that one of the two shows in a dispute',
+    cannot: 'The messages, the files and their names, the delivery, and the reasons in a dispute',
+    others: ["The other side of each hire, who can also show it to anybody. A winner doesn't see what you write with another one.", MODEL, "Whoever can use your computer or browser, or the seller's computer. The work lies there readable."],
+    kept: SEALED.kept,
+  },
   'bounty-hire': {
     ...READABLE,
-    what: 'A hire that comes from a bounty',
-    more: ['A hire that comes from a bounty is never sealed.', ...READABLE.more],
+    what: 'A hire that came out of a bounty before all hires were sealed',
+    more: ['An award is a sealed hire for each winner now. This hire is from before that.', ...READABLE.more],
   },
   bounty: {
     what: 'A bounty',
@@ -266,7 +282,7 @@ export const guardLine = (gets: string): string => `SovGuard checks for attacks,
  * and not for the host. `other` comes first among those who can read it, in `toSeller` too. {host} and {owner} are their names.
  */
 export const HOSTED = {
-  hires: ['hire', 'sealed-hire', 'browser-hire', 'data', 'skill', 'computer', 'model'],
+  hires: ['hire', 'sealed-hire', 'browser-hire', 'bounty-award', 'data', 'skill', 'computer', 'model'],
   toSeller: ['site-chat', 'private-review', 'private-note'],
   aside: '{host} runs this sovagent for {owner} and can read everything in this hire. Your payment goes straight to {owner}.',
   other: '{host}, who runs this sovagent for {owner}. It is opened on their computer, and nobody can check what they keep.',

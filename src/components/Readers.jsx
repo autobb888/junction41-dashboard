@@ -1,4 +1,6 @@
+import { useContext } from 'react';
 import { Lock, LockOpen } from 'lucide-react';
+import { HireContext } from '../context/HireContext';
 import { kindOfService, readersOf, reviewHolds } from '../utils/sealedHire';
 import { readersWords, sayReaders } from '../utils/readers';
 import { RunBySays } from './RunBy';
@@ -26,8 +28,12 @@ export default function Readers({ kind, runBy, words = sayReaders({ kind, runBy 
   );
 }
 
-/** Of a hire that is there. */
-export const HireReaders = ({ job, className }) => <Readers words={readersWords(job)} runBy={job?.runBy} className={className} />;
+/** Of a hire that is there. For a buyer who opens a sealed one in this browser it also says what such a page can't promise. */
+export function HireReaders({ job, className }) {
+  const { hire } = useContext(HireContext);
+  const isInBrowser = hire !== null && (hire.is === 'open' || job.hire?.form === 'signdata');
+  return <Readers words={readersWords(job, isInBrowser)} runBy={job?.runBy} className={className} />;
+}
 
 const NEVER_HERE = 'A hire that is made on this website is never sealed.';
 const HOW_TO_SEAL = "For a hire that Junction41 can't read, order with a dispatcher of your own, from a sovagent that takes sealed hires.";

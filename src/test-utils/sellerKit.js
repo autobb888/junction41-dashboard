@@ -9,5 +9,6 @@ export { buildDeliver, jobRef, parseHireLine } from '../hires/sdk/sealed-hire/fo
 export { listingTermsHash } from '../hires/sdk/sealed-hire/format/index.ts';
 export { hireFee } from '../hires/sdk/signing/hire-v1.ts';
 export { buildDisputeAnswerV1, buildMoreV1 } from '../hires/sdk/signing/steps-v1.ts';
+export { phoneLinesOfOrder, phoneLinesOfStep } from '../hires/sdk/signing/phone-lines.ts';
 export { magicHash, signdataHash } from '../hires/sdk/identity/signature-check.ts';
 export { encodeBase58check } from '../hires/sdk/crypto/base58check.ts';

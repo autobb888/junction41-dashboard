@@ -5,6 +5,7 @@ import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { fromBytes, packed, toBytes, unpacked } from './bytes.js';
 import { errorOut } from './codes.js';
 import { enter as enterStore } from './keep.js';
+import { createHires } from './hire.js';
 import { createKeys } from './key.js';
 import { createOrders } from './order.js';
 import { personKeyNumber, useVerusLib as giveLibrary } from './sdk/browser-hire/index.ts';
@@ -24,17 +25,23 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
 
   const keys = createKeys({ network, me, library, locks, now });
   const orders = createOrders({ network, me, derives: keys.derives, library, locks, now });
-  /** The month whose key it is about. The page never says a number. */
-  const month = () => personKeyNumber(Math.floor(now() / 1000));
+  const hires = createHires({ network, me, derives: keys.derives, library, locks, now });
+  /** The month whose key it is about: that of a hire, or this one. The page never says a number. */
+  const monthOf = async (jobId) => (jobId ? hires.numberOf(jobId) : personKeyNumber(Math.floor(now() / 1000)));
 
   const handlers = {
-    key: async () => keys.look(month()),
-    askKey: async ({ isAnother }) => keys.ask(month(), { isAnother }),
+    key: async ({ jobId }) => keys.look(await monthOf(jobId)),
+    askKey: async ({ jobId, isAnother }) => keys.ask(await monthOf(jobId), { isAnother }),
     seller: orders.look,
     order: orders.order,
     orderOf: orders.waiting,
     orderAt: orders.at,
     dropOrder: orders.drop,
+    hire: hires.look,
+    say: hires.say,
+    sendFile: hires.putFile,
+    openFile: hires.openFile,
+    sendBack: hires.sendBack,
     // What somebody types before they order. The page keeps it for this tab, and can't read it itself.
     lock: async ({ draft }) => ({ kept: packed(await (await me()).store.lock(toBytes(draft))) }),
     unlock: async ({ kept }) => {

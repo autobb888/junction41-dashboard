@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import SaveFile from '../components/hires/SaveFile';
 import { SealedLines } from '../components/SealedContents';
+import { filesOf } from '../hires/talk';
+import { useSealedHire } from '../hooks/useSealedHire';
 import { useSealedContents } from '../hooks/useSealedContents';
 import { apiFetch } from '../utils/api';
 import { fileSize } from '../utils/chatMessage';
@@ -12,8 +15,29 @@ import WarningBadge from '../components/WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
-/** Of a sealed hire: which files there are, without their names. They can't be opened here. */
-function SealedFilesPanel({ job, onClose }) {
+/** Of a sealed hire: its files with their names where it is open in this browser, and else only which there are. */
+function SealedFilesPanel(props) {
+  const hire = useSealedHire(props.job);
+  if (hire?.is === 'looking') return <Panel title="Files" onClose={props.onClose}><p className="swam-pick-note" role="status">Reading the files…</p></Panel>;
+  return hire?.is === 'open' ? <OpenedFilesPanel hire={hire} onClose={props.onClose} /> : <LockedFilesPanel {...props} isByProgram={hire?.byProgram !== false} />;
+}
+
+function OpenedFilesPanel({ hire, onClose }) {
+  const files = filesOf(hire.items);
+  return (
+    <Panel title="Files" onClose={onClose}>
+      {files.length === 0 && <p className="swam-pick-note">No files yet. Attach one under the text box.</p>}
+      {files.map((file) => (
+        <div key={`${file.place.no}-${file.place.i}`} className="hire-file-row">
+          <SaveFile file={file} openFile={hire.openFile} />
+          <small>{`from ${file.isMine ? 'you' : 'the seller'}, ${formatDateTime(file.at, '')}`}</small>
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
+function LockedFilesPanel({ job, onClose, isByProgram }) {
   const { user } = useAuth();
   const { files, isRead, hasFailed, readAgain } = useSealedContents(job, { texts: false });
   if (job.textsRemovedAt) return <Panel title="Files" onClose={onClose}><p className="swam-pick-note">{TEXTS_REMOVED}</p></Panel>;
@@ -21,7 +45,7 @@ function SealedFilesPanel({ job, onClose }) {
     <Panel title="Files" onClose={onClose}>
       {!isRead && !hasFailed && <p className="swam-pick-note" role="status">Reading the files…</p>}
       {hasFailed && <p className="swam-pick-note">Couldn&apos;t read the files. <button type="button" className="swam-name" onClick={readAgain}>Try again</button></p>}
-      {isRead && <p className="swam-pick-note">{files.length > 0 ? 'These files are sealed, and so are their names. The program that made this hire opens them.' : 'No files yet.'}</p>}
+      {isRead && <p className="swam-pick-note">{files.length > 0 ? `These files are sealed, and so are their names. ${isByProgram ? 'The program that made this hire opens them.' : 'Open this hire first, then they are here.'}` : 'No files yet.'}</p>}
       {files.length > 0 && <ol className="sealed-list"><SealedLines lines={files} job={job} me={user?.verusId} /></ol>}
     </Panel>
   );

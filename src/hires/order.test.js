@@ -54,7 +54,7 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
   assert.deepEqual([seen.amount, seen.fee, seen.currency, seen.payTo, seen.owner], ['3.5', '0.175', 'VRSCTEST', seller.id, null]);
   const asked = await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen });
   assert.equal(asked.is, 'asked');
-  assert.deepEqual(asked.lines, ['Hire: a seller@', 'What you wrote goes to the seller sealed. The page shows it.']);
+  assert.deepEqual(asked.lines, [`You hire: ${seller.id}`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC', 'What you wrote goes to them sealed. The page shows it.']);
   const [{ body, headers }] = posts('/v1/jobs/sealed-consent/challenge');
   assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1']);
   assert.match(JSON.parse(body).line, /\|SG-ToBuyer:-\|SG-ToSeller:-\|/);
@@ -230,10 +230,12 @@ test('a seller whose key or address isn\'t right is refused before anybody order
   const cases = {
     SELLER_NOT_YET: () => { seller.binding = () => null; },
     'SELLER_NOT_NOW expired': () => { seller.binding = () => real.binding({ exp: Math.floor(now / 1000) - 1 }); },
-    'SELLER_NOT_NOW bad_signature': () => { seller.binding = () => ({ ...real.binding(), bindingSig: real.phone('something else') }); },
+    'SELLER_KEY_WRONG bad_signature': () => { seller.binding = () => ({ ...real.binding(), bindingSig: real.phone('something else') }); },
     'SELLER_NOT_YET ': () => { seller.binding = () => real.binding({ caps: 'seal-v2' }); },
     PAY_NOBODY: () => { seller.order = () => real.order({ payTo: idOf('a thief') }); },
-    SELLER_LISTING: () => { seller.order = () => real.order({ value: '{"name":"Translation"}' }); },
+    SELLER_LISTING: () => { seller.order = () => real.order({ form: 'none', termsHash: null, value: null }); },
+    ORDER_FACTS_WRONG: () => { seller.order = () => real.order({ value: '{"name":"Translation"}' }); },
+    SELLER_REVOKED: () => { server.change[`GET /v1/identity/${seller.id}/keys`] = () => ({ status: 410, body: { error: { code: 'IDENTITY_REVOKED' } } }); },
     LISTING_GONE: () => { server.change['GET /v1/services/svc1/order'] = () => ({ status: 404, body: { error: { code: 'NOT_FOUND' } } }); },
   };
   for (const [name, spoil] of Object.entries(cases)) {
@@ -250,7 +252,7 @@ test('an older key of the seller than this browser has seen isn\'t taken', async
   await one.ask('seller', { ...LISTING });
   const real = seller.binding;
   seller.binding = () => real({ epoch: 4 });
-  await assert.rejects((await tab()).ask('seller', { ...LISTING }), code('SELLER_NOT_NOW', 'epoch_rollback'));
+  await assert.rejects((await tab()).ask('seller', { ...LISTING }), code('SELLER_KEY_WRONG', 'epoch_rollback'));
 });
 
 test('an owner whom somebody runs the sovagent for is named, and is paid', async () => {

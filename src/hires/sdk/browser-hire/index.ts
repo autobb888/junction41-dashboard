@@ -10,14 +10,15 @@
  */
 export { useVerusLib } from '../crypto/seal-v2/verus-lib.js';
 export { wrapRawLib, type RawVerusLib } from '../sovdata/verus-raw.js';
-export { PERSON_KEY, personKeyNumber } from '../sealed-hire/format/person-key.js';
+export { PERSON_KEY, personKeyNumber, personKeyPlace } from '../sealed-hire/format/person-key.js';
 export { lp, utf8 } from '../sealed-hire/format/bytes.js';
 export { deriveFromIvk, deriveWith, type Derive } from '../sealed-hire/person-key.js';
 export { askForKey, checkKeyRequest, openKeyAnswer, type AskedKey } from './person.js';
 export { readSeller, type KeysAnswer, type Seller, type SovguardOfSeller } from './seller.js';
 export { checkOrderRequest, checkStepRequest, makeOrder, type OrderBody } from './order.js';
+export { phoneLinesOfOrder, phoneLinesOfStep } from '../signing/phone-lines.js';
 export {
-  BuyerHire, openBuyerHire, type AskLists, type AskShown, type Delivery, type HireItem, type HireMessage, type HireStep, type HireUnread, type Keys, type Lock, type LogEntry, type OpenHire, type PhoneStep, type SealedJob, type ToPay,
+  BuyerHire, keyNumberOf, openBuyerHire, type AskLists, type AskShown, type Delivery, type HireItem, type HireMessage, type HireStep, type HireUnread, type Keys, type Lock, type LogEntry, type OpenHire, type PhoneStep, type SealedJob, type ToPay,
 } from './hire.js';
 export { stepWithoutKey, type LostStep } from './lost.js';
 export { BUYER_HIRE_ERROR_CODES, BuyerHireError, type BuyerHireErrorCode } from './errors.js';

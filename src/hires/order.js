@@ -5,6 +5,7 @@ import { failure, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWi
 import { READS } from '../utils/reads.js';
 import { fromBytes, toBytes } from './bytes.js';
 import { codeOf } from './codes.js';
+import { readKeys } from './keysOf.js';
 import { checkOrderRequest, makeOrder, personKeyNumber, readSeller } from './sdk/browser-hire/index.ts';
 
 const RAIL = '/v1/jobs/sealed-consent';
@@ -35,7 +36,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     const get = (path) => fetchWithin(path, { ms: PRESS_LIMIT_MS });
     const [facts, keys, binding] = await Promise.all([
       get(`/v1/services/${inPath(serviceId)}/order`).catch((e) => { throw e.status === 404 ? failure('LISTING_GONE') : e; }),
-      get(`/v1/identity/${inPath(seller)}/keys`),
+      readKeys(seller),
       get(`/v1/keys/bindings/${inPath(seller)}`).catch((e) => { if (e.status === 404) return null; throw e; }),
     ]);
     const seen = `seen/${seller}`;

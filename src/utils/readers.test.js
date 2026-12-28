@@ -84,7 +84,7 @@ test('an order for data, a computer, a model and a hire from a bounty have their
   assert.equal(readersWords({ ...open, serviceType: 'dataset' }).short, 'Junction41 can read this hire'); // a dataset that isn't sold as data
   assert.match(text({ ...open, serviceType: 'gpu-rental' }), /has the login to the computer/);
   assert.match(text({ ...open, serviceType: 'api-endpoint' }), /not your calls to the seller's own address.*can read them on the way/);
-  assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*comes from a bounty is never sealed/);
+  assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*An award is a sealed hire for each winner now\. This hire is from before that\./);
   // A sealed hire with a kind of its own is described as a sealed hire.
   assert.equal(readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: {} }).kind, 'sealed-hire');
 });

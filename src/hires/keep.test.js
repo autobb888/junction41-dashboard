@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
-import { enter, forgetAll, keepOnly } from './keep.js';
+import { enter, forgetAll, keepOnly, unsentHere } from './keep.js';
 
 const root = () => crypto.subtle.importKey('raw', new Uint8Array(32).fill(7), 'HKDF', false, ['deriveBits']);
 const forgotten = { code: 'FORGOTTEN' };
@@ -34,6 +34,20 @@ test('somebody else signs in: nothing of the one before is left, and the worker 
   await theirs.put('seen/iS', 1); // the same person again changes nothing
   await keepOnly('iMe', { idb });
   assert.doesNotMatch(JSON.stringify(await idb.all()), /seen/);
+});
+
+test('how many messages wait here to be sent, in all hires, for whoever is about to sign out', async () => {
+  const idb = tinyIdb();
+  assert.equal(await unsentHere({ idb }), 0);
+  const mine = await enter('iMe', { idb });
+  await mine.put('root/11', { root: await root() });
+  assert.equal(await unsentHere({ idb }), 0);
+  await mine.notes('a').update(() => ({ state: { unsent: ['one', 'two'] } }));
+  await mine.notes('b').update(() => ({ state: { unsent: [] } }));
+  await mine.notes('c').update(() => ({ state: { unsent: ['three'] } }));
+  assert.equal(await unsentHere({ idb }), 3);
+  assert.equal(await unsentHere({ idb: null }), 0);
+  assert.equal(await unsentHere({ idb: { open: () => ({}) }, ms: 5 }), 0, 'a browser that says nothing keeps nobody from signing out');
 });
 
 test('signed out: all of it is gone, and a worker that was at work writes nothing after it', async () => {

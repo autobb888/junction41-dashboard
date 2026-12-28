@@ -20,4 +20,8 @@ export function sayReaders({ kind, sovguard, who, isSealed, runBy }) {
   return { ...words, who: who ?? { yes: 'junction41', no: 'nobody', sovguard: 'sovguard' }[words.junction41] };
 }
 
-export const readersWords = (job) => sayReaders({ ...readersOf(job), runBy: job?.runBy });
+/** `isInBrowser`: a sealed hire that its buyer opens on this website. */
+export function readersWords(job, isInBrowser = false) {
+  const readers = readersOf(job);
+  return sayReaders({ ...readers, ...(isInBrowser && readers.kind === 'sealed-hire' && { kind: 'browser-hire' }), runBy: job?.runBy });
+}

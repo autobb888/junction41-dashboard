@@ -5,6 +5,14 @@ import { legFee } from './legPay.js';
 import { FEE_RATE } from './ruleNumbers.js';
 import { sendCurrencyCommand } from './shellQuote.js';
 
+const canBePaid = ({ buyer, payTo, amount, fee }) => Boolean(payTo?.agent && payTo.fee && buyer?.verusId) && Number(amount) > 0 && Number.isFinite(Number(fee));
+const senderOf = (buyer) => (buyer.identityName ? `${buyer.identityName}@` : buyer.verusId);
+const outputsOf = ({ payTo, amount }, toJunction41, currency) => [{ address: payTo.agent, amount: Number(amount), currency }, { address: payTo.fee, amount: toJunction41, currency }];
+
+/** The command that this page makes by itself, for a hire whose price and address it holds itself (src/hires/agreed.js), or null. */
+export const ownPayCommand = (payment, coin = NATIVE_CURRENCY) => (canBePaid(payment) && Number(payment.fee) > 0
+  ? sendCurrencyCommand(senderOf(payment.buyer), outputsOf(payment, Number(payment.fee), coin)) : null);
+
 /**
  * The command that the page shows, or null when the server's isn't the one for this payment.
  *   buyer            who is signed in: { identityName, verusId }
@@ -13,11 +21,11 @@ import { sendCurrencyCommand } from './shellQuote.js';
  *   open             { agent, fee }: a part that is paid already is left out of the command
  */
 export function payCommand(command, { buyer, payTo, amount, fee = legFee(amount), open = { agent: true, fee: true } }, coin = NATIVE_CURRENCY) {
+  if (!canBePaid({ buyer, payTo, amount, fee })) return null;
   const price = Number(amount);
-  if (!payTo?.agent || !payTo.fee || !buyer?.verusId || !(price > 0) || !Number.isFinite(Number(fee))) return null;
-  const both = (toJunction41, currency) => [{ address: payTo.agent, amount: price, currency }, { address: payTo.fee, amount: toJunction41, currency }];
+  const both = (toJunction41, currency) => outputsOf({ payTo, amount }, toJunction41, currency);
   const made = [
-    [buyer.identityName ? `${buyer.identityName}@` : buyer.verusId, both(Number(fee), coin)],
+    [senderOf(buyer), both(Number(fee), coin)],
     // The answer to an approved top-up (backend: POST …/budget-request/:reqId/approve) names no coin. Its fee is that of the
     // code, or from a server of before 26 December 2026 rounded another way, which can be a satoshi more.
     [buyer.verusId, both(legFee(price), undefined)],

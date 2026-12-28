@@ -6,8 +6,12 @@ import JobSessionLine from '../components/JobSessionLine';
 import SealedContents from '../components/SealedContents';
 import SettleHire from '../components/SettleHire';
 import SovguardAway from '../components/SovguardAway';
+import HireOpener from '../components/hires/HireOpener';
 import { useAttach } from '../context/AttachContext';
+import { HireContext } from '../context/HireContext';
 import { PausedContext } from '../context/PausedContext';
+import { hireWords, isAlarm, waitWords } from '../hires/words';
+import { isWritable, talkOf, whyNotWritable } from '../hires/talk';
 import { useMessageFiles } from '../hooks/useMessageFiles';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { isDatasetHire } from '../utils/datasetOpen';
@@ -36,6 +40,20 @@ function composerHint(status, name, attached, sale) {
 }
 
 const ROOM = 12;
+
+/** The conversation of a sealed hire that is open here, in the shape of any other's (hooks/useJobChat.js). */
+const sealedTalk = (chat, hire, people) => ({
+  ...chat, messages: talkOf(hire, people), messagesRead: true, hasEarlier: false, readReceipts: {}, typingUser: null, connected: true, takesAnyFile: true,
+  uploading: Boolean(hire.upload), send: hire.say, sendFile: hire.sendFile, notifyTyping() {},
+});
+
+/** Of the file that goes, or of the last one that didn't. */
+function FileOnItsWay({ upload, trouble }) {
+  if (upload) return <p className="swam-status" role="status">{`Locking and sending ${upload.name}${upload.of > 1 ? `: part ${upload.sent + 1} of ${upload.of}` : ''}…`}</p>;
+  if (!trouble) return null;
+  return trouble.isWaiting ? <p className="swam-status" role="status">{`The file is there, but the seller hasn't got its key yet. ${waitWords(trouble)} It goes by itself.`}</p>
+    : <p className="swam-status" data-tone="warn" role="alert">{`The file didn't go. ${hireWords(trouble)}`}</p>;
+}
 
 const StoppedStep = ({ title, children }) => <Step verb={title} tone="wait"><div className="swam-step-body">{children}</div></Step>;
 
@@ -66,8 +84,11 @@ function toEnd(el, place, isOrder) {
  * The open project: what it is waiting on from the chain, its conversation, and where you type. The conversation is a
  * transcript: what you typed, what the sovagent said, and between them the steps that were done (spec 2026-12-15 §14.6).
  */
-export default function ProjectStream({ session, chat, job, project, user, draft, onDraft, onLookInside, extensions, canReview, onCommand, children }) {
+export default function ProjectStream({ session, chat: given, job, project, user, draft, onDraft, onLookInside, extensions, canReview, onCommand, children }) {
   const { short } = useSellerName(project.root);
+  const { hire } = useContext(HireContext);
+  const isOpenHere = hire?.is === 'open';
+  const chat = isOpenHere ? sealedTalk(given, hire, { me: user?.verusId, seller: job.sellerVerusId }) : given;
   const { messages, typingUser, readReceipts, sessionWarning, hasEarlier, loadEarlier } = chat;
   const logRef = useRef(null);
   const place = useRef({ following: true, top: 0 });
@@ -80,11 +101,12 @@ export default function ProjectStream({ session, chat, job, project, user, draft
   const closed = !canWrite(status) || chat.endPanel === 'done';
   const isOrder = isSale(job);
   const sealed = isSealed(job);
+  const canWriteHere = isWritable(hire);
   const sale = isOrder ? saleView(job) : null;
   const settles = settling(job, user?.verusId, session.dispute);
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
-  const fileOf = useMessageFiles(job.id, messages);
+  const fileOf = useMessageFiles(job.id, given.messages);
   const unseen = useContext(PausedContext);
   const attached = useAttach()?.listings(job.id).length ?? 0;
 
@@ -122,6 +144,7 @@ export default function ProjectStream({ session, chat, job, project, user, draft
         <HireReaders job={job} />
         <AlertBanner jobId={job.id} />
         <SovguardAway job={job} />
+        {isOpenHere && hire.problem && <p role="status" data-tone="warn">{hireWords(hire.problem)} {!isAlarm(hire.problem) && 'What you see is how it was before.'}</p>}
         {banners.map((b) => <p key={b.text} role="status" data-tone={b.tone}>{b.text}</p>)}
       </div>
 
@@ -134,9 +157,9 @@ export default function ProjectStream({ session, chat, job, project, user, draft
           {foldSteps(items).map((item) => (item.kind === 'card' ? (
             <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} onCommand={onCommand} />
           ) : (
-            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} />
+            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} onAgain={hire?.again} />
           )))}
-          {sealed && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} /></div></Step>}
+          {sealed && !isOpenHere && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} opener={hire && <HireOpener job={job} hire={hire} />} /></div></Step>}
           <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />
           {settles && <Step verb="Settled" what={settles === 'said' ? 'between you and the seller' : 'between you and the seller?'}><div className="swam-step-body"><SettleHire job={job} dispute={session.dispute} me={user?.verusId} onSettled={session.refresh} /></div></Step>}
         </div>
@@ -145,10 +168,11 @@ export default function ProjectStream({ session, chat, job, project, user, draft
       <div className="swam-foot">
         {sessionWarning && <p className="swam-status" data-tone="warn" role="status">{sessionWarning}</p>}
         {children}
-        {!closed && !sealed && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
+        {hire && <FileOnItsWay {...hire} />}
+        {!closed && (!sealed || canWriteHere) && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
-          chat={chat} disabled={closed || sealed} note={sealed ? 'Write to it with the program that made this hire.' : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
+          chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

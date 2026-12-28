@@ -199,6 +199,25 @@ test('another request than the one that was asked for: no code to scan, and an a
   assert.ok(m.text().includes(said));
 });
 
+test("a key that isn't the seller's, or an older one than before: nothing can be ordered, and the alarm stays until the person closes it", async () => {
+  await withKey();
+  const { binding } = seller;
+  for (const [spoiled, field] of [[() => binding({ epoch: 4 }), 'epoch_rollback'], [() => ({ ...binding(), bindingSig: seller.phone('something else') }), 'bad_signature']]) {
+    seller.binding = spoiled;
+    const m = await open();
+    const said = "The key that Junction41 gives for this seller isn't one that they stand for now";
+    assert.match(m.text(), new RegExp(`Code: SELLER_KEY_WRONG \\(${field}\\)`));
+    assert.equal(m.field(), undefined);
+    await later(120_000);
+    assert.equal(m.text().split(said).length, 2, 'once, and it is still there');
+    assert.ok(m.button('Copy this'));
+    await m.press('Close');
+    assert.ok(!m.text().includes(said));
+    m.unmount();
+  }
+  assert.equal(server.asked.filter((a) => a.path.includes('sealed-consent')).length, 0);
+});
+
 test('a seller without a key, and a server from before this order: said in words, and no other way is offered', async () => {
   const { binding } = seller;
   seller.binding = () => null;

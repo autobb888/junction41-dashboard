@@ -1,7 +1,7 @@
 // The wallet command of a payment is the server's, and is shown only when it is the one that the page makes of the hire itself.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { payCommand as check } from './payCommand.js';
+import { ownPayCommand, payCommand as check } from './payCommand.js';
 import { payCommandOf } from '../test-utils/payCodes.js';
 
 const payCommand = (command, hire) => check(command, hire, 'VRSCTEST');
@@ -115,4 +115,12 @@ test("the tests' own commands are the server's", () => {
   const to = { agent: SELLER, junction41: FEE };
   assert.equal(payCommandOf('buyer.agentplatform@', 0.12345678, to), GOLDEN[0][0]);
   assert.equal(payCommandOf(ID, 0.0000005, { ...to, fee: 3e-8, coin: null }), GOLDEN[3][0]);
+});
+
+test("a command that the page makes by itself is the server's, letter for letter, and there is none for what can't be paid", () => {
+  assert.equal(ownPayCommand(hire({ fee: 0.00617284 }), 'VRSCTEST'), GOLDEN[0][0]);
+  assert.equal(ownPayCommand(hire({ buyer: named(null), payTo: { agent: ID, fee: FEE }, amount: 5, fee: 0.25 }), 'VRSCTEST'), GOLDEN[1][0]);
+  for (const over of [{ payTo: { agent: null, fee: FEE } }, { payTo: { agent: SELLER, fee: null } }, { buyer: null }, { amount: 0 }, { amount: undefined }, { fee: 0 }, { fee: undefined }]) {
+    assert.equal(ownPayCommand(hire({ fee: 0.1, ...over }), 'VRSCTEST'), null, JSON.stringify(over));
+  }
 });

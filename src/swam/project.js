@@ -112,6 +112,7 @@ export function projectFromJob(job, extra = {}) {
     id: job.id,
     title: projectTitle(hireWords(job)),
     isSealed: isSealed(job),
+    canAttach: !isSealed(job) || extra.isWritable === true, // a sealed one is written to where it is open
     readers: readersOf(job),
     state: projectState(job, needs),
     needs,

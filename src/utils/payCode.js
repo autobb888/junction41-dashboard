@@ -5,7 +5,8 @@
 // same invoice in a request that Junction41 signed. The request comes in two kinds: one asks the wallet for an answer and has no
 // end, the other has the last block in which a wallet takes it, and asks for no answer. These are read, byte by byte, and nothing
 // else: a mark that isn't known, a second invoice or a byte left over is an error. The request names its signer, and it has to be
-// Junction41's own identity. That the signature is that identity's is checked by the wallet, not here.
+// Junction41's own identity. That the signature is that identity's is checked by the wallet, not here. For a sealed hire the page writes
+// the code itself (makePayCode.js): the same request with the invoice alone, and nobody's signature.
 import { sha256 } from '@noble/hashes/sha2.js';
 
 export const WRONG_CODE = "This payment code doesn't match your order. Don't pay. Reload the page.";
@@ -87,10 +88,19 @@ function readInvoice(bytes) {
   return { address, amountSats, currency, testnet, lastBlock };
 }
 
+/** What nobody signed has no end either. */
+const withoutEnd = (invoice) => (invoice.lastBlock === null ? { ...invoice, signer: null } : refuse());
+
 function readRequest(bytes) {
   const r = new Reader(bytes);
   r.expect(1);
   const marks = r.number();
+  if (marks === 0 || marks === REQUEST_TESTNET) {
+    r.expect(1, 1);
+    const invoice = readInvoice(r.sized());
+    r.end();
+    return invoice.testnet === (marks !== 0) ? withoutEnd(invoice) : refuse();
+  }
   r.expect(0, 16, 2, 5); // the signature: made for one chain, of the second kind, over a SHA-256
   const chain = r.verusId();
   const signer = r.verusId();
@@ -113,7 +123,7 @@ function readRequest(bytes) {
 
 /**
  * { address, amountSats, currency, testnet, lastBlock, signer } of a payment code. `lastBlock`: a wallet takes it until then, or null for
- * no end. `signer`: the identity that the request names, or null for the bare invoice. Throws for anything that isn't one of the two.
+ * no end. `signer`: the identity that the request names, or null for an invoice that nobody signed. Throws for anything else.
  */
 export function readPayCode(uri) {
   const text = String(uri);
@@ -123,7 +133,7 @@ export function readPayCode(uri) {
   r.expect(4);
   const invoice = readInvoice(r.sized());
   r.end();
-  return invoice.lastBlock === null ? { ...invoice, signer: null } : refuse();
+  return withoutEnd(invoice);
 }
 
 const read = (uri) => { try { return readPayCode(uri); } catch { return null; } };

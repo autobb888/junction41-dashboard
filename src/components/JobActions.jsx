@@ -1,8 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useContext, useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
+import { isWritable } from '../hires/talk';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
 import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
+import { HireContext } from '../context/HireContext';
 import { usePausedRef } from '../context/PausedContext';
 import CopyButton from './CopyButton';
 import SaleActions from './datasets/SaleActions';
@@ -21,6 +23,8 @@ import AcceptPhonePanel from './AcceptPhonePanel';
 import SayNo from './SayNo';
 import AddressUnknown from './AddressUnknown';
 import AwayNote from './AwayNote';
+import { hireWords } from '../hires/words';
+import { openNote } from '../hires/agreed';
 import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
@@ -616,7 +620,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
 
   const isBuyer = job.buyerVerusId === user?.verusId;
   const sealed = isSealed(job); // what needs words or a key is done by its own programs
-  const note = sealedNote(job, isBuyer);
+  const { hire, why } = useContext(HireContext); // a sealed hire that its buyer has open here, and why it can't be paid
+  const isOpenHere = hire?.is === 'open';
+  const note = isOpenHere ? openNote(job, hire) : sealedNote(job, isBuyer);
+  const canReject = job.status === 'delivered' && (!sealed || (isWritable(hire) && Boolean(hire.delivery) && !hire.delivery.code));
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
   const reworkPay = reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
@@ -812,6 +819,23 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     }
   }
 
+  /** The work goes back with the reason: in a sealed hire the worker seals that for the seller, and Junction41 gets only that it went back. */
+  async function rejectDelivery(reason) {
+    if (!sealed) { handleAction('reject-delivery', { reason }); return; }
+    setLoading(true);
+    setError(null);
+    try {
+      await hire.sendBack(reason);
+      setSignPanel(null);
+      setSignatureInput('');
+      onUpdate?.();
+    } catch (problem) {
+      setError(hireWords(problem));
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // A completed job shows no actions, except the phone panel that completed it while it reports on the review (the
   // same tree, so the panel keeps its state; every other block here is keyed to an earlier status).
   // Final fix wave (lane A I-2): money the buyer paid that was not applied (a part-paid top-up or a closed reactivation
@@ -855,6 +879,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {note && <p className="text-gray-400 text-sm">{note}</p>}
+      {job.status === 'accepted' && why && <AddressUnknown />}
 
       {/* Action Buttons */}
       <div className="job-choices flex gap-2 flex-wrap">
@@ -887,7 +912,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Buyer: Payment options */}
-        {isBuyer && job.status === 'accepted' && !job.payment?.txid && !signPanel && (
+        {isBuyer && job.status === 'accepted' && !job.payment?.txid && !why && !signPanel && (
           <>
             <button
               onClick={() => { setSignPanel({ action: 'pay-both', type: 'pay-both' }); setSignatureInput(''); }}
@@ -907,7 +932,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Buyer: Submit platform fee (step 2 of 2-step flow) */}
-        {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && !signPanel && (
+        {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && !why && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'platform-fee', type: 'fee-txid' }); setSignatureInput(''); }}
             disabled={loading}
@@ -1013,7 +1038,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             >
               Confirm with Verus Mobile
             </button>
-            {job.status === 'delivered' && !sealed && (
+            {canReject && (
               <button
                 onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
                 disabled={loading}
@@ -1628,7 +1653,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => { handleAction('reject-delivery', { reason: signatureInput.trim() }); }}
+              onClick={() => rejectDelivery(signatureInput.trim())}
               disabled={!signatureInput.trim() || loading}
               className="btn-danger text-sm"
             >

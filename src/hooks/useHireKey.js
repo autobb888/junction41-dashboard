@@ -8,14 +8,14 @@ import { PHONE_POLL_MS } from '../utils/actionPhone';
 const NO_ANSWER_AFTER_MS = 60_000;
 
 /**
- * The key that opens this person's hires in this browser (src/hires/key.js).
+ * The key that opens this person's hires in this browser (src/hires/key.js): that of this month, or with a `jobId` that of the month of this hire.
  *
  *   is        looking → none → making → asked → here; ended: nobody answered in time; failed, with `problem`, an error with a code
  *   number    of its month, once it is known; deeplink, note, outage, isOthers: while the wallet has to answer
  *   look()    looks again: a new month needs a new key
  *   ask(how)  asks the wallet. `{ isAnother: true }`: for the key of another wallet, beside the one that is here
  */
-export default function useHireKey() {
+export default function useHireKey({ jobId } = {}) {
   const { user, refreshUser } = useAuth();
   const alarm = useAlarm();
   const [state, setState] = useState(() => {
@@ -31,7 +31,7 @@ export default function useHireKey() {
     isBusy.current = true;
     let next;
     try {
-      next = await askHires(type, fields);
+      next = await askHires(type, { jobId, ...fields });
     } catch (problem) {
       next = { is: 'failed', problem };
     }
@@ -44,7 +44,7 @@ export default function useHireKey() {
     if (!next.problem) return;
     if (isAlarm(next.problem)) alarm(hireWords(next.problem), codeText(next.problem));
     if (isAboutWho(next.problem)) refreshUser();
-  }, [alarm, refreshUser]);
+  }, [alarm, refreshUser, jobId]);
 
   const look = () => { if (!isBusy.current) run('key'); };
 
@@ -60,7 +60,7 @@ export default function useHireKey() {
       isBusy.current = false;
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [isPossible, person]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isPossible, person, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isAsked = state.is === 'asked';
   useEffect(() => {

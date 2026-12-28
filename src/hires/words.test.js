@@ -1,18 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { hireWords, monthOf } from './words.js';
+import { hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
 
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 const codesIn = (file, pattern) => [...read(file).matchAll(pattern)].map((m) => m[1]);
 
+/** For a seller's program, or a mistake in one of ours. */
+const NOT_THE_BUYERS = ['HIRE_OTHER_INTAKE_KEY', 'HIRE_FRAME_DONE', 'HIRE_FILE_NOT_DONE', 'KEYS_OLD', 'NO_KEYS', 'NO_CONNECTION'];
+
 test('each code that the worker can say has a sentence, plain and with nothing of the code in it', () => {
   const thrown = [
-    ...['core.js', 'key.js', 'order.js', 'codes.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
-    ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'SELLER_REVOKED', 'OFFER_CHANGED', 'SELLER_UNREACHABLE',
+    ...['core.js', 'key.js', 'order.js', 'hire.js', 'files.js', 'keysOf.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
+    ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE',
+    ...['hire.ts', 'memory.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /'([A-Z]+_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
+    ...['packet', 'open', 'frames', 'files', 'format/lines'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
+    // Junction41's own, for messages, files and sending back (server: api/routes/sealed-files.ts, sealed-hires.ts)
+    'ACCEPT_PENDING', 'SESSION_PAUSED', 'JOB_CLOSED', 'TEXTS_REMOVED', 'FRAMES_FULL', 'NOTE_EXISTS', 'FRAME_NUMBER_TAKEN', 'HIRE_NOT_PAID', 'FILE_TOO_LARGE', 'FILES_FULL', 'FILE_COMPLETE', 'FILE_NOT_FOUND',
     ...codesIn('hireWorker.js', /'(no-[a-z]+)'/g), 'WORKER_FAULT', 'FORGOTTEN', 'KEY_ANSWER_WRONG', 'HIRE_KEY_NOT_HERE', 'NOT_FOUND', 'UNREACHABLE', 'RATE_LIMITED', 'CHAIN_SYNCING', 'SEAL_OPEN_FAILED', 'SEAL_SPENDING_KEY',
   ].filter((code) => code && code !== 'STOPPED');
-  for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG']) assert.ok(thrown.includes(code), code);
+  for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG', 'SELLER_REVOKED', 'SELLER_KEY_WRONG', 'ORDER_FACTS_WRONG', 'HIRE_ASK_AGAIN']) assert.ok(thrown.includes(code), code);
   for (const code of thrown) {
     const text = hireWords({ code }, 'mia@');
     assert.match(text, /^[A-Z].*\.$/s, code);
@@ -21,12 +28,29 @@ test('each code that the worker can say has a sentence, plain and with nothing o
   assert.match(hireWords({ code: 'constructor' }, 'mia@'), /constructor/);
 });
 
+test('whatever says that the money would go wrong is an alarm and says not to pay; a daily matter is none', () => {
+  for (const code of ['HIRE_VIEW_DIFFERS', 'ACCEPT_UNSIGNED', 'HIRE_ACCEPT_OTHER', 'HIRE_PACKET_CHANGED', 'HIRE_BUYER_KEY_CHANGED', 'HIRE_ACCEPT_OTHER_HIRE', 'HIRE_KEYS_DIFFER', 'HIRE_ASK_AGAIN']) {
+    assert.ok(isAlarm({ code }), code);
+    assert.match(hireWords({ code, field: 'Amt' }), /^Don't pay/, code);
+  }
+  for (const error of [{ code: 'KEY_REQUEST_WRONG' }, { code: 'SIGN_REQUEST_WRONG' }, { code: 'SELLER_KEY_WRONG', field: 'epoch_rollback' }]) assert.ok(isAlarm(error), error.code);
+  for (const error of [{ code: 'UNREACHABLE' }, { code: 'ACCEPT_UNCHECKED' }, { code: 'ACCEPT_PENDING' }, { code: 'SELLER_NOT_NOW', field: 'expired' }]) assert.ok(!isAlarm(error), error.code);
+  assert.match(hireWords({ code: 'SELLER_KEY_WRONG' }), /isn't one that they stand for now.*nothing was ordered/);
+});
+
 test('what a field changes', () => {
   assert.equal(hireWords({ code: 'HIRE_VIEW_DIFFERS', field: 'the price' }), "Don't pay. What Junction41 gives for this hire isn't what you signed (the price). Load the page again, and tell us if it says this again.");
   assert.match(hireWords({ code: 'SELLER_NOT_NOW', field: 'expired' }), /ran out/);
-  for (const field of ['bad_signature', 'epoch_rollback']) assert.match(hireWords({ code: 'SELLER_NOT_NOW', field }), /isn't one that they stand for now/);
+});
+
+test('why something waits that goes by itself: nobody is told to try again', () => {
+  assert.equal(waitWords({ code: 'UNREACHABLE' }), "Junction41 can't be reached.");
+  assert.equal(waitWords({ code: 'HTTP_503' }), 'Junction41 answers with an error (HTTP_503).');
+  assert.equal(waitWords({ code: 'RATE_LIMITED' }), 'That was too much at once.');
+  assert.equal(waitWords({ code: 'SESSION_PAUSED' }), 'This hire is paused.');
 });
 
 test('the month of a key', () => {
+  assert.deepEqual(['2026-12-31T23:59:59Z', '2027-01-01T00:00:00Z'].map((at) => monthNow(Date.parse(at))), [11, 12]);
   assert.deepEqual([0, 11, 12, 299].map(monthOf), ['January 2026', 'December 2026', 'January 2027', 'December 2050']);
 });

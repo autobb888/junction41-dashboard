@@ -36,9 +36,9 @@ function scrollToNode(node) {
 const NONE = [];
 
 /** Listings on each project's next message, and the open project that takes another one (AttachContext). */
-function useAttachments(project, status, navigate) { // nothing can be sent with a sealed hire
+function useAttachments(project, status, navigate) {
   const [attached, setAttached] = useState({}); // project id → listings
-  const id = project && !project.isSealed && canWrite(status) ? project.id : null;
+  const id = project?.canAttach && canWrite(status) ? project.id : null;
   const title = project?.title;
   return useMemo(() => ({
     to: id && { id, title, full: (attached[id] ?? NONE).length >= MAX_LISTINGS },

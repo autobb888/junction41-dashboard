@@ -7,6 +7,7 @@ import { FEE_R, SELLER_R } from './payCodes.js';
 
 const PROBE = `
   import { createElement, useEffect } from 'react';
+  import AlarmProvider from './components/Alarms';
   import { SwamProvider, useSwam } from './swam/SwamContext';
   import ProjectSession from './swam/ProjectSession';
   function Inner({ shown, covered }) {
@@ -15,7 +16,7 @@ const PROBE = `
     return s.ids.map((id) => createElement('section', { key: id, 'data-id': id },
       createElement(ProjectSession, { projectId: id, visible: id === shown, covered, reviewAsked: globalThis.__reviewAsked === id, onReviewOpened: () => { globalThis.__reviewAsked = null; }, onLookInside: (n) => globalThis.__looked.push(n), onCommand: (name) => globalThis.__commands.push(name) })));
   }
-  export default function Probe(props) { return createElement(SwamProvider, null, createElement(Inner, props)); }`;
+  export default function Probe(props) { return createElement(AlarmProvider, null, createElement(SwamProvider, null, createElement(Inner, props))); }`;
 export const STUBS = {
   'react-router-dom': "import { createElement } from 'react'; export function Link({ to, children, ...rest }) { return createElement('a', { ...rest, href: to }, children); } export function useLocation() { return { pathname: '/swam' }; }",
   'socket.io-client': 'export function io(url, opts) { return globalThis.__io(url, opts); }',
@@ -24,9 +25,10 @@ export const STUBS = {
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
   '/ResolvedId': 'export default function ResolvedId(p) { return p.address; }',
   'context/IdentityContext': "export function useDisplayName(v) { return v === 'iSeller' ? 'sovagent-a.agentplatform@' : v; }",
-  'context/AuthContext': "const user = { verusId: 'iMe', identityName: 'me' }; export function useAuth() { return { user }; }",
+  'context/AuthContext': "const me = { verusId: 'iMe', identityName: 'me' }; const refreshUser = () => {}; export function useAuth() { return { user: globalThis.__me ?? me, refreshUser }; }",
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }',
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => ({ openSale: globalThis.__openSale, stop() {} });',
+  'hires/hireWorker.js': 'export const askHires = (...a) => globalThis.__askHires(...a); export const hireProblem = () => null;',
   '/Toast': 'export function useToast() { return () => {}; }',
 };
 
@@ -48,13 +50,16 @@ let mountProbe;
 export function swamRig() {
   const rig = {
     start(nowMs) {
-      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false;
+      rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false; rig.server = null;
+      globalThis.__me = null;
+      globalThis.__askHires = async () => ({ is: 'locked', number: 11, isOther: false, byProgram: true }); // a sealed hire of a dispatcher
       globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
         visibilityState: 'visible', activeElement: null, querySelectorAll: () => [], body: { style: {} },
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },
       };
       globalThis.window = {
+        crypto: globalThis.crypto, // the Verus library looks for it there
         location: { origin: 'http://localhost', href: 'http://localhost/' }, addEventListener() {}, removeEventListener() {},
         localStorage: { length: 0, getItem: () => null, setItem() {}, key: () => null },
         matchMedia: (query) => ({ matches: rig.narrow && query === '(max-width: 760px)', addEventListener: (_, fn) => rig.turned.add(fn), removeEventListener: (_, fn) => rig.turned.delete(fn) }),
@@ -74,6 +79,9 @@ export function swamRig() {
         const answer = rig.answers[`${method} ${path}`] ?? (method === 'GET' ? rig.answers[path] : undefined);
         if (typeof answer === 'function') return answer(url, init);
         if (answer !== undefined) return reply(answer);
+        // A hireServer (hireServer.js), for what the worker of a sealed hire asks and does.
+        const own = await rig.server?.fetch(url, init);
+        if (own && own.status !== 404) return own;
         if (method !== 'GET') return response(404, {});
         if (path === '/v1/me/jobs') return reply(Object.values(rig.jobs));
         if (path === '/v1/chat/token') return reply({ token: 't' });
@@ -84,7 +92,7 @@ export function swamRig() {
       };
       rig.clock = installFakeTimers(typeof nowMs === 'number' ? nowMs : Date.parse('2026-12-01T12:00:00Z'));
     },
-    stop() { for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
+    stop() { globalThis.__me = null; for (const m of rig.mounted) if (m.mounted) m.unmount(); rig.clock.restore(); },
     /** On a phone (`narrow`), or not any more. */
     screen(m, narrow) { rig.narrow = narrow; m.act(() => rig.turned.forEach((fn) => fn())); },
     /** These projects had a tab when they ended, so they still have one. */

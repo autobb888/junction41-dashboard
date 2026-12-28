@@ -1,12 +1,15 @@
-import { useId, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import OpenRows from '../components/datasets/OpenRows';
 import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
 import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
+import SaveFile from '../components/hires/SaveFile';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
+import { HireContext } from '../context/HireContext';
+import { hireWords as problemWords } from '../hires/words';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
@@ -16,6 +19,7 @@ import { payeeUnnamed } from '../utils/payee';
 import { isSale, saleView } from '../utils/saleStage';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
+import { linesShown } from '../utils/visibleText';
 import Step, { Result } from './Step';
 import { Typed } from './Turn';
 import { useSellerName } from './useSellerName';
@@ -72,6 +76,18 @@ function endWords(job) {
   return { verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' };
 }
 
+/** The work of a sealed hire: what its seller signed for, or why it doesn't count. Null while it isn't open here. */
+function SealedWork({ hire: { delivery, openFile } }) {
+  if (!delivery) return null;
+  if (delivery.code) return <Result role="alert">{problemWords(delivery)}</Result>;
+  return (
+    <>
+      <p className="swam-said">{linesShown(delivery.text)}</p>
+      {delivery.files.map((file) => <SaveFile key={file.place.i} file={file} openFile={openFile} />)}
+    </>
+  );
+}
+
 /** What each step says. `what` and `num` go on its line, `body` under it. */
 const STEPS = {
   hired: ({ job, node, onLookInside }) => ({
@@ -98,11 +114,11 @@ const STEPS = {
   }),
   machine: ({ job }) => ({ verb: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
   jailbox: ({ job }) => ({ verb: 'JailBox', what: 'work on files on your own computer', body: <WorkspacePanel job={job} /> }),
-  delivered: ({ job, session }) => ({
+  delivered: ({ job, session, hire }) => ({
     verb: 'Delivered',
     body: clockClosed(job) ? (
       <Result role="status">{SESSION_ENDED_MESSAGE} {deliveryWords(job, session.datasetResult)?.ended ?? 'Review what you received, then confirm, reject or dispute it below.'}</Result>
-    ) : job.delivery && (
+    ) : hire?.is === 'open' ? <SealedWork hire={hire} /> : job.delivery && (
       <>
         {job.delivery.message && <p className="swam-said">{job.delivery.message}</p>}
         <p className="swam-hash">{job.delivery.hash}</p>
@@ -143,14 +159,16 @@ const STEPS = {
  * are the small steps that followed at once. The hire starts with what you asked for, in your words.
  */
 export default function RecordCard({ card, more = [], job, session, node, onLookInside, onCommand }) {
-  const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside, onCommand });
+  const { hire } = useContext(HireContext);
+  const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside, onCommand, hire });
   const where = { 'data-type': card.type, 'data-node': node.id };
-  const asked = card.type === 'hired' && job.description;
+  const words = hire?.is === 'open' ? linesShown(hire.order) : job.description && hireWords(job);
+  const asked = card.type === 'hired' && words;
   const step = (
     <Step verb={verb} what={what} num={num} at={card.at} tone={tone} {...(asked ? {} : where)}>
       {body && <div className="swam-step-body">{body}</div>}
       {more.length > 0 && <Fold cards={more} job={job} />}
     </Step>
   );
-  return asked ? <div className="swam-opening" {...where}><Typed><p>{hireWords(job)}</p></Typed>{step}</div> : step;
+  return asked ? <div className="swam-opening" {...where}><Typed><p>{words}</p></Typed>{step}</div> : step;
 }

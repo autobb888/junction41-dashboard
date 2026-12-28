@@ -136,13 +136,28 @@ export async function keepOnly(person, { idb = globalThis.indexedDB } = {}) {
   await open(idb).then((db) => own(db, person, Date.now).finally(() => db.close())).catch(() => {});
 }
 
+/** What `work` gives, or `other` when this browser can't do it or says nothing. */
+const inTime = (work, ms, other) => Promise.race([work().catch(() => other), new Promise((resolve) => { setTimeout(resolve, ms, other); })]);
+
+/** How many messages of the person's hires wait here to be sent. Signing out takes them away. */
+export async function unsentHere({ idb = globalThis.indexedDB, ms = SIGN_OUT_WAITS_MS } = {}) {
+  if (!idb) return 0;
+  return inTime(async () => {
+    const db = await open(idb);
+    return inOne(db, 'readonly', (table, give) => {
+      let count = 0;
+      give(count);
+      table.names((all) => all.filter((name) => name.startsWith('notes/')).forEach((name) => table.read(name, (notes) => give(count += notes?.unsent?.length ?? 0))));
+    }).finally(() => db.close());
+  }, ms, 0);
+}
+
 /** Signing out. False when this browser couldn't do it: whoever signs out has to be told. */
 export async function forgetAll({ idb = globalThis.indexedDB, ms = SIGN_OUT_WAITS_MS } = {}) {
   if (!idb) return true;
-  const emptied = async () => {
+  return inTime(async () => {
     const db = await open(idb);
     await inOne(db, 'readwrite', (table) => table.clear()).finally(() => db.close());
     return true;
-  };
-  return Promise.race([emptied().catch(() => false), new Promise((resolve) => { setTimeout(resolve, ms, false); })]);
+  }, ms, false);
 }

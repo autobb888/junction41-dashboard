@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { HireContext } from '../context/HireContext';
 import { PausedContext } from '../context/PausedContext';
+import { agreedJob, whyNotPaid } from '../hires/agreed';
+import { isWritable } from '../hires/talk';
 import { useJobChat } from '../hooks/useJobChat';
 import { useJobSession } from '../hooks/useJobSession';
+import { useSealedHire } from '../hooks/useSealedHire';
 import { chatIsLive } from '../utils/chatReconnect';
 import { workIsLate } from '../utils/disputeNext';
 import { canLeaveReview } from '../utils/jobReview';
@@ -31,12 +35,12 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   const known = jobsById[projectId] ?? null;
   const session = useJobSession(projectId, { user, active: inFront, initialJob: known });
   // The newest copy: what this session read is put there at once, and the list is read again when you come back.
-  const job = known ?? session.job;
+  const given = known ?? session.job;
   const chat = useJobChat({
     jobId: projectId,
-    job,
+    job: given,
     user,
-    live: chatIsLive(job?.status),
+    live: chatIsLive(given?.status),
     visible: inFront,
     onJobStatusChanged: session.refresh,
     // In the background the payment opens when the project is next shown, on a job read at that moment.
@@ -44,6 +48,14 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
     // Changes sent while the connection was down were missed.
     onReconnected: inFront ? session.refresh : refresh,
   });
+
+  // A sealed hire is opened by this browser, and it is paid by what this page held against the signed order, not by what Junction41 says.
+  const hire = useSealedHire(given, { news: chat.news, active: inFront });
+  const job = agreedJob(given, hire);
+  const why = given ? whyNotPaid(given, hire) : null;
+  const isMineSealed = hire !== null;
+  const canWriteHere = isWritable(hire);
+  useEffect(() => { if (isMineSealed) setExtra(projectId, { isWritable: canWriteHere }); }, [projectId, isMineSealed, canWriteHere, setExtra]);
 
   // A link that asks to pay (?action=pay). The panel itself waits for a fresh read of the job.
   const { openPayment } = session;
@@ -88,20 +100,22 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   const busy = actions.panelOpen || Boolean(chat.budgetPayment) || session.reviewWindow.mounted || session.unsavedData;
   if ((!visible && !busy) || !job || !project) return null;
   return (
-    <PausedContext.Provider value={!inFront}>
-      <div className="swam-project" hidden={!visible}>
-        <ProjectStream
-          session={session} chat={chat} job={job} project={project} user={user}
-          draft={draft} onDraft={setDraft} onLookInside={onLookInside}
-          extensions={actions.extensions} canReview={canReview} onCommand={command}
-        >
-          <ActionCard
-            session={session} chat={chat} job={job} user={user} needs={project.needs} visible={inFront}
-            panelOpen={actions.panelOpen} onStateChange={setActions} canReview={canReview} asked={asked} onAsked={answered}
-            onChanged={changed} extensionsVersion={`${changes}:${listReads}`}
-          />
-        </ProjectStream>
-      </div>
-    </PausedContext.Provider>
+    <HireContext.Provider value={{ hire, why, isOwn: Boolean(hire?.agreed) }}>
+      <PausedContext.Provider value={!inFront}>
+        <div className="swam-project" hidden={!visible}>
+          <ProjectStream
+            session={session} chat={chat} job={job} project={project} user={user}
+            draft={draft} onDraft={setDraft} onLookInside={onLookInside}
+            extensions={actions.extensions} canReview={canReview} onCommand={command}
+          >
+            <ActionCard
+              session={session} chat={chat} job={job} user={user} needs={project.needs} visible={inFront}
+              panelOpen={actions.panelOpen} onStateChange={setActions} canReview={canReview} asked={asked} onAsked={answered}
+              onChanged={changed} extensionsVersion={`${changes}:${listReads}`}
+            />
+          </ProjectStream>
+        </div>
+      </PausedContext.Provider>
+    </HireContext.Provider>
   );
 }

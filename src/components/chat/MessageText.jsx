@@ -42,9 +42,12 @@ const COMPONENTS = {
   img: ({ node }) => <AwayLink address={node.properties.src} words={node.properties.alt} />,
 };
 
-/** A message's words, and a card for each listing it links to. `asTyped` shows the words letter for letter. */
-export default function MessageText({ content, asTyped = false }) {
-  const { text, listings } = listingsIn(content);
+/**
+ * A message's words, and a card for each listing it links to. `asTyped` shows the words letter for letter. `isSealed`: a link stays a link, because
+ * a card would ask Junction41 for the listing and so tell what is talked about.
+ */
+export default function MessageText({ content, asTyped = false, isSealed = false }) {
+  const { text, listings } = isSealed ? { text: content, listings: [] } : listingsIn(content);
   return (
     <>
       {text && (asTyped ? <p>{text}</p> : <Markdown rehypePlugins={REHYPE_PLUGINS} allowedElements={DRAWS} unwrapDisallowed components={COMPONENTS}>{text}</Markdown>)}

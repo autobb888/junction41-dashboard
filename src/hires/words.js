@@ -1,6 +1,7 @@
 // What the pages say when something with a sealed hire goes wrong: a sentence for each code of the worker.
 import { blockedText, REASONS } from '../utils/hireGate.js';
-import { refusalText } from '../utils/saleKey.js';
+import { refusalText, troubleText } from '../utils/saleKey.js';
+import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
 
 const AGAIN = 'Load the page again, and tell us if it says this again.';
 const OLD = 'This browser is too old to lock what you write. Use a newer browser.';
@@ -9,6 +10,11 @@ const UPDATE = 'Junction41 is being updated. Try again in a minute.';
 const OTHER_REQUEST = `Junction41 sent another request than this browser asked for, so it isn't shown. ${AGAIN}`;
 const NO_KEY_NOW = "Can't be hired right now. The key for their hires ran out. Their program brings a new one when it is on.";
 const WRONG_KEY = `The key that Junction41 gives for this seller isn't one that they stand for now, so nothing is locked with it and nothing was ordered. ${AGAIN}`;
+const OTHER_ORDER = `Don't pay. What Junction41 gives as your order isn't what you signed. ${AGAIN}`;
+const OTHER_ANSWER = `Don't pay. What Junction41 gives as the seller's answer doesn't belong to this hire. ${AGAIN}`;
+const STAYS_SHUT = "It can't be opened: the other side didn't sign it, or it was changed on its way. Ask them to send it again.";
+const FILE_BROKEN = "This isn't the file that was sent, or it was changed on its way, so nothing was saved. Try again, and then ask for it once more.";
+const NOT_THERE = "Junction41 doesn't have this file, or not any more.";
 const WHO = 'You were signed out, or somebody else signed in here. Sign in and try again.';
 
 const WORDS = {
@@ -32,18 +38,83 @@ const WORDS = {
   SELLER_NOT_YET: "Can't be hired until they update. Every hire is sealed now, and their program can't open one.",
   SELLER_NOT_NOW: NO_KEY_NOW,
   SELLER_UNREAD: "Junction41 can't say now which keys this seller has, so nothing can be locked for them. Try again in a minute.",
-  SELLER_LISTING: "What Junction41 says about this listing doesn't fit together, so there is nothing to order. Try again in a minute.",
+  SELLER_REVOKED: "The seller's VerusID is revoked, so nobody can check any more what they signed. Don't order, and don't pay.",
+  SELLER_LISTING: 'This listing is off, or it has no clear price. Nothing was ordered.',
+  ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
   SELLER_NO_BOUNTY: "This seller can't take a hire that comes from a bounty until they update their program.",
   PAY_NOBODY: `The money for this listing would go to an address that isn't the seller's, so it can't be ordered. ${AGAIN}`,
   SIGN_REQUEST_WRONG: OTHER_REQUEST,
+  // A hire that is there
+  NOT_YOURS: "This hire isn't yours, or Junction41 doesn't have it.",
+  HIRE_OTHER_KEY: "The key of this browser doesn't open this hire.",
+  HIRE_PAGE_WRONG: "What Junction41 gives for this hire isn't written as it has to be, so none of it is shown. Try again later.",
+  HIRE_NOT_NOW: "That can't be done at this point of the hire. Nothing was sent.",
+  HIRE_PAID: 'This hire is paid already.',
+  SELLER_DECLINED: 'The seller said no to this order. There is nothing to pay.',
+  ACCEPT_PENDING: "The seller hasn't taken your order yet, so there is nothing to pay or to send.",
+  ACCEPT_NEVER: 'This hire ended before the seller took it. There is nothing to pay.',
+  ACCEPT_UNSIGNED: `Don't pay. What Junction41 shows as the seller's answer isn't signed by the seller. ${AGAIN}`,
+  ACCEPT_UNCHECKED: "The seller's signature can't be checked right now, so you can't pay yet. Try again in a minute.",
+  HIRE_ACCEPT_OTHER: `Don't pay, and don't write. Junction41 shows another answer of the seller than before. ${AGAIN}`,
+  // Words and files
+  HIRE_NOT_PAID: 'Files can be sent once the hire is paid.',
+  JOB_CLOSED: 'This hire is over, so nothing more can be sent.',
+  SESSION_PAUSED: 'This hire is paused.',
+  TEXTS_REMOVED: `${TEXTS_REMOVED}.`,
+  FRAMES_FULL: 'This hire takes no more messages.',
+  NOTE_EXISTS: 'There is a note already.',
+  FRAME_NUMBER_TAKEN: 'Another tab or browser of yours was faster.',
+  HIRE_TEXT_TOO_LONG: 'This order has too many words. Shorten it. The rest can go as a file once the hire runs.',
+  HIRE_MESSAGE_TOO_LONG: 'This is too long for one message. Split it, or send it as a file.',
+  HIRE_KEYS_LOST_THERE: "The seller has lost the keys of this hire and couldn't read this. You can still accept the work, open a dispute and get money back.",
+  HIRE_FRAMES_WAITING: 'Too much waits in this browser to be sent. Wait until it is gone.',
+  HIRE_FRAME_NOTES: "What this browser noted about this hire can't be read. Sign out and sign in again: then it starts anew with what Junction41 has.",
+  HIRE_FRAME_AGAIN: "This has the number of a message that came before it. The seller's program may work with an old copy. If it matters, ask them to say it again.",
+  HIRE_FRAME_TOO_LATE: 'This came so late that nobody can tell whether it was here before.',
+  HIRE_FRAME_GAPS: 'Many messages before this one are missing.',
+  HIRE_FRAME_VERSION: 'This was sealed by a newer program than this page knows. Load the page again.',
+  FILE_TOO_LARGE: 'This file is larger than a hire takes. Split it, or send it another way.',
+  FILES_FULL: 'This hire takes no more files. Send the rest another way.',
+  HIRE_FILES_TOO_MANY: 'These are too many files at once. Pack them into one.',
+  FILE_NOT_FOUND: NOT_THERE,
+  FILE_COMPLETE: 'This file is there already.',
+  HIRE_FILE_CHANGED: FILE_BROKEN,
+  HIRE_FILE_INCOMPLETE: "The file didn't come to its end, so nothing was saved. Try again.",
+  HIRE_VALUE: "That can't be sent as it is.",
+  // The work
+  DELIVERY_NONE: 'Nothing was delivered yet.',
+  DELIVERY_MISSING: "Junction41 says that the work was delivered, but the seller's words with it aren't here. Don't accept it. Ask the seller to send it again, or open a dispute.",
+  DELIVERY_UNPROVEN: "Junction41 says that the work was delivered, but the seller didn't sign that. Don't accept it. Ask the seller.",
+  DELIVERY_UNCHECKED: "The seller's signature under this work can't be checked right now. Try again in a minute.",
+  DELIVERY_AGAIN: "What Junction41 shows as the work is what you sent back before. Don't accept it. Ask the seller.",
+  // More time, a higher price, a complaint
+  HIRE_NOTE_LONG: 'This note is too long. Shorten it.',
+  HIRE_ASK_AGAIN: `Don't pay. You answered this request before, and now Junction41 shows it as another one. Nothing was agreed or paid a second time. ${AGAIN}`,
+  HIRE_ASK_NONE: 'There is no such request that waits for an answer.',
+  HIRE_ASK_UNPROVEN: "Junction41 says that the seller asked for this, but the signature under it isn't theirs. Don't agree to it.",
+  HIRE_AMOUNT_DIFFERS: "What Junction41 shows of this request isn't what the seller wrote to you. Don't agree to it.",
+  HIRE_ANSWER_NONE: "The seller hasn't offered to do the work again.",
+  HIRE_ANSWER_UNPROVEN: "Junction41 says that the seller answered, but the seller's signature for that isn't here. Don't agree to it.",
+  HIRE_ANSWER_WORDLESS: "The seller's answer came without words. Its numbers are only what Junction41 says.",
+  HIRE_ANSWER_DIFFERS: "What Junction41 shows as the seller's answer isn't what the seller wrote to you. Don't agree to it. Ask the seller.",
+  // What Junction41 says that somebody did
+  HIRE_EVENT_UNPROVEN: "Junction41 says so, but the signature under it isn't theirs. It doesn't count.",
+  HIRE_SIGNATURE_UNCHECKED: "The signature under it can't be checked right now.",
 };
-/** The seller's key is there, but it isn't theirs, or it is an older one. */
-const NOT_THEIRS = ['bad_signature', 'epoch_rollback'];
+/** What the sealing itself refuses, by what it means for the person. */
+const GROUPS = [
+  [OTHER_ORDER, ['HIRE_LINE', 'HIRE_LINE_VERSION', 'HIRE_LINE_READABLE', 'HIRE_LINE_OTHER_HIRE', 'HIRE_PACKET_FORM', 'HIRE_PACKET_CHANGED', 'HIRE_WRAP_CHANGED', 'HIRE_BUYER_KEY_CHANGED', 'HIRE_BUYER_KEY_UNUSABLE', 'HIRE_NOT_OPENED', 'HIRE_TEXT_CHANGED']],
+  [OTHER_ANSWER, ['HIRE_ACCEPT_OTHER_HIRE', 'HIRE_SELLER_KEY_CHANGED', 'HIRE_SELLER_KEY_UNUSABLE', 'HIRE_SWRAP_CHANGED', 'HIRE_ACCEPT_NOT_OPENED', 'HIRE_KEYS_DIFFER']],
+  [WRONG_KEY, ['SELLER_KEY_WRONG']],
+  [STAYS_SHUT, ['HIRE_FRAME_FORM', 'HIRE_FRAME_OTHER_HIRE', 'HIRE_FRAME_OWN', 'HIRE_FRAME_SIGNATURE', 'HIRE_FRAME_NOT_OPENED', 'HIRE_FRAME_COMMIT', 'HIRE_FRAME_KIND', 'HIRE_FILES_FORM']],
+];
+for (const [text, codes] of GROUPS) for (const code of codes) WORDS[code] = text;
+WORDS.HIRE_FILE_TOO_LARGE = WORDS.FILE_TOO_LARGE;
 
 /** Those that nobody may miss: each stands over every page until the person has closed it (useAlarm). */
-const ALARMS = ['KEY_REQUEST_WRONG', 'SIGN_REQUEST_WRONG', 'HIRE_VIEW_DIFFERS'];
+const ALARMS = ['KEY_REQUEST_WRONG', 'SIGN_REQUEST_WRONG', 'HIRE_VIEW_DIFFERS', 'ACCEPT_UNSIGNED', 'HIRE_ACCEPT_OTHER', 'HIRE_ASK_AGAIN', ...GROUPS.slice(0, 3).flatMap(([, codes]) => codes)];
 export const isAlarm = ({ code }) => ALARMS.includes(code);
 
 /** The code as somebody passes it on to us. */
@@ -52,14 +123,25 @@ export const codeText = ({ code, field }) => (field ? `${code} (${field})` : cod
 /** `name`: whom the person is signed in as. */
 export function hireWords({ code, field }, name) {
   if (code === 'HIRE_VIEW_DIFFERS') return `Don't pay. What Junction41 gives for this hire isn't what you signed (${field}). ${AGAIN}`;
-  if (code === 'SELLER_NOT_NOW' && NOT_THEIRS.includes(field)) return WRONG_KEY;
+  if (code === 'HIRE_VALUE' && field === 'name') return "A file with this name can't be sent. Give it another name.";
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);
+}
+
+/** Why something waits that goes by itself. */
+export function waitWords(error) {
+  if (error.code === 'RATE_LIMITED') return 'That was too much at once.';
+  return error.code === 'UNREACHABLE' || error.code.startsWith('HTTP_') ? troubleText(error.code) : hireWords(error);
 }
 
 /** Who is signed in isn't who this page thinks. */
 export const isAboutWho = ({ code }) => ['SIGNED_OUT', 'OTHER_PERSON', 'FORGOTTEN', 'UNAUTHORIZED'].includes(code);
 
+/** The number of this month's key, for the words. Which key a hire needs is said by the worker. */
+export function monthNow(now = Date.now()) {
+  const day = new Date(now);
+  return (day.getUTCFullYear() - 2026) * 12 + day.getUTCMonth();
+}
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "December 2026" for 11: the number of a key counts the months from January 2026. */
 export const monthOf = (number) => `${MONTHS[number % 12]} ${2026 + Math.floor(number / 12)}`;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GOLDEN, testId } from '../test-utils/payCodes.js';
+import { encode, GOLDEN, invoiceBytes, testId } from '../test-utils/payCodes.js';
 import { makePayCodes } from './makePayCode.js';
 import { readPayCode } from './payCode.js';
 
@@ -23,10 +23,25 @@ test('what it writes says that payment and nothing else, for sizes of every kind
   for (const amountSats of [1, 252, 253, 65535, 65536, 4294967295, 4294967296, 1e15]) {
     for (const version of [60, 102]) {
       const address = testId(`${amountSats}`, version);
-      const { address: to, amountSats: much, currency, signer } = readPayCode(makePayCodes({ address, amountSats }, 'VRSCTEST').deeplink);
-      assert.deepEqual([to, much, currency, signer], [address, amountSats, 'VRSCTEST', null]);
+      for (const coin of ['VRSCTEST', 'VRSC']) {
+        for (const uri of Object.values(makePayCodes({ address, amountSats }, coin))) {
+          const { address: to, amountSats: much, currency, signer, lastBlock } = readPayCode(uri);
+          assert.deepEqual([to, much, currency, signer, lastBlock], [address, amountSats, coin, null, null]);
+        }
+      }
     }
   }
+});
+
+test('a request without a signature is read only if it is written like this, for the network that its invoice names', () => {
+  const uri = LIBRARY[1][3];
+  const bytes = [...atob(uri.slice(10).replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0));
+  const written = (all) => `verus://1/${encode(all)}`;
+  assert.equal(written(bytes), uri);
+  assert.ok(readPayCode(written(bytes)));
+  for (const other of [bytes.with(1, 0), bytes.with(1, 24), bytes.with(2, 2), [...bytes, 0], bytes.slice(0, -1)]) assert.throws(() => readPayCode(written(other)));
+  const withEnd = invoiceBytes({ address: LIBRARY[1][0], sats: 5, lastBlock: 9 });
+  assert.throws(() => readPayCode(written([1, 16, 1, 1, withEnd.length, ...withEnd])));
 });
 
 test('there is no code for an address with a typo in it, an amount that is none, or another coin', () => {

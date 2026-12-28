@@ -294,3 +294,28 @@ test('when the hire gets another address, its code is asked for again', async ()
   for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(drawn(), [payCode(seller, 2).genericRequestDeeplink]);
 });
+
+test('for a sealed hire that is open here the page writes the code itself, and asks Junction41 for none, whatever that would say', async () => {
+  const OWN = `
+    import { createElement } from 'react';
+    import { HireContext } from './context/HireContext';
+    import PaymentQR from './components/PaymentQR';
+    export default function Own(props) { return createElement(HireContext.Provider, { value: { hire: {}, why: null, isOwn: true } }, createElement(PaymentQR, props)); }`;
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(url); return res(200, { data: { ...payCode(testId('somebody else'), 99), cliCommand: "sendcurrency 'x' '[]'" } })(); };
+  const buyer = { identityName: 'mia', verusId: testId('mia') };
+  const own = async (order) => { m = (await loadForMount(null, { source: OWN, stubs: STUBS }))({ jobId: 'j1', currency: 'VRSCTEST', watch: false, ...order }); await new Promise((r) => setTimeout(r, 0)); };
+  await own({ type: 'agent', address: SELLER_R, amount: 3.5 });
+  const [mine] = drawn();
+  assert.match(mine, /^verus:\/\/1\//);
+  m.click(m.find((n) => n.type === 'button' && m.textOf(n) === 'Other wallet?'));
+  assert.deepEqual([drawn(), links()], [[bareCode(invoiceBytes({ address: SELLER_R, sats: 350000000 }))], [bareCode(invoiceBytes({ address: SELLER_R, sats: 350000000 }))]]);
+  assert.match(m.text(), /to pay 3\.5000 VRSCTEST/);
+  m.unmount();
+  await own({ type: 'combined', address: SELLER_R, amount: 3.5, fee: { address: FEE_R, amount: 0.175 }, buyer });
+  assert.ok(m.text().includes(`sendcurrency 'mia@' '[{"address":"${SELLER_R}","amount":3.5,"currency":"VRSCTEST"},{"address":"${FEE_R}","amount":0.175,"currency":"VRSCTEST"}]'`), m.text());
+  m.unmount();
+  await own({ type: 'agent', address: `${SELLER_R.slice(0, -1)}x`, amount: 3.5 });
+  assert.deepEqual(drawn(), [], 'no code for an address with a typo in it');
+  assert.deepEqual(asked, []);
+});

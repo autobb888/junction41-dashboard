@@ -1,14 +1,16 @@
-import { useState, useEffect, useRef } from 'react';
+import { useContext, useState, useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import AddressUnknown from './AddressUnknown';
 import OtherWallet from './OtherWallet';
 import SignCopyButtons from './SignCopyButtons';
+import { HireContext } from '../context/HireContext';
 import { usePayLink } from '../hooks/usePayLink';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { coinsText } from '../utils/currency';
 import { legQrQuery } from '../utils/legPay';
+import { makePayCodes } from '../utils/makePayCode';
 import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
-import { payCommand } from '../utils/payCommand';
+import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { apiErrorMessage } from '../utils/paymentState';
 import { slowingDown } from '../utils/slowingDown';
@@ -32,6 +34,7 @@ const NO_CODE_YET = 'There is no code for this payment at the moment. This page 
  * the next one is there.
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
+ * For a sealed hire that is open here (HireContext, `isOwn`) this page writes code and command itself, and asks Junction41 for neither.
  */
 export default function PaymentQR({ jobId, type, address, payee = payeeText(), amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
   const [answer, setAnswer] = useState(null);
@@ -42,13 +45,14 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
   const paused = usePausedRef();
   const query = legQrQuery(type, leg);
   const of = `${jobId} ${query} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
-  const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = answer?.of === of ? answer : {};
   const amountSats = toSats(amount);
+  const { isOwn } = useContext(HireContext);
+  const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = isOwn ? { qrData: makePayCodes({ address, amountSats }, currency) ?? {} } : answer?.of === of ? answer : {};
   const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
-    if (address === null) return undefined;
+    if (address === null || isOwn) return undefined;
     let mounted = true;
     let asking = false;
     let timer = null;
@@ -76,7 +80,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
     }
     fetchQr();
     return () => { mounted = false; clearInterval(timer); clearInterval(renewal); };
-  }, [jobId, query, of, address, paused]);
+  }, [jobId, query, of, address, paused, isOwn]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;
@@ -148,7 +152,8 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
 
   // Combined type: no QR (multi-output TX), show CLI command and addresses
   if (type === 'combined') {
-    const command = payCommand(qrData.cliCommand, { buyer, payTo: { agent: address, fee: fee?.address }, amount, fee: fee?.amount });
+    const payment = { buyer, payTo: { agent: address, fee: fee?.address }, amount, fee: fee?.amount };
+    const command = isOwn ? ownPayCommand(payment, currency) : payCommand(qrData.cliCommand, payment);
     if (!command) return <p role="alert" className="text-sm text-red-400">{WRONG_CODE}</p>;
     return (
       <div className="flex flex-col items-center gap-3">
