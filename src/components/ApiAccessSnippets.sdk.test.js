@@ -28,7 +28,8 @@ const skip = SDK ? false : 'no SDK checkout with node_modules (set J41_SDK_DIR)'
 
 const SELLER = 'iKtoihpBbpnHp6kZdwPtSbX4ETJUaKRG1z';
 const NET = 'verustest';
-const REQUIRE_BANNER = "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);";
+// What npm's package has and this bundle of the source hasn't: `require`, and the folder of the SDK's own files.
+const REQUIRE_BANNER = `import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url); const __dirname = ${JSON.stringify(SDK ? path.join(SDK, 'src') : '')};`;
 
 let dir;
 let snippets;
@@ -62,7 +63,7 @@ if (process.env.HARNESS_MODE === 'keys') {
     appendFileSync('calls.log', (init.method || 'GET') + ' ' + u.href + '\\n');
     if (u.origin !== H.apiOrigin) throw new Error('unexpected origin ' + u.origin);
     if (u.pathname === '/v1/identity/' + encodeURIComponent(H.sellerId) + '/keys') {
-      const data = { iaddress: H.sellerId, name: 'seller', primaryAddresses: [H.sellerR], minimumSignatures: 1 };
+      const data = { iaddress: H.sellerId, name: 'seller', primaryAddresses: [H.sellerR], minimumSignatures: 1, cachedAt: new Date().toISOString() };
       return Response.json({ data: { ...data, platformSignature: signMessage(H.platformWif, canonicalize(data), H.network) } });
     }
     if ((init.method || 'GET') === 'POST' && u.pathname === '/v1/proxy/access/' + encodeURIComponent(H.sellerId)) {
