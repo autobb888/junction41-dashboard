@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
 
@@ -11,13 +11,14 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [signInWhy, setSignInWhy] = useState(null); // null: the sign-in window is closed; else what it says first, or ''
+  const setShowAuthModal = useCallback((isShown) => setSignInWhy(isShown ? '' : null), []);
   const [isAdmin, setIsAdmin] = useState(() => sessionStorage.getItem('j41_isAdmin') === 'true');
 
   // requireAuth: call this to trigger the login modal. Returns void.
-  // Components can use: const { requireAuth } = useAuth(); then requireAuth();
-  function requireAuth() {
-    if (!user) setShowAuthModal(true);
+  // Components can use: const { requireAuth } = useAuth(); then requireAuth(), or requireAuth(WHY_SIGN_IN.hire) to say why.
+  function requireAuth(why) {
+    if (!user) setSignInWhy(typeof why === 'string' ? why : ''); // as an onClick it gets the event
   }
 
   // Check session on mount + register 401 handler
@@ -29,7 +30,7 @@ export function AuthProvider({ children }) {
       sessionStorage.removeItem('j41_isAdmin');
       setShowAuthModal(true);
     });
-  }, []);
+  }, [setShowAuthModal]);
 
   // P5: keep an active-but-idle session alive. Each poll hits /auth/session, which
   // re-slides both the DB session and the browser cookie, so a user who leaves the
@@ -184,7 +185,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal, setShowAuthModal }}>
+    <AuthContext.Provider value={{ user, loading, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
       {children}
     </AuthContext.Provider>
   );

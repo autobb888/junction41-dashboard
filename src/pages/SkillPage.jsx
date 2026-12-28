@@ -11,6 +11,7 @@ import SaySkill from '../components/skills/SaySkill';
 import { SkillFiles, SkillNeeds, SkillResults } from '../components/skills/SkillFacts';
 import Warnings from '../components/Warnings';
 import { useAuth } from '../context/AuthContext';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import { readDataset } from '../hooks/useDatasets';
 import usePageTitle from '../hooks/usePageTitle';
 import { useReopenedHire } from '../hooks/useReopenedHire';
@@ -45,7 +46,7 @@ function Skill({ skill, onSaid }) {
         <p className="dataset-first">{notLookedAt}</p>
         <div className="skill-buy">
           <b>{listingPrice(service)}</b>
-          {canHireHere(service) && <button type="button" className="btn-primary" disabled={loading} onClick={() => (user ? setBuying(service) : requireAuth())}>Buy this skill</button>}
+          {canHireHere(service) && <button type="button" className="btn-primary" disabled={loading} onClick={() => (user ? setBuying(service) : requireAuth(WHY_SIGN_IN.buy))}>Buy this skill</button>}
         </div>
         {skill.free ? <FreeSkill skill={skill} /> : (
           <>

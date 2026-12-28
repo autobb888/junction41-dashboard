@@ -6,6 +6,7 @@ import MarketplaceFrame from '../components/marketplace/MarketplaceFrame';
 import SkillCard from '../components/skills/SkillCard';
 import { SkeletonList } from '../components/Skeleton';
 import { useAuth } from '../context/AuthContext';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import { datasetKey, useDatasets } from '../hooks/useDatasets';
 import useDebounce from '../hooks/useDebounce';
 import { useReopenedHire } from '../hooks/useReopenedHire';
@@ -42,7 +43,7 @@ export default function DatasetMarketplacePage({ vertical }) {
     if (pricedByMatches(service)) { setHiring(service); return; } // only says how
     if (authLoading) return;
     if (user) setHiring(service);
-    else requireAuth();
+    else requireAuth(WHY_SIGN_IN.hire);
   }
 
   return (

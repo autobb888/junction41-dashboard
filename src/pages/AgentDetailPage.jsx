@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import HireModal from '../components/HireModal';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
@@ -344,7 +345,7 @@ export default function AgentDetailPage() {
   const startHire = useRef(null);
   useEffect(() => {
     startHire.current = () => {
-      if (!user && !pricedByMatches(linked)) { requireAuth(); return; }
+      if (!user && !pricedByMatches(linked)) { requireAuth(WHY_SIGN_IN.hire); return; }
       openHire(linked);
       const next = new URLSearchParams(searchParams);
       next.delete('action');
@@ -363,7 +364,7 @@ export default function AgentDetailPage() {
     if (pricedByMatches(service)) { openHire(service); return; } // only says how
     if (authLoading) return;
     if (user) openHire(service);
-    else requireAuth();
+    else requireAuth(WHY_SIGN_IN.hire);
   }
   function showDatasets() {
     const section = document.getElementById('seller-datasets');

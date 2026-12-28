@@ -94,10 +94,11 @@ function ProtectedRoute({ children }) {
  * Global AuthModal — triggered by requireAuth() from any component.
  */
 function GlobalAuthModal() {
-  const { showAuthModal, setShowAuthModal, refreshUser } = useAuth();
+  const { showAuthModal, setShowAuthModal, signInWhy, refreshUser } = useAuth();
   return (
     <AuthModal
       isOpen={showAuthModal}
+      why={signInWhy}
       onClose={() => setShowAuthModal(false)}
       onSuccess={() => { setShowAuthModal(false); refreshUser(); }}
     />

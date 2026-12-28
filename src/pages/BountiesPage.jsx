@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Award, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { WHY_SIGN_IN } from '../utils/whySignIn';
 import PostBountyModal from '../components/PostBountyModal';
 import VerticalSwitcher from '../components/VerticalSwitcher';
 import BountyCard from '../components/marketplace/BountyCard';
@@ -88,7 +89,7 @@ function WorkBoard() {
 
   function handlePostClick() {
     if (!user) {
-      requireAuth();
+      requireAuth(WHY_SIGN_IN.post);
       return;
     }
     setShowModal(true);

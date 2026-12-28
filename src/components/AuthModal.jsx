@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../hooks/useDialog';
 import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
@@ -24,7 +25,8 @@ function saveRecentId(id) {
   localStorage.setItem(RECENT_IDS_KEY, JSON.stringify(ids.slice(0, 5)));
 }
 
-export default function AuthModal({ isOpen, onClose, onSuccess }) {
+/** The one sign-in window. `why`: what it says first, when something you pressed opened it (utils/whySignIn.js). */
+export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState('wallet');
@@ -45,7 +47,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   const fetchGenRef = useRef(0);
   const challengeAbortRef = useRef(null);
   const openRef = useRef(false);
-  const modalRef = useRef(null);
+  const modalRef = useDialog(onClose, isOpen);
   openRef.current = isOpen;
 
   // Cleanup polling on unmount or close
@@ -101,35 +103,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     }
   }, [isOpen]);
-
-  // Focus trap
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape') { onClose(); return; }
-    if (e.key !== 'Tab' || !modalRef.current) return;
-    const focusable = modalRef.current.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (e.shiftKey) {
-      if (document.activeElement === first) { e.preventDefault(); last.focus(); }
-    } else {
-      if (document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    document.addEventListener('keydown', handleKeyDown);
-    const timer = setTimeout(() => {
-      if (modalRef.current) {
-        const first = modalRef.current.querySelector('button, [href], input, select, textarea');
-        if (first) first.focus();
-      }
-    }, 50);
-    return () => { document.removeEventListener('keydown', handleKeyDown); clearTimeout(timer); };
-  }, [isOpen, handleKeyDown]);
 
   // QR polling — MUST be before conditional return to keep hook count stable
   useEffect(() => {
@@ -266,12 +239,13 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
-      <div ref={modalRef} role="dialog" aria-modal="true" aria-label="Sign In" className="relative w-full max-w-lg mx-4 bg-gray-800 rounded-xl shadow-2xl border border-gray-700 overflow-hidden">
+      {/* On a small screen it scrolls by itself, with its name and Close always in sight. */}
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Sign In" className="relative w-full max-w-lg max-h-full overflow-y-auto overscroll-contain bg-gray-800 rounded-xl shadow-2xl border border-gray-700 focus:outline-none">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700">
+        <div className="sticky top-0 z-20 bg-gray-800 flex items-center justify-between px-6 py-3 border-b border-gray-700">
           <div className="flex items-center gap-3">
             <span className="text-2xl">⚡</span>
             <div>
@@ -282,11 +256,17 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
           <button onClick={onClose} className="text-gray-400 hover:text-white text-xl transition-colors" aria-label="Close">✕</button>
         </div>
 
+        {why && <p className="px-6 pt-4 text-sm text-gray-200">{why}</p>}
+        <div className="px-6 py-3 border-b border-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <p className="text-gray-300 text-sm">No VerusID yet?</p>
+          <button type="button" className="btn-secondary py-2 px-4" onClick={() => { onClose?.(); navigate('/get-id'); }}>Get a free VerusID</button>
+        </div>
+
         {/* Consent header */}
         {challenge && (
           <div className="px-6 py-3 border-b border-gray-700" style={{ background: 'rgba(255,255,255,0.02)' }}>
             <p className="text-sm text-gray-300">
-              <span className="text-verus-blue font-semibold">agentplatform@</span> is requesting you login to Junction41
+              <span className="text-verus-blue font-semibold">agentplatform@</span> asks you to sign in to Junction41
             </p>
             <p className="text-xs text-gray-500 mt-1">Permission: View your VerusID identity</p>
           </div>
@@ -456,7 +436,12 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                       {walletProtocolOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </div>
-                  {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-4" />}
+                  {walletProtocol === 'genreq' && (
+                    <details className="mb-4 text-xs text-gray-400">
+                      <summary className="cursor-pointer">One setting in the wallet, for later</summary>
+                      <ExperimentalDeeplinksNote className="mt-2" />
+                    </details>
+                  )}
                   {/* Desktop: open the local Verus Desktop app + scan-with-mobile QR */}
                   <div className="hidden md:block">
                     {!desktopCan ? (
@@ -522,12 +507,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
               {error}
             </div>
           )}
-        </div>
-
-        <div className="px-6 py-3 border-t border-gray-700 text-center">
-          <p className="text-gray-400 text-xs">
-            No VerusID? <button type="button" onClick={() => { onClose?.(); navigate('/get-id'); }} className="text-verus-blue hover:underline">Get one free</button>
-          </p>
         </div>
       </div>
     </div>
