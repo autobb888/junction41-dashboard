@@ -1,6 +1,7 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Mail, Menu, X, ChevronDown, AlertTriangle, Shield, Tag } from 'lucide-react';
+import Part from './Part';
 import StreetSignLogo from './StreetSignLogo';
 import InfoTicker from './InfoTicker';
 import AccountMenu from './nav/AccountMenu';
@@ -193,7 +194,7 @@ export default function Layout() {
 
       {/* Main Content */}
       <main id="main-content" className={['/', '/developers'].includes(location.pathname) ? 'page-content' : 'max-w-6xl mx-auto px-4 py-8 page-content'}>
-        <Outlet />
+        <Part at={location.pathname}><Outlet /></Part>
       </main>
 
       {/* Toast popup for empty profile */}

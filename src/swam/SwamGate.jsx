@@ -2,12 +2,15 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import CouldntLoad from '../components/CouldntLoad';
 import Layout from '../components/Layout';
+import Part from '../components/Part';
 import { useAuth } from '../context/AuthContext';
 import usePageTitle from '../hooks/usePageTitle';
 import { swamView } from './gate';
-import SwamShell from './SwamShell';
 import { useSwam } from './SwamContext';
 import { browserStorage, hasSavedTabs } from './tabs';
+import { later } from '../utils/later';
+
+const SwamShell = later(() => import('./SwamShell'));
 
 /**
  * Around every browse and swam address. It picks what to show (gate.js), and because it stays mounted while the
@@ -26,7 +29,7 @@ export default function SwamGate() {
   // The single global sign-in window, as ProtectedRoute does it.
   useEffect(() => { if (view === 'signin') setShowAuthModal(true); }, [view, setShowAuthModal]);
 
-  if (view === 'shell') return <SwamShell />;
+  if (view === 'shell') return <Part><SwamShell /></Part>;
   if (view === 'spinner') {
     return (
       <div className="min-h-screen flex items-center justify-center" role="status" aria-label="Loading">

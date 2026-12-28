@@ -20,7 +20,7 @@ const load = await loadForMount('pages/SkillPage.jsx', { stubs: {
   'swam/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job) }; }',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('img', { alt: 'QR', 'data-code': p.value }); }",
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => globalThis.__worker();',
-  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('dialog', null, 'WINDOW'); }",
+  '/HireWindow': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('dialog', null, 'WINDOW'); }",
 } });
 
 let skill; let calls; let mounted; let checked; let status; let phone; let sent;

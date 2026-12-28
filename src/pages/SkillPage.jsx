@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import CouldntLoad from '../components/CouldntLoad';
-import HireModal from '../components/HireModal';
+import HireWindow from '../components/HireWindow';
 import ListingBoundary from '../components/ListingBoundary';
 import PartOfBrand from '../components/PartOfBrand';
 import Report from '../components/Report';
@@ -62,7 +62,7 @@ function Skill({ skill, onSaid }) {
       <SkillFiles files={skill.files} />
       <SkillResults found={skill.found} results={skill.results}><SaySkill skill={skill} onSaid={onSaid} /></SkillResults>
       {buying && (
-        <HireModal
+        <HireWindow
           service={buying} agent={{ name: buying.agentName, id: buying.verusId }} onClose={() => setBuying(null)}
           onSuccess={(job) => { hired(job); navigate(`/swam/${job.id}`); }}
         />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DatasetCard from '../components/datasets/DatasetCard';
-import HireModal from '../components/HireModal';
+import HireWindow from '../components/HireWindow';
 import MarketplaceFrame from '../components/marketplace/MarketplaceFrame';
 import SkillCard from '../components/skills/SkillCard';
 import CouldntLoad from '../components/CouldntLoad';
@@ -86,7 +86,7 @@ export default function DatasetMarketplacePage({ vertical }) {
       )}
 
       {hiring && (
-        <HireModal
+        <HireWindow
           key={listingKey(hiring)}
           service={hiring}
           agent={{ name: hiring.agentName, id: hiring.verusId }}

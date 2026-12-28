@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import Part from '../components/Part';
 import { AttachContext } from '../context/AttachContext';
 import usePageTitle from '../hooks/usePageTitle';
 import { canWrite } from '../utils/chatReconnect';
@@ -176,7 +177,7 @@ export default function SwamShell() {
             />
           ))}
         </main>
-        {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Outlet /></Panel>}
+        {browsing && <Panel title="Browse" size="large" bodyKey={pathname} onClose={backToProject}><Part at={pathname}><Outlet /></Part></Panel>}
         {unreviewed && <ReviewFirst project={unreviewed} onReview={leaveReview} onClose={() => setReviewFirst(null)} />}
         {pendingOpen && !browsing && !unreviewed && (
           <ClosePicker

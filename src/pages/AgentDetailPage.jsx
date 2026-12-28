@@ -5,7 +5,7 @@ import { apiFetch } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { WHY_SIGN_IN } from '../utils/whySignIn';
 import CouldntLoad from '../components/CouldntLoad';
-import HireModal from '../components/HireModal';
+import HireWindow from '../components/HireWindow';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
@@ -1012,7 +1012,7 @@ export default function AgentDetailPage() {
 
       {/* Hire Modal */}
       {hireService && (
-        <HireModal
+        <HireWindow
           key={listingKey(hireService)}
           service={hireService}
           datasets={hireService.dataset ? sets.rows : undefined}

@@ -19,7 +19,7 @@ const STUBS = {
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'swam/SwamContext': 'export function useSwam() { return { hired() {} }; }',
   '/Toast': 'export function useToast() { return () => {}; }',
-  '/VerticalSwitcher': none, '/AgentAvatar': none, '/AuthenticityBadge': none, '/PostBountyModal': none, '/HireModal': none, '/UseInChat': none, '/MyWarnings': none, '/MyAuthenticityPanel': none,
+  '/VerticalSwitcher': none, '/AgentAvatar': none, '/AuthenticityBadge': none, '/PostBountyModal': none, '/HireWindow': none, '/UseInChat': none, '/MyWarnings': none, '/MyAuthenticityPanel': none,
 };
 const kind = (key) => `import { createElement } from 'react'; import { KindMarketplacePage } from './pages/ComputeMarketplacePage'; export default function P() { return createElement(KindMarketplacePage, { verticalKey: '${key}' }); }`;
 const row = (n) => ({ id: `s${n}`, verusId: 'iSeller', name: `Thing ${n}`, title: `Thing ${n}`, agentName: 'Seller', price: 1, amount: 1, currency: 'VRSCTEST', status: 'open', hireable: true });

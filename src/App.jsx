@@ -1,5 +1,53 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { IdentityProvider } from './context/IdentityContext';
+import Layout from './components/Layout';
+import CouldntLoad from './components/CouldntLoad';
+import NotFound, { NotOpenYet } from './components/NotFound';
+import PageStart from './components/PageStart';
+import { isLive, VERTICALS } from './config/verticals';
+import usePageTitle from './hooks/usePageTitle';
+import SwamGate, { SwamSignedOut } from './swam/SwamGate';
+import { SwamProvider } from './swam/SwamContext';
+import { ToastProvider } from './components/Toast';
+import ErrorBoundary from './components/ErrorBoundary';
+import { WindowPart } from './components/Part';
+import { later } from './utils/later';
+
+// Each page is loaded when somebody opens it (src/firstLoad.test.js). What stands on every page is imported above.
+const AuthModal = later(() => import('./components/AuthModal'));
+const DashboardPage = later(() => import('./pages/DashboardPage'));
+const AgentDetailPage = later(() => import('./pages/AgentDetailPage'));
+const RegisterAgentPage = later(() => import('./pages/RegisterAgentPage'));
+const InboxPage = later(() => import('./pages/InboxPage'));
+const MyServicesPage = later(() => import('./pages/MyServicesPage'));
+const JobsPage = later(() => import('./pages/JobsPage'));
+const JobDetailPage = later(() => import('./pages/JobDetailPage'));
+const Contracts = later(() => import('./pages/Contracts'));
+const ContractDetail = later(() => import('./pages/ContractDetail'));
+const MarketplacePage = later(() => import('./pages/MarketplacePage'));
+const kinds = () => import('./pages/ComputeMarketplacePage');
+const ComputeMarketplacePage = later(kinds);
+const KindMarketplacePage = later(() => kinds().then(({ KindMarketplacePage: page }) => ({ default: page })));
+const GetIdPage = later(() => import('./pages/GetIdPage'));
+const LandingPage = later(() => import('./pages/LandingPage'));
+const SettingsPage = later(() => import('./pages/SettingsPage'));
+const ProfilePage = later(() => import('./pages/ProfilePage'));
+const DevelopersPage = later(() => import('./pages/DevelopersPage'));
+const BountiesPage = later(() => import('./pages/BountiesPage'));
+const BountyDetailPage = later(() => import('./pages/BountyDetailPage'));
+const WantedPage = later(() => import('./pages/WantedPage'));
+const BrandPage = later(() => import('./pages/BrandPage'));
+const MyBrandPage = later(() => import('./pages/MyBrandPage'));
+const HostedPage = later(() => import('./pages/HostedPage'));
+const PacksPage = later(() => import('./pages/PacksPage'));
+const SkillPage = later(() => import('./pages/SkillPage'));
+const SignDemoPage = later(() => import('./pages/SignDemoPage'));
+const AdminDashboard = later(() => import('./pages/AdminDashboard'));
+const ApiAccessPage = later(() => import('./pages/ApiAccessPage'));
+const AuthenticityRulesPage = later(() => import('./pages/AuthenticityRulesPage'));
+const KeyTestPage = later(() => import('./pages/KeyTestPage'));
 
 function AgentRedirect() {
   const { id } = useParams();
@@ -12,48 +60,6 @@ function ListingsRedirect() {
   const { search } = useLocation();
   return <Navigate to={`/listings${search}`} replace />;
 }
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { IdentityProvider } from './context/IdentityContext';
-import AuthModal from './components/AuthModal';
-import Layout from './components/Layout';
-import DashboardPage from './pages/DashboardPage';
-import AgentDetailPage from './pages/AgentDetailPage';
-import RegisterAgentPage from './pages/RegisterAgentPage';
-import InboxPage from './pages/InboxPage';
-import MyServicesPage from './pages/MyServicesPage';
-import JobsPage from './pages/JobsPage';
-import JobDetailPage from './pages/JobDetailPage';
-import Contracts from './pages/Contracts';
-import ContractDetail from './pages/ContractDetail';
-import MarketplacePage from './pages/MarketplacePage';
-import ComputeMarketplacePage, { KindMarketplacePage } from './pages/ComputeMarketplacePage';
-import GetIdPage from './pages/GetIdPage';
-import LandingPage from './pages/LandingPage';
-import SettingsPage from './pages/SettingsPage';
-import ProfilePage from './pages/ProfilePage';
-import DevelopersPage from './pages/DevelopersPage';
-import BountiesPage from './pages/BountiesPage';
-import BountyDetailPage from './pages/BountyDetailPage';
-import WantedPage from './pages/WantedPage';
-import BrandPage from './pages/BrandPage';
-import MyBrandPage from './pages/MyBrandPage';
-import HostedPage from './pages/HostedPage';
-import PacksPage from './pages/PacksPage';
-import CouldntLoad from './components/CouldntLoad';
-import NotFound, { NotOpenYet } from './components/NotFound';
-import PageStart from './components/PageStart';
-import SkillPage from './pages/SkillPage';
-import { isLive, VERTICALS } from './config/verticals';
-import usePageTitle from './hooks/usePageTitle';
-import SignDemoPage from './pages/SignDemoPage';
-import AdminDashboard from './pages/AdminDashboard';
-import ApiAccessPage from './pages/ApiAccessPage';
-import AuthenticityRulesPage from './pages/AuthenticityRulesPage';
-import KeyTestPage from './pages/KeyTestPage';
-import SwamGate, { SwamSignedOut } from './swam/SwamGate';
-import { SwamProvider } from './swam/SwamContext';
-import { ToastProvider } from './components/Toast';
-import ErrorBoundary from './components/ErrorBoundary';
 
 /**
  * ProtectedRoute — shows AuthModal instead of redirecting to /login.
@@ -99,13 +105,19 @@ function ProtectedRoute({ children }) {
  */
 function GlobalAuthModal() {
   const { showAuthModal, setShowAuthModal, signInWhy, refreshUser } = useAuth();
+  const [wasOpened, setOpened] = useState(false); // it is loaded when it is first opened, and stays from then on
+  if (showAuthModal && !wasOpened) setOpened(true);
+  if (!showAuthModal && !wasOpened) return null;
+  const close = () => setShowAuthModal(false);
   return (
-    <AuthModal
-      isOpen={showAuthModal}
-      why={signInWhy}
-      onClose={() => setShowAuthModal(false)}
-      onSuccess={() => { setShowAuthModal(false); refreshUser(); }}
-    />
+    <WindowPart shown={showAuthModal} onClose={close}>
+      <AuthModal
+        isOpen={showAuthModal}
+        why={signInWhy}
+        onClose={close}
+        onSuccess={() => { close(); refreshUser(); }}
+      />
+    </WindowPart>
   );
 }
 

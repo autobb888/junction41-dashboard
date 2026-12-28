@@ -53,14 +53,26 @@ export class Component { constructor(props) { this.props = props; this.state = {
 Component.prototype.isReactComponent = {};
 export const PureComponent = Component;
 export const startTransition = (fn) => fn();
+// A part that comes later: what it throws while it is on its way is caught by the Suspense around it (Mounted.expand).
+export const Suspense = Symbol.for('mountHooks.suspense');
+export function lazy(load) {
+  let made, failed, coming;
+  return function Lazy(props) {
+    if (made) return el(made, props);
+    if (failed) throw failed.error;
+    coming ??= load().then((module) => { made = module.default; }, (error) => { failed = { error }; });
+    throw { $$waits: coming };
+  };
+}
 const kids = (c) => (Array.isArray(c) ? c.flat(Infinity) : c == null ? [] : [c]);
 export const Children = { forEach: (c, f) => kids(c).forEach(f), map: (c, f) => kids(c).map(f), toArray: (c) => kids(c).filter((x) => x != null && typeof x !== 'boolean'), count: (c) => kids(c).length };
 export const isValidElement = (x) => Boolean(x && x.$$mh);
 export const cloneElement = (e, props) => ({ ...e, props: { ...e.props, ...props } });
-export default { Children, Component, PureComponent, startTransition, Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, useSyncExternalStore, createContext, forwardRef, memo, isValidElement, cloneElement };
+export default { Children, Component, PureComponent, startTransition, Suspense, lazy, Fragment, StrictMode, createElement, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useContext, useId, useSyncExternalStore, createContext, forwardRef, memo, isValidElement, cloneElement };
 `;
 
 const FRAGMENT = Symbol.for('mountHooks.fragment');
+const SUSPENSE = Symbol.for('mountHooks.suspense');
 
 function depsChanged(prev, next) {
   if (!prev || !next) return true;
@@ -276,6 +288,12 @@ class Mounted {
     for (const s of inst.hooks) if (s && typeof s.cleanup === 'function') { s.cleanup(); s.cleanup = null; }
   }
 
+  /** What was drawn under `place` isn't shown after all: its effects don't run, and what it had is cleaned up. */
+  forget(place, before) {
+    this.pending.length = before;
+    for (const gone of this.visited) if (gone.startsWith(place)) this.visited.delete(gone);
+  }
+
   expand(node, p) {
     if (node == null || typeof node === 'boolean') return null;
     if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -287,6 +305,15 @@ class Mounted {
     if (!node.$$mh) return null;
     const { type, props } = node;
     if (type === FRAGMENT) return this.expand(props.children, `${p}.f`);
+    if (type === SUSPENSE) {
+      const before = this.pending.length;
+      try { return this.expand(props.children, `${p}.s`); } catch (error) {
+        if (!error?.$$waits) throw error;
+        error.$$waits.then(() => { if (this.mounted) this.schedule(); });
+        this.forget(`${p}.s`, before);
+        return this.expand(props.fallback, `${p}.w`);
+      }
+    }
     if (type && type.$$provider) {
       this.contexts.push({ ctx: type.$$provider, value: props.value });
       try { return this.expand(props.children, `${p}.p`); } finally { this.contexts.pop(); }
@@ -300,15 +327,20 @@ class Mounted {
       this.current = inst;
       inst.index = 0;
       inst.effects = [];
-      const made = type.prototype?.isReactComponent ? new type(props) : null;
+      // A class keeps its state from one drawing to the next, an error that it caught too.
+      const made = type.prototype?.isReactComponent ? (inst.made ??= new type(props)) : null;
+      if (made) {
+        made.props = props;
+        made.state = { ...made.state, ...type.getDerivedStateFromProps?.(props, made.state) };
+      }
       let out;
       try { out = made ? made.render() : type(props); } finally { this.current = prev; }
       let tree;
       const before = this.pending.length;
       try { tree = this.expand(out, key); } catch (error) {
-        if (!type.getDerivedStateFromError) throw error;
-        this.pending.length = before;
-        for (const gone of this.visited) if (gone !== key && gone.startsWith(key)) this.visited.delete(gone); // so they are cleaned up
+        if (!type.getDerivedStateFromError || error?.$$waits) throw error;
+        this.forget(`${key}/`, before);
+        this.forget(`${key}.`, before);
         made.state = { ...made.state, ...type.getDerivedStateFromError(error) };
         tree = this.expand(made.render(), key);
       }

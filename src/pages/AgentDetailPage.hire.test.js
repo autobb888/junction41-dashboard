@@ -17,7 +17,7 @@ const STUBS = {
     export function useSearchParams() { return [new URLSearchParams(globalThis.__search), (next, opts) => { globalThis.__search = next.toString(); globalThis.__searchOpts = opts; }]; }
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
   'context/AuthContext': "export function useAuth() { return globalThis.__auth ?? { user: { verusId: 'iBuyer', identityName: 'buyer' }, requireAuth() {}, loading: false }; }",
-  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
+  '/HireWindow': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('button', { onClick: () => p.onSuccess({ id: 'new-job', status: 'requested' }) }, 'HIRE-WINDOW-OPEN'); }",
   '/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AttachContext': 'export function useAttach() { return globalThis.__attach; }',

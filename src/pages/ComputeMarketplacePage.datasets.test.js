@@ -23,7 +23,7 @@ const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, loading: globalThis.__authLoading, requireAuth: () => { globalThis.__asked += 1; } }; }',
   'context/IdentityContext': "export function useDisplayName(v) { return { iTea: 'harbour.agentplatform@' }[v] ?? 'iLon...ress'; }",
   'swam/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job) }; }',
-  '/HireModal': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('dialog', null, 'HIRE ' + p.service.name); }",
+  '/HireWindow': "import { createElement } from 'react'; export default function HireModal(p) { globalThis.__modal = p; return createElement('dialog', null, 'HIRE ' + p.service.name); }",
 };
 const view = (datasetId, over = {}) => ({
   seller: 'iTea', sellerName: 'harbour', datasetId, title: `Set ${datasetId}`, description: `About ${datasetId}.`, rows: 12400, bytes: 3 * 1024 * 1024,
