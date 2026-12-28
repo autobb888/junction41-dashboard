@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback } from 'react';
+import { useAuth } from './AuthContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 const IdentityContext = createContext({});
@@ -11,10 +12,12 @@ let batchTimer = null;
 
 export function IdentityProvider({ children }) {
   const [names, setNames] = useState({});
+  const isSignedIn = Boolean(useAuth().user); // the server looks names up for nobody else: they see the shortened address
 
   const resolveName = useCallback((iAddress) => {
     if (!iAddress || !iAddress.startsWith('i')) return iAddress;
     if (nameCache.has(iAddress)) return nameCache.get(iAddress);
+    if (!isSignedIn) return null;
 
     // Queue for batch resolve
     pendingAddresses.add(iAddress);
@@ -48,7 +51,7 @@ export function IdentityProvider({ children }) {
     }
 
     return null; // not yet resolved
-  }, []);
+  }, [isSignedIn]);
 
   return (
     <IdentityContext.Provider value={{ names: { ...Object.fromEntries(nameCache), ...names }, resolveName }}>
