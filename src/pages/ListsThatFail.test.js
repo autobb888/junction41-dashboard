@@ -102,7 +102,7 @@ for (const [what, empty, path, search] of LISTS) {
 test('/listings asks for the list once, and takes the number of all sovagents from it', async () => {
   answer = () => Response.json({ data: [row(1)], meta: { total: 41, hireableTotal: 3, hasMore: false } });
   const m = await page('pages/MarketplacePage.jsx');
-  assert.deepEqual(calls.map((c) => `${c.path}?${c.params}`), ['/v1/services?status=active&limit=24&sort=created_at&order=desc&serviceType=agent&offset=0']);
+  assert.deepEqual(calls.map((c) => `${c.path}?${c.params}`), ['/v1/services?status=active&limit=24&sort=created_at&order=desc&serviceType=agent']);
   assert.match(m.text(), /All SovAgents 41/);
   assert.match(m.text(), /Most hired so far Sellers with the most paid hires/);
 });
@@ -118,7 +118,7 @@ test('while a list is read, no number is said', async () => {
 
 test('a next page that fails leaves the list, and "Try again" reads that page', async () => {
   for (const what of ['pages/MarketplacePage.jsx', kind('compute'), 'pages/BountiesPage.jsx']) {
-    answer = (q) => (q.get('offset') === '0' ? Response.json({ data: [row(1)], meta: { total: 2, hasMore: true } }) : new Response('{}', { status: 503 }));
+    answer = (q) => (!q.has('cursor') && !Number(q.get('offset')) ? Response.json({ data: [row(1)], meta: { total: 2, hasMore: true, nextCursor: 'after 1' } }) : new Response('{}', { status: 503 }));
     const m = await page(what);
     m.click(m.button(what.includes('MarketplacePage.jsx') ? 'Load more sovagents' : 'Load more'));
     await flush();
@@ -129,6 +129,21 @@ test('a next page that fails leaves the list, and "Try again" reads that page', 
     await flush();
     assert.match(m.text(), /Thing 1.*Thing 2/, `${what}: added, not in its place`);
     assert.equal(alerts(m).length, 0);
+  }
+});
+
+test('"Load more" goes on from the last row that was read, with the same filters, so a listing that went away takes no other with it', async () => {
+  for (const what of ['pages/MarketplacePage.jsx', kind('compute')]) {
+    answer = (q) => Response.json(q.has('cursor') ? { data: [row(2)], meta: { total: 2, hasMore: false, nextCursor: null } } : { data: [row(1)], meta: { total: 2, hasMore: true, nextCursor: 'a+b/c=' } });
+    const m = await page(what);
+    const first = calls.at(-1).params;
+    m.click(m.button(what.endsWith('.jsx') ? 'Load more sovagents' : 'Load more'));
+    await flush();
+    const { cursor, ...rest } = Object.fromEntries(calls.at(-1).params);
+    assert.equal(cursor, 'a+b/c=');
+    assert.deepEqual(rest, Object.fromEntries(first));
+    assert.match(m.text(), /Thing 1.*Thing 2/);
+    assert.ok(!m.hosts().some((n) => n.type === 'button' && /^Load more/.test(m.textOf(n).trim())), 'that was all');
   }
 });
 

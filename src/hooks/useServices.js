@@ -14,12 +14,12 @@ const isFirst = (row) => (row.hireable ? 2 : 0) + (row.agentOnline ? 1 : 0);
  */
 export function useServices(filters) {
   const question = new URLSearchParams({ status: 'active', limit: PAGE_SIZE, ...filters }).toString();
-  const list = usePages(async (offset = 0) => {
-    const page = await readSoon((within) => apiFetch(`/v1/services?${question}&offset=${offset}`, within));
+  const list = usePages(async (cursor) => {
+    const page = await readSoon((within) => apiFetch(`/v1/services?${question}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, within));
     if (page.error) return page;
     const rows = page.data.map((row) => ({ ...row, authenticity: listingSummary(row) }));
     if (filters.sort === 'created_at') rows.sort((a, b) => isFirst(b) - isFirst(a));
-    return { ...page, data: rows, nextCursor: page.meta?.hasMore ? offset + PAGE_SIZE : null };
+    return { ...page, data: rows, nextCursor: page.meta?.nextCursor };
   }, question);
   return { ...list, meta: list.first?.meta ?? {} };
 }
