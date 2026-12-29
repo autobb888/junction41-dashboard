@@ -140,6 +140,17 @@ test('the work is accepted by the phone, and only work that the seller signed fo
   await assert.rejects(step(one, 'complete'), code('DELIVERY_UNPROVEN'));
 });
 
+test("the person's own steps are held against their own keys too; while those can't be read, the hire is open all the same", async () => {
+  const { one, hire } = await running();
+  await signed(one, 'dispute', { text: WHY });
+  const codes = async (tab) => (await tab.ask('hire', { jobId })).items.filter((i) => i.type === 'step').map((i) => [i.event, i.isMine, i.code]);
+  assert.deepEqual(await codes(one), [['dispute_opened', true, null]]);
+  hire.log.at(-1).signature = `dp1:${seller.phone(hire.log.at(-1).text)}`;
+  assert.deepEqual(await codes(await tab()), [['dispute_opened', true, 'HIRE_EVENT_UNPROVEN']], 'nobody else can say it for them');
+  server.change[`GET /v1/identity/${server.person}/keys`] = () => ({ status: 503, body: {} });
+  assert.deepEqual(await codes(await tab()), [['dispute_opened', true, 'HIRE_SIGNATURE_UNCHECKED']]);
+});
+
 test('a complaint has its words with the seller first, sealed, and the phone signs which ones; nobody else gets them', async () => {
   const { one, hire } = await running();
   const asked = await step(one, 'dispute', { text: WHY });
@@ -252,7 +263,7 @@ test('what the seller asks for comes in their own words and numbers, and the yes
     { ...shown, id: time.id, what: 'time', amount: '1.5', fee: '0.075', text: 'It is longer.' },
     { ...shown, id: price.id, what: 'budget', amount: '2', fee: '0.1', text: 'It is harder.' },
   ]);
-  const asked = await step(one, 'more_yes', { id: price.id });
+  const asked = await step(one, 'more_yes', { askId: price.id });
   assert.deepEqual([asked.words, asked.lines.slice(0, 2)], [null, ['You say yes to what they ask for on top.', 'Price: 2 VRSCTEST, and 0.1 VRSCTEST fee']]);
   await server.phoneSigns('a buyer');
   await stepAt(one);
@@ -261,7 +272,7 @@ test('what the seller asks for comes in their own words and numbers, and the yes
 
   time.amount = 9;
   assert.equal((await steps(one)).asks[0].code, 'HIRE_AMOUNT_DIFFERS');
-  await assert.rejects(step(one, 'more_yes', { id: time.id }), code('HIRE_AMOUNT_DIFFERS'));
+  await assert.rejects(step(one, 'more_yes', { askId: time.id }), code('HIRE_AMOUNT_DIFFERS'));
   assert.equal(toSign().length, 1);
 });
 
@@ -285,7 +296,7 @@ test('in a hire without signed steps the phone is not asked: the words are seale
   const { one, hire } = await running();
   hire.view = { signedSteps: false };
   const row = await seller.asks(hire, { amount: 1.5, isSigned: false });
-  assert.deepEqual(await step(one, 'more_yes', { id: row.id }), { is: 'done', action: 'more_yes' });
+  assert.deepEqual(await step(one, 'more_yes', { askId: row.id }), { is: 'done', action: 'more_yes' });
   assert.equal(row.status, 'approved');
   assert.deepEqual(await step(one, 'more', { text: WHY, amount: '2' }), { is: 'done', action: 'more' });
   assert.deepEqual([posts(`/v1/jobs/${jobId}/extensions`).at(-1), toSign()], [{ amount: 2 }, []]);
@@ -318,7 +329,7 @@ test('without the key of the hire its work can be accepted, a complaint opened w
   await seller.delivers(hire, 'Here it is.');
   assert.deepEqual(await steps(one), { can: { complete: true, dispute: true, dispute_withdraw: false }, toPay: [], asks: [], mine: [], answer: null, asked: null });
   await assert.rejects(step(one, 'dispute', { text: WHY }), code('HIRE_OTHER_KEY'));
-  await assert.rejects(step(one, 'more_yes', { id: 'x' }), code('HIRE_OTHER_KEY'));
+  await assert.rejects(step(one, 'more_yes', { askId: 'x' }), code('HIRE_OTHER_KEY'));
   await signed(one, 'dispute');
   assert.match(hire.log.at(-1).text, /\|Reason:-\|/);
   await signed(one, 'dispute_withdraw');

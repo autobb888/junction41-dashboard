@@ -117,7 +117,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       return hire.withdrawDispute(job);
     },
     rework_accept: ({ at: { hire }, job, lists }) => hire.acceptRework(job, lists.dispute),
-    more_yes: ({ at: { hire }, job, keys, lists }, { id }) => hire.sayYes(job, id, lists, keys),
+    more_yes: ({ at: { hire }, job, keys, lists }, { askId }) => hire.sayYes(job, askId, lists, keys),
     async dispute(is, { text }) {
       const { at: { hire }, job, lists } = is;
       if (!canNow(job, lists.dispute, 'dispute')) throw failure('HIRE_NOT_NOW');
@@ -156,7 +156,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     return commit;
   }
 
-  /** Asks the phone for a step. `text`, `amount`: what the person wrote; `id`: the request that they say yes to. */
+  /** Asks the phone for a step. `text`, `amount`: what the person wrote; `askId`: the request that they say yes to. */
   const ask = ({ jobId, action, ...wish }) => alone(jobId, async () => {
     const { person, store } = await me();
     const is = await fresh(jobId);

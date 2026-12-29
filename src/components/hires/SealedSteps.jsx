@@ -173,7 +173,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
               : (
                 <>
                   {toPay.map((more) => <ToPay key={more.id} job={job} more={more} onPay={() => setPayingId(more.id)} />)}
-                  {asks.map((ask) => <Ask key={ask.id} ask={ask} isBusy={isBusy} onYes={() => step.ask({ action: 'more_yes', id: ask.id })} onNo={() => sayNo(ask.what === 'time' ? `/extensions/${ask.id}/reject` : `/budget-request/${ask.id}/decline`)} />)}
+                  {asks.map((ask) => <Ask key={ask.id} ask={ask} isBusy={isBusy} onYes={() => step.ask({ action: 'more_yes', askId: ask.id })} onNo={() => sayNo(ask.what === 'time' ? `/extensions/${ask.id}/reject` : `/budget-request/${ask.id}/decline`)} />)}
                   {offer && <Offer answer={offer} isBusy={isBusy} onYes={() => step.ask({ action: 'rework_accept' })} onNo={() => sayNo('/dispute/rework-decline')} />}
                   {mine.map(({ id, what, amount }) => <p key={id} role="status">{`You asked for ${what === 'time' ? 'more time' : 'a higher price'}, for ${amount} ${NATIVE_CURRENCY}. The seller hasn't answered yet.`}</p>)}
                   <div className="step-buttons">

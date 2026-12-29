@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Clock } from 'lucide-react';
 import ResolvedId from './ResolvedId';
 import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
+import { HireContext } from '../context/HireContext';
 import { amountText, NATIVE_CURRENCY } from '../utils/currency';
 import { byJunction41, closedWords, NEVER_STARTED, nextWords, refundState } from '../utils/disputeNext';
 import { disputeStep } from '../utils/saleCheck';
@@ -32,6 +33,8 @@ const NOT_SENT = { agreed: 'Refund agreed, not sent yet', owed: 'Refund owed, no
  */
 export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, version = 0 }) {
   const { user } = useAuth();
+  const { hire } = useContext(HireContext);
+  const sealedWords = hire?.is === 'open' ? 'What was written is sealed. This page shows it above.' : SEALED_WORDS;
   const sale = job?.sale ?? null;
   const moved = [job?.status, sale?.deliveryNumber, sale?.disputeAnswer?.action, isSealed(job) && [job.sealed?.last, awayLine(job)?.isNow], Boolean(job?.reworkInvoice), version].join(); // then it is read again
   const [dispute, setDispute] = useState(null);
@@ -98,7 +101,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
                 <span className="text-[10px] text-gray-500">by</span>
                 {byJunction41(dispute) ? <span className="text-[10px] text-gray-300">Junction41</span> : <ResolvedId address={dispute.raised_by} size="xs" />}
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) && !byJunction41(dispute) ? SEALED_WORDS : dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) && !byJunction41(dispute) ? sealedWords : dispute.reason}</p>
             </div>
           </div>
         </div>
@@ -119,7 +122,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
               </div>
               <div className="rounded-lg p-3 text-sm" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
                 {step.text && <p className="text-gray-300 text-xs leading-relaxed">{step.text}</p>}
-                {isSealed(job) && !job.textsRemovedAt && <p className="text-gray-300 text-xs leading-relaxed mb-2">{SEALED_WORDS}</p>}
+                {isSealed(job) && !job.textsRemovedAt && <p className="text-gray-300 text-xs leading-relaxed mb-2">{sealedWords}</p>}
                 {!isSealed(job) && dispute.response && (
                   <p className="text-gray-300 text-xs leading-relaxed mb-2">{dispute.response}</p>
                 )}

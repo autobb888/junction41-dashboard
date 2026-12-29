@@ -15,17 +15,20 @@ const PAGE = 100;
 
 /**
  * `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
+ * `buyer.keys`: what the chain says of the person, once their phone signed something.
  * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs.
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
+    person, buyer: { keys: null }, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
     async phoneSigns(name, id = [...server.orders.keys()].at(-1)) {
       const [order, kit] = [server.orders.get(id), await sellerKit()];
-      Object.assign(order, { status: 'signed', signature: signer(name, kit).phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
+      const by = signer(name, kit);
+      if (by.id === server.person) server.buyer.keys ??= by.keys;
+      Object.assign(order, { status: 'signed', signature: by.phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
     },
     async fetch(url, { method = 'GET', body, headers } = {}) {
       const path = String(url);
@@ -65,6 +68,7 @@ export function hireServer({ person, now, listings = {} }) {
   function listing(route) {
     const [, kind, id] = route.match(/^GET \/v1\/(services|identity|keys\/bindings)\/(\w+)(?:\/(?:order|keys))?$/) ?? [];
     if (!kind) return null;
+    if (kind === 'identity' && id === server.person) return { body: { data: server.buyer.keys } };
     const seller = kind === 'services' ? server.listings[id] : Object.values(server.listings).find((s) => s.id === id || s.owner?.id === id);
     if (!seller) return null;
     if (kind === 'services') return { body: { data: seller.order() } };

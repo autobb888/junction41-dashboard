@@ -128,7 +128,7 @@ test('one word in everything that the two write, from the order to the end: Junc
   }
   await step({ action: 'more', text: `More time for the ${WORD}.`, amount: '1.5' });
   const asked = await seller.asks(hire, { amount: 2, text: `The ${WORD} is long.` });
-  await step({ action: 'more_yes', id: asked.id });
+  await step({ action: 'more_yes', askId: asked.id });
   await seller.delivers(hire, `The ${WORD}.`, [await seller.uploads(hire, `${WORD}-done.txt`, Buffer.from(WORD))]);
   await one.ask('sendBack', { jobId, text: `Too little ${WORD}.` });
   await step({ action: 'dispute', text: `There is no ${WORD} in it.` });

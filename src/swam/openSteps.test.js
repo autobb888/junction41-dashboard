@@ -189,6 +189,8 @@ test('the work is accepted on the phone, and then the page asks how it was', asy
   await p.seller.delivers(p.hire, 'Here it is.');
   await news();
   assert.ok(!button('Confirm Complete') && !button('Confirm with Verus Mobile') && !button('Dispute'));
+  assert.match(text(), /Work delivered\. What you can do now stands above\./);
+  assert.doesNotMatch(text(), /Confirm completion/);
   await press('Accept the work');
   assert.match(text(), /Beside the text to sign, your phone shows this:.*You accept the work\..*You can't take this back\./);
   assert.ok(!button('Accept the work') && !button('Reject Delivery'), 'one thing at a time');
@@ -211,6 +213,8 @@ test('a complaint: its words go sealed, the page shows them beside the code, and
   assert.equal(p.hire.status, 'disputed');
   await news();
   assert.ok(!button('View Dispute') && !button('Open a dispute'));
+  assert.match(text(), /What was written is sealed\. This page shows it above\./);
+  assert.doesNotMatch(text(), /The program that has the keys|can't be checked right now/);
   assert.deepEqual((await p.seller.hears(p.hire)).map((m) => m.text), [WHY]);
 
   await press('Take your dispute back');

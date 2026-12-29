@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import DeliveryPanel from '../DeliveryPanel';
 import { useToast } from '../Toast';
+import { HireContext } from '../../context/HireContext';
 import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { isJobReviewable } from '../../utils/jobReview';
@@ -20,6 +21,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
 export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobStatusChanged, onReviewRequested }) {
   const addToast = useToast();
   const { jobId, jobStatus, endPanel, setEndPanel, sessionEnding, setSessionEnding, setBudgetPayment } = chat;
+  const { hire } = useContext(HireContext); // a sealed hire that belongs to this page: its steps have other names
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
   // Extension panel state
@@ -252,7 +254,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
       // Final fix wave (lane C I1): the session clock closed this hire at its listed length; the
       // seller may have delivered nothing, so it is not called "Work delivered".
       const endedByClock = clockClosed(payGateJob(job, jobStatus));
-      const rows = deliveryWords(job, datasetAnswer);
+      const rows = hire ? { ready: 'Work delivered. What you can do now stands above.', endedAbove: 'What you can do now stands above.' } : deliveryWords(job, datasetAnswer);
       if (isBuyer) {
         // Payment release stays in Job Actions. The review is the window on
         // this page, not a second form and not a trip to the jobs list.

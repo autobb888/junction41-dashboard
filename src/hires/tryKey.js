@@ -6,6 +6,7 @@ import { enter } from './keep.js';
 import { makeOrder, openBuyerHire, personKeyNumber, personKeyPlace } from './sdk/browser-hire/index.ts';
 import { generateSealKeys } from './sdk/crypto/seal-v2/keys.ts';
 import { parseHireLine } from './sdk/sealed-hire/format/lines.ts';
+import { NATIVE_CURRENCY } from '../utils/currency.js';
 
 const TEXT = 'A made-up order. Nobody gets it.';
 
@@ -25,7 +26,7 @@ export function createTry({ network, me, library, locks, now }) {
     const { person } = await me();
     const nobody = personKeyPlace(network, number).derivationId; // an address that no VerusID has
     const { pub } = await generateSealKeys(crypto.getRandomValues(new Uint8Array(32)), { fromIAddr: nobody, toIAddr: nobody, index: 0 });
-    const from = { seller: nobody, service: 'A made-up listing', form: 'entry', termsHash: '0'.repeat(64), amount: '1', currency: 'VRSCTEST', payTo: nobody, readsForm: true, readsMore: false, intakeKey: pub, sovguard: 'off', readAt: seconds() };
+    const from = { seller: nobody, service: 'A made-up listing', form: 'entry', termsHash: '0'.repeat(64), amount: '1', currency: NATIVE_CURRENCY, payTo: nobody, readsForm: true, readsMore: false, intakeKey: pub, sovguard: 'off', readAt: seconds() };
     const [derive] = await keys.derives(number);
     const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, text: TEXT, deadline: null, sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
     const { amount, fee, currency } = parseHireLine(line);

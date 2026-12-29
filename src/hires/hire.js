@@ -101,7 +101,8 @@ export function createHires({ network, me, derives, library, locks, now }) {
     const at = known.get(jobId) ?? await begin(job, store);
     if (at.locked) return { ...at, job };
     known.set(jobId, at);
-    const keys = await Promise.all([at.hire.facts.to, at.hire.owner].filter(Boolean).map(keysOf));
+    const own = await keysOf(person).catch(() => null); // only their own earlier steps are held against it
+    const keys = [...await Promise.all([at.hire.facts.to, at.hire.owner].filter(Boolean).map(keysOf)), own];
     const seller = await at.hire.look(job, keys);
     const due = seller === 'taken' && job.status === 'accepted' ? await at.hire.toPay(job, keys).catch((e) => { if (e.code === 'HIRE_PAID') return null; throw e; }) : null;
     const unsentWhy = seller === 'taken' && !job.textsRemovedAt ? await catchUp(at, jobId, keys) : null;

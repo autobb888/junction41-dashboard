@@ -18,7 +18,8 @@ export async function hireTab({ idb, locks, now, ...how }) {
   return {
     said,
     async ask(type, fields, onProgress) {
-      const { error, ...answer } = await handle({ type, ...fields }, (at) => { said.push(structuredClone(at)); onProgress?.(at); });
+      const { id: _, ...message } = { ...fields, type, id: 0 }; // as on the way to a worker, where `id` is the number of the question
+      const { error, ...answer } = await handle(message, (at) => { said.push(structuredClone(at)); onProgress?.(at); });
       said.push(structuredClone({ error, ...answer }));
       if (error) throw Object.assign(new Error(error.code), error);
       return answer;
