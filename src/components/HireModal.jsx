@@ -20,6 +20,7 @@ import RunBy from './RunBy';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
+import useKeptAnswer from '../hooks/useKeptAnswer';
 import { useHeldWindow } from '../hooks/useHeldWindow';
 import { pricedByMatches, sovguardSays } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
@@ -33,6 +34,7 @@ import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
 import { addAmounts, canPayIn } from '../utils/currency';
 import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, SIGN_ANEW } from '../utils/newOrder';
 import { READS } from '../utils/reads';
+import { afterRefused } from '../utils/phoneAnswer';
 import { payeeText, upperFirst } from '../utils/payee';
 import { FEE_RATE, MOST } from '../utils/ruleNumbers';
 import { kindOfService, refusalText } from '../utils/sealedHire';
@@ -101,13 +103,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
   const [consent, setConsent] = useState(null);        // { challengeId, qrDataUrl, deeplink, expiresAt }
-  const [answeredId, setAnsweredId] = useState(null); // the request whose answer from the phone Junction41 still checks
   const [consentPending, setConsentPending] = useState(null); // { verusId, identityName } once the wallet signed
   const [consentError, setConsentError] = useState('');
   const [consentLoading, setConsentLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [isTakenBack, setIsTakenBack] = useState(false);
-  const isAnswered = Boolean(consent) && answeredId === consent.challengeId;
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(consent?.challengeId);
   const consentExpired = consent?.expiresAt && !isAnswered ? Date.now() > new Date(consent.expiresAt).getTime() : false;
   const { aside, cross } = useHeldWindow(onClose, consent && (consentPending || !consentExpired) && takeBack);
   const modalRef = useDialog(aside);
@@ -370,14 +371,14 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/consent/status/${challengeId}`, { credentials: 'include' });
         const data = await res.json();
-        setAnsweredId(data.data?.phoneAnswered ? challengeId : null);
+        hear(challengeId, data.data);
         if (data.data?.status === 'awaiting_confirm') {
           clearInterval(pollRef.current); pollRef.current = null;
           setConsentPending({ verusId: data.data.verusId, identityName: data.data.identityName });
         } else if (data.data?.status === 'expired') {
           clearInterval(pollRef.current); pollRef.current = null;
           setConsent(null);
-          setConsentError('This request expired. Generate a new one.');
+          setConsentError(afterRefused(data.data.answerRefused, 'This request expired. Generate a new one.'));
         }
       } catch { /* keep polling */ }
     }, 2500);
@@ -741,8 +742,9 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     </button>
                     <p className="text-xs text-gray-500 mt-3">Not you? Regenerate the request below.</p>
                   </div>
-                ) : isAnswered ? <AnswerHere className="text-sm text-gray-200" /> : consent && !consentExpired ? (
+                ) : consent && !consentExpired ? (
                   <>
+                    <AnswerHere isAnswered={isAnswered} answerRefused={answerRefused} className="mb-3 text-sm" />
                     <p className="text-gray-300 text-sm mb-3">
                       Scan with <strong>{GENREQ_LABEL}</strong> and approve the request to sign this hire.
                     </p>
@@ -764,10 +766,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                         ? <a href={safeConsentDeeplink} className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg">Open Verus Mobile</a>
                         : <div className="text-red-400 text-sm">Deep link unavailable</div>}
                     </div>
-                    <div className="flex items-center justify-center gap-2 text-gray-400 mt-3">
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-verus-blue"></div>
-                      <span className="text-sm">Waiting for you to approve…</span>
-                    </div>
+                    {!isAnswered && (
+                      <div className="flex items-center justify-center gap-2 text-gray-400 mt-3">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-verus-blue"></div>
+                        <span className="text-sm">Waiting for you to approve…</span>
+                      </div>
+                    )}
                     <button type="button" onClick={requestConsentChallenge} disabled={consentLoading}
                       className="text-xs text-gray-500 hover:text-gray-300 mt-3">Regenerate</button>
                   </>

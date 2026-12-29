@@ -11,6 +11,8 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
   requestDisputePhoneCode, disputePhoneStatus, confirmDisputePhone, disputeRefusedMessage, KEY_GONE, PHONE_POLL_MS,
 } from '../utils/disputePhone';
+import { afterRefused } from '../utils/phoneAnswer';
+import useKeptAnswer from './useKeptAnswer';
 
 /**
  * action: file | rework_accept | withdraw. onDone(data) runs once, when a confirm says the action is in place. keyToSend(), if
@@ -24,7 +26,7 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
   const [needsSave, setNeedsSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
-  const [answeredId, setAnsweredId] = useState(null); // the code whose answer from the phone Junction41 still checks
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(challenge?.id);
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -129,14 +131,14 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     async function tick() {
       const s = await disputePhoneStatus(apiFetch, id);
       if (!current() || !s) return;
-      setAnsweredId(s.phoneAnswered ? id : null);
+      hear(id, s);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; }
       if (s.status === 'awaiting_confirm' || s.status === 'completed') {
         // completed: by another tab, or a confirm whose answer was lost; the confirm again reports it, writing nothing.
         if (timer) clearInterval(timer);
         confirm();
       } else if (s.status === 'expired') {
-        end('This code expired. Show a new phone code and approve it again.');
+        end(afterRefused(s.answerRefused, 'This code expired. Show a new phone code and approve it again.'));
       } else if (s.status === 'refused') {
         end(disputeRefusedMessage(s.code, action));
       }
@@ -152,7 +154,7 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
       clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
     };
-  }, [challenge, retryToken, action]);
+  }, [challenge, retryToken, action, hear]);
 
   /** Confirm again after a passing failure (the node could not answer, a rate limit). */
   function retrySave() {
@@ -162,5 +164,5 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     setRetryToken((n) => n + 1);
   }
 
-  return { challenge, isAnswered: Boolean(challenge) && answeredId === challenge.id, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
+  return { challenge, isAnswered, answerRefused, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
 }

@@ -2,6 +2,7 @@
 import { blockedText, REASONS } from '../utils/hireGate.js';
 import { refusalText, troubleText } from '../utils/saleKey.js';
 import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
+import { afterRefused } from '../utils/phoneAnswer.js';
 
 const AGAIN = 'Load the page again, and tell us if it says this again.';
 const OLD = 'This browser is too old to lock what you write. Use a newer browser.';
@@ -174,8 +175,8 @@ export function hireWords({ code, field }, name) {
 /** The same where a bounty is awarded. */
 export const awardWords = (error, name) => (Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
 
-/** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. */
-export const endedText = ({ isSure }) => (isSure
+/** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. `answerRefused`: why an answer to it didn't count. */
+export const endedText = ({ isSure, answerRefused }) => afterRefused(answerRefused, isSure
   ? 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.'
   : "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 

@@ -10,6 +10,7 @@ import { forgetKey, recall, recallUnder, refusalText, remember } from '../utils/
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { READS } from '../utils/reads';
 import { readDataset } from './useDatasets';
+import { afterRefused } from '../utils/phoneAnswer';
 
 const REQUEST_LASTS_MS = 10 * 60_000;
 const AT_LEAST_MS = 2 * 60_000; // what Junction41 leaves for the confirmation, when its own check of the approval was late
@@ -50,7 +51,7 @@ const datasetOf = (order) => JSON.parse(order).datasetTerms.dataset;
  *   request  {challengeId, deeplink, endsAt} from waiting on
  *   says     why it goes on here: a refusal, a lost answer, a request that ended. `unpaid`: too many orders are not paid yet
  *   outage   a code, while Junction41 doesn't say how the request stands
- *   isAnswered  the phone has approved it, and Junction41 still checks that
+ *   isAnswered  a phone has answered, and Junction41 still checks that; `answerRefused`: the code why such an answer didn't count
  *   earlier  while checking: the dataset of the hire that is asked about, when that is not the `order`
  *
  * `isSkill`: the order is for a skill, not for a dataset.
@@ -233,16 +234,16 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
       }
       if (mine !== turn.current) return;
       failedInARow = 0;
-      const { status, jobId } = now;
+      const { status, jobId, answerRefused } = now;
       isAnswered = status === 'pending' && now.phoneAnswered === true;
-      if (isPast && status === 'pending' && !isAnswered) { end({ says: ENDED }); return; }
-      setState((s) => ({ ...s, outage: null, isAnswered }));
+      if (isPast && status === 'pending' && !isAnswered) { end({ says: afterRefused(answerRefused, ENDED) }); return; }
+      setState((s) => ({ ...s, outage: null, isAnswered, answerRefused }));
       if (status !== last.status) last = { status, since: Date.now() };
       const isSettled = Date.now() - last.since >= SETTLED_AFTER_MS;
       if (jobId) finish({ id: jobId }, false); // the number is enough: its page reads it
       // An earlier hire may have been confirmed a moment ago, in a window that was closed. Junction41 can still be at it.
       else if (status === 'awaiting_confirm' && (!earlier || isSettled)) end({ phase: 'approved', request: isPast ? { ...request, endsAt: Date.now() + AT_LEAST_MS } : request, says: phase === 'checking' ? NOT_THROUGH : null });
-      else if (status === 'expired') end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
+      else if (status === 'expired') end({ says: phase === 'waiting' ? afterRefused(answerRefused, ENDED) : RAN_OUT });
       else if (isSettled && (phase === 'checking' || status === 'completed')) end({ says: status === 'completed' ? USED_UP : notOurs(request) });
     }
 

@@ -164,7 +164,7 @@ function Words({ draft, change, isMaking, isAgain, onOrder }) {
 }
 
 /** The phone has to approve the order. It shows no words, so the page does. */
-function Request({ order: { deeplink, lines, about, outage, isAnswered }, text, deadline, name, onTakeBack }) {
+function Request({ order: { deeplink, lines, about, outage, isAnswered, answerRefused }, text, deadline, name, onTakeBack }) {
   useHold(onTakeBack);
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
@@ -172,7 +172,7 @@ function Request({ order: { deeplink, lines, about, outage, isAnswered }, text, 
       <p>It can&apos;t show your words, because they are locked. This is what you order:</p>
       <blockquote>{linesShown(text)}</blockquote>
       {deadline !== null && <p>{`Deadline: ${inUtc(deadline)}`}</p>}
-      <WalletRequest deeplink={deeplink} name={name} size={480} note={outage ? outageText(outage) : null} isAnswered={isAnswered} />
+      <WalletRequest deeplink={deeplink} name={name} size={480} note={outage ? outageText(outage) : null} isAnswered={isAnswered} answerRefused={answerRefused} />
       <button type="button" className="btn-secondary" onClick={onTakeBack}>Change it</button>
     </section>
   );

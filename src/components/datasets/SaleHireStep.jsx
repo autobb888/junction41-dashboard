@@ -21,7 +21,7 @@ const NOW = {
  */
 export default function SaleHireStep({ order, hire, promised, dataset }) {
   const { user } = useAuth();
-  const { phase, request, says, unpaid, outage, isAnswered, earlier, start, confirm } = hire;
+  const { phase, request, says, unpaid, outage, isAnswered, answerRefused, earlier, start, confirm } = hire;
   const step = useStep(phase);
   const title = useId();
   const [byCommand, setByCommand] = useState(false);
@@ -58,7 +58,7 @@ export default function SaleHireStep({ order, hire, promised, dataset }) {
           <p>Your phone shows these lines, among others:</p>
           <ul>{[`Amount: ${order.amount} ${order.currency}`, ...saleLines(order.datasetTerms, dataset.kind)].map((line, i) => <li key={i}>{line}</li>)}</ul>
         </div>
-        <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} isAnswered={isAnswered} />
+        <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} isAnswered={isAnswered} answerRefused={answerRefused} />
       </>)}
       {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} dataset={dataset} />}
       {(label || isCommand) && (

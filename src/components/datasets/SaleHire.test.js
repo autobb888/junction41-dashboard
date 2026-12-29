@@ -1343,14 +1343,14 @@ test('an ended request: the plain reason first, and another hire in this browser
   assert.match(m.problems(), /^This request has ended: it lasts 10 minutes, and nothing was ordered\. If you did approve it, the approval came too late, or another hire was started in this browser after it\. Continue with your wallet again\.$/);
 });
 
-const HERE = /Your phone's answer is here\. Junction41 is still checking it\./;
-test('Junction41 still checks the approval: the window says so in place of the code, and the time of the request doesn\'t run out meanwhile', async () => {
+const HERE = /Your phone's answer is here\. Junction41 is still checking it\. Leave this page open: nothing is sent before that\./;
+test('Junction41 still checks the approval: the window says so beside the code, and the time of the request doesn\'t run out meanwhile', async () => {
   const m = await until('drawn');
   server.status = { status: 'pending', phoneAnswered: true };
   await m.pass(2.5);
   assert.match(m.says(), HERE);
   assert.doesNotMatch(m.says(), /Waiting for your phone/);
-  assert.deepEqual([m.qr(), m.offers(CONFIRM), confirms()], [null, false, []], 'not checked is not approved');
+  assert.deepEqual([Boolean(m.qr()), m.offers(CONFIRM), confirms()], [true, false, []], 'not checked is not approved, and the code stays');
   await m.pass(700);
   assert.match(m.says(), HERE);
   await steps.approved(m);
@@ -1358,6 +1358,17 @@ test('Junction41 still checks the approval: the window says so in place of the c
   await m.pass(60);
   await m.press(CONFIRM);
   assert.equal(confirms().length, 1);
+});
+
+test('an answer that waited didn\'t count: the window says why, beside the code, and also when the request has ended by then', async () => {
+  const m = await until('drawn');
+  server.status = { status: 'pending', answerRefused: 'INVALID_SIGNATURE' };
+  await m.pass(2.5);
+  assert.match(m.says(), /An answer that came for this code didn't count, because its signature isn't valid\./);
+  assert.deepEqual([Boolean(m.qr()), m.offers(CONFIRM)], [true, false]);
+  server.status = { status: 'expired', answerRefused: 'INVALID_SIGNATURE' };
+  await m.pass(2.5);
+  assert.match(m.problems(), /^An answer that came for this code didn't count, because its signature isn't valid\. This request has ended: it lasts 10 minutes, and nothing was ordered\./);
 });
 
 test('the answer waited while the tab slept, longer than the ten minutes: what Junction41 says counts', async () => {
@@ -1378,7 +1389,7 @@ test('the key: Junction41 still checks the wallet\'s answer, also longer than th
   await m.pass(2.5);
   await m.pass(1900);
   assert.match(m.says(), HERE);
-  assert.deepEqual([m.qr(), m.problems()], [null, '']);
+  assert.deepEqual([Boolean(m.qr()), m.problems()], [true, '']);
   assert.doesNotMatch(m.says(), /Waiting for your phone|No usable answer yet/);
   server.keyreq = null;
   await steps.keyed(m);

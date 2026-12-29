@@ -54,8 +54,9 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
       <p className="text-sm text-white font-medium">{TITLES[action]} with {GENREQ_LABEL}</p>
       <ExperimentalDeeplinksNote required />
 
-      {link && phone.isAnswered ? <AnswerHere className="text-xs text-gray-200" /> : link ? (
+      {link ? (
         <div className="space-y-2">
+          <AnswerHere isAnswered={phone.isAnswered} answerRefused={phone.answerRefused} className="text-xs" />
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
               <QRCode value={link} size={QR_SIZE} level="L" title="Dispute phone code QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
@@ -76,7 +77,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
               {[phone.challenge.message, ...phone.challenge.lines].filter(Boolean).join('\n\n')}
             </pre>
           </details>
-          <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Confirming…' : 'Waiting for the phone…'}</p>
+          {!phone.isAnswered && <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Confirming…' : 'Waiting for the phone…'}</p>}
           {phone.needsSave && (
             <button type="button" onClick={phone.retrySave} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">
               Try the confirm again

@@ -28,8 +28,8 @@ export default function HireKey({ hireKey, isTry = false }) {
       <div role="status">{IN_THE_MIDDLE[is] && <p>{IN_THE_MIDDLE[is]}</p>}</div>
       {is === 'asked' && (
         <>
-          {!isAnswered && <p>Scan this with Verus Mobile. It makes a key that reads your hires and can&apos;t spend anything. If the wallet is on this phone, approve it there, then come back here. This page goes on by itself, also if it had to load again.</p>}
-          {isOthers && !isAnswered && <p className="dataset-hint">This is the same request as in your other tab. Answer it once.</p>}
+          <p>Scan this with Verus Mobile. It makes a key that reads your hires and can&apos;t spend anything. If the wallet is on this phone, approve it there, then come back here. This page goes on by itself, also if it had to load again.</p>
+          {isOthers && <p className="dataset-hint">This is the same request as in your other tab. Answer it once.</p>}
           <WalletRequest makesKey deeplink={deeplink} note={said} name={name} advice={note !== 'NO_ANSWER' || Boolean(outage)} isAnswered={isAnswered} />
         </>
       )}

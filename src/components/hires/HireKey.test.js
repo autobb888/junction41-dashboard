@@ -160,7 +160,7 @@ test('what the person is told while they wait, and when it ends', async () => {
   assert.equal(m.text(), 'KEY OF 11');
 });
 
-test('the wallet has answered and Junction41 still checks it: the page says so in place of the code, and asks for no second scan', async () => {
+test('the wallet has answered and Junction41 still checks it: the page says so beside the code', async () => {
   const m = await page();
   await press(m, 'Get your key');
   const request = [...server.requests.values()][0];
@@ -169,14 +169,14 @@ test('the wallet has answered and Junction41 still checks it: the page says so i
   request.phoneAnswered = true;
   await later(3000);
   await later(60_000);
-  assert.match(m.text(), /Your phone's answer is here\. Junction41 is still checking it\./);
-  assert.equal(code(), undefined);
-  assert.doesNotMatch(m.text(), /No usable answer yet|Scan this/);
+  assert.match(m.text(), /Your phone's answer is here\. Junction41 is still checking it\. Leave this page open: nothing is sent before that\./);
+  assert.ok(code(), 'it can be somebody else\'s answer, so the code stays');
+  assert.doesNotMatch(m.text(), /No usable answer yet/);
   Object.assign(request, { phoneAnswered: false, lastError: 'SIGNER_MISMATCH' });
   await later(3000);
   assert.doesNotMatch(m.text(), /answer is here/);
   assert.match(m.text(), /An answer came back from another identity/);
-  assert.ok(code(), 'and it can be scanned again');
+  assert.ok(code());
 });
 
 test('a browser that can\'t, a server that hasn\'t got it yet, and somebody who was signed out', async () => {

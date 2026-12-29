@@ -129,7 +129,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (order?.person !== server.person) return refusal(404, 'NOT_FOUND');
     const { action, jobId, code } = order;
     if (['pending', 'signed'].includes(order.status) && order.expiresAt <= now()) order.status = 'expired';
-    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.phoneAnswered && order.status === 'pending' && { phoneAnswered: true }) } } };
+    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.phoneAnswered && order.status === 'pending' && { phoneAnswered: true }), ...(order.answerRefused && ['pending', 'expired'].includes(order.status) && { answerRefused: order.answerRefused }) } } };
     if (order.status === 'completed') return { body: { data: { action, jobId, updated: false } } };
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');

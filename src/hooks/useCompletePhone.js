@@ -11,6 +11,8 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
   requestCompletePhoneCode, completePhoneStatus, confirmCompletePhone, reviewOutcomeText, completeRefusedMessage, PHONE_POLL_MS,
 } from '../utils/completePhone';
+import { afterRefused } from '../utils/phoneAnswer';
+import useKeptAnswer from './useKeptAnswer';
 
 /**
  * onCompleted() runs as soon as a confirm says the job is complete (the page refreshes the job; fix round 1, I-2).
@@ -27,7 +29,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
   const [saving, setSaving] = useState(false);
   const [completed, setCompleted] = useState(null); // { review } once the job is complete but the review needs words
   const [retryToken, setRetryToken] = useState(0);
-  const [answeredId, setAnsweredId] = useState(null); // the code whose answer from the phone Junction41 still checks
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(challenge?.id);
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -119,7 +121,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
     async function tick() {
       const s = await completePhoneStatus(apiFetch, id);
       if (!current() || !s) return;
-      setAnsweredId(s.phoneAnswered ? id : null);
+      hear(id, s);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; } // m-1: no polling a dead code
       if (s.status === 'awaiting_confirm') {
         if (timer) clearInterval(timer);
@@ -129,7 +131,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
         if (timer) clearInterval(timer);
         confirm();
       } else if (s.status === 'expired') {
-        end('This code expired. Show a new phone code and approve it again.');
+        end(afterRefused(s.answerRefused, 'This code expired. Show a new phone code and approve it again.'));
       } else if (s.status === 'refused') {
         end(completeRefusedMessage(s.code));
       }
@@ -145,7 +147,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
       clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
     };
-  }, [challenge, retryToken]);
+  }, [challenge, retryToken, hear]);
 
   /**
    * Confirm again: the completion when it failed for a passing reason, or, once the job is complete, only the review
@@ -167,5 +169,5 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
     onDoneRef.current?.({ reviewed: rated });
   }
 
-  return { challenge, isAnswered: Boolean(challenge) && answeredId === challenge.id, busy, error, stale, needsSave, saving, completed, request, invalidate, retrySave, dismiss };
+  return { challenge, isAnswered, answerRefused, busy, error, stale, needsSave, saving, completed, request, invalidate, retrySave, dismiss };
 }

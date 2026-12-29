@@ -1,11 +1,13 @@
 // The phone has signed and Junction41 has the answer, but its Verus node is away or a block behind, so the answer isn't checked yet. Every page that waits
-// for a phone says so in place of the code, and goes on asking. Nothing counts before the check. The key of one's hires has it in hires/HireKey.test.js.
+// for a phone says so beside the code, and goes on asking. Nothing counts before the check. Anybody who sees the code can send an answer that is wrong: so the
+// code stays, and the page says why such an answer didn't count. The key of one's hires has it in hires/HireKey.test.js.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const HERE = /Your phone's answer is here\. Junction41 is still checking it\./;
+const HERE = /Your phone's answer is here\. Junction41 is still checking it\. Leave this page open: nothing is sent before that\./;
+const REFUSED = /An answer that came for this code didn't count, because its signature isn't valid\./;
 const DEEPLINK = 'i5jtwbp6zymeay9llnraglgjqgdrffsau4://x-callback-url/abc';
 const nothing = 'export default function Stub() { return null; }';
 const toast = 'export const useToast = () => () => {};';
@@ -32,9 +34,9 @@ beforeEach(() => {
   globalThis.fetch = async (url) => {
     if (/challenge(\?.*)?$/.test(url)) {
       server.asked += 1;
-      return reply(200, { challengeId: 'c1', protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, message: 'J41-…', lines: [], expiresAt: server.expiresAt });
+      return reply(200, { challengeId: `c${server.asked}`, protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, message: 'J41-…', lines: [], expiresAt: server.expiresAt });
     }
-    if (/\/status\//.test(url)) return reply(200, server.status);
+    if (/\/status\//.test(url)) return url.endsWith(server.isSilentAbout) ? new Promise(() => {}) : reply(200, server.status);
     if (/\/confirm\//.test(url)) { server.confirms += 1; return reply(200, {}); }
     if (/\/order$/.test(url)) return reply(404, {});
     if (/\/me\/authenticity$/.test(url)) return reply(200, { identity: 'iMe', warnings: [WARNING], flags: [], statementsTruncated: false });
@@ -114,14 +116,16 @@ for (const [name, ask] of Object.entries(PAGES)) {
     server.status = { status: 'pending', phoneAnswered: true };
     await wait(2700);
     assert.match(m.text(), HERE);
-    assert.equal(m.qr(), undefined, 'nobody has to scan again');
+    assert.ok(m.qr(), 'it can be somebody else\'s answer, so the code stays');
     assert.doesNotMatch(m.text(), /Waiting for (the phone|you to approve|approval)/);
     assert.equal(server.confirms, 0);
 
-    server.status = { status: 'pending' }; // it was no answer to this request, and it stands
+    server.status = { status: 'pending', answerRefused: 'INVALID_SIGNATURE' }; // it was, and the request stands
     await wait(2700);
     assert.doesNotMatch(m.text(), HERE);
+    assert.match(m.text(), REFUSED);
     assert.ok(m.qr());
+    assert.equal(server.confirms, 0);
 
     if (!GOES_ON.includes(name)) return;
     server.status = { status: 'pending', phoneAnswered: true };
@@ -130,8 +134,31 @@ for (const [name, ask] of Object.entries(PAGES)) {
     await wait(2700);
     assert.equal(server.confirms, 1);
     assert.doesNotMatch(m.text(), HERE);
+    assert.doesNotMatch(m.text(), REFUSED);
+  });
+
+  test(`${name}: the request ran out before its answer was found wrong, and the page says both`, async () => {
+    const m = await ask();
+    server.status = { status: 'expired', answerRefused: 'INVALID_SIGNATURE' };
+    await wait(2700);
+    assert.match(m.text(), REFUSED);
+    assert.match(m.text(), /expired/);
+    assert.equal(server.confirms, 0);
   });
 }
+
+test('why an answer didn\'t count stands beside its own code, and not beside a new one', async () => {
+  const m = await PAGES['a review']();
+  server.status = { status: 'pending', answerRefused: 'INVALID_SIGNATURE' };
+  await wait(2700);
+  assert.match(m.text(), REFUSED);
+  server.isSilentAbout = '/c2';
+  m.click(m.byLabel('3 stars'));
+  await m.press('Show phone code');
+  assert.equal(server.asked, 2);
+  assert.ok(m.qr());
+  assert.doesNotMatch(m.text(), REFUSED);
+});
 
 test('an order of a model: the time of the request doesn\'t run out in the page while Junction41 checks the answer', async () => {
   server.expiresAt = new Date(Date.now() + 2000).toISOString();
@@ -149,7 +176,7 @@ test('an order of a model: the time of the request doesn\'t run out in the page 
   m.button('Confirm hire as mia');
 });
 
-test('every part that draws a request to sign, or for a key, can say that the answer is here', () => {
+test('every part that draws a request to sign, or for a key, can say that the answer is here, and why one didn\'t count', () => {
   const FREE = {
     'components/datasets/PaySalePanel.jsx': 'a payment: the chain says when it is there',
     'components/PaymentQR.jsx': 'a payment: the chain says when it is there',
@@ -160,6 +187,8 @@ test('every part that draws a request to sign, or for a key, can say that the an
   const read = (file) => fs.readFileSync(new URL(file, root), 'utf8');
   const drawing = fs.readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.jsx') && file !== 'components/WalletRequest.jsx' && /<QRCode|<WalletRequest|safeWalletDeeplink\(/.test(read(file)));
   assert.ok(drawing.length > 15);
-  assert.deepEqual(drawing.filter((file) => !/isAnswered/.test(read(file)) && !FREE[file]), []);
+  assert.deepEqual(drawing.filter((file) => !/isAnswered=\{/.test(read(file)) && !FREE[file]), []);
   assert.deepEqual(Object.keys(FREE).filter((file) => !drawing.includes(file) || /isAnswered/.test(read(file))), []);
+  // For a key the reason comes as `lastError`, with sentences of its own.
+  assert.deepEqual(drawing.filter((file) => !/answerRefused=\{/.test(read(file)) && !FREE[file] && !/<WalletRequest makesKey/.test(read(file))), []);
 });

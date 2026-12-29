@@ -196,6 +196,17 @@ test('the phone has answered and Junction41 still checks it: the page can say so
   assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
 });
 
+test('an answer that waited didn\'t count: the page can say why, and the request goes on; one that ran out by then says it too', async () => {
+  const one = await withKey();
+  const { ref, deeplink } = await order(one);
+  const [at] = [...server.orders.values()];
+  at.answerRefused = 'INVALID_SIGNATURE';
+  const is = await one.ask('orderAt', { ref });
+  assert.deepEqual([is.is, is.isAnswered, is.answerRefused, is.deeplink], ['asked', undefined, 'INVALID_SIGNATURE', deeplink]);
+  at.status = 'expired';
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended', isSure: true, answerRefused: 'INVALID_SIGNATURE' });
+});
+
 test('the answer to the confirm got lost: the hire is found, and not made twice', async () => {
   const one = await withKey();
   const { ref } = await order(one);

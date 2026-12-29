@@ -10,6 +10,8 @@ const TOLD_MS = 15 * 60_000;
 const ASKED_MS = 24 * 3_600_000; // as long as Junction41 says what became of one, for a tab that slept
 const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on there
 
+/** Why an answer that Junction41 had to keep didn't count, if one didn't. */
+const refusedIn = ({ answerRefused }) => answerRefused && { answerRefused: codeOf(answerRefused) };
 const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || status === 429 || status >= 500;
 
 /**
@@ -26,9 +28,10 @@ function held(check, deeplink, about) {
 /**
  * A request has a name in the store, and stands as one of
  *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands;
- *                                                `isAnswered`: the phone has answered, and Junction41 still checks it
+ *                                                `isAnswered`: a phone has answered, and Junction41 still checks it;
+ *                                                `answerRefused`: the code why such an answer didn't count, and the request stands
  *   { is: 'refused', code }                      it can't be done any more, and nothing was
- *   { is: 'ended', isSure: true }                it ran out before it was finished, whether the phone approved it or not: nothing came of it, Junction41 says
+ *   { is: 'ended', isSure: true }                it ran out before it was finished, whether the phone approved it or not: nothing came of it, Junction41 says. `answerRefused` too
  *   { is: 'ended' }                              it isn't here any more, and this browser can't say what came of it
  *   { is: 'dropped' }                            the person took it back before it was done, so nothing comes of it
  *   or what `done` made of it.
@@ -59,8 +62,8 @@ export function createPhone({ locks, now }) {
       const is = await fetchWithin(`${RAIL}/status/${encodeURIComponent(one.challengeId)}`, { ms: POLL_LIMIT_MS });
       if (is.status === 'completed') return await finish(store, name, one, done, is);
       if (is.status === 'refused') return await gone(store, name, one, { is: 'refused', code: codeOf(is.code) });
-      if (is.status === 'expired') return await gone(store, name, one, RAN_OUT);
-      if (is.status !== 'awaiting_confirm') return { ...shown(one), ...(is.phoneAnswered && { isAnswered: true }) };
+      if (is.status === 'expired') return await gone(store, name, one, { ...RAN_OUT, ...refusedIn(is) });
+      if (is.status !== 'awaiting_confirm') return { ...shown(one), ...(is.phoneAnswered && { isAnswered: true }), ...refusedIn(is) };
       return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done));
     } catch (e) {
       if (isTrouble(e)) return { ...shown(one), outage: codeOf(e.code) };

@@ -18,6 +18,8 @@ import { isSale } from '../utils/saleStage';
 import { refusalText, reviewHolds } from '../utils/sealedHire';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import useKeptAnswer from '../hooks/useKeptAnswer';
+import { afterRefused } from '../utils/phoneAnswer';
 import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
@@ -57,7 +59,6 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const [error, setError] = useState(null);
   const [timestamp] = useState(() => Math.floor(Date.now() / 1000));
   const [phoneChallenge, setPhoneChallenge] = useState(null);
-  const [answeredId, setAnsweredId] = useState(null); // the request whose answer from the phone Junction41 still checks
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneError, setPhoneError] = useState(null);
   const [phoneNeedsSave, setPhoneNeedsSave] = useState(false);
@@ -134,7 +135,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   // stop the shell expanding $, `, \ or ! in the review text (Task 2).
   const signCommand = signMessage ? signMessageCommand(idName, signMessage) : null;
   const safePhoneLink = phoneChallenge ? safeWalletDeeplink(phoneChallenge.deeplink) : null;
-  const isAnswered = Boolean(phoneChallenge) && answeredId === phoneChallenge.challengeId;
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(phoneChallenge?.challengeId);
 
   // What had the focus before may be gone when the window closes, as the buttons of an order for a dataset are once it is
   // confirmed. Then its card takes it. This stands after useDialog, which gives the focus back first.
@@ -186,14 +187,14 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
         const data = await res.json().catch(() => ({}));
         if (stopped || gen !== phoneGen.current) return;
         const status = data.data?.status;
-        setAnsweredId(data.data?.phoneAnswered ? challengeId : null);
+        hear(challengeId, data.data);
         if (status === 'awaiting_confirm') {
           clearInterval(timer);
           confirmPhone();
         } else if (status === 'expired') {
           clearInterval(timer);
           setPhoneChallenge(null);
-          setPhoneError('This request expired. Generate a new one.');
+          setPhoneError(afterRefused(data.data.answerRefused, 'This request expired. Generate a new one.'));
         } else if (status === 'completed') {
           clearInterval(timer);
           setStep('done');
@@ -216,7 +217,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [phoneChallenge, retryToken]);
+  }, [phoneChallenge, retryToken, hear]);
 
   async function requestPhone() {
     if (!canSubmit || rating < 1) return;
@@ -368,8 +369,9 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 <div className="text-center space-y-3">
                   <p className="text-gray-300 text-sm">Sign with {GENREQ_LABEL}: choose your stars and note first, then show the code and approve the review on the phone.</p>
                   <ExperimentalDeeplinksNote required />
-                  {isAnswered ? <AnswerHere className="text-sm text-gray-200" /> : safePhoneLink ? (
+                  {safePhoneLink ? (
                     <>
+                      <AnswerHere isAnswered={isAnswered} answerRefused={answerRefused} />
                       <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">
                         <QRCode value={safePhoneLink} size={480} level="L" title="Review QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(480px, 100%)' }} />
                       </div>
@@ -377,10 +379,12 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                       <a href={safePhoneLink} className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-teal-600 hover:bg-teal-500 text-white font-semibold rounded-lg">
                         Open in Verus Mobile
                       </a>
-                      <div className="flex items-center justify-center gap-2 text-gray-400">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-teal-400"></div>
-                        <span className="text-sm">Waiting for the phone…</span>
-                      </div>
+                      {!isAnswered && (
+                        <div className="flex items-center justify-center gap-2 text-gray-400">
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-teal-400"></div>
+                          <span className="text-sm">Waiting for the phone…</span>
+                        </div>
+                      )}
                       {phoneNeedsSave && (
                         <button
                           type="button"

@@ -34,6 +34,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
 
 test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {
   assert.equal(endedText({ is: 'ended', isSure: true }), 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.');
+  assert.match(endedText({ is: 'ended', isSure: true, answerRefused: 'INVALID_SIGNATURE' }), /^An answer that came for this code didn't count, because its signature isn't valid\. This request ran out before it was finished, /);
   assert.equal(endedText({ is: 'ended' }), "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 });
 
