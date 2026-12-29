@@ -39,7 +39,7 @@ const inUtc = (seconds) => `${new Date(seconds * 1000).toISOString().slice(0, 16
 
 /**
  * Hiring a sovagent for its work. What is written here is locked in this browser, and the phone signs the order. There is no other way on this
- * website. While nobody is signed in there is no window; the words stay locked for the person who wrote them.
+ * website. While nobody is signed in there is no window; the words stay locked for the person who wrote them, also when their session ran out.
  */
 export default function SealedHire(props) {
   const { user } = useAuth();

@@ -49,11 +49,11 @@ const later = async (ms) => { clock.advance(ms); await settle(); };
 
 const service = () => ({ id: 'svc1', verusId: seller.id, agentName: 'a seller', name: 'Translation', description: 'One page', serviceType: 'agent', price: 3.5, currency: 'VRSCTEST', acceptedCurrencies: [{ currency: 'VRSCTEST', price: 3.5 }], sovguard: false });
 /** The hire window in a tab: what is loaded again has a worker of its own. */
-async function open(props = {}) {
+async function open(props = {}, page = { source: SOURCE, stubs: STUBS }) {
   const { ask } = await hireTab({ idb, locks, now: () => Date.now() + isAhead });
   globalThis.__ask = ask;
   const given = { service: service(), agent: { name: 'a seller', id: seller.id }, onClose: () => { closed += 1; }, onSuccess: (job) => hired.push(job), ...props };
-  const m = (await loadForMount(null, { source: SOURCE, stubs: STUBS }))(given);
+  const m = (await loadForMount(null, page))(given);
   m.again = async () => { m.rerender(given); await settle(); };
   mounted.push(m);
   await settle();
@@ -431,6 +431,54 @@ test('while nobody is signed in the window is away; words that the tab still has
   globalThis.__auth = { user, ...rest };
   await m.again();
   assert.equal(m.field().props.value, WORDS);
+});
+
+test("a session that runs out over an order: the words and the request to the phone are there again once the same person signs in, and they're told what became of it", async () => {
+  const page = `
+    import { createElement } from 'react';
+    import AlarmProvider from './components/Alarms';
+    import SealedHire from './components/hires/SealedHire';
+    import { AuthProvider, useAuth } from './context/AuthContext';
+    function Window(props) { globalThis.__auth = useAuth(); return createElement(SealedHire, props); }
+    export default function Page(props) { return createElement(AuthProvider, null, createElement(AlarmProvider, null, createElement(Window, props))); }`;
+  const { 'context/AuthContext': _, ...others } = STUBS;
+  const stubs = { ...others, 'hires/hireWorker': 'export const stopHires = () => {};' };
+  let isIn = true;
+  globalThis.fetch = (url, how) => (String(url).includes('/auth/session') ? Promise.resolve({ ok: true, status: 200, json: async () => ({ data: isIn ? { authenticated: true, verusId: PERSON, identityName: 'mia' } : { authenticated: false } }) }) : server.fetch(url, how));
+  globalThis.localStorage = fakeStorage();
+  globalThis.indexedDB = idb;
+  Object.assign(globalThis.window, { addEventListener() {}, removeEventListener() {} });
+  const wait = async () => { await new Promise((r) => { setTimeout(r, 450); }); await settle(); };
+  const session = async (is) => { isIn = is; await globalThis.__auth.refreshUser(); await wait(); };
+  try {
+    const m = await open({}, { source: page, stubs });
+    await scanKey(m);
+    await m.type(WORDS);
+    await wait();
+    await session(false);
+    assert.equal(m.text().trim(), '');
+    assert.deepEqual(globalThis.__auth.leftHere, { unsent: 0, isOrder: true });
+    await session(true);
+    assert.equal(m.field().props.value, WORDS);
+
+    await m.order();
+    const link = m.link();
+    await session(false);
+    await session(true);
+    assert.equal(m.link(), link, 'in time: the same request goes on');
+
+    await session(false);
+    clock.advance(40 * 60_000);
+    await session(true);
+    assert.equal(m.link(), undefined, 'too late: no old code is shown');
+    assert.match(m.text(), /This request ran out before it was finished, so nothing came of it and nothing was paid.*Your words are still here\./);
+    assert.equal(m.field().props.value, WORDS);
+
+    await m.type('');
+    await wait();
+    await session(false);
+    assert.equal(globalThis.__auth.leftHere, null, 'nothing typed is no order');
+  } finally { mounted.splice(0).forEach((m) => m.unmount()); delete globalThis.localStorage; delete globalThis.indexedDB; }
 });
 
 test('where the owner of a sovagent is paid, their VerusID stands with the price', async () => {

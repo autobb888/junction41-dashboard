@@ -279,7 +279,7 @@ test('a page that the browser kept aside and shows again looks whether somebody 
 test('signing out ends the worker of the hires before the keys go, also from another tab, and so does another person', async () => {
   const idb = globalThis.indexedDB = tinyIdb();
   const steps = globalThis.__steps = [];
-  const stubs = { ...STUBS, 'hires/hireWorker': `export const stopHires = () => { globalThis.__steps.push('worker ends'); };`, 'hires/keep': `export const unsentHere = async () => 0; export const keepOnly = async (person) => { globalThis.__steps.push('keep only ' + person); }; export const forgetAll = async () => { globalThis.__steps.push('empty'); return true; };` };
+  const stubs = { ...STUBS, 'hires/hireWorker': `export const stopHires = () => { globalThis.__steps.push('worker ends'); };`, 'hires/keep': `export const waitsHere = async () => ({ unsent: 0, orders: 0 }); export const keepOnly = async (person) => { globalThis.__steps.push('keep only ' + person); }; export const forgetAll = async () => { globalThis.__steps.push('empty'); return true; };` };
   const source = PROBE.replace('return loading', 'globalThis.__auth = useAuth(); return loading');
   try {
     mounted = (await loadForMount(null, { source, stubs }))({});
@@ -306,6 +306,8 @@ test('signing out ends the worker of the hires before the keys go, also from ano
 // ── What this browser keeps of sealed hires (hires/keep.js) ──────────────────────────────────────
 
 const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 0)); };
+/** As long as the other tabs have to say that they keep a draft. */
+const tabsHeard = async () => { await new Promise((r) => setTimeout(r, 250)); await settle(); };
 /** The page of iMe, with a key and `unsent` messages in the store, and keys of sales and a draft in the tab. */
 async function openWithHires({ unsent = [] } = {}) {
   const idb = globalThis.indexedDB = tinyIdb();
@@ -346,7 +348,7 @@ test('a session that has run out empties this browser as signing out does, but o
     session = how;
     m.act(() => globalThis.__expire());
     assert.equal(m.text(), 'out');
-    await settle();
+    await tabsHeard();
     assert.deepEqual([m.text(), kept()], ['out', left], name);
     assert.equal(localStorage.getItem('j41-signed-out'), null, 'each tab asks for itself');
     m.unmount();
@@ -354,7 +356,7 @@ test('a session that has run out empties this browser as signing out does, but o
   }
   const { m, kept } = await openWithHires();
   await keepalive(NOBODY);
-  await settle();
+  await tabsHeard();
   assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', NOTHING, false, null], 'the check says the session ended');
 });
 
@@ -364,7 +366,7 @@ test('and so does a page that is opened after the session ran out', async () => 
   const tab = globalThis.sessionStorage;
   session = NOBODY;
   mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
-  await settle();
+  await tabsHeard();
   assert.equal(globalThis.sessionStorage, tab);
   assert.deepEqual([mounted.text(), kept(), globalThis.__auth.showAuthModal], ['out', NOTHING, false]);
   assert.deepEqual(idb.all(), {});
@@ -373,17 +375,83 @@ test('and so does a page that is opened after the session ran out', async () => 
 test('with a message that isn\'t sent yet it asks first: nothing goes, and the sign-in window says how many wait', async () => {
   const { m, kept } = await openWithHires({ unsent: ['one', 'two'] });
   await keepalive(NOBODY);
-  await settle();
-  assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', ALL, true, { unsent: 2 }]);
+  await tabsHeard();
+  assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', ALL, true, { unsent: 2, isOrder: false }]);
   session = SIGNED_IN;
   await globalThis.__auth.refreshUser();
   await settle();
   assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['iMe', ALL, null], 'the same person goes on');
   await keepalive(NOBODY);
-  await settle();
+  await tabsHeard();
   await globalThis.__auth.forgetHere();
   await settle();
   assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['out', NOTHING, null], 'they said that it may go');
+});
+
+const DRAFT = 'j41-sale-key:iMe/draft';
+const theirDraft = JSON.stringify({ about: { serviceId: 's1', kept: {} }, at: 1 });
+
+test('an order that somebody began to write in this tab, or that waits at the phone, is asked about in the same way', async () => {
+  const until = Date.now() + 24 * 3_600_000;
+  for (const [name, begins] of [
+    ['a draft', () => sessionStorage.setItem(DRAFT, theirDraft)],
+    ['at the phone', (keep) => keep.put('order/a', { challengeId: 'c1', at: 1, until })],
+  ]) {
+    const { m, keep, kept } = await openWithHires();
+    await begins(keep);
+    await keepalive(NOBODY);
+    await tabsHeard();
+    assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', ALL, true, { unsent: 0, isOrder: true }], name);
+    session = SIGNED_IN;
+    await globalThis.__auth.refreshUser();
+    await settle();
+    assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['iMe', ALL, null], `${name}: the same person goes on`);
+    await keepalive(NOBODY);
+    await tabsHeard();
+    await globalThis.__auth.forgetHere();
+    await settle();
+    assert.deepEqual([kept(), sessionStorage.getItem(DRAFT), globalThis.__auth.leftHere], [NOTHING, null, null], `${name}: they said that it may go`);
+    m.unmount();
+    session = SIGNED_IN;
+  }
+  const { kept, keep } = await openWithHires();
+  await keep.put('order/a', { end: { is: 'placed', jobId: 'j1' }, until });
+  await keepalive(NOBODY);
+  await tabsHeard();
+  assert.deepEqual([kept(), globalThis.__auth.leftHere], [NOTHING, null], 'an order that is placed waits no more');
+});
+
+test('a browser in which tabs can\'t talk to each other still asks about the draft of this one', async () => {
+  const { BroadcastChannel: real } = globalThis;
+  delete globalThis.BroadcastChannel;
+  try {
+    const { m, kept } = await openWithHires();
+    sessionStorage.setItem(DRAFT, theirDraft);
+    await keepalive(NOBODY);
+    await settle();
+    assert.deepEqual([kept(), globalThis.__auth.leftHere], [ALL, { unsent: 0, isOrder: true }]);
+    m.unmount();
+  } finally { globalThis.BroadcastChannel = real; }
+});
+
+test('a draft in another tab counts too: what would be deleted here is what opens it there', async () => {
+  const there = new BroadcastChannel('j41-drafts');
+  const heard = [];
+  try {
+    there.onmessage = ({ data }) => { heard.push(data); if (data === 'draft?') there.postMessage('draft'); };
+    const { m, kept } = await openWithHires();
+    await keepalive(NOBODY);
+    await tabsHeard();
+    assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['out', ALL, { unsent: 0, isOrder: true }]);
+    heard.length = 0;
+    there.postMessage('draft?');
+    await tabsHeard();
+    assert.deepEqual(heard, [], 'this tab has none');
+    sessionStorage.setItem(DRAFT, theirDraft);
+    there.postMessage('draft?');
+    await tabsHeard();
+    assert.deepEqual(heard, ['draft'], 'and says so to a tab that asks, once it has one');
+  } finally { there.close(); }
 });
 
 test('who signs in while this browser looks what is left loses nothing', async () => {
@@ -401,10 +469,10 @@ test('a browser that can\'t delete it says so to whoever was signed in, and not 
   const { m } = await openWithHires();
   globalThis.indexedDB = { open() { throw new Error('broken'); } };
   await keepalive(NOBODY);
-  await settle();
+  await tabsHeard();
   assert.deepEqual([globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], [true, { isStuck: true }]);
   m.unmount();
   mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
-  await settle();
+  await tabsHeard();
   assert.deepEqual([globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], [false, null]);
 });

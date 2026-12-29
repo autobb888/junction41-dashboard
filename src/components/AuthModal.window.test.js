@@ -71,6 +71,8 @@ test('after a session that ran out with something unsent it says how much waits 
   assert.match(one, /1 message in this browser isn't sent yet\. Whoever wrote it can sign in and send it\. .*Delete it and the key of these hires/);
   assert.equal(gone, 1);
   assert.match((await says({ unsent: 3 }))[0], /3 messages in this browser aren't sent yet\. Whoever wrote them can sign in and send them\. .*Delete them and the key of these hires/);
+  assert.match((await says({ unsent: 0, isOrder: true }))[0], /An order in this browser isn't sent yet\. Whoever wrote it can sign in and go on\. .*Delete it and the key of these hires/);
+  assert.match((await says({ unsent: 1, isOrder: true }))[0], /1 message and an order in this browser aren't sent yet\. Whoever wrote them can sign in and go on\. .*Delete them and the key of these hires/);
   assert.match((await says({ isStuck: true }))[0], /This browser couldn't delete the key of your hires\. Delete the data of this website in its settings\./);
   assert.doesNotMatch((await says(null))[0], /isn't sent|couldn't delete|Delete/);
 });

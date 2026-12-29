@@ -19,6 +19,8 @@ const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last sign
  *   <buyer>/hire                        the dataset whose hire window is open, and at which page
  *   <buyer>/hire/<seller>/<dataset>     the question that was asked of it last, and its price
  *   <buyer>/order/<seller>/<dataset>    the hire of it that the phone is asked to approve
+ *   <buyer>/work                        the listing of a sovagent whose hire window is open, and at which page
+ *   <buyer>/draft                       what they typed in it, locked (hooks/useLockedDraft.js)
  *
  * A tab keeps 100, far below what a browser allows. Then the oldest questions go first, and last the keys, of which this page
  * can't tell whether the sale is over, and a hire that may have been made. A key that went is no loss: the wallet makes it
@@ -76,6 +78,31 @@ function rank(name) {
   return name.split('/').length > 2 && name.split('/')[1] === 'hire' ? 0 : 1;
 }
 const drop = (name) => sessionStorage.removeItem(name);
+
+const DRAFTS = 'j41-drafts';
+const TABS_HAVE_MS = 200;
+const hasDraft = () => kept().some((name) => name.endsWith('/draft')); // hooks/useLockedDraft.js
+
+/** Whether an order that somebody began to write is in a tab of this browser. Only its own tab has it, so the others are asked. */
+export function isDraftInATab() {
+  if (hasDraft()) return Promise.resolve(true);
+  if (!globalThis.BroadcastChannel) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const tabs = new BroadcastChannel(DRAFTS);
+    const say = (is) => { clearTimeout(timer); tabs.close(); resolve(is); };
+    const timer = setTimeout(say, TABS_HAVE_MS, false);
+    tabs.onmessage = ({ data }) => { if (data === 'draft') say(true); };
+    tabs.postMessage('draft?');
+  });
+}
+
+/** Answers the other tabs. Gives what ends that. */
+export function sayDrafts() {
+  if (!globalThis.BroadcastChannel) return undefined;
+  const tabs = new BroadcastChannel(DRAFTS);
+  tabs.onmessage = ({ data }) => { if (data === 'draft?' && hasDraft()) tabs.postMessage('draft'); };
+  return () => tabs.close();
+}
 
 let heard = 0; // the last sign-out that this tab knows of
 

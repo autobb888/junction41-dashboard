@@ -26,6 +26,7 @@ export default function useLockedDraft(serviceId) {
   useEffect(() => {
     if (!isTyped.current) return undefined;
     const timer = setTimeout(() => {
+      if (!Object.values(draft).some(Boolean)) { forgetKey(name); return; } // all of it is taken out again
       askHires('lock', { draft }).then(({ kept }) => { if (!isOver.current) remember(name, { serviceId, kept }); }, () => {});
     }, SAVE_AFTER_MS);
     return () => clearTimeout(timer);

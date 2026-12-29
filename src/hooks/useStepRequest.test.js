@@ -99,8 +99,9 @@ test('Junction41 refuses it: the code goes, the reason stays, and nothing counts
   answers.stepAt = () => ({ is: 'refused', code: 'DISPUTE_CHANGED' });
   await later(3000);
   assert.deepEqual([step().request, step().problem.code, globalThis.__done], [null, 'DISPUTE_CHANGED', []]);
+  const before = calls.length;
   await later(30_000);
-  assert.equal(calls.length, 1, 'nothing is asked for one that is over');
+  assert.equal(calls.length, before, 'nothing is asked for one that is over');
 });
 
 test('the phone was faster than the button: it is done', async () => {
@@ -126,8 +127,15 @@ test('an answer that is another request than the browser asked for is an alarm, 
 
 test('who comes back from their wallet is answered at once, and only while the phone has something', async () => {
   await mount({ found: asked() });
+  calls.length = 0;
   answers.stepAt = () => ({ is: 'done', action: 'dispute' });
   for (const look of seen) look();
   await settle();
   assert.deepEqual([calls, globalThis.__done, seen.size], [['stepAt'], ['dispute'], 0]);
+});
+
+test('one that was found here can be long over: how it stands is asked at once', async () => {
+  answers.stepAt = () => ({ is: 'ended', isSure: true });
+  await mount({ found: asked() });
+  assert.deepEqual([calls, step().request, step().end], [['stepAt'], null, { is: 'ended', isSure: true }]);
 });

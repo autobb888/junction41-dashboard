@@ -142,18 +142,25 @@ export async function keepOnly(person, { idb = globalThis.indexedDB } = {}) {
 /** What `work` gives, or `other` when this browser can't do it or says nothing. */
 const inTime = (work, ms, other) => Promise.race([work().catch(() => other), new Promise((resolve) => { setTimeout(resolve, ms, other); })]);
 
-/** How many messages of the person's hires wait here to be sent. Signing out takes them away. */
-export async function unsentHere({ idb = globalThis.indexedDB, ms = SIGN_OUT_WAITS_MS } = {}) {
-  if (!idb) return 0;
+/**
+ * What of the person's hires waits here, and goes when the browser is emptied: { unsent, orders }. That is how many messages aren't sent, and how many orders
+ * and awards the phone was asked for of which nobody here knows yet how they ended.
+ */
+export async function waitsHere({ idb = globalThis.indexedDB, ms = SIGN_OUT_WAITS_MS } = {}) {
+  const nothing = { unsent: 0, orders: 0 };
+  if (!idb) return nothing;
   return inTime(async () => {
     const db = await open(idb);
     return inOne(db, 'readonly', (table, give) => {
-      let count = 0;
-      give(count);
-      table.names((all) => all.filter((name) => name.startsWith('notes/')).forEach((name) => table.read(name, (notes) => give(count += notes?.unsent?.length ?? 0))));
+      const all = { ...nothing };
+      give(all);
+      const readAll = (start, each) => table.names((names) => names.filter((name) => name.startsWith(start)).forEach((name) => table.read(name, each)));
+      readAll('notes/', (notes) => { all.unsent += notes?.unsent?.length ?? 0; });
+      readAll('order/', (order) => { all.orders += order?.challengeId && !isOver(order, Date.now()) ? 1 : 0; });
     }).finally(() => db.close());
-  }, ms, 0);
+  }, ms, nothing);
 }
+export const unsentHere = async (how) => (await waitsHere(how)).unsent;
 
 /** Signing out. False when this browser couldn't do it: whoever signs out has to be told. */
 export async function forgetAll({ idb = globalThis.indexedDB, ms = SIGN_OUT_WAITS_MS } = {}) {

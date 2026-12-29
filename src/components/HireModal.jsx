@@ -117,26 +117,28 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       const draft = sessionStorage.getItem('hire-draft');
       if (draft) {
         const d = JSON.parse(draft);
-        if (d.serviceId === service?.id) {
+        if (d.serviceId === service?.id && (!d.buyer || d.buyer === user?.verusId)) {
           // This page used to start with the seller's advertisement, and kept it as if somebody had typed it.
           if (d.description && d.description !== service?.description) setDescription(d.description);
           if (d.message) setMessage(d.message);
         }
       }
     } catch { /* ignore corrupt drafts */ }
-  }, [service?.id, service?.description]);
+  }, [service?.id, service?.description]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Save draft to sessionStorage as form changes
+  // Save draft to sessionStorage as form changes. It can outlive the session, so it says whose it is.
   useEffect(() => {
+    if (!user) return;
     try {
       sessionStorage.setItem('hire-draft', JSON.stringify({
+        buyer: user.verusId,
         serviceId: service?.id,
         serviceType: service?.serviceType, // one without it is older than the sealed hires, and goes (utils/oldDraft.js)
         description,
         message,
       }));
     } catch { /* storage full or private mode */ }
-  }, [description, message, service?.id, service?.serviceType]);
+  }, [description, message, service?.id, service?.serviceType, user]);
 
   // Clear draft on successful submit
   function clearDraft() {

@@ -331,6 +331,17 @@ test('a draft that an older page kept is not put back if it is only the advertis
   }
 });
 
+test("a draft is put back only for the person who typed it", async () => {
+  const kept = {};
+  globalThis.sessionStorage = { getItem: (name) => kept[name] ?? null, setItem(name, text) { kept[name] = text; }, removeItem() {} };
+  const first = await hireForm();
+  first.fill('hire-description', 'A haiku about rain');
+  await waitAll();
+  assert.equal(typed(await hireForm(), 'hire-description'), 'A haiku about rain');
+  kept['hire-draft'] = JSON.stringify({ ...JSON.parse(kept['hire-draft']), buyer: 'iSomebodyElse' });
+  assert.equal(typed(await hireForm(), 'hire-description'), '');
+});
+
 test('there is no deadline until one is picked, and it can be taken out again', async () => {
   const m = await hireForm({ service: advertised() });
   const bodies = posted();

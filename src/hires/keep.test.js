@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
-import { enter, forgetAll, keepOnly, unsentHere } from './keep.js';
+import { enter, forgetAll, keepOnly, unsentHere, waitsHere } from './keep.js';
 
 const root = () => crypto.subtle.importKey('raw', new Uint8Array(32).fill(7), 'HKDF', false, ['deriveBits']);
 const forgotten = { code: 'FORGOTTEN' };
@@ -48,6 +48,22 @@ test('how many messages wait here to be sent, in all hires, for whoever is about
   assert.equal(await unsentHere({ idb }), 3);
   assert.equal(await unsentHere({ idb: null }), 0);
   assert.equal(await unsentHere({ idb: { open: () => ({}) }, ms: 5 }), 0, 'a browser that says nothing keeps nobody from signing out');
+});
+
+test('an order or an award that the phone was asked for waits here too, until somebody knows how it ended or a day is over', async () => {
+  const idb = tinyIdb();
+  const mine = await enter('iMe', { idb });
+  const until = Date.now() + 60_000;
+  assert.deepEqual(await waitsHere({ idb }), { unsent: 0, orders: 0 });
+  await mine.notes('a').update(() => ({ state: { unsent: ['one'] } }));
+  await mine.put('order/a', { challengeId: 'c1', at: 1, until });
+  await mine.put('order/b', { challengeId: 'c2', at: 1, until });
+  await mine.put('order/ended', { end: { is: 'placed', jobId: 'j1' }, until });
+  await mine.put('order/old', { challengeId: 'c3', at: 1, until: Date.now() - 1 });
+  await mine.put('step/j1', { challengeId: 'c4', at: 1, until });
+  assert.deepEqual(await waitsHere({ idb }), { unsent: 1, orders: 2 });
+  assert.deepEqual(await waitsHere({ idb: null }), { unsent: 0, orders: 0 });
+  assert.deepEqual(await waitsHere({ idb: { open: () => ({}) }, ms: 5 }), { unsent: 0, orders: 0 });
 });
 
 test('signed out: all of it is gone, and a worker that was at work writes nothing after it', async () => {

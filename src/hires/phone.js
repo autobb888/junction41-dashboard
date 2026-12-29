@@ -6,7 +6,7 @@ import { codeOf } from './codes.js';
 
 const RAIL = '/v1/jobs/sealed-consent';
 const POLL_LIMIT_MS = 15_000;
-const WAITS_MS = 15 * 60_000; // longer than Junction41 lets a request wait
+const TOLD_MS = 15 * 60_000;
 const ASKED_MS = 24 * 3_600_000; // as long as Junction41 says what became of one, for a tab that slept
 const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on there
 
@@ -86,7 +86,7 @@ export function createPhone({ locks, now }) {
   }
 
   /** What became of it stays for a moment, for a tab that slept. */
-  const over = (end) => ({ end, until: now() + WAITS_MS });
+  const over = (end) => ({ end, until: now() + TOLD_MS });
   async function finish(store, name, one, done, made) {
     const end = await done(one, made).catch(async (e) => { await store.drop(name); throw e; });
     await store.put(name, over(end));
@@ -102,8 +102,8 @@ export function createPhone({ locks, now }) {
     return { value: over(end), result: end };
   }));
 
-  /** The one that waits under this name, or null. */
-  const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId && now() < one.at + WAITS_MS ? { ...one, shown: shown(one) } : null; };
+  /** The one under this name of which nobody here knows yet how it ended, or null. Its time can be over: whoever finds it asks at once how it stands. */
+  const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId ? { ...one, shown: shown(one) } : null; };
 
   return { ask, at, drop, waiting };
 }

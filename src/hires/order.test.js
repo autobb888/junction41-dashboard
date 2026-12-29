@@ -129,8 +129,10 @@ test('approved, but no page was there to finish it: it ran out, and that is cert
 
   const { ref: slept } = await order(one);
   now += 5 * 3_600_000; // the tab was away
-  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' }, 'a page that is opened now begins anew');
+  const found = await one.ask('orderOf', { serviceId: 'svc1' });
+  assert.deepEqual([found.ref, found.draft], [slept, DRAFT], 'a page that is opened now finds it, so that it can say what became of it');
   assert.deepEqual(await one.ask('orderAt', { ref: slept }), { is: 'ended', isSure: true });
+  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' }, 'and that is said once');
 
   const { ref: other } = await order(one);
   server.change['GET /v1/jobs/sealed-consent/status'] = () => ({ status: 404, body: { error: { code: 'CHALLENGE_NOT_FOUND' } } });

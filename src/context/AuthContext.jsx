@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
 import { readSoon } from '../utils/said';
-import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
+import { forgetKeys, hearSignOuts, isDraftInATab, sayDrafts, saySignOut } from '../utils/saleKey';
 import { dropDraft } from '../utils/oldDraft';
 import { stopHires } from '../hires/hireWorker';
-import { forgetAll, keepOnly, unsentHere } from '../hires/keep';
+import { forgetAll, keepOnly, waitsHere } from '../hires/keep';
 
 const AuthContext = createContext(null);
 
@@ -30,8 +30,8 @@ export function AuthProvider({ children }) {
     if (!user) setSignInWhy(typeof why === 'string' ? why : ''); // as an onClick it gets the event
   }
 
-  // What the sign-in window says of this browser when a session has run out: { unsent: how many messages wait here }, { isStuck: true } when it couldn't
-  // delete what it keeps, or null.
+  // What the sign-in window says of this browser when a session has run out: { unsent: how many messages wait here, isOrder: whether an order does },
+  // { isStuck: true } when it couldn't delete what it keeps, or null.
   const [leftHere, setLeftHere] = useState(null);
 
   // Only the answer to the last question counts, and none that was asked before somebody signed in or out here.
@@ -68,10 +68,11 @@ export function AuthProvider({ children }) {
   /** The session has run out: the browser keeps no more than after signing out. Something that was never sent goes only when somebody says so. */
   const ranOut = useCallback(async () => {
     const mine = question.current;
-    const unsent = await unsentHere();
+    const { unsent, orders } = await waitsHere();
+    const isOrder = orders > 0 || await isDraftInATab();
     if (question.current !== mine) return; // it was asked again, or somebody signed in
-    if (unsent === 0) { await forgetHere(); return; }
-    setLeftHere({ unsent });
+    if (unsent === 0 && !isOrder) { await forgetHere(); return; }
+    setLeftHere({ unsent, isOrder });
     setShowAuthModal(true);
   }, [forgetHere, setShowAuthModal]);
 
@@ -159,6 +160,7 @@ export function AuthProvider({ children }) {
     sessionStorage.removeItem('j41_isAdmin_checked');
   }, [know]);
   useEffect(() => hearSignOuts(signedOut), [signedOut]);
+  useEffect(sayDrafts, []);
 
   // Check admin access once per session (not on every navigation)
   useEffect(() => {
