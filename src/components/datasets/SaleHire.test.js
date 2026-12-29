@@ -503,6 +503,23 @@ test('two looks that both find the job go to it once, and after × its answer go
   assert.deepEqual(m.done, ['closed']);
 });
 
+test('while the order is on its way to the seller, Escape does not close the window, and the job is found', async () => {
+  const keys = [];
+  const { addEventListener } = globalThis.document;
+  globalThis.document.addEventListener = (type, fn) => (type === 'keydown' ? keys.push(fn) : addEventListener(type, fn));
+  const went = [];
+  const m = await until('approved', await hireWindow(orchard(), { onSuccess: (job) => went.push(job.id) }));
+  let answer;
+  server.confirm = () => new Promise((r) => { answer = () => r(reply(201, { data: jobOf('job-8', server.sale) })); });
+  await m.press(CONFIRM);
+  globalThis.document.addEventListener = addEventListener;
+  m.act(() => keys.at(-1)({ key: 'Escape' }));
+  assert.deepEqual([m.mounted, m.done], [true, []]);
+  answer();
+  await settle();
+  assert.deepEqual(went, ['job-8']);
+});
+
 test('while the phone has the order, or its yes waits for the one on this page, only × ends it: it is taken back, and the next one closes', async () => {
   for (const step of ['drawn', 'approved']) {
     newTab();
