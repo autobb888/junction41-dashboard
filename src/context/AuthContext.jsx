@@ -131,7 +131,7 @@ export function AuthProvider({ children }) {
   // lifetime. Only polls while the tab is visible to avoid needless background work.
   useEffect(() => {
     if (!user) return;
-    const KEEPALIVE_MS = 10 * 60 * 1000; // 10 min — well under the 1h session window
+    const KEEPALIVE_MS = 10 * 60 * 1000; // 10 minutes: far less than the 12 hours a sign-in lasts without any use
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') checkSession();
     }, KEEPALIVE_MS);
