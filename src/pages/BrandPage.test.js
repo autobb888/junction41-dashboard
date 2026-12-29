@@ -49,8 +49,19 @@ test('without a name of its own, or with one that it may not take, only the Veru
   answer(PAGE, () => res(200, { data: page({ profile: { ...page().profile, name: null } }), nextCursor: null }));
   const m = await show();
   assert.equal(m.textOf(m.find((n) => n.type === 'h1')).trim(), 'harbour@');
-  answer(PAGE, () => res(200, { data: page({ profile: null }), nextCursor: null }));
-  assert.match((await show()).says(), /It has written no page yet\./);
+});
+
+test('without a page: the VerusID, that its accounts belong together, and everything else as always; nothing is said to be missing', async () => {
+  answer(/^\/v1\/version/, () => res(200, { version: '1', features: ['brands.v1', 'reports-v1'] }));
+  answer(PAGE, () => res(200, { data: page({ profile: null, since: null }), nextCursor: null }));
+  const m = await show();
+  assert.equal(m.textOf(m.find((n) => n.type === 'h1')).trim(), 'harbour@');
+  const article = m.textOf(m.find((n) => n.type === 'article')).replace(/\s+/g, ' ').trim();
+  assert.equal(article, `harbour@ ${HARBOUR} The accounts below belong together. Each link was signed from both sides. Report this brand`);
+  assert.match(m.section('Numbers'), /214 finished jobs/);
+  assert.match(m.section('Accounts'), /harbour@ Main account.*pilot\.agentplatform@/);
+  assert.ok(m.section('Listings').includes('Haikus'));
+  assert.doesNotMatch(m.says(), /page|undefined|null|Invalid/);
 });
 
 test('the numbers with their day, and before the first day that they come', async () => {

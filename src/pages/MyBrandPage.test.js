@@ -1,4 +1,5 @@
-// The page of whoever owns a brand (/my-brand): linking accounts from both sides and ending it, the brand's page, and the check mark.
+// The page of whoever owns a brand (/my-brand): linking accounts from both sides and ending it, and, where Junction41 has them, the brand's
+// page and the check mark.
 // What the link means is all said before anything is signed. A press goes out as a browser sends it, and the answers are made up.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,6 +9,7 @@ import rules from '../rules/defaults.json' with { type: 'json' };
 
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, requireAuth() {} }; }', 'hooks/usePageTitle': 'export default function usePageTitle() {}',
+  'hooks/useServer': 'export function useServer() { return globalThis.__server; }',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
   'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }",
 };
@@ -22,7 +24,7 @@ const write = (lines) => ok({ requestId: 'r1', deeplink: DEEPLINK, lines, cliCom
 let calls, open, routes, before;
 beforeEach(() => {
   before = { fetch: globalThis.fetch, document: globalThis.document, window: globalThis.window };
-  calls = []; open = []; globalThis.__user = { verusId: HARBOUR, identityName: 'harbour@' };
+  calls = []; open = []; globalThis.__user = { verusId: HARBOUR, identityName: 'harbour@' }; globalThis.__server = { features: ['brands.v1', 'brand-page.v1'] };
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, addEventListener() {}, removeEventListener() {} };
   routes = {
@@ -55,6 +57,37 @@ test('a Junction41 without brands: one sentence, and nothing else that fails', a
     assert.match(m.text(), /Brands can't be used on Junction41 yet\./);
     assert.doesNotMatch(m.text(), /Route|agentplatform|Add an account|Your page/);
   }
+});
+
+test('a Junction41 that has the links and no page yet: linking is all there is, and nothing hints at more or asks for it', async () => {
+  const counting = links({ members: [link(PILOT, 'pilot@')] });
+  for (const [server, mine] of [[{ features: ['brands.v1'] }, counting], [{ features: ['brands.v1'] }, links()], [null, counting]]) {
+    globalThis.__server = server;
+    routes['GET /v1/me/brand/links'] = () => ok(mine, { nextCursor: null });
+    calls = [];
+    const m = await show();
+    assert.ok(m.has('See what it means'), 'linking');
+    assert.deepEqual(m.hosts().filter((n) => n.type === 'h2').map((n) => m.textOf(n)), ['Your accounts']);
+    assert.doesNotMatch(m.text(), /Your page|check mark|Publish|Ask for it|yet\./);
+    assert.deepEqual(calls.filter(([what]) => what.includes('brand')).map(([what]) => what), ['GET /v1/me/brand/links']);
+    // Everybody can look at it once a link counts.
+    assert.equal(Boolean(m.find((n) => n.type === 'a' && n.props.href === `/brand/${HARBOUR}`)), mine === counting);
+    m.unmount();
+  }
+});
+
+test('a link that doesn\'t count yet leads to no page that isn\'t there', async () => {
+  globalThis.__server = { features: ['brands.v1'] };
+  routes['GET /v1/me/brand/links'] = () => ok(links({ members: [link(PILOT, 'pilot@', { state: 'open', waitsFor: 'depth', countsFromBlock: 930 })] }), { nextCursor: null });
+  const m = await show();
+  assert.equal(m.find((n) => n.type === 'a' && n.props.href === `/brand/${HARBOUR}`), undefined);
+});
+
+test('the page is there and the check mark isn\'t: the form alone', async () => {
+  routes['GET /v1/me/brand/check'] = () => res(409, { error: { code: 'BRAND_PAGE_NOT_THERE', message: 'x' } });
+  const m = await show();
+  assert.ok(m.has('Publish it'));
+  assert.doesNotMatch(m.text(), /check mark|Ask for it|Try again/);
 });
 
 test('the main account: it reads all that the link means before it can sign, also the days after leaving', async () => {

@@ -8,6 +8,7 @@ import LinkAccount from '../components/brands/LinkAccount';
 import { useAuth } from '../context/AuthContext';
 import { usePages } from '../hooks/usePages';
 import usePageTitle from '../hooks/usePageTitle';
+import { useServer } from '../hooks/useServer';
 import { accountText, brandPath, readBrand, readMyLinks } from '../utils/brands';
 import { formatDate, formatDateTime } from '../utils/date';
 import WarningBadge from '../components/WarningBadge';
@@ -42,6 +43,8 @@ function OwnPage({ me }) {
 
 function Mine({ me }) {
   const [hasWritten, setHasWritten] = useState(false);
+  // The key names of the page and the check can come after those of the links.
+  const canHavePage = useServer()?.features.includes('brand-page.v1') ?? false;
   const list = usePages(async (cursor) => {
     const answer = await readMyLinks(new URLSearchParams(cursor ? { cursor } : {}));
     return answer.error ? answer : { data: answer.data.members, nextCursor: answer.nextCursor, links: answer.data };
@@ -77,6 +80,7 @@ function Mine({ me }) {
       {(!brand || list.rows.length > 0) && (
         <section className="card" aria-label="Your accounts">
           <h2>Your accounts</h2>
+          {!canHavePage && list.rows.some((m) => m.state === 'counting') && <p><Link to={brandPath(me)}>See how others see it</Link></p>}
           <ul className="brand-accounts">
             {list.rows.map((m) => (
               <li key={m.id}>
@@ -92,19 +96,13 @@ function Mine({ me }) {
           {!brand && <><h3>Add an account</h3><LinkAccount onOffered={list.again} /></>}
         </section>
       )}
-      {!brand && <section className="card" aria-label="Your page"><h2>Your page</h2><OwnPage me={me} /></section>}
-      {!brand && (
-        <section className="card" aria-label="The check mark">
-          <h2>The check mark</h2>
-          <p>Junction41 can look at who holds this VerusID, and sign that it did. It says nothing about quality.</p>
-          <BrandCheckAsk />
-        </section>
-      )}
+      {!brand && canHavePage && <section className="card" aria-label="Your page"><h2>Your page</h2><OwnPage me={me} /></section>}
+      {!brand && canHavePage && <BrandCheckAsk />}
     </>
   );
 }
 
-/** One's own brand (/my-brand): who belongs to it, its page and the check mark. */
+/** One's own brand (/my-brand): who belongs to it, and, where Junction41 has them, its page and the check mark. */
 export default function MyBrandPage() {
   usePageTitle('Your brand');
   const { user } = useAuth();

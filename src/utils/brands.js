@@ -13,11 +13,12 @@ export const brandText = (brand) => (brand.displayName ? `${shown(brand.displayN
 
 export const NO_BRANDS_YET = "Brands can't be used on Junction41 yet.";
 const NOT_FOUND = ['BRAND_NOT_FOUND', 'MEMBER_NOT_FOUND', 'BRAND_CHECK_NOT_FOUND'];
-/** An answer as `said` gives it. `notThere`: this Junction41 is from before brands, or their key names aren't on the chain yet. */
+/** An answer as `said` gives it. `notThere`: this Junction41 is from before brands, or the key names of what was asked aren't on the chain yet (those of the page and the check can come after those of the links). */
 async function asked(call, read = said) {
   const answer = await read(call);
   const { status, code } = answer.error ?? {};
   const notThere = code === 'BRANDS_NOT_THERE' || (status === 404 && !NOT_FOUND.includes(code));
+  if (code === 'BRAND_PAGE_NOT_THERE') return { error: { ...answer.error, notThere: true } };
   return notThere ? { error: { status, code, message: NO_BRANDS_YET, notThere } } : answer;
 }
 
