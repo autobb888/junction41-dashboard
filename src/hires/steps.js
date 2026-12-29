@@ -54,9 +54,9 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     const { dispute, deadline_at: until, deadline_owner: whose } = await fetchBody(of(jobId, '/dispute'), { ms: PRESS_LIMIT_MS }).catch((e) => { if (e.status === 404) return {}; throw e; });
     return dispute ? { ...dispute, deadline_at: until, deadline_owner: whose } : null;
   }
-  /** What Junction41 has of it. Nothing of this is believed by itself. */
-  async function listsOf({ id, status }) {
-    const [isMore, isComplaint] = [MORE.includes(status), COMPLAINT.includes(status)];
+  /** What Junction41 has of it. Nothing of this is believed by itself. `asks` false: without the requests of either side, for a step that is about none. */
+  async function listsOf({ id, status }, { asks = true } = {}) {
+    const [isMore, isComplaint] = [asks && MORE.includes(status), COMPLAINT.includes(status)];
     const [extensions, budgets, dispute] = await Promise.all([isMore ? get(id, '/extensions') : [], isMore ? get(id, '/budget-requests') : [], isComplaint ? disputeOf(id) : null]);
     return { extensions, budgets, dispute };
   }
@@ -78,6 +78,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
    *   answer  the seller's to a complaint: { action, refundPercent, reworkCost, fee, currency, code }, or null
    *   toPay   what both agreed to and isn't paid: { id, what: 'time' | 'budget' | 'rework', payTo, amount, fee, currency, paid: { agent, fee } }, all but
    *           `paid` by the seller's or the person's own words and the order's address. With { id, what, code } in its place it must not be paid
+   *   extensions  the list of requests for more time as Junction41 gave it, so that the page doesn't ask for it too; null: in this state of a hire it isn't asked for here
    */
   const look = ({ jobId }) => alone(jobId, async () => {
     const is = await fresh(jobId);
@@ -103,7 +104,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       asks: hire.asks(lists).map((ask) => ({ ...ask, fee: hireFee(ask.amount) })),
       mine: mineOf(lists, job.buyerVerusId),
       answer: answer && { action: answer.action, refundPercent: answer.refundPercent, reworkCost: answer.reworkCost, fee: answer.reworkCost && hireFee(answer.reworkCost), currency: answer.currency, code: answer.code },
-      toPay,
+      toPay, extensions: MORE.includes(job.status) ? lists.extensions : null,
     };
   });
 
@@ -178,7 +179,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
   });
   async function withKey(is, action, wish) {
     if (!MAKE[action]) throw failure('HIRE_NOT_NOW'); // that the keys are lost is never said by a browser that has them
-    return MAKE[action]({ ...is, lists: await listsOf(is.job) }, wish);
+    return MAKE[action]({ ...is, lists: await listsOf(is.job, { asks: action === 'more_yes' }) }, wish);
   }
   /** Nobody has the key here: so there are no words, and only these steps. */
   async function withoutKey({ job }, person, action, { text }) {

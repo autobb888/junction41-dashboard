@@ -348,3 +348,17 @@ test('that the keys are lost is said once, and never by a browser that opens the
   assert.deepEqual(await step(two, 'keys_lost'), { is: 'done', action: 'keys_lost' });
   assert.equal(hire.log.length, 1);
 });
+
+test("the list of requests comes with the look, and only a yes to one of them needs it: \"Accept the work\" goes also when Junction41 refuses that list", async () => {
+  const { one, hire } = await running();
+  const row = await seller.asks(hire, { amount: 1.5 });
+  assert.deepEqual((await steps(one)).extensions.map(({ id, status }) => [id, status]), [[row.id, 'pending']]);
+  await seller.delivers(hire, 'Here it is.');
+  server.change[`GET /v1/jobs/${jobId}/extensions`] = () => ({ status: 429, body: { error: { code: 'RATE_LIMITED' } } });
+  await assert.rejects(steps(one), code('RATE_LIMITED'), 'it is never said that there are none');
+  await assert.rejects(step(one, 'more_yes', { askId: row.id }), code('RATE_LIMITED'));
+  assert.equal((await step(one, 'complete')).is, 'asked');
+  hire.status = 'completed';
+  server.change = {};
+  assert.equal((await steps(one)).extensions, null, 'a hire that is over: not asked for here');
+});

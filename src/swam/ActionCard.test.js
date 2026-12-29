@@ -459,6 +459,29 @@ test('you asked for more time: the answer is noticed while you wait, and not ask
   assert.equal(head(m), 'Pay for more time');
 });
 
+test('a list of requests that Junction41 refuses is not an empty one: the page says so, and asks again when it may', async () => {
+  const refused = (status, seconds) => () => ({ ok: false, status, headers: { get: (name) => (name === 'retry-after' ? seconds : null) }, json: async () => ({ error: { code: 'X' } }) });
+  const says = /can't say right now whether more time was asked for/;
+  for (const [status, seconds, waits] of [[429, '30', 30_000], [503, null, 10_000]]) {
+    rig.answers['/v1/jobs/a/extensions'] = refused(status, seconds);
+    const m = await rig.show([job('a')]);
+    assert.match(m.textOf(body(m)), says, String(status));
+    const before = rig.sent('/v1/jobs/a/extensions', 'GET').length;
+    rig.clock.advance(waits - 1000);
+    await flush();
+    assert.equal(rig.sent('/v1/jobs/a/extensions', 'GET').length, before, 'not before');
+    rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending', requester: 'iSeller' })];
+    rig.clock.advance(1000);
+    await flush();
+    assert.equal(rig.sent('/v1/jobs/a/extensions', 'GET').length, before + 1);
+    assert.equal(head(m), 'Answer a request for more time');
+    assert.doesNotMatch(m.text(), says);
+    m.unmount();
+  }
+  rig.answers['/v1/jobs/a/extensions'] = [];
+  assert.doesNotMatch((await rig.show([job('a')])).text(), says);
+});
+
 test('approving the time the sovagent asked for goes on to its payment', async () => {
   rig.answers['/v1/jobs/a/extensions'] = [AGREED({ status: 'pending', requester: 'iSeller' })];
   rig.answers['POST /v1/jobs/a/extensions/e1/approve'] = () => { rig.answers['/v1/jobs/a/extensions'] = [AGREED({ requester: 'iSeller' })]; return reply({}); };

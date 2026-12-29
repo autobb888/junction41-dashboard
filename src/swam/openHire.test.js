@@ -220,3 +220,27 @@ test('the files of the project have their names here, and what can start somethi
   await settle();
   assert.match(files.text().replace(/\s+/g, ' '), /setup\.exe.*2 B.*Save.*from the seller/);
 });
+
+test('an open hire asks for the requests for more time once at each look, and a list that is refused is not "none"', async () => {
+  await p.running();
+  const count = (what) => asked(`/v1/jobs/${p.hire.id}/${what}`).length;
+  const start = [count('extensions'), count('budget-requests')];
+  for (let i = 0; i < 6; i++) { await p.seller.says(p.hire, 'chat', `Line ${i}`); await later(20_000); globalThis.__swam.refresh(); await news(); }
+  const [more, looks] = [count('extensions') - start[0], count('budget-requests') - start[1]];
+  assert.ok(looks > 5, `${looks} looks`);
+  assert.equal(more, looks, 'the steps ask for both lists, and nothing else on the page asks for one of them');
+
+  await later(60_000);
+  await p.seller.asks(p.hire, { amount: 1.5 });
+  p.server.change[`GET /v1/jobs/${p.hire.id}/extensions`] = () => ({ status: 429, body: { error: { code: 'RATE_LIMITED' } } });
+  await later(20_000);
+  globalThis.__swam.refresh();
+  await news();
+  assert.match(text(), /too many requests/i);
+  assert.doesNotMatch(text(), /The seller asks for more time/);
+  p.server.change = {};
+  const before = count('extensions');
+  await later(10_000);
+  assert.equal(count('extensions'), before + 1);
+  assert.match(text(), /The seller asks for more time\. It costs 1\.5 VRSCTEST/);
+});

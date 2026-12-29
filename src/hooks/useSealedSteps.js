@@ -10,7 +10,7 @@ const FOLLOWS_MS = 45_000;
 const NOTHING = { can: {}, asked: null, asks: [], mine: [], answer: null, toPay: [] };
 
 /**
- * What comes after the order in a sealed hire, as the worker held it (src/hires/steps.js, `look`): { can, asked, asks, mine, answer, toPay, problem, look }.
+ * What comes after the order in a sealed hire, as the worker held it (src/hires/steps.js, `look`): { can, asked, asks, mine, answer, toPay, extensions, problem, look }.
  *
  * It looks when `changed` changes, for a moment after that, and as long as something waits for somebody: no event says that the seller agreed, or that a
  * payment was counted. `isKnown` false: nothing is asked, and nothing of this is there.

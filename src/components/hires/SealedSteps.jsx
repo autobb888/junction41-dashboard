@@ -100,14 +100,14 @@ function WithoutKey({ can, isOpen, onStep }) {
 /**
  * What the buyer of a sealed hire does after the order. Where the hire is open in this browser, that is held against what the seller wrote and signed; where it
  * isn't, only the steps without words go. `news` counts what came over the chat, `command` is one of the text box. `onState({ panelOpen, extensionRequests,
- * budgetRequests, extensionsToPay })` tells the rest of the page what is open and what waits here.
+ * budgetRequests, extensionsToPay, extensions })` tells the rest of the page what is open and what waits here, and the list of requests for more time.
  */
 export default function SealedSteps({ job, news, command, onUpdate, onState }) {
   const { hire } = useContext(HireContext);
   const isOpen = hire?.is === 'open' && hire.seller === 'taken';
   const isLocked = hire?.is === 'locked';
   const reasons = isOpen ? hire.items.filter(({ type, kind }) => type === 'step' || /_reason$|_response$/.test(kind)).length : 0;
-  const { can, asked, asks, mine, answer, toPay, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
+  const { can, asked, asks, mine, answer, toPay, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
   const [payingId, setPayingId] = useState(null);
   const [form, setForm] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
@@ -132,7 +132,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
   const panelOpen = Boolean(paying || request || Form);
   const count = (what) => asks.filter((ask) => ask.what === what).length;
   const [extensionRequests, budgetRequests, extensionsToPay] = [count('time'), count('budget'), toPay.filter(({ code, what }) => !code && what !== 'rework').length];
-  useEffect(() => { onState({ panelOpen, extensionRequests, budgetRequests, extensionsToPay }); }, [panelOpen, extensionRequests, budgetRequests, extensionsToPay, onState]);
+  useEffect(() => { onState({ panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions }); }, [panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions, onState]);
 
   function start(action) {
     setRefused(null);

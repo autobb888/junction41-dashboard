@@ -1,6 +1,7 @@
 import { useContext, useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { isWritable } from '../hires/talk';
+import { parseRetryAfter } from '../utils/authenticity';
 import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
 import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
@@ -620,6 +621,7 @@ export default function JobActions(props) {
   return isSale(props.job) ? <SaleActions {...props} /> : <WorkActions {...props} />;
 }
 
+const AGAIN_MS = 10_000;
 const NO_STEPS = { panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0 };
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
@@ -670,6 +672,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     setExtensionInvoice({ ...invData?.data, extensionId: asked?.id });
   } });
   const [extensions, setExtensions] = useState([]);
+  const [unread, setUnread] = useState(null); // { ms }: Junction41 didn't give the list, and in how long it is asked for again
   const jobIdRef = useRef(job.id);
   const paused = usePausedRef();
 
@@ -706,10 +709,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     const forJob = job.id;
     try {
       const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/extensions`, { credentials: 'include' });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (jobIdRef.current === forJob) setExtensions(Array.isArray(data.data) ? data.data : []);
-    } catch { /* non-fatal */ }
+      const data = res.ok ? await res.json() : null;
+      if (jobIdRef.current !== forJob) return;
+      if (data) setExtensions(Array.isArray(data.data) ? data.data : []);
+      setUnread(res.status === 429 ? { ms: parseRetryAfter(res.headers?.get?.('retry-after')) } : res.status >= 500 ? { ms: AGAIN_MS } : null);
+    } catch {
+      if (jobIdRef.current === forJob) setUnread({ ms: AGAIN_MS });
+    }
   }
 
   /** `signed`: the yes in a hire with signed steps. Without it the text comes first there, and nothing is agreed yet. */
@@ -779,21 +785,25 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // The extensions of this job: the seller reads them while they can be answered, the buyer as long as they can be paid
   // or looked back on. `extensionsVersion` changes when something outside this card may have added one.
   const readsExtensions = isBuyer ? !['requested', 'accepted'].includes(job.status) : isSeller && ['in_progress', 'paused'].includes(job.status);
+  // In a sealed hire that is open here the steps read the same list, unless they say with null that they don't (hires/steps.js).
+  const isReadBySteps = isMineSealed && isOpenHere && hire.seller === 'taken' && steps.extensions !== null;
   useEffect(() => {
     jobIdRef.current = job.id;
-    if (readsExtensions) fetchExtensions();
-    else setExtensions([]);
+    if (readsExtensions && !isReadBySteps) { fetchExtensions(); return; }
+    setUnread(null);
+    if (!readsExtensions) setExtensions([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.id, job.status, readsExtensions, extensionsVersion, pausedExtRequested, steps]);
+  }, [job.id, job.status, readsExtensions, isReadBySteps, extensionsVersion, pausedExtRequested]);
+  useEffect(() => { if (steps.extensions) setExtensions(steps.extensions); }, [steps.extensions]);
 
   // No event says that the seller agreed, or that a payment was counted: look while the buyer waits for one of them.
   const extensionOpen = isBuyer && !isMineSealed && readsExtensions && extensions.some((e) => ['pending', 'approved'].includes(e.status) && !isReworkExtension(e));
   useEffect(() => {
-    if (!extensionOpen) return undefined;
-    const timer = setInterval(() => { if (!paused.current) fetchExtensions(); }, 10_000);
+    if (!extensionOpen && !unread) return undefined;
+    const timer = setInterval(() => { if (!paused.current) fetchExtensions(); }, unread?.ms ?? AGAIN_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [extensionOpen, job.id]);
+  }, [extensionOpen, unread, job.id]);
 
   async function handleAction(action, body = {}) {
     setLoading(true);
@@ -1111,6 +1121,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       ))}
 
       {bySteps && !signPanel && <SealedSteps job={job} news={extensionsVersion} command={ask} onUpdate={onUpdate} onState={setSteps} />}
+
+      {unread && <p role="status" className="text-gray-400 text-xs mb-3">Junction41 can&apos;t say right now whether more time was asked for. This page asks again by itself.</p>}
 
       {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
       {!signPanel && agreedExts.map((e) => (
