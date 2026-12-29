@@ -30,9 +30,10 @@ export function hireServer({ person, now, listings = {} }) {
       if (by.id === server.person) server.buyer.keys ??= by.keys;
       Object.assign(order, { status: 'signed', signature: by.phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
     },
-    async fetch(url, { method = 'GET', body, headers } = {}) {
+    async fetch(url, { method = 'GET', body, headers: sent } = {}) {
+      const headers = Object.fromEntries(Object.entries(sent ?? {}).map(([name, value]) => [name.toLowerCase(), value])); // as every server reads them
       const path = String(url);
-      server.asked.push({ method, path, body: body ?? null, headers: headers ?? {} });
+      server.asked.push({ method, path, body: body ?? null, headers: sent ?? {} });
       const route = `${method} ${path}`;
       const own = Object.entries(server.change).find(([start]) => route.startsWith(start))?.[1];
       const isJson = typeof body === 'string';
@@ -91,7 +92,7 @@ export function hireServer({ person, now, listings = {} }) {
     const { applications } = bounty;
     if (method === 'DELETE') { bounty.status = applications.some((one) => one.selected) ? 'awarded' : 'cancelled'; return { body: { data: { id, status: bounty.status } } }; }
     if (!query) return { body: { data: structuredClone(bounty) } };
-    if (!headers['X-J41-Reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
+    if (!headers['x-j41-reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
     const { service_id: service, applicant_verus_id: applicant } = applications.find((one) => one.id === query);
     const order = server.listings[service].order();
     const why = server.unfit?.(query) ?? (order.reads.includes('job-4') ? null : 'FORM_NOT_READ');
@@ -108,7 +109,7 @@ export function hireServer({ person, now, listings = {} }) {
   /** The order of a sealed hire by phone, also the one of a bounty's winner. */
   async function orders(route, body, headers) {
     const isAward = body?.action === 'award';
-    if (route === `POST ${RAIL}/challenge` && isAward && !headers['X-J41-Reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
+    if (route === `POST ${RAIL}/challenge` && isAward && !headers['x-j41-reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
     if (route === `POST ${RAIL}/challenge` && (isAward || body.action === 'order')) {
       const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
       const { action, ...parts } = body;
