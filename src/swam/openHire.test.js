@@ -82,6 +82,20 @@ test('a whole hire on its page: the order, the answer, both payments, words, fil
   assert.equal(alarms(), '');
 });
 
+test('"End Session Early" reaches a seller whose program only reads the hire: as a sealed line, which the person sees too', async () => {
+  await p.running();
+  p.server.change[`POST /v1/jobs/${p.hire.id}/frames`] = () => ({ status: 503, body: {} });
+  await press('End Session Early');
+  assert.match(text(), /That did not work \(HTTP_503\)\. Try again\./);
+  assert.deepEqual(asked('/end-session'), []);
+  p.server.change = {};
+  await press('End Session Early');
+  await news();
+  assert.deepEqual((await p.seller.hears(p.hire)).map((s) => s.kind), ['end_reason']);
+  assert.match(text(), /Asked to end the session\s*from you.*Please end the session now, and deliver what you have\./);
+  assert.equal(asked('/end-session').length, 1);
+});
+
 test('Junction41 gives another address, price or fee than was signed: no code, no command, and an alarm that stays', async () => {
   for (const lie of [{ payment: { address: idOf('a thief') } }, { amount: 99 }, { payment: { feeAmount: 9 } }]) {
     p.idb = tinyIdb();

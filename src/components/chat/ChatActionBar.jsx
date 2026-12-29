@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import DeliveryPanel from '../DeliveryPanel';
 import { useToast } from '../Toast';
 import { HireContext } from '../../context/HireContext';
+import { hireWords } from '../../hires/words';
 import { useAskForTime } from '../../hooks/useAskForTime';
 import { apiFetch } from '../../utils/api';
 import { isJobReviewable } from '../../utils/jobReview';
@@ -36,14 +37,18 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
     setActionLoading(true);
     setActionError(null);
     try {
-      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/end-session`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(sealed ? {} : { reason: 'user_requested' }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(refusalText(data, 'Failed to request end session'));
+      if (hire?.is === 'open') {
+        await hire.end().catch((problem) => { throw new Error(hireWords(problem)); });
+      } else {
+        const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/end-session`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(sealed ? {} : { reason: 'user_requested' }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(refusalText(data, 'Failed to request end session'));
+      }
       // After signaling, open appropriate panel
       if (isSeller) {
         if (!sealed) setEndPanel('deliver');

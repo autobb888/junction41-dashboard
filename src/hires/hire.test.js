@@ -255,6 +255,28 @@ test('sending back that failed half way says its words once', async () => {
   assert.equal(hire.status, 'in_progress');
 });
 
+test('ending the session is written to the seller first, sealed, and then said to Junction41: once in each round, and nothing is said where the line didn\'t go', async () => {
+  const { one, hire } = await running();
+  const END = `/v1/jobs/${jobId}/end-session`;
+  const end = (tab = one) => tab.ask('end', { jobId });
+  const said = () => server.asked.filter((a) => a.path === END).map((a) => a.body);
+  const heard = async () => (await seller.hears(hire)).filter((m) => m.kind === 'end_reason').map((m) => m.text);
+  server.change[`POST /v1/jobs/${jobId}/frames`] = () => { throw new TypeError('no network'); };
+  await assert.rejects(end(), code('UNREACHABLE'));
+  assert.deepEqual([said(), await heard()], [[], []]);
+  server.change = { [`POST ${END}`]: () => ({ status: 503, body: {} }) };
+  await assert.rejects(end(), code('HTTP_503'));
+  server.change = {};
+  await end();
+  await end(await tab());
+  assert.deepEqual([said().at(-1), await heard()], ['{}', ['Please end the session now, and deliver what you have.']]);
+  await seller.delivers(hire, 'Half of it.');
+  await assert.rejects(end(), code('HIRE_NOT_NOW'));
+  await one.ask('sendBack', { jobId, text: 'Page two is missing.' });
+  await end();
+  assert.equal((await heard()).length, 1, 'a new round');
+});
+
 test('work that was sent back doesn\'t count a second time, also when Junction41 forgets that it was, and none is sent back once the hire is over', async () => {
   const { one, hire } = await running();
   await seller.delivers(hire, 'Half of it.');

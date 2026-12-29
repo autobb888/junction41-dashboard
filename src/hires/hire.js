@@ -12,6 +12,9 @@ import { createSteps } from './steps.js';
 const KEYS_COUNT_MS = 60_000;
 const inPath = encodeURIComponent;
 
+/** What the seller reads when the person ends the session early. A person reads it too, on both sides. */
+const END_NOW = 'Please end the session now, and deliver what you have.';
+
 /**
  * `me()`, `derives(number)`, `library()`, `locks` and `now` as in order.js. How a hire stands is one of
  *   { is: 'locked', number, isOther, byProgram }   this browser can't open it: it has no key of that month, or (`isOther`) the hire was made with
@@ -202,7 +205,19 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return {};
   });
 
+  /** Asks to end the session early. The seller's program reads it in the hire itself: not every one hears what Junction41 tells it. Once in a round of the work. */
+  const end = ({ jobId }) => alone(jobId, async () => {
+    const { at, job } = await opened(jobId);
+    if (!at.hire.can('end', job)) throw failure('HIRE_NOT_NOW');
+    const round = at.items.slice(at.items.findLastIndex((m) => m.isMine && m.kind === 'rejection_reason') + 1);
+    if (!round.some((m) => m.isMine && m.kind === 'end_reason')) await at.hire.say({ kind: 'end_reason', text: END_NOW });
+    const { code } = await send(at, jobId);
+    if (code) throw failure(code);
+    await fetchWithin(of(jobId, '/end-session'), { method: 'POST', ...jsonBody({}), ms: PRESS_LIMIT_MS });
+    return {};
+  });
+
   const steps = createSteps({ network, me, locks, now, of, alone, fresh, taken, send });
 
-  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack, steps };
+  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack, end, steps };
 }

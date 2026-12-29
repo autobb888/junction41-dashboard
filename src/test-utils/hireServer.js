@@ -190,6 +190,7 @@ export function hireServer({ person, now, listings = {} }) {
       if (there) return there.frame === body.frame ? { body: { data: { no: there.no } } } : refusal(409, 'FRAME_NUMBER_TAKEN');
       return { status: 201, body: { data: hire.add(server.person, { frame: body.frame }) } };
     }
+    if (`${method} ${rest}` === 'POST /end-session') return hire.status === 'in_progress' ? { body: { data: { jobId: hire.id, status: 'end_session_requested' } } } : refusal(400, 'INVALID_STATUS');
     if (`${method} ${rest}` === 'POST /reject-delivery') {
       if (hire.status !== 'delivered') return refusal(400, 'INVALID_STATUS');
       hire.status = 'in_progress';

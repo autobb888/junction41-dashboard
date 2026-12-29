@@ -146,10 +146,17 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
       look();
     }
   }
+  async function end() {
+    try {
+      await askHires('end', { jobId });
+    } finally {
+      look();
+    }
+  }
   const openFile = (place) => askHires('openFile', { jobId, place });
   const pauseFee = (billed) => askHires('pauseFee', { jobId, billed });
 
   if (!isMine) return null;
   const shown = isRemoved ? { is: 'removed', agreed: null } : lacks ? { is: 'failed', agreed: null, problem: { code: lacks } } : hire;
-  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack, pauseFee };
+  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack, end, pauseFee };
 }

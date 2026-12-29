@@ -92,7 +92,7 @@ const KINDS = {
   dispute_reason: 'Reason for the dispute',
   dispute_response: 'Answer to the dispute',
   rejection_reason: 'Reason for rejecting the delivery',
-  end_reason: 'Reason for ending the session',
+  end_reason: 'Asked to end the session',
   review_note: 'Note with the review',
 };
 const EVENTS = {
