@@ -12,16 +12,26 @@ const CAME_TO = {
   signed: 'Junction41 signed for your brand, but it wasn’t written on your VerusID in time. Ask again.',
 };
 
-/** The check mark: the brand asks, somebody at Junction41 looks and signs, and the brand writes the signature into its own VerusID. */
+/** The check mark: the brand asks, somebody at Junction41 looks and signs, and the brand writes the signature into its own VerusID. Nothing while Junction41 can't give one. */
 export default function BrandCheckAsk() {
-  const id = useId();
-  const { user } = useAuth();
   const [read, setRead] = useState({});
-  const [website, setWebsite] = useState('');
-  const [{ busy, problem }, setStep] = useState({});
   const take = ({ data, error }) => setRead({ check: data, error });
   useEffect(() => { readMyCheck().then(take); }, []);
-  const { check, error } = read;
+  if (!read.check && (!read.error || read.error.notThere)) return null;
+  return (
+    <section className="card" aria-label="The check mark">
+      <h2>The check mark</h2>
+      <p>Junction41 can look at who holds this VerusID, and sign that it did. It says nothing about quality.</p>
+      <Ask {...read} take={take} />
+    </section>
+  );
+}
+
+function Ask({ check, error, take }) {
+  const id = useId();
+  const { user } = useAuth();
+  const [website, setWebsite] = useState('');
+  const [{ busy, problem }, setStep] = useState({});
   async function ask() {
     setStep({ busy: true });
     const answer = await askForCheck(website.trim());
@@ -29,7 +39,6 @@ export default function BrandCheckAsk() {
     if (answer.data) take(answer);
   }
   if (error) return <p role="alert" className="dataset-problem">{error.message} <button type="button" className="dataset-again" onClick={() => readMyCheck().then(take)}>Try again</button></p>;
-  if (!check) return <p role="status">Loading…</p>;
   const { state, now, value } = check;
   return (
     <div className="dataset-form">

@@ -178,7 +178,7 @@ function Brand({ brand, list }) {
         {brand.name && <p className="dataset-id">{brand.id}</p>}
         {ENDED[state] && <p role="status" className="dataset-first">{ENDED[state]}</p>}
         <Checked checked={checked} />
-        {profile ? <Profile profile={profile} /> : <p>It has written no page yet.</p>}
+        {profile ? <Profile profile={profile} /> : isActive && <p>The accounts below belong together. Each link was signed from both sides.</p>}
         <div className="wanted-yours">
           {user?.verusId === brand.id && <Link className="btn-secondary" to="/my-brand">Change your brand</Link>}
           <Report kind="brand" id={brand.id} name={profile?.name ?? accountText(brand)} />

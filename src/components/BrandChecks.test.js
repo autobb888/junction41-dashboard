@@ -39,6 +39,13 @@ test('who waits, with the VerusID beside the name, the website, and a name that 
   assert.equal(m.text().match(/one of ours/g).length, 1, 'not for the other');
 });
 
+test('while no brand can ask for it, there is nothing here', async () => {
+  for (const code of ['BRAND_PAGE_NOT_THERE', 'BRANDS_NOT_THERE']) {
+    routes['GET /v1/admin/brands/checks'] = () => res(409, { error: { code, message: 'x' } });
+    assert.equal((await show()).text().trim(), '');
+  }
+});
+
 test('a yes says first what Junction41 signs, and only the second press signs', async () => {
   const m = await show();
   await m.press('Yes, sign for harbour@');
