@@ -32,14 +32,21 @@ export function agree(hire, what, id) {
 const has = (hire, kind, commit) => hire.log.some(({ frame }) => frame && JSON.parse(frame).h.kind === kind && JSON.parse(frame).h.commit === commit);
 const named = (text, field) => text.match(new RegExp(`\\|${field}:([^|]*)`))?.[1];
 
+const FIELDS = { more: ['estimatedTokens'], more_yes: ['requestId', 'what'] };
+
 /** Why Junction41 doesn't ask the phone for this step, as a code, or null. */
-export function stepRefused(hire, { action, text }) {
+export function stepRefused(hire, { action, text, ...more }) {
+  if (Object.keys(more).some((name) => !(FIELDS[action] ?? []).includes(name))) return 'VALIDATION_ERROR';
   if (!text.includes(hire.ref)) return 'STEP_TEXT_WRONG';
   if (action === 'dispute' && named(text, 'Reason') !== '-' && !has(hire, 'dispute_reason', named(text, 'Reason'))) return 'REASON_FRAME_MISSING';
   if (action === 'more' && !has(hire, named(text, 'What') === 'time' ? 'extension_reason' : 'budget_reason', named(text, 'Words'))) return 'WORDS_FRAME_MISSING';
   if (action === 'more_yes' && !OPEN.includes(hire.status)) return 'INVALID_STATUS';
+  if (action === 'more' && named(text, 'What') === 'time' && Number(named(text, 'Minutes')) !== minutesFor(Number(named(text, 'Amt').split(' ')[0]))) return 'MINUTES_DIFFER';
   return null;
 }
+const minutesFor = (amount) => amount * 40;
+/** This very step was done before: nobody is asked for it again. */
+export const isDone = (hire, { action }) => action === 'keys_lost' && hire.log.some(({ event, by }) => event === action && by === hire.buyer);
 
 /** Does it, with the signature of the phone. */
 export async function doStep(hire, { action, body: { text, requestId, what, estimatedTokens }, signature }) {
@@ -52,12 +59,12 @@ export async function doStep(hire, { action, body: { text, requestId, what, esti
   }
   if (action === 'dispute') {
     event('dispute_opened');
-    hire.dispute = { id: 'd1', raised_by: hire.buyer, reason: null, action: 'pending', refund_percent: null, rework_cost: null, rework_accepted: null, resolved_at: null, deadline_owner: 'seller', before: hire.status };
+    hire.dispute = { id: 'd1', raised_by: hire.buyer, reason: null, action: 'pending', refund_percent: null, rework_cost: null, rework_accepted: null, resolved_at: null, deadline_owner: 'seller' };
     hire.status = 'disputed';
   }
   if (action === 'dispute_withdraw') {
     event('dispute_withdrawn');
-    hire.status = hire.dispute.before;
+    hire.status = 'resolved_rejected'; // and with that the hire is over
     hire.dispute = { ...hire.dispute, outcome: 'withdrawn' };
   }
   if (action === 'rework_accept') {
@@ -70,15 +77,20 @@ export async function doStep(hire, { action, body: { text, requestId, what, esti
 }
 
 /** What is read and done with the session alone. `invoice`: Junction41's own word on what more time costs, which nobody has to believe. */
-export function stepRoutes(hire, method, rest, query, { refusal, invoice = {} }) {
+export function stepRoutes(hire, method, rest, query, { body, refusal, invoice = {} }) {
   const answer = (data) => ({ body: { data: structuredClone(data) } });
   if (method === 'GET' && rest === '/extensions') return answer(hire.extensions);
   if (method === 'GET' && rest === '/budget-requests') return answer(OPEN.includes(hire.status) ? hire.budgets.filter((r) => r.status === 'pending') : []);
-  if (method === 'GET' && rest === '/extension-invoice') return answer({ minutes: Number(query.get('amount')) * 40, ...invoice });
+  if (method === 'GET' && rest === '/extension-invoice') return answer({ minutes: minutesFor(Number(query.get('amount'))), ...invoice });
   if (method === 'GET' && rest === '/dispute') {
     if (!hire.dispute) return refusal(404, 'NO_DISPUTE');
-    const { before: _, ...dispute } = hire.dispute;
+    const { dispute } = hire;
     return { body: { dispute: structuredClone(dispute), deadline_at: dispute.deadline_at ?? null, deadline_owner: dispute.deadline_owner } };
+  }
+  if (method === 'POST' && rest === '/extensions') return answer({ id: hire.wants('time', hire.buyer, body).id });
+  if (method === 'POST' && rest === '/dispute/rework-decline') {
+    Object.assign(hire.dispute, { action: 'pending', refund_percent: null, rework_cost: null, deadline_owner: 'seller' });
+    return { body: { status: 'ok' } };
   }
   const [, list, id, how] = rest.match(/^\/(extensions|budget-request)\/([\w-]+)\/(approve|reject|decline)$/) ?? [];
   if (method !== 'POST' || !list) return null;

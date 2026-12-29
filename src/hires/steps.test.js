@@ -4,7 +4,8 @@ import { hireSeller } from '../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { agree } from '../test-utils/hireSteps.js';
 import { hireTab, verusLib } from '../test-utils/hireTab.js';
-import { idOf, wallet } from '../test-utils/phone.js';
+import { holds } from '../test-utils/holds.js';
+import { idOf, signLink, wallet } from '../test-utils/phone.js';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
 
 const PERSON = idOf('a buyer');
@@ -102,8 +103,237 @@ test('work again for a price is paid by what the seller signed in their answer',
   assert.deepEqual((await steps(one)).toPay, [{ id: row.id, what: 'rework', code: 'HIRE_ANSWER_DIFFERS' }]);
 });
 
-test('a hire that this browser cannot open says so, and shows nothing to pay', async () => {
-  await running();
+// ── The steps ──────────────────────────────────────────────────────────────
+
+const RAIL = '/v1/jobs/sealed-consent';
+const WHY = 'The marmalade is missing.';
+const posts = (path) => server.asked.filter((a) => a.method === 'POST' && a.path.startsWith(path)).map(({ body }) => JSON.parse(body));
+/** The steps that Junction41 was asked to have signed. */
+const toSign = () => posts(`${RAIL}/challenge`).filter(({ action }) => action !== 'order');
+const step = (one, action, more = {}) => one.ask('step', { jobId, action, ...more });
+const stepAt = (one) => one.ask('stepAt', { jobId });
+/** Asks for it, and the phone approves it. */
+async function signed(one, action, more) {
+  assert.equal((await step(one, action, more)).is, 'asked');
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'done', action });
+}
+const heard = async (hire, kind) => (await seller.hears(hire)).filter((m) => m.kind === kind).map(({ text }) => text);
+
+test('the work is accepted by the phone, and only work that the seller signed for', async () => {
+  const { one, hire } = await running();
+  assert.equal((await steps(one)).can.complete, false);
+  await assert.rejects(step(one, 'complete'), code('HIRE_NOT_NOW'));
+  await seller.delivers(hire, 'Here it is.');
+  assert.equal((await steps(one)).can.complete, true);
+  const asked = await step(one, 'complete');
+  assert.deepEqual([asked.is, asked.action, asked.lines.slice(0, 2)], ['asked', 'complete', ['You accept the work.', "You can't take this back."]]);
+  assert.ok(asked.deeplink.startsWith('verus://1/'));
+  assert.equal((await stepAt(one)).is, 'asked');
+  assert.equal(hire.status, 'delivered');
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete' });
+  assert.equal(hire.status, 'completed');
+
+  hire.status = 'delivered';
+  hire.delivered.signature = seller.program('something else');
+  await assert.rejects(step(one, 'complete'), code('DELIVERY_UNPROVEN'));
+});
+
+test('a complaint has its words with the seller first, sealed, and the phone signs which ones; nobody else gets them', async () => {
+  const { one, hire } = await running();
+  const asked = await step(one, 'dispute', { text: WHY });
+  assert.deepEqual([asked.is, asked.words, asked.lines[0]], ['asked', WHY, 'You open a dispute.']);
+  assert.equal(hire.status, 'in_progress', 'and it is no complaint before the phone has approved it');
+  const again = (await steps(await tab())).asked;
+  assert.deepEqual([again.action, again.words, again.deeplink], ['dispute', WHY, asked.deeplink], 'another tab goes on with it');
+  const during = structuredClone(idb.all());
+  assert.ok(Object.hasOwn(during, `step/${jobId}`), 'and there was a step to search');
+  for (const [where, all] of Object.entries({ requests: server.asked, during })) assert.ok(!holds(all, 'marmalade'), where);
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'dispute' });
+  assert.deepEqual(await heard(hire, 'dispute_reason'), [WHY]);
+  const { asked: none, can } = await steps(one);
+  assert.deepEqual([hire.status, none, can.dispute, can.dispute_withdraw], ['disputed', null, false, true]);
+  await signed(one, 'dispute_withdraw');
+  assert.equal(hire.status, 'resolved_rejected');
+});
+
+test('a complaint is taken back only while nobody has answered it, and one of the seller never', async () => {
+  const { one, hire } = await running();
+  await signed(one, 'dispute', { text: WHY });
+  await seller.answers(hire, { action: 'refund', percent: 40 });
+  hire.dispute.deadline_owner = 'seller';
+  for (const is of [{}, { action: 'pending', raised_by: seller.id }]) {
+    Object.assign(hire.dispute, is);
+    assert.equal((await steps(one)).can.dispute_withdraw, false);
+    await assert.rejects(step(one, 'dispute_withdraw'), code('HIRE_NOT_NOW'));
+  }
+});
+
+test('words that are with the seller already are not said twice for the same step, and are said anew for another one', async () => {
+  const { one, hire } = await running();
+  await step(one, 'dispute', { text: WHY });
+  now += 600_000;
+  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  await step(one, 'dispute', { text: WHY });
+  assert.deepEqual(await heard(hire, 'dispute_reason'), [WHY]);
+  await one.ask('dropStep', { jobId });
+  await signed(one, 'dispute', { text: 'Something else.' });
+  assert.deepEqual(await heard(hire, 'dispute_reason'), ['Something else.']);
+  await seller.answers(hire, { action: 'rework' });
+  Object.assign(hire, { status: 'in_progress', dispute: null });
+  await signed(one, 'dispute', { text: 'Something else.' });
+  assert.deepEqual(await heard(hire, 'dispute_reason'), ['Something else.'], 'this one is a new complaint');
+});
+
+test('for a step that cannot be taken no word goes to the seller', async () => {
+  const { one, hire } = await running();
+  hire.status = 'disputed';
+  hire.dispute = { raised_by: PERSON, action: 'pending', deadline_owner: 'seller' };
+  await assert.rejects(step(one, 'dispute', { text: WHY }), code('HIRE_NOT_NOW'));
+  await assert.rejects(step(one, 'more', { text: WHY, amount: '1.5' }), code('HIRE_NOT_NOW'));
+  assert.deepEqual([hire.log.length, toSign()], [0, []]);
+});
+
+test('no phone is asked for anything but this very step', async () => {
+  const { one, hire } = await running();
+  const real = (body, { texts = [body.text], ...how } = {}) => ({ body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts, ...how }), about: { sellerName: null, buyerName: null, runBy: null, warning: null } } } });
+  const before = one.said.length;
+  const wrong = {
+    text: (body) => real(body, { texts: [`J41-COMPLETE|Job:${hire.ref}|Ts:${Math.floor(now / 1000)}|I confirm the work has been delivered satisfactorily.`] }),
+    person: (body) => real(body, { person: idOf('somebody else') }),
+    signer: (body) => real(body, { signer: idOf('another platform') }),
+    lines: (body) => real(body, { lines: ['You ask for nothing.'] }),
+  };
+  for (const [field, answer] of Object.entries(wrong)) {
+    server.change[`POST ${RAIL}/challenge`] = answer;
+    await assert.rejects(step(one, 'dispute', { text: WHY }), code('SIGN_REQUEST_WRONG', field), field);
+  }
+  assert.equal((await steps(one)).asked, null);
+  assert.ok(one.said.slice(before).every((said) => !said.deeplink), 'and no such link went out');
+});
+
+test('a request that this tab still looks at is not taken for the one that another tab asked for meanwhile', async () => {
+  const { one, hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  await step(one, 'dispute', { text: WHY });
+  const two = await tab();
+  const route = `GET ${RAIL}/status/`;
+  server.change[route] = async () => {
+    delete server.change[route];
+    await two.ask('dropStep', { jobId });
+    await step(two, 'complete');
+    return { body: { data: { status: 'expired', action: 'dispute' } } };
+  };
+  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  assert.equal((await steps(one)).asked.action, 'complete');
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(two), { is: 'done', action: 'complete' });
+});
+
+test('taken back: nobody confirms it any more, whatever the phone does', async () => {
+  const { one, hire } = await running();
+  await step(one, 'dispute', { text: WHY });
+  await one.ask('dropStep', { jobId });
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  assert.equal(hire.status, 'in_progress');
+});
+
+// ── More time, a higher price ──────────────────────────────────────────────
+
+test('what the seller asks for comes in their own words and numbers, and the yes to it is signed on the phone', async () => {
+  const { one, hire } = await running();
+  const time = await seller.asks(hire, { amount: 1.5, text: 'It is longer.' });
+  const price = await seller.asks(hire, { what: 'budget', amount: 2, text: 'It is harder.' });
+  const shown = { currency: 'VRSCTEST', tokens: null, code: null };
+  assert.deepEqual((await steps(one)).asks, [
+    { ...shown, id: time.id, what: 'time', amount: '1.5', fee: '0.075', text: 'It is longer.' },
+    { ...shown, id: price.id, what: 'budget', amount: '2', fee: '0.1', text: 'It is harder.' },
+  ]);
+  const asked = await step(one, 'more_yes', { id: price.id });
+  assert.deepEqual([asked.words, asked.lines.slice(0, 2)], [null, ['You say yes to what they ask for on top.', 'Price: 2 VRSCTEST, and 0.1 VRSCTEST fee']]);
+  await server.phoneSigns('a buyer');
+  await stepAt(one);
+  const { asks, toPay } = await steps(one);
+  assert.deepEqual([asks.map((a) => a.id), toPay.map((p) => p.amount)], [[time.id], ['2']]);
+
+  time.amount = 9;
+  assert.equal((await steps(one)).asks[0].code, 'HIRE_AMOUNT_DIFFERS');
+  await assert.rejects(step(one, 'more_yes', { id: time.id }), code('HIRE_AMOUNT_DIFFERS'));
+  assert.equal(toSign().length, 1);
+});
+
+test('more time is asked for with words, and the minutes that Junction41 names are in what is signed', async () => {
+  const { one, hire } = await running();
+  assert.equal((await steps(one)).can.time, true);
+  const asked = await step(one, 'more', { text: WHY, amount: '1.50' });
+  assert.deepEqual([asked.words, asked.lines.slice(0, 3)], [WHY, ['You ask for more time.', 'Price: 1.5 VRSCTEST, and 0.075 VRSCTEST fee', 'More time: 60 minutes']]);
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'more' });
+  assert.deepEqual(await heard(hire, 'extension_reason'), [WHY]);
+  const [row] = hire.extensions;
+  const { mine, asks, toPay } = await steps(one);
+  assert.deepEqual([mine, asks, toPay], [[{ id: row.id, what: 'time', amount: '1.5' }], [], []]);
+  agree(hire, 'time', row.id);
+  const now_ = await steps(one);
+  assert.deepEqual([now_.mine, now_.toPay.map((p) => p.amount)], [[], ['1.5']]);
+});
+
+test('in a hire without signed steps the phone is not asked: the words are sealed and the rest goes with the session', async () => {
+  const { one, hire } = await running();
+  hire.view = { signedSteps: false };
+  const row = await seller.asks(hire, { amount: 1.5, isSigned: false });
+  assert.deepEqual(await step(one, 'more_yes', { id: row.id }), { is: 'done', action: 'more_yes' });
+  assert.equal(row.status, 'approved');
+  assert.deepEqual(await step(one, 'more', { text: WHY, amount: '2' }), { is: 'done', action: 'more' });
+  assert.deepEqual([posts(`/v1/jobs/${jobId}/extensions`).at(-1), toSign()], [{ amount: 2 }, []]);
+  assert.deepEqual(await heard(hire, 'extension_reason'), [WHY]);
+});
+
+// ── The answer to a complaint ──────────────────────────────────────────────
+
+test('a yes to the work again is signed for the price that the seller signed, and for no other', async () => {
+  const { one, hire } = await running();
+  await signed(one, 'dispute', { text: WHY });
+  assert.equal((await steps(one)).answer, null);
+  await seller.answers(hire, { action: 'rework', cost: '1.5' });
+  const { answer, can } = await steps(one);
+  assert.deepEqual([answer, can.rework_accept], [{ action: 'rework', refundPercent: null, reworkCost: '1.5', fee: '0.075', currency: 'VRSCTEST', code: null }, true]);
+  hire.dispute.rework_cost = '9';
+  assert.equal((await steps(one)).answer.code, 'HIRE_ANSWER_DIFFERS');
+  await assert.rejects(step(one, 'rework_accept'), code('HIRE_ANSWER_DIFFERS'));
+  hire.dispute.rework_cost = '1.5';
+  await signed(one, 'rework_accept');
+  assert.deepEqual([hire.status, (await steps(one)).toPay.map((p) => [p.what, p.amount])], ['rework', [['rework', '1.5']]]);
+});
+
+// ── A hire that nobody can open any more ───────────────────────────────────
+
+test('without the key of the hire its work can be accepted, a complaint opened without words and taken back, and nothing is paid', async () => {
+  const { hire } = await running();
   idb = tinyIdb();
-  await assert.rejects(steps(await tab()), code('HIRE_OTHER_KEY'));
+  const one = await tab();
+  await seller.delivers(hire, 'Here it is.');
+  assert.deepEqual(await steps(one), { can: { complete: true, dispute: true, dispute_withdraw: false }, toPay: [], asks: [], mine: [], answer: null, asked: null });
+  await assert.rejects(step(one, 'dispute', { text: WHY }), code('HIRE_OTHER_KEY'));
+  await assert.rejects(step(one, 'more_yes', { id: 'x' }), code('HIRE_OTHER_KEY'));
+  await signed(one, 'dispute');
+  assert.match(hire.log.at(-1).text, /\|Reason:-\|/);
+  await signed(one, 'dispute_withdraw');
+  hire.status = 'delivered';
+  await signed(one, 'complete');
+  assert.equal(hire.status, 'completed');
+});
+
+test('that the keys are lost is said once, and never by a browser that opens the hire', async () => {
+  const { one, hire } = await running();
+  await assert.rejects(step(one, 'keys_lost'), code('HIRE_NOT_NOW'));
+  idb = tinyIdb();
+  const two = await tab();
+  await signed(two, 'keys_lost');
+  assert.equal(hire.log.at(-1).event, 'keys_lost');
+  assert.deepEqual(await step(two, 'keys_lost'), { is: 'done', action: 'keys_lost' });
+  assert.equal(hire.log.length, 1);
 });

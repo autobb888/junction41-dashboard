@@ -5,7 +5,8 @@
 //   ask/<number>      the request for one, with the one-time key for its answer, locked
 //   order/<listing>   an order that waits for the phone. Its words are in it as the sealed packet and in no other form
 //   made/<hire>       which order it is, for a hire that was ordered in this browser
-//   step/<ref>        a later step that waits for the phone
+//   step/<hire>       a later step that waits for the phone. In place of its words it has a hash
+//   said/<hire>       which words went to the seller for a step that isn't done yet
 //   notes/<ref>       numbers and hashes of a hire's messages; those that weren't sent yet are sealed
 //   seen/<seller>     the number of the key that a seller had last
 //

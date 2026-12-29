@@ -5,7 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { idOf, keyLink, signLink } from './phone.js';
 import { FEE_R } from './payCodes.js';
 import { person as signer, sellerKit } from './hireSeller.js';
-import { doStep, stepRefused, stepRoutes, stepsOf } from './hireSteps.js';
+import { doStep, isDone, stepRefused, stepRoutes, stepsOf } from './hireSteps.js';
 
 const refusal = (status, code) => ({ status, body: { error: { code, message: `the server's words for ${code}` } } });
 
@@ -118,6 +118,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (!hire) return refusal(404, 'NOT_FOUND');
     const refused = stepRefused(hire, { action, ...body });
     if (refused) return refusal(409, refused);
+    if (isDone(hire, { action })) return { body: { data: { no: 1 } } };
     const [id, about] = [idOf(`step ${made += 1}`), aboutOf(hire.seller)];
     const lines = (await sellerKit()).phoneLinesOfStep(body.text, hire.body.line, 'verustest', about);
     const deeplink = signLink({ requestId: id, person: server.person, texts: [body.text], lines });
@@ -168,7 +169,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (!method) return null;
     const hire = mine(id);
     if (!hire) return refusal(404, 'NOT_FOUND');
-    const step = stepRoutes(hire, method, rest, new URL(route.split(' ')[1], 'http://x').searchParams, { refusal, invoice: server.invoice });
+    const step = stepRoutes(hire, method, rest, new URL(route.split(' ')[1], 'http://x').searchParams, { body, refusal, invoice: server.invoice });
     if (step) return step;
     if (`${method} ${rest}` === 'GET ') return { body: { data: viewOf(hire) } };
     if (`${method} ${rest}` === 'GET /frames') {

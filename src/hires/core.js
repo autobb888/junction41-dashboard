@@ -47,6 +47,9 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
     openFile: hires.openFile,
     sendBack: hires.sendBack,
     steps: hires.steps.look,
+    step: hires.steps.ask,
+    stepAt: hires.steps.at,
+    dropStep: hires.steps.drop,
     pauseFee: hires.steps.pauseFee,
     // What somebody types before they order. The page keeps it for this tab, and can't read it itself.
     lock: async ({ draft }) => ({ kept: packed(await (await me()).store.lock(toBytes(draft))) }),

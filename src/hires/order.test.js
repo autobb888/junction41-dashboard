@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { hireSeller, sellerKit } from '../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { hireTab, verusLib } from '../test-utils/hireTab.js';
+import { holds } from '../test-utils/holds.js';
 import { idOf, signLink, wallet } from '../test-utils/phone.js';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
 
@@ -39,11 +40,6 @@ const DEADLINE = Date.parse('2027-01-02T18:00:00Z') / 1000;
 async function order(one, more = {}) {
   const seen = await one.ask('seller', { ...LISTING });
   return one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen, ...more });
-}
-/** Whether a word is anywhere in this: as text, as bytes, or in base64. */
-function holds(all, word) {
-  const text = JSON.stringify(all, (_, v) => (ArrayBuffer.isView(v) ? Buffer.from(v).toString('latin1') : v));
-  return text.includes(word) || [...text.matchAll(/[\w+/-]{12,}/g)].some(([run]) => [0, 1, 2, 3].some((at) => Buffer.from(run.slice(at), 'base64').toString('latin1').includes(word)));
 }
 const code = (expected, field) => (e) => { assert.deepEqual([e.code, e.field], [expected, field]); return true; };
 const posts = (path) => server.asked.filter((a) => a.method === 'POST' && a.path.startsWith(path));

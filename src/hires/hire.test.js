@@ -4,6 +4,7 @@ import { Buffer } from 'node:buffer';
 import { hireSeller, sellerKit } from '../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { hireTab, verusLib } from '../test-utils/hireTab.js';
+import { holds } from '../test-utils/holds.js';
 import { idOf, wallet } from '../test-utils/phone.js';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
 import { unsentHere } from './keep.js';
@@ -53,10 +54,6 @@ async function running(more) {
 const look = (one, after) => one.ask('hire', { jobId, after });
 const lines = ({ items }) => items.map((i) => `${i.by}: ${i.text ?? i.event}`);
 const code = (expected, field) => (e) => { assert.deepEqual([e.code, e.field], [expected, field]); return true; };
-function holds(all, word) {
-  const text = JSON.stringify(all, (_, v) => (v instanceof Map ? [...v] : ArrayBuffer.isView(v) ? Buffer.from(v).toString('latin1') : v));
-  return text.includes(word) || [...text.matchAll(/[\w+/-]{12,}/g)].some(([run]) => [0, 1, 2, 3].some((at) => Buffer.from(run.slice(at), 'base64').toString('latin1').includes(word)));
-}
 const file = (name, content, type = 'text/plain') => new File([content], name, { type });
 
 test('a whole hire: the answer, the payment, messages, files both ways, the work, sending it back, and the work again', async () => {

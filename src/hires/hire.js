@@ -99,7 +99,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     const { person, store } = await me();
     const job = await jobOf(jobId, person);
     const at = known.get(jobId) ?? await begin(job, store);
-    if (at.locked) return at;
+    if (at.locked) return { ...at, job };
     known.set(jobId, at);
     const keys = await Promise.all([at.hire.facts.to, at.hire.owner].filter(Boolean).map(keysOf));
     const seller = await at.hire.look(job, keys);
@@ -107,12 +107,13 @@ export function createHires({ network, me, derives, library, locks, now }) {
     const unsentWhy = seller === 'taken' && !job.textsRemovedAt ? await catchUp(at, jobId, keys) : null;
     return { at, job, keys, seller, due, unsentWhy };
   }
-  async function opened(jobId) {
-    const now_ = await fresh(jobId);
-    if (now_.locked) throw failure('HIRE_OTHER_KEY');
-    if (now_.seller !== 'taken') throw failure('ACCEPT_PENDING');
-    return now_;
+  /** One that the person can work with. */
+  function taken(is) {
+    if (is.locked) throw failure('HIRE_OTHER_KEY');
+    if (is.seller !== 'taken') throw failure('ACCEPT_PENDING');
+    return is;
   }
+  const opened = async (jobId) => taken(await fresh(jobId));
 
   // ── What the page gets ─────────────────────────────────────────────────────
 
@@ -200,7 +201,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return {};
   });
 
-  const steps = createSteps({ of, alone, opened });
+  const steps = createSteps({ network, me, locks, now, of, alone, fresh, taken, send });
 
   return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack, steps };
 }
