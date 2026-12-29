@@ -481,6 +481,16 @@ test("a session that runs out over an order: the words and the request to the ph
   } finally { mounted.splice(0).forEach((m) => m.unmount()); delete globalThis.localStorage; delete globalThis.indexedDB; }
 });
 
+test("what the seller asks for more time stands in the window before anything is ordered, in the words of the sovagent's page; with 0 or nothing said nothing stands there", async () => {
+  const lines = (m) => m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n));
+  for (const [markup, says] of [[7, ['More time costs 7% on top.']], [7.5, ['More time costs 7.5% on top.']], [0, []], [null, []], [undefined, []]]) {
+    const m = await open({ service: { ...service(), markup } });
+    assert.ok(lines(m).length > 1, 'the promises are there');
+    assert.deepEqual(lines(m).filter((line) => /more time/i.test(line)), says, String(markup));
+    m.unmount();
+  }
+});
+
 test('where the owner of a sovagent is paid, their VerusID stands with the price', async () => {
   const at = () => Math.floor(Date.now() / 1000);
   const other = await hireSeller('a run one', { now: at, owner: 'an owner' });

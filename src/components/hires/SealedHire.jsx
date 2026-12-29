@@ -111,7 +111,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
           {offer && !rows && !isAsked && (
             <>
               <Price offer={offer} payee={payeeText(runBy)} />
-              <SellerPromises of={promised.ofOrder(offer.facts)} />
+              <SellerPromises of={promised.ofOrder(offer.facts)} markup={(promised.found ?? service).markup} />
               <PaidDirectly seller={seller} runBy={runBy} className="text-sm text-gray-300" />
             </>
           )}
