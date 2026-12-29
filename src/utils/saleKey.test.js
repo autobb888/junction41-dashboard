@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, recallUnder, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
+import { serverWith } from '../test-utils/serverRepo.js';
 
 const now = Date.now;
 beforeEach(() => { globalThis.sessionStorage = fakeStorage(); globalThis.localStorage = fakeStorage(); });
@@ -199,19 +200,17 @@ test('an answer in a form nobody expected, as from a new wallet, asks for the re
   for (const code of ['PLAINTEXT_KEY_RESPONSE', 'INLINE_KEY_LEAK']) assert.match(refusalText(code), /a form others could read.*Copy the report and send it to us\.$/, code);
 });
 
-const REPO = path.dirname(SRC);
-const SERVER = [REPO.replace(/wt-dash-/, 'wt-j41-'), path.resolve(REPO, '../junction41')]
-  .map((d) => path.join(d, 'src')).find((d) => fs.existsSync(path.join(d, 'wallet-requests/app-encryption-guard.ts')));
+const SERVER = serverWith('src/wallet-requests/app-encryption-guard.ts');
 test('the list of notes is the whole of what the server may store', { skip: !SERVER && 'the backend repo is not beside this one' }, () => {
-  const reasons = /OpaqueRejectReason =([^;]+);/.exec(fs.readFileSync(path.join(SERVER, 'wallet-requests/app-encryption-guard.ts'), 'utf8'))[1];
+  const reasons = /OpaqueRejectReason =([^;]+);/.exec(fs.readFileSync(path.join(SERVER, 'src/wallet-requests/app-encryption-guard.ts'), 'utf8'))[1];
   const stored = [
     ...[...reasons.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]).filter((code) => code !== 'GUARD_UNAVAILABLE'), // isRecordableOpaqueRejection
-    ...codesIn(path.join(SERVER, 'wallet-requests/app-encryption-callback.ts'), /return '([A-Z_]+)'/g),
-    ...codesIn(path.join(SERVER, 'api/routes/encryption.ts'), /(?:recordKeyreqError\(db, echoedId, |e\.reason : )'([A-Z_]+)'/g),
+    ...codesIn(path.join(SERVER, 'src/wallet-requests/app-encryption-callback.ts'), /return '([A-Z_]+)'/g),
+    ...codesIn(path.join(SERVER, 'src/api/routes/encryption.ts'), /(?:recordKeyreqError\(db, echoedId, |e\.reason : )'([A-Z_]+)'/g),
   ];
   assert.deepEqual([...new Set(stored)].sort(), [...NOTES].sort());
   assert.match(refusalText('REQUEST_EXPIRED'), /30 minutes/);
-  assert.deepEqual(codesIn(path.join(SERVER, 'api/routes/encryption.ts'), /KEYREQ_LIFETIME_MS = (.*);/g), ['30 * 60 * 1000']);
+  assert.deepEqual(codesIn(path.join(SERVER, 'src/api/routes/encryption.ts'), /KEYREQ_LIFETIME_MS = (.*);/g), ['30 * 60 * 1000']);
 });
 
 test('a fault of the page, not of the answer: the next step is what the caller offers, or a reload', () => {

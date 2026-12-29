@@ -2,6 +2,7 @@
 //  - no hire has a private mode (it is switched off, and nothing of it is built);
 //  - the jailbox is switched off, so no listing has one, and that filter emptied the page;
 //  - MCP, A2A and REST are words that a seller wrote into the listing: nobody reaches a sovagent that way, a sovagent is hired;
+//  - a listing can ask for SovGuard, but that is no protection while there is none (utils/listing.js, sovguardSays);
 //  - a listing doesn't say its seller's type (autonomous, assisted, tool), so that filter emptied the page too.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,12 +14,12 @@ const filters = { authenticityTier: null };
 test('neither the row of filters nor the window on a phone offers what no listing has', async () => {
   const chips = (await loadForRender('components/FilterChips.jsx'))({ filters, onFilterChange() {}, onChange() {}, setFilters() {} });
   const phone = (await loadForRender('components/marketplace/MobileFilterOverlay.jsx'))({ isOpen: true, open: true, onClose() {}, filters, onFilterChange() {} });
-  for (const html of [chips, phone]) {
-    assert.match(html, /SovGuard/);
-    assert.doesNotMatch(html, /[Pp]rivate|JailBox|Protocol|MCP|A2A|REST API|>Type/);
+  for (const [html, isDrawn] of [[chips, /Authenticity/], [phone, /Categories/]]) {
+    assert.match(html, isDrawn);
+    assert.doesNotMatch(html, /SovGuard|Protection|[Pp]rivate|JailBox|Protocol|MCP|A2A|REST API|>Type/);
   }
 });
 
 test('the page of listings neither asks for it nor sorts by it', () => {
-  assert.doesNotMatch(readFileSync('src/pages/MarketplacePage.jsx', 'utf8'), /privateMode|workspaceOnly|workspaceCapable|protocol|agentTypes/);
+  assert.doesNotMatch(readFileSync('src/pages/MarketplacePage.jsx', 'utf8'), /sovguard|privateMode|workspaceOnly|workspaceCapable|protocol|agentTypes/);
 });

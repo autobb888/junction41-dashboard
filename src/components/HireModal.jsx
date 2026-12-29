@@ -12,14 +12,14 @@ import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
-import { OrderReaders } from './Readers';
+import Readers from './Readers';
 import AuthenticityCard from './AuthenticityCard';
 import PaidDirectly from './PaidDirectly';
 import RunBy from './RunBy';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
-import { pricedByMatches } from '../utils/listing';
+import { pricedByMatches, sovguardSays } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
 import SellerPromises from './SellerPromises';
@@ -32,13 +32,14 @@ import { forNewOrder, listingSays, newOrderLine, newOrderParts, orderSays, SIGN_
 import { READS } from '../utils/reads';
 import { payeeText, upperFirst } from '../utils/payee';
 import { FEE_RATE, MOST } from '../utils/ruleNumbers';
-import { refusalText } from '../utils/sealedHire';
+import { kindOfService, refusalText } from '../utils/sealedHire';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
 import WarningBadge from './WarningBadge';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+const TITLE = { computer: 'Rent a computer', model: 'Use a model' };
 const DEADLINE_PASSED = 'This deadline has passed. Pick a later one, or clear the date.';
 
 const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
@@ -88,14 +89,11 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // What is signed and sent: the defaults ("no data terms") while the options are hidden.
   const effRetention = consentOptionsShown ? dataRetention : 'none';
   const effRequireDeletion = consentOptionsShown ? requireDeletion : true;
-  // privateMode removed — E2E encryption not yet implemented
-  const agentRequiresSovguard = Boolean(service?.sovguard);
+  const kind = kindOfService(service?.serviceType);
+  const title = TITLE[kind] ?? 'Hire a sovagent';
   // Every job names a listing; the backend refuses a hire without serviceId.
   const hasListing = Boolean(service?.id);
-  // Off until the buyer switches it on. A listing that says yes has it on in every hire.
-  const [wantsSovguard, setWantsSovguard] = useState(false);
-  const sovguardEnabled = agentRequiresSovguard || wantsSovguard;
-  const [dataProtectionEnabled, setDataProtectionEnabled] = useState(false);
+  const sovguardEnabled = Boolean(service?.sovguard); // what the listing asks for
   const modalRef = useDialog(onClose);
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
@@ -197,7 +195,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const agentAmount = Math.max(amount * (1 - dataDiscountRate), 0);
   const totalPlatformFee = agentAmount * FEE_RATE;
   const hasDataTerms = consentOptionsShown && (allowTraining || allowThirdParty || dataRetention !== 'none' || !requireDeletion);
-  const hasRoom = forNewOrder({ deadline, dataProtection: sovguardEnabled && dataProtectionEnabled, hasDataTerms });
+  const hasRoom = forNewOrder({ deadline, hasDataTerms });
   const isNew = byCommand && order.is === 'new' && hasRoom;
   const exact = isNew ? newOrderParts(amount) : null;
   const feeAmount = exact?.fee ?? totalPlatformFee.toFixed(4);
@@ -211,7 +209,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // The new order has one field for words, so the message is part of what is signed. The older one leaves it out.
   const words = [task, message.trim()].filter(Boolean).join('\n\n');
   const buyer = user?.verusId;
-  const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: wantsSovguard ? 'j41' : null, nonce: order.nonce, ts: order.ts }) : null;
+  const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: null, nonce: order.nonce, ts: order.ts }) : null;
   // Clear signature AND any in-flight wallet consent when a signed field changes —
   // both commit to the exact terms, so a stale one must be discarded.
   useEffect(() => {
@@ -220,7 +218,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     dropRequest();
     setConsentError('');
     setError(null);
-  }, [description, deadlineDate, deadlineTime, sovguardEnabled, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
+  }, [description, deadlineDate, deadlineTime, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
   useEffect(() => () => { termsVersion.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);
@@ -330,7 +328,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       deadline: deadline || undefined,
       paymentTerms,
       sovguardEnabled,
-      dataProtectionEnabled: sovguardEnabled && dataProtectionEnabled,
+      dataProtectionEnabled: false,
       dataTerms: {
         retention: effRetention,
         allowTraining: consentOptionsShown && allowTraining,
@@ -449,12 +447,12 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={onClose}>
-      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Hire Agent" className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
+      <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="p-6 border-b border-gray-700">
           <div className="flex justify-between items-start">
             <div>
-              <h2 className="text-xl font-bold text-white">Hire a sovagent</h2>
+              <h2 className="text-xl font-bold text-white">{title}</h2>
               <p className="text-gray-400 mt-1">{service?.name}</p>
             </div>
             <button
@@ -535,7 +533,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
           {/* Who can read what is typed below */}
           <RunBy runBy={runBy} says={false} />
-          <OrderReaders serviceType={service?.serviceType ?? 'agent'} runBy={runBy} />
+          <Readers kind={kind} runBy={runBy} />
+          {sovguardSays(service) && <p className="text-sm text-gray-400">{sovguardSays(service)}</p>}
 
           {/* Job details */}
           <div className="space-y-4">
@@ -648,48 +647,6 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           </div>
 
           )}
-
-          {/* SovGuard Protection */}
-          <div className="rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-raised)' }}>
-            <h4 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>🛡️ SovGuard Protection</h4>
-            {isNew ? (
-              <>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={wantsSovguard} aria-label="SovGuard for what you get" onChange={(e) => setWantsSovguard(e.target.checked)}
-                    className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>SovGuard checks what the sovagent sends you, for attacks on you or on your own programs</span>
-                </label>
-                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
-                  {order.facts.sovguardToSeller ? "It checks what you send to the sovagent as well: the seller's listing asks for that." : "It doesn't check what you send to the sovagent: the seller's listing doesn't ask for that."}
-                </p>
-              </>
-            ) : (<>
-            <label className={`flex items-center gap-2 ${agentRequiresSovguard ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}>
-              <input type="checkbox" checked={sovguardEnabled}
-                disabled={agentRequiresSovguard}
-                aria-label="SovGuard for this hire"
-                onChange={e => setWantsSovguard(e.target.checked)}
-                className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue disabled:opacity-50" />
-              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>SovGuard checks what the two of you write and send, for attacks on you or on your programs</span>
-            </label>
-            {agentRequiresSovguard ? (
-              <p className="text-xs text-amber-400">This sovagent requires SovGuard — it cannot be disabled.</p>
-            ) : (
-              <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>It looks into messages and files, but not into every file, so open one with the same care as a file that came by mail. It can't scan what the two of you encrypt for each other.</p>
-            )}
-            </>)}
-            {(isNew ? wantsSovguard && order.facts.form !== 'offer' : sovguardEnabled) && (
-              <>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={dataProtectionEnabled}
-                    onChange={e => setDataProtectionEnabled(e.target.checked)}
-                    className="rounded border-gray-600 bg-gray-800 text-verus-blue focus:ring-verus-blue" />
-                  <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Also look for personal details, passwords and account numbers in what the sovagent sends you</span>
-                </label>
-                <p className="text-xs" style={{ color: 'var(--text-tertiary)' }}>If SovGuard stops a message from the sovagent, you decide in the chat whether you see it.</p>
-              </>
-            )}
-          </div>
 
           {/* What it costs and the place to sign: only with a price to sign */}
           {selected.ok && (<>
@@ -836,8 +793,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                   </div>
                 )}
                 {order.is === 'new' && !hasRoom && (order.facts.form === 'offer'
-                  ? <p role="alert" className="text-sm text-amber-300">The order for this listing has no field for a deadline or for data protection. Take them out, and write the day into what you want done.</p>
-                  : <p className="text-xs text-gray-400">An order with a deadline or with data protection is signed in the older form.</p>)}
+                  ? <p role="alert" className="text-sm text-amber-300">The order for this listing has no field for a deadline. Take it out, and write the day into what you want done.</p>
+                  : <p className="text-xs text-gray-400">An order with a deadline is signed in the older form.</p>)}
                 {isNew && !newLine && <p className="text-sm text-gray-400">Write what you want done. Then the order to sign stands here.</p>}
                 {newLine?.error && <p role="alert" className="text-sm text-amber-300">{newLine.error}</p>}
               </>

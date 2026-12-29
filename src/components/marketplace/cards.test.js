@@ -54,6 +54,13 @@ test('the title is a link that Tab and a new tab can use, and the mouse can pres
   assert.equal(featured.hosts().filter((n) => n.type === 'a').length, 1, 'this one is a link as a whole');
 });
 
+test('SovGuard is a mark only where there is one: a listing that asks for it is not protected by that', () => {
+  for (const what of ['grid', 'featured']) {
+    for (const over of [{ sovguard: true }, { sovguard: true, sovguardThere: false }, { sovguardThere: true }]) assert.doesNotMatch(show(what, { ...service, ...over }).text(), /SovGuard/, `${what} ${JSON.stringify(over)}`);
+    assert.match(show(what, { ...service, sovguard: true, sovguardThere: true }).text(), /SovGuard/);
+  }
+});
+
 test("a card says that it can't be hired now, where the server says so, but not of what is sold in another way", () => {
   for (const what of ['grid', 'list', 'featured']) {
     for (const hireBlockedReason of ['SOLD_BY_DATASET', 'MODEL_NOT_A_LABOUR_JOB']) assert.doesNotMatch(show(what, { ...service, hireable: false, hireBlockedReason }).text(), /hired now/, `${what} ${hireBlockedReason}`);

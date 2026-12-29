@@ -6,7 +6,7 @@ import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import UseInChat from './UseInChat';
-import { listingPrice, perMillion } from '../../utils/listing';
+import { hasSovguard, listingPrice, perMillion } from '../../utils/listing';
 import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 import AwayLink from '../AwayLink';
@@ -85,7 +85,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           )}
         </div>
         <div className="flex items-center gap-2">
-          {service.sovguard && <Shield size={12} style={{ color: 'var(--accent)' }} />}
+          {hasSovguard(service) && <Shield size={12} style={{ color: 'var(--accent)' }} />}
           {service.workspaceCapable && <Terminal size={12} style={{ color: '#A78BFA' }} />}
           {privacyBadge && (
             <privacyBadge.Icon
@@ -153,7 +153,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
             <Cpu size={10} /> API
           </span>
         )}
-        {service.sovguard && (
+        {hasSovguard(service) && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
             style={{ background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)' }}>
             <Shield size={10} /> SovGuard

@@ -20,12 +20,11 @@ const hashOf = (text) => Array.from(sha256(new TextEncoder().encode(text)), (b) 
 export default function SaleCommand({ order, hire, name, promised, dataset }) {
   const { user } = useAuth();
   const [signature, setSignature] = useState('');
-  const [hasGuard, setHasGuard] = useState(false);
   const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, page: promised.found, price: null, coin: order.currency, shown: promised.offer });
   const { is, facts, nonce, ts } = signing;
   const words = order.description;
   const made = is === 'new' ? newOrderLine({
-    facts, from: user.verusId, words, amount: order.amount, sovguardToBuyer: hasGuard ? 'j41' : null, nonce, ts, saleTermsHash: hashOf(canonicalJson(order.datasetTerms)),
+    facts, from: user.verusId, words, amount: order.amount, sovguardToBuyer: null, nonce, ts, saleTermsHash: hashOf(canonicalJson(order.datasetTerms)),
   }) : null;
   const isBusy = hire.phase === 'sending';
 
@@ -54,10 +53,6 @@ export default function SaleCommand({ order, hire, name, promised, dataset }) {
   return (
     <div className="space-y-3">
       <SellerPromises of={promised.ofOrder(facts)} />
-      <label className="flex items-start gap-2 cursor-pointer text-sm">
-        <input type="checkbox" className="mt-1" checked={hasGuard} disabled={isBusy} onChange={(e) => { setHasGuard(e.target.checked); setSignature(''); }} />
-        <span>SovGuard checks the messages that the seller sends you</span>
-      </label>
       <SignedWords says={orderSays(made.line, { seller: 'the seller', listing: facts.service, words, runBy: facts.runBy, sale: saleLines(order.datasetTerms, dataset.kind), goods: isSkill(dataset) ? 'skill' : 'data' })} text={made.line} listing={listingSays(facts)} />
       <p>Run this command in Verus CLI or in the console of Verus Desktop, and paste the signature that it prints. The text counts for 10 minutes.</p>
       <SignCopyButtons command={command} message={made.line} />

@@ -94,6 +94,26 @@ test('an inactive listing of an online seller: "Service inactive", no Hire', asy
   assert.match(m.text(), /Service inactive/);
 });
 
+test('a seller whose key for sealed hires is missing or over: no Hire, and what has to happen first', async () => {
+  for (const [code, label, sentence] of [['SELLER_KEY_MISSING', /Can't be hired until they update/, /they first have to update their dispatcher/], ['SELLER_KEY_EXPIRED', /Can't be hired right now/, /Try again once their dispatcher runs again/]]) {
+    routes.length = 0;
+    const m = await page({ hireable: false, hireBlockedReason: code }, { serviceType: 'agent', hireable: false, hireBlockedReason: code });
+    assert.equal(hireButton(m), undefined);
+    assert.match(m.text(), label);
+    assert.match(m.text(), sentence);
+  }
+});
+
+test('a listing that asks for a SovGuard that is not there says so in words, and has no mark for it', async () => {
+  const none = /The seller asks for SovGuard, but there is none at the moment, so nothing is checked\./;
+  const m = await page({}, { serviceType: 'agent', sovguard: true, sovguardThere: false });
+  assert.match(m.text(), none);
+  assert.equal(m.text().split('SovGuard').length - 1, 1);
+  assert.ok(hireButton(m), 'it stops no hire');
+  routes.length = 0;
+  assert.doesNotMatch((await page({}, { serviceType: 'agent', sovguard: false, sovguardThere: false })).text(), /SovGuard/);
+});
+
 test('unpaid refunds are shown, pending ones as a note', async () => {
   const m = await page({ refunds: { unpaid: 2, pending: 1 } }, {});
   assert.match(m.text(), /Unpaid refunds: 2 \(1 more pending\)/);

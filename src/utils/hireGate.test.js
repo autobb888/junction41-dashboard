@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAnyHire, blockedText, listingHireState, REASONS } from './hireGate.js';
+import { serverWith } from '../test-utils/serverRepo.js';
 
 const agent = (over = {}) => ({ status: 'active', platformStatus: 'active', online: true, hireable: true, ...over });
 const svc = (over = {}) => ({ status: 'active', hireable: true, hireBlockedReason: null, ...over });
@@ -53,6 +54,12 @@ test('a listing sold by dataset reads so', () => {
   assert.deepEqual(s, { hireable: false, reason: 'SOLD_BY_DATASET', label: 'Sold by dataset' });
 });
 
+test('every hire is sealed: a seller without a good key for it reads so, and what helps', () => {
+  const says = (code) => [listingHireState(agent(), svc({ hireable: false, hireBlockedReason: code })).label, blockedText(code)];
+  assert.deepEqual(says('SELLER_KEY_MISSING'), ["Can't be hired until they update", 'Every hire is sealed, and this seller has no key for it yet: they first have to update their dispatcher. Take another one, or try again later.']);
+  assert.deepEqual(says('SELLER_KEY_EXPIRED'), ["Can't be hired right now", "Every hire is sealed, and this seller's key for it has run out. Try again once their dispatcher runs again, or take another one."]);
+});
+
 test('a revoked seller reads so, also when the seller is offline, which a revoked one mostly is', () => {
   const label = 'Identity revoked by its owner';
   const verdict = { hireable: false, hireBlockedReason: 'SELLER_REVOKED' };
@@ -81,12 +88,11 @@ test('every reason has words of its own, and one that nobody knows yet says so',
   }
 });
 
-const REPO = path.resolve(import.meta.dirname, '../..');
-const SERVER = [REPO.replace(/wt-dash-/, 'wt-j41-'), path.resolve(REPO, '../junction41')].find((d) => fs.existsSync(path.join(d, 'rules/api.json')));
+const SERVER = serverWith('rules/api.json');
 test('they are the reasons of the server, all of them, in its words', { skip: !SERVER && 'the backend repo is not beside this one' }, () => {
   const gate = fs.readFileSync(path.join(SERVER, 'src/marketplace/hireability.ts'), 'utf8');
   const types = gate.slice(gate.indexOf('export type KindBlockCode'), gate.indexOf('export type HireBlock ='));
   assert.deepEqual([...types.matchAll(/^ +\| '([A-Z_]+)'/gm)].map((m) => m[1]).sort(), [...REASONS].sort());
-  const { codes } = JSON.parse(fs.readFileSync(path.join(SERVER, 'rules/api.json'), 'utf8'));
-  for (const code of REASONS) assert.equal(blockedText(code), beforeAnyHire(codes[code]), code);
+  const { codes, notices } = JSON.parse(fs.readFileSync(path.join(SERVER, 'rules/api.json'), 'utf8'));
+  for (const code of REASONS) assert.equal(blockedText(code), beforeAnyHire(codes[code] ?? notices[code]), code);
 });

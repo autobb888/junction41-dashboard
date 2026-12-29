@@ -103,20 +103,6 @@ export default function MobileFilterOverlay({
           />
         </div>
 
-        {/* SovGuard */}
-        <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
-          Protection
-        </h3>
-        <label className="flex items-center gap-3 mb-6 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={filters.sovguard || false}
-            onChange={e => onFilterChange({ ...filters, sovguard: e.target.checked })}
-            className="rounded border-gray-600 bg-gray-800 text-emerald-500 w-5 h-5"
-          />
-          <span className="text-sm" style={{ color: 'var(--text-secondary)' }}>SovGuard protected</span>
-        </label>
-
       </div>
 
       <div className="absolute bottom-0 left-0 right-0 p-4" style={{ borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-base)' }}>

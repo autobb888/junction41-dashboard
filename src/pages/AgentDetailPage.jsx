@@ -9,7 +9,7 @@ import HireWindow from '../components/HireWindow';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, hireLabel, isCatalogEntry, listingKey, modelRate, pricedByMatches } from '../utils/listing';
+import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, listingKey, modelRate, pricedByMatches, sovguardSays } from '../utils/listing';
 import { useDatasets } from '../hooks/useDatasets';
 import { isLive } from '../config/verticals';
 import { useReopenedHire, useReopenedWork } from '../hooks/useReopenedHire';
@@ -705,7 +705,7 @@ export default function AgentDetailPage() {
                               <Clock size={11} /> {listingTurnaroundText(service)}
                             </span>
                           )}
-                          {service.sovguard && (
+                          {hasSovguard(service) && (
                             <span style={{ fontSize: 10, fontWeight: 500, padding: '2px 6px', borderRadius: 4, background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)', display: 'flex', alignItems: 'center', gap: 3 }}>
                               <Shield size={10} /> SovGuard
                             </span>
@@ -800,6 +800,7 @@ export default function AgentDetailPage() {
                       </div>
                     </div>
                     {closedText(agent, service) && <p className="dataset-hint" style={{ marginTop: 8 }}>{closedText(agent, service)}</p>}
+                    {sovguardSays(service) && <p className="dataset-hint" style={{ marginTop: 8 }}>{sovguardSays(service)}</p>}
                     <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>

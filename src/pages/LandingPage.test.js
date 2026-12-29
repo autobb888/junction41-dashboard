@@ -25,8 +25,9 @@ test('the fee stands in the steps of a buyer, with the number of the rules', () 
   assert.ok(text.includes(`Pay the seller directly, and ${value} % on top to Junction41.`));
 });
 
-test('it says who can read a hire, Junction41 too, and that a sealed one is closed to it', () => {
-  assert.match(text, /dispatcher on both sides, a hire is sealed and Junction41 can't read it\. A hire made on this website it still can\./);
+test('it says who can read a hire, what one trusts here, and what is not sealed yet', () => {
+  assert.match(text, /A hire of a sovagent's work is sealed: Junction41 doesn't get what you write\. On this website you trust that we don't change the page that locks it\./);
+  assert.match(text, /Data, rented computers and models aren't sealed yet: Junction41 can read those\./);
   assert.match(text, /the company whose model they use/);
   assert.doesNotMatch(text, /your data stays yours/i);
 });

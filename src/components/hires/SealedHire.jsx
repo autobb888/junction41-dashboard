@@ -10,6 +10,7 @@ import useSealedOrder from '../../hooks/useSealedOrder';
 import { addAmounts, NATIVE_CURRENCY } from '../../utils/currency';
 import { localDay, localPassed } from '../../utils/date';
 import { listingPriceIn } from '../../utils/hirePrice';
+import { sovguardSays } from '../../utils/listing';
 import { listingName } from '../../utils/newOrder';
 import { payeeText } from '../../utils/payee';
 import { MOST } from '../../utils/ruleNumbers';
@@ -97,6 +98,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
                 <p>{service.description}</p>
                 <p className="dataset-hint">by {sellerName}<WarningBadge account={seller} warning={service.warning} name={sellerName} />{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}</p>
                 {service.sellerPicks && <p>{SELLER_PICKS}</p>}
+                {sovguardSays(service) && <p>{sovguardSays(service)}</p>}
                 {sessionLengthLabel(service) && <p>{`${sessionLengthLabel(service)}.`} At the end the seller has 10 minutes to deliver, then the job closes as delivered for your review.</p>}
               </section>
               <RunBy runBy={runBy} says={false} />
@@ -115,6 +117,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
 
           <Readers kind="browser-hire" runBy={runBy} />
           <HireKey hireKey={hireKey} />
+          {hireKey.is !== 'here' && <p className="dataset-hint">Hiring here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">hire with a dispatcher</a>.</p>}
 
           {isAsked && <Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} />}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (

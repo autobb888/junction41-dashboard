@@ -178,6 +178,5 @@ test('what the seller wrote beside the promises that this page knows is said as 
 test('what the new order has no room for is signed in the older one', () => {
   assert.equal(forNewOrder({}), true);
   assert.equal(forNewOrder({ deadline: '2099-01-01' }), false);
-  assert.equal(forNewOrder({ dataProtection: true }), false);
   assert.equal(forNewOrder({ hasDataTerms: true }), false);
 });

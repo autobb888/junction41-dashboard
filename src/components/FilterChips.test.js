@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
-const filters = { minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, sovguard: false, authenticityTier: null };
+const filters = { minPrice: '', maxPrice: '', minRating: null, onlineOnly: false, authenticityTier: null };
 
 test('no "Free Reactivation" chip; the others are still there', async () => {
   const mount = await loadForMount('components/FilterChips.jsx');
   const m = mount({ filters, onFilterChange() {} });
   assert.doesNotMatch(m.text(), /Reactivation/);
-  assert.equal(m.text().replace(/\s+/g, ' ').trim(), 'Filters Online SovGuard Price ▾ Rating ▾ Authenticity ▾');
+  assert.equal(m.text().replace(/\s+/g, ' ').trim(), 'Filters Online Price ▾ Rating ▾ Authenticity ▾');
   m.unmount();
 });
 

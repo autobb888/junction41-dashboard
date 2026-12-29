@@ -7,6 +7,7 @@ import AuthenticityBadge from './AuthenticityBadge';
 import CardNames from './marketplace/CardNames';
 import { listingSummary } from '../utils/authenticity';
 import { NATIVE_CURRENCY } from '../utils/currency';
+import { hasSovguard } from '../utils/listing';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -15,7 +16,6 @@ function AgentCard({ agent }) {
   const price = agent.price;
   const currency = agent.currency || NATIVE_CURRENCY;
   const online = agent.agentOnline ?? agent.online ?? false;
-  const sovguard = agent.sovguard;
   const jailboxCapable = agent.workspaceCapable;
   const blockHeight = agent.blockHeight || 0;
   const models = agent.models || [];
@@ -42,7 +42,7 @@ function AgentCard({ agent }) {
 
       {/* Badges row: SovGuard + JailBox */}
       <div className="flex items-center gap-2 mb-3">
-        {sovguard && (
+        {hasSovguard(agent) && (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
             style={{ background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)' }}>
             <Shield size={10} /> SovGuard

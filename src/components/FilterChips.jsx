@@ -68,8 +68,7 @@ function Chip({ label, active, onClick, hasPopover, children }) {
 }
 
 export default function FilterChips({ filters, onFilterChange }) {
-  const hasActiveFilters = filters.onlineOnly || filters.sovguard
-    || filters.minPrice || filters.maxPrice || filters.minRating
+  const hasActiveFilters = filters.onlineOnly || filters.minPrice || filters.maxPrice || filters.minRating
     || filters.authenticityTier;
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
@@ -79,7 +78,6 @@ export default function FilterChips({ filters, onFilterChange }) {
     <div className="flex items-center gap-1.5 flex-wrap">
       <span className="text-xs mr-1" style={{ color: 'var(--text-tertiary)' }}>Filters</span>
       <Chip label="Online" active={filters.onlineOnly} onClick={() => toggle('onlineOnly')} />
-      <Chip label="SovGuard" active={filters.sovguard} onClick={() => toggle('sovguard')} />
 
       <Chip label="Price" active={!!(filters.minPrice || filters.maxPrice)} hasPopover>
         <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Price range</p>
@@ -132,7 +130,7 @@ export default function FilterChips({ filters, onFilterChange }) {
 
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
-          onlineOnly: false, sovguard: false,
+          onlineOnly: false,
           minPrice: '', maxPrice: '', minRating: null, authenticityTier: null,
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"

@@ -95,16 +95,13 @@ test('the message is part of what is signed, and too many words are said before 
   assert.match(long.text(), /2,000 characters/);
 });
 
-test('SovGuard is said for each side: the seller\'s is what the listing says, the buyer\'s is off until it is switched on', async () => {
+test('SovGuard is what the listing says for the seller, and nobody is offered one for themselves', async () => {
   for (const toSeller of [null, 'j41']) {
     order = () => answer(orderFacts(ENTRY, { sovguardToSeller: toSeller }));
     const m = await byCommand({ service: listing({ sovguard: toSeller === 'j41' }) });
-    const sides = () => { const { sovguardToBuyer, sovguardToSeller } = texts.readHireV1(m.line()); return [sovguardToBuyer, sovguardToSeller]; };
-    assert.deepEqual(sides(), [null, toSeller]);
-    assert.equal(m.byLabel('SovGuard for what you get').props.disabled, undefined);
-    m.byLabel('SovGuard for what you get').props.onChange({ target: { checked: true } });
-    assert.deepEqual(sides(), ['j41', toSeller]);
-    assert.match(m.text(), toSeller ? /It checks what you send to the sovagent as well/ : /It doesn't check what you send to the sovagent/);
+    const { sovguardToBuyer, sovguardToSeller } = texts.readHireV1(m.line());
+    assert.deepEqual([sovguardToBuyer, sovguardToSeller], [null, toSeller]);
+    assert.equal(m.hosts().filter((n) => n.props.type === 'checkbox').length, 0);
   }
 });
 

@@ -7,6 +7,7 @@ import { afterNo, canSayNo, HIDDEN_IN_NOTE, isDeclined, NO_REASONS, noRefusal, n
 import { canLeaveReview, isJobReviewable } from './jobReview.js';
 import { stepperTerminal } from './jobStepperLabel.js';
 import { endedUnpaid, takesLatePayment } from './paymentState.js';
+import { serverWith } from '../test-utils/serverRepo.js';
 
 const DECLINED = { reason: 'no_time', message: 'The seller has no time for this now. Try again later, or look for another seller.', note: null };
 const job = (over = {}) => ({ id: 'j1', status: 'requested', declined: null, sale: null, payment: { txid: null, platformFeeTxid: null, verified: false }, paymentsSeen: [], timestamps: {}, signatures: {}, ...over });
@@ -98,8 +99,7 @@ test('a note with a character that can\'t be seen is told so in the words of Jun
   }
 });
 
-const REPO = path.resolve(import.meta.dirname, '../..');
-const SERVER = [REPO.replace(/wt-dash-/, 'wt-j41-'), path.resolve(REPO, '../junction41')].find((d) => fs.existsSync(path.join(d, 'src/api/shapes/data.ts')));
+const SERVER = serverWith('src/api/shapes/data.ts');
 test('both rules of the note are the ones of the server', { skip: !SERVER && 'the backend repo is not beside this one' }, () => {
   const from = (file) => fs.readFileSync(path.join(SERVER, file), 'utf8');
   const takes = from('src/api/shapes/data.ts');

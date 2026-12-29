@@ -44,14 +44,11 @@ test('the window says who can read the hire before anything is typed', async () 
   const render = await loadForRender('components/HireModal.jsx', { stubs: HIRE_STUBS });
   const html = render({ service: listing(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
   assert.ok(html.indexOf('Junction41 can read this hire') > 0 && html.indexOf('Junction41 can read this hire') < html.indexOf('<textarea'));
-  assert.match(html, /A hire that is made on this website is never sealed/);
-  assert.match(html, /that Junction41 can(?:'|&#x27;)t read, order with a dispatcher of your own/);
-  assert.doesNotMatch(html, /j41-dispatcher/); // there is no command for it yet
-  // Only the work of a sovagent can be sealed.
-  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+  for (const [serviceType, title, line] of [['gpu-rental', 'Rent a computer', 'has the login to the computer'], ['api-endpoint', 'Use a model', 'Junction41 can read what goes through it']]) {
     const other = render({ service: { ...listing(), serviceType }, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-    assert.match(other, /never sealed/);
-    assert.doesNotMatch(other, /dispatcher of your own/, serviceType);
+    assert.ok(other.includes(line), serviceType);
+    assert.ok(other.includes(`>${title}<`), serviceType);
+    assert.doesNotMatch(other, /never sealed|dispatcher of your own/, serviceType);
   }
 });
 
@@ -280,7 +277,7 @@ test('the window of a seller without a catalog closes, and names no command for 
 test('each window takes the focus when it opens and gives it back when it closes, also one that cannot be drawn', async () => {
   const one = FOUR_KINDS[0].dataset;
   const broken = { ...one, datasetId: 'broken', fields: null };
-  for (const [name, service] of [['Hire Agent', listing({})], ['How to hire this dataset', apples('VRSCTEST')], ['Hire a dataset', datasetListing(one)], ['Hire a dataset', datasetListing(broken)]]) {
+  for (const [name, service] of [['Hire a sovagent', listing({})], ['How to hire this dataset', apples('VRSCTEST')], ['Hire a dataset', datasetListing(one)], ['Hire a dataset', datasetListing(broken)]]) {
     const doc = globalThis.document;
     const opener = { focus() { doc.activeElement = opener; } };
     opener.focus();
@@ -392,20 +389,19 @@ test('the line to sign is the one that the backend builds (generateJobRequestMes
   assert.match(lineToSign(m), line('2099-12-31T14:30'));
 });
 
-test('SovGuard is off until the buyer switches it on, and on for a listing that says yes', async () => {
-  const box = (m) => m.byLabel('SovGuard for this hire').props;
+test('there is no box for SovGuard: what the listing asks for is signed, and whether it is there stands in one line', async () => {
   const guard = (m) => /\|SovGuard:(yes|no)\|/.exec(lineToSign(m))[1];
-  for (const [sovguard, starts] of [[undefined, false], [false, false], [true, true]]) {
-    const m = await hireForm({ service: advertised({ sovguard }) });
+  const none = 'The seller asks for SovGuard, but there is none at the moment, so nothing is checked.';
+  const there = /SovGuard checks what you and the seller write and send\. The seller asks for it\./;
+  for (const [over, signed, says] of [[{}, 'no', null], [{ sovguard: false, sovguardThere: true }, 'no', null], [{ sovguard: true, sovguardThere: false }, 'yes', none], [{ sovguard: true, sovguardThere: true }, 'yes', there], [{ sovguard: true }, 'yes', null]]) {
+    const m = await hireForm({ service: advertised(over) });
     m.fill('hire-description', 'A haiku');
     await m.cli();
-    assert.deepEqual([box(m).checked, box(m).disabled, guard(m)], [starts, starts, starts ? 'yes' : 'no'], String(sovguard));
-    if (starts) continue;
-    assert.doesNotMatch(m.text(), /Also look for personal details, passwords and account numbers/);
-    box(m).onChange({ target: { checked: true } });
-    await waitAll();
-    assert.deepEqual([box(m).checked, guard(m)], [true, 'yes']);
-    assert.match(m.text(), /Also look for personal details, passwords and account numbers/);
+    assert.equal(guard(m), signed, JSON.stringify(over));
+    assert.equal(m.hosts().filter((n) => n.props.type === 'checkbox').length, 0);
+    const text = m.text().replace(/\s+/g, ' ');
+    if (says === null) assert.doesNotMatch(text, /SovGuard (checks|for)|asks for SovGuard/);
+    else assert.ok(typeof says === 'string' ? text.includes(says) : says.test(text), text);
   }
 });
 

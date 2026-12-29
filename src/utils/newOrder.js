@@ -79,7 +79,7 @@ export async function askOrder(serviceId, seller, ask = fetch) {
 }
 
 /** Has the new order room for all of this? A deadline, terms for the buyer's data and the check of what comes back are only in the older one. */
-export const forNewOrder = ({ deadline, dataProtection, hasDataTerms }) => !deadline && !dataProtection && !hasDataTerms;
+export const forNewOrder = ({ deadline, hasDataTerms }) => !deadline && !hasDataTerms;
 
 /** A price in the older form of a listing: a plain decimal, or a small number as a program writes it (1e-7). Nothing is a price only for what costs by use. */
 const PRICE = /^(?:(?:0|[1-9]\d*)(?:\.\d+)?|[1-9](?:\.\d+)?e-(?:[7-9]|[12]\d|30))$/;

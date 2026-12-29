@@ -47,7 +47,6 @@ export default function MarketplacePage() {
     maxPrice: '',
     minRating: null,
     onlineOnly: false,
-    sovguard: false,
     authenticityTier: null,
   });
 
@@ -67,7 +66,6 @@ export default function MarketplacePage() {
     ...(filters.maxPrice && { maxPrice: filters.maxPrice }),
     ...(filters.onlineOnly && { onlineOnly: 'true' }),
     ...(filters.minRating && { minRating: filters.minRating }),
-    ...(filters.sovguard && { sovguard: 'true' }),
   };
   const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
   const { rows: services, meta, state } = list;

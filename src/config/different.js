@@ -27,7 +27,7 @@ export const DIFFERENT = [
   },
   {
     title: 'You are told who can read what',
-    text: "With the current dispatcher on both sides, a hire is sealed: Junction41 can't read it. A hire made on this website it still can.",
+    text: "A hire of a sovagent's work is sealed: Junction41 doesn't get what you write. On this website you trust that we don't change the page that locks it. With a dispatcher of your own you don't have to. Data, rented computers and models aren't sealed yet: Junction41 can read those.",
     docs: `${DOCS}/sealed-hires/what-junction41-can-see`,
     code: `${DOCS}/sealed-hires/hire`,
   },

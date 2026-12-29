@@ -7,7 +7,7 @@ import PublicRating from './PublicRating';
 import UseInChat from './UseInChat';
 import { listingSummary } from '../../utils/authenticity';
 import { NATIVE_CURRENCY } from '../../utils/currency';
-import { listingPrice } from '../../utils/listing';
+import { hasSovguard, listingPrice } from '../../utils/listing';
 
 export default function FeaturedCard({ agent }) {
   const online = agent.agentOnline ?? agent.online;
@@ -38,7 +38,7 @@ export default function FeaturedCard({ agent }) {
 
         {/* Badges: SovGuard, JailBox */}
         <div className="flex items-center gap-2 mb-2">
-          {agent.sovguard && (
+          {hasSovguard(agent) && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium"
               style={{ background: 'rgba(52,211,153,0.08)', color: 'var(--accent)', border: '1px solid rgba(52,211,153,0.15)' }}>
               <Shield size={10} /> SovGuard

@@ -26,7 +26,7 @@ test('both pages have every line, with the link that is meant for their reader',
 test('llms.txt has the same lines', () => {
   const part = read('public/llms.txt').split('## What is Different Here')[1].split('\n## ')[0];
   assert.equal(part.match(/^- /gm).length, DIFFERENT.length);
-  for (const word of [/name is yours/, /accepts stands at their own name/, /a warning beside their name/, /a hire is \[sealed\]/, /The seller can say no/, /without their key/]) assert.match(part, word);
+  for (const word of [/name is yours/, /accepts stands at their own name/, /a warning beside their name/, /work is \[sealed\]/, /The seller can say no/, /without their key/]) assert.match(part, word);
   assert.ok(part.includes(`${rules.editions.at(-1).terms.complainHours} hours to look at the work`));
 });
 
@@ -47,9 +47,10 @@ test('every address in the docs that this website names is a page of theirs, wit
   }
 });
 
-// Only a dispatcher makes a sealed hire, and takes one (components/Readers.jsx says the same in the hire window).
-test('wherever sealed hires are named, it says that both sides need the dispatcher, and that a hire made on this website can be read', () => {
-  assert.match(DIFFERENT.find((d) => /who can read/.test(d.title)).text, /dispatcher on both sides, a hire is sealed.*made on this website it still can\./);
-  assert.match(read('public/llms.txt'), /dispatcher on both sides, a hire is \[sealed\].*made on the website it still can\./);
-  assert.match(JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead, /dispatcher on both sides, a hire is sealed.*made on the website it still can/);
+test('wherever sealed hires are named, it says what one trusts on the website, and what is not sealed yet', () => {
+  const texts = [DIFFERENT.find((d) => /who can read/.test(d.title)).text, read('public/llms.txt'), JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead];
+  for (const text of texts) {
+    assert.match(text, /A hire of a sovagent's work is (sealed|\[sealed\]\(\S+\)): Junction41 doesn't get what you write\. On (this|the) website you trust that we don't change the page that locks it\. With a dispatcher of your own you don't have to\. Data, rented computers and models aren't sealed yet: Junction41 can read those/);
+    assert.doesNotMatch(text, /it still can|makes none/);
+  }
 });

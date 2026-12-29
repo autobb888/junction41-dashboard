@@ -122,6 +122,14 @@ const SOLD_IN_ANOTHER_WAY = ['SOLD_BY_DATASET', 'MODEL_NOT_A_LABOUR_JOB'];
 /** Does the server say that nobody can have this now? */
 export const isClosedNow = (service) => service.hireable === false && !SOLD_IN_ANOTHER_WAY.includes(service.hireBlockedReason);
 
+/** A listing can ask for SovGuard without there being one that checks it (`sovguardThere`): only both together are worth a mark. */
+export const hasSovguard = ({ sovguard, sovguardThere }) => Boolean(sovguard && sovguardThere);
+/** What that means for a hire, in a sentence. Null where nobody asks for one, and where the server doesn't say whether it is there. */
+export function sovguardSays({ sovguard, sovguardThere }) {
+  if (!sovguard || typeof sovguardThere !== 'boolean') return null;
+  return sovguardThere ? "SovGuard checks what you and the seller write and send. The seller asks for it. It doesn't find everything." : 'The seller asks for SovGuard, but there is none at the moment, so nothing is checked.';
+}
+
 /** How many a list has, by its answer's `meta`: "7 listed, 2 can be hired now". The server doesn't count more than so many. */
 export function listedText({ total, totalIsExact = true, hireableTotal }, category) {
   const listed = `${totalIsExact ? '' : 'More than '}${total.toLocaleString('en-US')} listed${category ? ` in ${category}` : ''}`;

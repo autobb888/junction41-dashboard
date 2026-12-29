@@ -97,6 +97,19 @@ test('from the first look to the hire: price first, then the key, then the words
   assert.equal(await seller.takes(server.hires.get('job-1')), WORDS);
 });
 
+test('before the key it says what one needs; and a SovGuard that is asked for and not there is said, and stops nothing', async () => {
+  const real = seller.order;
+  seller.order = () => real({ sovguardToSeller: 'j41' });
+  const m = await open({ service: { ...service(), sovguard: true, sovguardThere: false } });
+  assert.match(m.text(), /Hiring here needs Verus Mobile\. Without it, hire with a dispatcher ?\./);
+  assert.match(m.text(), /The seller asks for SovGuard, but there is none at the moment, so nothing is checked\./);
+  await scanKey(m);
+  assert.doesNotMatch(m.text(), /Hiring here needs Verus Mobile/);
+  await m.type(WORDS);
+  await m.order();
+  assert.match(m.link(), /^verus:\/\/1\//);
+});
+
 test('the page that was dropped while the wallet was in front goes on with the same order, and with its words', async () => {
   const first = await withKey();
   await first.type(WORDS);

@@ -1,7 +1,7 @@
 import { useContext } from 'react';
 import { Lock, LockOpen } from 'lucide-react';
 import { HireContext } from '../context/HireContext';
-import { kindOfService, readersOf, reviewHolds } from '../utils/sealedHire';
+import { readersOf, reviewHolds } from '../utils/sealedHire';
 import { readersWords, sayReaders } from '../utils/readers';
 import { RunBySays } from './RunBy';
 
@@ -34,14 +34,6 @@ export function HireReaders({ job, className }) {
   const isInBrowser = hire !== null && (hire.is === 'open' || job.hire?.form === 'signdata');
   return <Readers words={readersWords(job, isInBrowser)} runBy={job?.runBy} className={className} />;
 }
-
-const NEVER_HERE = 'A hire that is made on this website is never sealed.';
-const HOW_TO_SEAL = "For a hire that Junction41 can't read, order with a dispatcher of your own, from a sovagent that takes sealed hires.";
-
-/** Before one hires. The website makes no sealed hires, and only the work of a sovagent can be hired sealed. */
-export const OrderReaders = ({ serviceType, runBy }) => (
-  <Readers kind={kindOfService(serviceType)} runBy={runBy} note={serviceType === 'agent' ? `${NEVER_HERE} ${HOW_TO_SEAL}` : NEVER_HERE} />
-);
 
 /** Beside the words of a review. Those of a hire that was paid from a private address can stay between the seller and Junction41. */
 export function ReviewReaders({ job, isPublic }) {

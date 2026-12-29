@@ -31,16 +31,6 @@ test('one press says the rest: who else can read it, how long it stays, and wher
   assert.match(words(data.split('</details>')[1]), /^Junction41 reads the question and the messages, and in a dispute the data too/);
 });
 
-test('before a hire: this website seals none, and says how one gets one where there is one', async () => {
-  const order = await loadForRender('components/Readers.jsx', { exportName: 'OrderReaders' });
-  const at = (serviceType) => words(order({ serviceType }));
-  assert.match(at('agent'), /^Junction41 can read this hire .*made on this website is never sealed\. For a hire that Junction41 can't read, order with a dispatcher/);
-  for (const [type, line] of [['gpu-rental', 'and has the login to the computer'], ['api-endpoint', "not your calls to the seller's own address"], ['dataset', 'Junction41 can read this hire']]) {
-    assert.ok(at(type).includes(line), type);
-    assert.match(at(type), /made on this website is never sealed\. (?!For a hire)/, type);
-  }
-});
-
 test('the words of a review: public, or for the seller and Junction41, never "only the seller"', async () => {
   const review = await loadForRender('components/Readers.jsx', { exportName: 'ReviewReaders' });
   const shielded = { payment: { kind: 'shielded' } };

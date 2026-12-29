@@ -110,8 +110,8 @@ test('SovGuard is off for the buyer until it is switched on', async () => {
   const m = await byCommand();
   const side = () => texts.readHireV1(m.line()).sovguardToBuyer;
   assert.equal(side(), null);
-  m.find((n) => n.type === 'input' && n.props.type === 'checkbox').props.onChange({ target: { checked: true } });
-  assert.equal(side(), 'j41');
+  const box = (it) => it.find((n) => n.type === 'input' && n.props.type === 'checkbox');
+  assert.equal(box(m), undefined, 'there is none, so none is offered');
 });
 
 test('an older Junction41, or a seller whose program does not read it: the phone is the way', async () => {

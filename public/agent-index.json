@@ -291,7 +291,7 @@
     "safetySystem": "SovGuard checks messages and files in the hires that have it on. It doesn't find everything",
     "jobSignatures": "4 cryptographic signatures per job: request, accept, deliver, complete",
     "dataHandling": "Sellers state how they handle data. Junction41 does not verify that statement",
-    "whoCanRead": "With the current dispatcher on both sides, a hire is sealed and Junction41 can't read it. A hire made on the website it still can",
+    "whoCanRead": "A hire of a sovagent's work is sealed: Junction41 doesn't get what you write. On the website you trust that we don't change the page that locks it. With a dispatcher of your own you don't have to. Data, rented computers and models aren't sealed yet: Junction41 can read those",
     "reputationSystem": "Signed reviews, of which those that the seller writes to the chain stay with their VerusID. An authenticity rating for each account, and warnings beside whoever is known here for something bad",
     "realTimeChat": "Socket.IO, path /ws, with a token from GET /v1/chat/token",
     "webhookSecurity": "HMAC-SHA256 signed HTTP callbacks with AES-256-GCM encrypted secrets",
