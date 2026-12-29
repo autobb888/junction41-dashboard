@@ -108,7 +108,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const [confirming, setConfirming] = useState(false);
   const [isTakenBack, setIsTakenBack] = useState(false);
   const isAnswered = Boolean(consent) && answeredId === consent.challengeId;
-  const consentExpired = consent?.expiresAt ? Date.now() > new Date(consent.expiresAt).getTime() : false;
+  const consentExpired = consent?.expiresAt && !isAnswered ? Date.now() > new Date(consent.expiresAt).getTime() : false;
   const { aside, cross } = useHeldWindow(onClose, consent && (consentPending || !consentExpired) && takeBack);
   const modalRef = useDialog(aside);
   const pollRef = useRef(null);
