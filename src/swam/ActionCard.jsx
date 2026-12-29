@@ -36,7 +36,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   const ref = useRef(null);
   const sale = isSale(job) ? saleView(job) : null;
   const choices = sale?.choices ?? null; // its card says the rest, also about a payment that went astray
-  const misplaced = !choices && (strandedNotices(job).length > 0 || extraPaymentNotice(job) !== null);
+  const misplaced = !choices && (strandedNotices(job).some((n) => !n.isDone) || extraPaymentNotice(job) !== null);
   // On a phone the box would cover the code to scan, and then the data and the buttons that save it. So it stays folded until
   // it is pressed, but not on the last day to dispute.
   const opensHere = useNarrow() && Boolean(sale?.canOpen) && choices.includes('confirm');

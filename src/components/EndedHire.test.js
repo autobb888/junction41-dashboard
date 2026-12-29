@@ -81,6 +81,12 @@ test('the sovagent\'s part alone: the second way is tried by itself, and the fee
   assert.match(m.text(), /Did you also pay Junction41's fee, in a payment of its own\? Contact support to get it back\./);
 });
 
+test('the fee came too late, and stands with what goes back: it isn\'t asked for a second time', async () => {
+  await show(unpaid({ payment: { txid: TX, sellerRefund: { status: 'owed', message: RETURN }, paidTwice: [{ txid: 'cd'.repeat(32), part: 'fee', legId: 'hire:j1', amount: 0.05000123, status: 'owed', message: 'x' }] } }));
+  assert.match(m.text(), /Junction41 has your payment on record/);
+  assert.doesNotMatch(m.text(), /Did you also pay/);
+});
+
 test('the fee is on record already: only the sovagent\'s part is asked for', async () => {
   answers[PAY] = taken({ txid: TX, platformFeeTxid: 'cd'.repeat(32), sellerRefund: { message: RETURN } });
   await show(unpaid({ payment: { platformFeeTxid: 'cd'.repeat(32), platformFeeReturnNote: 'This hire ended because it wasn\'t paid in time. Contact support to get the platform fee part back.' } }));

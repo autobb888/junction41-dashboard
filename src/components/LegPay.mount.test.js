@@ -11,6 +11,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { codeOf, FEE_R, payCode, payCommandOf, SELLER_R } from '../test-utils/payCodes.js';
+import { readPayCode } from '../utils/payCode.js';
 
 const T1 = 'a'.repeat(64);
 const T2 = 'b'.repeat(64);
@@ -436,6 +437,16 @@ test('A-I2 job page: a part-paid top-up whose job moved on is shown to the buyer
   assert.equal(live.text().split('top-up that can no longer').length, 2, 'shown once on a live job');
 });
 
+test('job page: money for Junction41\'s part that counts for nothing is told until it is back, and then that it is', async () => {
+  const gone = { txid: T1, part: 'fee', legId: 'hire:j1', amount: 0.05000123, status: 'owed', message: 'That part was paid already. Junction41 sends it back to your VerusID.' };
+  const role = (m, words) => m.find((n) => ['alert', 'status'].includes(n.props.role) && m.textOf(n).includes(words))?.props.role;
+  const owed = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [gone] } }) });
+  assert.equal(role(owed, 'Junction41 sends it back to your VerusID.'), 'alert');
+  assert.match(owed.text(), new RegExp(T1));
+  const back = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, status: 'refunded', message: 'Junction41 returned this fee (transaction x).' }] } }) });
+  assert.equal(role(back, '0.05000123 VRSCTEST came for nothing. Junction41 returned this fee (transaction x).'), 'status');
+});
+
 test('A-I3 chat: an extension approved from the session-ending bar shows the invoice amounts too, never "undefined"', async () => {
   route(/\/budget-requests$/, ok([]));
   route(/\/v1\/jobs\/j1\/extensions$/, ok({ id: 'e8', status: 'approved' }), 'POST');
@@ -515,6 +526,25 @@ test('the 5% goes to Junction41, and that is what step 2 says', async () => {
   assert.match(text, /Send 0\.2500 VRSCTEST to Junction41\. That is its fee, 5% of the price\./);
   assert.doesNotMatch(text, /SovGuard address/);
   assert.ok(!text.includes(PAID_DIRECTLY), 'this part is not the seller\'s');
+});
+
+test('wherever Junction41\'s part is paid with a code, that code has the number of this part, and the seller\'s has none', async () => {
+  route(/\/pay-number$/, (_url, { leg }) => ok({ address: FEE_R, currency: 'VRSCTEST', amount: leg ? 0.10000007 : 0.25000042, number: leg ? 7 : 42, reason: null, payUntil: '2027-01-02T02:30:00.000Z', lastBlock: 1400090 })());
+  route(/\/payment-qr\?/, QR);
+  const amounts = (m) => m.hosts().filter((n) => n.props['data-qr']).map((n) => readPayCode(n.props['data-qr']).amountSats);
+  const both = await mountActions({ job: job({ status: 'accepted', payment: { verified: false } }) });
+  both.click(both.button('Scan QR to Pay'));
+  await flush();
+  assert.deepEqual(amounts(both), [500_000_000, 25_000_042]);
+  const second = await mountActions({ job: job({ status: 'accepted', payment: { txid: T1 } }) });
+  second.click(second.button("Pay Junction41's fee"));
+  await flush();
+  assert.deepEqual(amounts(second), [25_000_042]);
+  assert.deepEqual(posts(/pay-number$/).map((c) => c.body), [{}, {}]);
+  const more = await openExtension();
+  assert.deepEqual(amounts(more), [200_000_000, 10_000_007]);
+  assert.deepEqual(posts(/pay-number$/).at(-1).body, { leg: 'extension', legId: 'e1' });
+  assert.ok(!qrCalls().some((query) => query.startsWith('type=fee')), 'no code without the number is asked for');
 });
 
 test('Junction41\'s part is said to its last digit, wherever it is to be paid', async () => {

@@ -110,10 +110,11 @@ test('a signed code has to name Junction41 as its signer, with an end and withou
   assert.equal(paysThis(other, order, 'VRSC'), 'no', 'this page knows no signer for that coin');
 });
 
-test('an end and an answer address never come together, and a bare code has no end', () => {
+test('an end and an answer address never come together, and a code of Junction41 that nobody signed has no end', () => {
   const [ends, open] = [1400090, null].map((lastBlock) => invoiceBytes({ address: SELLER, sats: 5e8, lastBlock }));
   assert.equal(read(signedCode(ends, { answers: false })).lastBlock, 1400090);
-  for (const uri of [signedCode(ends), signedCode(open, { answers: false }), signedCode(ends, { answers: false, flags: 183 }), signedCode(open, { flags: 55 }), bareCode(ends), signedCode(invoiceBytes({ address: SELLER, sats: 5e8, lastBlock: 0, flags: 137 }), { answers: false })]) assert.equal(read(uri), null);
+  for (const uri of [signedCode(ends), signedCode(open, { answers: false }), signedCode(ends, { answers: false, flags: 183 }), signedCode(open, { flags: 55 }), signedCode(invoiceBytes({ address: SELLER, sats: 5e8, lastBlock: 0, flags: 137 }), { answers: false })]) assert.equal(read(uri), null);
+  assert.equal(paysThis(bareCode(ends), { address: SELLER, amountSats: 5e8 }, 'VRSCTEST'), 'no', 'only this page writes such a code, and then it knows the end');
   assert.deepEqual([codeEnds(payCode(SELLER, 5, { lastBlock: 1400090 })), codeEnds(payCode(SELLER, 5)), codeEnds(null), codeEnds({ deeplink: 'x' })], [true, false, false, false]);
 });
 

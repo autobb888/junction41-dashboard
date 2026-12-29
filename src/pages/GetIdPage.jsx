@@ -662,13 +662,14 @@ export default function GetIdPage() {
                 </div>
               </div>
 
-              {/* A payment counts only when the buyer's VerusID made it: the server refuses every other one. */}
+              {/* The seller's part counts only when the buyer's VerusID paid it. For Junction41's part the server gives a number, and then any wallet will do. */}
               <div className="bg-white/[0.03] border border-white/10 rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-1">💰 Before your first hire</h3>
                 <p className="text-xs text-gray-400">
                   The coins that came with your VerusID pay for changes to it, not for a hire.{' '}
                   <a href="https://docs.junction41.io/start/coins" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">Get test coins</a>{' '}
-                  for that. Pay from the wallet that holds this VerusID. A payment from another wallet doesn&apos;t count for the hire.
+                  for that. A hire has two parts to pay. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet it doesn&apos;t count.
+                  Only Junction41&apos;s fee can come from any wallet, also from an exchange.
                 </p>
               </div>
 

@@ -1,19 +1,22 @@
 import { useContext, useState, useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import AddressUnknown from './AddressUnknown';
+import CopyButton from './CopyButton';
 import OtherWallet from './OtherWallet';
 import SignCopyButtons from './SignCopyButtons';
 import { HireContext } from '../context/HireContext';
 import { usePayLink } from '../hooks/usePayLink';
+import { usePayNumber } from '../hooks/usePayNumber';
 import { payConversionText } from '../utils/paymentQrCopy';
 import { coinsText } from '../utils/currency';
+import { formatDateTime, hasPassed } from '../utils/date';
+import { keepAsking } from '../utils/keepAsking';
 import { legQrQuery } from '../utils/legPay';
 import { makePayCodes } from '../utils/makePayCode';
-import { codeEnds, NO_RIGHT_CODE, RENEW_MS, toSats, WRONG_CODE } from '../utils/payCode';
+import { codeEnds, NO_RIGHT_CODE, toSats, WRONG_CODE } from '../utils/payCode';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { apiErrorMessage } from '../utils/paymentState';
-import { slowingDown } from '../utils/slowingDown';
 import { usePausedRef } from '../context/PausedContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -35,6 +38,7 @@ const NO_CODE_YET = 'There is no code for this payment at the moment. This page 
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
  * For a sealed hire that is open here (HireContext, `isOwn`) this page writes code and command itself, and asks Junction41 for neither.
+ * So it does for Junction41's own part (type "fee") of every hire, when that has a number (hooks/usePayNumber.js): then any wallet can pay it.
  */
 export default function PaymentQR({ jobId, type, address, payee = payeeText(), amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
   const [answer, setAnswer] = useState(null);
@@ -45,42 +49,34 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
   const paused = usePausedRef();
   const query = legQrQuery(type, leg);
   const of = `${jobId} ${query} ${address} ${amount}`; // the payment that an answer is for: a hire can get another address
-  const amountSats = toSats(amount);
-  const { isOwn } = useContext(HireContext);
-  const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = isOwn ? { qrData: makePayCodes({ address, amountSats }, currency) ?? {} } : answer?.of === of ? answer : {};
-  const { link, other, wrong } = usePayLink(qrData, { address, amountSats });
+  const plainSats = toSats(amount);
+  const isFee = type === 'fee';
+  const given = usePayNumber(jobId, leg, isFee ? { address, amountSats: plainSats, currency } : null);
+  const isNumbered = Boolean(given?.amountSats);
+  const { amountSats, lastBlock } = isNumbered ? given : { amountSats: plainSats, lastBlock: null };
+  const isOwn = useContext(HireContext).isOwn || isNumbered;
+  const isWaiting = given === undefined || Boolean(given?.refused);
+  const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = isWaiting ? { qrError: given?.refused }
+    : isOwn ? { qrData: makePayCodes({ address, amountSats, lastBlock }, currency) ?? {} } : answer?.of === of ? answer : {};
+  const { link, other, wrong } = usePayLink(qrData, { address, amountSats, lastBlock });
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
-    if (address === null || isOwn) return undefined;
-    let mounted = true;
-    let asking = false;
-    let timer = null;
-    let renewal = null;
-    const look = () => { if (!asking && !paused.current && document.visibilityState !== 'hidden') fetchQr(); };
-    async function fetchQr() {
-      asking = true;
+    if (address === null || isOwn || isWaiting) return undefined;
+    const ask = async () => {
       const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' }).catch(() => null);
-      const data = await res?.json().catch(() => null);
-      asking = false;
-      if (!mounted) return;
-      clearInterval(renewal);
+      return { res, data: await res?.json().catch(() => null) };
+    };
+    return keepAsking(ask, ({ res, data }) => {
       if (!res || res.status >= 500) {
         const isWrong = data?.error?.code === 'PAY_CODE_MISMATCH';
         setAnswer((was) => (was?.of === of && was.qrData && !isWrong ? was : { of, isAskedAgain: true, notRight: isWrong }));
-        timer ??= setInterval(slowingDown(look), 5000);
-        return;
+        return 'soon';
       }
-      clearInterval(timer);
-      timer = null;
       setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
-      if (!codeEnds(data?.data)) return;
-      const due = Date.now() + RENEW_MS;
-      renewal = setInterval(() => { if (Date.now() >= due) look(); }, 30_000);
-    }
-    fetchQr();
-    return () => { mounted = false; clearInterval(timer); clearInterval(renewal); };
-  }, [jobId, query, of, address, paused, isOwn]);
+      return codeEnds(data?.data) && 'later';
+    }, paused);
+  }, [jobId, query, of, address, paused, isOwn, isWaiting]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;
@@ -196,8 +192,13 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
 
   if (wrong) return <p role="alert" className="text-sm text-red-400">{WRONG_CODE}</p>;
 
+  const asked = shown(amountSats / 1e8);
   return (
     <div className="flex flex-col items-center gap-3">
+      <p className="text-xs text-center text-amber-400">
+        {isNumbered ? "Only Junction41's part can come from any wallet, also from an exchange or a private address. The seller's part counts only from the VerusID you're signed in with."
+          : "Pay this part from the VerusID you're signed in with. A payment from another wallet doesn't count for it."}
+      </p>
       <div className="bg-white p-3 rounded-lg max-w-full">
         {link ? (
           <QRCode value={link} size={300} level="L" title="Payment QR" style={{ height: 'auto', maxWidth: '100%' }} />
@@ -208,15 +209,20 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
         )}
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-        Scan the code with Verus Mobile to pay <span className="text-white font-medium">{shown(amount)}</span>.
+        Scan the code with Verus Mobile to pay <span className="text-white font-medium">{asked}</span>.
         {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
         It works with the experimental deeplink switch left off.
       </p>
-      <p className="text-xs text-center text-amber-400">
-        Pay from the VerusID you're signed in with. A payment from another wallet isn't recognised yet.
-      </p>
+      {isNumbered && (
+        <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
+          From another wallet, send <span className="text-white font-medium">{asked}</span>{' '}
+          <CopyButton text={coinsText(amountSats / 1e8)} label="Copy" name="Copy the amount" />{' '}to the address below.
+          {` Exactly this amount has to arrive, in a payment of its own${hasPassed(given.payUntil) ? '' : `, before ${formatDateTime(given.payUntil)}`}. The last digits show that it's yours. Money that has to go back goes to your VerusID, whoever paid.`}
+        </p>
+      )}
       <div className="w-full bg-gray-950 rounded p-2 text-center">
         <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
+        {isNumbered && <CopyButton text={address} label="Copy" name="Copy the address" className="mt-1" />}
       </div>
       {/* Final fix wave (lane D I-4): the link shows at every width. A phone in landscape, a foldable or a tablet is
           768 px or wider and cannot scan its own screen; hiding the link there left no way to pay.

@@ -195,7 +195,12 @@ export function strandedNotices(job) {
     message: `${wentToRevoked(p, job.currency, job.runBy)} ${p.message || strandedReturn(job.runBy)}`,
     txids: [p.txid].filter((t) => isTxid(t)),
   }));
-  return [...react, ...ext, ...revoked];
+  // What came for Junction41's part by the amount that only this part had, and counts for nothing: too late, twice, or beside something else in one payment.
+  const forNothing = (Array.isArray(again) && !job.sale ? again : []).filter((p) => p?.part === 'fee' && p.legId).map((p) => {
+    const isDone = p.status === 'refunded';
+    return { id: `${p.legId} ${p.txid}`, message: `${isDone ? `${amountText(p.amount)} ${job.currency ?? ''} came for nothing. ` : ''}${p.message}`, txids: [p.txid].filter((t) => isTxid(t)), ...(isDone && { isDone }) };
+  });
+  return [...react, ...ext, ...revoked, ...forNothing];
 }
 
 /**
