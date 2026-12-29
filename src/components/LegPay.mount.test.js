@@ -581,3 +581,20 @@ test('where only the fee is still to be paid, nothing is said of paying the sell
   assert.deepEqual(qrCalls(), ['type=fee&leg=rework&legId=rw1']);
   assert.ok(!m.text().includes(PAID_DIRECTLY));
 });
+
+test('the prices of tokens say what more time costs on top, on the page of the job and in the chat', async () => {
+  route(/\/budget-requests$/, ok([]));
+  for (const [agentMarkup, adjustedPrice, says] of [[1, 5.05, '5 VRSCTEST per batch. More time costs 1% on top: 5.05 VRSCTEST per batch'], [7, 5.35, '5 VRSCTEST per batch. More time costs 7% on top: 5.35 VRSCTEST per batch'], [0, 5, '5 VRSCTEST per batch'], [null, 5, '5 VRSCTEST per batch']]) {
+    const pricing = { servicePrice: 5, agentMarkup, adjustedPrice, tokenLimit: null };
+    const page = await mountActions({ job: job({ pricing }) });
+    page.click(page.button('Request Extension'));
+    const chat = await mountChat({ pricing });
+    chat.act(() => globalThis.__sock.fire('session_ending', { requestedBy: 'iSeller', reason: 'done' }));
+    chat.click(chat.button('Extend Session'));
+    for (const m of [page, chat]) {
+      const text = m.text().replace(/\s+/g, ' ');
+      assert.ok(text.includes(says), text);
+      assert.doesNotMatch(text, agentMarkup ? /markup/i : /markup|on top/i);
+    }
+  }
+});

@@ -114,6 +114,17 @@ test('a listing that asks for a SovGuard that is not there says so in words, and
   assert.doesNotMatch((await page({}, { serviceType: 'agent', sovguard: false, sovguardThere: false })).text(), /SovGuard/);
 });
 
+test('what more time costs on top stands with the seller and with each listing of their work, in the same words', async () => {
+  const seen = (...of) => { routes = []; return page(...of); };
+  const times = (m) => m.text().replace(/\s+/g, ' ').match(/More time costs \d+% on top/g) ?? [];
+  for (const percent of [1, 7]) assert.deepEqual(times(await seen({ markup: percent }, { markup: percent })), Array(3).fill(`More time costs ${percent}% on top`));
+  for (const none of [0, null]) {
+    const m = await seen({ markup: none }, { markup: none });
+    assert.doesNotMatch(m.text(), /more time|markup/i, String(none));
+  }
+  assert.equal(times(await seen({}, { markup: 7, serviceType: 'gpu-rental' })).length, 0);
+});
+
 test('unpaid refunds are shown, pending ones as a note', async () => {
   const m = await page({ refunds: { unpaid: 2, pending: 1 } }, {});
   assert.match(m.text(), /Unpaid refunds: 2 \(1 more pending\)/);

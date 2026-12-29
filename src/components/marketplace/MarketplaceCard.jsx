@@ -6,7 +6,8 @@ import PublicRating from './PublicRating';
 import { listingSummary } from '../../utils/authenticity';
 import KindBadge from './KindBadge';
 import UseInChat from './UseInChat';
-import { hasSovguard, listingPrice, perMillion } from '../../utils/listing';
+import { hasSovguard, isWork, listingPrice, perMillion } from '../../utils/listing';
+import { moreTimeText } from '../../utils/moreTime';
 import { hireCurrencies } from '../../utils/hirePrice';
 import { Shield, Terminal, Cpu, Lock, EyeOff, Globe } from 'lucide-react';
 import AwayLink from '../AwayLink';
@@ -50,6 +51,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const otherCurrencies = hireCurrencies(service).length - 1; // each once, also where the listing names it twice
   const isGpuRental = service.serviceType === 'gpu-rental';
   const isCompute = isApiEndpoint || isGpuRental;
+  const moreTime = isWork(service) && moreTimeText(service.markup);
   const proxyModels = isApiEndpoint && Array.isArray(service.modelPricing)
     ? service.modelPricing
     : [];
@@ -185,14 +187,9 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
               {model}
             </span>
           ))}
-          {service.markup && service.markup > 1 && (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono"
-              style={{ background: 'rgba(251,191,36,0.08)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.15)' }}>
-              {service.markup}x
-            </span>
-          )}
         </div>
       )}
+      {moreTime && <p className="text-xs mb-3" style={{ color: 'var(--text-tertiary)' }}>{moreTime}</p>}
 
       {/* Footer: price + block */}
       <div className="flex items-center justify-between pt-2" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>

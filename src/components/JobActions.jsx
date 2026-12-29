@@ -31,6 +31,7 @@ import { payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
+import { tokenPriceText } from '../utils/moreTime';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
@@ -473,7 +474,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
         {p?.adjustedPrice > 0 && (
           <div className="rounded-lg p-3 space-y-1" style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
             <p className="text-xs font-medium" style={{ color: 'var(--accent-purple)' }}>
-              Token Pricing — {p.servicePrice} {job.currency}/batch{p.agentMarkup > 0 ? ` + ${p.agentMarkup}% markup` : ''} = {p.adjustedPrice} {job.currency}
+              Tokens: {tokenPriceText(p, job.currency)}
             </p>
             <div className="flex gap-3 flex-wrap">
               {[10000, 50000, 100000].map(tokens => {

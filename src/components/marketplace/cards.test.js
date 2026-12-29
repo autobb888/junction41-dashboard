@@ -69,6 +69,17 @@ test("a card says that it can't be hired now, where the server says so, but not 
   }
 });
 
+test('a card says what more time costs on top, for every percent above 0 and never as a factor', () => {
+  for (const [markup, says] of [[1, 'More time costs 1% on top'], [7, 'More time costs 7% on top'], [0, null], [null, null]]) {
+    for (const models of [[], ['a-model']]) {
+      const text = show('grid', { ...service, models, markup }).text();
+      if (says) assert.ok(text.includes(says), `${markup}: ${text}`);
+      assert.doesNotMatch(text, says ? /\dx\b|markup/i : /more time|\dx\b|markup|% on top/i, String(markup));
+    }
+  }
+  assert.doesNotMatch(show('grid', { ...service, serviceType: 'api-endpoint', kind: 'compute', markup: 7 }).text(), /more time/i, 'only the work of a sovagent has a time');
+});
+
 test('a long title is cut after three lines: Tailwind finds a class only where it stands by itself', () => {
   assert.match(readFileSync(new URL('./CardNames.jsx', import.meta.url), 'utf8'), /[ '"]line-clamp-3[ '"]/);
 });

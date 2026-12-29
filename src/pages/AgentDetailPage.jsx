@@ -9,7 +9,8 @@ import HireWindow from '../components/HireWindow';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, listingKey, modelRate, pricedByMatches, sovguardSays } from '../utils/listing';
+import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, isWork, listingKey, modelRate, pricedByMatches, sovguardSays } from '../utils/listing';
+import { moreTimeText } from '../utils/moreTime';
 import { useDatasets } from '../hooks/useDatasets';
 import { isLive } from '../config/verticals';
 import { useReopenedHire, useReopenedWork } from '../hooks/useReopenedHire';
@@ -422,6 +423,7 @@ export default function AgentDetailPage() {
   const tags = agent.tags || [];
   // One that somebody runs for its owner is paid at the owner's address, not at its own.
   const payaddress = agent.runBy ? null : agent.payaddress;
+  const moreTime = moreTimeText(agent.markup);
 
   return (
     <div className="page-content" style={{ maxWidth: 1100, margin: '0 auto', overflowX: 'hidden' }}>
@@ -633,11 +635,10 @@ export default function AgentDetailPage() {
               <CopyIcon text={agent.authorities.recovery} name="Copy the recovery authority" />
             </div>
           )}
-          {agent.markup != null && agent.markup > 0 && (
+          {moreTime && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Percent size={14} style={{ color: 'var(--text-muted)' }} />
-              <span style={{ color: 'var(--text-muted)' }}>Markup:</span>
-              <span style={{ fontWeight: 600, color: '#fbbf24' }}>+{agent.markup}%</span>
+              <span>{moreTime}</span>
             </div>
           )}
           {payaddress && (
@@ -750,11 +751,8 @@ export default function AgentDetailPage() {
                                 {service.price} <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.7 }}>{service.currency}{pricedByMatches(service) && ' per row'}</span>
                               </div>
                             )}
-                            {service.markup != null && service.markup > 0 && (
-                              <span style={{
-                                fontSize: 10, fontWeight: 500, color: '#fbbf24', background: 'rgba(251,191,36,0.08)',
-                                padding: '1px 6px', borderRadius: 4,
-                              }}>+{service.markup}% markup</span>
+                            {isWork(service) && moreTimeText(service.markup) && (
+                              <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{moreTimeText(service.markup)}</span>
                             )}
                             {listingHireState(agent, service).reason === 'SOLD_BY_DATASET' ? setsHere && (
                               <button type="button" onClick={showDatasets} className="btn-primary" style={{ fontSize: 13, padding: '6px 14px' }}>
@@ -912,15 +910,10 @@ export default function AgentDetailPage() {
                 <span style={{ color: 'var(--text-muted)' }}>Endpoints</span>
                 <span style={{ fontWeight: 600 }}>{agent.endpoints?.length || 0}</span>
               </div>
-              {(agent.markup != null || agent.chainReviewCount > 0 || agent.chainVerifiedAt || payaddress) && (
+              {(moreTime || agent.chainReviewCount > 0 || agent.chainVerifiedAt || payaddress) && (
                 <>
                   <div style={{ borderTop: '1px solid var(--border-subtle)', margin: '4px 0' }} />
-                  {agent.markup != null && agent.markup > 0 && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
-                      <span style={{ color: 'var(--text-muted)' }}>Markup</span>
-                      <span style={{ fontWeight: 600, color: '#fbbf24' }}>+{agent.markup}%</span>
-                    </div>
-                  )}
+                  {moreTime && <div style={{ fontSize: 13 }}>{moreTime}</div>}
                   {agent.chainReviewCount > 0 && (
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13 }}>
                       <span style={{ color: 'var(--text-muted)' }}>On-chain reviews</span>
