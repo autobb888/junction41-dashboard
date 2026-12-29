@@ -101,19 +101,39 @@ const WORDS = {
   HIRE_ANSWER_UNPROVEN: "Junction41 says that the seller answered, but the seller's signature for that isn't here. Don't agree to it.",
   HIRE_ANSWER_WORDLESS: "The seller's answer came without words. Its numbers are only what Junction41 says.",
   HIRE_ANSWER_DIFFERS: "What Junction41 shows as the seller's answer isn't what the seller wrote to you. Don't agree to it. Ask the seller.",
+  // A step that the phone signs
+  STEP_TEXT_WRONG: "Junction41 didn't take this step as it was written, so nothing was done. Look whether the clock of this device is right, and try again.",
+  NOT_ON_A_PHONE: "There is a warning about the seller that your phone can't show yet, so it wasn't asked. That is our fault. Tell us.",
+  MINUTES_DIFFER: 'This amount adds another time than it did a moment ago. Nothing was asked for. Try again, and look at the minutes.',
+  DISPUTE_EXISTS: 'There is a dispute about this hire already.',
+  NO_REWORK_OFFER: "The seller's offer isn't there any more. Nothing was agreed.",
+  REVIEW_WINDOW_EXPIRED: 'The time for a dispute about this hire is over.',
+  AMOUNT_EXCEEDS_SERVICE_PRICE: 'That is far more than this hire costs, so Junction41 takes no such offer. Nothing was asked for. Name less.',
+  IDENTITY_REVOKED: "Your VerusID is revoked, so what it signs doesn't count. Nothing was done.",
+  INVALID_SIGNATURE: "The signature of your phone doesn't fit, so nothing was done. Try again, and choose the VerusID that you are signed in with.",
+  VERIFICATION_UNAVAILABLE: "Junction41 can't check signatures right now, so nothing was done. Try again in a few minutes.",
   // What Junction41 says that somebody did
   HIRE_EVENT_UNPROVEN: "Junction41 says so, but the signature under it isn't theirs. It doesn't count.",
   HIRE_SIGNATURE_UNCHECKED: "The signature under it can't be checked right now.",
 };
-/** What the sealing itself refuses, by what it means for the person. */
+const CHANGED = 'This hire changed in the meantime, so nothing was done. Look at it, and try again if it is still needed.';
+const NO_WORDS_YET = "Junction41 doesn't have the words to this step yet, so nothing was done. Try again.";
+const NOT_IN_A_BLOCK = "A payment for this hire isn't in a block yet, so nothing was done. Try again when it is.";
+const NOT_TO_BE_PAID = "The price that the seller named for this can't be paid here, so nothing was agreed. The seller has to answer again.";
+/** What the sealing itself refuses, by what it means for the person; and the same for what Junction41 refuses of a step. */
 const GROUPS = [
   [OTHER_ORDER, ['HIRE_LINE', 'HIRE_LINE_VERSION', 'HIRE_LINE_READABLE', 'HIRE_LINE_OTHER_HIRE', 'HIRE_PACKET_FORM', 'HIRE_PACKET_CHANGED', 'HIRE_WRAP_CHANGED', 'HIRE_BUYER_KEY_CHANGED', 'HIRE_BUYER_KEY_UNUSABLE', 'HIRE_NOT_OPENED', 'HIRE_TEXT_CHANGED']],
   [OTHER_ANSWER, ['HIRE_ACCEPT_OTHER_HIRE', 'HIRE_SELLER_KEY_CHANGED', 'HIRE_SELLER_KEY_UNUSABLE', 'HIRE_SWRAP_CHANGED', 'HIRE_ACCEPT_NOT_OPENED', 'HIRE_KEYS_DIFFER']],
   [WRONG_KEY, ['SELLER_KEY_WRONG']],
+  [CHANGED, ['INVALID_STATUS', 'INVALID_STATE', 'STATE_CONFLICT', 'CONFLICT', 'REQUEST_CHANGED', 'DISPUTE_CHANGED', 'DISPUTE_ANSWERED', 'NOT_DISPUTED']],
+  [NO_WORDS_YET, ['REASON_FRAME_MISSING', 'WORDS_FRAME_MISSING']],
+  [NOT_IN_A_BLOCK, ['PAYMENT_HOLD', 'PAYMENT_NOT_MINED', 'HIRE_PAYMENT_UNSETTLED']],
+  [NOT_TO_BE_PAID, ['REWORK_COST_ABOVE_MAXIMUM', 'REWORK_COST_BELOW_MINIMUM']],
   [STAYS_SHUT, ['HIRE_FRAME_FORM', 'HIRE_FRAME_OTHER_HIRE', 'HIRE_FRAME_OWN', 'HIRE_FRAME_SIGNATURE', 'HIRE_FRAME_NOT_OPENED', 'HIRE_FRAME_COMMIT', 'HIRE_FRAME_KIND', 'HIRE_FILES_FORM']],
 ];
 for (const [text, codes] of GROUPS) for (const code of codes) WORDS[code] = text;
 WORDS.HIRE_FILE_TOO_LARGE = WORDS.FILE_TOO_LARGE;
+WORDS.INVALID_TIMESTAMP = WORDS.STEP_TEXT_WRONG;
 
 /** Those that nobody may miss: each stands over every page until the person has closed it (useAlarm). */
 const ALARMS = ['KEY_REQUEST_WRONG', 'SIGN_REQUEST_WRONG', 'HIRE_VIEW_DIFFERS', 'ACCEPT_UNSIGNED', 'HIRE_ACCEPT_OTHER', 'HIRE_ASK_AGAIN', ...GROUPS.slice(0, 3).flatMap(([, codes]) => codes)];

@@ -39,15 +39,15 @@ function unpaidLeg(job) {
 
 /**
  * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
- * arrive over the chat, time asked for or agreed (JobActions reads those), the dispute's current step, whether promised work
+ * arrive over the chat (in a sealed hire `isPriceAsked`), time asked for or agreed (JobActions reads those), the dispute's current step, whether promised work
  * is late (`isLate`), and the seller's count for a dataset hire.
  */
-export function needsYou(job, { budgetRequests = [], extensionRequests = 0, extensionsToPay = 0, disputeAction = null, isLate = false, datasetAnswer } = {}) {
-  const label = needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer });
+export function needsYou(job, { budgetRequests = [], isPriceAsked = false, extensionRequests = 0, extensionsToPay = 0, disputeAction = null, isLate = false, datasetAnswer } = {}) {
+  const label = needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer });
   return label ? { label } : null;
 }
 
-function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer }) {
+function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer }) {
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
   if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
@@ -60,7 +60,7 @@ function needsLabel(job, { budgetRequests, extensionRequests, extensionsToPay, d
   if (halfPaidExtensions(job).length > 0) return 'Finish paying for more time';
   if (extensionsToPay > 0) return 'Pay for more time';
   if (ambiguityNotice(job)) return 'Tell us which payment this was';
-  if (budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
+  if (isPriceAsked || budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';
   if (job.status === 'rework' && isLate) return 'Promised work is late'; // the buyer can complain again

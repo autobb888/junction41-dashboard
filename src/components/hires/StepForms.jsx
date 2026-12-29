@@ -1,0 +1,62 @@
+import { useId } from 'react';
+import { NATIVE_CURRENCY } from '../../utils/currency';
+import { MOST } from '../../utils/ruleNumbers';
+
+const GO = 'Go on with your phone';
+
+/** No <form>: Enter must not send words that somebody is still writing. */
+function Form({ canGo, onGo, onCancel, children }) {
+  return (
+    <div className="step-box step-form">
+      {children}
+      <div className="step-buttons">
+        <button type="button" className="btn-primary text-sm" disabled={!canGo} onClick={onGo}>{GO}</button>
+        <button type="button" className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+function Words({ label, value, onChange }) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <textarea id={id} rows={3} maxLength={MOST.reason} value={value} onChange={(e) => onChange(e.target.value)} />
+    </>
+  );
+}
+
+const isAmount = (text) => /^\d+(?:\.\d{1,8})?$/.test(text) && Number(text) > 0;
+
+/** Each gives `onGo` the step for the phone. What was typed stays in `draft`, which the page has and nothing keeps. */
+export function Complaint({ draft, onDraft, onGo, onCancel }) {
+  const text = draft.text.trim();
+  return (
+    <Form canGo={Boolean(text)} onGo={() => onGo({ action: 'dispute', text })} onCancel={onCancel}>
+      <Words label="What is wrong?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
+      <p className="dataset-hint">The seller gets these words, sealed, as soon as you go on. The dispute is open once your phone has approved it.</p>
+    </Form>
+  );
+}
+
+export function MoreTime({ draft, onDraft, onGo, onCancel }) {
+  const id = useId();
+  const [text, amount] = [draft.text.trim(), draft.amount.trim()];
+  return (
+    <Form canGo={Boolean(text) && isAmount(amount)} onGo={() => onGo({ action: 'more', text, amount })} onCancel={onCancel}>
+      <label htmlFor={id}>{`What do you offer for it, in ${NATIVE_CURRENCY}?`}</label>
+      <input id={id} type="text" inputMode="decimal" autoComplete="off" value={draft.amount} onChange={(e) => onDraft({ ...draft, amount: e.target.value })} />
+      <Words label="What do you need the time for?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
+      <p className="dataset-hint">The seller gets these words, sealed, as soon as you go on, and is asked once your phone has approved it. If they say yes, you pay the amount and Junction41&apos;s fee.</p>
+    </Form>
+  );
+}
+
+export function TakeBack({ onGo, onCancel }) {
+  return (
+    <Form canGo onGo={() => onGo({ action: 'dispute_withdraw' })} onCancel={onCancel}>
+      <p>If you take it back, this hire ends, nothing goes back to you, and you can&apos;t open another dispute.</p>
+    </Form>
+  );
+}

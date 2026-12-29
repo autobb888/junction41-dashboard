@@ -7,15 +7,15 @@ import { useHireFailed } from './useHireFailed';
 const AGAIN_MS = 10_000;
 /** The words of a request come a moment before the request itself. */
 const FOLLOWS_MS = 45_000;
-const NOTHING = { toPay: [] };
+const NOTHING = { can: {}, asked: null, asks: [], mine: [], answer: null, toPay: [] };
 
 /**
- * What comes after the order in a sealed hire that is open here (src/hires/steps.js): { toPay, problem, look }.
+ * What comes after the order in a sealed hire, as the worker held it (src/hires/steps.js, `look`): { can, asked, asks, mine, answer, toPay, problem, look }.
  *
  * It looks when `changed` changes, for a moment after that, and as long as something waits for somebody: no event says that the seller agreed, or that a
- * payment was counted. `isOpen` false: nothing is asked, and nothing of this is there.
+ * payment was counted. `isKnown` false: nothing is asked, and nothing of this is there.
  */
-export function useSealedSteps(jobId, { isOpen, changed }) {
+export function useSealedSteps(jobId, { isKnown, changed }) {
   const failed = useHireFailed();
   const paused = usePausedRef();
   const [state, setState] = useState(NOTHING); // { of, … }
@@ -38,19 +38,19 @@ export function useSealedSteps(jobId, { isOpen, changed }) {
   }
 
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isKnown) return undefined;
     look();
     setUntil(Date.now() + FOLLOWS_MS);
     return () => { now.current = null; };
-  }, [jobId, isOpen, changed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobId, isKnown, changed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const is = isOpen && state.of === jobId ? state : NOTHING;
-  const isWaiting = Boolean(is.problem) || is.toPay.length > 0;
+  const is = isKnown && state.of === jobId ? state : NOTHING;
+  const isWaiting = Boolean(is.problem) || is.toPay.length + is.mine.length > 0;
   useEffect(() => {
-    if (!isOpen) return undefined;
+    if (!isKnown) return undefined;
     const timer = setInterval(() => { if (!paused.current && (isWaiting || Date.now() < until)) look(); }, AGAIN_MS);
     return () => clearInterval(timer);
-  }, [jobId, isOpen, isWaiting, until, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobId, isKnown, isWaiting, until, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { ...is, look };
 }

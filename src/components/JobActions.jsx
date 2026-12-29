@@ -619,7 +619,7 @@ export default function JobActions(props) {
   return isSale(props.job) ? <SaleActions {...props} /> : <WorkActions {...props} />;
 }
 
-const NO_STEPS = { panelOpen: false, extensionRequests: 0, extensionsToPay: 0 };
+const NO_STEPS = { panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0 };
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
 function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
@@ -633,9 +633,11 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const sealed = isSealed(job); // what needs words or a key is done by its own programs
   const { hire, why } = useContext(HireContext); // a sealed hire that its buyer has open here, and why it can't be paid
   const isMineSealed = sealed && isBuyer; // what comes after its order is done in SealedSteps, and nothing of it by Junction41's word
+  /** A hire that a program made has its keys there, and in no wallet: what goes without them is done as in any other hire. */
+  const bySteps = isMineSealed && (hire?.is === 'open' || job.hire?.form === 'signdata');
   const [steps, setSteps] = useState(NO_STEPS);
   const isOpenHere = hire?.is === 'open';
-  const note = isOpenHere ? openNote(job, hire) : sealedNote(job, isBuyer);
+  const note = isOpenHere ? openNote(job, hire) : bySteps ? null : sealedNote(job, isBuyer);
   const canReject = job.status === 'delivered' && (!sealed || (isWritable(hire) && Boolean(hire.delivery) && !hire.delivery.code));
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
   const reworkPay = isMineSealed ? null : reworkPayment(job, isBuyer);
@@ -682,9 +684,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const panelOpen = Boolean(signPanel) || showDisputeModal || steps.panelOpen;
   const extensionRequests = pendingExts.length + steps.extensionRequests;
   const extensionsToPay = agreedExts.length + steps.extensionsToPay;
+  const { budgetRequests } = steps;
   useEffect(() => {
-    onStateChange?.({ panelOpen, extensionRequests, extensionsToPay, extensions });
-  }, [panelOpen, extensionRequests, extensionsToPay, extensions, onStateChange]);
+    onStateChange?.({ panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions });
+  }, [panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions, onStateChange]);
 
   async function openDispute() {
     if (['disputed', 'rework'].includes(job.status)) {
@@ -764,7 +767,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // A command typed in the swam manager opens what its button below opens. A panel already open is left as it is: a
   // signature may be half typed in it.
   useEffect(() => {
-    if (!ask || !isBuyer) return;
+    if (!ask || !isBuyer || bySteps) return; // SealedSteps does it
     if (sealed && ask === 'time') return;
     if (ask === 'dispute') openDispute();
     else if (!signPanel && ask === 'confirm') setSignPanel({ action: 'complete', type: 'complete-phone' });
@@ -1027,7 +1030,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
         {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
-        {isBuyer && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
+        {isBuyer && !bySteps && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button
               onClick={() => {
@@ -1051,16 +1054,16 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             >
               Confirm with Verus Mobile
             </button>
-            {canReject && (
-              <button
-                onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
-                disabled={loading}
-                className="btn-danger text-sm"
-              >
-                Reject Delivery
-              </button>
-            )}
           </>
+        )}
+        {isBuyer && canReject && !signPanel && !steps.panelOpen && (
+          <button
+            onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
+            disabled={loading}
+            className="btn-danger text-sm"
+          >
+            Reject Delivery
+          </button>
         )}
 
         {/* Cancel (buyer, requested only) */}
@@ -1071,7 +1074,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Dispute — buyer can file during in_progress, delivered, or paused, and again once the work that was promised is late */}
-        {isBuyer && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
+        {isBuyer && !bySteps && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
           <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
             Dispute
           </button>
@@ -1085,7 +1088,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Rework offer — buyer side */}
-        {isBuyer && job.status === 'disputed' && (
+        {isBuyer && !bySteps && job.status === 'disputed' && (
           <button onClick={openDispute} disabled={loading} className="text-sm px-3 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20">
             {isOwnComplaint(job, dispute) ? 'The seller complained' : 'View Dispute'}
           </button>
@@ -1106,7 +1109,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         </div>
       ))}
 
-      {isMineSealed && hire && !signPanel && <SealedSteps job={job} news={extensionsVersion} onUpdate={onUpdate} onState={setSteps} />}
+      {bySteps && !signPanel && <SealedSteps job={job} news={extensionsVersion} command={ask} onUpdate={onUpdate} onState={setSteps} />}
 
       {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
       {!signPanel && agreedExts.map((e) => (

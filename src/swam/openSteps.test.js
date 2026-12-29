@@ -3,12 +3,15 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { hirePage, PERSON } from '../test-utils/hirePage.js';
 import { agree } from '../test-utils/hireSteps.js';
+import { holds } from '../test-utils/holds.js';
+import { tinyIdb } from '../test-utils/tinyIdb.js';
 import { idOf } from '../test-utils/phone.js';
 import { makePayCodes } from '../utils/makePayCode.js';
 
 const THIEF = idOf('a thief');
+const needs = () => globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs?.label ?? null;
 const p = hirePage();
-const { running, news, text, button, press, type, codes, asked, alarms, later, view } = p;
+const { running, news, text, button, press, type, field, codes, asked, alarms, later, view } = p;
 beforeEach(p.start);
 afterEach(p.stop);
 
@@ -119,6 +122,7 @@ test('what Junction41 tells over the chat of a higher price draws no card and no
   await p.settle();
   assert.doesNotMatch(text(), /Trust me|asks for 9/);
   assert.ok(!button('approve'));
+  assert.equal(needs(), null);
 });
 
 test('going on after a pause is paid by the fee of the listing that was signed for, or not here', async () => {
@@ -163,4 +167,210 @@ test('while Junction41 is away for a moment, what was held stays; anything else 
   p.server.change[route] = () => ({ status: 403, body: { error: { code: 'FORBIDDEN' } } });
   await later(10_000);
   assert.deepEqual(codes(), []);
+});
+
+// ── What the phone signs ───────────────────────────────────────────────────
+
+const WHY = 'The marmalade is missing.';
+const GO = 'Go on with your phone';
+/** The link that the page shows for the phone, or nothing. */
+const link = () => p.all((n) => n.type === 'a' && String(n.props.href).startsWith('verus://1/'))[0]?.props.href;
+/** The phone approves what the page shows, and the page sees it. */
+async function approve() {
+  assert.deepEqual(codes(), [link()]);
+  await p.server.phoneSigns('a buyer');
+  await later(3000);
+  assert.equal(link(), undefined, text());
+}
+
+test('the work is accepted on the phone, and then the page asks how it was', async () => {
+  await running();
+  assert.ok(!button('Accept the work'));
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  assert.ok(!button('Confirm Complete') && !button('Confirm with Verus Mobile') && !button('Dispute'));
+  await press('Accept the work');
+  assert.match(text(), /Beside the text to sign, your phone shows this:.*You accept the work\..*You can't take this back\./);
+  assert.ok(!button('Accept the work') && !button('Reject Delivery'), 'one thing at a time');
+  await approve();
+  assert.equal(p.hire.status, 'completed');
+  assert.ok(p.all((n) => n.props.role === 'dialog').some((n) => /review|rate/i.test(p.m.textOf(n))), text());
+});
+
+test('a complaint: its words go sealed, the page shows them beside the code, and nothing of them is in a request or kept', async () => {
+  await running();
+  await press('Open a dispute');
+  assert.equal(button(GO).props.disabled, true, 'without words there is nothing to go on with');
+  await type(WHY, field('What is wrong?'));
+  assert.match(text(), /The seller gets these words, sealed, as soon as you go on\. The dispute is open once your phone has approved it\./);
+  await press(GO);
+  assert.match(text(), /You open a dispute\..*It can't show your words, because they are locked\. This is what you wrote:\s*The marmalade is missing\./);
+  assert.ok(!holds(p.server.asked, 'marmalade') && !holds(p.idb.all(), 'marmalade'));
+  assert.equal(p.hire.status, 'in_progress');
+  await approve();
+  assert.equal(p.hire.status, 'disputed');
+  await news();
+  assert.ok(!button('View Dispute') && !button('Open a dispute'));
+  assert.deepEqual((await p.seller.hears(p.hire)).map((m) => m.text), [WHY]);
+
+  await press('Take your dispute back');
+  assert.match(text(), /If you take it back, this hire ends, nothing goes back to you, and you can't open another dispute\./);
+  assert.equal(link(), undefined);
+  await press(GO);
+  await approve();
+  assert.equal(p.hire.status, 'resolved_rejected');
+});
+
+test('the page was loaded again while the phone had it: the same request and its words are there, and it goes on', async () => {
+  await running();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press(GO);
+  const was = link();
+  p.m.unmount();
+  await p.page();
+  assert.equal(link(), was);
+  assert.match(text(), /This is what you wrote:\s*The marmalade is missing\./);
+  await approve();
+  assert.equal(p.hire.status, 'disputed');
+});
+
+test('one from before a reload that is taken back is gone at once', async () => {
+  await running();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press(GO);
+  p.m.unmount();
+  await p.page();
+  assert.ok(link());
+  await press('Cancel');
+  assert.equal(link(), undefined);
+  assert.ok(button('Open a dispute'));
+});
+
+test('a phone that did not answer, and a request that is taken back: nothing was done, and the words are still in the field', async () => {
+  await running();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press(GO);
+  await press('Cancel');
+  assert.equal(link(), undefined);
+  assert.equal(field('What is wrong?').props.value, WHY);
+  await press(GO);
+  await later(600_000);
+  assert.match(text(), /Your phone didn't answer in time, so nothing was done\./);
+  assert.equal(field('What is wrong?').props.value, WHY);
+  await p.server.phoneSigns('a buyer');
+  await later(3000);
+  assert.equal(p.hire.status, 'in_progress');
+});
+
+test('another request than this browser asked for is not shown, and is an alarm', async () => {
+  await running();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  p.server.change['POST /v1/jobs/sealed-consent/challenge'] = () => ({ body: { data: { challengeId: 'x', deeplink: 'verus://1/AAAA', about: { sellerName: null, buyerName: null, runBy: null, warning: null } } } });
+  await press(GO);
+  assert.deepEqual([link(), codes()], [undefined, []]);
+  assert.match(alarms(), /Junction41 sent another request than this browser asked for.*SIGN_REQUEST_WRONG/);
+});
+
+test('what the seller asks for stands with their own words, a yes to it goes by the phone, and a no without', async () => {
+  await running();
+  const time = await p.seller.asks(p.hire, { amount: 1.5, text: 'It is longer.' });
+  const price = await p.seller.asks(p.hire, { what: 'budget', amount: 2, text: 'It is harder.' });
+  await news();
+  assert.match(text(), /The seller asks for more time\. It costs 1\.5 VRSCTEST, and 0\.075 VRSCTEST to Junction41\.\s*It is longer\./);
+  assert.match(text(), /The seller asks for a higher price: 2 VRSCTEST more, and 0\.1 VRSCTEST to Junction41\.\s*It is harder\./);
+  const buttons = (name) => p.all((n) => n.type === 'button' && p.m.textOf(n).trim() === name);
+  p.m.click(buttons('Say no')[0]);
+  await p.settle();
+  assert.equal(time.status, 'rejected');
+  assert.doesNotMatch(text(), /asks for more time/);
+  assert.equal(needs(), 'Answer a budget request');
+  await press('Say yes');
+  assert.match(text(), /You say yes to what they ask for on top\..*Price: 2 VRSCTEST/);
+  await approve();
+  assert.equal(price.status, 'approved');
+  assert.match(text(), /A higher price was agreed\. It counts once you pay 2 VRSCTEST/);
+});
+
+test('a request whose amount Junction41 changed can only be refused', async () => {
+  await running();
+  const row = await p.seller.asks(p.hire, { amount: 1.5 });
+  row.amount = 9;
+  await news();
+  assert.match(text(), /What Junction41 shows of this request isn't what the seller wrote to you\. Don't agree to it\./);
+  assert.ok(!button('Say yes') && button('Say no'));
+});
+
+test('more time is asked for here: words, an amount, the phone, and it waits for the seller', async () => {
+  await running();
+  await press('Ask for more time');
+  await type('Two more pages.', field('What do you need the time for?'));
+  assert.equal(button(GO).props.disabled, true);
+  await type('1.5', field('What do you offer for it, in VRSCTEST?'));
+  await press(GO);
+  assert.match(text(), /You ask for more time\..*Price: 1\.5 VRSCTEST.*More time: 60 minutes.*This is what you wrote:\s*Two more pages\./);
+  await approve();
+  assert.match(text(), /You asked for more time, for 1\.5 VRSCTEST\. The seller hasn't answered yet\./);
+  agree(p.hire, 'time', p.hire.extensions[0].id);
+  await later(10_000);
+  assert.match(text(), /More time was agreed\. It counts once you pay 1\.5 VRSCTEST/);
+  await press('Ask for more time');
+  assert.equal(field('What do you need the time for?').props.value, '', 'what was sent is not typed again');
+});
+
+test('an offer to do the work again: its price is the one that the seller signed, yes by the phone, no without', async () => {
+  await running();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press(GO);
+  await approve();
+  await p.seller.answers(p.hire, { action: 'rework', cost: '1.5' });
+  await news();
+  assert.match(text(), /The seller offers to do the work again\. It costs 1\.5 VRSCTEST, and 0\.075 VRSCTEST to Junction41\./);
+  assert.match(text(), /If you say no, they have to answer your dispute again, and get new time for it\./);
+  await press('Say no');
+  assert.equal(p.hire.dispute.action, 'pending');
+  await news();
+  assert.doesNotMatch(text(), /offers to do the work again/);
+  await p.seller.answers(p.hire, { action: 'rework' });
+  await news();
+  assert.match(text(), /The seller offers to do the work again\. It costs you nothing more\./);
+  await press('Say yes');
+  await approve();
+  assert.equal(p.hire.status, 'rework');
+});
+
+test('without its key a hire can be accepted, disputed without words and called lost, behind a line of its own', async () => {
+  await running();
+  p.idb = tinyIdb();
+  p.m.unmount();
+  await p.page();
+  assert.match(text(), /You can't open this hire any more\?/);
+  assert.match(text(), /Say it only if no wallet and no browser opens this hire any more\./);
+  assert.ok(!button('Ask for more time') && !button('Confirm Complete') && !button('Dispute'));
+  await press('Tell the seller that the keys are lost');
+  await approve();
+  assert.equal(p.hire.log.at(-1).event, 'keys_lost');
+  assert.match(text(), /The seller knows now that you can't read this hire any more\./);
+  await press('Open a dispute without words');
+  await approve();
+  assert.equal(p.hire.status, 'disputed');
+});
+
+test('a command from the text box opens the step that it is for', async () => {
+  await running();
+  await type('/time');
+  await p.m.key('Enter');
+  await p.settle();
+  assert.ok(field('What do you offer for it, in VRSCTEST?'), text());
+  await press('Cancel');
+  await type('/dispute');
+  await p.m.key('Enter');
+  await p.settle();
+  assert.ok(field('What is wrong?'));
+  await type('/');
+  assert.doesNotMatch(text(), /\/confirm/, 'there is no work yet to accept');
 });

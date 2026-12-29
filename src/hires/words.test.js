@@ -11,12 +11,16 @@ const NOT_THE_BUYERS = ['HIRE_OTHER_INTAKE_KEY', 'HIRE_FRAME_DONE', 'HIRE_FILE_N
 
 test('each code that the worker can say has a sentence, plain and with nothing of the code in it', () => {
   const thrown = [
-    ...['core.js', 'key.js', 'order.js', 'hire.js', 'files.js', 'keysOf.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
+    ...['core.js', 'key.js', 'order.js', 'hire.js', 'files.js', 'keysOf.js', 'phone.js', 'steps.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
     ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE',
     ...['hire.ts', 'memory.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /'([A-Z]+_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     ...['packet', 'open', 'frames', 'files', 'format/lines'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     // Junction41's own, for messages, files and sending back (server: api/routes/sealed-files.ts, sealed-hires.ts)
     'ACCEPT_PENDING', 'SESSION_PAUSED', 'JOB_CLOSED', 'TEXTS_REMOVED', 'FRAMES_FULL', 'NOTE_EXISTS', 'FRAME_NUMBER_TAKEN', 'HIRE_NOT_PAID', 'FILE_TOO_LARGE', 'FILES_FULL', 'FILE_COMPLETE', 'FILE_NOT_FOUND',
+    // and for the later steps (server: rules/api.json, the routes that a step by phone stands for)
+    'STEP_TEXT_WRONG', 'NOT_ON_A_PHONE', 'REASON_FRAME_MISSING', 'WORDS_FRAME_MISSING', 'MINUTES_DIFFER', 'INVALID_TIMESTAMP', 'INVALID_STATUS', 'INVALID_STATE', 'STATE_CONFLICT', 'CONFLICT',
+    'REQUEST_CHANGED', 'DISPUTE_CHANGED', 'DISPUTE_EXISTS', 'DISPUTE_ANSWERED', 'NOT_DISPUTED', 'NO_REWORK_OFFER', 'REVIEW_WINDOW_EXPIRED', 'PAYMENT_HOLD', 'PAYMENT_NOT_MINED', 'HIRE_PAYMENT_UNSETTLED',
+    'REWORK_COST_ABOVE_MAXIMUM', 'REWORK_COST_BELOW_MINIMUM', 'AMOUNT_EXCEEDS_SERVICE_PRICE', 'IDENTITY_REVOKED', 'INVALID_SIGNATURE', 'VERIFICATION_UNAVAILABLE',
     ...codesIn('hireWorker.js', /'(no-[a-z]+)'/g), 'WORKER_FAULT', 'FORGOTTEN', 'KEY_ANSWER_WRONG', 'HIRE_KEY_NOT_HERE', 'NOT_FOUND', 'UNREACHABLE', 'RATE_LIMITED', 'CHAIN_SYNCING', 'SEAL_OPEN_FAILED', 'SEAL_SPENDING_KEY',
   ].filter((code) => code && code !== 'STOPPED');
   for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG', 'SELLER_REVOKED', 'SELLER_KEY_WRONG', 'ORDER_FACTS_WRONG', 'HIRE_ASK_AGAIN']) assert.ok(thrown.includes(code), code);

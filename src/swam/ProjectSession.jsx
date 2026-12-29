@@ -14,6 +14,7 @@ import ActionCard from './ActionCard';
 import ProjectStream from './ProjectStream';
 import { useSwam } from './SwamContext';
 
+const NONE = [];
 // The commands of the text box that are about this hire. The others are the frame's.
 const OWN_COMMANDS = ['pay', 'confirm', 'review', 'time', 'dispute', 'actions'];
 
@@ -27,7 +28,7 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   const inFront = visible && !covered;
   const { jobsById, projects, listReads, setJob, setExtra, refresh, owesReview } = useSwam();
   const [draft, setDraft] = useState('');
-  const [actions, setActions] = useState({ panelOpen: false, extensionRequests: 0, extensionsToPay: 0, extensions: [] });
+  const [actions, setActions] = useState({ panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0, extensions: [] });
   const [asked, setAsked] = useState(null); // a command the action card has not answered yet
   const answered = useCallback(() => setAsked(null), []);
   // Something was asked for or agreed in the chat's own controls: read the job and its extensions again.
@@ -77,11 +78,14 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   const isLate = workIsLate(readJob, session.dispute);
   useEffect(() => { if (readJob) setJob(readJob); }, [readJob, setJob]);
 
-  const { budgetRequests, unread } = chat;
+  const { unread } = chat;
   const { extensionRequests, extensionsToPay } = actions;
+  // In a sealed hire of theirs what the seller asks for is what the seller wrote (hires/SealedSteps.jsx), and nothing that Junction41 says over the chat.
+  const budgetRequests = isMineSealed ? NONE : chat.budgetRequests;
+  const isPriceAsked = actions.budgetRequests > 0;
   useEffect(() => {
-    setExtra(projectId, { budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread });
-  }, [projectId, budgetRequests, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread, setExtra]);
+    setExtra(projectId, { budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread });
+  }, [projectId, budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread, setExtra]);
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
   const canReview = reviewChecked && !review && canLeaveReview(session.job);

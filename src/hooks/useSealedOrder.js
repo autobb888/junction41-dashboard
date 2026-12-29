@@ -3,9 +3,9 @@ import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires } from '../hires/hireWorker.js';
 import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
-import { PHONE_POLL_MS } from '../utils/actionPhone';
 import { whatChanged } from '../utils/newOrder';
 import { differences } from './useNewOrder';
+import { usePhonePoll } from './usePhonePoll';
 
 /** What is different between two looks at the seller. The listing doesn't say whom the money goes to. */
 function rowsBetween(was, is) {
@@ -115,14 +115,7 @@ export default function useSealedOrder({ service, seller, price, coin, onFound, 
     return () => { turn.current += 1; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const waitsFor = order?.is === 'asked' ? order.ref : null;
-  useEffect(() => {
-    if (!waitsFor) return undefined;
-    const onVisible = () => { if (document.visibilityState === 'visible') ask(); };
-    const timer = setInterval(ask, PHONE_POLL_MS);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
-  }, [waitsFor]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePhonePoll(order?.is === 'asked' ? order.ref : null, ask);
 
   return { offer, rows, problem, order, place, takeBack, lookAgain: look, goOn: () => setRows(null) };
 }
