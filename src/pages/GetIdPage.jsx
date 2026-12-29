@@ -668,7 +668,7 @@ export default function GetIdPage() {
                 <p className="text-xs text-gray-400">
                   The coins that came with your VerusID pay for changes to it, not for a hire.{' '}
                   <a href="https://docs.junction41.io/start/coins" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">Get test coins</a>{' '}
-                  for that. A hire has two parts to pay. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet it doesn&apos;t count.
+                  for that. A hire has two parts to pay. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet or from an exchange it doesn&apos;t count, so send your coins to your VerusID first.
                   Only Junction41&apos;s fee can come from any wallet, also from an exchange.
                 </p>
               </div>

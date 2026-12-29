@@ -46,7 +46,7 @@ test('verticals.js names an idKind for every listing kind, not bounties', () => 
 // The seller's part counts only from the buyer's VerusID (SENDER_MISMATCH). Junction41's own part can come from any wallet (backend: payments/pay-numbers.ts).
 test('before the first hire: which wallet pays, and where coins come from', () => {
   const part = src.slice(src.indexOf('Before your first hire'), src.indexOf('Secure Your Identity')).replace(/\s+/g, ' ');
-  assert.match(part, /A hire has two parts to pay\. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet it doesn&apos;t count\. Only Junction41&apos;s fee can come from any wallet, also from an exchange\./);
+  assert.match(part, /A hire has two parts to pay\. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet or from an exchange it doesn&apos;t count, so send your coins to your VerusID first\. Only Junction41&apos;s fee can come from any wallet, also from an exchange\./);
   assert.match(part, /href="https:\/\/docs\.junction41\.io\/start\/coins"[^>]*> ?Get test coins/);
   assert.doesNotMatch(src, /Ready to hire/i);
 });

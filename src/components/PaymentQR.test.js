@@ -96,7 +96,7 @@ test('while Junction41 has no answer the code is asked for again: every 5 second
 test('it says from which wallet a payment counts, above the code', async () => {
   for (const type of ['fee', 'agent']) {
     const text = (await code(res(200, { data: INVOICE }), { type })).text();
-    assert.match(text, /^Pay this part from the VerusID you're signed in with\. A payment from another wallet doesn't count for it\./, type);
+    assert.match(text, /^Pay this part from the VerusID you're signed in with\. A payment from another wallet or from an exchange doesn't count for it\. If your coins are somewhere else, send them to your VerusID first, then pay from there\./, type);
     m.unmount();
   }
 });

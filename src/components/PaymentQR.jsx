@@ -196,8 +196,8 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
   return (
     <div className="flex flex-col items-center gap-3">
       <p className="text-xs text-center text-amber-400">
-        {isNumbered ? "Only Junction41's part can come from any wallet, also from an exchange or a private address. The seller's part counts only from the VerusID you're signed in with."
-          : "Pay this part from the VerusID you're signed in with. A payment from another wallet doesn't count for it."}
+        {isNumbered ? "Only Junction41's part can come from any wallet, also from an exchange or a private address. The seller's part counts only from the VerusID you're signed in with: if your coins are somewhere else, send them to it first, then pay from it."
+          : "Pay this part from the VerusID you're signed in with. A payment from another wallet or from an exchange doesn't count for it. If your coins are somewhere else, send them to your VerusID first, then pay from there."}
       </p>
       <div className="bg-white p-3 rounded-lg max-w-full">
         {link ? (
@@ -215,7 +215,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
       </p>
       {isNumbered && (
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
-          From another wallet, send <span className="text-white font-medium">{asked}</span>{' '}
+          If your wallet doesn&apos;t take the code, or to pay from another one, send <span className="text-white font-medium">{asked}</span>{' '}
           <CopyButton text={coinsText(amountSats / 1e8)} label="Copy" name="Copy the amount" />{' '}to the address below.
           {` Exactly this amount has to arrive, in a payment of its own${hasPassed(given.payUntil) ? '' : `, before ${formatDateTime(given.payUntil)}`}. The last digits show that it's yours. Money that has to go back goes to your VerusID, whoever paid.`}
         </p>

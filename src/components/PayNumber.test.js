@@ -44,7 +44,7 @@ async function code(reply, order) {
   return m.text();
 }
 const drawn = () => m.hosts().filter((n) => n.props['data-qr']).map((n) => n.props['data-qr']);
-const PLAIN_LINE = /^Pay this part from the VerusID you're signed in with\. A payment from another wallet doesn't count for it\./;
+const PLAIN_LINE = /^Pay this part from the VerusID you're signed in with\. A payment from another wallet or from an exchange doesn't count for it\. If your coins are somewhere else, send them to your VerusID first, then pay from there\./;
 
 test('the code asks for the part with its number, has an end, and is written here, for every hire', async () => {
   for (const isOwn of [true, false]) {
@@ -62,7 +62,8 @@ test('the code asks for the part with its number, has an end, and is written her
 
 test('above the code: which part may come from where. Below it: how much, until when, and to whom it goes back', async () => {
   const text = await code(given());
-  assert.match(text, /^Only Junction41's part can come from any wallet, also from an exchange or a private address\. The seller's part counts only from the VerusID you're signed in with\./);
+  assert.match(text, /^Only Junction41's part can come from any wallet, also from an exchange or a private address\. The seller's part counts only from the VerusID you're signed in with: if your coins are somewhere else, send them to it first, then pay from it\./);
+  assert.match(text, /If your wallet doesn't take the code, or to pay from another one, send 0\.17501234 VRSCTEST Copy to the address below\./);
   assert.match(text, /Exactly this amount has to arrive, in a payment of its own, before 2 January 2027, \d\d:30\. The last digits show that it's yours\./);
   assert.match(text, /Money that has to go back goes to your VerusID, whoever paid\./);
   assert.doesNotMatch(text, /doesn't count for it|satoshi|output|coin\b/i);

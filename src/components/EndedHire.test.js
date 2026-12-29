@@ -8,6 +8,7 @@ import { endedUnpaid, takesLatePayment } from '../utils/paymentState.js';
 const TX = 'ab'.repeat(32);
 const PAY = 'POST /v1/jobs/j1/payment';
 const BOTH = 'POST /v1/jobs/j1/payment-combined';
+const FEE_BACK = 'Junction41 sends its own part back to your VerusID once the payment is confirmed.';
 const RETURN = "The sovagent's part is refunded once its owner approves it; nothing is sent automatically.";
 const NO_PAYMENT = { txid: null, platformFeeTxid: null, sellerRefund: null, platformFeeReturnNote: null };
 const unpaid = (over = {}) => ({ id: 'j1', status: 'cancelled', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 2, currency: 'VRSCTEST', sale: null, signatures: { request: 's', acceptance: 's' }, timestamps: { requested: '2026-12-25T01:00:00Z', accepted: null }, ...over, payment: { ...NO_PAYMENT, ...over.payment } });
@@ -61,7 +62,7 @@ test('a hire that you cancelled yourself: the field is there, folded', async () 
 });
 
 test('one payment for both parts: sent once, and Junction41\'s answer about the money stands there', async () => {
-  answers[BOTH] = taken({ txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', message: `${RETURN} Contact support to get the platform fee part back.` } });
+  answers[BOTH] = taken({ txid: TX, platformFeeTxid: TX, sellerRefund: { status: 'owed', message: `${RETURN} ${FEE_BACK}` } });
   await show(unpaid());
   await send(` ${TX.toUpperCase()} `);
   assert.deepEqual(calls, [[BOTH, { txid: TX }]]);
@@ -89,8 +90,8 @@ test('the fee came too late, and stands with what goes back: it isn\'t asked for
 
 test('the fee is on record already: only the sovagent\'s part is asked for', async () => {
   answers[PAY] = taken({ txid: TX, platformFeeTxid: 'cd'.repeat(32), sellerRefund: { message: RETURN } });
-  await show(unpaid({ payment: { platformFeeTxid: 'cd'.repeat(32), platformFeeReturnNote: 'This hire ended because it wasn\'t paid in time. Contact support to get the platform fee part back.' } }));
-  assert.match(m.text(), /Contact support to get the platform fee part back/);
+  await show(unpaid({ payment: { platformFeeTxid: 'cd'.repeat(32), platformFeeReturnNote: `This hire ended because it wasn't paid in time. ${FEE_BACK}` } }));
+  assert.match(m.text(), /Junction41 sends its own part back to your VerusID once the payment is confirmed\./);
   await send();
   assert.deepEqual(calls.map(([key]) => key), [PAY]);
 });
