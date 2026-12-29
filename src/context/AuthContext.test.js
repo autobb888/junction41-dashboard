@@ -16,9 +16,10 @@ const answer = (status, data) => async () => ({ ok: status < 400, status, json: 
 const SIGNED_IN = answer(200, { authenticated: true, verusId: 'iMe', identityName: 'me' });
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-let session, clock, mounted, otherTabs, shown;
+let session, leaving, clock, mounted, otherTabs, shown;
 beforeEach(() => {
   session = SIGNED_IN; mounted = null;
+  leaving = answer(200, { success: true });
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.localStorage = fakeStorage();
   globalThis.document = { visibilityState: 'visible' };
@@ -26,7 +27,7 @@ beforeEach(() => {
   shown = new Set();
   const of = (type) => ({ storage: otherTabs, pageshow: shown })[type];
   globalThis.window = { addEventListener(type, fn) { of(type).add(fn); }, removeEventListener(type, fn) { of(type).delete(fn); } };
-  globalThis.fetch = (url) => (String(url).includes('/auth/session') ? session() : Promise.resolve({ ok: false, status: 403, json: async () => ({}) }));
+  globalThis.fetch = (url) => (String(url).includes('/auth/session') ? session() : String(url).includes('/auth/logout') ? leaving() : Promise.resolve({ ok: false, status: 403, json: async () => ({}) }));
   clock = installFakeTimers(0);
 });
 afterEach(() => { mounted?.unmount(); clock.restore(); });
@@ -188,11 +189,11 @@ test("once the site knows who is signed in, everybody else's keys go, and that o
 });
 
 test('a sign-in removes the keys of the others', async () => {
-  session = answer(401);
+  session = LOST;
   const m = await openWithKeys();
   await flush();
   assert.equal(m.text(), 'out');
-  assert.equal(owners().length, 3, 'nobody is signed in: nothing is known');
+  assert.equal(owners().length, 3, 'Junction41 says nothing: nothing is known');
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => JSON.stringify({ data: { identityAddress: 'iMe', identityName: 'me' } }), json: async () => ({}) });
   await globalThis.__auth.login('challenge', 'me@', 'signature');
   await flush();
@@ -200,29 +201,52 @@ test('a sign-in removes the keys of the others', async () => {
   assert.deepEqual(owners(), MINE);
 });
 
-test('signing out removes every key, also with no network; a session that ends removes none', async () => {
+test('signing out removes every key, and the readable draft of an order', async () => {
   const m = await openWithKeys();
   await flush();
-  globalThis.__expire();
-  await flush();
-  assert.equal(m.text(), 'out');
-  assert.deepEqual(owners(), MINE, 'a 401 on the way');
-  await globalThis.__auth.refreshUser();
-  await flush();
-  assert.equal(m.text(), 'iMe');
-  await keepalive(answer(200, { authenticated: false }));
-  assert.equal(m.text(), 'out');
-  assert.deepEqual(owners(), MINE, 'the check says the session ended');
-
-  await globalThis.__auth.refreshUser(); // signed in again
-  globalThis.fetch = async () => { throw new TypeError('network'); };
+  sessionStorage.setItem('hire-draft', '{"description":"my words"}');
   m.batching += 1; // React draws a moment later, and until then the page works on
-  await globalThis.__auth.logout();
+  assert.deepEqual(await globalThis.__auth.logout(), { hasForgotten: true, isOut: true });
   sessionStorage.setItem('j41-sale-key:iMe/iShop/sale', 'opened in that moment');
+  sessionStorage.setItem('hire-draft', 'typed in that moment');
   m.batching -= 1;
   m.render();
   assert.equal(m.text(), 'out');
-  assert.deepEqual(owners(), []);
+  assert.deepEqual([owners(), sessionStorage.getItem('hire-draft')], [[], null]);
+});
+
+test('without a clear answer to the sign-out the page never looks signed out, but every key is gone, and the other tabs hear nothing', async () => {
+  for (const [name, how] of [['no network', LOST], ['the server is restarting', answer(503)], ['too often', answer(429)], ["somebody else's page", async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('html'); } })]]) {
+    const m = await openWithKeys();
+    await flush();
+    sessionStorage.setItem('hire-draft', '{}');
+    leaving = how;
+    assert.deepEqual(await globalThis.__auth.logout(), { hasForgotten: true, isOut: false }, name);
+    await flush();
+    assert.deepEqual([m.text(), owners(), sessionStorage.getItem('hire-draft'), localStorage.getItem('j41-signed-out')], ['iMe', [], null, null], name);
+    leaving = answer(401);
+    assert.equal((await globalThis.__auth.logout()).isOut, true, 'there is no session any more');
+    await flush();
+    assert.equal(m.text(), 'out');
+    m.unmount();
+    localStorage.removeItem('j41-signed-out');
+  }
+});
+
+test('a sign-out that never gets an answer is given up after ten seconds', async () => {
+  const m = await openWithKeys();
+  await flush();
+  const { setTimeout: later } = globalThis;
+  let give;
+  globalThis.setTimeout = (fn, ms) => { if (ms === 10_000) { give = fn; return 0; } return later(fn, ms); };
+  try {
+    globalThis.fetch = (url, { signal }) => new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); });
+    const going = globalThis.__auth.logout();
+    await flush();
+    give();
+    assert.equal((await going).isOut, false);
+    assert.equal(m.text(), 'iMe');
+  } finally { globalThis.setTimeout = later; }
 });
 
 test('signing out in another tab signs this one out and removes every key; this tab tells the others', async () => {
@@ -255,7 +279,7 @@ test('a page that the browser kept aside and shows again looks whether somebody 
 test('signing out ends the worker of the hires before the keys go, also from another tab, and so does another person', async () => {
   const idb = globalThis.indexedDB = tinyIdb();
   const steps = globalThis.__steps = [];
-  const stubs = { ...STUBS, 'hires/hireWorker': `export const stopHires = () => { globalThis.__steps.push('worker ends'); };`, 'hires/keep': `export const keepOnly = async (person) => { globalThis.__steps.push('keep only ' + person); }; export const forgetAll = async () => { globalThis.__steps.push('empty'); return true; };` };
+  const stubs = { ...STUBS, 'hires/hireWorker': `export const stopHires = () => { globalThis.__steps.push('worker ends'); };`, 'hires/keep': `export const unsentHere = async () => 0; export const keepOnly = async (person) => { globalThis.__steps.push('keep only ' + person); }; export const forgetAll = async () => { globalThis.__steps.push('empty'); return true; };` };
   const source = PROBE.replace('return loading', 'globalThis.__auth = useAuth(); return loading');
   try {
     mounted = (await loadForMount(null, { source, stubs }))({});
@@ -268,7 +292,7 @@ test('signing out ends the worker of the hires before the keys go, also from ano
     await globalThis.__auth.refreshUser();
     await flush();
     assert.deepEqual(steps.splice(0), ['worker ends', 'keep only iYou']);
-    globalThis.fetch = async () => { steps.push('server'); return { ok: true, status: 200, json: async () => ({}) }; };
+    globalThis.fetch = async () => { steps.push('server'); return { ok: true, status: 200, json: async () => ({ data: { success: true } }) }; };
     await globalThis.__auth.logout();
     assert.deepEqual(steps.splice(0, 3), ['worker ends', 'empty', 'server']);
     await flush();
@@ -279,27 +303,108 @@ test('signing out ends the worker of the hires before the keys go, also from ano
   } finally { delete globalThis.indexedDB; delete globalThis.__steps; void idb; }
 });
 
-test('sealed hires: what is kept of them is this person\'s alone, and signing out empties it first, then tells the server', async () => {
+// ── What this browser keeps of sealed hires (hires/keep.js) ──────────────────────────────────────
+
+const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 0)); };
+/** The page of iMe, with a key and `unsent` messages in the store, and keys of sales and a draft in the tab. */
+async function openWithHires({ unsent = [] } = {}) {
   const idb = globalThis.indexedDB = tinyIdb();
-  try {
-    await (await enter('iOther')).put('root/11', { root: 'theirs' });
-    const m = await openWithKeys();
-    const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0)); };
+  const m = await openWithKeys();
+  await settle();
+  const keep = await enter('iMe');
+  await keep.put('root/11', { root: 'mine' });
+  await keep.put('notes/a', { unsent });
+  sessionStorage.setItem('hire-draft', '{"description":"my words"}');
+  const kept = () => [Object.keys(idb.all()).some((name) => name.includes('/')), owners().length > 0, sessionStorage.getItem('hire-draft') !== null];
+  return { m, idb, keep, kept };
+}
+const ALL = [true, true, true], NOTHING = [false, false, false];
+const NOBODY = answer(200, { authenticated: false });
+afterEach(() => { delete globalThis.indexedDB; });
+
+test('sealed hires: what is kept of them is this person\'s alone, and signing out empties it first, then tells the server', async () => {
+  const before = globalThis.indexedDB = tinyIdb();
+  await (await enter('iOther')).put('root/11', { root: 'theirs' });
+  const page = await openWithKeys();
+  await settle();
+  assert.equal('root/11' in before.all(), false, 'somebody else had signed in here before');
+  page.unmount();
+
+  const { idb, keep } = await openWithHires();
+  let atTheServer;
+  leaving = async () => { atTheServer = Object.keys(idb.all()); throw new TypeError('network'); };
+  assert.equal((await globalThis.__auth.logout()).hasForgotten, true);
+  assert.deepEqual(atTheServer, []);
+  await assert.rejects(keep.put('root/11', { root: 'late' }), { code: 'FORGOTTEN' });
+  globalThis.indexedDB = { open() { throw new Error('broken'); } };
+  assert.equal((await globalThis.__auth.logout()).hasForgotten, false, 'and whoever signs out is told');
+});
+
+test('a session that has run out empties this browser as signing out does, but only once Junction41 says itself that nobody is signed in', async () => {
+  for (const [name, how, left] of [['one route refused, the session is there', SIGNED_IN, ALL], ['no answer', LOST, ALL], ['the server is restarting', answer(503), ALL], ['nobody is signed in', NOBODY, NOTHING], ['401', answer(401), NOTHING]]) {
+    const { m, kept } = await openWithHires();
+    session = how;
+    m.act(() => globalThis.__expire());
+    assert.equal(m.text(), 'out');
     await settle();
-    assert.equal(m.text(), 'iMe');
-    assert.equal('root/11' in idb.all(), false, 'somebody else had signed in here before');
-    const keep = await enter('iMe');
-    await keep.put('root/11', { root: 'mine' });
-    globalThis.__expire();
-    await settle();
-    assert.equal('root/11' in idb.all(), true, 'a session that ends removes nothing');
-    await globalThis.__auth.refreshUser();
-    let atTheServer;
-    globalThis.fetch = async () => { atTheServer = Object.keys(idb.all()); throw new TypeError('network'); };
-    assert.equal(await globalThis.__auth.logout(), true);
-    assert.deepEqual(atTheServer, []);
-    await assert.rejects(keep.put('root/11', { root: 'late' }), { code: 'FORGOTTEN' });
-    globalThis.indexedDB = { open() { throw new Error('broken'); } };
-    assert.equal(await globalThis.__auth.logout(), false, 'and whoever signs out is told');
-  } finally { delete globalThis.indexedDB; }
+    assert.deepEqual([m.text(), kept()], ['out', left], name);
+    assert.equal(localStorage.getItem('j41-signed-out'), null, 'each tab asks for itself');
+    m.unmount();
+    session = SIGNED_IN;
+  }
+  const { m, kept } = await openWithHires();
+  await keepalive(NOBODY);
+  await settle();
+  assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', NOTHING, false, null], 'the check says the session ended');
+});
+
+test('and so does a page that is opened after the session ran out', async () => {
+  const { m, kept, idb } = await openWithHires();
+  m.unmount();
+  const tab = globalThis.sessionStorage;
+  session = NOBODY;
+  mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
+  await settle();
+  assert.equal(globalThis.sessionStorage, tab);
+  assert.deepEqual([mounted.text(), kept(), globalThis.__auth.showAuthModal], ['out', NOTHING, false]);
+  assert.deepEqual(idb.all(), {});
+});
+
+test('with a message that isn\'t sent yet it asks first: nothing goes, and the sign-in window says how many wait', async () => {
+  const { m, kept } = await openWithHires({ unsent: ['one', 'two'] });
+  await keepalive(NOBODY);
+  await settle();
+  assert.deepEqual([m.text(), kept(), globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], ['out', ALL, true, { unsent: 2 }]);
+  session = SIGNED_IN;
+  await globalThis.__auth.refreshUser();
+  await settle();
+  assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['iMe', ALL, null], 'the same person goes on');
+  await keepalive(NOBODY);
+  await settle();
+  await globalThis.__auth.forgetHere();
+  await settle();
+  assert.deepEqual([m.text(), kept(), globalThis.__auth.leftHere], ['out', NOTHING, null], 'they said that it may go');
+});
+
+test('who signs in while this browser looks what is left loses nothing', async () => {
+  const { m, kept } = await openWithHires();
+  session = NOBODY;
+  const asking = globalThis.__auth.refreshUser();
+  await asking;
+  session = SIGNED_IN;
+  await globalThis.__auth.refreshUser();
+  await settle();
+  assert.deepEqual([m.text(), kept()], ['iMe', ALL]);
+});
+
+test('a browser that can\'t delete it says so to whoever was signed in, and not to everybody who opens the site', async () => {
+  const { m } = await openWithHires();
+  globalThis.indexedDB = { open() { throw new Error('broken'); } };
+  await keepalive(NOBODY);
+  await settle();
+  assert.deepEqual([globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], [true, { isStuck: true }]);
+  m.unmount();
+  mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
+  await settle();
+  assert.deepEqual([globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], [false, null]);
 });

@@ -2,14 +2,19 @@ import { createContext, useCallback, useContext, useRef, useState, useEffect } f
 import { setSessionExpiredHandler } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, saySignOut } from '../utils/saleKey';
+import { dropDraft } from '../utils/oldDraft';
 import { stopHires } from '../hires/hireWorker';
-import { forgetAll, keepOnly } from '../hires/keep';
+import { forgetAll, keepOnly, unsentHere } from '../hires/keep';
 
 const AuthContext = createContext(null);
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
 // In prod, set VITE_API_URL to the actual API domain
 const API_BASE = import.meta.env.VITE_API_URL || '';
+
+const readSession = () => readSoon(({ signal }) => fetch(`${API_BASE}/auth/session`, { credentials: 'include', signal }));
+/** Junction41 says itself that nobody is signed in. No answer, or an error, says nothing about it. */
+const isNobody = ({ data, error }) => (data ? !data.authenticated : error.status === 401);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -33,20 +38,58 @@ export function AuthProvider({ children }) {
     setUnsure(false);
     setLoading(false);
   }, []);
+
+  // Signing out forgets every key of a sale and the draft of an order too, but after the next draw: until then the page still works, and could keep one.
+  const [signOuts, setSignOuts] = useState(0);
+  useEffect(() => {
+    if (!signOuts) return;
+    forgetKeys();
+    dropDraft();
+  }, [signOuts]);
+
+  const lastHere = useRef(null); // who was signed in last, in this tab
+  // What the sign-in window says of this browser when a session has run out: { unsent: how many messages wait here }, { isStuck: true } when it couldn't
+  // delete what it keeps, or null.
+  const [leftHere, setLeftHere] = useState(null);
+  /** False when this browser couldn't delete what it keeps of sealed hires. */
+  const emptyHere = useCallback(async () => {
+    stopHires(); // it holds what is about to go
+    const hasForgotten = await forgetAll();
+    setSignOuts((n) => n + 1);
+    return hasForgotten;
+  }, []);
+  const forgetHere = useCallback(async () => {
+    const hasForgotten = await emptyHere();
+    setLeftHere(hasForgotten || !lastHere.current ? null : { isStuck: true });
+    if (!hasForgotten && lastHere.current) setShowAuthModal(true);
+  }, [emptyHere, setShowAuthModal]);
+  /** The session has run out: the browser keeps no more than after signing out. Something that was never sent goes only when somebody says so. */
+  const ranOut = useCallback(async () => {
+    const mine = question.current;
+    const unsent = await unsentHere();
+    if (question.current !== mine) return; // it was asked again, or somebody signed in
+    if (unsent === 0) { await forgetHere(); return; }
+    setLeftHere({ unsent });
+    setShowAuthModal(true);
+  }, [forgetHere, setShowAuthModal]);
+
   const askedAt = useRef(0);
   const checkSession = useCallback(() => {
     const mine = ++question.current;
     askedAt.current = Date.now();
-    return readSoon(({ signal }) => fetch(`${API_BASE}/auth/session`, { credentials: 'include', signal })).then(({ data, error }) => {
+    return readSession().then((said) => {
       if (question.current !== mine) return;
+      const { data } = said;
       if (data?.authenticated) know({ verusId: data.verusId, identityName: data.identityName });
-      else if (data || error.status === 401) know(null);
-      else { // no network, or no answer from the server: that says nothing about the session, and it is asked again
+      else if (isNobody(said)) {
+        know(null);
+        ranOut();
+      } else { // no network, or no answer from the server: that says nothing about the session, and it is asked again
         setUnsure(true);
         setLoading(false);
       }
     });
-  }, [know]);
+  }, [know, ranOut]);
 
   /** "Try again", on a page that could not know who you are. */
   function askAgain() {
@@ -62,8 +105,11 @@ export function AuthProvider({ children }) {
       setIsAdmin(false);
       sessionStorage.removeItem('j41_isAdmin');
       setShowAuthModal(true);
+      // One route may refuse while the session goes on. So nothing is deleted before the session itself was asked for.
+      const mine = question.current;
+      readSession().then((said) => { if (question.current === mine && isNobody(said)) ranOut(); });
     });
-  }, [checkSession, know, setShowAuthModal]);
+  }, [checkSession, know, ranOut, setShowAuthModal]);
 
   // While nobody can say whether somebody is signed in, it is asked again, 15 seconds after the last question, or as soon as
   // somebody looks at the page after that. Any answer ends it.
@@ -89,21 +135,18 @@ export function AuthProvider({ children }) {
     return () => clearInterval(id);
   }, [user, checkSession]);
 
-  // A sale's key is its buyer's alone. A session that ended says nothing new: its owner may sign in again and go on.
-  const lastHere = useRef(null);
+  // A sale's key is its buyer's alone, and what is kept of sealed hires too.
   useEffect(() => {
     if (!user) return;
     forgetKeys(user.verusId);
-    if (lastHere.current && lastHere.current !== user.verusId) stopHires();
+    if (lastHere.current && lastHere.current !== user.verusId) {
+      stopHires();
+      dropDraft();
+    }
     lastHere.current = user.verusId;
-    keepOnly(user.verusId); // the same for what is kept of sealed hires
+    setLeftHere(null);
+    keepOnly(user.verusId);
   }, [user]);
-
-  // Signing out forgets every key, but after the next draw: until then the page still works, and could store one.
-  const [signOuts, setSignOuts] = useState(0);
-  useEffect(() => {
-    if (signOuts) forgetKeys();
-  }, [signOuts]);
 
   /** Here, or in another tab: the session is the same one. */
   const signedOut = useCallback(() => {
@@ -199,25 +242,23 @@ export function AuthProvider({ children }) {
     await checkSession();
   }
 
-  /** False when this browser couldn't delete what it keeps of sealed hires. That goes first: the server may not answer. */
+  /**
+   * `hasForgotten` is false when this browser couldn't delete what it keeps of sealed hires. That goes first, for the server may not answer. `isOut` is false
+   * without a clear answer: the session may go on then, so the page doesn't look signed out.
+   */
   async function logout() {
-    stopHires(); // it holds what is about to go
-    const hasForgotten = await forgetAll();
-    try {
-      await fetch(`${API_BASE}/auth/logout`, {
-        method: 'POST',
-        credentials: 'include',
-      });
-    } catch {
-      // Logout failed — clear local state anyway
+    const hasForgotten = await emptyHere();
+    const { data, error } = await readSoon(({ signal }) => fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include', signal }));
+    const isOut = Boolean(data) || error.status === 401;
+    if (isOut) {
+      signedOut();
+      saySignOut();
     }
-    signedOut();
-    saySignOut();
-    return hasForgotten;
+    return { hasForgotten, isOut };
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
+    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, leftHere, forgetHere, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
       {children}
     </AuthContext.Provider>
   );

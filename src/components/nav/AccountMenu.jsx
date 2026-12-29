@@ -1,7 +1,7 @@
 import { ChevronDown, LogOut, TriangleAlert } from 'lucide-react';
 import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
-import { unsentHere } from '../../hires/keep';
+import { CANT_FORGET, unsentHere } from '../../hires/keep';
 import { useWarning } from '../../hooks/useWarning';
 import { linesOf } from '../../utils/warningLines';
 import MenuButton, { MenuLinks } from './MenuButton';
@@ -10,7 +10,7 @@ import { siteNav } from './siteNav';
 const askFirst = (count) => (count === 1
   ? "1 message of yours isn't sent yet. If you sign out now, it is gone. Sign out?"
   : `${count} messages of yours aren't sent yet. If you sign out now, they are gone. Sign out?`);
-const CANT_FORGET = "You are signed out, but this browser couldn't delete the key of your hires. Delete the data of this website in its settings.";
+const STILL_IN = "Junction41 didn't answer, so you may still be signed in here. Sign out again.";
 
 /** Who you are signed in as, your own pages, and Sign Out. `compact` shows only the round initials. */
 export default function AccountMenu({ compact = false }) {
@@ -19,7 +19,9 @@ export default function AccountMenu({ compact = false }) {
   async function signOut() {
     const unsent = await unsentHere();
     if (unsent > 0 && !window.confirm(askFirst(unsent))) return;
-    if (!await logout()) alarm(CANT_FORGET, 'KEY_NOT_DELETED');
+    const { hasForgotten, isOut } = await logout();
+    if (!isOut) alarm(hasForgotten ? `${STILL_IN} The key of your hires is already deleted from this browser.` : STILL_IN, 'NOT_SIGNED_OUT');
+    if (!hasForgotten) alarm(isOut ? `You are signed out. ${CANT_FORGET}` : CANT_FORGET, 'KEY_NOT_DELETED');
   }
 
   // Generate avatar initials + color from name

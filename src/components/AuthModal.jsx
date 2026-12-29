@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { CANT_FORGET } from '../hires/keep';
 import { useDialog } from '../hooks/useDialog';
 import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
@@ -25,9 +26,21 @@ function saveRecentId(id) {
   localStorage.setItem(RECENT_IDS_KEY, JSON.stringify(ids.slice(0, 5)));
 }
 
+/** What is still in this browser after a session has run out (AuthContext's leftHere). */
+function LeftHere({ of: { unsent, isStuck }, onForget }) {
+  if (isStuck) return <p role="alert" className="px-6 pt-4 text-sm text-gray-200">{CANT_FORGET}</p>;
+  const isOne = unsent === 1;
+  return (
+    <div className="px-6 py-4 text-sm text-gray-200">
+      <p>{isOne ? "1 message in this browser isn't sent yet. Whoever wrote it can sign in and send it." : `${unsent} messages in this browser aren't sent yet. Whoever wrote them can sign in and send them.`}</p>
+      <button type="button" className="btn-secondary mt-2 py-2 px-4" onClick={onForget}>{`Delete ${isOne ? 'it' : 'them'} and the key of these hires`}</button>
+    </div>
+  );
+}
+
 /** The one sign-in window. `why`: what it says first, when something you pressed opened it (utils/whySignIn.js). */
 export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
-  const { login } = useAuth();
+  const { login, leftHere, forgetHere } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState('wallet');
   const [challenge, setChallenge] = useState(null);
@@ -257,6 +270,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
         </div>
 
         {why && <p className="px-6 pt-4 text-sm text-gray-200">{why}</p>}
+        {leftHere && <LeftHere of={leftHere} onForget={forgetHere} />}
         <div className="px-6 py-3 border-b border-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <p className="text-gray-300 text-sm">No VerusID yet?</p>
           <button type="button" className="btn-secondary py-2 px-4" onClick={() => { onClose?.(); navigate('/get-id'); }}>Get a free VerusID</button>

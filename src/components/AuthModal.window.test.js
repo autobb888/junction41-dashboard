@@ -55,6 +55,26 @@ test('it takes the focus, holds the page behind it still, and gives the focus ba
   assert.equal(globalThis.document.body.style.overflow, '');
 });
 
+test('after a session that ran out with something unsent it says how much waits here, and it can be deleted', async () => {
+  const page = PAGE.replace("import { AuthProvider, useAuth } from './context/AuthContext';", 'const AuthProvider = ({ children }) => children; const useAuth = () => globalThis.__auth;');
+  const says = async (leftHere) => {
+    let gone = 0;
+    globalThis.__auth = { login() {}, requireAuth() {}, setShowAuthModal() {}, showAuthModal: true, signInWhy: '', leftHere, forgetHere: () => { gone += 1; } };
+    m.unmount();
+    m = (await loadForMount(null, { source: page, stubs: { ...STUBS, 'context/AuthContext': 'export const useAuth = () => globalThis.__auth;' } }))({}, { focus: true });
+    await flush();
+    const button = m.hosts().find((n) => n.type === 'button' && /Delete/.test(m.textOf(n)));
+    if (button) m.click(button);
+    return [inDialog(), gone];
+  };
+  const [one, gone] = await says({ unsent: 1 });
+  assert.match(one, /1 message in this browser isn't sent yet\. Whoever wrote it can sign in and send it\. .*Delete it and the key of these hires/);
+  assert.equal(gone, 1);
+  assert.match((await says({ unsent: 3 }))[0], /3 messages in this browser aren't sent yet\. Whoever wrote them can sign in and send them\. .*Delete them and the key of these hires/);
+  assert.match((await says({ isStuck: true }))[0], /This browser couldn't delete the key of your hires\. Delete the data of this website in its settings\./);
+  assert.doesNotMatch((await says(null))[0], /isn't sent|couldn't delete|Delete/);
+});
+
 test('it is no higher than the screen and scrolls by itself, with Close in reach', async () => {
   await open('Top bar');
   assert.match(dialog().props.className, /\bmax-h-full\b.*\boverflow-y-auto\b/);

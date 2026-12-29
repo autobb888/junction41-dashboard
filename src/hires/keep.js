@@ -18,6 +18,8 @@ const OWNER = 'owner';
 const LOCK = 'lock';
 const SIGN_OUT_WAITS_MS = 3000;
 
+export const CANT_FORGET = "This browser couldn't delete the key of your hires. Delete the data of this website in its settings.";
+
 const forgotten = () => Object.assign(new Error('FORGOTTEN'), { code: 'FORGOTTEN' });
 const isOver = (value, now) => value?.until <= now;
 
