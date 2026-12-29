@@ -147,7 +147,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const reviewGoes = review?.goes;
   useEffect(() => { if (!isReviewGoing) return undefined; reviewGoes?.(true); return () => reviewGoes?.(false); }, [isReviewGoing, reviewGoes]);
 
-  const takesReview = canLeaveReview(job) && !job.withinBrand && !review?.isThere;
+  const takesReview = canLeaveReview(job) && !review?.isThere;
   function start(action) {
     setRefused(null);
     if (action === 'complete' ? takesReview : isOpen && FORMS[action]) setForm(action);

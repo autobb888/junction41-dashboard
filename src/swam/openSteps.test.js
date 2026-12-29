@@ -195,6 +195,7 @@ test('the work is accepted on the phone, and then the page asks how it was', asy
   assert.ok(!button('Confirm Complete') && !button('Confirm with Verus Mobile') && !button('Dispute'));
   assert.match(text(), /Work delivered\. What you can do now stands above\./);
   assert.doesNotMatch(text(), /The review opens on this page/);
+  assert.ok(!button('Leave a review'), 'on its own it would be a second scan');
   assert.doesNotMatch(text(), /Confirm completion/);
   await press('Accept the work');
   assert.match(text(), /You can't take your yes back\..*Leave them empty to accept without one/);
@@ -288,6 +289,20 @@ test('a hire that takes no review asks for none: within one brand, with one alre
   await p.settle();
   await press('Accept the work');
   assert.ok(link(), text());
+});
+
+test('a hire that was paid from a private address takes stars alone, and says why', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  const job = await p.view();
+  globalThis.__swam.setJob({ ...job, payment: { ...job.payment, kind: 'shielded' } });
+  await p.settle();
+  await press('Accept the work');
+  await star(2);
+  assert.match(text(), /Stars only: this hire is sealed, and words with its review would stay readable at Junction41\./);
+  assert.ok(!field(MINE));
+  await press(GO);
+  assert.match(text(), /Your review: 2 of 5 stars\. The hire/);
 });
 
 test('a review whose words are too long for the code: the page says so, and the words are still there', async () => {
@@ -467,6 +482,20 @@ test('without its key a hire can be accepted, disputed without words and called 
   await press('Open a dispute without words');
   await approve();
   assert.equal(p.hire.status, 'disputed');
+});
+
+test('without its key the work can be accepted with a review too: neither has anything of the hire in it', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  p.idb = tinyIdb();
+  p.m.unmount();
+  await p.page();
+  await press('Accept the work');
+  await star(3);
+  await type('Fine.', field(MINE));
+  await press(GO);
+  await approve();
+  assert.deepEqual([p.hire.status, p.hire.review.rating, p.hire.review.message], ['completed', 3, 'Fine.']);
 });
 
 test('a command from the text box opens the step that it is for', async () => {

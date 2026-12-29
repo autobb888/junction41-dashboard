@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canLeaveReview, shouldAutoOpenReview, isJobReviewable } from './jobReview.js';
+import { canLeaveReview, comesWithYes, shouldAutoOpenReview, isJobReviewable } from './jobReview.js';
 
 const paid = { verified: true };
 const unpaid = { verified: false };
@@ -31,6 +31,8 @@ test('shouldAutoOpenReview: paid, and not cancelled or disputed', () => {
   const sealed = { payment: paid, sealed: {} };
   assert.equal(shouldAutoOpenReview({ ...sealed, status: 'delivered' }), false, 'its review goes along with the yes to the work');
   assert.equal(shouldAutoOpenReview({ ...sealed, status: 'completed' }), true);
+  assert.deepEqual(['delivered', 'completed', 'disputed'].map((status) => comesWithYes({ ...sealed, status })), [true, false, false]);
+  assert.equal(comesWithYes({ payment: paid, status: 'delivered' }), false);
 });
 
 test('the Jobs list fallback link uses the same gate as the job page', () => {

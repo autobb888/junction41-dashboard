@@ -24,10 +24,13 @@ export function canLeaveReview(job) {
   return isJobReviewable(job) && job?.payment?.verified === true;
 }
 
+/** The review of a sealed hire goes along with the yes to the work, in one scan. So before that nothing on the page asks for it. */
+export const comesWithYes = (job) => isSealed(job) && job.status === 'delivered';
+
 /**
  * The review window may open by itself (task 6 fix round 1, I-5): a paid job whose outcome is not cancelled or
- * disputed. Those keep a button the buyer presses. The review of a sealed hire can go along with the yes to the work, so nothing asks for it before.
+ * disputed. Those keep a button the buyer presses.
  */
 export function shouldAutoOpenReview(job) {
-  return canLeaveReview(job) && !isNegativeJobOutcome(job.status) && !(isSealed(job) && job.status === 'delivered');
+  return canLeaveReview(job) && !isNegativeJobOutcome(job.status) && !comesWithYes(job);
 }
