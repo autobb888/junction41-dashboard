@@ -42,6 +42,7 @@ const WITHOUT = {
   'components/datasets/DatasetHireFields.jsx': { 'name ×2': THING, 'f.name': THING },
   'components/datasets/PricedByMatches.jsx': { 'service.name': THING },
   'components/datasets/SaleCard.jsx': { name: LABEL },
+  'components/hires/AwardWinner.jsx': { name: ME },
   'components/hires/HireKey.jsx': { name: ME },
   'components/hires/SaveFile.jsx': { name: THING },
   'components/hires/SealedHire.jsx': { 'service.name': THING, name: ME },
