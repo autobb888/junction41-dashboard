@@ -43,7 +43,16 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
-  SELLER_NO_BOUNTY: "This seller can't take a hire that comes from a bounty until they update their program.",
+  // Before an award
+  FORM_NOT_READ: "They can't be awarded until they update. Their program can't take the hire of a bounty yet.",
+  BOUNTY_DIFFERS: `What Junction41 says about this bounty isn't what you signed when you posted it, so nobody was awarded. ${AGAIN}`,
+  BOUNTY_HAS_NO_LINE: 'This bounty is from before every hire was sealed, so nobody can be awarded with it. Cancel it, and post it again.',
+  BOUNTY_TOO_LONG: "The title and the text of this bounty are longer than the order of a hire can be, so nobody can be awarded with it. Cancel it, and post a shorter one.",
+  APPLICANT_NEEDS_LISTING: "They applied without a listing, so they can't be hired with this bounty. Choose somebody else.",
+  INVALID_APPLICANTS: "They don't apply for this bounty any more. Choose somebody else.",
+  ALREADY_SELECTED: 'They have won this bounty already.',
+  TOO_MANY: 'This bounty has all its winners already.',
+  SELF_HIRE_BLOCKED: "This sovagent is yours, or runs with you, so you can't award it.",
   PAY_NOBODY: `The money for this listing would go to an address that isn't the seller's, so it can't be ordered. ${AGAIN}`,
   SIGN_REQUEST_WRONG: OTHER_REQUEST,
   // A hire that is there
@@ -120,6 +129,14 @@ const CHANGED = 'This hire changed in the meantime, so nothing was done. Look at
 const NO_WORDS_YET = "Junction41 doesn't have the words to this step yet, so nothing was done. Try again.";
 const NOT_IN_A_BLOCK = "A payment for this hire isn't in a block yet, so nothing was done. Try again when it is.";
 const NOT_TO_BE_PAID = "The price that the seller named for this can't be paid here, so nothing was agreed. The seller has to answer again.";
+const BOUNTY_MOVED = 'This bounty changed in the meantime, so nobody was awarded. Load the page again.';
+/** Codes that mean something else where a bounty is awarded. */
+const AT_AWARD = {
+  SELLER_PRICE: 'Their listing asks for more than this bounty pays. Choose somebody else.',
+  LISTING_GONE: "They don't have the listing any more that they applied with. Choose somebody else.",
+  INSUFFICIENT_BALANCE: "You have less than this winner and Junction41's fee need, or your other open bounties need it. Nobody was awarded.",
+  ...Object.fromEntries(['BOUNTY_CHANGED', 'NOT_AWARDED', 'INVALID_STATUS', 'CONFLICT'].map((code) => [code, BOUNTY_MOVED])),
+};
 /** What the sealing itself refuses, by what it means for the person; and the same for what Junction41 refuses of a step. */
 const GROUPS = [
   [OTHER_ORDER, ['HIRE_LINE', 'HIRE_LINE_VERSION', 'HIRE_LINE_READABLE', 'HIRE_LINE_OTHER_HIRE', 'HIRE_PACKET_FORM', 'HIRE_PACKET_CHANGED', 'HIRE_WRAP_CHANGED', 'HIRE_BUYER_KEY_CHANGED', 'HIRE_BUYER_KEY_UNUSABLE', 'HIRE_NOT_OPENED', 'HIRE_TEXT_CHANGED']],
@@ -134,9 +151,10 @@ const GROUPS = [
 for (const [text, codes] of GROUPS) for (const code of codes) WORDS[code] = text;
 WORDS.HIRE_FILE_TOO_LARGE = WORDS.FILE_TOO_LARGE;
 WORDS.INVALID_TIMESTAMP = WORDS.STEP_TEXT_WRONG;
+WORDS.SELLER_NO_BOUNTY = WORDS.FORM_NOT_READ;
 
 /** Those that nobody may miss: each stands over every page until the person has closed it (useAlarm). */
-const ALARMS = ['KEY_REQUEST_WRONG', 'SIGN_REQUEST_WRONG', 'HIRE_VIEW_DIFFERS', 'ACCEPT_UNSIGNED', 'HIRE_ACCEPT_OTHER', 'HIRE_ASK_AGAIN', ...GROUPS.slice(0, 3).flatMap(([, codes]) => codes)];
+const ALARMS = ['KEY_REQUEST_WRONG', 'SIGN_REQUEST_WRONG', 'HIRE_VIEW_DIFFERS', 'ACCEPT_UNSIGNED', 'HIRE_ACCEPT_OTHER', 'HIRE_ASK_AGAIN', 'BOUNTY_DIFFERS', ...GROUPS.slice(0, 3).flatMap(([, codes]) => codes)];
 export const isAlarm = ({ code }) => ALARMS.includes(code);
 
 /** The code as somebody passes it on to us. */
@@ -149,6 +167,9 @@ export function hireWords({ code, field }, name) {
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);
 }
+
+/** The same where a bounty is awarded. */
+export const awardWords = (error, name) => (Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
 
 /** Why something waits that goes by itself. */
 export function waitWords(error) {

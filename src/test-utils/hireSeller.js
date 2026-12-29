@@ -39,10 +39,10 @@ function memoryStore() {
 const hashText = (text) => bytesToHex(sha256(utf8ToBytes(text)));
 
 /**
- * A seller with one listing. `now`: seconds. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
+ * A seller with one listing. `now`: seconds. `reads`: what their program says it reads, with 'job-4' the hire of a bounty too. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
  * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `opens`, `asks`, `answers`.
  */
-export async function hireSeller(name, { now, price = 3.5, owner = null } = {}) {
+export async function hireSeller(name, { now, price = 3.5, owner = null, reads = ['hire-1', 'steps-1'] } = {}) {
   const k = await sellerKit();
   const me = person(name, k);
   const boss = owner && person(owner, k);
@@ -58,7 +58,7 @@ export async function hireSeller(name, { now, price = 3.5, owner = null } = {}) 
     },
     order: (part = {}) => ({
       seller: me.id, service: seller.entry.name, form: 'entry', termsHash: k.listingTermsHash(seller.entry), value: JSON.stringify(seller.entry), payTo: boss?.id ?? me.id, currency: 'VRSCTEST', sovguardToSeller: null,
-      reads: ['hire-1', 'steps-1'], ...(boss && { runBy: { owner: boss.id } }), ...part,
+      reads, ...(boss && { runBy: { owner: boss.id } }), ...part,
     }),
 
     /** Opens the order of this hire, takes it, and gives its words. */

@@ -96,6 +96,22 @@ test('what can\'t stand in a line is said, and there is nothing to sign', async 
   }
 });
 
+test('title and text are the order of whoever wins: how many characters are left stands there while one writes, and with one too many there is nothing to sign', async () => {
+  const FULL = 2000 - '[Bounty] A tide table\n\n'.length;
+  const m = await fill({ description: 'For one year\n' });
+  assert.match(says(m), /1,965 characters left, for title and text together\./);
+  m.change(byId(m, 'bounty-description'), ` ${'a'.repeat(FULL)} `);
+  await flush();
+  assert.match(says(m), /0 characters left/);
+  assert.ok(byId(m, 'bounty-signature'), 'what Junction41 cuts off at both ends counts for nothing');
+  m.change(byId(m, 'bounty-title'), 'A tide tables');
+  await flush();
+  assert.match(says(m), /1 character too many\. Title and text together are the order of whoever wins, so they have at most 2,000\./);
+  assert.throws(() => byId(m, 'bounty-signature').props);
+  assert.equal(m.button('Post Bounty').props.disabled, true);
+  assert.equal(byId(m, 'bounty-description').props.maxLength, undefined, 'nothing that somebody pastes is cut off without a word');
+});
+
 test('an older Junction41 gets the bounty in the text of before', async () => {
   forms = null;
   const m = await fill({ amount: '5' });

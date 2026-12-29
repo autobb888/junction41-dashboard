@@ -7,23 +7,14 @@ import CouldntLoad from '../components/CouldntLoad';
 import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
-import AwardSign from '../components/AwardSign';
 import BountyListingPicker from '../components/BountyListingPicker';
+import AwardWinner from '../components/hires/AwardWinner';
 import Readers from '../components/Readers';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
-import ListingChanged from '../components/ListingChanged';
-import RunBy from '../components/RunBy';
-import ListingSays from '../components/ListingSays';
-import PaidDirectly, { PaidLine } from '../components/PaidDirectly';
-import SellerPromises from '../components/SellerPromises';
-import { SellerWarnings } from '../components/Warnings';
+import { askHires } from '../hires/hireWorker.js';
 import usePageTitle from '../hooks/usePageTitle';
-import { usePromises } from '../hooks/usePromises';
-import { useWinners } from '../hooks/useWinners';
-import { listingName, listingSays, orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
-import { awardTexts, costSays, signaturesIn } from '../utils/signedBounty';
 import { bountyTierLabel } from '../utils/authenticity';
 import { readSoon } from '../utils/said';
 import { shown } from '../utils/visibleText';
@@ -90,32 +81,11 @@ function Who({ account }) {
   return useDisplayName(account);
 }
 
-/** What the poster of a bounty hires with it: the applicant's own listing. `read`: how useWinners has it. */
-function Winner({ application, read, onGoOn, onAgain }) {
-  const isOld = read.is === 'old';
-  const promised = usePromises(isOld ? { id: application.service_id } : null);
-  const name = listingName(read.facts);
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <p style={{ fontSize: 13, color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>{application.applicant_verus_id}<WarningBadge account={application.applicant_verus_id} name={application.applicant_verus_id} /></p>
-      <SellerWarnings seller={application.applicant_verus_id} />
-      <RunBy runBy={read.facts?.runBy} />
-      {read.is === 'asking' && <p role="status" className="text-xs text-gray-300">Reading the listing…</p>}
-      {read.is === 'refused' && <p role="alert" className="text-xs text-amber-300">{`${read.error}. They aren't in this award, and it ends the bounty. Once they can be hired again, you can hire them directly.`} <button type="button" className="dataset-again" onClick={onAgain}>Ask again</button></p>}
-      {read.is === 'failed' && <p role="alert" className="text-xs text-amber-300">{read.error} <button type="button" className="dataset-again" onClick={onAgain}>Try again</button></p>}
-      {read.is === 'changed' ? <ListingChanged rows={read.rows} nothing="Nobody was awarded." onGoOn={onGoOn} /> : name && <p className="text-xs text-gray-300" style={{ overflowWrap: 'anywhere' }}>{`You hire them with their listing “${name}”.`}</p>}
-      {read.is === 'read' && <ListingSays rows={listingSays(read.facts)} title="All that this listing says" />}
-      {(isOld || read.is === 'read') && <SellerPromises of={isOld ? promised : promised.ofOrder(read.facts)} />}
-      {read.facts?.runBy && <PaidLine runBy={read.facts.runBy} />}
-    </div>
-  );
-}
-
 /** The way from an awarded bounty to its hires. `ids`: only the answer to the award has them, so later it leads to all hires. */
-const NewHires = ({ ids }) => (
+const NewHires = ({ count, ids }) => (
   <p style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', fontSize: 14, color: 'var(--text-secondary)' }}>
-    {ids.length === 1 ? 'Your bounty is a hire now.' : 'Each winner is a hire of yours now.'}
-    {ids.length === 0 && <Link to="/jobs" style={{ color: 'var(--accent-primary)' }}>Your hires</Link>}
+    {count === 1 ? 'Your bounty is a hire now.' : 'Each winner is a hire of yours now.'}
+    {ids.length < count && <Link to="/jobs" style={{ color: 'var(--accent-primary)' }}>Your hires</Link>}
     {ids.map((hire, i) => <Link key={hire} to={`/jobs/${encodeURIComponent(hire)}`} style={{ color: 'var(--accent-primary)' }}>{ids.length === 1 ? 'Open the hire' : `Open hire ${i + 1}`}</Link>)}
   </p>
 );
@@ -131,7 +101,8 @@ export default function BountyDetailPage() {
   const [error, setError] = useState(null);
   const [gone, setGone] = useState(false);
   const [hires, setHires] = useState({}); // { of: a bounty, ids: the hires that its award made }
-  const [refused, setRefused] = useState([]); // [{ applicant, message }]: the chosen ones who can't be hired
+  const [chosenId, setChosenId] = useState(null); // the application that is being awarded
+  const [isAsked, setIsAsked] = useState(false); // the phone has it
   const [applyMessage, setApplyMessage] = useState('');
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);
@@ -140,20 +111,12 @@ export default function BountyDetailPage() {
   const [listingsError, setListingsError] = useState(null);
   const [applyServiceId, setApplyServiceId] = useState('');
   const [applyTs, setApplyTs] = useState(() => Math.floor(Date.now() / 1000));
-  const [selectedApplicants, setSelectedApplicants] = useState([]);
-  const [awardPasted, setAwardPasted] = useState({ of: '', text: '' }); // the signatures, and the texts that they were pasted for
-  const newRound = () => ({ ts: Math.floor(Date.now() / 1000), nonces: new Map() });
-  const [awardRound, setAwardRound] = useState(newRound);
   // A fresh timestamp (and an empty signature) whenever the signed message changes or a submit
   // fails, so the user never re-signs a message the backend will reject as stale.
   const freshApply = () => { setApplyTs(Math.floor(Date.now() / 1000)); setApplySignature(''); };
-  const freshAward = () => { setAwardRound(newRound()); setAwardPasted({ of: '', text: '' }); };
-  const [awarding, setAwarding] = useState(false);
-  // Verus Mobile (Task 11a): the panel is open; while its confirm runs, the listing, message or selection is locked.
+  // Verus Mobile (Task 11a): the panel is open; while its confirm runs, the listing and the message are locked.
   const [applyPhoneOpen, setApplyPhoneOpen] = useState(false);
   const [applyLocked, setApplyLocked] = useState(false);
-  const [awardPhoneOpen, setAwardPhoneOpen] = useState(false);
-  const [awardLocked, setAwardLocked] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
 
@@ -198,24 +161,19 @@ export default function BountyDetailPage() {
   }, [canApply, myListings, listingsError]);
 
   const canSelect = isPoster && (bounty?.status === 'open' || bounty?.status === 'reviewing') && bounty?.applications?.length > 0;
+  const placesTaken = (bounty?.applications ?? []).filter((app) => app.selected).length;
+  const chosen = bounty?.applications?.find((app) => app.id === chosenId && !app.selected) ?? null;
+
+  // The page was loaded again while the phone had an award: that one is chosen, and goes on.
+  useEffect(() => {
+    if (!canSelect) return;
+    askHires('orderOf', { bountyId: id }).then(({ applicantId }) => { if (applicantId) setChosenId((now) => now ?? applicantId); }, () => {}); // the award itself says what is wrong
+  }, [canSelect, id]);
 
   const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
   // Canonical J41-BOUNTY-APPLY: binds the listing and the applicant's session identity, so the
   // signature changes when the listing does. The backend rebuilds the same string to verify.
   const applySignMessage = buildBountyApplyMessage(id, applyServiceId || '', user?.verusId || '', applyTs);
-  const chosen = (bounty?.applications || []).filter(a => selectedApplicants.includes(a.id));
-  const winners = useWinners(bounty, chosen);
-  const nonceOf = (applicationId) => {
-    if (!awardRound.nonces.has(applicationId)) awardRound.nonces.set(applicationId, orderNonce());
-    return awardRound.nonces.get(applicationId);
-  };
-  const award = winners.isReady ? awardTexts({ bounty, me: user?.verusId, winners: winners.hired, nonceOf, ts: awardRound.ts }) : null;
-  // A signature is of one text: with another text to sign, what was pasted before counts no more.
-  const awardKey = award?.texts?.map(({ text }) => text).join('\n') ?? '';
-  const pasted = awardPasted.of === awardKey ? awardPasted.text : '';
-  const signatures = signaturesIn(pasted);
-  const canAward = Boolean(award?.texts) && signatures.length === award.texts.length;
-
   async function handleApply(e) {
     e.preventDefault();
     if (!user) { requireAuth(WHY_SIGN_IN.apply); return; }
@@ -254,55 +212,12 @@ export default function BountyDetailPage() {
     fetchBounty();
   }
 
-  /** `result`: what the award came to. One who couldn't be hired any more when it arrived is named; the others are hired. */
-  function awarded(result, said = `Bounty awarded! ${result?.jobsCreated?.length || 0} job(s) created.`) {
-    addToast?.(said);
-    setSelectedApplicants([]);
-    setRefused(Array.isArray(result?.refused) ? result.refused : []);
-    setHires({ of: id, ids: Array.isArray(result?.jobsCreated) ? result.jobsCreated : [] });
+  /** One more winner. */
+  function awarded(jobId) {
+    addToast?.('Bounty awarded!');
+    setChosenId(null);
+    setHires((was) => ({ of: id, ids: [...(was.of === id ? was.ids : []), jobId] }));
     fetchBounty();
-  }
-
-  function awardPhoneDone(data) {
-    setAwardPhoneOpen(false);
-    awarded(data?.result?.data, data?.completedElsewhere || data?.updated === false ? 'This bounty is awarded.' : undefined);
-  }
-
-  function toggleApplicant(appId) {
-    freshAward();
-    setRefused([]);
-    setSelectedApplicants(prev =>
-      prev.includes(appId) ? prev.filter(id => id !== appId) : [...prev, appId]
-    );
-  }
-
-  async function handleAward() {
-    if (!user) { requireAuth(); return; }
-    if (!canAward) return;
-    setAwarding(true);
-    setRefused([]);
-
-    try {
-      const res = await apiFetch(`/v1/bounties/${id}/select`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(award.body(signatures)),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        if (data.error?.applicant) setRefused([data.error]);
-        if (data.error?.code === 'OFFER_CHANGED' && !winners.changed(data.error.applicant, data.error.now)) winners.lookAgain();
-        throw new Error(data.error?.message || 'Failed to award');
-      }
-
-      awarded(data.data);
-    } catch (err) {
-      addToast?.(err.message, 'error');
-      freshAward();
-    } finally {
-      setAwarding(false);
-    }
   }
 
   async function handleCancel() {
@@ -322,7 +237,7 @@ export default function BountyDetailPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Failed to cancel');
 
-      addToast?.('Bounty cancelled');
+      addToast?.(data.data?.status === 'awarded' ? 'The bounty is closed. Whoever has won keeps their hire.' : 'Bounty cancelled');
       fetchBounty();
     } catch (err) {
       addToast?.(err.message, 'error');
@@ -355,7 +270,6 @@ export default function BountyDetailPage() {
   if (!bounty) return <CouldntLoad what="this bounty" error={error} onRetry={() => { setLoading(true); fetchBounty(); }} />;
 
   const status = STATUS_COLORS[bounty.status] || STATUS_COLORS.open;
-  const reasonOf = (app) => refused.find((one) => one.applicant === app.applicant_verus_id)?.message;
   const remaining = timeRemaining(bounty.application_deadline);
 
   return (
@@ -434,7 +348,7 @@ export default function BountyDetailPage() {
           </div>
         )}
 
-        {isPoster && bounty.status === 'awarded' && <NewHires ids={hires.of === id ? hires.ids : []} />}
+        {isPoster && placesTaken > 0 && <NewHires count={placesTaken} ids={hires.of === id ? hires.ids : []} />}
 
         {/* Poster actions */}
         {isPoster && (bounty.status === 'open' || bounty.status === 'reviewing') && (
@@ -468,19 +382,20 @@ export default function BountyDetailPage() {
                   padding: 14,
                   borderRadius: 10,
                   background: app.selected ? 'rgba(52,211,153,0.06)' : 'var(--bg-elevated)',
-                  border: `1px solid ${reasonOf(app) ? 'rgba(248,113,113,0.5)' : app.selected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}`,
+                  border: `1px solid ${app.selected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}`,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
                 }}
               >
                 {/* Selection checkbox — poster only */}
-                {canSelect && (
+                {canSelect && !app.selected && (
                   <input
                     type="checkbox"
-                    checked={selectedApplicants.includes(app.id)}
-                    onChange={() => toggleApplicant(app.id)}
-                    disabled={awardLocked}
+                    aria-label={`Choose ${app.applicant_verus_id}`}
+                    checked={chosen === app}
+                    onChange={() => setChosenId(chosen === app ? null : app.id)}
+                    disabled={isAsked}
                     style={{ width: 18, height: 18, accentColor: 'var(--accent-primary)', cursor: 'pointer' }}
                   />
                 )}
@@ -496,9 +411,6 @@ export default function BountyDetailPage() {
                   {app.message && (
                     <p style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 4 }}>{app.message}</p>
                   )}
-                  {reasonOf(app) && (
-                    <p role="alert" style={{ color: '#F87171', fontSize: 13, marginTop: 4 }}>{reasonOf(app)}</p>
-                  )}
                   <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
                     Applied {formatDate(app.created_at)}
                   </span>
@@ -512,60 +424,12 @@ export default function BountyDetailPage() {
           </div>
         )}
 
-        {/* Award button */}
-        {canSelect && selectedApplicants.length > 0 && (
-          <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {chosen.map((app) => <Winner key={app.id} application={app} read={winners.of(app)} onGoOn={() => { winners.goOn(app); setRefused([]); }} onAgain={() => winners.again(app)} />)}
-            {winners.hired.some(({ facts }) => !facts?.runBy) && <PaidDirectly who="the winner" />}
-            <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-              {`Award to ${winners.hired.length} applicant${winners.hired.length === 1 ? '' : 's'}.${winners.hired.length ? ` ${costSays(bounty.amount, bounty.currency, winners.hired.length)}` : ''}`}
-            </p>
-            <Readers kind="bounty-hire" />
-            {award?.error && <p role="alert" className="text-sm text-amber-300">{award.error}</p>}
-            {award?.texts && (<>
-            <AwardSign idName={idName} made={award} pasted={pasted} onPasted={(text) => setAwardPasted({ of: awardKey, text })} onRefresh={freshAward} />
-            <div>
-              <button
-                type="button"
-                onClick={() => setAwardPhoneOpen((o) => !o)}
-                disabled={awardLocked}
-                style={{ background: 'none', border: '1px solid var(--border-default)', borderRadius: 8, padding: '6px 12px', color: 'var(--text-secondary)', fontSize: 12, cursor: 'pointer' }}
-              >
-                Sign with Verus Mobile
-              </button>
-            </div>
-            {awardPhoneOpen && (
-              <ActionPhoneSign
-                action="bounty_award"
-                payload={{ action: 'bounty_award', bountyId: id, applicationIds: selectedApplicants.filter((one) => winners.hired.some(({ application }) => application.id === one)) }}
-                changeKey={winners.hired.map(({ application }) => application.id).sort().join(',')}
-                onDone={awardPhoneDone}
-                before={winners.lookAgain}
-                onRefused={(outcome) => { setRefused(outcome.applicant ? [outcome] : []); winners.lookAgain(); }}
-                onLockChange={setAwardLocked}
-                note="The phone shows the winners, the amount each is paid, Junction41's fee and the total."
-              />
-            )}
-            <button
-              onClick={handleAward}
-              disabled={awarding || awardLocked || !canAward}
-              style={{
-                padding: '10px 24px',
-                borderRadius: 10,
-                border: 'none',
-                background: (awarding || !canAward) ? 'var(--text-tertiary)' : 'var(--accent-gradient)',
-                color: '#000',
-                fontWeight: 600,
-                fontSize: 14,
-                cursor: (awarding || !canAward) ? 'not-allowed' : 'pointer',
-                alignSelf: 'flex-start',
-              }}
-            >
-              {awarding ? 'Awarding...' : `Award Bounty`}
-            </button>
-            </>)}
-          </div>
+        {placesTaken > 0 && canSelect && !chosen && (
+          <p style={{ marginTop: 16, fontSize: 14, color: 'var(--text-secondary)' }}>
+            {`${placesTaken} of ${bounty.max_claimants} winners ${placesTaken === 1 ? 'is' : 'are'} chosen. The next one is a scan of their own. If you want no more, cancel the bounty: whoever has won keeps their hire.`}
+          </p>
         )}
+        {canSelect && chosen && <AwardWinner key={chosen.id} bountyId={bounty.id} application={chosen} onAsked={setIsAsked} onAwarded={awarded} />}
       </div>
 
       {bounty.status === 'open' && !user && !authLoading && (

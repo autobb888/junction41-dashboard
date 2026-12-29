@@ -11,7 +11,7 @@ import SignedWords from './SignedWords';
 import { readsForm, useServer } from '../hooks/useServer';
 import { orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
-import { bountyLine, bountySays, costSays } from '../utils/signedBounty';
+import { bountyLine, bountyRoom, bountySays, costSays, roomSays } from '../utils/signedBounty';
 import { BOUNTY_MIN_TIERS, tierLabel } from '../utils/authenticity';
 import { NATIVE_CURRENCY as currency } from '../utils/currency';
 
@@ -154,7 +154,8 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   // Signing the raw parseFloat ("100", "10.5") instead of "100.0000"/"10.5000" made EVERY
   // dashboard bounty post fail INVALID_SIGNATURE (backend rebuilt "100.0000" to verify).
   const amountCanonical = Number.isFinite(amountNum) ? amountNum.toFixed(4) : '';
-  const canFill = server !== null && !!title.trim() && !!description.trim() && !isNaN(amountNum) && amountNum > 0;
+  const room = bountyRoom(title, description);
+  const canFill = room >= 0 && server !== null && !!title.trim() && !!description.trim() && !isNaN(amountNum) && amountNum > 0;
   const made = isNew && canFill ? bountyLine({ from: user?.verusId, nonce, title: title.trim(), words: description.trim(), amount: amountNum, currency, winners: maxClaimants, endsAt: deadline, ts: timestamp }) : null;
   const signMessage = isNew ? made?.line ?? '' : `J41-BOUNTY|Post:${title.trim()}|Amount:${amountCanonical}|Currency:${currency}|Ts:${timestamp}|I commit to funding this bounty.`;
   const canSign = canFill && !made?.error;
@@ -254,7 +255,8 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
 
           <div>
             <label htmlFor="bounty-description" style={labelStyle}>Description *</label>
-            <textarea id="bounty-description" disabled={phoneLocked} style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what needs to be done..." maxLength={5000} />
+            <textarea id="bounty-description" disabled={phoneLocked} style={{ ...fieldStyle, minHeight: 100, resize: 'vertical' }} value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe what needs to be done..." aria-describedby="bounty-room" />
+            <p id="bounty-room" role={room < 0 ? 'alert' : undefined} style={{ fontSize: 12, color: room < 0 ? '#FBBF24' : 'var(--text-tertiary)', marginTop: 4 }}>{roomSays(room)}</p>
           </div>
 
           <div>
@@ -280,7 +282,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
             <label htmlFor="bounty-app-deadline" style={labelStyle}>Application Deadline (optional)</label>
             <input id="bounty-app-deadline" disabled={phoneLocked} style={fieldStyle} type="datetime-local" value={applicationDeadline} onChange={e => setApplicationDeadline(e.target.value)} />
             {!applicationDeadline && (
-              <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>No deadline — applications stay open until you select someone</p>
+              <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>No deadline — applications stay open until you have your winners</p>
             )}
           </div>
 

@@ -4,9 +4,13 @@ import { talkTo } from '../utils/talkToWorker.js';
 
 let running = null;
 
-/** A question to the worker (core.js has them all), which starts with the first one. */
-export function askHires(type, fields, onProgress) {
-  running ??= talkTo(new Worker(new URL('./hire.worker.js', import.meta.url), { type: 'module' }), () => { running = null; });
+function start() {
+  try { return new Worker(new URL('./hire.worker.js', import.meta.url), { type: 'module' }); } catch { throw Object.assign(new Error('no-worker'), { code: 'no-worker' }); }
+}
+
+/** A question to the worker (core.js has them all), which starts with the first one. What goes wrong is a promise that fails, and never thrown at who asks. */
+export async function askHires(type, fields, onProgress) {
+  running ??= talkTo(start(), () => { running = null; });
   return running.ask(type, fields, onProgress);
 }
 

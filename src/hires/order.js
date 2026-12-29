@@ -1,12 +1,18 @@
-// The order of a sovagent's work: the seller is read and held against what they signed, the words are sealed for them, and the phone is asked to
-// sign the line (phone.js). Junction41 gets the line and what is sealed.
+// The order of a sovagent's work, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
+// are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { READS_AWARD } from '../utils/reads.js';
 import { fromBytes, toBytes } from './bytes.js';
+import { codeOf } from './codes.js';
 import { readKeys } from './keysOf.js';
 import { createPhone } from './phone.js';
 import { checkOrderRequest, makeOrder, personKeyNumber, readSeller } from './sdk/browser-hire/index.ts';
+import { awardFor } from './sdk/hires/bounty-line.ts';
+import { HIRE_TEXT_MAX } from './sdk/sealed-hire/format/packet.ts';
+import { hireFee } from './sdk/signing/hire-v1.ts';
 
 const inPath = encodeURIComponent;
+const get = (path, headers) => fetchWithin(path, { ms: PRESS_LIMIT_MS, headers });
 /** What the person has seen of the listing, and has to be the same when they order. */
 const SEEN = ['service', 'termsHash', 'amount', 'fee', 'currency', 'payTo', 'owner'];
 
@@ -21,7 +27,6 @@ export function createOrders({ network, me, derives, library, locks, now }) {
 
   /** The seller as they are now. What isn't right about them is an error, and then there is nothing to order with. */
   async function read(store, { serviceId, seller }) {
-    const get = (path) => fetchWithin(path, { ms: PRESS_LIMIT_MS });
     const [facts, keys, binding] = await Promise.all([
       get(`/v1/services/${inPath(serviceId)}/order`).catch((e) => { throw e.status === 404 ? failure('LISTING_GONE') : e; }),
       readKeys(seller),
@@ -33,31 +38,69 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     return { from, says: { facts, ...Object.fromEntries(SEEN.map((name) => [name, from[name]])) } };
   }
 
-  /** What the page shows before anybody orders. */
-  const look = async (which) => (await read((await me()).store, which)).says;
+  /** The one who is awarded a bounty, as they are now. What they are paid and hired for is what the poster signed, and nothing else that Junction41 says of it. */
+  async function readWinner(store, { bountyId, applicantId }, person) {
+    const path = `/v1/bounties/${inPath(bountyId)}`;
+    const [bounty, asked] = await Promise.all([get(path), get(`${path}/orders?applicantIds=${inPath(applicantId)}`, { 'X-J41-Reads': READS_AWARD })]);
+    const no = asked.refused?.find((one) => one.applicantId === applicantId);
+    if (no) throw failure(codeOf(no.code));
+    const application = bounty.applications?.find((one) => one.id === applicantId);
+    if (!application?.service_id) throw failure('APPLICANT_NEEDS_LISTING');
+    const { from, says } = await read(store, { serviceId: application.service_id, seller: application.applicant_verus_id });
+    if (!from.readsMore) throw failure('SELLER_NO_BOUNTY');
+    const { amount, currency, text } = awardFor(bounty, { from: person, to: from.seller });
+    if (text.length > HIRE_TEXT_MAX) throw failure('BOUNTY_TOO_LONG');
+    return { from, bounty, says: { ...says, amount, currency, fee: hireFee(amount) } };
+  }
 
-  /** `seen`: what `look` gave, or this with `changed`: the person has said yes to that and to nothing else. `draft` is what the page needs to go on after a reload. */
-  async function order({ serviceId, seller, draft, deadline, seen }) {
-    const { person, store } = await me();
+  /** What the page shows before anybody orders, or awards. */
+  const look = async (which) => (await read((await me()).store, which)).says;
+  const winner = async (which) => { const { person, store } = await me(); return (await readWinner(store, which, person)).says; };
+
+  /**
+   * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, or this with `changed`): the person has said yes to that and to nothing
+   * else. `readNow` reads it again, `what` goes into the order, `how` to the phone.
+   */
+  async function make({ store, person }, seen, { readNow, what, how }) {
     const number = personKeyNumber(seconds());
     const [derive] = await derives(number);
     await library();
-    const { from, says } = await read(store, { serviceId, seller });
+    const { from, bounty, says } = await readNow();
     if (SEEN.some((name) => seen?.[name] !== says[name])) return { is: 'changed', ...says };
 
-    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, text: draft.text, deadline, sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
-    return phone.ask(store, kept(ref), {
-      body: { action: 'order', ...body }, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about),
-      page: { ref }, rest: { serviceId, draft: await store.lock(toBytes(draft)) },
-    }).catch((e) => { throw e.status === 404 ? failure('BEING_UPDATED') : e; });
+    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
+    const { is, page, ...more } = how;
+    return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
+      .catch((e) => { throw e.status === 404 ? failure('BEING_UPDATED') : e; });
   }
 
-  /** The order of this listing that waits for the phone, with what the person had written; the last one, if there are more. */
-  async function waiting({ serviceId }) {
+  /** `draft` is what the page needs to go on after a reload. */
+  async function order({ serviceId, seller, draft, deadline, seen }) {
+    const mine = await me();
+    const { store } = mine;
+    return make(mine, seen, {
+      readNow: () => read(store, { serviceId, seller }), what: { text: draft.text, deadline },
+      how: { is: { action: 'order' }, rest: { serviceId, draft: await store.lock(toBytes(draft)) } },
+    });
+  }
+
+  /** One winner of a bounty: their hire is there as soon as the phone has signed. */
+  async function award({ bountyId, applicantId, seen }) {
+    const mine = await me();
+    return make(mine, seen, {
+      readNow: () => readWinner(mine.store, { bountyId, applicantId }, mine.person), what: {},
+      how: { is: { action: 'award', bountyId, applicantId }, reads: READS_AWARD, page: { applicantId }, rest: { bountyId, applicantId } },
+    });
+  }
+
+  /** The order of this listing that waits for the phone, with what the person had written, or the award of this bounty (to this applicant); the last one, if there are more. */
+  async function waiting({ serviceId, bountyId, applicantId }) {
     const { store } = await me();
+    const isIt = (one) => (bountyId ? one.bountyId === bountyId && (!applicantId || one.applicantId === applicantId) : one.serviceId === serviceId);
     const all = await Promise.all((await store.names('order/')).map((name) => phone.waiting(store, name)));
-    const last = all.filter((one) => one?.serviceId === serviceId).sort((a, b) => b.at - a.at)[0];
-    return last ? { ...last.shown, draft: fromBytes(await store.unlock(last.draft)) } : { is: 'none' };
+    const last = all.filter((one) => one && isIt(one)).sort((a, b) => b.at - a.at)[0];
+    if (!last) return { is: 'none' };
+    return { ...last.shown, ...(last.draft && { draft: fromBytes(await store.unlock(last.draft)) }) };
   }
 
   /** How an order stands now. Once the phone has approved it, this makes the hire. */
@@ -73,5 +116,5 @@ export function createOrders({ network, me, derives, library, locks, now }) {
 
   const drop = async ({ ref }) => phone.drop((await me()).store, kept(ref));
 
-  return { look, order, waiting, at, drop };
+  return { look, winner, order, award, waiting, at, drop };
 }

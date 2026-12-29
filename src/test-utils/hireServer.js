@@ -20,7 +20,7 @@ const PAGE = 100;
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, buyer: { keys: null }, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
+    person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
@@ -36,13 +36,13 @@ export function hireServer({ person, now, listings = {} }) {
       const route = `${method} ${path}`;
       const own = Object.entries(server.change).find(([start]) => route.startsWith(start))?.[1];
       const isJson = typeof body === 'string';
-      const { status = 200, body: answer, bytes } = (own && await own(isJson ? JSON.parse(body) : body, path)) ?? await files(route, body, headers) ?? await handle(route, isJson ? JSON.parse(body) : undefined);
+      const { status = 200, body: answer, bytes } = (own && await own(isJson ? JSON.parse(body) : body, path)) ?? await files(route, body, headers) ?? await handle(route, isJson ? JSON.parse(body) : undefined, headers ?? {});
       return bytes ? new Response(bytes, { status }) : new Response(JSON.stringify(answer), { status });
     },
   };
   let made = 0;
 
-  async function handle(route, body) {
+  async function handle(route, body, headers) {
     if (route === 'GET /auth/session') return { body: { data: server.person ? { authenticated: true, verusId: server.person, identityName: 'a person' } : { authenticated: false } } };
     if (!server.person) return refusal(401, 'UNAUTHORIZED');
     if (route === 'POST /v1/me/hire-key') {
@@ -61,7 +61,7 @@ export function hireServer({ person, now, listings = {} }) {
       const { sealed, lastError } = request;
       return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }) } } };
     }
-    return await orders(route, body) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
+    return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
   }
 
   /** What everybody can read of a seller. */
@@ -83,9 +83,33 @@ export function hireServer({ person, now, listings = {} }) {
     runBy: owner ? { host: idOf('harbor'), hostName: 'harbor@', owner: owner.id, ownerName: `${owner.name}@`, says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: null } : null, ...server.about,
   });
 
-  /** The order of a sealed hire by phone. */
-  async function orders(route, body) {
-    if (route === `POST ${RAIL}/challenge` && body.action === 'order') {
+  /** A bounty: as its poster reads it, who of the applicants can be awarded, and closing it. */
+  async function bountyRoutes(route, headers) {
+    const [, method, id, query] = route.match(/^(GET|DELETE) \/v1\/bounties\/(\w+)(?:\/orders\?applicantIds=(\w+))?$/) ?? [];
+    const bounty = server.bounties.get(id);
+    if (!bounty) return null;
+    const { applications } = bounty;
+    if (method === 'DELETE') { bounty.status = applications.some((one) => one.selected) ? 'awarded' : 'cancelled'; return { body: { data: { id, status: bounty.status } } }; }
+    if (!query) return { body: { data: structuredClone(bounty) } };
+    if (!headers['X-J41-Reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
+    const { service_id: service, applicant_verus_id: applicant } = applications.find((one) => one.id === query);
+    const order = server.listings[service].order();
+    const why = server.unfit?.(query) ?? (order.reads.includes('job-4') ? null : 'FORM_NOT_READ');
+    return { body: { data: { line: bounty.line, winners: why ? [] : [{ applicantId: query, applicant, serviceId: service, order }], refused: why ? [{ applicantId: query, applicant, code: why, message: `the server's words for ${why}` }] : [] } } };
+  }
+  /** One more winner. What the server says of it. */
+  function awardTo({ bountyId, applicantId }, hire) {
+    const bounty = server.bounties.get(bountyId);
+    bounty.applications.find((one) => one.id === applicantId).selected = true;
+    if (bounty.applications.filter((one) => one.selected).length >= bounty.max_claimants) bounty.status = 'awarded';
+    return { bountyId, status: bounty.status, jobsCreated: [hire.id] };
+  }
+
+  /** The order of a sealed hire by phone, also the one of a bounty's winner. */
+  async function orders(route, body, headers) {
+    const isAward = body?.action === 'award';
+    if (route === `POST ${RAIL}/challenge` && isAward && !headers['X-J41-Reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
+    if (route === `POST ${RAIL}/challenge` && (isAward || body.action === 'order')) {
       const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
       const { action, ...parts } = body;
       const about = aboutOf(seller);
@@ -113,6 +137,7 @@ export function hireServer({ person, now, listings = {} }) {
     }
     const hire = newHire(order);
     Object.assign(order, { status: 'completed', jobId: hire.id });
+    if (action === 'award') return { body: { data: { action, jobId: hire.id, updated: true, result: { data: awardTo(order.body, hire) } } } };
     return { body: { data: { action, jobId: hire.id, updated: true, result: { data: { id: hire.id, jobHash: hire.ref, status: hire.status } } } } };
   }
 
@@ -229,6 +254,15 @@ export function hireServer({ person, now, listings = {} }) {
     const { bytes, sha256: hash, parts } = hire.uploads.get(stored);
     return { stored, bytes, sha256: hash, by: server.person, complete: hire.stored.has(stored), partBytes: PART, parts: Math.ceil(bytes / PART), have: [...parts.keys()] };
   }
+  /** `person` posted this, and the sellers of these listings applied: `{ [application id]: service id }`. */
+  server.posts = async ({ id = 'b1', title = 'A tide table', description = 'For one year.', amount = 5, winners = 1, applicants }) => {
+    const [kit, nonce] = [await sellerKit(), 'ab'.repeat(32)];
+    const line = kit.buildBountyV1({ from: server.person, nonce, titleHash: kit.wordsHash(nonce, title), wordsHash: kit.wordsHash(nonce, description), amount, currency: 'VRSCTEST', winners, endsAt: null, ts: Math.floor(now() / 1000) });
+    const applications = Object.entries(applicants).map(([one, service]) => ({ id: one, applicant_verus_id: listings[service].id, service_id: service, message: null, selected: false, created_at: new Date(now()).toISOString() }));
+    const bounty = { id, title, description, amount, currency: 'VRSCTEST', status: 'open', poster_verus_id: server.person, max_claimants: winners, line, applications, created_at: new Date(now()).toISOString() };
+    server.bounties.set(id, bounty);
+    return bounty;
+  };
   return server;
 }
 

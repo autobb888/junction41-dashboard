@@ -1,4 +1,4 @@
-// Follow-up Task 11a: "Sign with Verus Mobile" for a bounty post (B20), a bounty award (B21), a bounty application (S13)
+// Follow-up Task 11a: "Sign with Verus Mobile" for a bounty post (B20), a bounty application (S13)
 // and a sovagent's live-availability switch (S4), with the phone alone.
 //
 // It draws what useActionPhone (src/hooks/useActionPhone.js) holds: the "Show phone code" button, the QR (or, past QR
@@ -7,7 +7,7 @@
 // `payload` (the challenge body) and `changeKey` (what the phone signs, as text): a change to it takes a drawn code
 // down, and `onLockChange(true)` asks the form to lock its inputs while the confirm runs. The CLI / GUI signing beside
 // it is unchanged.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
@@ -18,7 +18,6 @@ import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 const TITLES = {
   bounty_post: 'Post the bounty',
   bounty_apply: 'Apply',
-  bounty_award: 'Award the bounty',
   agent_status: 'Switch live availability',
   agent_register: 'Register the sovagent',
   job_accept: 'Accept the job',
@@ -33,19 +32,9 @@ const TITLES = {
 
 const STALE = 'You changed what is signed after the code was drawn, so that code will not be used. If you already approved it on the phone, show a new code and scan again.';
 
-/** `title`: what is done, where the action alone doesn't say it. `before`: looks once more at what is signed; there is a code only if it says true. */
-export default function ActionPhoneSign({ action, title = TITLES[action], payload, before, changeKey, onDone, onRefused, onLockChange, disabled, note }) {
-  const phone = useActionPhone({ action, onDone, onRefused });
-  const [isLooking, setIsLooking] = useState(false);
-  async function ask() {
-    if (before) {
-      setIsLooking(true);
-      const isSame = await before();
-      setIsLooking(false);
-      if (!isSame) return;
-    }
-    phone.request(payload);
-  }
+/** `title`: what is done, where the action alone doesn't say it. */
+export default function ActionPhoneSign({ action, title = TITLES[action], payload, changeKey, onDone, onLockChange, disabled, note }) {
+  const phone = useActionPhone({ action, onDone });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
   // While the browser confirms, the inputs are what the phone signed: the form locks them (an edit before that takes
@@ -101,11 +90,11 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
           {phone.stale && <p className="text-xs text-amber-300" role="status">{STALE}</p>}
           <button
             type="button"
-            onClick={ask}
-            disabled={isLooking || phone.busy || disabled}
+            onClick={() => phone.request(payload)}
+            disabled={phone.busy || disabled}
             className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400 disabled:opacity-50"
           >
-            {isLooking || phone.busy ? 'Preparing the phone code…' : 'Show phone code'}
+            {phone.busy ? 'Preparing the phone code…' : 'Show phone code'}
           </button>
         </div>
       )}

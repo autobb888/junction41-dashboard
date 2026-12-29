@@ -48,7 +48,7 @@ function listingOf(job) {
   const text = job?.hire?.text;
   if (typeof text !== 'string') return '';
   const [kind, version, , , name] = text.split('|');
-  if (kind !== 'J41-JOB' || !['v:2', 'v:3'].includes(version) || !name?.startsWith('Svc:')) return '';
+  if (kind !== 'J41-JOB' || !['v:2', 'v:3', 'v:4'].includes(version) || !name?.startsWith('Svc:')) return '';
   try {
     const all = shown(decodeURIComponent(name.slice(4)));
     return all.length > NAME_MAX ? `${all.slice(0, NAME_MAX - 1)}…` : all;

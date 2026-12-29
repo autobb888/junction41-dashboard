@@ -1,4 +1,4 @@
-// Follow-up Task 11a: the "Sign with Verus Mobile" state for a bounty post, apply or award, or a live-availability
+// Follow-up Task 11a: the "Sign with Verus Mobile" state for a bounty post or apply, or a live-availability
 // switch (ActionPhoneSign.jsx draws it). The same rules as useDisputePhone (Task 9), against /v1/action-consent.
 //
 // The phone-code rules are the complete panel's (Task 7) and the review window's (Task 6): a code is drawn only when the
@@ -14,10 +14,9 @@ import {
 } from '../utils/actionPhone';
 
 /**
- * action: bounty_post | bounty_apply | bounty_award | agent_status. onDone(data) runs once, when a confirm says the action is in place.
- * onRefused(outcome) runs when a code or its confirm is refused.
+ * action: bounty_post | bounty_apply | agent_status | … onDone(data) runs once, when a confirm says the action is in place.
  */
-export default function useActionPhone({ action, onDone, onRefused }) {
+export default function useActionPhone({ action, onDone }) {
   const [challenge, setChallenge] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -31,8 +30,7 @@ export default function useActionPhone({ action, onDone, onRefused }) {
   const confirming = useRef(false); // a confirm is in flight: the inputs are locked, and its answer is kept
   const doneOnce = useRef(false);
   const onDoneRef = useRef(onDone);
-  const onRefusedRef = useRef(onRefused);
-  useEffect(() => { onDoneRef.current = onDone; onRefusedRef.current = onRefused; });
+  useEffect(() => { onDoneRef.current = onDone; });
 
   function finish(data) {
     if (doneOnce.current) return;
@@ -63,14 +61,13 @@ export default function useActionPhone({ action, onDone, onRefused }) {
     const r = await requestActionPhoneCode(apiFetch, payload);
     if (mine !== requestGen.current) return;
     setBusy(false);
-    if (!r.ok) { setError(r.outcome.message); onRefusedRef.current?.(r.outcome); return; }
+    if (!r.ok) { setError(r.outcome.message); return; }
     if (!safeWalletDeeplink(r.data.deeplink)) { setError('The phone link could not be drawn.'); return; }
     gen.current += 1;
     setStale(false);
     setChallenge({
       id: r.data.challengeId, deeplink: r.data.deeplink,
-      // An award has one more text for each further winner, and the phone signs them all in one go.
-      message: [r.data.message, ...(Array.isArray(r.data.also) ? r.data.also : [])].filter(Boolean).join('\n\n'), lines: Array.isArray(r.data.lines) ? r.data.lines : [],
+      message: r.data.message, lines: Array.isArray(r.data.lines) ? r.data.lines : [],
     });
   }
 
@@ -104,7 +101,6 @@ export default function useActionPhone({ action, onDone, onRefused }) {
       gen.current += 1;
       setChallenge(null);
       setError(r.outcome.message);
-      onRefusedRef.current?.(r.outcome);
     }
 
     // End this code: stop asking, take it down, and say why.

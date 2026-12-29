@@ -2,12 +2,11 @@ import { useEffect, useId } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { hireWords, isAlarm } from '../../hires/words';
 import { useDialog } from '../../hooks/useDialog';
-import useHireKey from '../../hooks/useHireKey';
 import useLockedDraft from '../../hooks/useLockedDraft';
 import { usePromises } from '../../hooks/usePromises';
 import { here } from '../../hooks/useReopenedHire';
 import useSealedOrder from '../../hooks/useSealedOrder';
-import { addAmounts, NATIVE_CURRENCY } from '../../utils/currency';
+import { NATIVE_CURRENCY } from '../../utils/currency';
 import { localDay, localPassed } from '../../utils/date';
 import { listingPriceIn } from '../../utils/hirePrice';
 import { sovguardSays } from '../../utils/listing';
@@ -30,6 +29,7 @@ import WalletRequest from '../WalletRequest';
 import WarningBadge from '../WarningBadge';
 import HireKey from './HireKey';
 import PhoneSays from './PhoneSays';
+import Price from './Price';
 
 /** The deadline as the order has it, in Unix seconds: a day without a time lasts to its end, by the clock of this browser. */
 const secondsOf = ({ day, time }) => (day ? Math.floor(new Date(`${day}T${time || '23:59:59'}`).getTime() / 1000) : null);
@@ -58,9 +58,8 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
   const stated = listingPriceIn(service, NATIVE_CURRENCY);
 
-  const hireKey = useHireKey();
   const [draft, change, forgetDraft] = useLockedDraft(service.id);
-  const { offer, rows, problem, order, place, takeBack, lookAgain, goOn } = useSealedOrder({
+  const { hireKey, offer, rows, problem, order, place, takeBack, lookAgain, goOn } = useSealedOrder({
     service, seller, price: stated.ok ? stated.price : null, coin: NATIVE_CURRENCY,
     onFound: change,
     onPlaced(jobId) {
@@ -71,10 +70,6 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
     },
   });
   const promised = usePromises(service);
-
-  // The last moment of a month: the key that was here is that of the month before.
-  const lacksKey = ['NO_KEY', 'KEY_NUMBER_OTHER'].includes(problem?.code);
-  useEffect(() => { if (lacksKey) hireKey.look(); }, [lacksKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const runBy = offer?.facts.runBy ?? promised.found?.runBy ?? service.runBy;
   const isAsked = order?.is === 'asked';
@@ -133,18 +128,6 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function Price({ offer: { amount, fee, currency, owner }, payee }) {
-  return (
-    <dl className="sealed-order-price">
-      <div><dt>{`To ${payee}`}</dt><dd>{amount} {currency}</dd></div>
-      <div><dt>Junction41&apos;s fee</dt><dd>{fee} {currency}</dd></div>
-      <div data-total="true"><dt>Together</dt><dd>{addAmounts(amount, fee)} {currency}</dd></div>
-      {owner && <p>{"The owner's VerusID: "}<code>{owner}</code><WarningBadge account={owner} name={owner} /></p>}
-      <p>You pay once the seller has taken your order, before the work begins. Junction41&apos;s fee isn&apos;t returned if a dispute ends in a refund.</p>
-    </dl>
   );
 }
 

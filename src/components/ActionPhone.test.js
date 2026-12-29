@@ -1,4 +1,4 @@
-// Follow-up Task 11a: "Sign with Verus Mobile" for posting a bounty (B20), applying (S13), awarding (B21) and the live
+// Follow-up Task 11a: "Sign with Verus Mobile" for posting a bounty (B20), applying (S13) and the live
 // availability switch (S4). Mounted the way a user drives each screen, reading what it sends to the API:
 //  - a phone code is drawn only on "Show phone code"; the switch note is shown; the CLI / GUI signing stays;
 //  - the challenge carries what the desktop POST would (the server builds the message and stamps the time);
@@ -172,7 +172,7 @@ test('post: a refused confirm says why and the code comes down', async () => {
   assert.equal(done.closed, 0);
 });
 
-// ── S13 / B21: BountyDetailPage ──────────────────────────────────────────────────────────────────
+// ── S13: BountyDetailPage ──────────────────────────────────────────────────────────────────
 const BOUNTY = (over = {}) => ({
   id: 'b1', poster_verus_id: 'iPoster', title: 'Translate', description: 'Ten pages.', amount: 5, currency: 'VRSCTEST',
   status: 'open', max_claimants: 2, applications: [], ...over,
@@ -231,57 +231,6 @@ test('apply: an edit to the message takes the code down', async () => {
   assert.match(m.text(), /will not be used/);
 });
 
-test('award: the code carries the selected application ids; the boxes are locked while confirming; then awarded', async () => {
-  let release;
-  let status = 'pending';
-  let bounty = BOUNTY({ applications: [
-    { id: 'app-1', applicant_verus_id: 'iA', created_at: '2026-12-10T00:00:00Z' },
-    { id: 'app-2', applicant_verus_id: 'iB', created_at: '2026-12-10T00:00:00Z' },
-  ] });
-  routes.push([/\/v1\/bounties\/b1$/, () => ok(bounty)()]);
-  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'w1', also: ['J41-HIRE|v:1|From:iPoster|To:iB', 'J41-HIRE|v:1|From:iPoster|To:iA'], lines: ['Pays 5.0000 VRSCTEST to each, and Junction41 gets 0.2500 VRSCTEST for each: 10.5000 VRSCTEST in all, as 2 jobs'] })]);
-  routes.push([/action-consent\/status\/w1$/, () => ok({ status })()]);
-  routes.push([/action-consent\/confirm\/w1$/, () => new Promise((r) => { release = () => r(ok({ action: 'bounty_award', subjectId: 'b1', updated: true, result: { data: { status: 'awarded', jobsCreated: ['j1', 'j2'] } } })()); })]);
-  const m = await mount('pages/BountyDetailPage.jsx', {});
-  const boxes = () => m.hosts().filter((n) => n.type === 'input' && n.props.type === 'checkbox');
-  assert.doesNotMatch(m.text(), /can read this hire/);
-  m.change(boxes()[1]);
-  m.change(boxes()[0]);
-  await flush();
-  assert.match(m.text(), /Junction41 can read this hire/);
-  m.click(m.button('Sign with Verus Mobile'));
-  m.click(m.button('Show phone code'));
-  await flush();
-  assert.deepEqual(challenges()[0].body, { action: 'bounty_award', bountyId: 'b1', applicationIds: ['app-2', 'app-1'] });
-  assert.match(m.text(), /Pays 5\.0000 VRSCTEST to each, and Junction41 gets 0\.2500 VRSCTEST for each: 10\.5000 VRSCTEST in all, as 2 jobs/);
-  assert.match(m.text(), /To:iB\s+J41-HIRE\|v:1\|From:iPoster\|To:iA/, 'every text that the phone signs');
-  status = 'awaiting_confirm';
-  fireDoc('visibilitychange');
-  await flush();
-  assert.ok(boxes().every((b) => b.props.disabled === true), 'the selection is locked while confirming');
-  assert.equal(m.button('Award Bounty').props.disabled, true);
-  bounty = BOUNTY({ status: 'awarded', applications: bounty.applications.map((a) => ({ ...a, selected: true })) });
-  release();
-  await flush();
-  assert.deepEqual(toasts, ['Bounty awarded! 2 job(s) created.']);
-  assert.equal(calls.filter((c) => c.url.endsWith('/v1/bounties/b1/select')).length, 0, 'the desktop route is not used');
-});
-
-test('award: a moved bounty after the scan reads as such and the code comes down', async () => {
-  routes.push([/\/v1\/bounties\/b1$/, ok(BOUNTY({ applications: [{ id: 'app-1', applicant_verus_id: 'iA', created_at: '2026-12-10T00:00:00Z' }] }))]);
-  routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 'w2' })]);
-  routes.push([/action-consent\/status\/w2$/, ok({ status: 'awaiting_confirm' })]);
-  routes.push([/action-consent\/confirm\/w2$/, () => res(409, { error: { code: 'BOUNTY_CHANGED', message: 'The bounty or its applicants changed after you signed — show a new phone code and sign again' } })]);
-  const m = await mount('pages/BountyDetailPage.jsx', {});
-  m.change(m.hosts().find((n) => n.type === 'input' && n.props.type === 'checkbox'));
-  await flush();
-  m.click(m.button('Sign with Verus Mobile'));
-  m.click(m.button('Show phone code'));
-  await flush();
-  assert.equal(qrOf(m), undefined);
-  assert.match(m.text(), /changed after you signed/);
-});
-
 // ── S4: LiveAvailabilityToggle ──────────────────────────────────────────────────────────────────
 test('status: "Switch with Verus Mobile" asks for the opposite value, says the sovagent signs, and reports the change', async () => {
   routes.push([/action-consent\/challenge$/, challengeReply({ challengeId: 's1', message: 'J41-STATUS|Agent:iAgent|Status:inactive|Ts:1|Nonce:n' })]);
@@ -310,16 +259,16 @@ test('status: a signature from another identity says to use the sovagent identit
 // ── the rules ───────────────────────────────────────────────────────────────────────────────────
 test('outcomes: state refusals close, outages retry, a used code re-signs; refused codes have their own words', () => {
   assert.equal(actionPhoneOutcome(409, { error: { code: 'ALREADY_APPLIED' } }, 'bounty_apply').kind, 'closed');
-  assert.equal(actionPhoneOutcome(400, { error: { code: 'INVALID_STATUS' } }, 'bounty_award').kind, 'closed');
+  assert.equal(actionPhoneOutcome(400, { error: { code: 'INVALID_STATUS' } }, 'bounty_apply').kind, 'closed');
   assert.equal(actionPhoneOutcome(409, { error: { code: 'DUPLICATE_BOUNTY' } }, 'bounty_post').kind, 'closed');
   assert.equal(actionPhoneOutcome(409, { error: { code: 'AGENT_CHANGED', message: 'm' } }, 'agent_status').kind, 'closed');
-  assert.equal(actionPhoneOutcome(503, {}, 'bounty_award').kind, 'retry');
+  assert.equal(actionPhoneOutcome(503, {}, 'bounty_post').kind, 'retry');
   assert.equal(actionPhoneOutcome(409, { error: { code: 'CHALLENGE_USED' } }, 'bounty_post').kind, 'resign');
   assert.equal(actionPhoneOutcome(400, { error: { code: 'EXPIRED' } }, 'bounty_post').kind, 'expired');
-  assert.match(actionRefusedMessage('STALLED', 'bounty_award'), /nothing was changed/);
+  assert.match(actionRefusedMessage('STALLED', 'bounty_post'), /nothing was changed/);
   assert.match(actionRefusedMessage('BOUNTY_CLOSED', 'bounty_apply'), /no longer taking your application/);
   assert.match(actionRefusedMessage('ANYTHING', 'bounty_post'), /not accepted/);
-  assert.equal(actionRefusedMessage('INSUFFICIENT_BALANCE', 'bounty_award'), "Your balance no longer covers these winners, with Junction41's fee for each and what your other open bounties need. So nobody was awarded, and nothing was changed.");
+  assert.equal(actionRefusedMessage('CONFLICT', 'something new'), 'This can no longer be done this way. Reload the page.');
   assert.equal(QR_SIZE, 480);
   assert.ok(QR_MAX_CHARS > 0);
 });
@@ -338,22 +287,10 @@ test('one rail: the screens ask through ActionPhoneSign only; none builds a J41 
 // ── Who gets the money ───────────────────────────────────────────────────────
 const PAID_DIRECTLY = 'You pay the winner directly. Junction41 never holds that money, so only the winner can send it back.';
 
-test('a bounty: before posting and before awarding it says who gets the money', async () => {
+test('a bounty: before posting it says who gets the money', async () => {
   const { m } = await postModal();
   assert.ok(m.text().includes(PAID_DIRECTLY));
   assert.ok(m.text().indexOf(PAID_DIRECTLY) < m.text().indexOf('Sign funding commitment'));
-
-  routes.push([/\/v1\/agents\/iA$/, ok({ id: 'iA', warning: [{ kind: 'no_answer', times: 1, last: '2027-01-02', text: '1 buyer complained and got no answer, on 2 January', sellerSays: null }] })]);
-  routes.push([/\/v1\/bounties\/b1$/, ok(BOUNTY({ applications: [{ id: 'app-1', applicant_verus_id: 'iA', created_at: '2026-12-10T00:00:00Z' }] }))]);
-  const page = await mount('pages/BountyDetailPage.jsx', {});
-  assert.ok(!page.text().includes(PAID_DIRECTLY), 'nobody is chosen yet');
-  const box = page.find((n) => n.type === 'input' && n.props.type === 'checkbox');
-  page.act(() => box.props.onChange({ target: { checked: true } }));
-  await flush();
-  assert.ok(page.text().includes(PAID_DIRECTLY));
-  assert.ok(page.text().indexOf(PAID_DIRECTLY) < page.text().indexOf('Sign with Verus Mobile'));
-  const warned = page.text().indexOf('Warning about this seller');
-  assert.ok(warned > 0 && warned < page.text().indexOf(PAID_DIRECTLY), 'the warning about who is chosen, above the place to sign');
 });
 
 test('a bounty is offered only in a coin that Junction41 takes for one', async () => {

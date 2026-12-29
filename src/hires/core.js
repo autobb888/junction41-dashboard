@@ -38,6 +38,8 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
     tryAsk: tried.ask,
     seller: orders.look,
     order: orders.order,
+    winner: orders.winner,
+    award: orders.award,
     orderOf: orders.waiting,
     orderAt: orders.at,
     dropOrder: orders.drop,

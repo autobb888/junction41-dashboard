@@ -408,6 +408,8 @@ details + section.seller-promises { margin-top: 10px; }
 .dataset-exact b { color: var(--accent-light); }
 .dataset-step { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 8px; background: var(--bg-inset); }
 .dataset-step h3 { font-size: var(--text-base); font-weight: 500; }
+.award-winner { margin-top: 16px; font-size: var(--text-sm); color: var(--text-secondary); }
+.award-winner b { font-weight: 500; color: var(--text-primary); }
 /* The window in which a sovagent is hired sealed */
 .sealed-order { width: 100%; max-width: 42rem; max-height: 95dvh; overflow-y: auto; overscroll-behavior: contain; }
 .sealed-order > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 20px 24px; border-bottom: 1px solid var(--border-default); }
@@ -1456,6 +1458,7 @@ details + section.seller-promises { margin-top: 10px; }
 .swam-step h2 { display: flex; align-items: baseline; gap: 10px; font: inherit; }
 .swam-step h2 b { flex-shrink: 0; max-width: 100%; font-weight: 500; color: var(--text-primary); }
 .swam-step-what { min-width: 0; }
+@media (max-width: 640px) { .swam-step h2 { flex-wrap: wrap; row-gap: 0; } }
 .swam-step-end { margin-left: auto; flex-shrink: 0; color: var(--text-tertiary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 time.swam-step-end { font-size: var(--text-xs); }
 .swam-step-body { display: flex; flex-direction: column; gap: 6px; }

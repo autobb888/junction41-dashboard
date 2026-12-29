@@ -43,6 +43,15 @@ test('a worker that died fails what was asked, and the next question starts anot
   assert.equal(workers.length, 2);
 });
 
+test('a browser that starts no worker gets an answer with a code, and nothing is thrown at the page that asks', async () => {
+  delete globalThis.Worker;
+  const asked = askHires('key'); // a page asks inside an effect: thrown there, it would take the page away
+  await assert.rejects(asked, { code: 'no-worker' });
+  globalThis.Worker = FakeWorker;
+  askHires('key').catch(() => {});
+  assert.equal(workers.length, 1, 'and the next question tries again');
+});
+
 test('stopping it ends it at once, with everything that it holds', async () => {
   stopHires();
   const asked = codeOf(askHires('key'));

@@ -23,9 +23,10 @@ test('sealed is what has the field, also with something wrong in it', () => {
 test('a sealed hire is named by its listing, in words of ours', () => {
   const text = "J41-JOB|v:2|From:iB|To:iS|Svc:Contract review%7C 100%25|Terms:x|HireNonce:y";
   assert.equal(sealedTitle({ ...sealed(null, null), hire: { text } }), 'Sealed hire: Contract review| 100%');
+  assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:4|From:iB|To:iS|Svc:contract-review|Form:entry|Terms:x|HireNonce:y' } }), 'Sealed hire: contract-review', 'the hire of a bounty');
   // From v:3 on the line also says what its terms are made of: an entry, an offer (then Svc is its id), or nothing.
   assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:3|From:iB|To:iS|Svc:contract-review|Form:offer|Terms:x|HireNonce:y' } }), 'Sealed hire: contract-review');
-  assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:4|From:iB|To:iS|Svc:x|' } }), 'Sealed hire');
+  assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: 'J41-JOB|v:5|From:iB|To:iS|Svc:x|' } }), 'Sealed hire');
   for (const bad of [undefined, null, '', 'x', 5, 'J41-JOB|v:1|From:a|To:b|Svc:Name', 'J41-JOB|v:2|From:a|To:b|Terms:Name', 'J41-JOB|v:2|From:a|To:b|Svc:%ZZ', 'J41-JOB|v:2|From:a|To:b|Svc:%FF', 'J41-JOB|v:2|From:a|To:b|Svc:']) {
     assert.equal(sealedTitle({ ...sealed(null, null), hire: { text: bad } }), 'Sealed hire', String(bad));
   }
