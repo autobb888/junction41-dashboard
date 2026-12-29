@@ -306,19 +306,18 @@ test("a clock that is 6 minutes slow: the page names the clock and says nothing 
   assert.ok(m.link());
 });
 
-test('a key that really is wrong: with a slow clock nothing is ordered with it, and with the right one it is the alarm that it always was', async () => {
+test("a key that really is wrong is an alarm also while the clock is 6 minutes slow, and once it is right too: no old time takes the alarm away", async () => {
   await withKey();
   const { binding } = seller;
   seller.binding = () => ({ ...binding(), bindingSig: seller.phone('something else') });
-  isAhead = -6 * 60_000;
-  const m = await open();
-  assert.ok(m.text().includes(CLOCKS));
-  assert.equal(m.field(), undefined);
-  isAhead = 0;
-  await m.press('Look again');
-  assert.match(m.text(), /isn't one that they stand for now.*Code: SELLER_KEY_WRONG \(bad_signature\)/s);
-  assert.ok(!m.text().includes(CLOCKS));
-  assert.equal(m.field(), undefined);
+  for (const off of [-6 * 60_000, 0]) {
+    isAhead = off;
+    const m = await open();
+    assert.match(m.text(), /isn't one that they stand for now.*Code: SELLER_KEY_WRONG \(bad_signature\)/s, `${off}`);
+    assert.ok(!m.text().includes(CLOCKS));
+    assert.equal(m.field(), undefined);
+    m.unmount();
+  }
 });
 
 test('a clock that is 6 minutes fast stops nothing at the seller; one that is 11 minutes fast is named, and again nothing is said against the seller', async () => {
