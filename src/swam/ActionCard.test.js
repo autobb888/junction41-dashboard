@@ -85,6 +85,17 @@ test('end early', async () => {
   assert.equal(rig.sent('/v1/jobs/a/end-session').length, 1);
 });
 
+test('ending early is still there after Junction41 saw one part of a payment on top: that news has no status in it', async () => {
+  const m = await rig.show([job('a', { session: { minutes: 600, startedAt: T(3), endsAt: T(13) } })]);
+  m.click(toggle(m));
+  const read = rig.sent('/v1/jobs/a', 'GET').length;
+  m.act(() => rig.socket(m, 'a').fire('job_status_changed', { jobId: 'a', extensionLegDetected: { extensionId: 'e1', legs: ['labour'] }, autoDetected: true }));
+  await flush();
+  assert.equal(has(m, 'End Session Early'), true);
+  assert.match(m.text(), /accepted, paid, started/);
+  assert.equal(rig.sent('/v1/jobs/a', 'GET').length, read + 1, 'the hire is read again');
+});
+
 test('resume a paused session', async () => {
   rig.answers['POST /v1/jobs/a/reactivate'] = {};
   const m = await rig.show([job('a', { status: 'paused', pausedAt: T(3), lifecycle: {} })]);

@@ -261,26 +261,29 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
 
       socket.on('file_uploaded', (data) => {
         // Server creates the chat message via REST, not socket, so add it here
+        // One that has no line in the chat at Junction41 comes without a message id: then it goes by its own.
+        const id = data.messageId ?? `file-${data.id}`;
         const file = { fileId: data.id, fileName: data.filename, fileMimeType: data.mimeType, fileSizeBytes: data.sizeBytes };
         setLog(prev => {
           // If message already exists (e.g. arrived via 'message' event), enrich it
-          if (prev.messages.some(m => m.id === data.messageId)) {
-            return { ...prev, messages: prev.messages.map(m => (m.id === data.messageId ? { ...m, ...file } : m)) };
+          if (prev.messages.some(m => m.id === id)) {
+            return { ...prev, messages: prev.messages.map(m => (m.id === id ? { ...m, ...file } : m)) };
           }
           // Otherwise add as new message with file metadata
           return addLive(prev, {
-            id: data.messageId,
+            id,
             senderVerusId: data.uploaderVerusId,
             content: `📎 Uploaded file: ${data.filename}`,
             createdAt: new Date().toISOString(),
             ...file,
           });
         });
-        countUnread([{ id: data.messageId, senderVerusId: data.uploaderVerusId }]);
+        countUnread([{ id, senderVerusId: data.uploaderVerusId }]);
       });
 
       socket.on('job_status_changed', (data) => {
-        setJobStatus(data.status);
+        // Without a status: something about the hire changed, like one part of a payment that was seen, and the page reads it again.
+        if (data.status) setJobStatus(data.status);
         nowRef.current.onJobStatusChanged?.();
         // Auto-open payment for buyer when agent accepts. (An order for a dataset opens its own, once it is read again.)
         if (data.status === 'accepted' && !isSale(nowRef.current.job) && nowRef.current.job?.buyerVerusId === user?.verusId) {

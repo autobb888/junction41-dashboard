@@ -262,6 +262,29 @@ test("a status change tells the page, with the callbacks of the newest render, a
   assert.equal(globalThis.__chats.j1.jobStatus, 'accepted');
 });
 
+// Word for word what the server sends when it saw one part of a payment on top by itself (its src/worker/payment-watcher.ts, recordWatcherLeg).
+test('one part of a payment on top was seen: the event has no status, so the hire keeps the one it has and is read again', async () => {
+  const m = await open();
+  await fire(m, sockets[0], 'connect');
+  await fire(m, sockets[0], 'job_status_changed', { jobId: 'j1', extensionLegDetected: { extensionId: 'e1', legs: ['labour'] }, autoDetected: true });
+  assert.equal(globalThis.__chats.j1.jobStatus, 'in_progress');
+  assert.deepEqual(globalThis.__events, ['status:j1']);
+  await fire(m, sockets[0], 'job_status_changed', { jobId: 'j1', status: 'paused', reactivationLegDetected: ['labour'], autoDetected: true });
+  assert.equal(globalThis.__chats.j1.jobStatus, 'paused');
+});
+
+// As routes/files.ts sends it for a hire whose texts are sealed the old way: such a file has no line in the chat, so `messageId` is null.
+test('two files without a message of their own are two lines, each with its own name', async () => {
+  const m = await open({ visible: false });
+  await fire(m, sockets[0], 'connect');
+  const file = (id, filename) => ({ id, jobId: 'j1', messageId: null, uploaderVerusId: 'iSeller', filename, mimeType: 'text/plain', sizeBytes: 5, downloadUrl: `/v1/jobs/j1/files/${id}` });
+  await fire(m, sockets[0], 'file_uploaded', file('f1', 'one.txt'));
+  await fire(m, sockets[0], 'file_uploaded', file('f2', 'two.txt'));
+  await fire(m, sockets[0], 'file_uploaded', file('f2', 'two.txt'));
+  assert.deepEqual(globalThis.__chats.j1.messages.map((x) => [x.fileId, x.fileName, x.content]), [['f1', 'one.txt', '📎 Uploaded file: one.txt'], ['f2', 'two.txt', '📎 Uploaded file: two.txt']]);
+  assert.match(m.text(), /unread=2/);
+});
+
 test('a laptop that slept: the drop is noticed at wake-up, and what came before that still counts as unread', async () => {
   const minutes = (n, id, over) => msg(id, { createdAt: new Date(Date.now() - n * 60_000).toISOString(), ...over });
   store = [minutes(60, 1)];
