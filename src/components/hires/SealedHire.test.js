@@ -165,9 +165,39 @@ test('"Change it" brings the words back, and what the phone does afterwards orde
   await m.order();
   await m.press('Change it');
   assert.equal(m.field().props.value, WORDS);
+  assert.match(m.text(), /The request to your phone is taken back, so nothing was ordered\. Your words are still here\./);
   await server.phoneSigns('a buyer');
   await later(10_000);
   assert.deepEqual([server.hires.size, hired], [0, []]);
+});
+
+test('while the phone has the order, a press beside the window and Escape do nothing; × takes the order back where one sees it, and the next one closes', async () => {
+  const keys = new Set();
+  const { addEventListener, removeEventListener } = globalThis.document;
+  Object.assign(globalThis.document, {
+    addEventListener: (name, fn) => (name === 'keydown' ? keys.add(fn) : addEventListener(name, fn)), removeEventListener: (name, fn) => (name === 'keydown' ? keys.delete(fn) : removeEventListener(name, fn)),
+  });
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  const beside = () => m.click(m.find((n) => /inset-0/.test(n.props.className ?? '')));
+  const escape = () => m.act(() => keys.forEach((fn) => fn({ key: 'Escape' })));
+  beside();
+  escape();
+  assert.equal(closed, 0);
+  assert.ok(m.link(), 'the code stays');
+  m.click(m.byLabel('Close'));
+  await settle();
+  assert.deepEqual([closed, m.link(), m.field().props.value], [0, undefined, WORDS]);
+  assert.match(m.text(), /The request to your phone is taken back, so nothing was ordered\. Your words are still here\./);
+  await server.phoneSigns('a buyer');
+  await later(10_000);
+  assert.deepEqual([server.hires.size, hired], [0, []]);
+  m.click(m.byLabel('Close'));
+  assert.equal(closed, 1);
+  escape();
+  beside();
+  assert.equal(closed, 3);
 });
 
 test('the listing changed while the window was open: the person sees what is different, and orders only after their yes', async () => {

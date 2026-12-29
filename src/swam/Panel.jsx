@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { stopsIn } from '../hooks/useDialog';
+import { HeldWindow, useHeldWindow } from '../hooks/useHeldWindow';
 
 /**
  * A window over the swam manager. `small` is a pop-up (a sheet from the bottom on a phone), `large` fills the screen on
@@ -8,8 +9,9 @@ import { stopsIn } from '../hooks/useDialog';
  */
 export default function Panel({ title, size = 'small', bodyKey, onClose, children }) {
   const ref = useRef(null);
-  const close = useRef(onClose);
-  useEffect(() => { close.current = onClose; });
+  const { hold, aside, cross } = useHeldWindow(onClose);
+  const close = useRef(aside);
+  useEffect(() => { close.current = aside; });
 
   // Focus moves in, and back to what opened it.
   useEffect(() => {
@@ -37,13 +39,13 @@ export default function Panel({ title, size = 'small', bodyKey, onClose, childre
   }, []);
 
   return (
-    <div className="swam-backdrop" data-size={size} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="swam-backdrop" data-size={size} onMouseDown={(e) => { if (e.target === e.currentTarget) aside(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className="swam-panel" data-size={size}>
         <div className="swam-panel-head">
           <h2>{title}</h2>
-          <button type="button" className="icon-hover p-2 rounded-lg" aria-label={`Close ${title}`} onClick={onClose}><X size={18} /></button>
+          <button type="button" className="icon-hover p-2 rounded-lg" aria-label={`Close ${title}`} onClick={cross}><X size={18} /></button>
         </div>
-        <div className="swam-panel-body" key={bodyKey}>{children}</div>
+        <div className="swam-panel-body" key={bodyKey}><HeldWindow.Provider value={hold}>{children}</HeldWindow.Provider></div>
       </div>
     </div>
   );

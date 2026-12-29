@@ -23,7 +23,7 @@ beforeEach(() => {
   [calls, globalThis.__done, globalThis.__alarms] = [[], [], []];
   seen = new Set();
   globalThis.document = { visibilityState: 'visible', addEventListener: (_, f) => seen.add(f), removeEventListener: (_, f) => seen.delete(f) };
-  answers = { step: () => asked(), stepAt: () => asked(undefined, { words: undefined }), dropStep: () => ({ is: 'ended' }) };
+  answers = { step: () => asked(), stepAt: () => asked(undefined, { words: undefined }), dropStep: () => ({ is: 'dropped' }) };
   globalThis.__ask = async (type, fields) => { calls.push(type); return answers[type](fields); };
 });
 afterEach(() => { if (m?.mounted) m.unmount(); clock.restore(); for (const name of ['__ask', '__done', '__alarms', '__step', 'document']) delete globalThis[name]; });
@@ -47,7 +47,20 @@ test('what an older look still brings is dropped: a request that was taken back 
   assert.equal(step().request, null);
   late(asked());
   await settle();
-  assert.equal(step().request, null);
+  assert.deepEqual([step().request, step().end], [null, { is: 'dropped' }]);
+  await act((s) => s.ask({ action: 'complete' }));
+  assert.equal(step().end, null, 'the next one starts anew');
+});
+
+test('the next step is asked for before the answer to "Cancel" is here: that answer says nothing about it', async () => {
+  await mount({ found: asked() });
+  let late;
+  answers.dropStep = () => new Promise((r) => { late = r; });
+  await act((s) => s.takeBack());
+  await act((s) => s.ask({ action: 'complete' }));
+  late({ is: 'dropped' });
+  await settle();
+  assert.deepEqual([step().request?.is, step().end], ['asked', null]);
 });
 
 test('one look at a time, and the words stay beside the code though a look brings none', async () => {

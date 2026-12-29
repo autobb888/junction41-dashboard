@@ -248,7 +248,7 @@ test('taken back: nobody confirms it any more, whatever the phone does', async (
   await step(one, 'dispute', { text: WHY });
   await one.ask('dropStep', { jobId });
   await server.phoneSigns('a buyer');
-  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  assert.deepEqual(await stepAt(one), { is: 'dropped' });
   assert.equal(hire.status, 'in_progress');
 });
 

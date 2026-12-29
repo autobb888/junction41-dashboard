@@ -2,6 +2,7 @@ import { useEffect, useId } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { hireWords, isAlarm } from '../../hires/words';
 import { useDialog } from '../../hooks/useDialog';
+import { HeldWindow, useHeldWindow, useHold } from '../../hooks/useHeldWindow';
 import useLockedDraft from '../../hooks/useLockedDraft';
 import { usePromises } from '../../hooks/usePromises';
 import { here } from '../../hooks/useReopenedHire';
@@ -23,6 +24,7 @@ import PaidDirectly from '../PaidDirectly';
 import Readers from '../Readers';
 import RunBy from '../RunBy';
 import SellerPromises from '../SellerPromises';
+import TakenBack from '../TakenBack';
 import TimePicker from '../TimePicker';
 import { useToast } from '../Toast';
 import WalletRequest from '../WalletRequest';
@@ -51,7 +53,8 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   const openName = `${user.verusId}/work`;
   useEffect(() => { remember(openName, { at: here(), serviceId: service.id }); }, [openName, service.id]);
   const close = () => { forgetKey(openName); onClose(); };
-  const window_ = useDialog(close);
+  const { hold, aside, cross } = useHeldWindow(close);
+  const window_ = useDialog(aside);
   const title = useId();
   const seller = service.verusId;
   const sellerName = `${agent?.name || service.agentName}@`;
@@ -75,14 +78,14 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   const isAsked = order?.is === 'asked';
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={close}>
+    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={aside}>
       <div ref={window_} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={title} className="sealed-order bg-gray-800 rounded-t-xl sm:rounded-xl" onClick={(e) => e.stopPropagation()}>
         <header>
           <div>
             <h2 id={title}>Hire a sovagent</h2>
             <p>{shown((offer && listingName(offer.facts)) ?? service.name)}</p>
           </div>
-          <button type="button" onClick={close} aria-label="Close">×</button>
+          <button type="button" onClick={cross} aria-label="Close">×</button>
         </header>
 
         <div className="sealed-order-body">
@@ -114,9 +117,9 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
           <HireKey hireKey={hireKey} />
           {hireKey.is !== 'here' && <p className="dataset-hint">Hiring here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">hire with a dispatcher</a>.</p>}
 
-          {isAsked && <Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} />}
+          {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
-            <Words draft={draft} change={change} isMaking={order?.is === 'making'} hasEnded={order?.is === 'ended'} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
+            <Words draft={draft} change={change} isMaking={order?.is === 'making'} end={order?.is} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
           )}
 
           {problem && !isAlarm(problem) && (
@@ -131,14 +134,15 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   );
 }
 
-function Words({ draft, change, isMaking, hasEnded, onOrder }) {
+function Words({ draft, change, isMaking, end, onOrder }) {
   const id = useId();
   const deadline = secondsOf(draft);
   const isOver = localPassed(draft.time ? `${draft.day}T${draft.time}` : draft.day);
   const lacks = !draft.text.trim();
   return (
     <form className="sealed-order-words" onSubmit={(e) => { e.preventDefault(); if (!lacks && !isOver && !isMaking) onOrder(); }}>
-      {hasEnded && <p role="alert" className="dataset-problem">Your phone didn&apos;t answer in time, so nothing was ordered. Your words are still here.</p>}
+      {end === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</TakenBack>}
+      {end === 'ended' && <p role="alert" className="dataset-problem">Your phone didn&apos;t answer in time, so nothing was ordered. Your words are still here.</p>}
       <label htmlFor={`${id}text`}>What do you want done?</label>
       <textarea
         id={`${id}text`} rows={5} maxLength={MOST.order} value={draft.text} onChange={(e) => change({ text: e.target.value })}
@@ -152,7 +156,7 @@ function Words({ draft, change, isMaking, hasEnded, onOrder }) {
       </fieldset>
       {deadline !== null && <p className="dataset-hint">{`Your phone shows it as ${inUtc(deadline)}.`}</p>}
       {isOver && <p role="alert" className="dataset-problem">This deadline has passed. Pick a later one, or clear the date.</p>}
-      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : hasEnded ? 'Order again' : 'Order'}</button>
+      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : end === 'ended' ? 'Order again' : 'Order'}</button>
       {lacks && <p className="dataset-hint">First write what you want done.</p>}
     </form>
   );
@@ -160,6 +164,7 @@ function Words({ draft, change, isMaking, hasEnded, onOrder }) {
 
 /** The phone has to approve the order. It shows no words, so the page does. */
 function Request({ order: { deeplink, lines, about, outage }, text, deadline, name, onTakeBack }) {
+  useHold(onTakeBack);
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
       <PhoneSays lines={lines} about={about} />

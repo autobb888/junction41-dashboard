@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
@@ -8,6 +8,7 @@ import ActionPhoneSign from './ActionPhoneSign';
 import PaidDirectly from './PaidDirectly';
 import Readers from './Readers';
 import SignedWords from './SignedWords';
+import { HeldWindow, useHeldWindow } from '../hooks/useHeldWindow';
 import { readsForm, useServer } from '../hooks/useServer';
 import { orderNonce } from '../utils/newOrder';
 import { signMessageCommand } from '../utils/shellQuote';
@@ -81,16 +82,17 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     return () => { document.body.style.overflow = ''; };
   }, [isOpen]);
 
-  // Escape key
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Escape' && !phoneLocked) onClose();
-  }, [onClose, phoneLocked]);
+  const { hold, aside, cross } = useHeldWindow(() => { if (!phoneLocked) onClose(); });
 
+  // Escape key
+  const onEscape = useRef(aside);
+  useEffect(() => { onEscape.current = aside; });
   useEffect(() => {
     if (!isOpen) return;
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, handleKeyDown]);
+    const onKey = (e) => { if (e.key === 'Escape') onEscape.current(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -178,7 +180,6 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
   };
   const phonePayload = { action: 'bounty_post', bounty: phoneBounty };
   const phoneKey = JSON.stringify(phoneBounty);
-  const close = () => { if (!phoneLocked) onClose(); };
 
   function phoneDone(data) {
     addToast?.(data?.completedElsewhere || data?.updated === false ? 'This bounty is posted.' : 'Bounty posted!');
@@ -212,10 +213,10 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
     marginBottom: 6,
   };
 
-  return (
+  return (<HeldWindow.Provider value={hold}>
     <div
       className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4"
-      onClick={close}
+      onClick={aside}
     >
       <div
         ref={modalRef}
@@ -236,7 +237,7 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         {/* Header */}
         <div style={{ padding: '20px 24px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Post a Bounty</h2>
-          <button onClick={close} disabled={phoneLocked} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 20 }} aria-label="Close"><X size={20} /></button>
+          <button onClick={cross} disabled={phoneLocked} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 20 }} aria-label="Close"><X size={20} /></button>
         </div>
 
         {/* Form */}
@@ -398,5 +399,5 @@ export default function PostBountyModal({ isOpen, onClose, onSuccess }) {
         </form>
       </div>
     </div>
-  );
+  </HeldWindow.Provider>);
 }

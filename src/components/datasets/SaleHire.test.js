@@ -503,6 +503,31 @@ test('two looks that both find the job go to it once, and after × its answer go
   assert.deepEqual(m.done, ['closed']);
 });
 
+test('while the phone has the order, or its yes waits for the one on this page, only × ends it: it is taken back, and the next one closes', async () => {
+  for (const step of ['drawn', 'approved']) {
+    newTab();
+    server.status = { status: 'pending' };
+    const keys = [];
+    const { addEventListener } = globalThis.document;
+    globalThis.document.addEventListener = (type, fn) => (type === 'keydown' ? keys.push(fn) : addEventListener(type, fn));
+    const m = await until(step);
+    const backdrop = m.hosts()[0];
+    m.act(() => { backdrop.props.onMouseDown({ target: backdrop.props, currentTarget: backdrop.props }); backdrop.props.onClick({ target: backdrop.props, currentTarget: backdrop.props }); });
+    m.act(() => keys.at(-1)({ key: 'Escape' }));
+    assert.ok(m.mounted && (m.qr() || m.offers(CONFIRM)), step);
+    m.click(m.byLabel('Close'));
+    await settle();
+    assert.deepEqual([m.mounted, m.qr(), m.offers(CONFIRM), m.offers(GO)], [true, null, false, true], step);
+    assert.match(m.problems(), /The request to your phone is taken back, so nothing was ordered\./);
+    await m.pass(10);
+    m.click(m.byLabel('Close'));
+    assert.equal(m.mounted, false);
+    assert.equal((await hireWindow()).qr(), null, 'nor is it there again in a window that is opened anew');
+    globalThis.document.addEventListener = addEventListener;
+  }
+  assert.deepEqual(confirms(), []);
+});
+
 // ── Read again before each press that counts ────────────────────────────────
 for (const [step, button] of [['keyed', GO], ['approved', CONFIRM]]) {
   const count = () => challenges().length + confirms().length;
@@ -1057,7 +1082,7 @@ test('confirmed, and no answer, and now the dataset cannot be bought here: what 
 test('confirmed, and no answer, while another dataset has a price and a key: its own step waits, and is its own afterwards', async () => {
   const pears = EARLIER['another dataset of the seller'];
   let m = await until('drawn', await hireWindow(pears)); // the phone was asked for this one first
-  m.click(m.byLabel('Close'));
+  m.unmount(); // the page was loaded again: Close would take the request back
   server.sold = orchard();
   m = await hireWindow(orchard());
   await steps.priced(m);
@@ -1089,14 +1114,14 @@ test('each dataset keeps its question and its approved hire while another one is
   let m = await hireWindow(orchard());
   m.fill(FIND, 'ripe');
   await until('approved', m);
-  m.click(m.byLabel('Close'));
+  m.unmount(); // the page was loaded again: Close would take the request back
   server.status = { status: 'pending' };
   m = await hireWindow(pears);
   assert.equal(m.byLabel(FIND).props.value, '');
   await steps.priced(m);
   await steps.drawn(m);
   assert.equal(m.qr(), link('hire-2'));
-  m.click(m.byLabel('Close'));
+  m.unmount();
 
   m = await hireWindow(orchard());
   assert.deepEqual([m.byLabel(FIND).props.value, m.offers(CONFIRM), m.qr()], ['ripe', true, null]);

@@ -16,6 +16,7 @@ const POLL_LIMIT_MS = 15_000;
 const SETTLED_AFTER_MS = 10_000; // a hire is written in far less, once its approval is used
 
 const AGAIN = 'Continue with your wallet again.';
+const TAKEN_BACK = 'The request to your phone is taken back, so nothing was ordered.';
 const ENDED = `This request has ended: it lasts 10 minutes, and nothing was ordered. If you did approve it, the approval came too late, or another hire was started in this browser after it. ${AGAIN}`;
 const RAN_OUT = `Your approval has run out: it counts for 10 minutes, and nothing was ordered. ${AGAIN}`;
 const TAKEN = `Another hire was started in this browser after this one, perhaps in another tab, so your approval does not count any more. Nothing was ordered. ${AGAIN}`;
@@ -137,6 +138,12 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
     }
   }
 
+  /** Only the press on this page makes the hire, so a request that waits for the phone or for that press can be taken back. */
+  function takeBack() {
+    nextTurn();
+    go({ says: TAKEN_BACK });
+  }
+
   async function confirm() {
     const { request } = state;
     const mine = nextTurn();
@@ -243,5 +250,5 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
     };
   }, [phase, request]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { ...state, earlier, start, confirm, send };
+  return { ...state, earlier, start, confirm, send, takeBack };
 }

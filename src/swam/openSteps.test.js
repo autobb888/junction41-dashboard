@@ -249,6 +249,7 @@ test('one from before a reload that is taken back is gone at once', async () => 
   assert.ok(link());
   await press('Cancel');
   assert.equal(link(), undefined);
+  assert.match(text(), /The request to your phone is taken back, so nothing was done\./);
   assert.ok(button('Open a dispute'));
 });
 

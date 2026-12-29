@@ -11,7 +11,9 @@ import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
+import TakenBack from './TakenBack';
 import useDisputePhone from '../hooks/useDisputePhone';
+import { useHold } from '../hooks/useHeldWindow';
 import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/disputePhone';
 
@@ -31,6 +33,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
   const phone = useDisputePhone({ jobId, action, onDone, keyToSend });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
+  useHold(link ? phone.takeBack : null);
   const step = useStep(link ? 'code' : 'start'); // it opens under what was pressed, and its code takes more room
   // While the browser confirms, the reason is what the phone signed: DisputeModal locks it (an edit before that takes
   // the drawn code down instead).
@@ -81,7 +84,8 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
         </div>
       ) : (
         <div className="space-y-2">
-          {phone.stale && <p className="text-xs text-amber-300" role="status">{STALE[action]}</p>}
+          {phone.stale === 'back' && <TakenBack className="text-xs text-amber-300" />}
+          {phone.stale === true && <p className="text-xs text-amber-300" role="status">{STALE[action]}</p>}
           <button
             type="button"
             onClick={() => phone.request(reason)}

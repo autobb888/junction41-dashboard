@@ -19,11 +19,13 @@ import RunBy from './RunBy';
 import { sessionLengthLabel, listingTurnaroundText } from '../utils/sessionLength';
 import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
+import { useHeldWindow } from '../hooks/useHeldWindow';
 import { pricedByMatches, sovguardSays } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
 import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
+import TakenBack from './TakenBack';
 import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
@@ -94,7 +96,6 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Every job names a listing; the backend refuses a hire without serviceId.
   const hasListing = Boolean(service?.id);
   const sovguardEnabled = Boolean(service?.sovguard); // what the listing asks for
-  const modalRef = useDialog(onClose);
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
@@ -103,6 +104,10 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const [consentError, setConsentError] = useState('');
   const [consentLoading, setConsentLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [isTakenBack, setIsTakenBack] = useState(false);
+  const consentExpired = consent?.expiresAt ? Date.now() > new Date(consent.expiresAt).getTime() : false;
+  const { aside, cross } = useHeldWindow(onClose, consent && (consentPending || !consentExpired) && takeBack);
+  const modalRef = useDialog(aside);
   const pollRef = useRef(null);
   const termsVersion = useRef(0); // goes up when a signed field changes, so an answer for the older terms is dropped
 
@@ -343,7 +348,15 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   function dropRequest() {
     setConsent(null);
     setConsentPending(null);
+    setIsTakenBack(false);
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+  }
+  /** Only the press on this page makes the hire. False once that is on its way. */
+  function takeBack() {
+    if (confirming) return false;
+    dropRequest();
+    setIsTakenBack(true);
+    return true;
   }
 
   function startConsentPoll(challengeId) {
@@ -405,7 +418,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       const data = await res.json().catch(() => ({}));
       if (termsVersion.current !== version) return;
       if (!res.ok) throw new Error(data.error?.message || 'Could not create the signing request');
-      setConsentPending(null);
+      dropRequest();
       setConsent(data.data);
       startConsentPoll(data.data.challengeId);
     } catch (err) {
@@ -439,14 +452,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   }
 
   const signCommand = signMessageCommand(user?.identityName ? `${user.identityName}@` : user?.verusId ?? 'yourID@', toSign);
-  const consentExpired = consent?.expiresAt ? Date.now() > new Date(consent.expiresAt).getTime() : false;
   const safeConsentDeeplink = consent ? safeWalletDeeplink(consent.deeplink) : null;
   const safeConsentQr = typeof consent?.qrDataUrl === 'string'
     && (consent.qrDataUrl.startsWith('data:image/png;base64,') || consent.qrDataUrl.startsWith('data:image/webp;base64,'))
     ? consent.qrDataUrl : null;
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={aside}>
       <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="p-6 border-b border-gray-700">
@@ -456,7 +468,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
               <p className="text-gray-400 mt-1">{service?.name}</p>
             </div>
             <button
-              onClick={onClose}
+              onClick={cross}
               className="text-gray-400 hover:text-white text-2xl"
               aria-label="Close"
             >
@@ -467,6 +479,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6" aria-describedby={error ? 'hire-form-error' : undefined}>
+          {isTakenBack && <TakenBack className="text-sm text-amber-300">The request to your phone is taken back, so nothing was ordered.</TakenBack>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           {sellerVerusId ? <AuthenticityCard identity={sellerVerusId} role="seller" compact /> : <AuthenticityRulesLine />}
           {/* Service details */}
@@ -852,7 +865,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           <div className="flex gap-3 justify-end">
             <button
               type="button"
-              onClick={onClose}
+              onClick={cross}
               className="px-4 py-2 text-gray-400 hover:text-white transition-colors"
             >
               Cancel

@@ -1,4 +1,5 @@
 import { useAuth } from '../../context/AuthContext';
+import { useHold } from '../../hooks/useHeldWindow';
 import { outageText } from '../../utils/saleKey';
 import { linesShown } from '../../utils/visibleText';
 import WalletRequest from '../WalletRequest';
@@ -7,6 +8,7 @@ import PhoneSays from './PhoneSays';
 /** A step that waits for the phone, as useStepRequest has it. The phone shows no words, so the page does. */
 export default function StepRequest({ request, onTakeBack }) {
   const { user } = useAuth();
+  useHold(request.is === 'asked' ? onTakeBack : null);
   if (request.is === 'making') return <p role="status">Preparing it for your phone…</p>;
   const { deeplink, lines, about, words, outage } = request;
   return (

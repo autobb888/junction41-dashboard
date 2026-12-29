@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useDatasetPrice } from '../../hooks/useDatasetPrice';
 import { datasetKey, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
+import { useHeldWindow } from '../../hooks/useHeldWindow';
 import { usePromises } from '../../hooks/usePromises';
 import { sellerPicks, SELLER_PICKS } from '../../utils/salesMode';
 import { here } from '../../hooks/useReopenedHire';
@@ -95,9 +96,7 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
     onClose();
   }
 
-  const ref = useDialog(close);
   const came = useRef(null);
-  useFocusInside(ref, came);
   const pressedOn = useRef(null); // where the mouse went down
   const [picked, setPicked] = useState(opened.dataset);
   const [newer, setNewer] = useState({}); // datasets that were read again here, by id
@@ -153,6 +152,12 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
       onClose();
     },
   });
+
+  // Once the hire is sent there is nothing to take back, and × closes the window.
+  const sent = () => false;
+  const { aside, cross } = useHeldWindow(close, { waiting: hire.takeBack, approved: hire.takeBack, confirming: sent, sending: sent }[hire.phase]);
+  const ref = useDialog(aside);
+  useFocusInside(ref, came);
 
   // Once it is read again: { readAgain: the button, loading } while it is on its way, { says: [sentence] } after it, with the
   // button if it can be pressed once more.
@@ -220,12 +225,12 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
     <div
       className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4"
       // Text that is selected with the mouse and let go beside the window is no press beside it.
-      onMouseDown={(e) => { pressedOn.current = e.target; }} onClick={(e) => { if (pressedOn.current === e.currentTarget) close(); }}
+      onMouseDown={(e) => { pressedOn.current = e.target; }} onClick={(e) => { if (pressedOn.current === e.currentTarget) aside(); }}
     >
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="bg-gray-800 rounded-t-xl sm:rounded-xl max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
         <div className="p-6 border-b border-gray-700 flex justify-between items-start">
           <h2 className="text-xl font-bold text-white">{title}</h2>
-          <button type="button" onClick={close} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
+          <button type="button" onClick={cross} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
           {hire.earlier && <div className="dataset-price"><SaleHireStep hire={hire} dataset={dataset} /></div>}

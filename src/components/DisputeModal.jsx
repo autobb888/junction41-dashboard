@@ -13,6 +13,7 @@ import RefundPayPanel from './RefundPayPanel';
 import { HireReaders } from './Readers';
 import { MOST } from '../utils/ruleNumbers';
 import { useDialog } from '../hooks/useDialog';
+import { HeldWindow, useHeldWindow } from '../hooks/useHeldWindow';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText, NATIVE_CURRENCY } from '../utils/currency';
 import { payeeUnnamed } from '../utils/payee';
@@ -81,7 +82,8 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [phoneLocked, setPhoneLocked] = useState(false);
 
-  const modalRef = useDialog(onClose);
+  const { hold, aside, cross } = useHeldWindow(onClose);
+  const modalRef = useDialog(aside);
   const sealed = isSealed(job); // nothing written is shown or sent; everything works with a signature alone
 
   // The buyer of a dataset may let the key of this one sale go along, and only with the filing: it can't be sent later.
@@ -351,7 +353,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
     );
   }
 
-  return (
+  return (<HeldWindow.Provider value={hold}>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
       <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="dispute-modal-title" className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl p-6 outline-none" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-default)' }}>
         {/* Header */}
@@ -370,7 +372,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 : 'Dispute Details'}
             </h3>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-gray-500 hover:text-white"><X size={18} /></button>
+          <button onClick={cross} aria-label="Close" className="text-gray-500 hover:text-white"><X size={18} /></button>
         </div>
 
         {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
@@ -593,7 +595,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 Decline
               </button>
               <button
-                onClick={onClose}
+                onClick={cross}
                 className="flex-1 py-2.5 rounded-lg text-sm font-medium text-gray-400"
                 style={{ border: '1px solid rgba(255,255,255,0.1)' }}
               >
@@ -623,7 +625,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               </p>
             </div>
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -654,7 +656,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               </p>
             </div>
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -695,7 +697,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               <RefundPayPanel job={job} onRecorded={() => { onAction?.('refunded'); onClose(); }} />
             )}
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -714,7 +716,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
             <p className="text-sm text-gray-300">Nobody has answered it yet. You can complain too. Yours takes its place, and the seller gets new time to answer. What they wrote stays to be read.</p>
             {next && <p className="text-xs text-gray-300 mt-2">{next}</p>}
             <button type="button" onClick={complain} className="w-full mt-4 py-2.5 rounded-lg text-sm font-semibold bg-amber-500 text-black">Complain</button>
-            <button type="button" onClick={onClose} className="w-full mt-3 py-2.5 rounded-lg text-sm font-medium text-gray-400" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>Close</button>
+            <button type="button" onClick={cross} className="w-full mt-3 py-2.5 rounded-lg text-sm font-medium text-gray-400" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>Close</button>
           </>
         )}
         {isPendingBuyerView && !isOwn && (
@@ -777,7 +779,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               )
             )}
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -815,7 +817,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               </div>
             )}
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -842,7 +844,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
             </div>
             {next && <p className="text-sm text-gray-300">{next}</p>}
             <button
-              onClick={onClose}
+              onClick={cross}
               className="w-full mt-4 py-2.5 rounded-lg text-sm font-medium text-gray-400"
               style={{ border: '1px solid rgba(255,255,255,0.1)' }}
             >
@@ -852,5 +854,5 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         )}
       </div>
     </div>
-  );
+  </HeldWindow.Provider>);
 }

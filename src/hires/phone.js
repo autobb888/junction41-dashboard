@@ -25,7 +25,8 @@ function held(check, deeplink, about) {
  * A request has a name in the store, and stands as one of
  *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands
  *   { is: 'refused', code }                      it can't be done any more, and nothing was
- *   { is: 'ended' }                              nobody approved it in time, or it was taken back
+ *   { is: 'ended' }                              nobody approved it in time, or it isn't here any more
+ *   { is: 'dropped' }                            the person took it back before it was done, so nothing comes of it
  *   or what `done` made of it.
  */
 export function createPhone({ locks, now }) {
@@ -67,7 +68,8 @@ export function createPhone({ locks, now }) {
   async function confirm(store, name, { challengeId }, done) {
     const one = await store.get(name);
     if (one?.end) return one.end; // another tab was first
-    if (one?.challengeId !== challengeId) return { is: 'ended' }; // it was taken back
+    if (one?.challengeId !== challengeId) return { is: 'ended' }; // it isn't here any more, or another one has its name
+    await store.put(name, { ...one, isSent: true });
     let made;
     try {
       made = await fetchWithin(`${RAIL}/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST', headers: { 'X-J41-Reads': one.reads }, ms: PRESS_LIMIT_MS });
@@ -80,16 +82,21 @@ export function createPhone({ locks, now }) {
   }
 
   /** What became of it stays for a moment, for a tab that slept. */
+  const over = (end) => ({ end, until: now() + KEPT_MS });
   async function finish(store, name, one, done, made) {
     const end = await done(one, made).catch(async (e) => { await store.drop(name); throw e; });
-    await store.put(name, { end, until: now() + KEPT_MS });
+    await store.put(name, over(end));
     return end;
   }
   /** Only this request goes: another one can have its name by now. */
   const gone = (store, name, { challengeId }, how) => store.change(name, (saved) => ({ value: saved?.challengeId === challengeId ? undefined : saved, result: how }));
 
-  /** The person takes it back: nobody confirms it any more, whatever the phone does. Unless it was done first. */
-  const drop = (store, name) => locks.request(`j41-hires/${name}`, () => store.change(name, (saved) => (saved?.end ? { value: saved, result: saved.end } : { value: undefined, result: { is: 'ended' } })));
+  /** The person takes it back: nobody confirms it any more, whatever the phone does. Unless it was done first, or was sent and this browser doesn't know what came of it. */
+  const drop = (store, name) => locks.request(`j41-hires/${name}`, () => store.change(name, (saved) => {
+    if (!saved || saved.end) return { value: saved, result: saved?.end ?? { is: 'ended' } };
+    const end = { is: saved.isSent ? 'ended' : 'dropped' };
+    return { value: over(end), result: end };
+  }));
 
   /** The one that waits under this name, or null. */
   const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId ? { ...one, shown: shown(one) } : null; };

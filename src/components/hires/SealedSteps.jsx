@@ -9,6 +9,7 @@ import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legP
 import { payeeText } from '../../utils/payee';
 import { refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
+import TakenBack from '../TakenBack';
 import PayMore from './PayMore';
 import { Complaint, MoreTime, TakeBack } from './StepForms';
 import StepRequest from './StepRequest';
@@ -123,7 +124,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
       changed();
     },
   });
-  const { request, hasEnded } = step;
+  const { request, end } = step;
 
   const offer = can.rework_accept && answer?.action === 'rework' ? answer : null;
   const paying = toPay.find(({ id, code }) => id === payingId && !code);
@@ -159,11 +160,12 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
       changed();
     }
   }
-  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : hasEnded ? "Your phone didn't answer in time, so nothing was done." : refused;
+  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : end?.is === 'ended' ? "Your phone didn't answer in time, so nothing was done." : refused;
 
   return (
     <div className="sealed-steps">
       {said && <p role="alert" className="dataset-problem">{said}</p>}
+      {end?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was done.</TakenBack>}
       {problem && !isAlarm(problem) && <p role="status" className="dataset-problem">{hireWords(problem)}</p>}
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest request={request} onTakeBack={step.takeBack} />

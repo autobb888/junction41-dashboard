@@ -2,8 +2,10 @@ import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import QRCode from 'react-qr-code';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../hooks/useDialog';
+import { useHeldWindow } from '../hooks/useHeldWindow';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
+import TakenBack from './TakenBack';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { ReviewReaders } from './Readers';
@@ -59,7 +61,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const [phoneNeedsSave, setPhoneNeedsSave] = useState(false);
   // Fix round 1 (M-5): a code was on screen and the buyer then changed the review. The code is taken down (it signs
   // the old text) and the page says a phone approval of it was not saved.
-  const [phoneStale, setPhoneStale] = useState(false);
+  const [phoneStale, setPhoneStale] = useState(false); // 'back': the buyer took the code back
   const [retryToken, setRetryToken] = useState(0);
   const phoneGen = useRef(0);
   const requestGen = useRef(0);
@@ -107,7 +109,15 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
     return () => { if (sigClearedTimer.current) clearTimeout(sigClearedTimer.current); };
   }, []);
 
-  const modalRef = useDialog(onClose, !hidden);
+  /** The person takes the code back: this page doesn't confirm what the phone approves with it. False when that is done, or being done. */
+  function takeBack() {
+    if (confirmLock.current) return false;
+    invalidateSignedReview();
+    setPhoneStale('back');
+    return true;
+  }
+  const { aside, cross } = useHeldWindow(onClose, phoneChallenge && takeBack);
+  const modalRef = useDialog(aside, !hidden);
 
   const agentVerusId = job.seller?.verusId || job.sellerVerusId;
   const idName = user?.identityName ? `${user.identityName}@` : (user?.verusId || 'yourID@');
@@ -301,7 +311,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
       <div ref={modalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modalTitle} className="outline-none bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <h2 className="text-lg font-semibold text-white">{modalTitle}</h2>
-          <button onClick={onClose} className="text-gray-400 hover:text-white text-xl" aria-label="Close">✕</button>
+          <button onClick={cross} className="text-gray-400 hover:text-white text-xl" aria-label="Close">✕</button>
         </div>
 
         <div className="p-6 space-y-5">
@@ -379,7 +389,8 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                     </>
                   ) : (
                     <>
-                      {phoneStale && (
+                      {phoneStale === 'back' && <TakenBack className="text-amber-300 text-sm" />}
+                      {phoneStale === true && (
                         <p className="text-amber-300 text-sm" role="status">
                           You changed the review after the code was drawn. If you already approved it on the phone, it was not saved. Show a new code and scan again.
                         </p>

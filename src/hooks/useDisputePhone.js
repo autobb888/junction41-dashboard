@@ -20,7 +20,7 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
   const [challenge, setChallenge] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState(false); // true: another text is signed now; 'back': the person took the code back
   const [needsSave, setNeedsSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -50,6 +50,14 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     setBusy(false);
     setNeedsSave(false);
     setError(null);
+  }
+
+  /** The person takes the code back: no page confirms what the phone approves with it. False when that is done, or being done. */
+  function takeBack() {
+    if (doneOnce.current || confirming.current) return false;
+    invalidate();
+    setStale('back');
+    return true;
   }
 
   async function request(reason) {
@@ -152,5 +160,5 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     setRetryToken((n) => n + 1);
   }
 
-  return { challenge, busy, error, stale, needsSave, saving, request, invalidate, retrySave };
+  return { challenge, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
 }

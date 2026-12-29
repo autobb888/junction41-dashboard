@@ -122,9 +122,10 @@ test('nobody approved it in time: nothing is ordered, and it is gone', async () 
 test('an order that the person takes back is never confirmed, also when the phone approves it afterwards', async () => {
   const one = await withKey();
   const { ref } = await order(one);
-  assert.deepEqual(await one.ask('dropOrder', { ref }), { is: 'ended' });
+  assert.deepEqual(await one.ask('dropOrder', { ref }), { is: 'dropped' });
   await server.phoneSigns('a buyer');
-  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' });
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'dropped' }, 'another tab learns it too');
+  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
   assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
 });
 
@@ -132,7 +133,7 @@ test('taken back while this tab looks how it stands: it isn\'t confirmed', async
   const [one, two] = [await withKey(), await tab()];
   const { ref } = await order(one);
   server.change['GET /v1/jobs/sealed-consent/status'] = async () => { await two.ask('dropOrder', { ref }); return { body: { data: { status: 'awaiting_confirm', action: 'order' } } }; };
-  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' });
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'dropped' });
   assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
 });
 
@@ -170,6 +171,17 @@ test('the answer to the confirm got lost: the hire is found, and not made twice'
   assert.equal((await one.ask('orderAt', { ref })).outage, 'UNREACHABLE');
   server.fetch = fetch;
   assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
+  assert.equal(server.hires.size, 1);
+});
+
+test('taken back when the answer to the confirm got lost: the hire may be there, so nobody says that nothing was ordered', async () => {
+  const one = await withKey();
+  const { ref } = await order(one);
+  await server.phoneSigns('a buyer');
+  const { fetch } = server;
+  server.fetch = async (url, how) => { const res = await fetch(url, how); if (String(url).includes('/confirm/')) throw new TypeError('network'); return res; };
+  assert.equal((await one.ask('orderAt', { ref })).outage, 'UNREACHABLE');
+  assert.deepEqual(await one.ask('dropOrder', { ref }), { is: 'ended' });
   assert.equal(server.hires.size, 1);
 });
 

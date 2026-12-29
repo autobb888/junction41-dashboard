@@ -12,7 +12,9 @@ import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
+import TakenBack from './TakenBack';
 import useActionPhone from '../hooks/useActionPhone';
+import { useHold } from '../hooks/useHeldWindow';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 
 const TITLES = {
@@ -37,6 +39,7 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
   const phone = useActionPhone({ action, onDone });
   const link = phone.challenge ? safeWalletDeeplink(phone.challenge.deeplink) : null;
   const fitsQr = link && link.length <= QR_MAX_CHARS;
+  useHold(link ? phone.takeBack : null);
   // While the browser confirms, the inputs are what the phone signed: the form locks them (an edit before that takes
   // the drawn code down instead).
   const locked = phone.saving;
@@ -87,7 +90,8 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
         </div>
       ) : (
         <div className="space-y-2">
-          {phone.stale && <p className="text-xs text-amber-300" role="status">{STALE}</p>}
+          {phone.stale === 'back' && <TakenBack className="text-xs text-amber-300" />}
+          {phone.stale === true && <p className="text-xs text-amber-300" role="status">{STALE}</p>}
           <button
             type="button"
             onClick={() => phone.request(payload)}
