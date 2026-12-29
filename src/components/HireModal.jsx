@@ -25,7 +25,7 @@ import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
 import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
-import TakenBack from './TakenBack';
+import RequestGone from './RequestGone';
 import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
@@ -479,7 +479,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
 
         {/* Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-6" aria-describedby={error ? 'hire-form-error' : undefined}>
-          {isTakenBack && <TakenBack className="text-sm text-amber-300">The request to your phone is taken back, so nothing was ordered.</TakenBack>}
+          {isTakenBack && <RequestGone className="text-sm text-amber-300">The request to your phone is taken back, so nothing was ordered.</RequestGone>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           {sellerVerusId ? <AuthenticityCard identity={sellerVerusId} role="seller" compact /> : <AuthenticityRulesLine />}
           {/* Service details */}

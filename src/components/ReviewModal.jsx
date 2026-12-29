@@ -5,7 +5,7 @@ import { useDialog } from '../hooks/useDialog';
 import { useHeldWindow } from '../hooks/useHeldWindow';
 import { useToast } from './Toast';
 import SignCopyButtons from './SignCopyButtons';
-import TakenBack from './TakenBack';
+import RequestGone from './RequestGone';
 import { signMessageCommand } from '../utils/shellQuote';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
 import { ReviewReaders } from './Readers';
@@ -389,7 +389,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                     </>
                   ) : (
                     <>
-                      {phoneStale === 'back' && <TakenBack className="text-amber-300 text-sm" />}
+                      {phoneStale === 'back' && <RequestGone className="text-amber-300 text-sm" />}
                       {phoneStale === true && (
                         <p className="text-amber-300 text-sm" role="status">
                           You changed the review after the code was drawn. If you already approved it on the phone, it was not saved. Show a new code and scan again.

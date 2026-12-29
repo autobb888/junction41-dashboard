@@ -14,7 +14,7 @@ import PaidDirectly from '../PaidDirectly';
 import Readers from '../Readers';
 import RunBy from '../RunBy';
 import SellerPromises from '../SellerPromises';
-import TakenBack from '../TakenBack';
+import RequestGone from '../RequestGone';
 import WalletRequest from '../WalletRequest';
 import WarningBadge from '../WarningBadge';
 import HireKey from './HireKey';
@@ -54,8 +54,8 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
           <Readers kind="bounty-award" runBy={runBy} />
           <HireKey hireKey={hireKey} />
           {hireKey.is !== 'here' && <p className="dataset-hint">Awarding here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/dispatcher/hiring#bounties" target="_blank" rel="noopener noreferrer">award with a dispatcher</a>.</p>}
-          {order?.is === 'ended' && <p role="alert" className="dataset-problem">{endedText(order)}</p>}
-          {order?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nobody was awarded.</TakenBack>}
+          {order?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{endedText(order)}</RequestGone>}
+          {order?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nobody was awarded.</RequestGone>}
           {hireKey.is === 'here' && <button type="button" className="btn-primary" disabled={order?.is === 'making'} onClick={() => place({})}>{order?.is === 'making' ? 'Preparing it for your phone…' : 'Sign with Verus Mobile'}</button>}
         </>
       )}

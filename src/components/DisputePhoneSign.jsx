@@ -11,7 +11,7 @@ import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
-import TakenBack from './TakenBack';
+import RequestGone from './RequestGone';
 import useDisputePhone from '../hooks/useDisputePhone';
 import { useHold } from '../hooks/useHeldWindow';
 import { useStep } from '../hooks/useStep';
@@ -84,7 +84,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
         </div>
       ) : (
         <div className="space-y-2">
-          {phone.stale === 'back' && <TakenBack className="text-xs text-amber-300" />}
+          {phone.stale === 'back' && <RequestGone className="text-xs text-amber-300" />}
           {phone.stale === true && <p className="text-xs text-amber-300" role="status">{STALE[action]}</p>}
           <button
             type="button"

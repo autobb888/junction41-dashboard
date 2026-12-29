@@ -159,6 +159,19 @@ test('nobody approved it in time: nothing is ordered, the words are there, and i
   assert.doesNotMatch(m.text(), /ran out/);
 });
 
+test('why the request is not there any more stands at the top of the window: what loads below it can\'t push it out of view', async () => {
+  const m = await withKey();
+  const isFirst = (words) => { const text = m.text(); assert.ok(text.indexOf(words) > 0 && text.indexOf(words) < text.indexOf('Session length'), text.slice(0, 400)); };
+  await m.type(WORDS);
+  await m.order();
+  m.click(m.byLabel('Close'));
+  await later(0);
+  isFirst('The request to your phone is taken back');
+  await m.order();
+  await later(10 * 60_000);
+  isFirst('This request ran out before it was finished');
+});
+
 test('a request that is not there any more: the page does not say that nothing was ordered', async () => {
   const m = await withKey();
   await m.type(WORDS);

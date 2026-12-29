@@ -9,7 +9,7 @@ import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legP
 import { payeeText } from '../../utils/payee';
 import { refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
-import TakenBack from '../TakenBack';
+import RequestGone from '../RequestGone';
 import PayMore from './PayMore';
 import { Complaint, MoreTime, TakeBack } from './StepForms';
 import StepRequest from './StepRequest';
@@ -160,12 +160,13 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
       changed();
     }
   }
-  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : end?.is === 'ended' ? endedText(end) : refused;
+  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : refused;
 
   return (
     <div className="sealed-steps">
       {said && <p role="alert" className="dataset-problem">{said}</p>}
-      {end?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was done.</TakenBack>}
+      {end?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{endedText(end)}</RequestGone>}
+      {end?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was done.</RequestGone>}
       {problem && !isAlarm(problem) && <p role="status" className="dataset-problem">{hireWords(problem)}</p>}
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest request={request} onTakeBack={step.takeBack} />

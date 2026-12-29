@@ -24,7 +24,7 @@ import PaidDirectly from '../PaidDirectly';
 import Readers from '../Readers';
 import RunBy from '../RunBy';
 import SellerPromises from '../SellerPromises';
-import TakenBack from '../TakenBack';
+import RequestGone from '../RequestGone';
 import TimePicker from '../TimePicker';
 import { useToast } from '../Toast';
 import WalletRequest from '../WalletRequest';
@@ -89,6 +89,9 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
         </header>
 
         <div className="sealed-order-body">
+          {/* At the top: what stands below grows while it loads, and would push them out of view. */}
+          {order?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</RequestGone>}
+          {order?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{`${endedText(order)} Your words are still here.`}</RequestGone>}
           {!isAsked && (
             <>
               <AuthenticityCard identity={seller} role="seller" compact />
@@ -119,7 +122,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
 
           {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
-            <Words draft={draft} change={change} isMaking={order?.is === 'making'} end={order} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
+            <Words draft={draft} change={change} isMaking={order?.is === 'making'} isAgain={order?.is === 'ended'} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
           )}
 
           {problem && !isAlarm(problem) && (
@@ -134,15 +137,13 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   );
 }
 
-function Words({ draft, change, isMaking, end, onOrder }) {
+function Words({ draft, change, isMaking, isAgain, onOrder }) {
   const id = useId();
   const deadline = secondsOf(draft);
   const isOver = localPassed(draft.time ? `${draft.day}T${draft.time}` : draft.day);
   const lacks = !draft.text.trim();
   return (
     <form className="sealed-order-words" onSubmit={(e) => { e.preventDefault(); if (!lacks && !isOver && !isMaking) onOrder(); }}>
-      {end?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</TakenBack>}
-      {end?.is === 'ended' && <p role="alert" className="dataset-problem">{`${endedText(end)} Your words are still here.`}</p>}
       <label htmlFor={`${id}text`}>What do you want done?</label>
       <textarea
         id={`${id}text`} rows={5} maxLength={MOST.order} value={draft.text} onChange={(e) => change({ text: e.target.value })}
@@ -156,7 +157,7 @@ function Words({ draft, change, isMaking, end, onOrder }) {
       </fieldset>
       {deadline !== null && <p className="dataset-hint">{`Your phone shows it as ${inUtc(deadline)}.`}</p>}
       {isOver && <p role="alert" className="dataset-problem">This deadline has passed. Pick a later one, or clear the date.</p>}
-      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : end?.is === 'ended' ? 'Order again' : 'Order'}</button>
+      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : isAgain ? 'Order again' : 'Order'}</button>
       {lacks && <p className="dataset-hint">First write what you want done.</p>}
     </form>
   );
