@@ -19,7 +19,7 @@ export default function HireKey({ hireKey, isTry = false }) {
       <h3 id={title}>Open your hires</h3>
       {is !== 'asked' && !isTry && (
         <>
-          <p>What you write in a hire is locked in this browser. Your wallet makes the key: one scan in each browser, and another one when a new month begins. The browser keeps it until you are signed out. That happens by itself after about an hour away. On a computer that isn&apos;t yours, sign out when you are done.</p>
+          <p>What you write in a hire is locked in this browser. Your wallet makes the key: one scan in each browser, and another one when a new month begins. The browser keeps it until you are signed out. That happens by itself when no page of Junction41 was open in front of you for about an hour, or a day after you signed in. On a computer that isn&apos;t yours, sign out when you are done.</p>
           <p className="dataset-hint">The key comes from the Z seed of your wallet. Keep its words: with them a new phone opens your hires again.</p>
         </>
       )}
