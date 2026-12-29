@@ -28,7 +28,7 @@ const STUBS = {
     export const Link = (p) => createElement('a', { href: p.to }, p.children);`,
 };
 
-let server, ada, bo, old, idb, locks, clock, mounted, looks;
+let server, ada, bo, old, idb, locks, clock, mounted, looks, isAhead; // `isAhead`: by how many ms the clock of this device is
 const realFetch = globalThis.fetch;
 beforeEach(async () => {
   clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
@@ -37,7 +37,7 @@ beforeEach(async () => {
   [ada, bo, old] = [await hireSeller('ada', { ...how, reads }), await hireSeller('bo', { ...how, reads }), await hireSeller('old', how)];
   server = hireServer({ person: PERSON, now: () => Date.now(), listings: { svcAda: ada, svcBo: bo, svcOld: old } });
   globalThis.fetch = (url, options) => server.fetch(url, options);
-  [idb, locks, mounted, looks] = [tinyIdb(), tinyLocks(), [], new Set()];
+  [idb, locks, mounted, looks, isAhead] = [tinyIdb(), tinyLocks(), [], new Set(), 0];
   globalThis.sessionStorage = fakeStorage();
   globalThis.window = { crypto: globalThis.crypto, location: { pathname: '/bounties/b1', origin: 'http://x', href: 'http://x/' }, history: { state: { key: 'k1' } } };
   globalThis.document = { visibilityState: 'visible', body: { style: {} }, addEventListener: (name, fn) => name === 'visibilitychange' && looks.add(fn), removeEventListener: (_, fn) => looks.delete(fn) };
@@ -56,7 +56,7 @@ const ALL = { appAda: 'svcAda', appBo: 'svcBo', appOld: 'svcOld' };
 
 /** The page in a tab. */
 async function open({ hasKey = true } = {}) {
-  const { ask } = await hireTab({ idb, locks, now: () => Date.now() });
+  const { ask } = await hireTab({ idb, locks, now: () => Date.now() + isAhead });
   globalThis.__ask = ask;
   if (hasKey && (await ask('key', {})).is !== 'here') { await ask('askKey', {}); await answerKey(); await ask('key', {}); }
   const m = (await loadForMount(null, { source: SOURCE, stubs: STUBS }))({});
@@ -174,6 +174,25 @@ test('a bounty that says anything else than its poster signed: nobody can be awa
   await later(30_000);
   assert.match(alarm(), /BOUNTY_DIFFERS/);
   assert.deepEqual(challenges(), []);
+});
+
+test("a clock that is 6 minutes slow: it is named and no alarm about the winner, nobody is awarded, and once it is right it goes on; a key that really is wrong is an alarm", async () => {
+  await server.posts({ applicants: ALL });
+  isAhead = -6 * 60_000;
+  const m = await open();
+  await m.tick(ada);
+  assert.match(m.says(), /The clock of this device and Junction41's are too far apart, so the seller's key can't be checked\. Nothing was sent\./);
+  assert.doesNotMatch(m.says(), /SELLER_KEY_WRONG|stand for now|with what this page got/);
+  assert.equal(m.has('Sign with Verus Mobile'), undefined);
+  isAhead = 0;
+  await m.press('Ask again');
+  assert.doesNotMatch(m.says(), /clock of this device/);
+  assert.ok(m.has('Sign with Verus Mobile'));
+  const { binding } = bo;
+  bo.binding = () => ({ ...binding(), bindingSig: bo.phone('something else') });
+  await m.tick(bo);
+  assert.match(m.says(), /Code: SELLER_KEY_WRONG \(bad_signature\)/);
+  assert.match(m.says(), /Nobody can be awarded with what this page got\./);
 });
 
 test('the page was loaded again while the phone had it: the same winner is chosen, and it goes on', async () => {

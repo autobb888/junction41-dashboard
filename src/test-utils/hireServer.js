@@ -69,11 +69,12 @@ export function hireServer({ person, now, listings = {} }) {
   function listing(route) {
     const [, kind, id] = route.match(/^GET \/v1\/(services|identity|keys\/bindings)\/(\w+)(?:\/(?:order|keys))?$/) ?? [];
     if (!kind) return null;
-    if (kind === 'identity' && id === server.person) return { body: { data: server.buyer.keys } };
+    const asRead = (keys) => keys && { cachedAt: new Date(now()).toISOString(), ...keys }; // by Junction41's clock, not by the page's
+    if (kind === 'identity' && id === server.person) return { body: { data: asRead(server.buyer.keys) } };
     const seller = kind === 'services' ? server.listings[id] : Object.values(server.listings).find((s) => s.id === id || s.owner?.id === id);
     if (!seller) return null;
     if (kind === 'services') return { body: { data: seller.order() } };
-    if (kind === 'identity') return { body: { data: (seller.id === id ? seller : seller.owner).keys } };
+    if (kind === 'identity') return { body: { data: asRead((seller.id === id ? seller : seller.owner).keys) } };
     const binding = seller.binding();
     return binding ? { body: { data: binding } } : refusal(404, 'KEY_BINDING_NOT_FOUND');
   }
@@ -112,6 +113,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (route === `POST ${RAIL}/challenge` && isAward && !headers['x-j41-reads']?.split(' ').includes('job-4')) return refusal(410, 'FORM_OVER');
     if (route === `POST ${RAIL}/challenge` && (isAward || body.action === 'order')) {
       const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
+      if (Number(text.match(/\|Ts:(\d+)/)[1]) > now() / 1000 + 300) return refusal(400, 'INVALID_TIMESTAMP');
       const { action, ...parts } = body;
       const about = aboutOf(seller);
       const lines = (await sellerKit()).phoneLinesOfOrder(text, 'verustest', about);

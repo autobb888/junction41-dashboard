@@ -23,7 +23,7 @@ const STUBS = {
   '../AuthenticityCard': nothing, 'react-qr-code': nothing,
 };
 
-let server, seller, idb, locks, clock, mounted, looks, hired, closed;
+let server, seller, idb, locks, clock, mounted, looks, hired, closed, isAhead; // `isAhead`: by how many ms the clock of this device is
 const realFetch = globalThis.fetch;
 beforeEach(async () => {
   clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
@@ -31,7 +31,7 @@ beforeEach(async () => {
   seller = await hireSeller('a seller', { now: seconds });
   server = hireServer({ person: PERSON, now: () => Date.now(), listings: { svc1: seller, svc2: seller } });
   globalThis.fetch = (...a) => server.fetch(...a);
-  [idb, locks, mounted, looks, hired, closed] = [tinyIdb(), tinyLocks(), [], new Set(), [], 0];
+  [idb, locks, mounted, looks, hired, closed, isAhead] = [tinyIdb(), tinyLocks(), [], new Set(), [], 0, 0];
   globalThis.sessionStorage = fakeStorage();
   globalThis.window = { crypto: globalThis.crypto, location: { pathname: '/sovagents/x' }, history: { state: { key: 'k1' } } };
   globalThis.document = { visibilityState: 'visible', body: { style: {} }, addEventListener: (name, fn) => name === 'visibilitychange' && looks.add(fn), removeEventListener: (_, fn) => looks.delete(fn) };
@@ -50,7 +50,7 @@ const later = async (ms) => { clock.advance(ms); await settle(); };
 const service = () => ({ id: 'svc1', verusId: seller.id, agentName: 'a seller', name: 'Translation', description: 'One page', serviceType: 'agent', price: 3.5, currency: 'VRSCTEST', acceptedCurrencies: [{ currency: 'VRSCTEST', price: 3.5 }], sovguard: false });
 /** The hire window in a tab: what is loaded again has a worker of its own. */
 async function open(props = {}) {
-  const { ask } = await hireTab({ idb, locks, now: () => Date.now() });
+  const { ask } = await hireTab({ idb, locks, now: () => Date.now() + isAhead });
   globalThis.__ask = ask;
   const given = { service: service(), agent: { name: 'a seller', id: seller.id }, onClose: () => { closed += 1; }, onSuccess: (job) => hired.push(job), ...props };
   const m = (await loadForMount(null, { source: SOURCE, stubs: STUBS }))(given);
@@ -287,6 +287,56 @@ test('while the phone is asked, the page says who the two are and what is warned
   assert.match(said(), /3 buyers got data that failed its check, the last on 1 October\./);
   assert.match(said(), /Warning about harbor@, who runs it .*They say: I was ill\./);
   assert.match(said(), /Warning about an owner@, who is paid/);
+});
+
+const CLOCKS = "The clock of this device and Junction41's are too far apart, so the seller's key can't be checked. Nothing was sent. Look whether the clock of this device is right, and try again.";
+test("a clock that is 6 minutes slow: the page names the clock and says nothing against the seller, and once it is right the hire goes on", async () => {
+  await withKey();
+  isAhead = -6 * 60_000;
+  const m = await open();
+  assert.ok(m.text().includes(CLOCKS), m.text());
+  assert.doesNotMatch(m.text(), /SELLER_KEY_WRONG|stand for now|tell us/);
+  assert.doesNotMatch(m.text(), /Copy this/, 'no alarm');
+  assert.equal(m.field(), undefined);
+  isAhead = 0;
+  await m.press('Look again');
+  assert.ok(!m.text().includes(CLOCKS));
+  await m.type(WORDS);
+  await m.order();
+  assert.ok(m.link());
+});
+
+test('a key that really is wrong: with a slow clock nothing is ordered with it, and with the right one it is the alarm that it always was', async () => {
+  await withKey();
+  const { binding } = seller;
+  seller.binding = () => ({ ...binding(), bindingSig: seller.phone('something else') });
+  isAhead = -6 * 60_000;
+  const m = await open();
+  assert.ok(m.text().includes(CLOCKS));
+  assert.equal(m.field(), undefined);
+  isAhead = 0;
+  await m.press('Look again');
+  assert.match(m.text(), /isn't one that they stand for now.*Code: SELLER_KEY_WRONG \(bad_signature\)/s);
+  assert.ok(!m.text().includes(CLOCKS));
+  assert.equal(m.field(), undefined);
+});
+
+test('a clock that is 6 minutes fast stops nothing at the seller; one that is 11 minutes fast is named, and again nothing is said against the seller', async () => {
+  await withKey();
+  isAhead = 6 * 60_000;
+  const m = await open();
+  assert.ok(m.field(), m.text());
+  assert.doesNotMatch(m.text(), /clock|SELLER_KEY_WRONG/);
+  await m.type(WORDS);
+  await m.order();
+  assert.equal(m.link(), undefined);
+  assert.match(m.text(), /nothing was done\. Look whether the clock of this device is right/, 'Junction41 takes no order from the future');
+  m.unmount();
+  isAhead = 11 * 60_000;
+  const late = await open();
+  assert.ok(late.text().includes(CLOCKS), late.text());
+  assert.doesNotMatch(late.text(), /SELLER_KEY_WRONG|stand for now/);
+  assert.equal(late.field(), undefined);
 });
 
 test("a key that isn't the seller's, or an older one than before: nothing can be ordered, and the alarm stays until the person closes it", async () => {

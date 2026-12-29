@@ -38,6 +38,7 @@ const WORDS = {
   SELLER_NOT_YET: "Can't be hired right now. Every hire is sealed, and Junction41 has no key of theirs for one. It comes when their program is on and new enough.",
   SELLER_NOT_NOW: NO_KEY_NOW,
   SELLER_UNREAD: "Junction41 can't say now which keys this seller has, so nothing can be locked for them. Try again in a minute.",
+  CLOCK_WRONG: "The clock of this device and Junction41's are too far apart, so the seller's key can't be checked. Nothing was sent. Look whether the clock of this device is right, and try again.",
   SELLER_REVOKED: "The seller's VerusID is revoked, so nobody can check any more what they signed. Don't order, and don't pay.",
   SELLER_LISTING: 'This listing is off, or it has no clear price. Nothing was ordered.',
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",

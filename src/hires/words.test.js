@@ -23,7 +23,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
     'REWORK_COST_ABOVE_MAXIMUM', 'REWORK_COST_BELOW_MINIMUM', 'AMOUNT_EXCEEDS_SERVICE_PRICE', 'IDENTITY_REVOKED', 'INVALID_SIGNATURE', 'VERIFICATION_UNAVAILABLE',
     ...codesIn('hireWorker.js', /'(no-[a-z]+)'/g), 'WORKER_FAULT', 'FORGOTTEN', 'KEY_ANSWER_WRONG', 'HIRE_KEY_NOT_HERE', 'NOT_FOUND', 'UNREACHABLE', 'RATE_LIMITED', 'CHAIN_SYNCING', 'SEAL_OPEN_FAILED', 'SEAL_SPENDING_KEY',
   ].filter((code) => code && code !== 'STOPPED');
-  for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG', 'SELLER_REVOKED', 'SELLER_KEY_WRONG', 'ORDER_FACTS_WRONG', 'HIRE_ASK_AGAIN']) assert.ok(thrown.includes(code), code);
+  for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG', 'SELLER_REVOKED', 'SELLER_KEY_WRONG', 'CLOCK_WRONG', 'ORDER_FACTS_WRONG', 'HIRE_ASK_AGAIN']) assert.ok(thrown.includes(code), code);
   for (const code of thrown) {
     const text = hireWords({ code }, 'mia@');
     assert.match(text, /^[A-Z].*\.$/s, code);
@@ -43,7 +43,7 @@ test('whatever says that the money would go wrong is an alarm and says not to pa
     assert.match(hireWords({ code, field: 'Amt' }), /^Don't pay/, code);
   }
   for (const error of [{ code: 'KEY_REQUEST_WRONG' }, { code: 'SIGN_REQUEST_WRONG' }, { code: 'SELLER_KEY_WRONG', field: 'epoch_rollback' }]) assert.ok(isAlarm(error), error.code);
-  for (const error of [{ code: 'UNREACHABLE' }, { code: 'ACCEPT_UNCHECKED' }, { code: 'ACCEPT_PENDING' }, { code: 'SELLER_NOT_NOW', field: 'expired' }]) assert.ok(!isAlarm(error), error.code);
+  for (const error of [{ code: 'UNREACHABLE' }, { code: 'ACCEPT_UNCHECKED' }, { code: 'ACCEPT_PENDING' }, { code: 'SELLER_NOT_NOW', field: 'expired' }, { code: 'CLOCK_WRONG' }]) assert.ok(!isAlarm(error), error.code);
   assert.match(hireWords({ code: 'SELLER_KEY_WRONG' }), /isn't one that they stand for now.*nothing was ordered/);
 });
 
