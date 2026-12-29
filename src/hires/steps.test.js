@@ -264,7 +264,7 @@ test('what the seller asks for comes in their own words and numbers, and the yes
     { ...shown, id: price.id, what: 'budget', amount: '2', fee: '0.1', text: 'It is harder.' },
   ]);
   const asked = await step(one, 'more_yes', { askId: price.id });
-  assert.deepEqual([asked.words, asked.lines.slice(0, 2)], [null, ['You say yes to what they ask for on top.', 'Price: 2 VRSCTEST, and 0.1 VRSCTEST fee']]);
+  assert.deepEqual([asked.words, asked.lines.slice(0, 2)], [null, ['You say yes to their request for more time or a bigger budget.', 'Price: 2 VRSCTEST, plus 0.1 VRSCTEST fee']]);
   await server.phoneSigns('a buyer');
   await stepAt(one);
   const { asks, toPay } = await steps(one);
@@ -280,7 +280,7 @@ test('more time is asked for with words, and the minutes that Junction41 names a
   const { one, hire } = await running();
   assert.equal((await steps(one)).can.time, true);
   const asked = await step(one, 'more', { text: WHY, amount: '1.50' });
-  assert.deepEqual([asked.words, asked.lines.slice(0, 3)], [WHY, ['You ask for more time.', 'Price: 1.5 VRSCTEST, and 0.075 VRSCTEST fee', 'More time: 60 minutes']]);
+  assert.deepEqual([asked.words, asked.lines.slice(0, 3)], [WHY, ['You ask for more time.', 'Price: 1.5 VRSCTEST, plus 0.075 VRSCTEST fee', 'More time: 60 minutes']]);
   await server.phoneSigns('a buyer');
   assert.deepEqual(await stepAt(one), { is: 'done', action: 'more' });
   assert.deepEqual(await heard(hire, 'extension_reason'), [WHY]);

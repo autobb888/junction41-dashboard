@@ -51,8 +51,8 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
   const asked = await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen });
   assert.equal(asked.is, 'asked');
   assert.deepEqual(asked.lines, [
-    `You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC',
-    'What you wrote goes to them sealed. The page shows it.', `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
+    `You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, plus 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC',
+    "Your message is encrypted. Junction41 can't read it. Check it on the page before you sign.", `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
   ]);
   const [{ body, headers }] = posts('/v1/jobs/sealed-consent/challenge');
   assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1']);
@@ -341,7 +341,7 @@ test('who the seller is, who runs them and what is warned about: the page gets i
   const asked = await order(one);
   assert.deepEqual(asked.about, { sellerName: 'a run one@', buyerName: 'a buyer@', ...server.about });
   assert.deepEqual(asked.lines.filter((l) => /^(You hire|Run by|Warning|Paid to)/.test(l)), [
-    `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read all of this hire.`,
+    `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read this hire.`,
     `Warning about who you hire: ${WARNING[0].text}`, `Warning about its owner: ${OWNER_WARNING[0].text}`, `Paid to: an owner.VRSCTEST@ (${seller.owner.id.slice(0, 10)}…)`,
   ]);
   const { draft: _, ...later } = await (await tab()).ask('orderOf', { serviceId: 'svc1' });

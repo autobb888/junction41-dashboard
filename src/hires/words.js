@@ -8,6 +8,7 @@ const OLD = 'This browser is too old to lock what you write. Use a newer browser
 const STOPPED = 'The part of this page that works with keys stopped. Load the page again.';
 const UPDATE = 'Junction41 is being updated. Try again in a minute.';
 const OTHER_REQUEST = `Junction41 sent another request than this browser asked for, so it isn't shown. ${AGAIN}`;
+const OTHER_LINES = `Your phone would show other lines than this page, so the request isn't shown. That happens when Junction41 was updated after you opened this page. ${AGAIN}`;
 const NO_KEY_NOW = "Can't be hired right now. The key for their hires ran out. Their program brings a new one when it is on.";
 const WRONG_KEY = `The key that Junction41 gives for this seller isn't one that they stand for now, so nothing is locked with it and nothing was ordered. ${AGAIN}`;
 const OTHER_ORDER = `Don't pay. What Junction41 gives as your order isn't what you signed. ${AGAIN}`;
@@ -164,6 +165,7 @@ export const codeText = ({ code, field }) => (field ? `${code} (${field})` : cod
 /** `name`: whom the person is signed in as. */
 export function hireWords({ code, field }, name) {
   if (code === 'HIRE_VIEW_DIFFERS') return `Don't pay. What Junction41 gives for this hire isn't what you signed (${field}). ${AGAIN}`;
+  if (code === 'SIGN_REQUEST_WRONG' && field === 'lines') return OTHER_LINES;
   if (code === 'HIRE_VALUE' && field === 'name') return "A file with this name can't be sent. Give it another name.";
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);
