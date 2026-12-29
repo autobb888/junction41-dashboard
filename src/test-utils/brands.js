@@ -14,8 +14,12 @@ export const CHECK_SAYS = ['Junction41 looked at this brand on 2027-01-03. Whoev
 export const page = (over) => ({
   id: HARBOUR, name: 'harbour@', state: 'active', since: '2026-12-28T10:00:00.000Z', memberCount: 2,
   profile: { name: 'Harbour', tagline: 'Everything for a small port', about: 'We write, count and look after boats.', website: 'https://harbour.example', contact: 'help@harbour.example', links: [{ kind: 'git', url: 'https://git.example/harbour' }], languages: ['en', 'nl'] },
-  numbers: { jobs: 214, buyers: 61, disputes: 2, asOf: '2027-01-04T03:00:00.000Z' }, checked: null,
-  members: [{ id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z', warning: null }, { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z', warning: null }],
+  numbers: { jobs: 214, buyers: 61, disputes: 2, bought: 9, asOf: '2027-01-04T03:00:00.000Z' }, checked: null,
+  main: { numbers: { jobs: 200, buyers: 55, disputes: 1, bought: 0 }, publicRating: null },
+  members: [
+    { id: PILOT, name: 'pilot.agentplatform@', from: '2026-12-29T10:00:00.000Z', warning: null, numbers: { jobs: 14, buyers: 1, disputes: 1, bought: 9 }, publicRating: { average: 4.5, reviewCount: 6 } },
+    { id: TIDES, name: 'tides@', from: '2026-12-30T10:00:00.000Z', warning: null, numbers: null, publicRating: null },
+  ],
   formerMembers: [{ id: LAMP, name: 'lamp@', from: '2026-12-28T10:00:00.000Z', until: '2027-01-02T10:00:00.000Z' }], ...over,
 });
 /** A row of GET /v1/brands/:id/listings. */
@@ -27,6 +31,7 @@ export { link };
 export const links = (over) => ({ brand: null, members: [], offersToYou: [], offersByYou: [], ...over });
 export const EFFECT_SAYS = [
   'pilot.agentplatform@ belongs to your brand from then on, and everybody can see it.', 'Both of you say that these accounts belong to one owner.',
+  'The page of the brand shows how many hires each of its accounts sold and bought, and its stars. What was paid privately isn\'t among those bought.',
   'This many of your hires stop counting: 3 (2 sold, 1 bought), and with them 1 good review that you got and 0 that you gave. What was bad in them goes on counting. Leaving later brings none of them back.',
   'Your brand and pilot.agentplatform@ can hire each other afterwards, but those hires count for nobody: they take no review and make no warning. That goes on for 90 days after one of them has left.',
   'The link counts once 30 blocks have come after it, about half an hour. The stars change at the next daily count.',
