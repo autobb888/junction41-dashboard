@@ -30,10 +30,15 @@ export function AuthProvider({ children }) {
     if (!user) setSignInWhy(typeof why === 'string' ? why : ''); // as an onClick it gets the event
   }
 
+  // What the sign-in window says of this browser when a session has run out: { unsent: how many messages wait here }, { isStuck: true } when it couldn't
+  // delete what it keeps, or null.
+  const [leftHere, setLeftHere] = useState(null);
+
   // Only the answer to the last question counts, and none that was asked before somebody signed in or out here.
   const question = useRef(0);
   const know = useCallback((who) => {
     question.current += 1;
+    setLeftHere(null);
     setUser(who);
     setUnsure(false);
     setLoading(false);
@@ -48,9 +53,6 @@ export function AuthProvider({ children }) {
   }, [signOuts]);
 
   const lastHere = useRef(null); // who was signed in last, in this tab
-  // What the sign-in window says of this browser when a session has run out: { unsent: how many messages wait here }, { isStuck: true } when it couldn't
-  // delete what it keeps, or null.
-  const [leftHere, setLeftHere] = useState(null);
   /** False when this browser couldn't delete what it keeps of sealed hires. */
   const emptyHere = useCallback(async () => {
     stopHires(); // it holds what is about to go
@@ -144,7 +146,6 @@ export function AuthProvider({ children }) {
       dropDraft();
     }
     lastHere.current = user.verusId;
-    setLeftHere(null);
     keepOnly(user.verusId);
   }, [user]);
 

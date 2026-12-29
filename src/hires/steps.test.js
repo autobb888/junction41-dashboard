@@ -186,7 +186,7 @@ test('words that are with the seller already are not said twice for the same ste
   const { one, hire } = await running();
   await step(one, 'dispute', { text: WHY });
   now += 600_000;
-  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  assert.deepEqual(await stepAt(one), { is: 'ended', isSure: true });
   await step(one, 'dispute', { text: WHY });
   assert.deepEqual(await heard(hire, 'dispute_reason'), [WHY]);
   await one.ask('dropStep', { jobId });
@@ -237,7 +237,7 @@ test('a request that this tab still looks at is not taken for the one that anoth
     await step(two, 'complete');
     return { body: { data: { status: 'expired', action: 'dispute' } } };
   };
-  assert.deepEqual(await stepAt(one), { is: 'ended' });
+  assert.deepEqual(await stepAt(one), { is: 'ended', isSure: true });
   assert.equal((await steps(one)).asked.action, 'complete');
   await server.phoneSigns('a buyer');
   assert.deepEqual(await stepAt(two), { is: 'done', action: 'complete' });

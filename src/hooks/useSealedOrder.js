@@ -22,7 +22,7 @@ function rowsBetween(was, is) {
  *   offer     what the listing is now, once the worker has held the seller's key and address against what they signed; null before
  *   rows      it isn't what the person has seen: what is different. goOn() is their yes to it, and before that nothing can be ordered
  *   problem   why it can't be ordered, or why the last step didn't go: an error with a code. lookAgain() starts anew
- *   order     null, or { is: 'making' }, { is: 'asked', deeplink, outage, … }, { is: 'ended' }, { is: 'dropped' }, { is: 'refused' }, { is: 'placed', jobId }
+ *   order     null, or { is: 'making' }, { is: 'asked', deeplink, outage, … }, { is: 'ended', isSure }, { is: 'dropped' }, { is: 'refused' }, { is: 'placed', jobId }
  *   place({ draft, deadline }), takeBack()
  *   hireKey   the key of this month (useHireKey): without it nothing can be ordered
  *

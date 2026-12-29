@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDisplayName } from '../../context/IdentityContext';
-import { awardWords, isAlarm } from '../../hires/words';
+import { awardWords, endedText, isAlarm } from '../../hires/words';
 import { useHold } from '../../hooks/useHeldWindow';
 import { usePromises } from '../../hooks/usePromises';
 import useSealedOrder from '../../hooks/useSealedOrder';
@@ -53,7 +53,7 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
           <Readers kind="bounty-award" runBy={runBy} />
           <HireKey hireKey={hireKey} />
           {hireKey.is !== 'here' && <p className="dataset-hint">Awarding here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/dispatcher/hiring#bounties" target="_blank" rel="noopener noreferrer">award with a dispatcher</a>.</p>}
-          {order?.is === 'ended' && <p role="alert" className="dataset-problem">Your phone didn&apos;t answer in time, so nobody was awarded.</p>}
+          {order?.is === 'ended' && <p role="alert" className="dataset-problem">{endedText(order)}</p>}
           {order?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nobody was awarded.</TakenBack>}
           {hireKey.is === 'here' && <button type="button" className="btn-primary" disabled={order?.is === 'making'} onClick={() => place({})}>{order?.is === 'making' ? 'Preparing it for your phone…' : 'Sign with Verus Mobile'}</button>}
         </>

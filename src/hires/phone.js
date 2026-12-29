@@ -6,7 +6,9 @@ import { codeOf } from './codes.js';
 
 const RAIL = '/v1/jobs/sealed-consent';
 const POLL_LIMIT_MS = 15_000;
-const KEPT_MS = 15 * 60_000; // longer than Junction41 lets a request wait
+const WAITS_MS = 15 * 60_000; // longer than Junction41 lets a request wait
+const ASKED_MS = 24 * 3_600_000; // as long as Junction41 says what became of one, for a tab that slept
+const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on there
 
 const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || status === 429 || status >= 500;
 
@@ -25,7 +27,8 @@ function held(check, deeplink, about) {
  * A request has a name in the store, and stands as one of
  *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands
  *   { is: 'refused', code }                      it can't be done any more, and nothing was
- *   { is: 'ended' }                              nobody approved it in time, or it isn't here any more
+ *   { is: 'ended', isSure: true }                it ran out before it was finished, whether the phone approved it or not: nothing came of it, Junction41 says
+ *   { is: 'ended' }                              it isn't here any more, and this browser can't say what came of it
  *   { is: 'dropped' }                            the person took it back before it was done, so nothing comes of it
  *   or what `done` made of it.
  */
@@ -41,7 +44,7 @@ export function createPhone({ locks, now }) {
     if (!given.deeplink) throw failure('SIGN_REQUEST_WRONG', { field: 'request' });
     const about = aboutOf(given.about);
     const { challengeId, deeplink } = given;
-    const made = { ...rest, page, reads, challengeId, deeplink, lines: held(check, deeplink, about), about, at: now(), until: now() + KEPT_MS };
+    const made = { ...rest, page, reads, challengeId, deeplink, lines: held(check, deeplink, about), about, at: now(), until: now() + ASKED_MS };
     await store.put(name, made);
     return shown(made);
   }
@@ -55,12 +58,13 @@ export function createPhone({ locks, now }) {
       const is = await fetchWithin(`${RAIL}/status/${encodeURIComponent(one.challengeId)}`, { ms: POLL_LIMIT_MS });
       if (is.status === 'completed') return await finish(store, name, one, done, is);
       if (is.status === 'refused') return await gone(store, name, one, { is: 'refused', code: codeOf(is.code) });
-      if (is.status === 'expired') return await gone(store, name, one, { is: 'ended' });
+      if (is.status === 'expired') return await gone(store, name, one, RAN_OUT);
       if (is.status !== 'awaiting_confirm') return shown(one);
       return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done));
     } catch (e) {
       if (isTrouble(e)) return { ...shown(one), outage: codeOf(e.code) };
-      if (e.status === 404 || e.code === 'EXPIRED') return gone(store, name, one, { is: 'ended' });
+      if (e.code === 'EXPIRED') return gone(store, name, one, RAN_OUT);
+      if (e.status === 404) return gone(store, name, one, { is: 'ended' });
       throw e;
     }
   }
@@ -82,14 +86,14 @@ export function createPhone({ locks, now }) {
   }
 
   /** What became of it stays for a moment, for a tab that slept. */
-  const over = (end) => ({ end, until: now() + KEPT_MS });
+  const over = (end) => ({ end, until: now() + WAITS_MS });
   async function finish(store, name, one, done, made) {
     const end = await done(one, made).catch(async (e) => { await store.drop(name); throw e; });
     await store.put(name, over(end));
     return end;
   }
   /** Only this request goes: another one can have its name by now. */
-  const gone = (store, name, { challengeId }, how) => store.change(name, (saved) => ({ value: saved?.challengeId === challengeId ? undefined : saved, result: how }));
+  const gone = (store, name, { challengeId }, how) => store.change(name, (saved) => ({ value: saved?.challengeId === challengeId ? over(how) : saved, result: how }));
 
   /** The person takes it back: nobody confirms it any more, whatever the phone does. Unless it was done first, or was sent and this browser doesn't know what came of it. */
   const drop = (store, name) => locks.request(`j41-hires/${name}`, () => store.change(name, (saved) => {
@@ -99,7 +103,7 @@ export function createPhone({ locks, now }) {
   }));
 
   /** The one that waits under this name, or null. */
-  const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId ? { ...one, shown: shown(one) } : null; };
+  const waiting = async (store, name) => { const one = await store.get(name); return one?.challengeId && now() < one.at + WAITS_MS ? { ...one, shown: shown(one) } : null; };
 
   return { ask, at, drop, waiting };
 }

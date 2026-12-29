@@ -128,6 +128,7 @@ test('one at a time: ticking somebody else takes the place of the first, and whi
   assert.ok(m.box(ada).props.disabled && m.box(bo).props.disabled);
   await m.press('Cancel');
   assert.equal(m.link(), undefined);
+  assert.match(m.says(), /The request to your phone is taken back, so nobody was awarded\./);
   assert.ok(!m.box(ada).props.disabled);
   await server.phoneSigns('a buyer');
   await later(6000);
@@ -196,7 +197,7 @@ test('nobody approved it in time, or Junction41 refused it: nobody was awarded, 
   await m.tick(ada);
   await m.press(SIGN);
   await later(16 * 60_000);
-  assert.match(m.says(), /Your phone didn't answer in time, so nobody was awarded\./);
+  assert.match(m.says(), /This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone\./);
   await m.press(SIGN);
   await server.phoneSigns('a buyer');
   server.change['POST /v1/jobs/sealed-consent/confirm'] = () => ({ status: 400, body: { error: { code: 'INSUFFICIENT_BALANCE' } } });

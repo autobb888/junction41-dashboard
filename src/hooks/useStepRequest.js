@@ -10,7 +10,7 @@ const NONE = { request: null, over: null, problem: null, end: null };
  *
  *   request    null, { is: 'making' }, or { is: 'asked', deeplink, lines, about, words, outage }
  *   problem    why the last one didn't go, an error with a code
- *   end        how it ended without anything done: { is: 'ended' }, or { is: 'dropped' } once it is taken back
+ *   end        how it ended without anything done: { is: 'ended', isSure }, or { is: 'dropped' } once it is taken back
  *   ask(step)  { action, text, amount, askId }. takeBack(): nobody confirms it any more
  *
  * `found`: one that waits from before a reload, or from another tab. `onDone(action)`: it is done.

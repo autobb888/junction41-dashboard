@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
+import { endedText, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
 
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 const codesIn = (file, pattern) => [...read(file).matchAll(pattern)].map((m) => m[1]);
@@ -30,6 +30,11 @@ test('each code that the worker can say has a sentence, plain and with nothing o
     assert.ok(!text.includes(code), code);
   }
   assert.match(hireWords({ code: 'constructor' }, 'mia@'), /constructor/);
+});
+
+test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {
+  assert.equal(endedText({ is: 'ended', isSure: true }), 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.');
+  assert.equal(endedText({ is: 'ended' }), "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 });
 
 test('whatever says that the money would go wrong is an alarm and says not to pay; a daily matter is none', () => {

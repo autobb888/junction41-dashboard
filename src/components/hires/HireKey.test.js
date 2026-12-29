@@ -55,7 +55,7 @@ async function scan() {
 
 test('one press, one scan, and the panel is gone; after a reload there is nothing to do', async () => {
   const m = await page();
-  assert.match(m.text(), /Open your hires.*What you write in a hire is locked in this browser\. Your wallet makes the key: one scan, once a month in each browser\. The browser keeps it until you sign out\. On a computer that isn't yours, sign out when you are done\./);
+  assert.match(m.text(), /Open your hires.*What you write in a hire is locked in this browser\. Your wallet makes the key: one scan in each browser, and another one when a new month begins\. The browser keeps it until you are signed out\. That happens by itself after about an hour away\. On a computer that isn't yours, sign out when you are done\./);
   assert.match(m.text(), /Z seed of your wallet\. Keep its words/);
   await press(m, 'Get your key');
   const [, { deeplink }] = [...server.requests].at(-1);
@@ -154,7 +154,7 @@ test('what the person is told while they wait, and when it ends', async () => {
   server.change = {};
   server.requests.clear();
   await later(3000);
-  assert.match(m.text(), /Your phone didn't answer in time\. Ask again\./);
+  assert.match(m.text(), /This request ran out before the key was here\. Ask again\./);
   await press(m, 'Ask again');
   await scan();
   assert.equal(m.text(), 'KEY OF 11');

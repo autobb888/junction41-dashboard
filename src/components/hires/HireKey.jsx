@@ -19,11 +19,11 @@ export default function HireKey({ hireKey, isTry = false }) {
       <h3 id={title}>Open your hires</h3>
       {is !== 'asked' && !isTry && (
         <>
-          <p>What you write in a hire is locked in this browser. Your wallet makes the key: one scan, once a month in each browser. The browser keeps it until you sign out. On a computer that isn&apos;t yours, sign out when you are done.</p>
+          <p>What you write in a hire is locked in this browser. Your wallet makes the key: one scan in each browser, and another one when a new month begins. The browser keeps it until you are signed out. That happens by itself after about an hour away. On a computer that isn&apos;t yours, sign out when you are done.</p>
           <p className="dataset-hint">The key comes from the Z seed of your wallet. Keep its words: with them a new phone opens your hires again.</p>
         </>
       )}
-      {is === 'ended' && <p role="alert" className="dataset-problem">Your phone didn&apos;t answer in time. Ask again.</p>}
+      {is === 'ended' && <p role="alert" className="dataset-problem">This request ran out before the key was here. Ask again.</p>}
       {is === 'failed' && !isAlarm(problem) && <p role="alert" className="dataset-problem">{hireWords(problem, name)}</p>}
       <div role="status">{IN_THE_MIDDLE[is] && <p>{IN_THE_MIDDLE[is]}</p>}</div>
       {is === 'asked' && (

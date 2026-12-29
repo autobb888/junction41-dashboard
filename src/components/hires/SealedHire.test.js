@@ -151,12 +151,22 @@ test('nobody approved it in time: nothing is ordered, the words are there, and i
   await m.type(WORDS);
   await m.order();
   await later(10 * 60_000);
-  assert.match(m.text(), /Your phone didn't answer in time, so nothing was ordered\. Your words are still here\./);
+  assert.match(m.text(), /This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone\. Start again if you still want it\. Your words are still here\./);
   assert.equal(m.field().props.value, WORDS);
   assert.equal(m.link(), undefined);
   await m.order();
   assert.ok(m.link());
-  assert.doesNotMatch(m.text(), /in time/);
+  assert.doesNotMatch(m.text(), /ran out/);
+});
+
+test('a request that is not there any more: the page does not say that nothing was ordered', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  await m.order();
+  server.change['GET /v1/jobs/sealed-consent/status'] = () => ({ status: 404, body: { error: { code: 'CHALLENGE_NOT_FOUND' } } });
+  await later(3000);
+  assert.match(m.text(), /this page can't say what came of it\. Look at your jobs first\. Start again if it isn't there\. Your words are still here\./);
+  assert.doesNotMatch(m.text(), /nothing (came|was)/i);
 });
 
 test('"Change it" brings the words back, and what the phone does afterwards orders nothing', async () => {
@@ -289,7 +299,7 @@ test('a seller without a key, and a server from before this order: said in words
   const { binding } = seller;
   seller.binding = () => null;
   const m = await open();
-  assert.match(m.text(), /Can't be hired until they update\. Every hire is sealed now, and their program can't open one\./);
+  assert.match(m.text(), /Can't be hired right now\. Every hire is sealed, and Junction41 has no key of theirs for one\. It comes when their program is on and new enough\./);
   assert.equal(m.field(), undefined);
   seller.binding = binding;
   await m.press('Look again');
@@ -348,7 +358,7 @@ test('a page that is drawn anew opens this window again, one that somebody close
   assert.deepEqual([closed, isNoted()], [1, false]);
 });
 
-test('a session that ended takes the window away, and it is there again with the words once the same person signs in', async () => {
+test('while nobody is signed in the window is away; words that the tab still has are there again once the same person signs in', async () => {
   const m = await withKey();
   await m.type(WORDS);
   await new Promise((r) => { setTimeout(r, 500); });

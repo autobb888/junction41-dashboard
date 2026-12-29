@@ -35,7 +35,7 @@ const WORDS = {
   BEING_UPDATED: 'Junction41 is being updated. Nothing was ordered. Try again in a minute.',
   LISTING_GONE: "The seller doesn't have this listing any more. Nothing was ordered.",
   OFFER_CHANGED: 'The seller has changed this listing. Nothing was ordered. Look at it again.',
-  SELLER_NOT_YET: "Can't be hired until they update. Every hire is sealed now, and their program can't open one.",
+  SELLER_NOT_YET: "Can't be hired right now. Every hire is sealed, and Junction41 has no key of theirs for one. It comes when their program is on and new enough.",
   SELLER_NOT_NOW: NO_KEY_NOW,
   SELLER_UNREAD: "Junction41 can't say now which keys this seller has, so nothing can be locked for them. Try again in a minute.",
   SELLER_REVOKED: "The seller's VerusID is revoked, so nobody can check any more what they signed. Don't order, and don't pay.",
@@ -170,6 +170,11 @@ export function hireWords({ code, field }, name) {
 
 /** The same where a bounty is awarded. */
 export const awardWords = (error, name) => (Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
+
+/** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. */
+export const endedText = ({ isSure }) => (isSure
+  ? 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.'
+  : "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 
 /** Why something waits that goes by itself. */
 export function waitWords(error) {

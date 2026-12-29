@@ -33,6 +33,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
       get(`/v1/keys/bindings/${inPath(seller)}`).catch((e) => { if (e.status === 404) return null; throw e; }),
     ]);
     const seen = `seen/${seller}`;
+    // Junction41 doesn't say here whether they have the mark on the chain. So what is said without a key is true with it and without it (SELLER_NOT_YET).
     const from = readSeller({ network, seller, service: facts?.service, binding, keys, order: facts, seen: await store.get(seen), isMarked: false, now: seconds() });
     await store.change(seen, (saved) => ({ value: saved?.epoch > from.seen.epoch ? saved : from.seen }));
     return { from, says: { facts, ...Object.fromEntries(SEEN.map((name) => [name, from[name]])) } };

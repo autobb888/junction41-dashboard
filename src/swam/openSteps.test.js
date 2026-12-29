@@ -263,7 +263,7 @@ test('a phone that did not answer, and a request that is taken back: nothing was
   assert.equal(field('What is wrong?').props.value, WHY);
   await press(GO);
   await later(600_000);
-  assert.match(text(), /Your phone didn't answer in time, so nothing was done\./);
+  assert.match(text(), /This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone\./);
   assert.equal(field('What is wrong?').props.value, WHY);
   await p.server.phoneSigns('a buyer');
   await later(3000);

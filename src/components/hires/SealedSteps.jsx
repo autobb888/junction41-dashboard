@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import { HireContext } from '../../context/HireContext';
-import { hireWords, isAlarm } from '../../hires/words';
+import { endedText, hireWords, isAlarm } from '../../hires/words';
 import { useSealedSteps } from '../../hooks/useSealedSteps';
 import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
@@ -160,7 +160,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
       changed();
     }
   }
-  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : end?.is === 'ended' ? "Your phone didn't answer in time, so nothing was done." : refused;
+  const said = step.problem && !isAlarm(step.problem) ? hireWords(step.problem) : end?.is === 'ended' ? endedText(end) : refused;
 
   return (
     <div className="sealed-steps">

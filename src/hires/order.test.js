@@ -113,10 +113,29 @@ test('nobody approved it in time: nothing is ordered, and it is gone', async () 
   const one = await withKey();
   const { ref } = await order(one);
   now += 10 * 60_000;
-  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' });
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended', isSure: true });
   assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
-  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended' });
+  assert.deepEqual(await (await tab()).ask('orderAt', { ref }), { is: 'ended', isSure: true }, 'another tab that looked at it hears the same');
   assert.equal(server.hires.size, 0);
+});
+
+test('approved, but no page was there to finish it: it ran out, and that is certain; a request that is only not there any more is not', async () => {
+  const one = await withKey();
+  const { ref } = await order(one);
+  await server.phoneSigns('a buyer');
+  now += 10 * 60_000;
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended', isSure: true });
+  assert.equal(server.hires.size, 0);
+
+  const { ref: slept } = await order(one);
+  now += 5 * 3_600_000; // the tab was away
+  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' }, 'a page that is opened now begins anew');
+  assert.deepEqual(await one.ask('orderAt', { ref: slept }), { is: 'ended', isSure: true });
+
+  const { ref: other } = await order(one);
+  server.change['GET /v1/jobs/sealed-consent/status'] = () => ({ status: 404, body: { error: { code: 'CHALLENGE_NOT_FOUND' } } });
+  for (const look of [1, 2]) assert.deepEqual(await one.ask('orderAt', { ref: other }), { is: 'ended' }, `look ${look}`);
+  assert.deepEqual(await one.ask('orderAt', { ref: 'never' }), { is: 'ended' });
 });
 
 test('an order that the person takes back is never confirmed, also when the phone approves it afterwards', async () => {
@@ -195,6 +214,7 @@ test('refused at the end, by the confirm or in between: the page gets the code, 
     assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'refused', code: 'OFFER_CHANGED' });
     server.change = {};
     assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
+    assert.deepEqual(await (await tab()).ask('orderAt', { ref }), { is: 'refused', code: 'OFFER_CHANGED' }, 'another tab hears why too');
   }
 });
 

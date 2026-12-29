@@ -1,6 +1,6 @@
 import { useEffect, useId } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { hireWords, isAlarm } from '../../hires/words';
+import { endedText, hireWords, isAlarm } from '../../hires/words';
 import { useDialog } from '../../hooks/useDialog';
 import { HeldWindow, useHeldWindow, useHold } from '../../hooks/useHeldWindow';
 import useLockedDraft from '../../hooks/useLockedDraft';
@@ -119,7 +119,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
 
           {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
-            <Words draft={draft} change={change} isMaking={order?.is === 'making'} end={order?.is} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
+            <Words draft={draft} change={change} isMaking={order?.is === 'making'} end={order} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
           )}
 
           {problem && !isAlarm(problem) && (
@@ -141,8 +141,8 @@ function Words({ draft, change, isMaking, end, onOrder }) {
   const lacks = !draft.text.trim();
   return (
     <form className="sealed-order-words" onSubmit={(e) => { e.preventDefault(); if (!lacks && !isOver && !isMaking) onOrder(); }}>
-      {end === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</TakenBack>}
-      {end === 'ended' && <p role="alert" className="dataset-problem">Your phone didn&apos;t answer in time, so nothing was ordered. Your words are still here.</p>}
+      {end?.is === 'dropped' && <TakenBack className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</TakenBack>}
+      {end?.is === 'ended' && <p role="alert" className="dataset-problem">{`${endedText(end)} Your words are still here.`}</p>}
       <label htmlFor={`${id}text`}>What do you want done?</label>
       <textarea
         id={`${id}text`} rows={5} maxLength={MOST.order} value={draft.text} onChange={(e) => change({ text: e.target.value })}
@@ -156,7 +156,7 @@ function Words({ draft, change, isMaking, end, onOrder }) {
       </fieldset>
       {deadline !== null && <p className="dataset-hint">{`Your phone shows it as ${inUtc(deadline)}.`}</p>}
       {isOver && <p role="alert" className="dataset-problem">This deadline has passed. Pick a later one, or clear the date.</p>}
-      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : end === 'ended' ? 'Order again' : 'Order'}</button>
+      <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : end?.is === 'ended' ? 'Order again' : 'Order'}</button>
       {lacks && <p className="dataset-hint">First write what you want done.</p>}
     </form>
   );
