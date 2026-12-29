@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useContext, useState, useEffect, useRef } from 'react';
 import AddressUnknown from './AddressUnknown';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
 import { legFee, legPayBody, LEG_COPY, missingLegText, scansText, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
-import { payCommand } from '../utils/payCommand';
+import { HireContext } from '../context/HireContext';
+import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { usePausedRef } from '../context/PausedContext';
 
@@ -22,10 +23,12 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * Props:
  *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
  *   amount, payTo              what the buyer agreed to pay, and to whom (utils/payCode.js payTo): the codes are held against both
+ *   fee                        Junction41's part; without it, 5% of the amount
  *   payee                      the same person in words (utils/payee.js)
  *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
  *   cliCommand, buyer          the server's sendcurrency command for both outputs (shown only while both are open, and only if
- *                              it is the one for this amount and payTo), and who is signed in (utils/payCommand.js)
+ *                              it is the one for this amount and payTo), and who is signed in (utils/payCommand.js). For a sealed
+ *                              hire that is open here the page writes the command itself, and the server's counts for nothing
  *   readState()                async → { agent, fee, done } from the server
  *   onSubmit(body)             posts a pasted txid body ({ txid } | { agentTxid?, feeTxid? }); returns true when taken
  *   onDone()                   the leg is paid (or the job resumed)
@@ -33,7 +36,7 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
+export default function LegPayPanel({ jobId, leg, amount, payTo, fee = legFee(amount), payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
   const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
@@ -83,7 +86,6 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeTe
 
   const openNow = { agent: !legs.agent, fee: !legs.fee };
   const bothOpen = openNow.agent && openNow.fee;
-  const fee = legFee(amount);
   const legCount = (openNow.agent ? 1 : 0) + (openNow.fee ? 1 : 0);
 
   const submit = async () => {
@@ -105,7 +107,9 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeTe
     }
   };
   const stillNeeded = missingLegText(legs, payee);
-  const command = payCommand(cliCommand, { buyer, payTo, amount });
+  const { isOwn } = useContext(HireContext);
+  const command = isOwn ? ownPayCommand({ buyer, payTo, amount, fee }, currency) : payCommand(cliCommand, { buyer, payTo, amount });
+  const hasCommand = isOwn ? Boolean(buyer) : cliCommand !== undefined;
   const unknown = payTo?.agent === null; // nobody can be paid at the moment: it is said once, above both parts
 
   const txidBox = (label, value, set, testId) => (
@@ -150,7 +154,7 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, payee = payeeTe
           : !unknown && <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
       </div>
 
-      {bothOpen && cliCommand !== undefined && !unknown && (command ? (
+      {bothOpen && hasCommand && !unknown && (command ? (
         <div>
           <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
           <div className="bg-gray-950 p-2 rounded mb-2">

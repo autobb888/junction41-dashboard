@@ -7,6 +7,7 @@ import { fetchFile, sendFile } from './files.js';
 import { readKeys } from './keysOf.js';
 import { keyNumberOf, openBuyerHire } from './sdk/browser-hire/index.ts';
 import { jobRef } from './sdk/sealed-hire/format/lines.ts';
+import { createSteps } from './steps.js';
 
 const KEYS_COUNT_MS = 60_000;
 const inPath = encodeURIComponent;
@@ -199,5 +200,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return {};
   });
 
-  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack };
+  const steps = createSteps({ of, alone, opened });
+
+  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack, steps };
 }

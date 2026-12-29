@@ -429,6 +429,11 @@ details + section.seller-promises { margin-top: 10px; }
 .sealed-order-words textarea, .sealed-order-words input { width: 100%; padding: 9px 12px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-inset); color: var(--text-primary); font-size: 16px; } /* smaller, and a phone zooms in */
 .sealed-order-words fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
 .sealed-order-words fieldset legend { grid-column: 1 / -1; }
+.sealed-steps { display: flex; flex-direction: column; gap: 12px; }
+.sealed-steps:empty { display: none; }
+.step-box, .step-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 70ch; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 8px; font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); }
+.step-form > * { width: 100%; }
+.step-form > button { width: auto; }
 .phone-says { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .phone-says ul { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px; border: 1px solid var(--border-default); border-radius: 8px; color: var(--text-primary); }
 .phone-says [data-warning] { color: var(--status-warning); }

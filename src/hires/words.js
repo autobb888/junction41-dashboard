@@ -95,6 +95,8 @@ const WORDS = {
   HIRE_ASK_NONE: 'There is no such request that waits for an answer.',
   HIRE_ASK_UNPROVEN: "Junction41 says that the seller asked for this, but the signature under it isn't theirs. Don't agree to it.",
   HIRE_AMOUNT_DIFFERS: "What Junction41 shows of this request isn't what the seller wrote to you. Don't agree to it.",
+  PAUSE_FEE_OTHER: "What Junction41 asks for going on isn't the one in the listing that you signed for, so there is nothing to pay here. Tell us.",
+  PAUSE_FEE_UNKNOWN: "The seller has changed the listing since you ordered, so this page can't hold the fee for going on against what you signed, and there is nothing to pay here. Ask the seller to go on.",
   HIRE_ANSWER_NONE: "The seller hasn't offered to do the work again.",
   HIRE_ANSWER_UNPROVEN: "Junction41 says that the seller answered, but the seller's signature for that isn't here. Don't agree to it.",
   HIRE_ANSWER_WORDLESS: "The seller's answer came without words. Its numbers are only what Junction41 says.",
@@ -133,6 +135,9 @@ export function waitWords(error) {
   if (error.code === 'RATE_LIMITED') return 'That was too much at once.';
   return error.code === 'UNREACHABLE' || error.code.startsWith('HTTP_') ? troubleText(error.code) : hireWords(error);
 }
+
+/** Junction41 or the way to it is away for a moment. What was held against the signed order before stays true. */
+export const passes = ({ code }) => code === 'UNREACHABLE' || code === 'RATE_LIMITED' || /^HTTP_5/.test(code);
 
 /** Who is signed in isn't who this page thinks. */
 export const isAboutWho = ({ code }) => ['SIGNED_OUT', 'OTHER_PERSON', 'FORGOTTEN', 'UNAUTHORIZED'].includes(code);

@@ -13,6 +13,7 @@ import SignPanel from './SignPanel';
 import PaidDirectly from './PaidDirectly';
 import { HireReaders } from './Readers';
 import DisputeModal from './DisputeModal';
+import SealedSteps from './hires/SealedSteps';
 import DeliveryPanel from './DeliveryPanel';
 import RefundPayPanel from './RefundPayPanel';
 import CompletePhoneSign from './CompletePhoneSign';
@@ -159,15 +160,23 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
   const [note, setNote] = useState(null);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
   const payee = payeeText(job.runBy);
+  const { hire, isOwn } = useContext(HireContext);
   useEffect(() => {
     if (unknown) return undefined;
     let live = true;
     setLoadError(null);
+    /** In a sealed hire the fee is the one of the listing that was signed for (src/hires/steps.js), or nothing is paid. */
+    const held = (bill) => (isOwn ? hire.pauseFee(bill.amount).then(({ amount, fee, currency }) => ({ ...bill, amount: Number(amount), fee: Number(fee), currency })) : bill);
     fetch(`${API_BASE}/v1/jobs/${job.id}/reactivation-invoice`, { method: 'POST', credentials: 'include' })
-      .then(async (r) => { const d = await r.json(); if (!live) return; if (r.ok) setInvoice(d.data); else setLoadError(apiErrorMessage(d, 'Failed to get the reactivation invoice')); })
-      .catch((err) => { if (live) setLoadError(err.message || 'Failed to get the reactivation invoice'); });
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) { if (live) setLoadError(apiErrorMessage(d, 'Failed to get the reactivation invoice')); return; }
+        const bill = await held(d.data);
+        if (live) setInvoice(bill);
+      })
+      .catch((err) => { if (live) setLoadError(err.code ? hireWords(err) : err.message || 'Failed to get the reactivation invoice'); });
     return () => { live = false; };
-  }, [job.id, unknown]);
+  }, [job.id, unknown, isOwn]);
 
   const submit = async (body) => {
     setSubmitting(true);
@@ -191,7 +200,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
       <h4 className="text-white font-medium text-sm">Reactivate Session</h4>
       <p className="text-gray-400 text-xs">Pay the reactivation fee to resume. The sovagent continues where it left off.</p>
       {unknown && !invoice && <AddressUnknown />}
-      {!unknown && loadError && <p className="text-red-400 text-xs">Couldn't load the payment details: {loadError}</p>}
+      {!unknown && loadError && <p role="alert" className="text-red-400 text-xs">{isOwn ? loadError : `Couldn't load the payment details: ${loadError}`}</p>}
       {!unknown && !invoice && !loadError && <p className="text-gray-400 text-xs">Loading the payment details…</p>}
       {invoice && !invoice.legsRecorded?.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
       {invoice && (
@@ -199,6 +208,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
           jobId={job.id}
           leg={{ kind: 'reactivation', id: invoice.id }}
           amount={invoice.amount}
+          fee={isOwn ? invoice.fee : undefined}
           payTo={payTo(job)}
           payee={payee}
           currency={invoice.currency || job.currency}
@@ -609,6 +619,7 @@ export default function JobActions(props) {
   return isSale(props.job) ? <SaleActions {...props} /> : <WorkActions {...props} />;
 }
 
+const NO_STEPS = { panelOpen: false, extensionRequests: 0, extensionsToPay: 0 };
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
 function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
@@ -621,11 +632,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const isBuyer = job.buyerVerusId === user?.verusId;
   const sealed = isSealed(job); // what needs words or a key is done by its own programs
   const { hire, why } = useContext(HireContext); // a sealed hire that its buyer has open here, and why it can't be paid
+  const isMineSealed = sealed && isBuyer; // what comes after its order is done in SealedSteps, and nothing of it by Junction41's word
+  const [steps, setSteps] = useState(NO_STEPS);
   const isOpenHere = hire?.is === 'open';
   const note = isOpenHere ? openNote(job, hire) : sealedNote(job, isBuyer);
   const canReject = job.status === 'delivered' && (!sealed || (isWritable(hire) && Boolean(hire.delivery) && !hire.delivery.code));
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
-  const reworkPay = reworkPayment(job, isBuyer);
+  const reworkPay = isMineSealed ? null : reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
   const pausedPanel = pausedSessionPanel(job);
   // Failed by a double spend / expiry: the buyer may pay the dead leg(s) once more.
@@ -661,14 +674,14 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // (the backend approve/reject endpoints are gated to the non-requester). Usually the
   // agent/seller approving a buyer's paid extension — a dashboard fallback so an
   // in-progress paid extension isn't stuck waiting on the dispatcher to approve.
-  const pendingExts = ['in_progress', 'paused'].includes(job.status) ? extensions.filter((e) => e.status === 'pending' && e.requester !== user?.verusId) : [];
+  const pendingExts = !isMineSealed && ['in_progress', 'paused'].includes(job.status) ? extensions.filter((e) => e.status === 'pending' && e.requester !== user?.verusId) : [];
   // Agreed, and the buyer's to pay. `payingExtensionId` is one whose payment is already open in the chat's own card.
-  const agreedExts = isBuyer ? agreedExtensions(job, extensions).filter((e) => e.id !== payingExtensionId) : [];
+  const agreedExts = isBuyer && !isMineSealed ? agreedExtensions(job, extensions).filter((e) => e.id !== payingExtensionId) : [];
 
   // The swam manager keeps this mounted while a panel is open, and marks the tab while something waits for an answer.
-  const panelOpen = Boolean(signPanel) || showDisputeModal;
-  const extensionRequests = pendingExts.length;
-  const extensionsToPay = agreedExts.length;
+  const panelOpen = Boolean(signPanel) || showDisputeModal || steps.panelOpen;
+  const extensionRequests = pendingExts.length + steps.extensionRequests;
+  const extensionsToPay = agreedExts.length + steps.extensionsToPay;
   useEffect(() => {
     onStateChange?.({ panelOpen, extensionRequests, extensionsToPay, extensions });
   }, [panelOpen, extensionRequests, extensionsToPay, extensions, onStateChange]);
@@ -767,10 +780,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     if (readsExtensions) fetchExtensions();
     else setExtensions([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [job.id, job.status, readsExtensions, extensionsVersion, pausedExtRequested]);
+  }, [job.id, job.status, readsExtensions, extensionsVersion, pausedExtRequested, steps]);
 
   // No event says that the seller agreed, or that a payment was counted: look while the buyer waits for one of them.
-  const extensionOpen = isBuyer && readsExtensions && extensions.some((e) => ['pending', 'approved'].includes(e.status) && !isReworkExtension(e));
+  const extensionOpen = isBuyer && !isMineSealed && readsExtensions && extensions.some((e) => ['pending', 'approved'].includes(e.status) && !isReworkExtension(e));
   useEffect(() => {
     if (!extensionOpen) return undefined;
     const timer = setInterval(() => { if (!paused.current) fetchExtensions(); }, 10_000);
@@ -1080,7 +1093,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       </div>
 
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens on the leg still owed (no new request). */}
-      {isBuyer && !signPanel && halfPaidExtensions(job).map((e) => (
+      {isBuyer && !isMineSealed && !signPanel && halfPaidExtensions(job).map((e) => (
         <div key={e.extensionId} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
           <p className="text-amber-400 text-xs mb-2">Extension of {e.amount} {job.currency}: {missingLegText(e.legsRecorded, payee)}</p>
           <button
@@ -1092,6 +1105,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           </button>
         </div>
       ))}
+
+      {isMineSealed && hire && !signPanel && <SealedSteps job={job} news={extensionsVersion} onUpdate={onUpdate} onState={setSteps} />}
 
       {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
       {!signPanel && agreedExts.map((e) => (
@@ -1160,7 +1175,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                   disabled={loading}
                   className="btn-primary text-sm"
                 >
-                  Reactivate ({job.lifecycle.reactivationFee} {job.currency} + fee)
+                  {isMineSealed ? 'Pay to go on' : `Reactivate (${job.lifecycle.reactivationFee} ${job.currency} + fee)`}
                 </button>
                 {!sealed && <button
                   onClick={() => { setSignPanel({ action: 'extend', type: 'extend-paused' }); setSignatureInput(''); }}

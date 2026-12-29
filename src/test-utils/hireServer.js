@@ -5,6 +5,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { idOf, keyLink, signLink } from './phone.js';
 import { FEE_R } from './payCodes.js';
 import { person as signer, sellerKit } from './hireSeller.js';
+import { doStep, stepRefused, stepRoutes, stepsOf } from './hireSteps.js';
 
 const refusal = (status, code) => ({ status, body: { error: { code, message: `the server's words for ${code}` } } });
 
@@ -14,17 +15,17 @@ const PAGE = 100;
 
 /**
  * `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
- * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing.
+ * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs.
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {},
+    person, listings, asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
     async phoneSigns(name, id = [...server.orders.keys()].at(-1)) {
       const [order, kit] = [server.orders.get(id), await sellerKit()];
-      Object.assign(order, { status: 'signed', signature: signer(name, kit).phone(order.text), ref: kit.jobRef(order.text) });
+      Object.assign(order, { status: 'signed', signature: signer(name, kit).phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
     },
     async fetch(url, { method = 'GET', body, headers } = {}) {
       const path = String(url);
@@ -90,6 +91,7 @@ export function hireServer({ person, now, listings = {} }) {
       server.orders.set(id, { person: server.person, action, body: parts, text, status: 'pending', expiresAt, seller });
       return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, timestamp: Math.floor(now() / 1000), message: text, lines, about } } };
     }
+    if (route === `POST ${RAIL}/challenge` && body.jobId) return askStep(body);
     const [, step, id] = route.match(/^(?:GET|POST) \/v1\/jobs\/sealed-consent\/(status|confirm)\/(\w+)$/) ?? [];
     if (!step) return null;
     const order = server.orders.get(id);
@@ -100,9 +102,28 @@ export function hireServer({ person, now, listings = {} }) {
     if (order.status === 'completed') return { body: { data: { action, jobId, updated: false } } };
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');
+    if (order.jobId) {
+      await doStep(server.hires.get(jobId), order);
+      order.status = 'completed';
+      return { body: { data: { action, jobId, updated: true, result: { data: {} } } } };
+    }
     const hire = newHire(order);
     Object.assign(order, { status: 'completed', jobId: hire.id });
     return { body: { data: { action, jobId: hire.id, updated: true, result: { data: { id: hire.id, jobHash: hire.ref, status: hire.status } } } } };
+  }
+
+  /** A later step of a hire by phone. */
+  async function askStep({ action, jobId, ...body }) {
+    const hire = mine(jobId);
+    if (!hire) return refusal(404, 'NOT_FOUND');
+    const refused = stepRefused(hire, { action, ...body });
+    if (refused) return refusal(409, refused);
+    const [id, about] = [idOf(`step ${made += 1}`), aboutOf(hire.seller)];
+    const lines = (await sellerKit()).phoneLinesOfStep(body.text, hire.body.line, 'verustest', about);
+    const deeplink = signLink({ requestId: id, person: server.person, texts: [body.text], lines });
+    const expiresAt = now() + 585_000;
+    server.orders.set(id, { person: server.person, action, jobId, body, text: body.text, status: 'pending', expiresAt });
+    return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, message: body.text, lines, about, jobId } } };
   }
 
   function newHire({ body, ref, signature, seller, person }) {
@@ -118,6 +139,7 @@ export function hireServer({ person, now, listings = {} }) {
         return { no };
       },
     };
+    stepsOf(hire, now);
     hire.status = 'requested';
     server.hires.set(hire.id, hire);
     return hire;
@@ -146,6 +168,8 @@ export function hireServer({ person, now, listings = {} }) {
     if (!method) return null;
     const hire = mine(id);
     if (!hire) return refusal(404, 'NOT_FOUND');
+    const step = stepRoutes(hire, method, rest, new URL(route.split(' ')[1], 'http://x').searchParams, { refusal, invoice: server.invoice });
+    if (step) return step;
     if (`${method} ${rest}` === 'GET ') return { body: { data: viewOf(hire) } };
     if (`${method} ${rest}` === 'GET /frames') {
       const after = Number(new URL(route.split(' ')[1], 'http://x').searchParams.get('after') ?? 0);

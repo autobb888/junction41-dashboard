@@ -13,6 +13,7 @@ import { payCommand } from '../../utils/payCommand';
 import { payeeText } from '../../utils/payee';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
+import { isSealed } from '../../utils/sealedHire';
 import { signMessageCommand } from '../../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../../utils/signedSteps';
 
@@ -29,8 +30,15 @@ async function yesTo(req, job, isBuyer) {
   return yesToAsk(job, { what: 'budget', isBuyer, ask });
 }
 
-/** Budget requests waiting for an answer, half-paid top-ups, and the payment one of them opened. */
-export default function BudgetCards({ chat, job, user, onJobStatusChanged }) {
+/**
+ * Budget requests waiting for an answer, half-paid top-ups, and the payment one of them opened. The buyer of a sealed hire sees the words and the amount that
+ * the seller sealed, and pays by those (hires/SealedSteps.jsx).
+ */
+export default function BudgetCards(props) {
+  return isSealed(props.job) && props.job.buyerVerusId === props.user?.verusId ? null : <Cards {...props} />;
+}
+
+function Cards({ chat, job, user, onJobStatusChanged }) {
   const { jobId, jobStatus, budgetRequests, setBudgetRequests, budgetPayment, setBudgetPayment, budgetPayError, setBudgetPayError } = chat;
   const isBuyer = job?.buyerVerusId === user?.verusId;
   const [failed, setFailed] = useState(null); // { id, text }: the answer that wasn't taken

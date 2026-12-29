@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires, hireProblem } from '../hires/hireWorker.js';
-import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
+import { isAlarm, passes } from '../hires/words.js';
 import { isSealed } from '../utils/sealedHire';
+import { useHireFailed } from './useHireFailed';
 
 const AGAIN_MS = 15_000;
-/** Junction41 or the way to it is away for a moment. What was held against the signed order before stays true. */
-const passes = ({ code }) => code === 'UNREACHABLE' || code === 'RATE_LIMITED' || /^HTTP_5/.test(code);
-const start = (of) => ({ of, last: 0, running: null, isAsked: false, alarmed: null });
+const start = (of) => ({ of, last: 0, running: null, isAsked: false });
 const LOOKING = { is: 'looking', agreed: null };
 
 /** What came is there: the person's own words that waited for it aren't shown twice. */
@@ -31,13 +29,13 @@ function withoutCome(sending, items) {
  *   agreed    what may be paid and to whom, or null: then nobody is paid
  *   sending   own words that Junction41 doesn't have yet: { id, text, at, is: 'sending' | 'waits' | 'failed', code }
  *   upload    { name, sent, of } while a file goes; `trouble`: why the last one didn't, an error with a code
- *   look(), say(text), again(id), sendFile(file), openFile(place), sendBack(text)
+ *   look(), say(text), again(id), sendFile(file), openFile(place), sendBack(text), pauseFee(billed)
  *
  * It looks again when `news` counts up, when the job changes, and while something waits. `active` false is a project in a background tab: nothing is asked.
  */
 export function useSealedHire(job, { news = 0, active = true } = {}) {
-  const { user, refreshUser } = useAuth();
-  const alarm = useAlarm();
+  const { user } = useAuth();
+  const failed = useHireFailed();
   const isMine = isSealed(job) && Boolean(user?.verusId) && job.buyerVerusId === user.verusId;
   const of = isMine ? `${user.verusId} ${job.id}` : null;
   const jobId = job?.id;
@@ -47,14 +45,6 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
   const [trouble, setTrouble] = useState(null);
   const now = useRef(null);
   const count = useRef(0);
-
-  function failed(at, problem) {
-    if (isAlarm(problem) && at.alarmed !== codeText(problem)) {
-      at.alarmed = codeText(problem);
-      alarm(hireWords(problem), codeText(problem));
-    }
-    if (isAboutWho(problem)) refreshUser();
-  }
 
   async function readNew(at) {
     do {
@@ -72,7 +62,7 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
           const had = was.of === of ? was : LOOKING;
           return { ...had, of, is: had.is === 'open' ? 'open' : 'failed', agreed: passes(problem) ? had.agreed : null, problem };
         });
-        failed(at, problem);
+        failed(problem, of);
       }
     } while (at.isAsked);
   }
@@ -114,7 +104,7 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
       else if (code) put({ is: 'waits', code });
     } catch (problem) {
       put({ is: 'failed', code: problem.code, field: problem.field });
-      if (at) failed(at, problem);
+      if (at) failed(problem, of);
     }
     if (now.current === at) await look();
   }
@@ -141,7 +131,7 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
       return true;
     } catch (problem) {
       setTrouble(problem);
-      if (at) failed(at, problem);
+      if (at) failed(problem, of);
       return false;
     } finally {
       setUpload(null);
@@ -157,8 +147,9 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
     }
   }
   const openFile = (place) => askHires('openFile', { jobId, place });
+  const pauseFee = (billed) => askHires('pauseFee', { jobId, billed });
 
   if (!isMine) return null;
   const shown = isRemoved ? { is: 'removed', agreed: null } : lacks ? { is: 'failed', agreed: null, problem: { code: lacks } } : hire;
-  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack };
+  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack, pauseFee };
 }

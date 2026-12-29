@@ -40,7 +40,7 @@ const hashText = (text) => bytesToHex(sha256(utf8ToBytes(text)));
 
 /**
  * A seller with one listing. `now`: seconds. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
- * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `asks`, `answers`.
+ * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `opens`, `asks`, `answers`.
  */
 export async function hireSeller(name, { now, price = 3.5, owner = null } = {}) {
   const k = await sellerKit();
@@ -102,6 +102,22 @@ export async function hireSeller(name, { now, price = 3.5, owner = null } = {}) 
       const line = k.buildDeliver({ ref: hire.ref, delivery: hash, ts: now() });
       Object.assign(hire, { delivered: { text: line, signature: me.program(line) }, status: 'delivered' });
       return hash;
+    },
+    /** Asks the buyer for more time or a higher price. Gives the row that Junction41 has of it then; `row` lies about it. */
+    async asks(hire, { what = 'time', amount = 1.5, text = 'It is longer than I thought.', tokens = null, minutes = 60, isSigned = true, row = {} } = {}) {
+      const about = { amount: String(amount), currency: 'VRSCTEST', ...(tokens !== null && { tokens }) };
+      const { commit } = await seller.says(hire, what === 'time' ? 'extension_reason' : 'budget_reason', text, about);
+      const line = k.buildMoreV1({ ref: hire.ref, what, amount, fee: k.hireFee(amount), currency: 'VRSCTEST', minutes, wordsHash: commit, ts: now() });
+      return hire.wants(what, me.id, { amount, tokens, ...(isSigned && { minutes, signed: { text: line, signature: me.program(line) }, signedYes: null }), ...row });
+    },
+    /** Answers the dispute with these words. `shown` lies about it. */
+    async answers(hire, { action, percent = null, cost = null, text = 'As I see it.', shown = {} }) {
+      const head = { refund: `Refund: ${percent} %.`, rework: Number(cost) > 0 ? `Rework for ${cost} VRSCTEST.` : 'Rework at no cost.', rejected: 'The dispute is rejected.' }[action];
+      const { commit } = await seller.says(hire, 'dispute_response', `${head}\n${text}`);
+      const amount = { refund: () => k.refundOf(3.5, percent), rework: () => cost ?? 0, rejected: () => null }[action]();
+      const line = k.buildDisputeAnswerV1({ ref: hire.ref, action, percent, amount, currency: 'VRSCTEST', wordsHash: commit, ts: now() });
+      hire.add(me.id, { event: 'dispute_answered', text: line, signature: me.program(line) });
+      Object.assign(hire.dispute, { action, refund_percent: percent, rework_cost: cost, deadline_owner: 'buyer', ...shown });
     },
     /** Opens a file that the buyer sent. */
     async opens(hire, file) {

@@ -97,7 +97,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
           <JobActions
             job={job} away={session.away} datasetAnswer={session.datasetResult} dispute={session.dispute} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
             onJobStarted={refresh} onReviewRequested={reviewWindow.request} onStateChange={onStateChange}
-            extensionsVersion={extensionsVersion} payingExtensionId={chat.budgetPayment?.extensionId} ask={asked}
+            extensionsVersion={`${extensionsVersion}:${chat.budgetRequests.length}`} payingExtensionId={chat.budgetPayment?.extensionId} ask={asked}
           />
           {chatIsLive(job.status) && (
             <ChatActionBar chat={chat} job={job} user={user} datasetAnswer={session.datasetResult} onJobStatusChanged={onChanged} onReviewRequested={reviewWindow.request} />
