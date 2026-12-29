@@ -9,6 +9,7 @@ import { useState } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useCompletePhone from '../hooks/useCompletePhone';
 import { useStep } from '../hooks/useStep';
@@ -119,7 +120,7 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
 
       <ExperimentalDeeplinksNote required />
 
-      {link ? (
+      {link && phone.isAnswered ? <AnswerHere className="text-xs text-gray-200" /> : link ? (
         <div {...code} className="space-y-2 outline-none">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">

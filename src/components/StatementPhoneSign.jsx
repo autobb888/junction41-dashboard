@@ -7,6 +7,7 @@
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/authenticityStatement';
 
@@ -17,7 +18,7 @@ export default function StatementPhoneSign({ phone, text }) {
     <div className="space-y-2 pt-2" data-testid="statement-phone" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
       <p className="text-xs text-gray-300">Sign with {GENREQ_LABEL}: write the statement first, then show the code and approve it on the phone.</p>
       <ExperimentalDeeplinksNote required />
-      {link ? (
+      {link && phone.isAnswered ? <AnswerHere className="text-xs text-gray-200" /> : link ? (
         <div className="space-y-2">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">

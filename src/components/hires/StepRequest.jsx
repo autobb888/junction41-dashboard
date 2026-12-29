@@ -10,7 +10,7 @@ export default function StepRequest({ request, onTakeBack }) {
   const { user } = useAuth();
   useHold(request.is === 'asked' ? onTakeBack : null);
   if (request.is === 'making') return <p role="status">Preparing it for your phone…</p>;
-  const { deeplink, lines, about, words, outage } = request;
+  const { deeplink, lines, about, words, outage, isAnswered } = request;
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
       <PhoneSays lines={lines} about={about} />
@@ -20,7 +20,7 @@ export default function StepRequest({ request, onTakeBack }) {
           <blockquote>{linesShown(words)}</blockquote>
         </>
       )}
-      <WalletRequest deeplink={deeplink} name={user?.identityName ? `${user.identityName}@` : user?.verusId} size={480} note={outage ? outageText(outage) : null} />
+      <WalletRequest deeplink={deeplink} name={user?.identityName ? `${user.identityName}@` : user?.verusId} size={480} note={outage ? outageText(outage) : null} isAnswered={isAnswered} />
       <button type="button" className="btn-secondary text-sm" onClick={onTakeBack}>Cancel</button>
     </section>
   );

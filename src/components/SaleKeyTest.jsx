@@ -135,7 +135,7 @@ export default function SaleKeyTest() {
 
   const scan = (
     <>
-      {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={noteCode !== 'NO_ANSWER'} />}
+      {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={noteCode !== 'NO_ANSWER'} isAnswered={key.isAnswered} />}
       {phase === 'failed' && (key.openAgain ? askButton(OPEN_AGAIN, key.openAgain) : askButton('Ask again', key.again))}
     </>
   );

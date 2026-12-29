@@ -10,7 +10,7 @@ const IN_THE_MIDDLE = { looking: 'Looking for the key in this browser…', makin
 export default function HireKey({ hireKey, isTry = false }) {
   const { user } = useAuth();
   const title = useId();
-  const { is, deeplink, note, outage, isOthers, problem, ask } = hireKey;
+  const { is, deeplink, note, outage, isAnswered, isOthers, problem, ask } = hireKey;
   if (is === 'here' || !user) return null;
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
   const said = outage ? outageText(outage) : note && hireWords({ code: note }, name);
@@ -28,9 +28,9 @@ export default function HireKey({ hireKey, isTry = false }) {
       <div role="status">{IN_THE_MIDDLE[is] && <p>{IN_THE_MIDDLE[is]}</p>}</div>
       {is === 'asked' && (
         <>
-          <p>Scan this with Verus Mobile. It makes a key that reads your hires and can&apos;t spend anything. If the wallet is on this phone, approve it there, then come back here. This page goes on by itself, also if it had to load again.</p>
-          {isOthers && <p className="dataset-hint">This is the same request as in your other tab. Answer it once.</p>}
-          <WalletRequest makesKey deeplink={deeplink} note={said} name={name} advice={note !== 'NO_ANSWER' || Boolean(outage)} />
+          {!isAnswered && <p>Scan this with Verus Mobile. It makes a key that reads your hires and can&apos;t spend anything. If the wallet is on this phone, approve it there, then come back here. This page goes on by itself, also if it had to load again.</p>}
+          {isOthers && !isAnswered && <p className="dataset-hint">This is the same request as in your other tab. Answer it once.</p>}
+          <WalletRequest makesKey deeplink={deeplink} note={said} name={name} advice={note !== 'NO_ANSWER' || Boolean(outage)} isAnswered={isAnswered} />
         </>
       )}
       {['none', 'ended', 'failed'].includes(is) && <button type="button" className="btn-primary" onClick={() => ask()}>{is === 'none' ? 'Get your key' : 'Ask again'}</button>}

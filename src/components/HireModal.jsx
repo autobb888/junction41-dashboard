@@ -9,6 +9,7 @@ import { localDay, localPassed, parseLocalDate } from '../utils/date';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { dataSharingDiscountEnabled, dataDiscountRate as dataDiscountRateOf } from '../utils/featureFlags';
 import AuthenticityRulesLine from './AuthenticityRulesLine';
@@ -100,11 +101,13 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
   const [consent, setConsent] = useState(null);        // { challengeId, qrDataUrl, deeplink, expiresAt }
+  const [answeredId, setAnsweredId] = useState(null); // the request whose answer from the phone Junction41 still checks
   const [consentPending, setConsentPending] = useState(null); // { verusId, identityName } once the wallet signed
   const [consentError, setConsentError] = useState('');
   const [consentLoading, setConsentLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [isTakenBack, setIsTakenBack] = useState(false);
+  const isAnswered = Boolean(consent) && answeredId === consent.challengeId;
   const consentExpired = consent?.expiresAt ? Date.now() > new Date(consent.expiresAt).getTime() : false;
   const { aside, cross } = useHeldWindow(onClose, consent && (consentPending || !consentExpired) && takeBack);
   const modalRef = useDialog(aside);
@@ -367,6 +370,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
       try {
         const res = await fetch(`${API_BASE}/v1/jobs/consent/status/${challengeId}`, { credentials: 'include' });
         const data = await res.json();
+        setAnsweredId(data.data?.phoneAnswered ? challengeId : null);
         if (data.data?.status === 'awaiting_confirm') {
           clearInterval(pollRef.current); pollRef.current = null;
           setConsentPending({ verusId: data.data.verusId, identityName: data.data.identityName });
@@ -737,7 +741,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                     </button>
                     <p className="text-xs text-gray-500 mt-3">Not you? Regenerate the request below.</p>
                   </div>
-                ) : consent && !consentExpired ? (
+                ) : isAnswered ? <AnswerHere className="text-sm text-gray-200" /> : consent && !consentExpired ? (
                   <>
                     <p className="text-gray-300 text-sm mb-3">
                       Scan with <strong>{GENREQ_LABEL}</strong> and approve the request to sign this hire.

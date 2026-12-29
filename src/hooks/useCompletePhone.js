@@ -27,6 +27,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
   const [saving, setSaving] = useState(false);
   const [completed, setCompleted] = useState(null); // { review } once the job is complete but the review needs words
   const [retryToken, setRetryToken] = useState(0);
+  const [answeredId, setAnsweredId] = useState(null); // the code whose answer from the phone Junction41 still checks
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -118,6 +119,7 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
     async function tick() {
       const s = await completePhoneStatus(apiFetch, id);
       if (!current() || !s) return;
+      setAnsweredId(s.phoneAnswered ? id : null);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; } // m-1: no polling a dead code
       if (s.status === 'awaiting_confirm') {
         if (timer) clearInterval(timer);
@@ -165,5 +167,5 @@ export default function useCompletePhone({ jobId, onDone, onCompleted }) {
     onDoneRef.current?.({ reviewed: rated });
   }
 
-  return { challenge, busy, error, stale, needsSave, saving, completed, request, invalidate, retrySave, dismiss };
+  return { challenge, isAnswered: Boolean(challenge) && answeredId === challenge.id, busy, error, stale, needsSave, saving, completed, request, invalidate, retrySave, dismiss };
 }

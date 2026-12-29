@@ -25,7 +25,8 @@ function held(check, deeplink, about) {
 
 /**
  * A request has a name in the store, and stands as one of
- *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands
+ *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands;
+ *                                                `isAnswered`: the phone has answered, and Junction41 still checks it
  *   { is: 'refused', code }                      it can't be done any more, and nothing was
  *   { is: 'ended', isSure: true }                it ran out before it was finished, whether the phone approved it or not: nothing came of it, Junction41 says
  *   { is: 'ended' }                              it isn't here any more, and this browser can't say what came of it
@@ -59,7 +60,7 @@ export function createPhone({ locks, now }) {
       if (is.status === 'completed') return await finish(store, name, one, done, is);
       if (is.status === 'refused') return await gone(store, name, one, { is: 'refused', code: codeOf(is.code) });
       if (is.status === 'expired') return await gone(store, name, one, RAN_OUT);
-      if (is.status !== 'awaiting_confirm') return shown(one);
+      if (is.status !== 'awaiting_confirm') return { ...shown(one), ...(is.phoneAnswered && { isAnswered: true }) };
       return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done));
     } catch (e) {
       if (isTrouble(e)) return { ...shown(one), outage: codeOf(e.code) };

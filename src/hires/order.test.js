@@ -183,6 +183,19 @@ test('the server doesn\'t answer, or is busy: the order stands, and the next loo
   assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
 });
 
+test('the phone has answered and Junction41 still checks it: the page can say so, and nothing is confirmed', async () => {
+  const one = await withKey();
+  const { ref, deeplink } = await order(one);
+  assert.equal('isAnswered' in await one.ask('orderAt', { ref }), false);
+  const [at] = [...server.orders.values()];
+  at.phoneAnswered = true;
+  const waits = await one.ask('orderAt', { ref });
+  assert.deepEqual([waits.is, waits.isAnswered, waits.deeplink], ['asked', true, deeplink]);
+  assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
+});
+
 test('the answer to the confirm got lost: the hire is found, and not made twice', async () => {
   const one = await withKey();
   const { ref } = await order(one);

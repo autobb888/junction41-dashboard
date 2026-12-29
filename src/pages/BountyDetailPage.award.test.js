@@ -87,7 +87,7 @@ test('one winner: their listing and what it costs, one scan, and the hire is the
   assert.match(m.says(), /Everybody can read this order: it is the bounty's text/);
   await m.press(SIGN);
   assert.match(m.link(), /^verus:\/\/1\//);
-  assert.match(m.says(), /You hire: ada\.VRSCTEST@.*Price: 5 VRSCTEST, and 0\.25 VRSCTEST fee/);
+  assert.match(m.says(), /You hire: ada\.VRSCTEST@.*Price: 5 VRSCTEST, plus 0\.25 VRSCTEST fee/);
   assert.match(m.says(), /They are hired for the title and the text of this bounty\./);
   assert.equal(server.hires.size, 0);
   await server.phoneSigns('a buyer');

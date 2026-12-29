@@ -1335,12 +1335,54 @@ test('closing with × keeps the question for the next time, and the pages do not
 // ── The request ends ────────────────────────────────────────────────────────
 test('an ended request: the plain reason first, and another hire in this browser only as a possible one', async () => {
   const m = await until('drawn');
-  server.status = { status: 'awaiting_confirm', verusId: 'iBuyer' }; // approved while the tab slept
+  server.status = { status: 'expired' }; // approved while the tab slept, and nobody confirmed it
   timers.restore(); // no timer runs meanwhile
   timers = installFakeTimers(1_734_000_000_000 + 610_000);
   visible.forEach((fn) => fn());
   await settle();
   assert.match(m.problems(), /^This request has ended: it lasts 10 minutes, and nothing was ordered\. If you did approve it, the approval came too late, or another hire was started in this browser after it\. Continue with your wallet again\.$/);
+});
+
+const HERE = /Your phone's answer is here\. Junction41 is still checking it\./;
+test('Junction41 still checks the approval: the window says so in place of the code, and the time of the request doesn\'t run out meanwhile', async () => {
+  const m = await until('drawn');
+  server.status = { status: 'pending', phoneAnswered: true };
+  await m.pass(2.5);
+  assert.match(m.says(), HERE);
+  assert.doesNotMatch(m.says(), /Waiting for your phone/);
+  assert.deepEqual([m.qr(), m.offers(CONFIRM), confirms()], [null, false, []], 'not checked is not approved');
+  await m.pass(700);
+  assert.match(m.says(), HERE);
+  await steps.approved(m);
+  assert.deepEqual([HERE.test(m.says()), m.problems()], [false, '']);
+  await m.pass(60);
+  await m.press(CONFIRM);
+  assert.equal(confirms().length, 1);
+});
+
+test('the answer waited while the tab slept, longer than the ten minutes: what Junction41 says counts', async () => {
+  const m = await until('drawn');
+  server.status = { status: 'awaiting_confirm', verusId: 'iBuyer' }; // Junction41 gave the request the time again that its node had cost
+  timers.restore();
+  timers = installFakeTimers(1_734_000_000_000 + 900_000);
+  visible.forEach((fn) => fn());
+  await settle();
+  assert.equal(m.problems(), '');
+  await m.press(CONFIRM);
+  assert.equal(confirms().length, 1);
+});
+
+test('the key: Junction41 still checks the wallet\'s answer, also longer than the 30 minutes of a request', async () => {
+  const m = await until('asked');
+  server.keyreq = () => reply(200, { data: { status: 'pending', lastError: null, answer: null, phoneAnswered: true } });
+  await m.pass(2.5);
+  await m.pass(1900);
+  assert.match(m.says(), HERE);
+  assert.deepEqual([m.qr(), m.problems()], [null, '']);
+  assert.doesNotMatch(m.says(), /Waiting for your phone|No usable answer yet/);
+  server.keyreq = null;
+  await steps.keyed(m);
+  assert.match(m.says(), READY);
 });
 
 test('after the ten minutes nobody is told of another hire in this browser: the approval has run out', async () => {

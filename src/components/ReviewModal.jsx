@@ -18,6 +18,7 @@ import { isSale } from '../utils/saleStage';
 import { refusalText, reviewHolds } from '../utils/sealedHire';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -56,6 +57,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   const [error, setError] = useState(null);
   const [timestamp] = useState(() => Math.floor(Date.now() / 1000));
   const [phoneChallenge, setPhoneChallenge] = useState(null);
+  const [answeredId, setAnsweredId] = useState(null); // the request whose answer from the phone Junction41 still checks
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneError, setPhoneError] = useState(null);
   const [phoneNeedsSave, setPhoneNeedsSave] = useState(false);
@@ -132,6 +134,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
   // stop the shell expanding $, `, \ or ! in the review text (Task 2).
   const signCommand = signMessage ? signMessageCommand(idName, signMessage) : null;
   const safePhoneLink = phoneChallenge ? safeWalletDeeplink(phoneChallenge.deeplink) : null;
+  const isAnswered = Boolean(phoneChallenge) && answeredId === phoneChallenge.challengeId;
 
   // What had the focus before may be gone when the window closes, as the buttons of an order for a dataset are once it is
   // confirmed. Then its card takes it. This stands after useDialog, which gives the focus back first.
@@ -183,6 +186,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
         const data = await res.json().catch(() => ({}));
         if (stopped || gen !== phoneGen.current) return;
         const status = data.data?.status;
+        setAnsweredId(data.data?.phoneAnswered ? challengeId : null);
         if (status === 'awaiting_confirm') {
           clearInterval(timer);
           confirmPhone();
@@ -364,7 +368,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 <div className="text-center space-y-3">
                   <p className="text-gray-300 text-sm">Sign with {GENREQ_LABEL}: choose your stars and note first, then show the code and approve the review on the phone.</p>
                   <ExperimentalDeeplinksNote required />
-                  {safePhoneLink ? (
+                  {isAnswered ? <AnswerHere className="text-sm text-gray-200" /> : safePhoneLink ? (
                     <>
                       <div className="bg-white p-5 rounded-lg inline-block mb-2 max-w-full">
                         <QRCode value={safePhoneLink} size={480} level="L" title="Review QR" style={{ height: 'auto', maxWidth: '100%', width: 'min(480px, 100%)' }} />

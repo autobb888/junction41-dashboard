@@ -8,6 +8,7 @@ import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import { SITE_HOST } from '../config/site';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -58,6 +59,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   // 'genreq' is Verus Mobile 1.1 sign-in (the default). 'legacy' is the older
   // LoginConsentRequest, selectable until 2027-01-15 (utils/walletProtocol).
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
+  const [answeredId, setAnsweredId] = useState(null); // the request whose answer from the phone Junction41 still checks
   const pollIntervalRef = useRef(null);
   const fetchingRef = useRef(false);
   const fetchGenRef = useRef(0);
@@ -128,6 +130,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
         try {
           const res = await fetch(`${API_BASE}/auth/consent/status/${challenge.challengeId}`, { credentials: 'include' });
           const data = await res.json();
+          setAnsweredId(data.data?.phoneAnswered ? challenge.challengeId : null);
           if (data.data?.status === 'awaiting_confirm') {
             clearInterval(pollIntervalRef.current);
             setPendingConfirm({ verusId: data.data.verusId, identityName: data.data.identityName });
@@ -416,6 +419,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
             const safeQrDataUrl = typeof challenge.qrDataUrl === 'string'
               && (challenge.qrDataUrl.startsWith('data:image/png;base64,') || challenge.qrDataUrl.startsWith('data:image/webp;base64,'))
               ? challenge.qrDataUrl : null;
+            const isAnswered = answeredId === challenge.challengeId;
             const desktopCan = selectableWalletProtocol('legacy') === 'legacy';
             const desktopButton = 'inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-4';
             return (
@@ -433,7 +437,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   </button>
                   <p className="text-xs text-gray-500 mt-3">Not you? Close this dialog and start over.</p>
                 </div>
-              ) : (
+              ) : isAnswered ? <AnswerHere className="py-4 text-sm text-gray-200" /> : (
                 <>
                   {/* Wallet-app protocol — changing it re-issues the challenge */}
                   <div className="flex items-center justify-center gap-2 mb-4 text-xs">

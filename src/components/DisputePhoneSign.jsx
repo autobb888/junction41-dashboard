@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import RequestGone from './RequestGone';
 import useDisputePhone from '../hooks/useDisputePhone';
@@ -53,7 +54,7 @@ export default function DisputePhoneSign({ jobId, action, reason, onDone, onLock
       <p className="text-sm text-white font-medium">{TITLES[action]} with {GENREQ_LABEL}</p>
       <ExperimentalDeeplinksNote required />
 
-      {link ? (
+      {link && phone.isAnswered ? <AnswerHere className="text-xs text-gray-200" /> : link ? (
         <div className="space-y-2">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">

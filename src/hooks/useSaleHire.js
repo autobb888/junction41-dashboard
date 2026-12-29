@@ -12,6 +12,7 @@ import { READS } from '../utils/reads';
 import { readDataset } from './useDatasets';
 
 const REQUEST_LASTS_MS = 10 * 60_000;
+const AT_LEAST_MS = 2 * 60_000; // what Junction41 leaves for the confirmation, when its own check of the approval was late
 const POLL_LIMIT_MS = 15_000;
 const SETTLED_AFTER_MS = 10_000; // a hire is written in far less, once its approval is used
 
@@ -49,6 +50,7 @@ const datasetOf = (order) => JSON.parse(order).datasetTerms.dataset;
  *   request  {challengeId, deeplink, endsAt} from waiting on
  *   says     why it goes on here: a refusal, a lost answer, a request that ended. `unpaid`: too many orders are not paid yet
  *   outage   a code, while Junction41 doesn't say how the request stands
+ *   isAnswered  the phone has approved it, and Junction41 still checks that
  *   earlier  while checking: the dataset of the hire that is asked about, when that is not the `order`
  *
  * `isSkill`: the order is for a skill, not for a dataset.
@@ -193,6 +195,7 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
     const mine = turn.current;
     let failedInARow = 0;
     let last = {}; // what the status was, and since when
+    let isAnswered = false; // the phone's approval is there, and Junction41 still checks it
 
     /** Nobody asks any more. `next`: where the order is now; of an earlier one only that is kept, and the window goes on. */
     function end({ says, ...next }) {
@@ -212,30 +215,33 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
     }
 
     async function look() {
-      // A hire that may have been made is looked for as long as it takes.
-      if (phase !== 'checking' && isOver(request)) {
-        end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
+      if (phase === 'approved') {
+        if (isOver(request)) end({ says: RAN_OUT });
         return;
       }
-      if (phase === 'approved') return;
+      // A hire that may have been made is looked for as long as it takes. A request ends after its time, unless Junction41 has the phone's answer.
+      const isPast = phase === 'waiting' && isOver(request);
       let now;
       try {
         now = await read();
       } catch (e) {
         if (mine !== turn.current) return;
+        if (isPast && !isAnswered) { end({ says: ENDED }); return; }
         failedInARow += 1;
         if (failedInARow > 1) setState((s) => ({ ...s, outage: e.code ?? e.name }));
         return; // the next look asks again
       }
       if (mine !== turn.current) return;
       failedInARow = 0;
-      setState((s) => ({ ...s, outage: null }));
       const { status, jobId } = now;
+      isAnswered = status === 'pending' && now.phoneAnswered === true;
+      if (isPast && status === 'pending' && !isAnswered) { end({ says: ENDED }); return; }
+      setState((s) => ({ ...s, outage: null, isAnswered }));
       if (status !== last.status) last = { status, since: Date.now() };
       const isSettled = Date.now() - last.since >= SETTLED_AFTER_MS;
       if (jobId) finish({ id: jobId }, false); // the number is enough: its page reads it
       // An earlier hire may have been confirmed a moment ago, in a window that was closed. Junction41 can still be at it.
-      else if (status === 'awaiting_confirm' && (!earlier || isSettled)) end({ phase: 'approved', request, says: phase === 'checking' ? NOT_THROUGH : null });
+      else if (status === 'awaiting_confirm' && (!earlier || isSettled)) end({ phase: 'approved', request: isPast ? { ...request, endsAt: Date.now() + AT_LEAST_MS } : request, says: phase === 'checking' ? NOT_THROUGH : null });
       else if (status === 'expired') end({ says: phase === 'waiting' ? ENDED : RAN_OUT });
       else if (isSettled && (phase === 'checking' || status === 'completed')) end({ says: status === 'completed' ? USED_UP : notOurs(request) });
     }

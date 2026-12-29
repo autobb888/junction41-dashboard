@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import RequestGone from './RequestGone';
 import useActionPhone from '../hooks/useActionPhone';
@@ -59,7 +60,7 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
       <ExperimentalDeeplinksNote required />
       {note && <p className="text-xs text-gray-300" data-testid="action-phone-note">{note}</p>}
 
-      {link ? (
+      {link && phone.isAnswered ? <AnswerHere className="text-xs text-gray-200" /> : link ? (
         <div className="space-y-2">
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">

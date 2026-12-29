@@ -24,6 +24,7 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
   const [needsSave, setNeedsSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const [answeredId, setAnsweredId] = useState(null); // the code whose answer from the phone Junction41 still checks
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -128,6 +129,7 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     async function tick() {
       const s = await disputePhoneStatus(apiFetch, id);
       if (!current() || !s) return;
+      setAnsweredId(s.phoneAnswered ? id : null);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; }
       if (s.status === 'awaiting_confirm' || s.status === 'completed') {
         // completed: by another tab, or a confirm whose answer was lost; the confirm again reports it, writing nothing.
@@ -160,5 +162,5 @@ export default function useDisputePhone({ jobId, action, onDone, keyToSend }) {
     setRetryToken((n) => n + 1);
   }
 
-  return { challenge, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
+  return { challenge, isAnswered: Boolean(challenge) && answeredId === challenge.id, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
 }

@@ -144,6 +144,29 @@ test('an answer that didn\'t count is a note, and the right one still counts', a
   assert.equal((await ask('key')).is, 'here');
 });
 
+test('the wallet\'s answer waits for Junction41\'s check: the page can say so, and the browser gives the request as long as the check takes', async () => {
+  const ask = tab();
+  const asked = await ask('askKey');
+  last()[1].phoneAnswered = true;
+  last()[1].expiresAt += 3_600_000; // as long as it waits
+  assert.deepEqual(await ask('key'), { ...asked, isAnswered: true });
+  now += 20 * 60_000;
+  assert.equal((await ask('key')).isAnswered, true);
+  now += 20 * 60_000;
+  assert.equal((await ask('key')).isAnswered, true, 'later than the 30 minutes of a request');
+  scan();
+  assert.deepEqual(await ask('key'), { is: 'here', number: 11 });
+});
+
+test('an answer that waited and was wrong is a note, as before', async () => {
+  const ask = tab();
+  const asked = await ask('askKey');
+  Object.assign(last()[1], { phoneAnswered: true });
+  await ask('key');
+  Object.assign(last()[1], { phoneAnswered: false, lastError: 'SIGNER_MISMATCH' });
+  assert.deepEqual(await ask('key'), { ...asked, note: 'SIGNER_MISMATCH' });
+});
+
 test('a request that isn\'t the one asked for is never shown, and nothing of it stays', async () => {
   const good = { person: PERSON, number: 11 };
   const wrong = {
