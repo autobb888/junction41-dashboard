@@ -109,7 +109,6 @@ export function createKeys({ network, me, library, locks, now }) {
   async function takeSignIn(challengeId) {
     if (signIn?.challengeId !== challengeId) return { is: 'none' };
     const { keep } = signIn;
-    signIn = null;
     const { store } = await me();
     const { status, sealed } = await fetchWithin(`/v1/me/hire-key/${encodeURIComponent(challengeId)}`, { ms: POLL_LIMIT_MS });
     if (status !== 'answered') return without(store, keep.number);

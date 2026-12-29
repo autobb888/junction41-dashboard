@@ -106,7 +106,7 @@ test('a code that asks for something else than this browser did is never shown',
   }
 });
 
-test('only the sign-in that this worker asked for brings a key, and only once', async () => {
+test('only the sign-in that this worker asked for last brings a key', async () => {
   const [one, other] = [worker(), worker()];
   await one('askSignIn');
   const first = last();
