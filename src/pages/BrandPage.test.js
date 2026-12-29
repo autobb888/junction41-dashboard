@@ -54,10 +54,31 @@ test('without a name of its own, or with one that it may not take, only the Veru
 });
 
 test('the numbers with their day, and before the first day that they come', async () => {
-  assert.match((await show()).section('Numbers'), /214 finished jobs.*61 buyers.*2 disputes.*Counted on .*2027/);
+  const all = (await show()).section('Numbers');
+  assert.match(all, /214 finished jobs sold.*61 buyers.*2 disputes.*9 jobs bought.*Counted on .*2027/);
+  assert.match(all, /What they bought with a private payment isn’t counted\./);
   answer(PAGE, () => res(200, { data: page({ numbers: null }), nextCursor: null }));
   const m = await show();
-  assert.equal(m.section('Numbers').trim(), 'Its numbers come with the next daily count.');
+  assert.equal(m.section('Numbers').trim(), 'All its accounts together Its numbers come with the next daily count.');
+});
+
+test('each account has its own numbers and stars beside those of all together', async () => {
+  const m = await show();
+  const row = (id) => m.textOf(m.find((n) => n.type === 'li' && n.props['data-account'] === id)).replace(/\s+/g, ' ');
+  assert.match(row(HARBOUR), /200 finished jobs sold.*55 buyers.*1 dispute .*0 jobs bought/);
+  assert.match(row(HARBOUR), /No reviews yet/);
+  assert.match(row(PILOT), /4\.5.*6.*14 finished jobs sold.*1 buyer .*1 dispute .*9 jobs bought/);
+  assert.match(row(TIDES), /Its numbers come with the next daily count\./);
+  assert.match(m.section('Accounts'), /from the day it joined/);
+});
+
+test('a server from before, which sends no numbers for each account, gives the page as it was', async () => {
+  const old = page({ main: undefined, numbers: { jobs: 214, buyers: 61, disputes: 2, asOf: '2027-01-04T03:00:00.000Z' } });
+  old.members = old.members.map(({ id, name, from, warning }) => ({ id, name, from, warning }));
+  answer(PAGE, () => res(200, { data: old, nextCursor: null }));
+  const m = await show();
+  assert.match(m.section('Numbers'), /214 finished jobs sold/);
+  assert.doesNotMatch(m.says(), /bought|undefined|NaN|next daily count|No reviews yet/);
 });
 
 test('the check mark never stands without what was looked at', async () => {

@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck } from 'lucide-react';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
+import PublicRating from '../components/marketplace/PublicRating';
 import Report from '../components/Report';
 import WarningBadge from '../components/WarningBadge';
 import { isLive, VERTICALS } from '../config/verticals';
@@ -10,6 +11,7 @@ import { usePages } from '../hooks/usePages';
 import { useWarnings } from '../hooks/useWarning';
 import { linesOf } from '../utils/warningLines';
 import usePageTitle from '../hooks/usePageTitle';
+import { publicRatingText } from '../utils/authenticity';
 import { accountText, readBrand, readBrandListings } from '../utils/brands';
 import { formatDate } from '../utils/date';
 import { shown } from '../utils/visibleText';
@@ -60,18 +62,34 @@ function Checked({ checked }) {
 }
 
 const some = (n, one) => [n.toLocaleString('en-US'), n === 1 ? one : `${one}s`];
+/** Sold, by how many, what went wrong, and bought. A server from before doesn't say what was bought. */
+function Counts({ numbers, className }) {
+  const counts = [some(numbers.jobs, 'finished job').concat(' sold'), some(numbers.buyers, 'buyer'), some(numbers.disputes, 'dispute'), ...(Number.isInteger(numbers.bought) ? [some(numbers.bought, 'job').concat(' bought')] : [])];
+  return <ul className={className}>{counts.map(([n, what, how = '']) => <li key={what + how}><b>{n}</b> {what + how}</li>)}</ul>;
+}
+
 function Numbers({ numbers }) {
   return (
     <section className="card" aria-label="Numbers">
+      <h2>All its accounts together</h2>
       {numbers ? (
         <>
-          <ul className="brand-numbers">
-            {[some(numbers.jobs, 'finished job'), some(numbers.buyers, 'buyer'), some(numbers.disputes, 'dispute')].map(([n, what]) => <li key={what}><b>{n}</b> {what}</li>)}
-          </ul>
-          <p className="dataset-hint">{`Counted on ${formatDate(numbers.asOf)}, over all its accounts. Hires between them don’t count. Each account has its own stars.`}</p>
+          <Counts numbers={numbers} className="brand-numbers" />
+          <p className="dataset-hint">{`Counted on ${formatDate(numbers.asOf)}. Hires between its accounts don’t count.${Number.isInteger(numbers.bought) ? ' What they bought with a private payment isn’t counted.' : ''} Each account has its own stars.`}</p>
         </>
       ) : <p>Its numbers come with the next daily count.</p>}
     </section>
+  );
+}
+
+/** What one account has of its own. Nothing where the server doesn't say. */
+function Own({ account }) {
+  if (account?.numbers === undefined) return null;
+  return (
+    <div className="brand-own">
+      {publicRatingText(account.publicRating) ? <PublicRating rating={account.publicRating} /> : <span>No reviews yet</span>}
+      {account.numbers ? <Counts numbers={account.numbers} /> : <span>Its numbers come with the next daily count.</span>}
+    </div>
   );
 }
 
@@ -102,9 +120,10 @@ function Accounts({ brand, list }) {
     <section className="card" aria-label="Accounts">
       <h2>Its accounts</h2>
       <ul className="brand-accounts">
-        <li><Account account={brand} /> <span>Main account</span></li>
-        {list.rows.map((m) => <li key={m.id}><Account account={m} /> <span>{`since ${formatDate(m.from)}`}</span></li>)}
+        <li data-account={brand.id}><Account account={brand} /> <span>Main account</span><Own account={brand.main} /></li>
+        {list.rows.map((m) => <li key={m.id} data-account={m.id}><Account account={m} /> <span>{`since ${formatDate(m.from)}`}</span><Own account={m} /></li>)}
       </ul>
+      {brand.main && list.rows.length > 0 && <p className="dataset-hint">The jobs of an account count here from the day it joined. Its stars are those of all its jobs.</p>}
       {list.rows.length === 0 && <p className="dataset-hint">No other account belongs to it.</p>}
       {list.state === 'failed' && <p role="alert" className="dataset-problem">{list.error.message}</p>}
       {list.next && <button type="button" className="btn-secondary" disabled={list.state === 'reading'} onClick={list.more}>Show more accounts</button>}
