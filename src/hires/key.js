@@ -99,7 +99,7 @@ export function createKeys({ network, me, library, locks, now }) {
     signIn = null;
     await library();
     const { body, keep } = await askForKey({ network, person: null, number });
-    const challenge = await fetchWithin('/auth/consent/challenge', { method: 'POST', ...jsonBody(body), ms: PRESS_LIMIT_MS });
+    const challenge = await fetchWithin('/auth/consent/challenge', { ...jsonBody(body), method: 'POST', ms: PRESS_LIMIT_MS });
     if (checkKeyRequest(challenge.deeplink, keep).requestId !== challenge.challengeId) throw failure('KEY_REQUEST_WRONG', { field: 'request' });
     signIn = { challengeId: challenge.challengeId, keep };
     return { challenge };
