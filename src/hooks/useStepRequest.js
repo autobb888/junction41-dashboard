@@ -8,12 +8,13 @@ const NONE = { request: null, over: null, problem: null, end: null };
 /**
  * A later step of a sealed hire that the phone has to approve (src/hires/steps.js).
  *
- *   request    null, { is: 'making' }, or { is: 'asked', deeplink, lines, about, words, outage }
+ *   request    null, { is: 'making' }, or { is: 'asked', deeplink, lines, about, words, review, outage }
  *   problem    why the last one didn't go, an error with a code
  *   end        how it ended without anything done: { is: 'ended', isSure }, or { is: 'dropped' } once it is taken back
- *   ask(step)  { action, text, amount, askId }. takeBack(): nobody confirms it any more
+ *   ask(step)  { action, text, amount, askId, review }. takeBack(): nobody confirms it any more
  *
- * `found`: one that waits from before a reload, or from another tab. `onDone(action)`: it is done.
+ * `found`: one that waits from before a reload, or from another tab. `onDone(action, review)`: it is done. `review`: { isSaved, code } where one
+ * went along with it.
  */
 export function useStepRequest(jobId, { found, onDone }) {
   const failed = useHireFailed();
@@ -30,9 +31,9 @@ export function useStepRequest(jobId, { found, onDone }) {
       setState({ ...NONE, request: { ...at, words: at.words ?? (at.deeplink === over ? request.words : null) } });
       return;
     }
+    if (at.is === 'done') onDone(at.action, at.review); // before the request goes: from then on the page may ask for a review
     setState({ ...NONE, over, problem: at.is === 'refused' ? at : null, end: ['ended', 'dropped'].includes(at.is) ? at : null });
     if (at.is === 'refused') failed(at, jobId);
-    if (at.is === 'done') onDone(at.action);
   }
   async function run(type, fields) {
     const mine = turn.current;

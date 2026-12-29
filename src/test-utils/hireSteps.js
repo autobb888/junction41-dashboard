@@ -32,12 +32,14 @@ export function agree(hire, what, id) {
 const has = (hire, kind, commit) => hire.log.some(({ frame }) => frame && JSON.parse(frame).h.kind === kind && JSON.parse(frame).h.commit === commit);
 const named = (text, field) => text.match(new RegExp(`\\|${field}:([^|]*)`))?.[1];
 
-const FIELDS = { more: ['estimatedTokens'], more_yes: ['requestId', 'what'] };
+const FIELDS = { complete: ['review'], more: ['estimatedTokens'], more_yes: ['requestId', 'what'] };
 
 /** Why Junction41 doesn't ask the phone for this step, as a code, or null. */
 export function stepRefused(hire, { action, text, ...more }) {
   if (Object.keys(more).some((name) => !(FIELDS[action] ?? []).includes(name))) return 'VALIDATION_ERROR';
   if (!text.includes(hire.ref)) return 'STEP_TEXT_WRONG';
+  if (more.review?.message && !more.review.prosePublic) return 'SEALED_HIRE_REQUIRED';
+  if (more.review && hire.review) return 'RATING_ALREADY_SET';
   if (action === 'dispute' && named(text, 'Reason') !== '-' && !has(hire, 'dispute_reason', named(text, 'Reason'))) return 'REASON_FRAME_MISSING';
   if (action === 'more' && !has(hire, named(text, 'What') === 'time' ? 'extension_reason' : 'budget_reason', named(text, 'Words'))) return 'WORDS_FRAME_MISSING';
   if (action === 'more_yes' && !OPEN.includes(hire.status)) return 'INVALID_STATUS';
@@ -49,9 +51,10 @@ const minutesFor = (amount) => amount * 40;
 export const isDone = (hire, { action }) => action === 'keys_lost' && hire.log.some(({ event, by }) => event === action && by === hire.buyer);
 
 /** Does it, with the signature of the phone. */
-export async function doStep(hire, { action, body: { text, requestId, what, estimatedTokens }, signature }) {
+export async function doStep(hire, { action, body: { text, requestId, what, estimatedTokens, review }, signature }) {
   const event = (name) => hire.add(hire.buyer, { event: name, text, signature: `dp1:${signature}` });
   if (action === 'complete') hire.status = 'completed';
+  if (review) hire.review = { rating: review.rating, message: review.message ?? '', buyerVerusId: hire.buyer };
   if (action === 'more_yes') agree(hire, what, requestId);
   if (action === 'more') {
     const { what: which, amount, minutes } = (await sellerKit()).readMoreV1(text);

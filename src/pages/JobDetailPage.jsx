@@ -48,7 +48,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
     job, loading, error, away, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
     review: existingReview, reviewChecked, datasetResult, dispute, disputeAction, onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment, openPayment, paymentOpened,
-    reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
+    reviewWithStep, reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
   const [acted, setActed] = useState(0); // how often something was done here: an answer to a dispute changes nothing on the job
@@ -102,7 +102,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
   const actions = (isBuyer || isSeller) && (
-    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} reviewWithStep={reviewWithStep} />
   );
 
   return (

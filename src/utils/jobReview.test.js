@@ -28,6 +28,9 @@ test('shouldAutoOpenReview: paid, and not cancelled or disputed', () => {
   assert.equal(shouldAutoOpenReview({ status: 'cancelled', payment: paid }), false);
   assert.equal(shouldAutoOpenReview({ status: 'completed', payment: unpaid }), false);
   assert.equal(shouldAutoOpenReview(null), false);
+  const sealed = { payment: paid, sealed: {} };
+  assert.equal(shouldAutoOpenReview({ ...sealed, status: 'delivered' }), false, 'its review goes along with the yes to the work');
+  assert.equal(shouldAutoOpenReview({ ...sealed, status: 'completed' }), true);
 });
 
 test('the Jobs list fallback link uses the same gate as the job page', () => {

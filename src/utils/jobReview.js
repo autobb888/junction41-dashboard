@@ -1,3 +1,5 @@
+import { isSealed } from './sealedHire.js';
+
 export const REVIEWABLE_STATUSES = ['completed', 'delivered', 'disputed', 'cancelled'];
 
 /** A paid job can take a review once it has ended, and during the delivery window. A hire within one brand never does, nor one that the seller declined. */
@@ -24,8 +26,8 @@ export function canLeaveReview(job) {
 
 /**
  * The review window may open by itself (task 6 fix round 1, I-5): a paid job whose outcome is not cancelled or
- * disputed. Those keep a button the buyer presses.
+ * disputed. Those keep a button the buyer presses. The review of a sealed hire can go along with the yes to the work, so nothing asks for it before.
  */
 export function shouldAutoOpenReview(job) {
-  return canLeaveReview(job) && !isNegativeJobOutcome(job.status);
+  return canLeaveReview(job) && !isNegativeJobOutcome(job.status) && !(isSealed(job) && job.status === 'delivered');
 }

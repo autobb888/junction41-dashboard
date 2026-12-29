@@ -62,6 +62,8 @@ export function hireServer({ person, now, listings = {} }) {
       const { sealed, lastError } = request;
       return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }) } } };
     }
+    const reviewOf = /^GET \/v1\/reviews\/job\/(\w+)$/.exec(route)?.[1];
+    if (reviewOf) { const { review } = [...server.hires.values()].find((hire) => hire.ref === reviewOf); return review ? { body: { data: review } } : refusal(404, 'NOT_FOUND'); }
     return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
   }
 
@@ -128,15 +130,16 @@ export function hireServer({ person, now, listings = {} }) {
     const order = server.orders.get(id);
     if (order?.person !== server.person) return refusal(404, 'NOT_FOUND');
     const { action, jobId, code } = order;
+    const reviewed = order.body.review && { review: { state: 'recorded' } };
     if (['pending', 'signed'].includes(order.status) && order.expiresAt <= now()) order.status = 'expired';
-    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }) } } };
-    if (order.status === 'completed') return { body: { data: { action, jobId, updated: false } } };
+    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.status === 'completed' && reviewed) } } };
+    if (order.status === 'completed') return { body: { data: { action, jobId, updated: false, ...reviewed } } };
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');
     if (order.jobId) {
       await doStep(server.hires.get(jobId), order);
       order.status = 'completed';
-      return { body: { data: { action, jobId, updated: true, result: { data: {} } } } };
+      return { body: { data: { action, jobId, updated: true, ...reviewed, result: { data: {} } } } };
     }
     const hire = newHire(order);
     Object.assign(order, { status: 'completed', jobId: hire.id });
@@ -152,8 +155,10 @@ export function hireServer({ person, now, listings = {} }) {
     if (refused) return refusal(409, refused);
     if (isDone(hire, { action })) return { body: { data: { no: 1 } } };
     const [id, about] = [idOf(`step ${made += 1}`), aboutOf(hire.seller)];
-    const lines = (await sellerKit()).phoneLinesOfStep(body.text, hire.body.line, 'verustest', about);
-    const deeplink = signLink({ requestId: id, person: server.person, texts: [body.text], lines });
+    const kit = await sellerKit();
+    const review = body.review && { rating: body.review.rating, words: body.review.message ?? '' };
+    const lines = kit.phoneLinesOfStep(body.text, hire.body.line, 'verustest', about, review);
+    const deeplink = signLink({ requestId: id, person: server.person, texts: [body.text, ...(review ? [kit.reviewOfStep(body.text, hire.body.line, review)] : [])], lines });
     const expiresAt = now() + 585_000;
     server.orders.set(id, { person: server.person, action, jobId, body, text: body.text, status: 'pending', expiresAt });
     return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, message: body.text, lines, about, jobId } } };

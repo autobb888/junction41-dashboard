@@ -200,6 +200,7 @@ export const SEALED_WORDS = "Anything written here is sealed. The program that h
 
 /** What a review may hold: 'words' as anywhere else, 'public' ones only (a sealed hire), or 'stars' alone (a sealed hire paid in private). */
 export const reviewHolds = (job) => (!isSealed(job) ? 'words' : job.payment?.kind === 'shielded' ? 'stars' : 'public');
+export const STARS_ONLY = 'Stars only: this hire is sealed, and words with its review would stay readable at Junction41.';
 
 /** The seller's answer to a dispute, with words, as a command beside their dispatcher. The parts in capitals are theirs to fill in. */
 export function respondCommand(jobId, action, { refundPercent, reworkCost } = {}) {
