@@ -1,13 +1,15 @@
 {
   "from": "j41-sovagent-sdk/src/sealed-hire/format",
   "files": {
+    "base58check.ts": "5074a5f9267e95200883b6d836e0051d2af8b5c565a09207e4e8be8dc5e3636a",
     "bytes.ts": "d2b5f9d15b674eca5d8fd2765544f29bde6bc4deaeaad384ea153c763344d3a9",
     "errors.ts": "e48c8043970012260d18fe030cafdac7e183a5e6d63f2171e30ed0b2a02c8c75",
-    "fields.ts": "6b9f9046e71703b8bd85cc72d3663cbfbaaf951c1332710e20cc76344576f774",
+    "fields.ts": "7f478ec031dbb71c1a1243d98612ba232a28c3163166c036f7a8516777dc160f",
     "frame.ts": "087bca14a443b6efe7fbc2886d7f8af92e760c5a7b4b47a33f58fef1933180ab",
-    "index.ts": "5d2f8aae70c0da5b58e5e191be4201e61b9331628ff0225f9295a4ae814bb3d4",
-    "lines.ts": "104d97a2dedb9de4eb250ef8057ec19a295050a3cb66183d4dfe0c7e80aeb626",
+    "index.ts": "2c0a9efef4b6f8de518f462b53ceb22a4d0e2e1a27b9ed11c4ae9899620ad41c",
+    "lines.ts": "f702fa2a643f47460a896b43820cd29980ead2b4a46fe82f8bd91e0840a6f7ea",
     "listing.ts": "2bd409d6c4748a47c1b79fec2d67b7b47502663942edc606957832cf3a68f9bd",
-    "packet.ts": "5e9ef125cac4dac3c4d7eef2ec79306f5bd8f47cc07bdde1caaefbf50feecf49"
+    "packet.ts": "5e9ef125cac4dac3c4d7eef2ec79306f5bd8f47cc07bdde1caaefbf50feecf49",
+    "person-key.ts": "70cc3a0d35c752ff4a19cfdd62937e7420caa4cae9a14a7181e2e3ce9b9c39b3"
   }
 }
