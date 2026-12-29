@@ -57,6 +57,7 @@ test('the numbers with their day, and before the first day that they come', asyn
   const all = (await show()).section('Numbers');
   assert.match(all, /214 finished jobs sold.*61 buyers.*2 disputes.*9 jobs bought.*Counted on .*2027/);
   assert.match(all, /What they bought with a private payment isn’t counted\./);
+  assert.match(all, /Accounts that have left count for the time they belonged to it, and their disputes a while longer\./, 'the sum is more than that of the accounts below');
   answer(PAGE, () => res(200, { data: page({ numbers: null }), nextCursor: null }));
   const m = await show();
   assert.equal(m.section('Numbers').trim(), 'All its accounts together Its numbers come with the next daily count.');
@@ -66,10 +67,10 @@ test('each account has its own numbers and stars beside those of all together', 
   const m = await show();
   const row = (id) => m.textOf(m.find((n) => n.type === 'li' && n.props['data-account'] === id)).replace(/\s+/g, ' ');
   assert.match(row(HARBOUR), /200 finished jobs sold.*55 buyers.*1 dispute .*0 jobs bought/);
-  assert.match(row(HARBOUR), /No reviews yet/);
+  assert.match(row(HARBOUR), /No public review as of the last daily count/, 'one from today may be there');
   assert.match(row(PILOT), /4\.5.*6.*14 finished jobs sold.*1 buyer .*1 dispute .*9 jobs bought/);
   assert.match(row(TIDES), /Its numbers come with the next daily count\./);
-  assert.match(m.section('Accounts'), /from the day it joined/);
+  assert.match(m.section('Accounts'), /from the day it joined\. Its stars are those of all its jobs, as of the last daily count\./);
 });
 
 test('a server from before, which sends no numbers for each account, gives the page as it was', async () => {
@@ -78,7 +79,7 @@ test('a server from before, which sends no numbers for each account, gives the p
   answer(PAGE, () => res(200, { data: old, nextCursor: null }));
   const m = await show();
   assert.match(m.section('Numbers'), /214 finished jobs sold/);
-  assert.doesNotMatch(m.says(), /bought|undefined|NaN|next daily count|No reviews yet/);
+  assert.doesNotMatch(m.says(), /bought|undefined|NaN|daily count|No public review/);
 });
 
 test('the check mark never stands without what was looked at', async () => {

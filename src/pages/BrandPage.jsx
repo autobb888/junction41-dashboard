@@ -75,7 +75,7 @@ function Numbers({ numbers }) {
       {numbers ? (
         <>
           <Counts numbers={numbers} className="brand-numbers" />
-          <p className="dataset-hint">{`Counted on ${formatDate(numbers.asOf)}. Hires between its accounts don’t count.${Number.isInteger(numbers.bought) ? ' What they bought with a private payment isn’t counted.' : ''} Each account has its own stars.`}</p>
+          <p className="dataset-hint">{`Counted on ${formatDate(numbers.asOf)}. Accounts that have left count for the time they belonged to it, and their disputes a while longer. Hires between its accounts don’t count.${Number.isInteger(numbers.bought) ? ' What they bought with a private payment isn’t counted.' : ''} Each account has its own stars.`}</p>
         </>
       ) : <p>Its numbers come with the next daily count.</p>}
     </section>
@@ -87,7 +87,7 @@ function Own({ account }) {
   if (account?.numbers === undefined) return null;
   return (
     <div className="brand-own">
-      {publicRatingText(account.publicRating) ? <PublicRating rating={account.publicRating} /> : <span>No reviews yet</span>}
+      {publicRatingText(account.publicRating) ? <PublicRating rating={account.publicRating} /> : <span>No public review as of the last daily count</span>}
       {account.numbers ? <Counts numbers={account.numbers} /> : <span>Its numbers come with the next daily count.</span>}
     </div>
   );
@@ -123,7 +123,7 @@ function Accounts({ brand, list }) {
         <li data-account={brand.id}><Account account={brand} /> <span>Main account</span><Own account={brand.main} /></li>
         {list.rows.map((m) => <li key={m.id} data-account={m.id}><Account account={m} /> <span>{`since ${formatDate(m.from)}`}</span><Own account={m} /></li>)}
       </ul>
-      {brand.main && list.rows.length > 0 && <p className="dataset-hint">The jobs of an account count here from the day it joined. Its stars are those of all its jobs.</p>}
+      {brand.main && list.rows.length > 0 && <p className="dataset-hint">The jobs of an account count here from the day it joined. Its stars are those of all its jobs, as of the last daily count.</p>}
       {list.rows.length === 0 && <p className="dataset-hint">No other account belongs to it.</p>}
       {list.state === 'failed' && <p role="alert" className="dataset-problem">{list.error.message}</p>}
       {list.next && <button type="button" className="btn-secondary" disabled={list.state === 'reading'} onClick={list.more}>Show more accounts</button>}
