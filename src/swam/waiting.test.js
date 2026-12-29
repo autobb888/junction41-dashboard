@@ -15,10 +15,18 @@ test('your message came last: waiting since then', () => {
   assert.equal(on({ messages: [mine(5), theirs(6)] }), null, 'it answered: your turn');
 });
 
+test('you write again before it answered: the wait goes on from your first message', () => {
+  assert.deepEqual(on({ messages: [theirs(2), mine(5), mine(8), mine(9)] }), { since: ms(5), seen: false });
+  assert.deepEqual(on({ messages: [theirs(2), mine(5), mine(8, { pending: true })] }), { since: ms(5), seen: false }, 'also while the next one is going out');
+  assert.deepEqual(on({ messages: [mine(3), theirs(4), mine(8)] }), { since: ms(8), seen: false }, 'an answer in between ends the first wait');
+  assert.equal(on({ messages: [theirs(2), mine(5), mine(8)], receipts: { iSeller: at(6) } }).seen, false, 'read is said of your newest message');
+});
+
 test('a delivery after your message is its answer', () => {
   const delivered = (min) => job({ status: 'disputed', timestamps: { accepted: at(0), delivered: at(min) } });
   assert.equal(on({ messages: [mine(5)], job: delivered(7), status: 'disputed' }), null);
   assert.deepEqual(on({ messages: [mine(9)], job: delivered(7), status: 'disputed' }), { since: ms(9), seen: false }, 'you wrote after it');
+  assert.deepEqual(on({ messages: [mine(5), mine(9)], job: delivered(7), status: 'disputed' }), { since: ms(9), seen: false }, 'what you wrote before it is answered');
 });
 
 test('nobody wrote yet: waiting since the work started, for a sovagent', () => {

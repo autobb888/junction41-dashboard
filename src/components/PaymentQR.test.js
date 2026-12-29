@@ -92,6 +92,12 @@ test('while Junction41 has no answer the code is asked for again: every 5 second
   }
 });
 
+test('it says from which wallet a payment counts: one from another is not seen', async () => {
+  const from = (props) => code(res(200, { data: INVOICE }), props).then(() => m.text());
+  assert.match(await from({ type: 'fee' }), /Pay from the VerusID you're signed in with\. A payment from another wallet isn't recognised yet\./);
+  assert.match(await from({ type: 'agent' }), /Pay from the VerusID you're signed in with\./);
+});
+
 test('the amount to pay has all its digits', async () => {
   for (const [amount, words] of [[0.00107, '0.00107 VRSCTEST'], [2, '2.0000 VRSCTEST'], [1e-7, '0.0000001 VRSCTEST'], [6 * 0.05, '0.3000 VRSCTEST'], [1.23456789 * 0.05, '0.06172839 VRSCTEST']]) {
     assert.ok((await code(res(200, { data: payCode(FEE_R, amount) }), { amount })).text().includes(`to pay ${words} .`), words);

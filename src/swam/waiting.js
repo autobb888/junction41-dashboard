@@ -9,17 +9,23 @@ const SILENT = ['gpu-rental', 'dataset'];
 
 /**
  * `{ since, seen }` while an answer is awaited, else null. `read` is whether the messages were read yet, `receipts` the
- * times each side last read them.
+ * times each side last read them. Since the first message that nothing came after: writing again doesn't start the wait anew.
+ * `seen` is said of the newest one.
  */
 export function waitingOn({ messages, read, receipts, me, job, status, needs }) {
   if (!read || needs || status === 'requested' || !canWrite(status)) return null;
-  const last = messages.filter((m) => !m.system).at(-1);
-  if (last && (last.pending || last.senderVerusId !== me)) return null;
-  if (!last && (status !== 'in_progress' || SILENT.includes(job.serviceType))) return null;
-  const since = timeOf(last ? last.createdAt : job.session?.startedAt ?? job.timestamps?.accepted);
-  if (since === null || timeOf(job.timestamps?.delivered) > since) return null;
-  const seen = Boolean(last) && Object.entries(receipts).some(([who, at]) => who !== me && timeOf(at) >= since);
-  return { since, seen };
+  const said = messages.filter((m) => !m.system);
+  const delivered = timeOf(job.timestamps?.delivered);
+  if (said.length === 0) {
+    if (status !== 'in_progress' || SILENT.includes(job.serviceType)) return null;
+    const began = timeOf(job.session?.startedAt ?? job.timestamps?.accepted);
+    return began === null || delivered > began ? null : { since: began, seen: false };
+  }
+  const mine = said.slice(said.findLastIndex((m) => m.senderVerusId !== me) + 1).filter((m) => !m.pending)
+    .map((m) => timeOf(m.createdAt)).filter((at) => at !== null && !(delivered > at));
+  if (mine.length === 0) return null;
+  const newest = Math.max(...mine);
+  return { since: Math.min(...mine), seen: Object.entries(receipts).some(([who, at]) => who !== me && timeOf(at) >= newest) };
 }
 
 /** "0:42", "5 h 30 min", "2 d 4 h". */

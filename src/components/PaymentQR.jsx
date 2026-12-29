@@ -212,6 +212,9 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
         {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
         It works with the experimental deeplink switch left off.
       </p>
+      <p className="text-xs text-center text-amber-400">
+        Pay from the VerusID you're signed in with. A payment from another wallet isn't recognised yet.
+      </p>
       <div className="w-full bg-gray-950 rounded p-2 text-center">
         <p className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{address}</p>
       </div>
