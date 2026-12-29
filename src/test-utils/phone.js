@@ -43,14 +43,22 @@ const detail = (kind, bytes) => concatBytes(Uint8Array.of(kind, 1), part(bytes))
 const signIn = (person) => detail(2, concatBytes(Uint8Array.of(2, 1, 1), id(person)));
 const link = (requestId, { signer = PLATFORM, at = 1_798_459_200 }, details) => {
   const signature = concatBytes(Uint8Array.of(0, 16, 2, 5), id(CHAIN), id(signer), part(new Uint8Array(72).fill(9)));
+  const isOne = details.length === 1;
   const answerTo = concatBytes(Uint8Array.of(1, 1), text('https://api.example.com/v1/answer'));
-  const bytes = concatBytes(Uint8Array.of(1, 1 + 2 + 4 + 8 + 16 + 32 + 128), signature, id(requestId), time(at), part(new Uint8Array(16).fill(7)), size(details.length), ...details, answerTo);
+  const bytes = concatBytes(Uint8Array.of(1, 1 + 2 + 4 + (isOne ? 0 : 8) + 16 + 32 + 128), signature, id(requestId), time(at), part(new Uint8Array(16).fill(7)), ...(isOne ? [] : [size(details.length)]), ...details, answerTo);
   return `verus://1/${btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 };
 
+const aKey = ({ requestId, address, number, derivationId = PERSON_KEY_ID }) => detail(7, concatBytes(Uint8Array.of(1 + 2 + 4), hexToBytes(address), varint(number), id(derivationId), varint(0), id(requestId)));
+
 /** What POST /v1/me/hire-key makes. */
-export function keyLink({ requestId, person, address, number, derivationId = PERSON_KEY_ID, ...how }) {
-  return link(requestId, how, [signIn(person), detail(7, concatBytes(Uint8Array.of(1 + 2 + 4), hexToBytes(address), varint(number), id(derivationId), varint(0), id(requestId)))]);
+export function keyLink({ requestId, person, address, number, derivationId, ...how }) {
+  return link(requestId, how, [signIn(person), aKey({ requestId, address, number, derivationId })]);
+}
+
+/** What /auth/consent/challenge makes: a sign-in for every VerusID of `chain`. With an `address` it asks for the key of the month `number` too. */
+export function signInLink({ requestId, address, number, derivationId, chain = CHAIN, ...how }) {
+  return link(requestId, how, [detail(2, concatBytes(Uint8Array.of(2, 1, 2), id(chain))), ...(address ? [aKey({ requestId, address, number, derivationId })] : [])]);
 }
 
 /** What a challenge for something to sign makes: the texts, and the lines above them. */

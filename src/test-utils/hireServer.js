@@ -2,7 +2,7 @@
 import { Buffer } from 'node:buffer';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { idOf, keyLink, signLink } from './phone.js';
+import { idOf, keyLink, signInLink, signLink } from './phone.js';
 import { FEE_R } from './payCodes.js';
 import { person as signer, sellerKit } from './hireSeller.js';
 import { doStep, isDone, stepRefused, stepRoutes, stepsOf } from './hireSteps.js';
@@ -20,9 +20,11 @@ const PAGE = 100;
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
-    person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
+    person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
+    /** The phone of `person` approves the last sign-in. `sealed`: the wallet's key, if it gives one. */
+    signsIn(person, sealed) { Object.assign([...server.signIns.values()].at(-1), { person, sealed }); },
     /** The phone of `name`, whose i-address is idOf(name), approves the request `id`, or the last one. */
     async phoneSigns(name, id = [...server.orders.keys()].at(-1)) {
       const [order, kit] = [server.orders.get(id), await sellerKit()];
@@ -45,6 +47,8 @@ export function hireServer({ person, now, listings = {} }) {
 
   async function handle(route, body, headers) {
     if (route === 'GET /auth/session') return { body: { data: server.person ? { authenticated: true, verusId: server.person, identityName: 'a person' } : { authenticated: false } } };
+    const signIn = signIns(route, body);
+    if (signIn) return signIn;
     if (!server.person) return refusal(401, 'UNAUTHORIZED');
     if (route === 'POST /v1/me/hire-key') {
       const requestId = idOf(`request ${made += 1}`);
@@ -65,6 +69,25 @@ export function hireServer({ person, now, listings = {} }) {
     const reviewOf = /^GET \/v1\/reviews\/job\/(\w+)$/.exec(route)?.[1];
     if (reviewOf) { const { review } = [...server.hires.values()].find((hire) => hire.ref === reviewOf); return review ? { body: { data: review } } : refusal(404, 'NOT_FOUND'); }
     return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
+  }
+
+  /** The sign-in: its code, how it stands, and "Continue as". */
+  function signIns(route, body) {
+    if (/^(GET|POST) \/auth\/consent\/challenge/.test(route)) {
+      const [challengeId, expiresAt] = [idOf(`sign-in ${made += 1}`), now() + 5 * 60_000];
+      const asked = body && { address: body.encryptToAddressHex, number: body.number };
+      const deeplink = signInLink({ requestId: challengeId, ...asked });
+      server.signIns.set(challengeId, { ...asked, challengeId, expiresAt, deeplink });
+      return { body: { data: { challengeId, protocol: 'genreq', deeplink, challengeHash: 'a'.repeat(64), qrDataUrl: 'data:image/png;base64,AAAA', isTestnet: true, expiresAt: new Date(expiresAt).toISOString() } } };
+    }
+    const [, step, id] = route.match(/^\w+ \/auth\/consent\/(status|confirm)\/(\w+)$/) ?? [];
+    const one = server.signIns.get(id);
+    if (!one) return null;
+    if (step === 'status') return { body: { data: one.expiresAt <= now() ? { status: 'expired' } : one.person ? { status: 'awaiting_confirm', verusId: one.person, identityName: 'a person' } : { status: 'pending' } } };
+    if (!one.person) return refusal(409, 'NOT_READY');
+    server.person = one.person;
+    if (one.sealed) server.requests.set(id, { ...one, expiresAt: one.expiresAt + 60_000 });
+    return { body: { data: { success: true, verusId: one.person, identityName: 'a person' } } };
   }
 
   /** What everybody can read of a seller. */

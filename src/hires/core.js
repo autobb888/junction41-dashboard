@@ -34,6 +34,8 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
   const handlers = {
     key: async ({ jobId }) => keys.look(await monthOf(jobId)),
     askKey: async ({ jobId, isAnother }) => keys.ask(await monthOf(jobId), { isAnother }),
+    askSignIn: async () => keys.askSignIn(await monthOf()),
+    signInKey: async ({ challengeId }) => keys.takeSignIn(challengeId),
     tryKey: tried.look,
     tryAsk: tried.ask,
     seller: orders.look,

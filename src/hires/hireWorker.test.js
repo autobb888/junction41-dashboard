@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { idOf } from '../test-utils/phone.js';
-import { askHires, hireProblem, stopHires } from './hireWorker.js';
+import { askHires, hireProblem, signInWorker, stopHires } from './hireWorker.js';
 
 let workers;
 class FakeWorker {
@@ -58,6 +58,19 @@ test('stopping it ends it at once, with everything that it holds', async () => {
   stopHires();
   assert.ok(workers[0].terminated);
   assert.equal(await asked, 'STOPPED');
+});
+
+test('a sign-in has a worker of its own: ending the one of the tab leaves it alone', async () => {
+  askHires('key').catch(() => {});
+  const one = signInWorker();
+  const asked = codeOf(one.ask('askSignIn'));
+  stopHires();
+  assert.deepEqual(workers.map((w) => w.terminated), [true, false]);
+  one.stop();
+  assert.equal(await asked, 'STOPPED');
+  assert.ok(workers[1].terminated);
+  delete globalThis.Worker;
+  assert.throws(signInWorker, { code: 'no-worker' });
 });
 
 test('what this browser lacks for a sealed hire', () => {

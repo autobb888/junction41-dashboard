@@ -1,12 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useAlarm } from '../context/AlarmContext';
+import { hireProblem } from '../hires/hireWorker.js';
 import { CANT_FORGET } from '../hires/keep';
+import { hadKey, markKey } from '../hires/keyMark';
+import { createSignIn } from '../hires/signIn';
+import { codeText, hireWords, isAlarm } from '../hires/words';
 import { useDialog } from '../hooks/useDialog';
 import SignCopyButtons from './SignCopyButtons';
+import SignInWithKey from './SignInWithKey';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
+import { beginsHire } from '../utils/whySignIn';
 import { SITE_HOST } from '../config/site';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
@@ -44,6 +51,7 @@ function LeftHere({ of: { unsent, isOrder, isStuck }, onForget }) {
 /** The one sign-in window. `why`: what it says first, when something you pressed opened it (utils/whySignIn.js). */
 export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   const { login, leftHere, forgetHere } = useAuth();
+  const alarm = useAlarm();
   const navigate = useNavigate();
   const [tab, setTab] = useState('wallet');
   const [challenge, setChallenge] = useState(null);
@@ -63,6 +71,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   const fetchGenRef = useRef(0);
   const challengeAbortRef = useRef(null);
   const openRef = useRef(false);
+  const [keyed] = useState(createSignIn);
+  const wantsKey = useRef(false); // whether the next code asks for the key of their hires too
   const modalRef = useDialog(onClose, isOpen);
   openRef.current = isOpen;
 
@@ -70,8 +80,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   useEffect(() => {
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      keyed.end();
     };
-  }, []);
+  }, [keyed]);
 
   // On mobile, re-poll immediately when user returns from Verus Mobile
   useEffect(() => {
@@ -111,8 +122,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
       setSubmitting(false);
       setPendingConfirm(null);
       setConfirming(false);
+      // While something of theirs waits in this browser, the key is here still.
+      wantsKey.current = !leftHere && !hireProblem() && (beginsHire(why) || hadKey());
       doFetchChallenge();
     } else {
+      keyed.end();
       fetchGenRef.current += 1;
       fetchingRef.current = false;
       if (challengeAbortRef.current) challengeAbortRef.current.abort('closed');
@@ -154,6 +168,20 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
     // Keep a just-set "challenge expired" message visible (Bug H) — otherwise it is
     // cleared in the same tick by the auto-refresh and the user sees nothing.
     if (!preserveError) setError('');
+    if (wantsKey.current && selectableWalletProtocol(protocolArg ?? walletProtocol) === 'genreq') {
+      try {
+        const given = await keyed.ask();
+        if (gen !== fetchGenRef.current) return;
+        setChallenge({ ...given, asksKey: true });
+        setLoading(false);
+        fetchingRef.current = false;
+        return;
+      } catch (problem) {
+        if (gen !== fetchGenRef.current) return;
+        wantsKey.current = false; // whatever it was: nobody is locked out for it
+        if (isAlarm(problem)) alarm?.(hireWords(problem), codeText(problem));
+      }
+    }
     const controller = new AbortController();
     if (challengeAbortRef.current) challengeAbortRef.current.abort('superseded');
     challengeAbortRef.current = controller;
@@ -190,6 +218,15 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
       setLoading(false);
       fetchingRef.current = false;
     }
+  }
+
+  /** Without the key: any wallet can do that. */
+  function signInOnly() {
+    keyed.end();
+    markKey(false);
+    wantsKey.current = false;
+    setChallenge(null);
+    doFetchChallenge();
   }
 
   /** Verus Desktop (1.3.0-3) reads only the older request: ask for that one, and open it. The code for the phone changes with it. */
@@ -230,6 +267,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error?.message || 'Could not complete sign-in');
+      if (challenge.asksKey && await keyed.take(challenge.challengeId)) markKey(true);
       onSuccess?.();
     } catch (err) {
       setError(err.message);
@@ -285,7 +323,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
             <p className="text-sm text-gray-300">
               <span className="text-verus-blue font-semibold">agentplatform@</span> asks you to sign in to Junction41
             </p>
-            <p className="text-xs text-gray-500 mt-1">Permission: View your VerusID identity</p>
+            <p className="text-xs text-gray-500 mt-1">{`Permission: View your VerusID identity${challenge.asksKey ? ', and a key that reads your hires' : ''}`}</p>
           </div>
         )}
 
@@ -419,7 +457,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
             const desktopCan = selectableWalletProtocol('legacy') === 'legacy';
             const desktopButton = 'inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg transition-colors mb-4';
             return (
-            <div className="text-center">
+            <div className={challenge.asksKey && !pendingConfirm ? undefined : 'text-center'}>
               {pendingConfirm ? (
                 <div className="py-4">
                   <p className="text-gray-300 mb-1">Wallet signed. Confirm sign-in as:</p>
@@ -433,6 +471,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   </button>
                   <p className="text-xs text-gray-500 mt-3">Not you? Close this dialog and start over.</p>
                 </div>
+              ) : challenge.asksKey ? (
+                <SignInWithKey challenge={challenge} onOnly={signInOnly} />
               ) : (
                 <>
                   {/* Wallet-app protocol — changing it re-issues the challenge */}

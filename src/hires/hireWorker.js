@@ -14,7 +14,13 @@ export async function askHires(type, fields, onProgress) {
   return running.ask(type, fields, onProgress);
 }
 
-/** Ends it, with every key in it: somebody signs out, or somebody else signed in. */
+/**
+ * A worker for one sign-in, `{ ask, stop }`. It isn't the one of the tab, which ends when a session has run out or somebody signs out in another tab: just then
+ * the sign-in window is open. Thrown at who asks when this browser starts none.
+ */
+export const signInWorker = () => talkTo(start());
+
+/** Ends the worker of the tab, with every key in it: somebody signs out, or somebody else signed in. */
 export function stopHires() {
   running?.stop();
 }

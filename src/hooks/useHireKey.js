@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires, hireProblem } from '../hires/hireWorker.js';
+import { markKey } from '../hires/keyMark.js';
 import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
 import { PHONE_POLL_MS } from '../utils/actionPhone';
 
@@ -38,6 +39,7 @@ export default function useHireKey({ jobId, isTry = false } = {}) {
     }
     if (mine !== turn.current) return;
     isBusy.current = false;
+    if (next.is === 'here' && !isTry) markKey(true);
     const at = Date.now();
     setState((s) => (next.is === 'asked' && s.deeplink === next.deeplink
       ? { ...s, note: at - s.since > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null, outage: null, ...next }
@@ -45,7 +47,7 @@ export default function useHireKey({ jobId, isTry = false } = {}) {
     if (!next.problem) return;
     if (isAlarm(next.problem)) alarm(hireWords(next.problem), codeText(next.problem));
     if (isAboutWho(next.problem)) refreshUser();
-  }, [alarm, refreshUser, jobId]);
+  }, [alarm, refreshUser, jobId, isTry]);
 
   const look = () => { if (!isBusy.current) run(isTry ? 'tryKey' : 'key'); };
 
