@@ -178,7 +178,7 @@ test('while a review waits for the phone with the yes to the work, the window st
   await globalThis.__session.refresh();
   await flush();
   assert.match(m.text(), /status=completed .*review=false/);
-  m.act(() => { globalThis.__session.reviewWithStep.forget(); goes(false); });
+  m.act(() => { globalThis.__session.reviewWithStep.over(null); goes(false); });
   await flush();
   assert.match(m.text(), /review=false/, 'asked anew first');
   await globalThis.__session.refresh();

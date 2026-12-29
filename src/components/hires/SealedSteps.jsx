@@ -25,8 +25,11 @@ const SENT = "Both payments are on their way. This goes on by itself once they a
 /** `text` goes to the seller, sealed. `review` is for everybody, so it is never the same. */
 const EMPTY = { text: '', amount: '', rating: 0, review: '' };
 const FORMS = { complete: Accept, dispute: Complaint, more: MoreTime, dispute_withdraw: TakeBack };
-const NOT_SAVED = "The work is accepted, but your review couldn't be saved. Leave it again.";
+const NOT_SAVED = "The work is accepted, but your review couldn't be saved. Your stars and words are still here: sign them once more.";
+const TAKES_NONE = 'The work is accepted. Junction41 takes no review of this hire, so yours was not saved.';
 const WAS_THERE = 'The work is accepted. There was a review of this hire already, so this one was not saved.';
+/** Why a review is refused for good: signing it once more would change nothing. */
+const FOR_GOOD = { RATING_ALREADY_SET: WAS_THERE, ...Object.fromEntries(['SELF_HIRE_BLOCKED', 'OWN_HIRE_NO_REVIEW', 'NO_REVIEWABLE_JOB', 'SELLER_NOT_FOUND'].map((code) => [code, TAKES_NONE])) };
 /** The commands of the text box, and the step that each opens. */
 const COMMANDS = { confirm: 'complete', dispute: 'dispute', time: 'more' };
 
@@ -124,13 +127,20 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const changed = () => { look(); onUpdate?.(); };
   const step = useStepRequest(job.id, {
     found: asked,
-    onDone(action, reviewed) {
+    onDone(action, saved, given) {
       setForm(null);
       setDraft(EMPTY);
       setIsTold(action === 'keys_lost');
-      if (reviewed) review?.forget();
-      if (reviewed && !reviewed.isSaved) toast(reviewed.code === 'RATING_ALREADY_SET' ? WAS_THERE : NOT_SAVED, 'error');
+      if (saved) {
+        const isLost = !saved.isSaved && !FOR_GOOD[saved.code];
+        review?.over(isLost ? given : null);
+        if (!saved.isSaved) toast(FOR_GOOD[saved.code] ?? NOT_SAVED, 'error');
+      }
       changed();
+    },
+    onUndone({ rating, words }) {
+      setDraft({ ...draft, rating, review: words });
+      setForm('complete');
     },
   });
   const { request, end } = step;
@@ -146,6 +156,14 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
 
   const reviewGoes = review?.goes;
   useEffect(() => { if (!isReviewGoing) return undefined; reviewGoes?.(true); return () => reviewGoes?.(false); }, [isReviewGoing, reviewGoes]);
+
+  function cancel() {
+    setForm(null);
+    setDraft({ ...draft, rating: 0, review: '' }); // or somebody in a hurry signs with the next yes what they took back
+  }
+  const saving = request?.isSaving ? request.review : null;
+  const keepReview = review?.keep;
+  useEffect(() => { if (saving) keepReview?.(saving); }, [saving, keepReview]); // for a page that is loaded again before it is stored
 
   const takesReview = canLeaveReview(job) && !review?.isThere;
   function start(action) {
@@ -185,7 +203,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
-          : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={() => setForm(null)} />
+          : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
             : isLocked ? <WithoutKey can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>

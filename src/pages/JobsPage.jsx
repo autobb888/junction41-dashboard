@@ -18,7 +18,7 @@ import ActionPhoneSign from '../components/ActionPhoneSign';
 import { SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
-import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
+import { isNegativeJobOutcome, offersReview } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
 import { isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
 import { ReadersMark } from '../components/Readers';
@@ -164,7 +164,7 @@ function OrderDetails({ job, isSeller }) {
       </div>
       <div className="flex gap-2 flex-wrap items-center">
         <Link to={`/jobs/${job.id}${canPay ? '?action=pay' : ''}`} className={`${canPay ? 'btn-primary' : 'btn-secondary'} text-sm`}>{canPay ? 'Pay' : 'View Details'}</Link>
-        {canLeaveReview(job) && !isSeller && <Link to={`/jobs/${job.id}`} className="text-teal-400 hover:text-teal-300 text-sm font-medium">⭐ Leave a Review</Link>}
+        {offersReview(job) && !isSeller && <Link to={`/jobs/${job.id}`} className="text-teal-400 hover:text-teal-300 text-sm font-medium">⭐ Leave a Review</Link>}
       </div>
     </div>
   );
@@ -475,7 +475,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
           )}
 
           {/* Fallback if the review window on the job page was missed. Paid jobs only (fix round 1, I-5). */}
-          {canLeaveReview(job) && !isSeller && (
+          {offersReview(job) && !isSeller && (
             <Link to={`/jobs/${job.id}`} className="inline-flex items-center gap-2 text-teal-400 hover:text-teal-300 text-sm font-medium mt-2">
               {isNegativeJobOutcome(job.status) ? '📝 Rate This Experience' : '⭐ Leave a Review'}
             </Link>

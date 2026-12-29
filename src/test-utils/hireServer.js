@@ -16,7 +16,7 @@ const PAGE = 100;
 /**
  * `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
  * `buyer.keys`: what the chain says of the person, once their phone signed something.
- * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs.
+ * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `review`: what it says of one that was signed with a yes, in place of storing it.
  */
 export function hireServer({ person, now, listings = {} }) {
   const server = {
@@ -130,21 +130,28 @@ export function hireServer({ person, now, listings = {} }) {
     const order = server.orders.get(id);
     if (order?.person !== server.person) return refusal(404, 'NOT_FOUND');
     const { action, jobId, code } = order;
-    const reviewed = order.body.review && { review: { state: 'recorded' } };
     if (['pending', 'signed'].includes(order.status) && order.expiresAt <= now()) order.status = 'expired';
-    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.status === 'completed' && reviewed) } } };
-    if (order.status === 'completed') return { body: { data: { action, jobId, updated: false, ...reviewed } } };
+    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.status === 'completed' && reviewed(order)) } } };
+    if (order.status === 'completed') return { body: { data: { action, jobId, updated: false, ...reviewed(order) } } };
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');
     if (order.jobId) {
       await doStep(server.hires.get(jobId), order);
       order.status = 'completed';
-      return { body: { data: { action, jobId, updated: true, ...reviewed, result: { data: {} } } } };
+      return { body: { data: { action, jobId, updated: true, ...reviewed(order), result: { data: {} } } } };
     }
     const hire = newHire(order);
     Object.assign(order, { status: 'completed', jobId: hire.id });
     if (action === 'award') return { body: { data: { action, jobId: hire.id, updated: true, result: { data: awardTo(order.body, hire) } } } };
     return { body: { data: { action, jobId: hire.id, updated: true, result: { data: { id: hire.id, jobHash: hire.ref, status: hire.status } } } } };
+  }
+
+  /** Stores the review that was signed with a yes, whenever it is asked about it. `server.review`: what it says in place of that. */
+  function reviewed({ jobId, body: { review } }) {
+    const hire = server.hires.get(jobId);
+    if (!review) return {};
+    if (!server.review) hire.review ??= { rating: review.rating, message: review.message ?? '', buyerVerusId: hire.buyer };
+    return { review: server.review ?? { state: 'recorded' } };
   }
 
   /** A later step of a hire by phone. */
@@ -156,7 +163,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (isDone(hire, { action })) return { body: { data: { no: 1 } } };
     const [id, about] = [idOf(`step ${made += 1}`), aboutOf(hire.seller)];
     const kit = await sellerKit();
-    const review = body.review && { rating: body.review.rating, words: body.review.message ?? '' };
+    const review = body.review && { rating: body.review.rating, words: body.review.message ?? '', isPublic: hire.view.payment?.kind !== 'shielded' };
     const lines = kit.phoneLinesOfStep(body.text, hire.body.line, 'verustest', about, review);
     const deeplink = signLink({ requestId: id, person: server.person, texts: [body.text, ...(review ? [kit.reviewOfStep(body.text, hire.body.line, review)] : [])], lines });
     const expiresAt = now() + 585_000;
@@ -192,7 +199,7 @@ export function hireServer({ person, now, listings = {} }) {
     return structuredClone({
       id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, status: hire.status, signedSteps: true,
       deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
-      hire: { text: line, signature: hire.signature, form: 'signdata' }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
+      hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
       payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), platformFeeAddress: FEE_R, verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
       sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: { packet, wrap, buyerJobKey, buyerSigKey }, accept: hire.accept ?? null, delivery: hire.delivered ?? null }, ...more,
     });

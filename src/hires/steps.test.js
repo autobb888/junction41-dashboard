@@ -141,7 +141,7 @@ test('the work is accepted by the phone, and only work that the seller signed fo
 });
 
 const REVIEW = { rating: 4, words: "Good, and quick.\nI'd hire them again." };
-const REVIEWED = ['You accept the work.', "You can't take this back.", 'Your review: 4 of 5 stars. Everybody can read its words.'];
+const REVIEWED = ['You accept the work.', "You can't take this back.", 'Your review: 4 of 5 stars. Everybody can read it.'];
 
 test('a review goes along with the yes to the work: one request with two texts, also after a reload, and it is saved', async () => {
   const { one, hire } = await running();
@@ -159,13 +159,16 @@ test('a review goes along with the yes to the work: one request with two texts, 
   assert.deepEqual([hire.status, hire.review.rating, hire.review.message], ['completed', 4, REVIEW.words]);
 });
 
-test('stars alone say nothing of words, and go without the key of the hire too', async () => {
+test('stars alone are said to be public too, but not those of a hire that was paid in private; and they go without the key of the hire', async () => {
   const { hire } = await running();
   await seller.delivers(hire, 'Here it is.');
   idb = tinyIdb();
   const one = await tab();
+  hire.view = { payment: { kind: 'shielded' } };
+  assert.equal((await step(one, 'complete', { review: { rating: 2, words: '' } })).lines[2], 'Your review: 2 of 5 stars.');
+  hire.view = { payment: { kind: 'transparent' } };
   const asked = await step(one, 'complete', { review: { rating: 2, words: '' } });
-  assert.equal(asked.lines[2], 'Your review: 2 of 5 stars.');
+  assert.equal(asked.lines[2], 'Your review: 2 of 5 stars. Everybody can read it.');
   assert.deepEqual(toSign().at(-1).review, { rating: 2 });
   await server.phoneSigns('a buyer');
   assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete', review: { isSaved: true } });
@@ -173,7 +176,7 @@ test('stars alone say nothing of words, and go without the key of the hire too',
 
 test('the work is accepted and its review is not saved: that is said, with the reason where there is one', async () => {
   const { one, hire } = await running();
-  for (const [review, expected] of [[{ state: 'refused', code: 'RATING_ALREADY_SET' }, { isSaved: false, code: 'RATING_ALREADY_SET' }], [{ state: 'pending', code: 'RPC_UNAVAILABLE' }, { isSaved: false, code: 'RPC_UNAVAILABLE' }], [undefined, { isSaved: false }]]) {
+  for (const [review, expected] of [[{ state: 'refused', code: 'RATING_ALREADY_SET' }, { isSaved: false, code: 'RATING_ALREADY_SET' }], [undefined, { isSaved: false }]]) {
     await seller.delivers(hire, 'Here it is.');
     await step(one, 'complete', { review: REVIEW });
     await server.phoneSigns('a buyer');
@@ -184,6 +187,26 @@ test('the work is accepted and its review is not saved: that is said, with the r
   assert.deepEqual(await step(one, 'complete', { review: REVIEW }), { is: 'done', action: 'complete', review: { isSaved: false } }, 'this yes was given before');
 });
 
+test('Junction41 can\'t store the review at this moment: it is asked again for a minute, also in another tab, and only then it counts as not saved', async () => {
+  for (const isBack of [true, false]) {
+    const { one, hire } = await running();
+    await seller.delivers(hire, 'Here it is.');
+    await step(one, 'complete', { review: REVIEW });
+    await server.phoneSigns('a buyer');
+    server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+    const { is, isSaving, review } = await stepAt(one);
+    assert.deepEqual([is, isSaving, review, hire.status], ['asked', true, REVIEW, 'completed']);
+    const two = await tab();
+    now += 50_000;
+    assert.equal((await stepAt(two)).isSaving, true);
+    if (isBack) server.review = null;
+    else now += 15_000;
+    const end = { is: 'done', action: 'complete', review: isBack ? { isSaved: true } : { isSaved: false, code: 'RPC_UNAVAILABLE' } };
+    assert.deepEqual([await stepAt(two), await stepAt(one)], [end, end]);
+    [idb, server.hires, server.review] = [tinyIdb(), new Map(), null];
+  }
+});
+
 test('no phone is asked for another review than the one on the page, nor for one that the page does not show', async () => {
   const { one, hire } = await running();
   await seller.delivers(hire, 'Here it is.');
@@ -191,14 +214,16 @@ test('no phone is asked for another review than the one on the page, nor for one
   const kit = await sellerKit();
   const NOBODY = { sellerName: null, buyerName: null, runBy: null, warning: null };
   const given = (body, texts, shown) => ({ body: { data: { challengeId: idOf('x'), about: NOBODY, deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts, lines: kit.phoneLinesOfStep(body.text, hire.body.line, 'verustest', NOBODY, shown) }) } } });
+  const OPEN = { ...REVIEW, isPublic: true };
   const text = (body, review) => kit.reviewOfStep(body.text, hire.body.line, review);
   const wrong = [
-    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...REVIEW, rating: 1 })], REVIEW)],
-    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...REVIEW, words: 'Bad.' })], REVIEW)],
-    [REVIEW, 'text', (body) => given(body, [body.text], REVIEW)],
-    [REVIEW, 'text', (body) => given(body, [body.text, text(body, REVIEW), 'and this'], REVIEW)],
-    [REVIEW, 'lines', (body) => given(body, [body.text, text(body, REVIEW)])],
-    [undefined, 'text', (body) => given(body, [body.text, text(body, REVIEW)])],
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...OPEN, rating: 1 })], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...OPEN, words: 'Bad.' })], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, OPEN), 'and this'], OPEN)],
+    [REVIEW, 'lines', (body) => given(body, [body.text, text(body, OPEN)])],
+    [REVIEW, 'lines', (body) => given(body, [body.text, text(body, OPEN)], { ...OPEN, words: '', isPublic: false })],
+    [undefined, 'text', (body) => given(body, [body.text, text(body, OPEN)])],
   ];
   const before = one.said.length;
   for (const [review, field, answer] of wrong) {

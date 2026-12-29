@@ -180,7 +180,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     }
     const asked = await phone.ask(store, kept(jobId), {
       body: { action, jobId, text: step.text, ...BESIDE[action]?.(step.more), ...(review && { review: reviewBody(review) }) },
-      check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about, review),
+      check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about, review && { ...review, isPublic: job.payment?.kind !== 'shielded' }),
       page: { action, ...(review && { review }) }, rest: { commit: step.commit },
     });
     return asked ? { ...asked, words: step.commit ? wish.text : null } : done;

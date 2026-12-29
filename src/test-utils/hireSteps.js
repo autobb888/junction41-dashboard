@@ -51,10 +51,9 @@ const minutesFor = (amount) => amount * 40;
 export const isDone = (hire, { action }) => action === 'keys_lost' && hire.log.some(({ event, by }) => event === action && by === hire.buyer);
 
 /** Does it, with the signature of the phone. */
-export async function doStep(hire, { action, body: { text, requestId, what, estimatedTokens, review }, signature }) {
+export async function doStep(hire, { action, body: { text, requestId, what, estimatedTokens }, signature }) {
   const event = (name) => hire.add(hire.buyer, { event: name, text, signature: `dp1:${signature}` });
-  if (action === 'complete') hire.status = 'completed';
-  if (review) hire.review = { rating: review.rating, message: review.message ?? '', buyerVerusId: hire.buyer };
+  if (action === 'complete') [hire.status, hire.yes] = ['completed', `dp1:${signature}`];
   if (action === 'more_yes') agree(hire, what, requestId);
   if (action === 'more') {
     const { what: which, amount, minutes } = (await sellerKit()).readMoreV1(text);

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
-import { canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
+import { offersReview, canLeaveReview, shouldAutoOpenReview } from '../utils/jobReview';
+import { dropReview, keepReview, keptReview } from '../utils/reviewDraft';
 import { datasetQuestionText } from '../utils/datasetAnswer';
 import { owesRefund, refundState } from '../utils/disputeNext';
 import { isSale, saleView } from '../utils/saleStage';
@@ -35,6 +36,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   const [reviewChecked, setReviewChecked] = useState(false);
   const [reviewCheckedAt, setReviewCheckedAt] = useState(null); // the job's status at the last answer about a review
   const [isReviewGoing, setIsReviewGoing] = useState(false); // one waits for the phone together with the yes to the work
+  const [reviewDraft, setReviewDraft] = useState(null); // of one that was signed with that yes and couldn't be saved
   const [autoOpenPayment, setAutoOpenPayment] = useState(false);
   const openPayment = useCallback(() => setAutoOpenPayment(true), []);
   const paymentOpened = useCallback(() => setAutoOpenPayment(false), []);
@@ -141,21 +143,23 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
   // Fix round 1 (I-5): by itself only on a paid job that did not end cancelled or disputed.
   const jobAutoReview = shouldAutoOpenReview(job);
   const viewerVerusId = user?.verusId;
+  useEffect(() => { setReviewDraft(keptReview(id, viewerVerusId)); }, [id, viewerVerusId]);
+  useEffect(() => { if (existingReview) dropReview(id); }, [id, existingReview]);
   useEffect(() => {
     if (!active || !reviewJobId || reviewJobId !== id || !viewerVerusId || !reviewChecked) return;
     if (reviewJobBuyer !== viewerVerusId) return;
     if (existingReview || reviewDismissedRef.current) return;
     // A review that was signed with the yes to the work comes a moment after the job's new status.
     if (isReviewGoing || reviewCheckedAt !== jobStatus) return;
-    if (!jobAutoReview) return;
+    if (!jobAutoReview && !reviewDraft) return;
     // A SovData hire shows the seller's answer first. The review stays a button.
     if (jobServiceType === 'dataset') return;
     setReviewMounted(true);
     setShowReview(true);
-  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobAutoReview, viewerVerusId, reviewChecked, reviewCheckedAt, isReviewGoing, existingReview, active]);
+  }, [id, reviewJobId, reviewJobBuyer, jobServiceType, jobStatus, jobAutoReview, viewerVerusId, reviewChecked, reviewCheckedAt, isReviewGoing, reviewDraft, existingReview, active]);
 
   function requestReview() {
-    if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview || !canLeaveReview(job)) return;
+    if (!job || job.id !== id || job.buyerVerusId !== user?.verusId || existingReview || !offersReview(job)) return;
     reviewDismissedRef.current = false;
     setReviewMounted(true);
     setShowReview(true);
@@ -258,6 +262,14 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     reviewStatusRef.current = null;
     setReviewCheckedAt(null);
   }
+  const keepUnsaved = useCallback((unsaved) => keepReview(id, viewerVerusId, unsaved), [id, viewerVerusId]);
+  /** A step that took a review along is done. `unsaved`: { rating, words } of one that has to be signed once more. */
+  function reviewOver(unsaved) {
+    if (unsaved) keepUnsaved(unsaved);
+    else dropReview(id);
+    setReviewDraft(unsaved);
+    forgetReview();
+  }
   /** Refetch the job and its review (a review was just submitted). */
   function fetchJobAndReview() {
     forgetReview();
@@ -282,8 +294,8 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     autoOpenPayment: autoOpenPayment && fresh,
     openPayment,
     paymentOpened,
-    /** For a step that takes a review along (components/hires/SealedSteps.jsx): whether there is one already, `goes(isGoing)` while the phone has it, `forget()` once it is done. */
-    reviewWithStep: { isThere: Boolean(existingReview), goes: setIsReviewGoing, forget: forgetReview },
-    reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
+    /** For a step that takes a review along (components/hires/SealedSteps.jsx): whether there is one already, `goes(isGoing)` while the phone has it, `keep(review)` while Junction41 can't store it, `over(unsaved)` once it is done. */
+    reviewWithStep: { isThere: Boolean(existingReview), goes: setIsReviewGoing, keep: keepUnsaved, over: reviewOver },
+    reviewWindow: { mounted: reviewMounted, shown: showReview, draft: reviewDraft, request: requestReview, close: closeReview },
   };
 }

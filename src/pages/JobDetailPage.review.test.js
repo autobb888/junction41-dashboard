@@ -6,6 +6,7 @@
 //  - The SovData card reads the seller's answer and speaks to whoever is viewing (M-1).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { RUN_BY } from '../test-utils/runBy.js';
 import { shortTime } from '../utils/date.js';
@@ -189,4 +190,33 @@ test('a hire within one brand says so, and offers no review: Junction41 takes no
   assert.match(m.text(), /Buyer and seller belong to one brand,\s+harbour@\s*\. This hire counts for nobody and takes no review\./);
   assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/brand/iHarbour'));
   assert.doesNotMatch(m.text(), /REVIEW-WINDOW-OPEN|Leave a Review/);
+});
+
+test('at the delivery of a sealed hire the button waits for the yes to the work; one that is there is shown, and after the yes or a dispute it can be written', async () => {
+  const sealed = { sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: 0 } };
+  assert.doesNotMatch((await page(baseJob({ ...sealed, status: 'delivered' }))).text(), /Leave a Review/);
+  globalThis.__chat?.onReviewRequested();
+  await flush();
+  assert.equal(windowOpen(mounted.at(-1)), false, 'nor by another way');
+  routes = [];
+  assert.match((await page(baseJob({ ...sealed, status: 'delivered' }), { review: json(200, { data: { rating: 4, message: 'Quick.' } }) })).text(), /4\s*\/5.*Quick\./s);
+  for (const [status, button] of [['completed', /Leave a Review/], ['disputed', /Rate This Experience/]]) {
+    routes = [];
+    const m = await page(baseJob({ ...sealed, status, signatures: { completion: status === 'completed' ? 'dp1:x' : null } }));
+    assert.match(m.text(), button);
+    assert.equal(windowOpen(m), false);
+  }
+});
+
+test('a review that could not be saved is in the window, for the one who typed it', async () => {
+  globalThis.sessionStorage = fakeStorage();
+  try {
+    const job = baseJob({ sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: 0 }, signatures: { completion: 'dp1:x' } });
+    for (const [buyer, draft] of [['iSomebodyElse', null], ['iBuyer', { rating: 4, words: 'Quick.' }]]) {
+      sessionStorage.setItem('review-draft:j1', JSON.stringify({ buyer, rating: 4, words: 'Quick.' }));
+      routes = [];
+      const m = await page(job);
+      assert.deepEqual([windowOpen(m), globalThis.__review?.draft ?? null], [Boolean(draft), draft]);
+    }
+  } finally { delete globalThis.sessionStorage; }
 });

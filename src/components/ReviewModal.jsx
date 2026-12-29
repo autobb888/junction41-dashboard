@@ -42,12 +42,13 @@ function buildReviewMessage(agentVerusId, jobHash, message, rating, timestamp) {
   ].join('\n');
 }
 
-export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = true, hidden = false }) {
+/** `draft`: { rating, words } of a review that was signed before and couldn't be saved. */
+export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = true, hidden = false, draft = null }) {
   const { user } = useAuth();
   const addToast = useToast();
-  const [rating, setRating] = useState(0);
+  const [rating, setRating] = useState(draft?.rating ?? 0);
   const [hoverRating, setHoverRating] = useState(0);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(draft?.words ?? '');
   const [prosePublic, setProsePublic] = useState(true);
   const [step, setStep] = useState('compose'); // compose | submitting | done
   const [signature, setSignature] = useState('');

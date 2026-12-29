@@ -8,8 +8,9 @@ import PhoneSays from './PhoneSays';
 /** A step that waits for the phone, as useStepRequest has it. The phone shows no words, so the page does, also those of a review, which it shows only within the text to sign. */
 export default function StepRequest({ request, onTakeBack }) {
   const { user } = useAuth();
-  useHold(request.is === 'asked' ? onTakeBack : null);
+  useHold(request.is === 'asked' && !request.isSaving ? onTakeBack : null);
   if (request.is === 'making') return <p role="status">Preparing it for your phone…</p>;
+  if (request.isSaving) return <p role="status">The work is accepted. Junction41 is still saving your review. Leave this page open for a moment.</p>;
   const { deeplink, lines, about, words, review, outage } = request;
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">

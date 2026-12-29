@@ -44,7 +44,7 @@ export function Accept({ job, draft, onDraft, onGo, onCancel }) {
       <Stars value={rating} onChange={(n) => onDraft({ ...draft, rating: n })} />
       {rating > 0 && (isPublic ? (
         <>
-          <Words label="Your words, if you want to write some" most={MOST.review} value={review} onChange={(typed) => onDraft({ ...draft, review: typed })} />
+          <Words label="Your words. Everybody can read them." most={MOST.review} value={review} onChange={(typed) => onDraft({ ...draft, review: typed })} />
           <ReviewReaders job={job} isPublic />
         </>
       ) : <p className="dataset-hint">{STARS_ONLY}</p>)}

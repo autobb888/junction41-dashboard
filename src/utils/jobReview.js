@@ -27,10 +27,16 @@ export function canLeaveReview(job) {
 /** The review of a sealed hire goes along with the yes to the work, in one scan. So before that nothing on the page asks for it. */
 export const comesWithYes = (job) => isSealed(job) && job.status === 'delivered';
 
+/** The buyer can leave a review on its own now. */
+export const offersReview = (job) => canLeaveReview(job) && !comesWithYes(job);
+
+/** The buyer of a sealed hire said yes to the work, and was asked for a review there. A hire that its time ended has no such yes. */
+const wasAsked = (job) => isSealed(job) && Boolean(job.signatures?.completion);
+
 /**
  * The review window may open by itself (task 6 fix round 1, I-5): a paid job whose outcome is not cancelled or
- * disputed. Those keep a button the buyer presses.
+ * disputed. Those keep a button the buyer presses, and so does a sealed hire that was accepted without a review.
  */
 export function shouldAutoOpenReview(job) {
-  return canLeaveReview(job) && !isNegativeJobOutcome(job.status) && !comesWithYes(job);
+  return offersReview(job) && !isNegativeJobOutcome(job.status) && !wasAsked(job);
 }

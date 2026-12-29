@@ -8,15 +8,15 @@ const NONE = { request: null, over: null, problem: null, end: null };
 /**
  * A later step of a sealed hire that the phone has to approve (src/hires/steps.js).
  *
- *   request    null, { is: 'making' }, or { is: 'asked', deeplink, lines, about, words, review, outage }
+ *   request    null, { is: 'making' }, or { is: 'asked', deeplink, lines, about, words, review, outage, isSaving }
  *   problem    why the last one didn't go, an error with a code
  *   end        how it ended without anything done: { is: 'ended', isSure }, or { is: 'dropped' } once it is taken back
  *   ask(step)  { action, text, amount, askId, review }. takeBack(): nobody confirms it any more
  *
- * `found`: one that waits from before a reload, or from another tab. `onDone(action, review)`: it is done. `review`: { isSaved, code } where one
- * went along with it.
+ * `found`: one that waits from before a reload, or from another tab. `onDone(action, saved, review)`: it is done. `saved`: { isSaved, code } where a
+ * `review` went along with it. `onUndone(review)`: nothing came of one with a review.
  */
-export function useStepRequest(jobId, { found, onDone }) {
+export function useStepRequest(jobId, { found, onDone, onUndone }) {
   const failed = useHireFailed();
   const [state, setState] = useState(NONE);
   const turn = useRef(0); // what an older turn still brings is dropped
@@ -31,7 +31,8 @@ export function useStepRequest(jobId, { found, onDone }) {
       setState({ ...NONE, request: { ...at, words: at.words ?? (at.deeplink === over ? request.words : null) } });
       return;
     }
-    if (at.is === 'done') onDone(at.action, at.review); // before the request goes: from then on the page may ask for a review
+    if (at.is === 'done') onDone(at.action, at.review, request?.review); // before the request goes: from then on the page may ask for a review
+    else if (request?.review) onUndone?.(request.review);
     setState({ ...NONE, over, problem: at.is === 'refused' ? at : null, end: ['ended', 'dropped'].includes(at.is) ? at : null });
     if (at.is === 'refused') failed(at, jobId);
   }

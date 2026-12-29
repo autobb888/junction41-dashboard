@@ -106,7 +106,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
       </section>
       {reviewWindow.mounted && (
         <ReviewModal
-          job={job} hidden={!reviewWindow.shown || !visible} canSubmit={canLeaveReview(job)}
+          job={job} hidden={!reviewWindow.shown || !visible} canSubmit={canLeaveReview(job)} draft={reviewWindow.draft}
           onClose={reviewWindow.close} onSubmitted={session.refreshWithReview}
         />
       )}
