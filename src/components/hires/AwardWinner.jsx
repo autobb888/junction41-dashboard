@@ -23,7 +23,7 @@ import Price from './Price';
 
 /**
  * Awarding a bounty to one of those who applied: their listing as it is now, what they are paid, and one scan. Their sealed hire is there as soon as the phone has
- * signed: `onAwarded(jobId)`. `onAsked(isAsked)`: whether the phone has it, for then nobody else can be chosen.
+ * signed: `onAwarded(jobId)`. `onAsked(isAsked)`: whether an award is being made or the phone has it, for then nobody else can be chosen.
  */
 export default function AwardWinner({ bountyId, application, onAsked, onAwarded }) {
   const { user } = useAuth();
@@ -35,7 +35,8 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
   const runBy = offer?.facts.runBy;
   const isAsked = order?.is === 'asked';
   useHold(isAsked ? takeBack : null);
-  useEffect(() => { onAsked(isAsked); return () => onAsked(false); }, [isAsked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isBusy = isAsked || order?.is === 'making';
+  useEffect(() => { onAsked(isBusy); return () => onAsked(false); }, [isBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="dataset-step award-winner" aria-label="Who is awarded">

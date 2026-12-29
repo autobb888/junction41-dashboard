@@ -102,7 +102,7 @@ export default function BountyDetailPage() {
   const [gone, setGone] = useState(false);
   const [hires, setHires] = useState({}); // { of: a bounty, ids: the hires that its award made }
   const [chosenId, setChosenId] = useState(null); // the application that is being awarded
-  const [isAsked, setIsAsked] = useState(false); // the phone has it
+  const [isAsked, setIsAsked] = useState(false); // an award is being made, or the phone has it
   const [applyMessage, setApplyMessage] = useState('');
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState(null);

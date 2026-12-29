@@ -191,6 +191,21 @@ test('the page was loaded again while the phone had it: the same winner is chose
   assert.deepEqual([server.hires.size, globalThis.__toasts], [1, ['Bounty awarded!']]);
 });
 
+test('while the award is being made nobody else can be ticked, and they can again when it did not get through', async () => {
+  await server.posts({ winners: 2, applicants: ALL });
+  const m = await open();
+  await m.tick(ada);
+  let arrive;
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = () => new Promise((r) => { arrive = r; });
+  await m.press(SIGN);
+  assert.ok(m.has('Preparing it for your phone…'));
+  assert.ok(m.box(ada).props.disabled && m.box(bo).props.disabled);
+  arrive({ status: 503, body: { error: { code: 'UNAVAILABLE' } } });
+  await settle();
+  assert.ok(!m.box(ada).props.disabled && !m.box(bo).props.disabled);
+  delete server.change['POST /v1/jobs/sealed-consent/challenge'];
+});
+
 test('nobody approved it in time, or Junction41 refused it: nobody was awarded, and the page says why', async () => {
   await server.posts({ applicants: ALL });
   const m = await open();
