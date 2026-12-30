@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAlarm } from '../context/AlarmContext';
 import { hireProblem } from '../hires/hireWorker.js';
 import { CANT_FORGET } from '../hires/keep';
-import { hadKey, markKey } from '../hires/keyMark';
+import { hadKey, markKey, markSignIn, signedInHere } from '../hires/keyMark';
 import { createSignIn } from '../hires/signIn';
 import { codeText, hireWords, isAlarm } from '../hires/words';
 import { useDialog } from '../hooks/useDialog';
@@ -51,8 +51,16 @@ function LeftHere({ of: { unsent, isOrder, isStuck }, onForget }) {
   );
 }
 
-/** The one sign-in window. `why`: what it says first, when something you pressed opened it (utils/whySignIn.js). */
-export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
+const nameOf = ({ verusId, identityName }) => identityName || verusId;
+
+/** What went wrong stands above the code or the form: they can be higher than the screen. Whoever is further down is brought to it. */
+const showIt = (problem) => problem?.scrollIntoView?.({ block: 'nearest' });
+
+/**
+ * The one sign-in window. `why`: what it says first, when something you pressed opened it (utils/whySignIn.js). `only`: who was away for a while. Then nobody
+ * else gets in here, and their scan is all it takes.
+ */
+export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null }) {
   const { login, leftHere, forgetHere } = useAuth();
   const alarm = useAlarm();
   const navigate = useNavigate();
@@ -65,8 +73,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showIdDropdown, setShowIdDropdown] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName } when wallet has signed, awaiting user confirm
+  const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName, isNewHere } when wallet has signed, awaiting user confirm
   const [confirming, setConfirming] = useState(false);
+  const isConfirming = useRef(false);
   // 'genreq' is Verus Mobile 1.1 sign-in (the default). 'legacy' is the older
   // LoginConsentRequest, selectable until 2027-01-15 (utils/walletProtocol).
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
@@ -98,7 +107,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
             const data = await res.json();
             if (data.data?.status === 'awaiting_confirm') {
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-              setPendingConfirm({ verusId: data.data.verusId, identityName: data.data.identityName });
+              signedBy(data.data);
             } else if (data.data?.status === 'expired') {
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               setError('Challenge expired — a fresh one was issued. Please sign again.');
@@ -126,8 +135,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
       setSubmitting(false);
       setPendingConfirm(null);
       setConfirming(false);
-      // While something of theirs waits in this browser, the key is here still.
-      wantsKey.current = !leftHere && !hireProblem() && (beginsHire(why) || hadKey());
+      // While something of theirs waits in this browser, the key is here still. In one where nobody has signed in yet, Junction41 would keep none.
+      wantsKey.current = !only && !leftHere && !hireProblem() && (hadKey() || (beginsHire(why) && signedInHere()));
       doFetchChallenge();
     } else {
       keyed.end();
@@ -149,7 +158,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
           hear(challenge.challengeId, data.data);
           if (data.data?.status === 'awaiting_confirm') {
             clearInterval(pollIntervalRef.current);
-            setPendingConfirm({ verusId: data.data.verusId, identityName: data.data.identityName });
+            signedBy(data.data);
           } else if (data.data?.status === 'expired') {
             clearInterval(pollIntervalRef.current);
             setError(afterRefused(data.data.answerRefused, 'Challenge expired — a fresh one was issued. Please sign again.'));
@@ -249,8 +258,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
     setSubmitting(true);
     setError('');
     try {
-      await login(challenge.challengeId, verusId, signature);
-      saveRecentId(verusId);
+      await login(challenge.challengeId, only?.verusId ?? verusId, signature);
+      if (!only) saveRecentId(verusId);
+      markSignIn();
       onSuccess?.();
     } catch (err) {
       setError(err.message || 'Sign-in failed — a fresh challenge was issued. Please sign again.');
@@ -261,8 +271,20 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
     }
   }
 
+  /** The wallet has signed the code. */
+  function signedBy(who) {
+    if (only && who.verusId !== only.verusId) {
+      setError(`That was ${nameOf(who)}. Only ${nameOf(only)} can go on here. Scan the new code with ${nameOf(only)}.`);
+      doFetchChallenge(undefined, true);
+      return;
+    }
+    setPendingConfirm({ verusId: who.verusId, identityName: who.identityName, isNewHere: who.isNewHere });
+    if (only) handleConfirm();
+  }
+
   async function handleConfirm() {
-    if (!challenge?.challengeId) return;
+    if (!challenge?.challengeId || isConfirming.current) return;
+    isConfirming.current = true;
     setConfirming(true);
     setError('');
     try {
@@ -272,16 +294,18 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error?.message || 'Could not complete sign-in');
+      markSignIn();
       if (challenge.asksKey && await keyed.take(challenge.challengeId)) markKey(true);
       onSuccess?.();
     } catch (err) {
       setError(err.message);
     } finally {
+      isConfirming.current = false;
       setConfirming(false);
     }
   }
 
-  const userIdForCommand = verusId
+  const userIdForCommand = only ? only.verusId : verusId
     ? (verusId.endsWith('@') ? verusId : verusId + '@')
     : 'YOUR_ID@';
 
@@ -315,12 +339,14 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
           <button onClick={onClose} className="text-gray-400 hover:text-white text-xl transition-colors" aria-label="Close">✕</button>
         </div>
 
-        {why && <p className="px-6 pt-4 text-sm text-gray-200">{why}</p>}
+        {why && <p className="px-6 pt-4 text-sm text-gray-200">{why}{only && <>{' Sign in as '}<strong className="break-all">{nameOf(only)}</strong>.</>}</p>}
         {leftHere && <LeftHere of={leftHere} onForget={forgetHere} />}
-        <div className="px-6 py-3 border-b border-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="text-gray-300 text-sm">No VerusID yet?</p>
-          <button type="button" className="btn-secondary py-2 px-4" onClick={() => { onClose?.(); navigate('/get-id'); }}>Get a free VerusID</button>
-        </div>
+        {!only && (
+          <div className="px-6 py-3 border-b border-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="text-gray-300 text-sm">No VerusID yet?</p>
+            <button type="button" className="btn-secondary py-2 px-4" onClick={() => { onClose?.(); navigate('/get-id'); }}>Get a free VerusID</button>
+          </div>
+        )}
 
         {/* Consent header */}
         {challenge && (
@@ -351,6 +377,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
         )}
 
         <div className="p-6">
+          {error && (
+            <div ref={showIt} id="auth-form-error" role="alert" className="mb-4 p-3 bg-red-900/30 border border-red-800 rounded-lg text-red-400 text-sm">
+              {error}
+            </div>
+          )}
           {loading && !error && (
             <div className="flex items-center justify-center py-8" role="status" aria-label="Loading">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-verus-blue"></div>
@@ -402,7 +433,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   <div className="relative">
                     <input
                       type="text"
-                      value={verusId}
+                      value={only ? nameOf(only) : verusId}
+                      readOnly={Boolean(only)}
+                      aria-label="Your VerusID"
                       onChange={(e) => { setVerusId(e.target.value); setShowIdDropdown(true); }}
                       onFocus={() => setShowIdDropdown(true)}
                       onBlur={() => setTimeout(() => setShowIdDropdown(false), 150)}
@@ -411,7 +444,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                       autoComplete="off"
                       required
                     />
-                    {showIdDropdown && filteredIds.length > 0 && (
+                    {showIdDropdown && !only && filteredIds.length > 0 && (
                       <div className="absolute z-10 top-full left-0 right-0 mt-1 bg-gray-900 border border-gray-600 rounded-lg shadow-xl overflow-hidden">
                         {filteredIds.map(id => (
                           <button
@@ -436,7 +469,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   />
                   <button
                     type="submit"
-                    disabled={submitting || !verusId || !signature}
+                    disabled={submitting || !(only || verusId) || !signature}
                     className="w-full py-3 bg-verus-blue hover:bg-blue-600 text-white font-medium rounded-lg transition-colors disabled:opacity-50"
                   >
                     {submitting ? 'Verifying...' : 'Sign In'}
@@ -474,6 +507,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   >
                     {confirming ? 'Signing in…' : `Continue as ${pendingConfirm.identityName || pendingConfirm.verusId}`}
                   </button>
+                  {pendingConfirm.isNewHere && (
+                    <p className="text-sm text-gray-300 mt-3">
+                      This VerusID hasn&apos;t signed in at this browser before, or not for a while, so the key that reads your hires isn&apos;t here yet. You&apos;re asked for it, with one more scan, when you need it.
+                    </p>
+                  )}
                   <p className="text-xs text-gray-500 mt-3">Not you? Close this dialog and start over.</p>
                 </div>
               ) : challenge.asksKey ? (
@@ -564,12 +602,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
             </div>
             );
           })()}
-
-          {error && (
-            <div id="auth-form-error" role="alert" className="mt-4 p-3 bg-red-900/30 border border-red-800 rounded-lg text-red-400 text-sm">
-              {error}
-            </div>
-          )}
         </div>
       </div>
     </div>

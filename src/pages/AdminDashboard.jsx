@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiFetch } from '../utils/api';
+import { AWAY, isAway } from '../utils/away';
 import { useToast } from '../components/Toast';
+import WasAway from '../components/WasAway';
 import SovguardAdmin from '../components/SovguardAdmin';
 import BrandChecks from '../components/BrandChecks';
 import MoneyToSendBack from '../components/MoneyToSendBack';
@@ -126,6 +128,10 @@ export default function AdminDashboard() {
         apiFetch('/v1/services/categories'),
       ]);
 
+      if (await isAway(statsRes)) {
+        setError(AWAY);
+        return;
+      }
       if (statsRes.status === 403) {
         setError('Access denied. Your VerusID is not in the admin list.');
         setLoading(false);
@@ -193,6 +199,8 @@ export default function AdminDashboard() {
       </div>
     );
   }
+
+  if (error === AWAY) return <div className="min-h-[60vh] flex flex-col items-center justify-center text-center"><WasAway onAgain={fetchData} /></div>;
 
   if (error) {
     return (

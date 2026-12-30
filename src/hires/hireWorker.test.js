@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { idOf } from '../test-utils/phone.js';
+import { setScan } from '../utils/away.js';
+import { hearUse } from '../utils/lastUse.js';
 import { askHires, hireProblem, signInWorker, stopHires } from './hireWorker.js';
 
 let workers;
@@ -89,20 +91,37 @@ test('what this browser lacks for a sealed hire', () => {
 test('the worker file and this one speak the same messages', async (t) => {
   const wasm = fs.readFileSync(new URL('../sovdata/veruszsupport_bg.wasm', import.meta.url));
   const server = hireServer({ person: idOf('a buyer'), now: Date.now });
-  t.mock.method(globalThis, 'fetch', (url, options) => (String(url).startsWith('data:') ? Promise.resolve(new Response(wasm)) : server.fetch(url, options)));
+  let isAway = false;
+  const said = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (String(url).startsWith('data:')) return new Response(wasm);
+    said.push(Number(new Headers(options.headers).get('X-J41-Unused')));
+    return isAway ? new Response('{"error":{"code":"SESSION_NOT_FRESH"}}', { status: 403 }) : server.fetch(url, options);
+  });
   const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', { value: { locks: tinyLocks() }, configurable: true, writable: true });
-  t.after(() => { Object.defineProperty(globalThis, 'navigator', was); delete globalThis.self; });
+  t.after(() => { setScan(null); Object.defineProperty(globalThis, 'navigator', was); delete globalThis.self; });
   globalThis.Worker = class {
     constructor() {
-      const scope = { postMessage: (reply) => this.onmessage({ data: structuredClone(reply) }) };
+      const scope = {
+        postMessage: (reply) => this.onmessage({ data: structuredClone(reply) }),
+        get fetch() { return globalThis.fetch; },
+        set fetch(as) { globalThis.fetch = as; },
+      };
       globalThis.self = scope;
       this.scope = loadModule('hires/hire.worker.js').then(() => scope);
     }
     async postMessage(message) { (await this.scope).onmessage({ data: structuredClone(message) }); }
     terminate() {}
   };
+  hearUse(Date.now() - 20 * 60_000); // nobody has used the page since, and it asks by itself
   assert.equal((await askHires('key')).is, 'none');
+  assert.ok(said.length > 0 && said.every((seconds) => seconds >= 1200 && seconds < 1260), String(said));
+  isAway = true; // for more than an hour: the page opens the sign-in window, and the worker goes on where it was
+  let windows = 0;
+  setScan(async () => { windows += 1; isAway = false; return true; });
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // or the time limit of what is sent again holds this file for 30 seconds
   assert.equal((await askHires('askKey')).is, 'asked');
+  assert.equal(windows, 1);
   await assert.rejects(askHires('nothing'), { code: 'WORKER_FAULT' });
 });

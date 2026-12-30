@@ -16,7 +16,7 @@ const NONE_YET = 'a name that is being registered now, so nothing can be noted a
 const WITHOUT = {
   'components/AgentAvatar.jsx': { name: 'the first letters of a name, as the picture beside it' },
   'components/ApiEndpointPanel.jsx': { sellerVerusId: SIGNED },
-  'components/AuthModal.jsx': { 'pendingConfirm.identityName ×2': ME, 'pendingConfirm.verusId ×2': ME },
+  'components/AuthModal.jsx': { 'pendingConfirm.identityName ×2': ME, 'pendingConfirm.verusId ×2': ME, who: 'who scanned a moment ago with a phone of their own, and is not let in' },
   'components/BountyListingPicker.jsx': { 's.name': THING },
   'components/BrandChecks.jsx': {
     'accountText(row) ×2': 'the answer to a press in the row that has the badge', 'accountText({ id: typed, name: data?.name })': 'what the operator typed a moment ago',

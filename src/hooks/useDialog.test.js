@@ -44,6 +44,7 @@ test('Tab goes round at both ends, also from something it does not stop at, and 
   assert.deepEqual(forward, { window: null, above: null, first: null, second: 'first', below: 'first' });
   const back = Object.fromEntries(['window', 'above', 'first', 'second', 'below'].map((at) => [at, press(m, at, { shiftKey: true })]));
   assert.deepEqual(back, { window: 'second', above: 'second', first: 'second', second: null, below: null });
+  m.unmount();
 });
 
 test('a fold-out is a stop, and what is folded away in it is none', () => {
@@ -72,4 +73,19 @@ test('one that is hidden takes no focus and no key, and lets the page scroll', (
   assert.deepEqual(is(), [1, 'window', 'hidden']);
   m.rerender({ shown: false });
   assert.deepEqual(is(), [0, undefined, 'scrolls']);
+});
+
+test('a window over another one, like the sign-in for somebody who was away: Escape closes only that one, and the one below keeps what is typed in it', () => {
+  const press_ = (key) => { for (const hears of [...keys]) hears({ key, preventDefault() {} }); };
+  const gone = [];
+  const below = mount({ onClose() { gone.push('below'); } }, { focus: true });
+  const above = mount({ onClose() { gone.push('above'); } }, { focus: true });
+  press_('Escape');
+  assert.deepEqual(gone, ['above']);
+  above.unmount();
+  assert.equal(globalThis.document.body.style.overflow, 'hidden', 'the page behind still doesn\'t scroll');
+  press_('Escape');
+  assert.deepEqual(gone, ['above', 'below']);
+  below.unmount();
+  assert.equal(globalThis.document.body.style.overflow, '');
 });

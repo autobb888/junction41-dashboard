@@ -10,6 +10,7 @@ export default function SignInWithKey({ challenge: { deeplink, expiresAt }, onOn
   return (
     <div className="space-y-3 text-sm text-gray-200">
       <p>One scan signs you in and makes the key that reads your hires in this browser. The key can&apos;t spend anything.</p>
+      <p>That goes for a VerusID that has signed in here before. With another one you&apos;re signed in too, and asked for the key when you need it.</p>
       <p>The wallet speaks only of an “Encryption Key Request”, and it takes the first VerusID that it finds. Look at the name there, and choose yours.</p>
       <p>Approve only if this page&apos;s address is <strong>{SITE_HOST}</strong>: the scan signs you in too.</p>
       <WalletRequest makesKey deeplink={safeWalletDeeplink(deeplink)} name="your VerusID" isAnswered={isAnswered} answerRefused={answerRefused} />

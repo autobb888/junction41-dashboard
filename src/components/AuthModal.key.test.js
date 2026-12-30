@@ -10,6 +10,7 @@ import { WHY_SIGN_IN } from '../utils/whySignIn.js';
 
 const PERSON = idOf('a buyer');
 const MARK = 'j41_had_hire_key';
+const SIGNED_IN = 'j41_signed_in_here';
 const SOURCE = `
   import { createElement } from 'react';
   import AlarmProvider from './components/Alarms';
@@ -27,9 +28,9 @@ let server, idb, clock, mounted, kept, workers, done, withKey;
 const realFetch = globalThis.fetch;
 beforeEach(async () => {
   clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
-  server = hireServer({ person: null, now: () => Date.now() });
+  server = hireServer({ person: null, now: () => Date.now(), known: [PERSON] }); // they have signed in here before
   globalThis.fetch = (...a) => server.fetch(...a);
-  [idb, mounted, kept, workers, done] = [tinyIdb(), [], new Map(), [], 0];
+  [idb, mounted, kept, workers, done] = [tinyIdb(), [], new Map([[SIGNED_IN, '1']]), [], 0];
   globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
   globalThis.window = { crypto, location: { origin: 'http://x', href: 'http://x/', host: 'x' }, addEventListener() {}, removeEventListener() {} }; // the library takes its chance from there
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: { style: {} } };
@@ -80,6 +81,7 @@ test('a sign-in that begins with a hire: one code, one scan, and the key is in t
   assert.equal(code(m), last().deeplink);
   assert.equal(m.hosts().find((n) => n.type === 'a' && /Open in Verus Mobile/.test(m.textOf(n))).props.href, last().deeplink);
   assert.match(m.text(), /One scan signs you in and makes the key that reads your hires in this browser\. The key can't spend anything\./);
+  assert.match(m.text(), /That goes for a VerusID that has signed in here before\. With another one you're signed in too, and asked for the key when you need it\./);
   assert.match(m.text(), /The wallet speaks only of an .Encryption Key Request., and it takes the first VerusID that it finds\. Look at the name there, and choose yours\./);
   assert.match(m.text(), /Approve only if this page's address is junction41\.io ?: the scan signs you in too\./);
   assert.match(m.text(), /Enable experimental deeplinks/);
@@ -88,6 +90,7 @@ test('a sign-in that begins with a hire: one code, one scan, and the key is in t
   await scan();
   assert.equal(done, 0);
   assert.deepEqual(keys(), []);
+  assert.doesNotMatch(m.text(), /hasn't signed in at this browser/);
   await press(m, 'Continue as a person');
   assert.equal(done, 1);
   assert.deepEqual(keys(), ['root/11']);
@@ -107,6 +110,45 @@ test('a purchase begins with it too; anywhere else a sign-in stays a sign-in, bu
   server.asked.length = 0;
   await modal({ why: '' });
   assert.deepEqual(asked(), ['POST']);
+});
+
+test('nobody has signed in at this browser yet: the sign-in alone, so that nobody scans for a key that is thrown away. The next time here it is one scan for both', async () => {
+  kept.clear();
+  server.known.clear();
+  const m = await modal();
+  assert.deepEqual([asked(), workers.length], [['GET'], 0]);
+  assert.doesNotMatch(m.text(), /Encryption Key Request|key that reads your hires/);
+  await scan(PERSON, null);
+  assert.doesNotMatch(m.text(), /hasn't signed in at this browser/, 'no key was spoken of, so nothing has to be said');
+  await press(m, 'Continue as a person');
+  assert.deepEqual([done, server.person, kept.has(MARK)], [1, PERSON, false]);
+  m.unmount();
+  const again = await modal();
+  assert.deepEqual(asked(), ['GET', 'POST']);
+  await scan();
+  await press(again, 'Continue as a person');
+  assert.deepEqual([done, keys()], [2, ['root/11']]);
+});
+
+test('a command signs in here as well: the next time it is one scan', async () => {
+  kept.clear();
+  const m = await modal();
+  await press(m, 'Advanced (CLI)');
+  const fill = (n, value) => n.props.onChange({ target: { value } });
+  fill(m.find((n) => n.props?.['aria-label'] === 'Your VerusID'), 'ann@');
+  fill(m.find((n) => n.type === 'textarea'), 'a signature');
+  await settle();
+  await m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} });
+  assert.deepEqual([done, kept.get(SIGNED_IN)], [1, '1']);
+});
+
+test('somebody who is new at a browser that others use: signed in, told that the key comes later, and none is here', async () => {
+  const m = await modal();
+  assert.deepEqual(asked(), ['POST']);
+  await scan(idOf('somebody new here'));
+  assert.match(m.text(), /Continue as a person.*This VerusID hasn't signed in at this browser before, or not for a while, so the key that reads your hires isn't here yet\. You're asked for it, with one more scan, when you need it\./);
+  await press(m, 'Continue as a person');
+  assert.deepEqual([done, server.person, keys(), kept.has(MARK), workers.every((w) => w.isStopped)], [1, idOf('somebody new here'), [], false, true]);
 });
 
 test('while something in this browser waits for whoever was signed in, its key is here still, so none is asked for', async () => {
@@ -181,6 +223,7 @@ test('another VerusID than one\'s own: its name stands there, and closing the wi
 
 test('whatever keeps the key from being asked for, there is a plain sign-in: an older server, this browser, a worker that dies, a slow download', async () => {
   const cases = {
+    'a browser that the server doesn\'t know any more': () => { server.known.clear(); },
     'an older server': () => { server.change['POST /auth/consent/challenge'] = () => ({ status: 404, body: { message: 'Route POST:/auth/consent/challenge not found' } }); },
     'this browser': () => { globalThis.__lacks = 'no-locks'; },
     'no worker': () => { globalThis.__worker = () => { throw Object.assign(new Error('no-worker'), { code: 'no-worker' }); }; },
@@ -206,7 +249,7 @@ test('whatever keeps the key from being asked for, there is a plain sign-in: an 
     server.change = {};
     server.person = null;
   }
-  assert.equal(done, 5);
+  assert.equal(done, 6);
 });
 
 test('a code that asks for something else than this browser did isn\'t shown: it is said, and a plain sign-in is there', async () => {

@@ -21,7 +21,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
     'STEP_TEXT_WRONG', 'NOT_ON_A_PHONE', 'REASON_FRAME_MISSING', 'WORDS_FRAME_MISSING', 'MINUTES_DIFFER', 'INVALID_TIMESTAMP', 'INVALID_STATUS', 'INVALID_STATE', 'STATE_CONFLICT', 'CONFLICT',
     'REQUEST_CHANGED', 'DISPUTE_CHANGED', 'DISPUTE_EXISTS', 'DISPUTE_ANSWERED', 'NOT_DISPUTED', 'NO_REWORK_OFFER', 'REVIEW_WINDOW_EXPIRED', 'PAYMENT_HOLD', 'PAYMENT_NOT_MINED', 'HIRE_PAYMENT_UNSETTLED',
     'REWORK_COST_ABOVE_MAXIMUM', 'REWORK_COST_BELOW_MINIMUM', 'AMOUNT_EXCEEDS_SERVICE_PRICE', 'IDENTITY_REVOKED', 'INVALID_SIGNATURE', 'VERIFICATION_UNAVAILABLE',
-    'REVIEW_TOO_LONG', 'RATING_ALREADY_SET', 'NO_REVIEWABLE_JOB',
+    'REVIEW_TOO_LONG', 'RATING_ALREADY_SET', 'NO_REVIEWABLE_JOB', 'SESSION_NOT_FRESH',
     ...codesIn('hireWorker.js', /'(no-[a-z]+)'/g), 'WORKER_FAULT', 'FORGOTTEN', 'KEY_ANSWER_WRONG', 'HIRE_KEY_NOT_HERE', 'NOT_FOUND', 'UNREACHABLE', 'RATE_LIMITED', 'CHAIN_SYNCING', 'SEAL_OPEN_FAILED', 'SEAL_SPENDING_KEY',
   ].filter((code) => code && code !== 'STOPPED');
   for (const code of ['SIGNED_OUT', 'OTHER_PERSON', 'KEY_REQUEST_WRONG', 'WORKER_FAILED', 'no-locks', 'LISTING_GONE', 'BEING_UPDATED', 'HIRE_VIEW_DIFFERS', 'PAY_NOBODY', 'SIGN_REQUEST_WRONG', 'SELLER_REVOKED', 'SELLER_KEY_WRONG', 'CLOCK_WRONG', 'ORDER_FACTS_WRONG', 'HIRE_ASK_AGAIN']) assert.ok(thrown.includes(code), code);
@@ -31,6 +31,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
     assert.ok(!text.includes(code), code);
   }
   assert.match(hireWords({ code: 'constructor' }, 'mia@'), /constructor/);
+  assert.equal(hireWords({ code: 'SESSION_NOT_FRESH' }), 'You were away for a while. Scan once to go on.');
 });
 
 test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {

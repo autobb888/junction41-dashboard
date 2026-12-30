@@ -11,7 +11,7 @@ const PROBE = `
   import { AuthProvider, useAuth } from './context/AuthContext';
   function Who() { const { user, loading } = useAuth(); return loading ? 'loading' : user ? 'in as ' + user.verusId : 'out'; }
   export default function Probe() { return createElement(AuthProvider, null, createElement(Who)); }`;
-const STUBS = { 'utils/api': 'export function setSessionExpiredHandler() {}' };
+const STUBS = { 'utils/api': 'export function setSessionExpiredHandler() {}', 'utils/lastUse': 'export const tellOfUse = (tell) => { globalThis.__tell = tell; }; export const lastUse = () => 0; export const withUse = (options) => options; export const hearUse = () => {};' };
 const answer = (status, data) => async () => ({ ok: status < 400, status, json: async () => ({ data }) });
 const SIGNED_IN = answer(200, { authenticated: true, verusId: 'iMe', identityName: 'me' });
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -49,6 +49,21 @@ test('a check that fails on the way does not sign you out, and the next one stil
   assert.equal(m.text(), 'in as iMe', 'a proxy page instead of an answer');
   await keepalive(answer(200, { authenticated: false }));
   assert.equal(m.text(), 'out', 'the session ended');
+});
+
+test('somebody signed in uses the page: Junction41 hears it although nothing else was asked, and nothing is drawn anew', async () => {
+  let asked = 0;
+  session = () => { asked += 1; return SIGNED_IN(); };
+  const m = await open();
+  assert.equal(asked, 1);
+  globalThis.__tell();
+  await flush();
+  assert.equal(asked, 2);
+  assert.equal(m.text(), 'in as iMe');
+  session = answer(200, { authenticated: false });
+  await keepalive(session);
+  assert.equal(m.text(), 'out');
+  assert.equal(globalThis.__tell, null, 'nobody is there to speak of');
 });
 
 test('a 401 signs you out; with nobody signed in, a failed check leaves it that way', async () => {
@@ -476,4 +491,81 @@ test('a browser that can\'t delete it says so to whoever was signed in, and not 
   mounted = (await loadForMount(null, { source: SALE_PROBE, stubs: SALE_STUBS }))({});
   await tabsHeard();
   assert.deepEqual([globalThis.__auth.showAuthModal, globalThis.__auth.leftHere], [false, null]);
+});
+
+// ── Away for more than an hour ──
+const AWAY_PROBE = `
+  import { createElement } from 'react';
+  import { AuthProvider, useAuth } from './context/AuthContext';
+  function Who() {
+    const { user, isAdmin, showAuthModal, signInWhy, only, signedInAgain, setShowAuthModal, login } = useAuth();
+    globalThis.__does = { signedInAgain, setShowAuthModal, login };
+    return [user?.verusId ?? 'nobody', isAdmin && 'operator', showAuthModal && 'window: ' + signInWhy, only && 'only ' + only.verusId + ' ' + only.identityName].filter(Boolean).join(' | ');
+  }
+  export default function Probe() { return createElement(AuthProvider, null, createElement(Who)); }`;
+const WINDOW = 'window: You were away for a while. Scan once to go on.';
+/** The page, and what a press would ask of it. The scan is asked for as the module of the page itself does. */
+async function away() {
+  mounted = (await loadForMount(null, { source: AWAY_PROBE, stubs: { ...STUBS, 'utils/away': 'export const NOT_FRESH = "SESSION_NOT_FRESH"; export const AWAY = "You were away for a while. Scan once to go on."; export const setScan = (open) => { globalThis.__scan = open; };' } }))({});
+  await flush();
+  return mounted;
+}
+
+test('away for more than an hour: the window says why, takes only the one who is signed in here, and what waits hears that they did', async () => {
+  const m = await away();
+  const asked = globalThis.__scan();
+  await flush();
+  assert.equal(m.text(), `iMe | ${WINDOW} | only iMe me`);
+  globalThis.__does.signedInAgain();
+  globalThis.__does.setShowAuthModal(false);
+  assert.equal(await asked, true);
+  await flush();
+  assert.equal(m.text(), 'iMe');
+});
+
+test('the window is closed, or the session ends, or somebody signs out in another tab: what waits hears that they didn\'t', async () => {
+  for (const [end, now] of [
+    [() => globalThis.__does.setShowAuthModal(false), /^iMe$/],
+    [() => keepalive(answer(200, { authenticated: false })), /^nobody/],
+    [() => { for (const hears of otherTabs) hears({ key: 'j41-signed-out' }); }, /./],
+  ]) {
+    session = SIGNED_IN;
+    const m = await away();
+    const asked = globalThis.__scan();
+    await flush();
+    end();
+    await flush();
+    assert.equal(await Promise.race([asked, new Promise((r) => { setTimeout(r, 20, 'still waits'); })]), false);
+    assert.doesNotMatch(m.text(), /only iMe/);
+    assert.match(m.text(), now);
+    m.unmount();
+  }
+  mounted = null;
+});
+
+test('before the page knows who is signed in, it asks first', async () => {
+  let say;
+  session = () => new Promise((resolve) => { say = resolve; });
+  const m = await away();
+  const first = say; // the page's own question is still under way
+  const asked = globalThis.__scan();
+  say(await SIGNED_IN());
+  await flush();
+  first(await SIGNED_IN());
+  await flush();
+  assert.match(m.text(), /window: You were away/);
+  globalThis.__does.setShowAuthModal(false);
+  assert.equal(await asked, false);
+});
+
+test('an operator who was away is still shown the way to their pages, and the page doesn\'t ask for a scan by itself', async () => {
+  const [was, options] = [globalThis.fetch, []];
+  globalThis.fetch = (url, how) => {
+    if (!String(url).includes('admin-stats')) return was(url, how);
+    options.push(how);
+    return Promise.resolve({ ok: false, status: 403, json: async () => ({ error: { code: 'SESSION_NOT_FRESH' } }) });
+  };
+  const m = await away();
+  assert.equal(m.text(), 'iMe | operator');
+  assert.deepEqual(options.map((o) => o.isQuiet), [true]);
 });
