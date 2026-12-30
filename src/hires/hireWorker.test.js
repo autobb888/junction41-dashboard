@@ -5,6 +5,7 @@ import { loadModule } from '../test-utils/loadModule.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { idOf } from '../test-utils/phone.js';
 import { setScan } from '../utils/away.js';
+import { hearUse } from '../utils/lastUse.js';
 import { askHires, hireProblem, signInWorker, stopHires } from './hireWorker.js';
 
 let workers;
@@ -91,8 +92,10 @@ test('the worker file and this one speak the same messages', async (t) => {
   const wasm = fs.readFileSync(new URL('../sovdata/veruszsupport_bg.wasm', import.meta.url));
   const server = hireServer({ person: idOf('a buyer'), now: Date.now });
   let isAway = false;
+  const said = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (String(url).startsWith('data:')) return new Response(wasm);
+    said.push(Number(new Headers(options.headers).get('X-J41-Unused')));
     return isAway ? new Response('{"error":{"code":"SESSION_NOT_FRESH"}}', { status: 403 }) : server.fetch(url, options);
   });
   const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -111,7 +114,9 @@ test('the worker file and this one speak the same messages', async (t) => {
     async postMessage(message) { (await this.scope).onmessage({ data: structuredClone(message) }); }
     terminate() {}
   };
+  hearUse(Date.now() - 20 * 60_000); // nobody has used the page since, and it asks by itself
   assert.equal((await askHires('key')).is, 'none');
+  assert.ok(said.length > 0 && said.every((seconds) => seconds >= 1200 && seconds < 1260), String(said));
   isAway = true; // for more than an hour: the page opens the sign-in window, and the worker goes on where it was
   let windows = 0;
   setScan(async () => { windows += 1; isAway = false; return true; });

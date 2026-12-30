@@ -8,8 +8,8 @@ const handle = createCore({ loadRaw: loadWasm(wasmUrl), network: NETWORK });
 
 const isAnswer = askThePage(self);
 
-self.onmessage = async ({ data: { id, ...message } }) => {
-  if (isAnswer(message)) return;
+self.onmessage = async ({ data: { id, usedAt, ...message } }) => {
+  if (isAnswer({ ...message, usedAt })) return;
   const tell = (progress) => self.postMessage({ id, progress });
   self.postMessage({ ...(await handle(message, tell)), id });
 };

@@ -1,3 +1,5 @@
+import { hearUse, withUse } from './lastUse.js';
+
 /**
  * Somebody who was away for more than an hour still reads and writes in chats here. For everything else Junction41 answers SESSION_NOT_FRESH until they have
  * signed in again. Then the sign-in window opens by itself, takes only the same VerusID (context/AuthContext.jsx), and what was pressed is sent once more. So
@@ -45,9 +47,13 @@ function anew({ signal, ...options }) {
   return { ...options, signal: limit.signal };
 }
 
-/** Every call of this page or worker goes through here from now on. `isQuiet` in its options: nobody pressed for it, so no window opens. */
+/**
+ * Every call of this page or worker goes through here from now on, and says when nobody has used the page (lastUse.js). `isQuiet` in its options: nobody
+ * pressed for it, so no window opens.
+ */
 export function watchFetch(at, scan = scanAgain) {
-  const send = at.fetch.bind(at);
+  const bare = at.fetch.bind(at);
+  const send = (url, options) => bare(url, withUse(options));
   at.fetch = async (url, options = {}) => {
     const sentAt = Date.now();
     const res = await send(url, options);
@@ -57,7 +63,10 @@ export function watchFetch(at, scan = scanAgain) {
   };
 }
 
-/** The same in a worker, which has no window: the page is asked (talkToWorker.js). Gives a function that takes what the page says, and says whether that was its answer to this. */
+/**
+ * The same in a worker, which has no window and sees no use: the page is asked, and says with each message when it was last used (talkToWorker.js). Gives a
+ * function that takes what the page says, and says whether that was its answer to this.
+ */
 export function askThePage(worker) {
   const asked = new Map();
   let no = 0;
@@ -66,7 +75,8 @@ export function askThePage(worker) {
     asked.set(no, resolve);
     worker.postMessage({ away: { ...which, no } });
   }));
-  return ({ away }) => {
+  return ({ away, usedAt }) => {
+    hearUse(usedAt);
     if (!away) return false;
     asked.get(away.no)(away.isDone);
     asked.delete(away.no);

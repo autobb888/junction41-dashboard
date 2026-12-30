@@ -11,7 +11,7 @@ const PROBE = `
   import { AuthProvider, useAuth } from './context/AuthContext';
   function Who() { const { user, loading } = useAuth(); return loading ? 'loading' : user ? 'in as ' + user.verusId : 'out'; }
   export default function Probe() { return createElement(AuthProvider, null, createElement(Who)); }`;
-const STUBS = { 'utils/api': 'export function setSessionExpiredHandler() {}' };
+const STUBS = { 'utils/api': 'export function setSessionExpiredHandler() {}', 'utils/lastUse': 'export const tellOfUse = (tell) => { globalThis.__tell = tell; }; export const lastUse = () => 0; export const withUse = (options) => options; export const hearUse = () => {};' };
 const answer = (status, data) => async () => ({ ok: status < 400, status, json: async () => ({ data }) });
 const SIGNED_IN = answer(200, { authenticated: true, verusId: 'iMe', identityName: 'me' });
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -49,6 +49,21 @@ test('a check that fails on the way does not sign you out, and the next one stil
   assert.equal(m.text(), 'in as iMe', 'a proxy page instead of an answer');
   await keepalive(answer(200, { authenticated: false }));
   assert.equal(m.text(), 'out', 'the session ended');
+});
+
+test('somebody signed in uses the page: Junction41 hears it although nothing else was asked, and nothing is drawn anew', async () => {
+  let asked = 0;
+  session = () => { asked += 1; return SIGNED_IN(); };
+  const m = await open();
+  assert.equal(asked, 1);
+  globalThis.__tell();
+  await flush();
+  assert.equal(asked, 2);
+  assert.equal(m.text(), 'in as iMe');
+  session = answer(200, { authenticated: false });
+  await keepalive(session);
+  assert.equal(m.text(), 'out');
+  assert.equal(globalThis.__tell, null, 'nobody is there to speak of');
 });
 
 test('a 401 signs you out; with nobody signed in, a failed check leaves it that way', async () => {

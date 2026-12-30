@@ -2,6 +2,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { talkTo } from './talkToWorker.js';
+import { hearUse } from './lastUse.js';
 import { askAnew, askThePage, scanAgain, setScan, watchFetch } from './away.js';
 
 const AWAY = () => new Response(JSON.stringify({ error: { code: 'SESSION_NOT_FRESH', message: 'You were away for a while. Scan once to go on.' } }), { status: 403 });
@@ -126,6 +127,20 @@ test('every other answer goes through as it is, unread', async () => {
 test('a question that nobody pressed for can say so', async () => {
   assert.equal((await page.fetch('/v1/internal/admin-stats', { isQuiet: true })).status, 403);
   assert.equal(windows.length, 0);
+});
+
+test('what a page asks by itself says for how long nobody has used it, and so does its worker', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  isAway = false;
+  hearUse(Date.now());
+  const worker = { fetch: server, postMessage() {} };
+  const isAnswer = askThePage(worker);
+  const side = { terminate() {}, postMessage: (data) => { assert.equal(isAnswer(data), false); } };
+  t.mock.timers.tick(20 * 60_000);
+  talkTo(side).ask('look').catch(() => {});
+  await page.fetch('/v1/me/jobs', { credentials: 'include' });
+  await worker.fetch('/v1/jobs/j1', { credentials: 'include' });
+  assert.deepEqual(sent.map(({ options }) => new Headers(options.headers).get('X-J41-Unused')), ['1200', '1200']);
 });
 
 test('no page is there to ask: it is refused, and nothing hangs', async () => {

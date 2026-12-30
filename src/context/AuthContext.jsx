@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
 import { AWAY, NOT_FRESH, setScan } from '../utils/away';
+import { tellOfUse } from '../utils/lastUse';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, isDraftInATab, sayDrafts, saySignOut } from '../utils/saleKey';
 import { dropDraft } from '../utils/oldDraft';
@@ -166,6 +167,13 @@ export function AuthProvider({ children }) {
     }, KEEPALIVE_MS);
     return () => clearInterval(id);
   }, [user, checkSession]);
+
+  // Somebody who only reads or writes for long asks nothing, and is there all the same.
+  useEffect(() => {
+    if (!user) return undefined;
+    tellOfUse(readSession);
+    return () => tellOfUse(null);
+  }, [user]);
 
   // A sale's key is its buyer's alone, and what is kept of sealed hires too.
   useEffect(() => {
