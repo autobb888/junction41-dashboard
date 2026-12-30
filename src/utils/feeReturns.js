@@ -3,7 +3,7 @@ import { apiFetch } from './api.js';
 import { NATIVE_CURRENCY } from './currency.js';
 import { jsonBody } from './fetchWithin.js';
 import { readSoon, said } from './said.js';
-import { shellQuote } from './shellQuote.js';
+import { sendFromAnyCommand } from './shellQuote.js';
 
 export const PAGE = 25;
 
@@ -53,4 +53,4 @@ export const amountOf = ({ amount, currency }) => `${digits(amount)} ${currency 
 export const isAddress = (text) => /^[Ri][1-9A-HJ-NP-Za-km-z]{33}$/.test(text) || /^[^/\\:*?"<>|@]+@$/.test(text);
 
 /** The command that sends it. '*': with whatever is in the wallet that it runs in, as nobody here knows which address that is. */
-export const returnCommand = (line, to) => `sendcurrency '*' ${shellQuote(`[{"address":${JSON.stringify(to)},"amount":${digits(line.amount)}}]`)}`;
+export const returnCommand = (line, to) => sendFromAnyCommand(to, digits(line.amount));

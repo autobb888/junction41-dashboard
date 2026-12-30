@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import process from 'node:process';
-import { shellQuote, signMessageCommand, SHELL_HINT } from './shellQuote.js';
+import { shellQuote, sendFromAnyCommand, signMessageCommand, SHELL_HINT } from './shellQuote.js';
 
 const HOSTILE = {
   dollar: 'Amt:$5 $HOME ${PATH} $(id)',
@@ -53,4 +53,10 @@ test('the hint names the shells the quoting is for, and the fallback', () => {
   assert.match(SHELL_HINT, /bash\/zsh/);
   assert.match(SHELL_HINT, /Windows/);
   assert.match(SHELL_HINT, /Copy message/);
+});
+
+test('one payment out of whatever is in the wallet: all digits, the address quoted, and nothing that is no amount', () => {
+  assert.equal(sendFromAnyCommand('other@', '0.00000012'), `sendcurrency '*' '[{"address":"other@","amount":0.00000012}]'`);
+  assert.equal(sendFromAnyCommand("o'neil@", '5'), `sendcurrency '*' '[{"address":"o'\\''neil@","amount":5}]'`);
+  for (const no of ['1e-7', '', '-1', '0.123456789', '1}]', undefined]) assert.throws(() => sendFromAnyCommand('other@', no), /digits/);
 });

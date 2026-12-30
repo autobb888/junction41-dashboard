@@ -25,6 +25,12 @@ export function sendCurrencyCommand(sender, outputs) {
   return `sendcurrency ${shellQuote(sender)} ${shellQuote(JSON.stringify(outputs))}`;
 }
 
+/** The same for one payment out of whatever is in the wallet ('*'). `amount` is a text of digits: as a number a small one would print as 1e-7. */
+export function sendFromAnyCommand(address, amount) {
+  if (!/^\d+(\.\d{1,8})?$/.test(amount)) throw new Error('An amount is digits, with at most eight after the point.');
+  return `sendcurrency '*' ${shellQuote(`[{"address":${JSON.stringify(address)},"amount":${amount}}]`)}`;
+}
+
 /** The updateidentity command, its JSON (with the identity name inside) quoted. */
 export function updateIdentityCommand(identity) {
   return `updateidentity ${shellQuote(JSON.stringify(identity))}`;
