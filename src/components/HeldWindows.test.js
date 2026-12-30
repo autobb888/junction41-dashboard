@@ -184,6 +184,7 @@ test('while Junction41 is being told, it can\'t be taken back any more: × says 
 test('every part that shows a request for the phone holds its window', () => {
   const FREE = {
     'components/AuthModal.jsx': 'signing in: nothing is ordered, and nothing comes of a code that nobody waits for',
+    'components/SignInWithKey.jsx': 'signing in too, in the window of AuthModal.jsx: nothing is ordered, and the key opens nowhere but in this window',
     'components/hires/HireKey.jsx': 'a key: it goes on when the page is opened again',
     'components/datasets/SaleKeyStep.jsx': 'a key: it goes on when the window is opened again',
     'components/datasets/SaleHireStep.jsx': 'its window has the request (DatasetHire.jsx)',
