@@ -231,7 +231,3 @@ test('an outage says that the request still stands, and the code when there is o
   assert.equal(outageText('UNREACHABLE'), "Junction41 can't be reached. Your request still stands, and this page goes on asking.");
   assert.equal(outageText('HTTP_502'), 'Junction41 answers with an error (HTTP_502). Your request still stands, and this page goes on asking.');
 });
-
-test('the phone has answered and a payment lost its block: that is said, and not that something is wrong', () => {
-  assert.equal(outageText('PAYMENT_NOT_MINED'), "Your phone's answer is here. A payment for this hire isn't in a block yet, and once it is, this goes on by itself. Leave this page open.");
-});

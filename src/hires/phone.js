@@ -11,8 +11,7 @@ const ASKED_MS = 24 * 3_600_000; // as long as Junction41 says what became of on
 const SAVING_MS = 60_000;
 const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on there
 
-/** Nothing is decided yet. A payment that lost its block ends by itself, and Junction41 keeps what the phone signed until then. */
-const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || code === 'PAYMENT_NOT_MINED' || status === 429 || status >= 500;
+const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || status === 429 || status >= 500;
 
 /**
  * Who the two are, as the page shows it beside the code and as the phone's lines say it. Something that Junction41 doesn't say stays missing: then no line can be
