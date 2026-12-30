@@ -15,10 +15,11 @@ const report = (over = {}) => ({ id: 'r1', alertId: 'a1', jobId: 'job-1234567890
 
 let m;
 afterEach(() => { if (m?.mounted) m.unmount(); });
-async function admin(stats, others = {}) {
+async function admin(stats, others = {}, refusal = null) {
   const res = (status, body) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => body, clone: () => r }; return r; };
   const answer = async (url) => {
     if (others[url]) return res(200, others[url]);
+    if (refusal && String(url).includes('admin-stats')) return res(403, { error: refusal });
     if (String(url).startsWith('/v1/admin/brands')) return res(404, { error: { code: 'NOT_FOUND' } });
     return res(200, String(url).includes('admin-stats') ? { overview: {}, ...stats } : { data: [] });
   };
@@ -68,4 +69,13 @@ test('who asked for the check mark of a brand stands in the admin page', async (
   m.unmount();
   await admin({}, { '/v1/admin/brands/checks': { data: [] } });
   assert.match(m.text(), /Brands That Ask For The Check Mark.*Nobody waits/);
+});
+
+test('a refusal says why: not on the list, or the wrong network', async () => {
+  await admin({}, {}, { code: 'FORBIDDEN', message: 'Admin access denied' });
+  assert.match(m.text(), /Your VerusID is not in the admin list/);
+  m.unmount();
+  await admin({}, {}, { code: 'FORBIDDEN', message: 'Access denied from this network' });
+  assert.match(m.text(), /This page can't be opened from this network\. Your VerusID isn't the reason\./);
+  assert.doesNotMatch(m.text(), /admin list/);
 });

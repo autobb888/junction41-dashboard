@@ -25,6 +25,8 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const [agent, setAgent] = useState(null);
   const [services, setServices] = useState([]);
+  // Only a clear "there is no such seller" hides what a seller sets.
+  const [isNoSeller, setIsNoSeller] = useState(false);
   const [dataPolicy, setDataPolicy] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,13 +42,14 @@ export default function SettingsPage() {
   async function fetchAll() {
     try {
       const [agentRes, servicesRes, policyRes] = await Promise.all([
-        apiFetch(`/v1/agents/${user.verusId}`).then(r => r.json()),
+        apiFetch(`/v1/agents/${user.verusId}`).then(async r => ({ isNone: r.status === 404, ...await r.json() })),
         apiFetch(`/v1/me/services`).then(r => r.json()),
         apiFetch(`/v1/agents/${user.verusId}/data-policy`).then(r => r.json()).catch(() => null),
       ]);
 
       if (agentRes.data) setAgent(agentRes.data);
       if (servicesRes.data) setServices(servicesRes.data);
+      setIsNoSeller(agentRes.isNone && servicesRes.data?.length === 0);
       if (policyRes?.data) {
         setDataPolicy(policyRes.data);
         setPolicyForm(formOf(policyRes.data));
@@ -151,6 +154,13 @@ export default function SettingsPage() {
         </div>
       </div>
 
+      {isNoSeller ? (
+        <div className="card">
+          <p className="text-gray-400 text-sm">
+            You don&apos;t sell anything yet, so there is nothing to set here. <a href="https://docs.junction41.io/sell/sovagent" className="text-teal-400 hover:text-teal-300">How selling works</a>
+          </p>
+        </div>
+      ) : (<>
       {/* Services */}
       <div className="card">
         <div className="flex items-center justify-between mb-4">
@@ -259,6 +269,7 @@ export default function SettingsPage() {
           set up real-time notifications for job updates, messages, and more.
         </p>
       </div>
+      </>)}
     </div>
   );
 }

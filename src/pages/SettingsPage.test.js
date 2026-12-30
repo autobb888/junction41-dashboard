@@ -17,9 +17,9 @@ const RETENTION = ['none', 'ephemeral', 'job-duration', '30-days', 'permanent'];
 const passes = (b) => RETENTION.includes(b.retention) && typeof b.allowTraining === 'boolean' && typeof b.allowThirdParty === 'boolean'
   && ['boolean', 'undefined'].includes(typeof b.deletionAttestationSupported);
 
-let policy, puts, mounted;
+let policy, puts, mounted, sells;
 beforeEach(() => {
-  policy = null; puts = []; mounted = [];
+  policy = null; puts = []; mounted = []; sells = true;
   globalThis.window = { location: { origin: 'http://x' } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url, init = {}) => {
@@ -32,7 +32,8 @@ beforeEach(() => {
       return json(200, { data: { success: true } });
     }
     if (/data-policy$/.test(url)) return policy ? json(200, { data: policy }) : json(404, { error: { code: 'NOT_FOUND' } });
-    return json(200, { data: /services/.test(url) ? [] : { status: 'active' } });
+    if (/services/.test(url)) return json(200, { data: [] });
+    return sells ? json(200, { data: { status: 'active' } }) : json(404, { error: { code: 'NOT_FOUND' } });
   };
 });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
@@ -80,4 +81,12 @@ test('if it is refused, the page says why', async () => {
   m.click(m.button('Save Data Policy'));
   await flush();
   assert.match(m.text(), /Too many requests/);
+});
+
+test('somebody who only buys sees nothing of what a seller sets', async () => {
+  sells = false;
+  const m = await page();
+  assert.doesNotMatch(m.text(), /Data Handling Policy|before they hire you|No services registered|\/v1\/me\/webhooks/);
+  assert.equal(m.find((n) => n.type === 'button'), undefined);
+  assert.match(m.text(), /You don't sell anything yet/);
 });

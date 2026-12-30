@@ -133,7 +133,10 @@ export default function AdminDashboard() {
         return;
       }
       if (statsRes.status === 403) {
-        setError('Access denied. Your VerusID is not in the admin list.');
+        const why = (await statsRes.json().catch(() => null))?.error?.message;
+        setError(why === 'Access denied from this network'
+          ? "This page can't be opened from this network. Your VerusID isn't the reason."
+          : 'Access denied. Your VerusID is not in the admin list.');
         setLoading(false);
         return;
       }
