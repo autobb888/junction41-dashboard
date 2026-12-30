@@ -612,6 +612,7 @@ test('helpers: a yes to other sums than the ones of now counts for nothing: the 
   await m.order();
   assert.equal(server.orders.size, 0);
   assert.ok(flat(m).includes(`Helpers It was: ${means(SUMS)} It is now: ${means({ perHire: '30', perDay: '100' })}`), flat(m));
+  assert.equal(flat(m).split('It was:').length - 1, 1, 'once');
   await m.press('Go on with what it is now');
   assert.equal(helpersSwitch(m).props.checked, false);
   assert.ok(flat(m).includes(means({ perHire: '30', perDay: '100' })) && !flat(m).includes(means(SUMS)));
