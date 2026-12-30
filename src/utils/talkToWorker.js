@@ -23,7 +23,7 @@ export function talkTo(worker, onEnd) {
   worker.onerror = () => end('WORKER_FAILED', 'The worker did not start, or stopped because of an error.');
   worker.onmessage = ({ data: { id, progress, error, away, ...answer } }) => {
     if (away) {
-      scanAgain(away).then((isDone) => worker.postMessage({ away: { no: away.no, isDone }, usedAt: lastUse() }));
+      scanAgain(away).then((may) => worker.postMessage({ away: { no: away.no, may }, usedAt: lastUse() }));
       return;
     }
     const { resolve, reject, onProgress } = asked.get(id);

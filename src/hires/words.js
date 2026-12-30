@@ -1,5 +1,5 @@
 // What the pages say when something with a sealed hire goes wrong: a sentence for each code of the worker.
-import { AWAY, NOT_FRESH } from '../utils/away.js';
+import { AWAY_WORDS } from '../utils/away.js';
 import { blockedText, REASONS } from '../utils/hireGate.js';
 import { refusalText, troubleText } from '../utils/saleKey.js';
 import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
@@ -29,7 +29,7 @@ const WORDS = {
   OTHER_PERSON: WHO,
   FORGOTTEN: WHO,
   NOT_FOUND: UPDATE,
-  [NOT_FRESH]: AWAY,
+  ...AWAY_WORDS,
   KEY_REQUEST_WRONG: OTHER_REQUEST,
   KEY_ANSWER_WRONG: "The answer is for another request, so this page doesn't use it.",
   HIRE_KEY_NOT_HERE: "Junction41 can't ask for your key right now. That is our fault. Try again later.",

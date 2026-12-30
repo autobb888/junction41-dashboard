@@ -516,9 +516,9 @@ test('away for more than an hour: the window says why, takes only the one who is
   const asked = globalThis.__scan();
   await flush();
   assert.equal(m.text(), `iMe | ${WINDOW} | only iMe me`);
-  globalThis.__does.signedInAgain();
+  globalThis.__does.signedInAgain(1234);
   globalThis.__does.setShowAuthModal(false);
-  assert.equal(await asked, true);
+  assert.equal(await asked, 1234, 'when their phone answered');
   await flush();
   assert.equal(m.text(), 'iMe');
 });

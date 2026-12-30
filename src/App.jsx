@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { IdentityProvider } from './context/IdentityContext';
@@ -12,12 +12,11 @@ import SwamGate, { SwamSignedOut } from './swam/SwamGate';
 import { SwamProvider } from './swam/SwamContext';
 import { ToastProvider } from './components/Toast';
 import AlarmProvider from './components/Alarms';
+import SignInWindow from './components/SignInWindow';
 import ErrorBoundary from './components/ErrorBoundary';
-import { WindowPart } from './components/Part';
 import { later } from './utils/later';
 
 // Each page is loaded when somebody opens it (src/firstLoad.test.js). What stands on every page is imported above.
-const AuthModal = later(() => import('./components/AuthModal'));
 const DashboardPage = later(() => import('./pages/DashboardPage'));
 const AgentDetailPage = later(() => import('./pages/AgentDetailPage'));
 const RegisterAgentPage = later(() => import('./pages/RegisterAgentPage'));
@@ -99,28 +98,6 @@ function ProtectedRoute({ children }) {
   }
 
   return children;
-}
-
-/**
- * Global AuthModal — triggered by requireAuth() from any component.
- */
-function GlobalAuthModal() {
-  const { showAuthModal, setShowAuthModal, signInWhy, only, signedInAgain, refreshUser } = useAuth();
-  const [wasOpened, setOpened] = useState(false); // it is loaded when it is first opened, and stays from then on
-  if (showAuthModal && !wasOpened) setOpened(true);
-  if (!showAuthModal && !wasOpened) return null;
-  const close = () => setShowAuthModal(false);
-  return (
-    <WindowPart shown={showAuthModal} onClose={close}>
-      <AuthModal
-        isOpen={showAuthModal}
-        why={signInWhy}
-        only={only}
-        onClose={close}
-        onSuccess={() => { signedInAgain(); close(); refreshUser(); }}
-      />
-    </WindowPart>
-  );
 }
 
 /** The title of a page that doesn't set one itself. */
@@ -206,7 +183,7 @@ export default function App() {
                 <SwamProvider>
                   <AppRoutes />
                 </SwamProvider>
-                <GlobalAuthModal />
+                <SignInWindow />
               </AlarmProvider>
             </ToastProvider>
           </IdentityProvider>

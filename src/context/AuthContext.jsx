@@ -23,15 +23,14 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [isUnsure, setUnsure] = useState(false); // the last check got no answer
   const [signInWhy, setSignInWhy] = useState(null); // null: the sign-in window is closed; else what it says first, or ''
-  // Who was away for a while (utils/away.js): the window takes only them then. What they pressed waits: { verusId, answer(whether they did) }.
+  // Who was away for a while (utils/away.js): the window takes only them then. What they pressed waits: { verusId, answer(when their phone answered, or false) }.
   const [only, setOnly] = useState(null);
   const waits = useRef(null);
-  const endOnly = useCallback((isDone) => {
-    waits.current?.answer(isDone);
+  const endOnly = useCallback((scannedAt) => {
+    waits.current?.answer(scannedAt);
     waits.current = null;
     setOnly(null);
   }, []);
-  const signedInAgain = useCallback(() => endOnly(true), [endOnly]);
   const setShowAuthModal = useCallback((isShown) => {
     endOnly(false);
     setSignInWhy(isShown ? '' : null);
@@ -299,7 +298,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, leftHere, forgetHere, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal, only, signedInAgain }}>
+    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, leftHere, forgetHere, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal, only, signedInAgain: endOnly }}>
       {children}
     </AuthContext.Provider>
   );

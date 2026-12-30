@@ -119,7 +119,7 @@ test('the worker file and this one speak the same messages', async (t) => {
   assert.ok(said.length > 0 && said.every((seconds) => seconds >= 1200 && seconds < 1260), String(said));
   isAway = true; // for more than an hour: the page opens the sign-in window, and the worker goes on where it was
   let windows = 0;
-  setScan(async () => { windows += 1; isAway = false; return true; });
+  setScan(async () => { windows += 1; isAway = false; return Date.now(); });
   t.mock.timers.enable({ apis: ['setTimeout'] }); // or the time limit of what is sent again holds this file for 30 seconds
   assert.equal((await askHires('askKey')).is, 'asked');
   assert.equal(windows, 1);

@@ -10,7 +10,7 @@ const STUBS = {
   'context/AuthContext': 'export const useAuth = () => globalThis.__auth;',
   'react-router-dom': 'export function useNavigate() { return () => {}; }',
 };
-let clock, mounted, codes, confirmed, signed, refuses, done, logins;
+let clock, mounted, codes, confirmed, signed, refuses, done, logins, scannedAt;
 beforeEach(() => {
   clock = installFakeTimers(Date.parse('2026-12-30T12:00:00Z'));
   [mounted, codes, confirmed, signed, refuses, done, logins] = [null, 0, [], new Map(), null, 0, []];
@@ -37,7 +37,7 @@ afterEach(() => { if (mounted?.mounted) mounted.unmount(); clock.restore(); });
 const flush = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => { setTimeout(r, 0); }); };
 const poll = async () => { clock.advance(2000); await flush(); };
 async function open(only = MIA) {
-  mounted = (await loadForMount('components/AuthModal.jsx', { stubs: STUBS }))({ isOpen: true, why: WHY, only, onClose() {}, onSuccess: () => { done += 1; } });
+  mounted = (await loadForMount('components/AuthModal.jsx', { stubs: STUBS }))({ isOpen: true, why: WHY, only, onClose() {}, onSuccess: (at) => { done += 1; scannedAt = at; } });
   await flush();
   return mounted;
 }
@@ -95,6 +95,7 @@ test('with a command it is the same VerusID too: the field can\'t be changed', a
   m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} }));
   await flush();
   assert.deepEqual([logins, done], [[['c1', MIA.verusId, 'sig']], 1]);
+  assert.equal(scannedAt, Date.now());
 });
 
 test('who has no name is called by their address; at a first sign-in everything is as it was', async () => {

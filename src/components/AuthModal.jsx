@@ -17,6 +17,7 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import { beginsHire } from '../utils/whySignIn';
 import { SITE_HOST } from '../config/site';
+import AfterTheScan from './AfterTheScan';
 import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
@@ -76,6 +77,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
   const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName, isNewHere } when wallet has signed, awaiting user confirm
   const [confirming, setConfirming] = useState(false);
   const isConfirming = useRef(false);
+  const answeredAt = useRef(null); // when the phone answered this code: not when Junction41 could check it
   // 'genreq' is Verus Mobile 1.1 sign-in (the default). 'legacy' is the older
   // LoginConsentRequest, selectable until 2027-01-15 (utils/walletProtocol).
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
@@ -105,6 +107,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
           try {
             const res = await fetch(`${API_BASE}/auth/consent/status/${challenge.challengeId}`, { credentials: 'include' });
             const data = await res.json();
+            if (!data.data) return;
+            noteAnswer(data.data);
             if (data.data?.status === 'awaiting_confirm') {
               if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
               signedBy(data.data);
@@ -155,7 +159,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
         try {
           const res = await fetch(`${API_BASE}/auth/consent/status/${challenge.challengeId}`, { credentials: 'include' });
           const data = await res.json();
+          if (!data.data) return; // it couldn't say how the code stands
           hear(challenge.challengeId, data.data);
+          noteAnswer(data.data);
           if (data.data?.status === 'awaiting_confirm') {
             clearInterval(pollIntervalRef.current);
             signedBy(data.data);
@@ -177,6 +183,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
     // so we don't overwrite the session's active challenge mid-flight.
     if (fetchingRef.current) return;
     fetchingRef.current = true;
+    answeredAt.current = null;
     const gen = ++fetchGenRef.current;
     setLoading(true);
     // Keep a just-set "challenge expired" message visible (Bug H) — otherwise it is
@@ -261,7 +268,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
       await login(challenge.challengeId, only?.verusId ?? verusId, signature);
       if (!only) saveRecentId(verusId);
       markSignIn();
-      onSuccess?.();
+      onSuccess?.(Date.now());
     } catch (err) {
       setError(err.message || 'Sign-in failed — a fresh challenge was issued. Please sign again.');
       doFetchChallenge(undefined, true);
@@ -269,6 +276,10 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function noteAnswer({ status, phoneAnswered }) {
+    answeredAt.current = phoneAnswered || status === 'awaiting_confirm' ? answeredAt.current ?? Date.now() : null;
   }
 
   /** The wallet has signed the code. */
@@ -296,7 +307,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
       if (!res.ok) throw new Error(data.error?.message || 'Could not complete sign-in');
       markSignIn();
       if (challenge.asksKey && await keyed.take(challenge.challengeId)) markKey(true);
-      onSuccess?.();
+      onSuccess?.(answeredAt.current);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -340,6 +351,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
         </div>
 
         {why && <p className="px-6 pt-4 text-sm text-gray-200">{why}{only && <>{' Sign in as '}<strong className="break-all">{nameOf(only)}</strong>.</>}</p>}
+        {only && <AfterTheScan isAnswered={isAnswered || Boolean(pendingConfirm)} onLetGo={() => modalRef.current?.focus()} />}
         {leftHere && <LeftHere of={leftHere} onForget={forgetHere} />}
         {!only && (
           <div className="px-6 py-3 border-b border-gray-700 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

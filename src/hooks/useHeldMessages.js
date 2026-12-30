@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PausedContext } from '../context/PausedContext';
-import { AWAY, NOT_FRESH } from '../utils/away';
+import { AWAY_WORDS } from '../utils/away';
 import { chatIsLive } from '../utils/chatReconnect';
 import { fetchBody, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isSealed } from '../utils/sealedHire';
@@ -14,7 +14,7 @@ const GONE = 'A message of the sovagent doesn\'t wait for you any more: it was d
 
 function troubleWords({ code, status }) {
   if (code === 'UNREACHABLE') return 'Junction41 didn\'t answer. Look at your connection and press again.';
-  if (code === NOT_FRESH) return AWAY;
+  if (Object.hasOwn(AWAY_WORDS, code)) return AWAY_WORDS[code];
   if (status === 429) return 'That was too fast for Junction41. Wait a minute and press again.';
   return 'That didn\'t work, and the message still waits for you. Press again in a minute.';
 }

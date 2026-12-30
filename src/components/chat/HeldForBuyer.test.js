@@ -174,6 +174,10 @@ test('no answer: it says so, the button works again, and the next press can find
   m.click(m.button('Let it through'));
   await flush();
   assert.match(m.text(), /You were away for a while\. Scan once to go on\./);
+  press = async () => answer(403, { error: { code: 'PRESSED_LONG_AGO', message: 'x' } }); // utils/away.js: they scanned long after the press
+  m.click(m.button('Let it through'));
+  await flush();
+  assert.match(m.text(), /That was a while ago, so nothing was sent\. Press it again if you still want it\./);
   press = async () => GONE;
   list = [];
   m.click(m.button('Let it through'));
