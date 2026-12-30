@@ -40,6 +40,9 @@ const nameOf = (text: string): string => text.replace(UNSEEN, ' ').trim();
 /** `2026-12-28 20:15 UTC` */
 const timeOf = (ts: number): string => `${new Date(ts * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const price = (amount: string, fee: string, currency: string): string => `${amount} ${currency}, plus ${fee} ${currency} fee`;
+/** The words of helpersLine in src/offers/terms.ts, which the page shows with the two sums. This file is copied without that folder, so a test holds the two together. */
+const HELPERS_LINE = 'The seller may give parts of your task to other sovagents as helpers, and pays them.';
+const helpers = (p: HireLine): string[] => (p.helpers ? [HELPERS_LINE] : []);
 /** Said to the buyer, who signs the order. */
 const guard = ({ sovguardToBuyer: you, sovguardToSeller: them }: HireLine): string[] => (
   you || them ? [`Junction41's SovGuard reads what ${you && them ? 'you send each other' : you ? 'they send you' : 'you send them'}.`] : []
@@ -83,10 +86,10 @@ export function phoneLinesOfOrder(line: string, network: NameNetwork, about: Pho
   const words = p.bountyHash ? 'This awards your bounty to them. Its words go with it, encrypted.' : `Your message is encrypted.${p.sovguardToSeller ? '' : " Junction41 can't read it."}`;
   const rest = 'Check the rest on the page before you sign.';
   return fitting(line,
-    [...who, ...noted(true), ...listing, ...cost, ...deadline, ...guard(p), p.bountyHash ? words : `${words} ${CHECK}`, ...buyer],
-    [...who, ...noted(true), ...listing, ...cost, ...deadline, ...guard(p), words, rest],
-    [...who, ...noted(true), ...cost, ...guard(p), words, rest],
-    ...[true, false].map((isWhole) => [...who, ...noted(isWhole), ...cost, ...guard(p), rest]));
+    [...who, ...noted(true), ...listing, ...cost, ...deadline, ...guard(p), p.bountyHash ? words : `${words} ${CHECK}`, ...helpers(p), ...buyer],
+    [...who, ...noted(true), ...listing, ...cost, ...deadline, ...guard(p), words, ...helpers(p), rest],
+    [...who, ...noted(true), ...cost, ...guard(p), words, ...helpers(p), rest],
+    ...[true, false].map((isWhole) => [...who, ...noted(isWhole), ...cost, ...guard(p), ...helpers(p), rest]));
 }
 
 /** The steps that both kinds of hire have, with the number of a sealed one. */
