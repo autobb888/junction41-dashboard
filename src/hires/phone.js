@@ -13,7 +13,8 @@ const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on
 
 /** Why an answer that Junction41 had to keep didn't count, if one didn't. */
 const refusedIn = ({ answerRefused }) => answerRefused && { answerRefused: codeOf(answerRefused) };
-const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || status === 429 || status >= 500;
+/** It can't be done now, and the request stands. PAYMENT_NOT_MINED: a payment has lost its block since the phone approved it. */
+const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || code === 'PAYMENT_NOT_MINED' || status === 429 || status >= 500;
 
 /**
  * Who the two are, as the page shows it beside the code and as the phone's lines say it. Something that Junction41 doesn't say stays missing: then no line can be
@@ -28,7 +29,7 @@ function held(check, deeplink, about) {
 
 /**
  * A request has a name in the store, and stands as one of
- *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands;
+ *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands, or can't do it now;
  *                                                `isAnswered`: a phone has answered, and Junction41 still checks it;
  *                                                `answerRefused`: the code why such an answer didn't count, and the request stands;
  *                                                `isSaving`: it is approved and done, and Junction41 couldn't store the review beside it yet

@@ -229,7 +229,8 @@ export function refusalText(code, identity, next) {
 /** Why there is no answer of use: "Junction41 can't be reached." */
 export const troubleText = (code) => (code === 'UNREACHABLE' ? "Junction41 can't be reached." : `Junction41 answers with an error (${code}).`);
 
-/** While a request waits: why Junction41 doesn't say how it stands. */
+/** While a request waits: why Junction41 doesn't say how it stands, or can't do it now. */
 export function outageText(code) {
-  return `${troubleText(code)} Your request still stands, and this page goes on asking.`;
+  const why = code === 'PAYMENT_NOT_MINED' ? "A payment for this hire isn't in a block at the moment." : troubleText(code);
+  return `${why} Your request still stands, and this page goes on asking.`;
 }

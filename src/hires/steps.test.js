@@ -187,6 +187,21 @@ test('the work is accepted and its review is not saved: that is said, with the r
   assert.deepEqual(await step(one, 'complete', { review: REVIEW }), { is: 'done', action: 'complete', review: { isSaved: false } }, 'this yes was given before');
 });
 
+test('a payment has lost its block since the phone approved the step: the request stands, the page can say why, and it is done once the payment has a block again', async () => {
+  const { one, hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  const { deeplink } = await step(one, 'complete');
+  await server.phoneSigns('a buyer');
+  server.change[`POST ${RAIL}/confirm/`] = () => ({ status: 409, body: { error: { code: 'PAYMENT_NOT_MINED', message: 'unmined' } } });
+  for (let look = 0; look < 2; look += 1) {
+    const at = await stepAt(one);
+    assert.deepEqual([at.is, at.outage, at.deeplink], ['asked', 'PAYMENT_NOT_MINED', deeplink]);
+  }
+  server.change = {};
+  assert.equal((await stepAt(one)).is, 'done');
+  assert.equal(hire.status, 'completed');
+});
+
 test('Junction41 can\'t store the review at this moment: it is asked again for a minute, also in another tab, and only then it counts as not saved', async () => {
   for (const isBack of [true, false]) {
     const { one, hire } = await running();

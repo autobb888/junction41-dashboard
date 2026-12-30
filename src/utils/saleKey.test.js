@@ -230,4 +230,5 @@ test('a fault of the page, not of the answer: the next step is what the caller o
 test('an outage says that the request still stands, and the code when there is one', () => {
   assert.equal(outageText('UNREACHABLE'), "Junction41 can't be reached. Your request still stands, and this page goes on asking.");
   assert.equal(outageText('HTTP_502'), 'Junction41 answers with an error (HTTP_502). Your request still stands, and this page goes on asking.');
+  assert.equal(outageText('PAYMENT_NOT_MINED'), "A payment for this hire isn't in a block at the moment. Your request still stands, and this page goes on asking.");
 });
