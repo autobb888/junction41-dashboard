@@ -159,6 +159,18 @@ test('a review goes along with the yes to the work: one request with two texts, 
   assert.deepEqual([hire.status, hire.review.rating, hire.review.message], ['completed', 4, REVIEW.words]);
 });
 
+test('a payment lost its block after the scan: the phone\'s answer waits, and counts by itself once it is in one again', async () => {
+  const { one, hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  await step(one, 'complete', { review: REVIEW });
+  await server.phoneSigns('a buyer');
+  server.change['POST /v1/jobs/sealed-consent/confirm'] = () => ({ status: 409, body: { error: { code: 'PAYMENT_NOT_MINED', message: 'not yet' } } });
+  const waits = await stepAt(one);
+  assert.deepEqual([waits.is, waits.outage], ['asked', 'PAYMENT_NOT_MINED']);
+  server.change = {};
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete', review: { isSaved: true } });
+});
+
 test('stars alone are said to be public too, but not those of a hire that was paid in private; and they go without the key of the hire', async () => {
   const { hire } = await running();
   await seller.delivers(hire, 'Here it is.');

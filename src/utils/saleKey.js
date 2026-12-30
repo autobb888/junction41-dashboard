@@ -231,5 +231,6 @@ export const troubleText = (code) => (code === 'UNREACHABLE' ? "Junction41 can't
 
 /** While a request waits: why Junction41 doesn't say how it stands. */
 export function outageText(code) {
+  if (code === 'PAYMENT_NOT_MINED') return "Your phone's answer is here. A payment for this hire isn't in a block yet, and once it is, this goes on by itself. Leave this page open.";
   return `${troubleText(code)} Your request still stands, and this page goes on asking.`;
 }
