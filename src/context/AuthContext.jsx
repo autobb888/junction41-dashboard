@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState, useEffect } from 'react';
 import { setSessionExpiredHandler } from '../utils/api';
+import { AWAY, NOT_FRESH, setScan } from '../utils/away';
 import { readSoon } from '../utils/said';
 import { forgetKeys, hearSignOuts, isDraftInATab, sayDrafts, saySignOut } from '../utils/saleKey';
 import { dropDraft } from '../utils/oldDraft';
@@ -21,7 +22,19 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [isUnsure, setUnsure] = useState(false); // the last check got no answer
   const [signInWhy, setSignInWhy] = useState(null); // null: the sign-in window is closed; else what it says first, or ''
-  const setShowAuthModal = useCallback((isShown) => setSignInWhy(isShown ? '' : null), []);
+  // Who was away for a while (utils/away.js): the window takes only them then. What they pressed waits: { verusId, answer(whether they did) }.
+  const [only, setOnly] = useState(null);
+  const waits = useRef(null);
+  const endOnly = useCallback((isDone) => {
+    waits.current?.answer(isDone);
+    waits.current = null;
+    setOnly(null);
+  }, []);
+  const signedInAgain = useCallback(() => endOnly(true), [endOnly]);
+  const setShowAuthModal = useCallback((isShown) => {
+    endOnly(false);
+    setSignInWhy(isShown ? '' : null);
+  }, [endOnly]);
   const [isAdmin, setIsAdmin] = useState(() => sessionStorage.getItem('j41_isAdmin') === 'true');
 
   // requireAuth: call this to trigger the login modal. Returns void.
@@ -38,11 +51,12 @@ export function AuthProvider({ children }) {
   const question = useRef(0);
   const know = useCallback((who) => {
     question.current += 1;
+    if (waits.current && who?.verusId !== waits.current.verusId) setShowAuthModal(false); // it isn't theirs any more
     setLeftHere(null);
     setUser(who);
     setUnsure(false);
     setLoading(false);
-  }, []);
+  }, [setShowAuthModal]);
 
   // Signing out forgets every key of a sale and the draft of an order too, but after the next draw: until then the page still works, and could keep one.
   const [signOuts, setSignOuts] = useState(0);
@@ -114,6 +128,21 @@ export function AuthProvider({ children }) {
     });
   }, [checkSession, know, ranOut, setShowAuthModal]);
 
+  const here = useRef(null);
+  useEffect(() => { here.current = user; }, [user]);
+  useEffect(() => {
+    setScan(async () => {
+      const who = here.current ?? (await readSession()).data;
+      if (!who?.verusId) return false;
+      return new Promise((answer) => {
+        waits.current = { verusId: who.verusId, answer };
+        setOnly({ verusId: who.verusId, identityName: who.identityName });
+        setSignInWhy(AWAY);
+      });
+    });
+    return () => setScan(null);
+  }, []);
+
   // While nobody can say whether somebody is signed in, it is asked again, 15 seconds after the last question, or as soon as
   // somebody looks at the page after that. Any answer ends it.
   const isLost = isUnsure && !user;
@@ -174,9 +203,10 @@ export function AuthProvider({ children }) {
     (async () => {
       try {
         const res = await fetch(`${API_BASE}/v1/internal/admin-stats`, {
-          credentials: 'include',
+          credentials: 'include', isQuiet: true,
         });
-        const admin = res.ok;
+        // Only an operator who was away hears that. Their page opens the window.
+        const admin = res.ok || (res.status === 403 && (await res.json()).error?.code === NOT_FRESH);
         setIsAdmin(admin);
         sessionStorage.setItem('j41_isAdmin', String(admin));
       } catch {
@@ -261,7 +291,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, leftHere, forgetHere, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal }}>
+    <AuthContext.Provider value={{ user, loading, sessionUnknown: isLost, askAgain, isAdmin, getChallenge, login, logout, refreshUser, leftHere, forgetHere, requireAuth, showAuthModal: signInWhy !== null, signInWhy, setShowAuthModal, only, signedInAgain }}>
       {children}
     </AuthContext.Provider>
   );

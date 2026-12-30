@@ -1,8 +1,11 @@
+import { scanAgain } from './away.js';
+
 const failure = ({ code, message, field }) => Object.assign(new Error(message ?? code), { code, ...(field && { field }) });
 
 /**
  * Questions to a worker and its answers. `ask(type, fields, onProgress)` rejects with an error that has the worker's `code`, or WORKER_FAILED
- * (it didn't start, or died) or STOPPED. After either of those two, start another worker. `onEnd` hears that it came to that.
+ * (it didn't start, or died) or STOPPED. After either of those two, start another worker. `onEnd` hears that it came to that. A worker whose calls need
+ * another sign-in first asks for it with `away` (away.js askThePage).
  */
 export function talkTo(worker, onEnd) {
   const asked = new Map();
@@ -17,7 +20,11 @@ export function talkTo(worker, onEnd) {
     onEnd?.();
   }
   worker.onerror = () => end('WORKER_FAILED', 'The worker did not start, or stopped because of an error.');
-  worker.onmessage = ({ data: { id, progress, error, ...answer } }) => {
+  worker.onmessage = ({ data: { id, progress, error, away, ...answer } }) => {
+    if (away) {
+      scanAgain(away).then((isDone) => worker.postMessage({ away: { no: away.no, isDone } }));
+      return;
+    }
     const { resolve, reject, onProgress } = asked.get(id);
     if (progress) {
       onProgress?.(progress);

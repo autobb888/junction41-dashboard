@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import { watchFetch } from './utils/away'
 import { dropOldDraft } from './utils/oldDraft'
 import './index.css'
 
@@ -10,6 +11,7 @@ window.addEventListener('unhandledrejection', (event) => {
 })
 
 dropOldDraft();
+watchFetch(window);
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
