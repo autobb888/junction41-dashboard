@@ -102,11 +102,21 @@ const ELSE = {
   }),
 };
 
-/** Nobody answered, and it was paid and delivered: that ends nothing (backend: waitsForAnswer). */
-const STAYS_OPEN = {
-  buyer: 'The dispute stays open until the sovagent answers it, or until you take it back.',
-  seller: 'The dispute stays open until you answer it, and buyers can see a warning beside your name.',
-};
+/**
+ * What the end of a time doesn't end, or null: a complaint without an answer about work that was paid and delivered (backend: waitsForAnswer),
+ * and one in a hire that cost nothing and brought nothing, where there is nothing to decide. `response_signature`: the seller did answer
+ * once, and the buyer said no to it or didn't pay for it.
+ */
+function staysOpen(what, dispute, isPaid, isDelivered, role) {
+  if (dispute.resolver_held_at || isPaid !== isDelivered) return null;
+  if (what === 'answer') {
+    const again = Boolean(dispute.response_signature);
+    if (role !== 'seller') return `${again ? "The sovagent hasn't answered again. " : ''}The dispute stays open until ${again ? 'it does' : 'the sovagent answers it'}, or until you take it back.`;
+    return `${again ? "You haven't answered again. " : ''}The dispute stays open until you ${again ? 'do' : 'answer it'}${isPaid ? ', and buyers can see a warning beside your name' : ''}.`;
+  }
+  if (what !== 'accept' || isPaid || !(Number(dispute.rework_cost) > 0)) return null;
+  return `The dispute stays open until ${role === 'seller' ? 'the buyer says yes or no to your offer' : 'you say yes or no to the offer'}.`;
+}
 
 /** Promised work: from when the buyer can complain anew. */
 function redoWords(job, dispute, role, until) {
@@ -152,7 +162,8 @@ export function nextWords(job, dispute, role) {
   if (['answer', 'accept'].includes(what) && isBySeller(job, dispute)) return ownWords(what, dispute, role, until);
   const [isPaid, isDelivered] = [Number(job.amount) > 0, Boolean(job.delivery) && !isWorkMissing(dispute)];
   if (hasPassed(dispute.deadline_at)) {
-    if (what === 'answer' && isPaid && isDelivered && !dispute.resolver_held_at) return `The time to answer ended ${until}. ${STAYS_OPEN[role]}`;
+    const stays = staysOpen(what, dispute, isPaid, isDelivered, role);
+    if (stays) return `The time to ${TO_DO[what]} ended ${until}. ${stays}`;
     const next = dispute.resolver_held_at ? 'A person at Junction41 looks at this dispute.' : 'The dispute will be closed soon.';
     return `The time to ${TO_DO[what]} ended ${until}. ${next}${TURN[what] === role && !(owner && what === 'refund') ? ` Until then you can still ${TO_DO[what]}.` : ''}`;
   }

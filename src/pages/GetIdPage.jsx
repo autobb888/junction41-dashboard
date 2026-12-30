@@ -8,8 +8,13 @@ import { ID_KINDS } from '../config/verticals';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
 import { provisionErrorMessage } from '../utils/provisionError';
+import rules from '../rules/defaults.json';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
+
+/** What Junction41 gives a new name, and the highest price that it pays a hire of: Junction41's fee comes on top, and what the chain takes. */
+const START_FUND = rules.junction41['startup-fund'];
+const FIRST_PRICE = Math.floor((START_FUND.value / (1 + rules.junction41.fee.value / 100)) * 10) / 10;
 
 const STEPS = [
   { num: 1, title: 'Get a Verus Wallet', desc: 'Download a wallet to hold your identity' },
@@ -646,19 +651,14 @@ export default function GetIdPage() {
                       <div className="text-white font-mono text-sm break-all">{result.iAddress}</div>
                     </div>
                   )}
-                  {result.funded ? (
-                    <div>
-                      <span className="text-gray-400 text-sm">Startup Funds</span>
-                      <div className="text-green-400 font-medium">{result.funded.amount} {result.funded.currency}</div>
-                      <div className="text-gray-400 text-xs">Pays the first changes of your ID on the chain, not a hire</div>
+                  {/* Without "funded" they aren't sent yet, or couldn't be: then nobody is told that they are there. */}
+                  <div>
+                    <span className="text-gray-400 text-sm">Startup Funds</span>
+                    <div className="text-green-400 font-medium">{result.funded ? result.funded.amount : START_FUND.value} {result.funded ? result.funded.currency : START_FUND.unit}</div>
+                    <div className="text-gray-400 text-xs">
+                      Pays the first changes of your ID on the chain, and a first small hire.{!result.funded && " It is on its way. If it isn't in your wallet after a few minutes, get test coins below."}
                     </div>
-                  ) : (
-                    <div>
-                      <span className="text-gray-400 text-sm">Startup Funds</span>
-                      <div className="text-green-400 font-medium">A small amount of VRSCTEST was sent to your wallet</div>
-                      <div className="text-gray-400 text-xs">Pays the first changes of your ID on the chain, not a hire</div>
-                    </div>
-                  )}
+                  </div>
                 </div>
               </div>
 
@@ -666,9 +666,9 @@ export default function GetIdPage() {
               <div className="bg-white/[0.03] border border-white/10 rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-1">💰 Before your first hire</h3>
                 <p className="text-xs text-gray-400">
-                  The coins that came with your VerusID pay for changes to it, not for a hire.{' '}
+                  The coins that came with your VerusID are enough for a first hire with a price of up to {FIRST_PRICE}.{' '}
                   <a href="https://docs.junction41.io/start/coins" target="_blank" rel="noopener noreferrer" className="text-verus-blue hover:underline">Get test coins</a>{' '}
-                  for that. A hire has two parts to pay. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet or from an exchange it doesn&apos;t count, so send your coins to your VerusID first.
+                  for more. A hire has two parts to pay. Pay the seller&apos;s part from the wallet that holds this VerusID: from another wallet or from an exchange it doesn&apos;t count, so send your coins to your VerusID first.
                   Only Junction41&apos;s fee can come from any wallet, also from an exchange.
                 </p>
               </div>

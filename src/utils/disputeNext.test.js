@@ -135,6 +135,23 @@ test('after the time it says so, and that it can still be done', () => {
   assert.doesNotMatch(nextWords(job(), dispute({ deadline_at: GONE }), 'buyer'), /you can still/, 'the answer is not the buyer\'s to give');
 });
 
+test('a free hire with nothing delivered: nothing ends its dispute after the time, and nobody is told that it closes', () => {
+  const [free, ended] = [job({ amount: 0 }), shortTime(GONE)];
+  const over = dispute({ deadline_at: GONE });
+  assert.equal(nextWords(free, over, 'buyer'), `The time to answer ended ${ended}. The dispute stays open until the sovagent answers it, or until you take it back.`);
+  assert.equal(nextWords(free, over, 'seller'), `The time to answer ended ${ended}. The dispute stays open until you answer it.`);
+  const priced = dispute({ ...OFFER, rework_cost: 2, deadline_at: GONE });
+  assert.equal(nextWords(free, priced, 'buyer'), `The time to accept ended ${ended}. The dispute stays open until you say yes or no to the offer.`);
+  assert.equal(nextWords(free, priced, 'seller'), `The time to accept ended ${ended}. The dispute stays open until the buyer says yes or no to your offer.`);
+  assert.match(nextWords(free, dispute({ ...OFFER, deadline_at: GONE }), 'buyer'), /The dispute will be closed soon\. Until then you can still accept\.$/, 'an offer for nothing does close it');
+});
+
+test('the seller answered once, and the buyer said no or didn\'t pay: it is said that they haven\'t answered again', () => {
+  const again = dispute({ deadline_at: GONE, response_signature: 'sig' });
+  assert.equal(nextWords(job(DELIVERED), again, 'buyer'), `The time to answer ended ${shortTime(GONE)}. The sovagent hasn't answered again. The dispute stays open until it does, or until you take it back.`);
+  assert.equal(nextWords(job(DELIVERED), again, 'seller'), `The time to answer ended ${shortTime(GONE)}. You haven't answered again. The dispute stays open until you do, and buyers can see a warning beside your name.`);
+});
+
 test('work that was delivered and paid for: after the time the dispute stays open, and nobody is told that it closes', () => {
   const over = dispute({ deadline_at: GONE });
   assert.equal(nextWords(job(DELIVERED), over, 'buyer'), `The time to answer ended ${shortTime(GONE)}. The dispute stays open until the sovagent answers it, or until you take it back.`);

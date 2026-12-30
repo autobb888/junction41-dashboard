@@ -212,7 +212,7 @@ function wordsForBuyer(state, facts) {
       stage === 'released' && !partsDeletedAt && dispatcher && DISPATCHER_OPENS,
     ];
     case 'released': return [
-      IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays here until it is settled.'
+      IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays here while the seller has time to answer, and until what they promised is done. You are told a day before it goes.'
         : `Your data is released. Open and save it: Junction41 keeps it until at least ${shortTime(partsExpireAt)}.`,
       dispatcher && DISPATCHER_OPENS,
     ];
@@ -246,7 +246,7 @@ function wordsForSeller(state, facts) {
     case 'failed': return [sentences(dataText(job, ['The data is ready and stored.', 'The data is released to the buyer.']), failure, againText({ ...facts, hold: false }, 'They can pay', `${NO_MORE} It ends by itself.`)) + (keepsTheDead(job) ? '' : half) + (payable ? " There's nothing to press." : '')];
     case 'expired': return [payable ? `The buyer didn't pay in time, but can still get the data: both payments must be confirmed by ${shortTime(partsExpireAt)}.${half} There's nothing to press.`
       : `The buyer didn't pay in time.${half} ${NO_MORE} It ends by itself.`];
-    case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 until it is settled.'
+    case 'released': return [IN_DISPUTE.includes(job.status) ? 'There is a dispute about this order. The data stays on Junction41 while you have time to answer, and until what you promised is done.'
       : `Paid and released: the buyer can open the data until at least ${shortTime(partsExpireAt)}.${job.status === 'defaulted' ? '' : " There's nothing to press."}`];
     case 'deleted': return [`${deletedText(job.sale)} The buyer had until then to open it.`];
     case 'declined': return [`${BY_HAND.includes(job.sale.declineReason) ? 'You' : 'Your dispatcher'} declined this order${declineText(job.sale, true).why}`];

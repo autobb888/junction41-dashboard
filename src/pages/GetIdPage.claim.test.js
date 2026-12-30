@@ -155,7 +155,7 @@ test('the way to a test wallet is the one that Verus Mobile has: a test tube, be
   assert.match(text, /Yours may look a little different/);
 });
 
-test('the coins that come with a new ID are said to pay its changes on the chain, not a hire', async () => {
+test('the coins that come with a new ID are said to pay its changes on the chain, and a first small hire', async () => {
   const real = globalThis.setTimeout;
   globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms >= 5000 ? 0 : ms, ...rest); // the page asks every 5 seconds
   try {
@@ -167,7 +167,9 @@ test('the coins that come with a new ID are said to pay its changes on the chain
     await flush();
     const text = words(m);
     assert.match(text, /Your Identity is Ready!/);
-    assert.match(text, /Pays the first changes of your ID on the chain, not a hire/);
+    assert.match(text, /Startup Funds ?1 VRSCTEST/, 'how much, also when the server doesn\'t say it');
+    assert.match(text, /Pays the first changes of your ID on the chain, and a first small hire/);
+    assert.match(text, /came with your VerusID are enough for a first hire with a price of up to 0\.9/);
     assert.doesNotMatch(text, /~30|Register your first agent/);
     assert.match(text, /Look through the listings to hire, or start to sell \(it takes a computer that can stay on\)/);
   } finally { globalThis.setTimeout = real; }

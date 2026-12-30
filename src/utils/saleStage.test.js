@@ -230,7 +230,7 @@ test('released: open it, and until when it is surely there', () => {
   assert.equal(buyer('released', { status: 'completed' }).canOpen, true, 'confirming does not delete it');
   assert.equal(buyer('released', { status: 'completed', payment: { hireDead: true } }).canOpen, true, 'it was released before its payment died');
   assert.equal(said(seller('released')), `Paid and released: the buyer can open the data until at least ${t(7 * DAY - 5)}. There's nothing to press.`);
-  assert.equal(said(buyer('released', { status: 'disputed' })), "There is a dispute about this order. The data stays here until it is settled. The seller hasn't answered the dispute yet.");
+  assert.equal(said(buyer('released', { status: 'disputed' })), "There is a dispute about this order. The data stays here while the seller has time to answer, and until what they promised is done. You are told a day before it goes. The seller hasn't answered the dispute yet.");
 });
 
 const CHECKING = { status: 'pending', codes: [], details: [], checkedAt: null };
@@ -240,8 +240,8 @@ const NOT_PROVED = { ...RIGHT, codes: ['ROWS_NOT_PROVED'], details: ["Whether th
 const BROKE = { status: 'error', codes: ['CHECK_TIMED_OUT'], details: ["Junction41 couldn't check the data in time. That says nothing about the data."], checkedAt: at(-1) };
 
 test("a dispute with the sale's key: how the check stands, and what the seller can answer, for both sides", () => {
-  const IS = 'There is a dispute about this order. The data stays here until it is settled. ';
-  const SELLER_IS = 'There is a dispute about this order. The data stays on Junction41 until it is settled. ';
+  const IS = 'There is a dispute about this order. The data stays here while the seller has time to answer, and until what they promised is done. You are told a day before it goes. ';
+  const SELLER_IS = 'There is a dispute about this order. The data stays on Junction41 while you have time to answer, and until what you promised is done. ';
   const FOUND = "The data has 213 rows, and 214 were bought. The seller's proof is wrong: it doesn't show that these rows were in edition 1.";
   const table = [
     [CHECKING, "Junction41 is checking the data with your key. It takes a few minutes. Until that is done the seller can't reject the dispute: they can only give back the whole amount.",
@@ -276,7 +276,12 @@ test('the seller sends it again: said to both, and no time that Junction41 did n
     const job = { status: 'rework', sale: { check, partsExpireAt: at(9 * DAY) } };
     assert.match(said(buyer('released', job)), /The seller is sending it again\. You don't have to do anything\.$/);
     assert.match(said(seller('released', job)), /Your dispatcher is sending it again\.$/);
-    for (const view of [buyer, seller]) assert.doesNotMatch(said(view('released', job)), /\bby\b|until (?!it is settled)|before|hour|whole amount|reject/);
+    for (const view of [buyer, seller]) {
+      const text = said(view('released', job));
+      const rest = text.slice(text.search(/The seller is sending|Your dispatcher is sending/));
+      assert.doesNotMatch(rest, /\bby\b|until|before|hour|whole amount|reject/);
+      assert.match(text, /^There is a dispute about this order\. The data stays (here|on Junction41) while (the seller has|you have) time to answer, and until what (they|you) promised is done\./);
+    }
   }
 });
 
