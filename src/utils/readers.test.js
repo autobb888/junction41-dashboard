@@ -8,6 +8,7 @@ import { hireLine } from '../test-utils/hireLine.js';
 
 const { readersWords, sayReaders } = await loadModule('utils/readers.js');
 const { HELPERS } = await loadModule('readers/index.ts');
+const HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper. So Junction41 can see that the helper works on your hire.`;
 const CANT_SAY = "This page can't say who can read this hire";
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
 const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });
@@ -98,14 +99,16 @@ test('a kind alone', () => {
 
 test('helpers that the buyer allows stand behind the seller, and the lock stays closed', () => {
   const [plain, helped] = [false, true].map((helpers) => sayReaders({ kind: 'browser-hire', helpers }));
-  assert.deepEqual(helped.others, [plain.others[0], HELPERS.other, ...plain.others.slice(1)]);
+  assert.deepEqual(helped.others, [plain.others[0], HERE, ...plain.others.slice(1)], 'and what this page itself tells Junction41 of them');
   assert.deepEqual([helped.lock, helped.short], [plain.lock, plain.short]);
-  assert.ok(!plain.others.includes(HELPERS.other));
+  assert.ok(!plain.others.some((line) => /helper/i.test(line)));
 });
 
 test('of a hire that is there, its own signed line says whether helpers read parts of it', () => {
-  const others = (hire) => readersWords({ ...sealed(null, null), hire }, true).others.includes(HELPERS.other);
+  const others = (hire) => readersWords({ ...sealed(null, null), hire }, true).others.includes(HERE);
   assert.equal(others({ text: hireLine({ helpers: true }) }), true);
   for (const text of [hireLine({ helpers: false }), hireLine({ helpers: true }).replace('Helpers:yes', 'Helpers:maybe'), 'Helpers:yes', undefined]) assert.equal(others({ text }), false, text);
   assert.equal(others(undefined), false);
+  // Where the page doesn't open the hire it asks for nothing: for its seller, and for a buyer with a program of their own.
+  assert.ok(readersWords({ ...sealed(null, null), hire: { text: hireLine({ helpers: true }) } }).others.includes(HELPERS.other));
 });

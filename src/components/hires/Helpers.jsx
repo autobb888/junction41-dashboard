@@ -1,13 +1,13 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { HELPERS } from '../../readers/index.ts';
 import { helpersOf, helpersWords } from '../../utils/helpers';
+import { HELPERS_HERE } from '../../utils/readers';
 import { isSameSums } from '../../utils/sameSums';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import WarningBadge from '../WarningBadge';
 
 /** Who reads what once helpers are allowed. It stands without a press, because the list of Readers opens only with one. */
-const HelpersRead = () => <p>Who else can read it then: {HELPERS.other}</p>;
+const HelpersRead = () => <p>Who else can read it then: {HELPERS_HERE}</p>;
 
 /** What the order that the phone has says of helpers, with the two sums that the phone has no room for. */
 export const HelpersOrdered = ({ sums }) => <><p>{helpersWords(sums)}</p><HelpersRead /></>;

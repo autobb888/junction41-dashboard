@@ -549,6 +549,8 @@ test('helpers: a yes says at once who reads parts of it, stands in the one line 
   assert.equal(helpersSwitch(m).props.checked, true);
   const isOpen = (n) => n.type === 'p' && m.textOf(n).includes(READ);
   assert.equal(m.hosts().filter(isOpen).length, 1, 'without a press');
+  const asks = 'whom and for how much. This page asks Junction41 whether there is a warning about a helper. So Junction41 can see that the helper works on your hire.';
+  assert.equal(flat(m).split(asks).length - 1, 2, 'at the switch and in the list');
   assert.ok(m.hosts().some((n) => n.type === 'li' && m.textOf(n).startsWith(READ)), 'and among those who can read it');
   await m.order();
   assert.equal(server.orders.size, 1, 'one scan');
