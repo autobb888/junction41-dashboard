@@ -56,7 +56,7 @@ export default function Turn({ msg, mine, name, file, jobId, onAgain, hasHelpers
   if (msg.item) return <HireStep msg={msg} />;
   if (msg.system) return <Step verb={msg.content} at={msg.createdAt} />;
   if (isFileMessage(msg)) return <FileStep msg={msg} mine={mine} file={file} jobId={jobId} />;
-  const helper = hasHelpers && !mine ? helperIn(msg.content) : null;
+  const helper = hasHelpers ? helperIn(msg.content) : null;
   const words = (
     <>
       <When msg={msg} />
