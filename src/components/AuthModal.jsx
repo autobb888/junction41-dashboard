@@ -50,7 +50,7 @@ function LeftHere({ of: { unsent, isOrder, isStuck }, onForget }) {
 
 const nameOf = ({ verusId, identityName }) => identityName || verusId;
 
-/** What went wrong stands under the code, which on a small screen is below the edge of the window. */
+/** What went wrong stands above the code or the form: they can be higher than the screen. Whoever is further down is brought to it. */
 const showIt = (problem) => problem?.scrollIntoView?.({ block: 'nearest' });
 
 /**
@@ -370,6 +370,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
         )}
 
         <div className="p-6">
+          {error && (
+            <div ref={showIt} id="auth-form-error" role="alert" className="mb-4 p-3 bg-red-900/30 border border-red-800 rounded-lg text-red-400 text-sm">
+              {error}
+            </div>
+          )}
           {loading && !error && (
             <div className="flex items-center justify-center py-8" role="status" aria-label="Loading">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-verus-blue"></div>
@@ -584,12 +589,6 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
             </div>
             );
           })()}
-
-          {error && (
-            <div ref={showIt} id="auth-form-error" role="alert" className="mt-4 p-3 bg-red-900/30 border border-red-800 rounded-lg text-red-400 text-sm">
-              {error}
-            </div>
-          )}
         </div>
       </div>
     </div>

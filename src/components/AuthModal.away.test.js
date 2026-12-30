@@ -60,10 +60,11 @@ test('somebody else has signed: they don\'t get in, and the window says who it w
   signed.set('c1', ANN);
   await poll();
   assert.deepEqual([confirmed, done, codes], [[], 0, 2]);
+  assert.match(m.text(), /Only mia can go on here.*Expires/, 'above the code: the window can be too high for the screen, and below it nobody would see that');
   const problem = m.find((n) => n.props?.role === 'alert');
   let shown = null;
   problem.props.ref({ scrollIntoView: (how) => { shown = how; } });
-  assert.deepEqual(shown, { block: 'nearest' }, 'it stands under the code, so the window moves to it');
+  assert.deepEqual(shown, { block: 'nearest' });
   assert.match(m.textOf(problem), /^That was ann\. Only mia can go on here\. Scan the new code with mia\.$/);
   signed.set('c2', MIA);
   await poll();

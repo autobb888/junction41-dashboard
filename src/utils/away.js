@@ -40,8 +40,8 @@ export const isAway = async (res) => res.status === 403 && (await res.clone().js
 /** A call gives up after a time, and a scan takes longer than that. */
 function anew({ signal, ...options }) {
   if (!signal) return options;
-  const limit = new AbortController();
-  setTimeout(() => limit.abort(), LIMIT_MS);
+  const limit = new AbortController(); // not AbortSignal.timeout: an older browser has none
+  setTimeout(() => limit.abort(), LIMIT_MS); // it runs on until the body is read, which only the page knows
   return { ...options, signal: limit.signal };
 }
 

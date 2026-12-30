@@ -7,10 +7,11 @@ import { askAnew, askThePage, scanAgain, setScan, watchFetch } from './away.js';
 const AWAY = () => new Response(JSON.stringify({ error: { code: 'SESSION_NOT_FRESH', message: 'You were away for a while. Scan once to go on.' } }), { status: 403 });
 const GOOD = () => new Response(JSON.stringify({ data: { id: 'w1' } }), { status: 200 });
 
-let sent, isAway, windows, page;
+let sent, isAway, windows, server, page;
 beforeEach(() => {
   [sent, isAway, windows] = [[], true, []];
-  page = { fetch: async (url, options = {}) => { sent.push({ url, options, isGivenUp: options.signal?.aborted ?? false }); return isAway ? AWAY() : GOOD(); } };
+  server = async (url, options = {}) => { sent.push({ url, options, isGivenUp: options.signal?.aborted ?? false }); return isAway ? AWAY() : GOOD(); };
+  page = { fetch: server };
   watchFetch(page);
   setScan(() => new Promise((resolve) => { windows.push((isDone) => { if (isDone) isAway = false; resolve(isDone); }); }));
 });
@@ -97,15 +98,19 @@ test('who closed the window isn\'t asked again by what a page reads, only by wha
   assert.equal((await later).status, 200);
 });
 
-test('the time limit of a call doesn\'t run while somebody looks for their phone', async () => {
+test('the time limit of a call doesn\'t run while somebody looks for their phone', async (t) => {
   const limit = new AbortController();
   const asked = page.fetch('/a', { ...POST, signal: limit.signal });
   await settle();
   limit.abort();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   windows[0](true);
   assert.equal((await asked).status, 200);
   assert.equal(sent[1].isGivenUp, false);
-  assert.ok(sent[1].options.signal, 'and it has a limit of its own again');
+  t.mock.timers.tick(29_999);
+  assert.equal(sent[1].options.signal.aborted, false, 'and it has a limit of its own again');
+  t.mock.timers.tick(1);
+  assert.equal(sent[1].options.signal.aborted, true);
 });
 
 test('every other answer goes through as it is, unread', async () => {
@@ -131,7 +136,7 @@ test('no page is there to ask: it is refused, and nothing hangs', async () => {
 });
 
 test('a worker has no window: the page opens it, and the worker sends again', async () => {
-  const worker = { ...page, postMessage: (data) => { queueMicrotask(() => side.onmessage({ data })); } };
+  const worker = { fetch: server, postMessage: (data) => { queueMicrotask(() => side.onmessage({ data })); } };
   const isAnswer = askThePage(worker);
   const side = { terminate() {}, postMessage: (data) => { assert.equal(isAnswer(data), true); } };
   talkTo(side);
@@ -141,4 +146,11 @@ test('a worker has no window: the page opens it, and the worker sends again', as
   assert.deepEqual([sent.length, windows.length], [2, 1]);
   windows[0](true);
   assert.deepEqual((await Promise.all(asked)).map((res) => res.status), [200, 200]);
+
+  isAway = true;
+  const refused = worker.fetch('/v1/jobs/j1/end-session', POST);
+  await settle();
+  windows[1](false);
+  assert.equal((await refused).status, 403);
+  assert.equal(sent.length, 5, 'closed: the worker sends nothing again');
 });
