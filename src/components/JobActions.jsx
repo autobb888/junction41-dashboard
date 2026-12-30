@@ -625,7 +625,7 @@ const AGAIN_MS = 10_000;
 const NO_STEPS = { panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0 };
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
 
-function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
+function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, reviewWithStep, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -879,7 +879,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       ))}
     </div>
   ) : null;
-  if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone')) return strandedOnly;
+  if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone' && !steps.isReviewGoing)) return strandedOnly;
   if (job.status === 'failed' && !payAgain) return strandedOnly;
 
   return (
@@ -1120,7 +1120,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         </div>
       ))}
 
-      {bySteps && !signPanel && <SealedSteps job={job} news={extensionsVersion} command={ask} onUpdate={onUpdate} onState={setSteps} />}
+      {bySteps && !signPanel && <SealedSteps job={job} news={extensionsVersion} command={ask} onUpdate={onUpdate} onState={setSteps} review={reviewWithStep} />}
 
       {unread && <p role="status" className="text-gray-400 text-xs mb-3">Junction41 can&apos;t say right now whether more time was asked for. This page asks again by itself.</p>}
 

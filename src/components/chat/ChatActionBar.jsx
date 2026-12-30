@@ -273,7 +273,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
             <span style={{ color: '#A78BFA', fontWeight: 600, fontSize: 13 }}>
               {endedByClock
                 ? `${SESSION_ENDED_MESSAGE} ${rows?.endedAbove ?? 'Confirm completion, reject or dispute in the Job Actions panel above.'}`
-                : rows?.ready ?? 'Work delivered. Confirm completion above.'} The review opens on this page.
+                : rows?.ready ?? 'Work delivered. Confirm completion above.'}{!hire && ' The review opens on this page.'}
             </span>
           </div>
         );

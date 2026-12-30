@@ -31,10 +31,11 @@ export function createKeys({ network, me, library, locks, now }) {
   const shown = (number, { deeplink, until }) => ({ is: 'asked', number, deeplink, until });
   const without = async (store, number) => ({ is: (await store.get(root(number))) ? 'here' : 'none', number });
 
-  async function open(store, number, { challengeId, keep }, sealed) {
+  /** `own()` gives the one-time key and what was asked for with it. */
+  async function open(store, number, challengeId, own, sealed) {
     await library(); // before anything goes: a download that failed costs nobody a scan
     try {
-      const { root: key, mark } = await openKeyAnswer({ keep: fromBytes(await store.unlock(keep)), requestId: challengeId, sealed, subtle: crypto.subtle });
+      const { root: key, mark } = await openKeyAnswer({ keep: await own(), requestId: challengeId, sealed, subtle: crypto.subtle });
       const isOther = await store.change(root(number), (saved) => {
         const had = saved?.keys ?? [];
         const others = had.filter((one) => one.mark !== mark);
@@ -67,7 +68,7 @@ export function createKeys({ network, me, library, locks, now }) {
     if (at.status === 'pending') return { ...shown(number, ask), ...(at.lastError && { note: codeOf(at.lastError) }) };
     return alone(number, async () => {
       if ((await store.get(asked(number)))?.challengeId !== ask.challengeId) return without(store, number); // another tab was first
-      if (at.status === 'answered') return open(store, number, ask, at.sealed);
+      if (at.status === 'answered') return open(store, number, ask.challengeId, async () => fromBytes(await store.unlock(ask.keep)), at.sealed);
       await store.drop(asked(number));
       return { is: 'ended', number };
     });
@@ -96,6 +97,30 @@ export function createKeys({ network, me, library, locks, now }) {
     });
   }
 
+  // The sign-in that this worker asked for last: { challengeId, keep }. Nobody is signed in yet, so there is no store that its one-time key could lie in.
+  let signIn = null;
+
+  /** A sign-in that asks for the key too, so that both take one scan. Gives what the page has to show. */
+  async function askSignIn(number) {
+    signIn = null;
+    await library();
+    const { body, keep } = await askForKey({ network, person: null, number });
+    const challenge = await fetchWithin('/auth/consent/challenge', { ...jsonBody(body), method: 'POST', ms: PRESS_LIMIT_MS });
+    if (checkKeyRequest(challenge.deeplink, keep).requestId !== challenge.challengeId) throw failure('KEY_REQUEST_WRONG', { field: 'request' });
+    signIn = { challengeId: challenge.challengeId, keep };
+    return { challenge };
+  }
+
+  /** Once somebody is signed in with it. The wallet may have given no key: then it is asked for alone, as in every browser without one. */
+  async function takeSignIn(challengeId) {
+    if (signIn?.challengeId !== challengeId) return { is: 'none' };
+    const { keep } = signIn;
+    const { store } = await me();
+    const { status, sealed } = await fetchWithin(`/v1/me/hire-key/${encodeURIComponent(challengeId)}`, { ms: POLL_LIMIT_MS });
+    if (status !== 'answered') return without(store, keep.number);
+    return alone(keep.number, () => open(store, keep.number, challengeId, () => keep, sealed));
+  }
+
   async function all(number) {
     const saved = await (await me()).store.get(root(number));
     if (!saved) throw failure('NO_KEY');
@@ -106,5 +131,5 @@ export function createKeys({ network, me, library, locks, now }) {
   /** The short sign of each of them, which tells one key from another and isn't secret. */
   const marks = async (number) => (await all(number)).map(({ mark }) => mark);
 
-  return { look, ask, derives, marks };
+  return { look, ask, askSignIn, takeSignIn, derives, marks };
 }

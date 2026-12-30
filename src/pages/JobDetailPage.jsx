@@ -14,7 +14,7 @@ import JobActions from '../components/JobActions';
 import DisputeTimeline from '../components/DisputeTimeline';
 import ReviewModal from '../components/ReviewModal';
 import { accountText, brandPath } from '../utils/brands';
-import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
+import { canLeaveReview, isNegativeJobOutcome, offersReview } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { shownStatus } from '../utils/declined';
 import { statusWords } from '../utils/disputeNext';
@@ -48,7 +48,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
     job, loading, error, away, refresh: fetchJob, refreshWithReview: fetchJobAndReview,
     review: existingReview, reviewChecked, datasetResult, dispute, disputeAction, onDisputeLoaded: handleDisputeLoaded,
     autoOpenPayment, openPayment, paymentOpened,
-    reviewWindow: { mounted: reviewMounted, shown: showReview, request: requestReview, close: closeReview },
+    reviewWithStep, reviewWindow: { mounted: reviewMounted, shown: showReview, draft: reviewDraft, request: requestReview, close: closeReview },
   } = useJobSession(id, { user });
   const chatRef = useRef(null);
   const [acted, setActed] = useState(0); // how often something was done here: an answer to a dispute changes nothing on the job
@@ -102,7 +102,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
   const { requested, accepted, delivered, completed } = job.timestamps;
   const timeline = sale ? saleTimes(job) : [['Requested', requested], ['Accepted', accepted], ['Delivered', delivered], ['Completed', completed]].filter(([name, time]) => time || name === 'Requested');
   const actions = (isBuyer || isSeller) && (
-    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} />
+    <JobActions job={job} away={away} datasetAnswer={datasetResult} dispute={dispute} onUpdate={handleAction} autoOpenPayment={autoOpenPayment} onAutoOpenConsumed={paymentOpened} onJobStarted={handleJobStarted} onReviewRequested={requestReview} reviewWithStep={reviewWithStep} />
   );
 
   return (
@@ -392,7 +392,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       {(() => {
         // Fix round 1 (I-5): an unpaid job offers no review (the server refuses one: NO_REVIEWABLE_JOB).
         const canReview = canLeaveReview(job);
-        if (!canReview) return null;
+        if (!canReview || (isBuyer && !existingReview && !offersReview(job))) return null; // the form of the yes to the work asks for it
 
         const isNegativeOutcome = isNegativeJobOutcome(job.status);
         const buttonLabel = isNegativeOutcome ? 'Rate This Experience' : 'Leave a Review';
@@ -450,6 +450,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           job={job}
           hidden={!showReview}
           canSubmit={canLeaveReview(job)}
+          draft={reviewDraft}
           onClose={closeReview}
           onSubmitted={() => fetchJobAndReview()}
         />

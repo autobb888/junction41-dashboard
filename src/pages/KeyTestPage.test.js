@@ -20,7 +20,7 @@ const STUBS = {
   'hires/hireWorker.js': 'export const askHires = (...a) => globalThis.__ask(...a); export const hireProblem = () => null;',
   '/SaleKeyTest': "export default () => 'THE KEY OF A SALE';",
 };
-let server, clock, m;
+let server, clock, m, marks;
 const realFetch = globalThis.fetch;
 const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => { setTimeout(r, 0); }); };
 beforeEach(async () => {
@@ -28,6 +28,8 @@ beforeEach(async () => {
   server = hireServer({ person: PERSON, now: () => Date.now() });
   globalThis.fetch = (...a) => server.fetch(...a);
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  marks = [];
+  globalThis.localStorage = { getItem: () => null, setItem: (name) => marks.push(name), removeItem() {} };
   globalThis.__auth = { user: { verusId: PERSON, identityName: 'mia' }, refreshUser() {} };
   globalThis.__ask = (await hireTab({ idb: tinyIdb(), locks: tinyLocks(), now: () => Date.now() })).ask;
   m = (await loadForMount(null, { source: SOURCE, stubs: STUBS }))({});
@@ -37,7 +39,7 @@ afterEach(() => {
   m.unmount();
   clock.restore();
   globalThis.fetch = realFetch;
-  for (const name of ['document', '__auth', '__ask']) delete globalThis[name];
+  for (const name of ['document', 'localStorage', '__auth', '__ask']) delete globalThis[name];
 });
 const text = () => m.text().replace(/\s+/g, ' ');
 const press = async (name) => { m.click(m.button(name)); await settle(); };
@@ -65,6 +67,7 @@ test('two scans, and one line that says whether the phone gave the same key both
   await press('Scan once more');
   await scan();
   assert.match(text(), /the same key all 3 times\./);
+  assert.deepEqual(marks, [], 'nor does it say that this browser had one');
 });
 
 test('another key the second time', async () => {

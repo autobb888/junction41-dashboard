@@ -1,6 +1,9 @@
 import { useId } from 'react';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { MOST } from '../../utils/ruleNumbers';
+import { reviewHolds, STARS_ONLY } from '../../utils/sealedHire';
+import { ReviewReaders } from '../Readers';
+import Stars from '../Stars';
 
 const GO = 'Go on with your phone';
 
@@ -17,12 +20,12 @@ function Form({ canGo, onGo, onCancel, children }) {
   );
 }
 
-function Words({ label, value, onChange }) {
+function Words({ label, value, onChange, most = MOST.reason }) {
   const id = useId();
   return (
     <>
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} rows={3} maxLength={MOST.reason} value={value} onChange={(e) => onChange(e.target.value)} />
+      <textarea id={id} rows={3} maxLength={most} value={value} onChange={(e) => onChange(e.target.value)} />
     </>
   );
 }
@@ -30,6 +33,25 @@ function Words({ label, value, onChange }) {
 const isAmount = (text) => /^\d+(?:\.\d{1,8})?$/.test(text) && Number(text) > 0;
 
 /** Each gives `onGo` the step for the phone. What was typed stays in `draft`, which the page has and nothing keeps. */
+/** The yes to the work, with a review if the buyer wants one: the phone signs both with one scan. */
+export function Accept({ job, draft, onDraft, onGo, onCancel }) {
+  const { rating, review } = draft;
+  const isPublic = reviewHolds(job) === 'public';
+  const words = isPublic ? review.trim() : '';
+  return (
+    <Form canGo onGo={() => onGo({ action: 'complete', ...(rating > 0 && { review: { rating, words } }) })} onCancel={onCancel}>
+      <p>You can&apos;t take your yes back. If you choose stars, one scan signs your yes and your review. Leave them empty to accept without one: you can still write it afterwards.</p>
+      <Stars value={rating} onChange={(n) => onDraft({ ...draft, rating: n })} />
+      {rating > 0 && (isPublic ? (
+        <>
+          <Words label="Your words. Everybody can read them." most={MOST.review} value={review} onChange={(typed) => onDraft({ ...draft, review: typed })} />
+          <ReviewReaders job={job} isPublic />
+        </>
+      ) : <p className="dataset-hint">{STARS_ONLY}</p>)}
+    </Form>
+  );
+}
+
 export function Complaint({ draft, onDraft, onGo, onCancel }) {
   const text = draft.text.trim();
   return (

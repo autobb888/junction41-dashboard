@@ -19,7 +19,7 @@ const STUBS = {
   'hires/hireWorker.js': 'export const askHires = (...a) => globalThis.__ask(...a); export const hireProblem = () => globalThis.__lacks ?? null;',
 };
 
-let server, idb, locks, clock, mounted, looks;
+let server, idb, locks, clock, mounted, looks, marks;
 const realFetch = globalThis.fetch;
 beforeEach(async () => {
   clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
@@ -27,13 +27,15 @@ beforeEach(async () => {
   globalThis.fetch = (...a) => server.fetch(...a);
   [idb, locks, mounted, looks] = [tinyIdb(), tinyLocks(), [], new Set()];
   globalThis.document = { visibilityState: 'visible', addEventListener: (_, fn) => looks.add(fn), removeEventListener: (_, fn) => looks.delete(fn) };
+  marks = new Map();
+  globalThis.localStorage = { getItem: (name) => marks.get(name) ?? null, setItem: (name, value) => marks.set(name, value), removeItem: (name) => marks.delete(name) };
   globalThis.__auth = { user: { verusId: PERSON, identityName: 'mia' }, refreshUser: () => { globalThis.__asked = true; } };
 });
 afterEach(() => {
   mounted.forEach((m) => m.unmount());
   clock.restore();
   globalThis.fetch = realFetch;
-  for (const name of ['document', '__auth', '__ask', '__lacks', '__asked']) delete globalThis[name];
+  for (const name of ['document', 'localStorage', '__auth', '__ask', '__lacks', '__asked']) delete globalThis[name];
 });
 const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => { setTimeout(r, 0); }); };
 /** A page in a tab of its own. After a reload it is a new one. */
@@ -55,15 +57,17 @@ async function scan() {
 
 test('one press, one scan, and the panel is gone; after a reload there is nothing to do', async () => {
   const m = await page();
-  assert.match(m.text(), /Open your hires.*What you write in a hire is locked in this browser\. Your wallet makes the key: one scan in each browser, and another one when a new month begins\. The browser keeps it until you are signed out\. That happens by itself when no page of Junction41 was open in front of you for about an hour, or a day after you signed in\. On a computer that isn't yours, sign out when you are done\./);
+  assert.match(m.text(), /Open your hires.*What you write in a hire is locked in this browser\. Your wallet makes the key: one scan in each browser, and another one when a new month begins\. The browser keeps it until you are signed out\. That happens by itself when no page of Junction41 was open in front of you for 12 hours, or a day after you signed in\. On a computer that isn't yours, sign out when you are done\./);
   assert.match(m.text(), /Z seed of your wallet\. Keep its words/);
   await press(m, 'Get your key');
   const [, { deeplink }] = [...server.requests].at(-1);
   assert.match(m.text(), /Scan this with Verus Mobile\. It makes a key that reads your hires and can't spend anything\./);
   assert.equal(m.hosts().find((n) => n.type === 'a' && /Open in Verus Mobile/.test(m.textOf(n))).props.href, deeplink);
   assert.doesNotMatch(m.text(), /your other tab/);
+  assert.deepEqual([...marks], []);
   await scan();
   assert.equal(m.text(), 'KEY OF 11');
+  assert.deepEqual([...marks], [['j41_had_hire_key', '1']], 'a mark without any secret: the next sign-in here asks for the key too');
   assert.equal((await page()).text(), 'KEY OF 11');
 });
 

@@ -8,6 +8,7 @@ const RAIL = '/v1/jobs/sealed-consent';
 const POLL_LIMIT_MS = 15_000;
 const TOLD_MS = 15 * 60_000;
 const ASKED_MS = 24 * 3_600_000; // as long as Junction41 says what became of one, for a tab that slept
+const SAVING_MS = 60_000;
 const RAN_OUT = { is: 'ended', isSure: true }; // one that ran out never goes on there
 
 /** Why an answer that Junction41 had to keep didn't count, if one didn't. */
@@ -29,7 +30,8 @@ function held(check, deeplink, about) {
  * A request has a name in the store, and stands as one of
  *   { is: 'asked', deeplink, lines, about, … }   the phone has to approve it. `outage`: why Junction41 doesn't say how it stands;
  *                                                `isAnswered`: a phone has answered, and Junction41 still checks it;
- *                                                `answerRefused`: the code why such an answer didn't count, and the request stands
+ *                                                `answerRefused`: the code why such an answer didn't count, and the request stands;
+ *                                                `isSaving`: it is approved and done, and Junction41 couldn't store the review beside it yet
  *   { is: 'refused', code }                      it can't be done any more, and nothing was
  *   { is: 'ended', isSure: true }                it ran out before it was finished, whether the phone approved it or not: nothing came of it, Junction41 says. `answerRefused` too
  *   { is: 'ended' }                              it isn't here any more, and this browser can't say what came of it
@@ -37,7 +39,7 @@ function held(check, deeplink, about) {
  *   or what `done` made of it.
  */
 export function createPhone({ locks, now }) {
-  const shown = ({ page, deeplink, lines, about }) => ({ is: 'asked', ...page, deeplink, lines, about });
+  const shown = ({ page, deeplink, lines, about, savingSince }) => ({ is: 'asked', ...page, deeplink, lines, about, ...(savingSince && { isSaving: true }) });
 
   /** `page` goes to the page each time, `rest` stays here. Null: this very text was signed and done before. */
   async function ask(store, name, { body, reads = READS, check, page, rest }) {
@@ -92,6 +94,12 @@ export function createPhone({ locks, now }) {
   /** What became of it stays for a moment, for a tab that slept. */
   const over = (end) => ({ end, until: now() + TOLD_MS });
   async function finish(store, name, one, done, made) {
+    const savingSince = one.savingSince ?? now();
+    if (made.review?.state === 'pending' && now() < savingSince + SAVING_MS) { // the next question stores it, once the node is back
+      const saving = { ...one, savingSince };
+      await store.put(name, saving);
+      return shown(saving);
+    }
     const end = await done(one, made).catch(async (e) => { await store.drop(name); throw e; });
     await store.put(name, over(end));
     return end;

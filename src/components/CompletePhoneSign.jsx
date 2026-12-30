@@ -14,11 +14,10 @@ import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import useCompletePhone from '../hooks/useCompletePhone';
 import { useStep } from '../hooks/useStep';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/completePhone';
-import { reviewHolds } from '../utils/sealedHire';
+import { reviewHolds, STARS_ONLY } from '../utils/sealedHire';
 import { ReviewReaders } from './Readers';
+import Stars from './Stars';
 import { MOST } from '../utils/ruleNumbers';
-
-const STAR_LABELS = ['Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 
 export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }) {
   const [rating, setRating] = useState(0);
@@ -64,28 +63,8 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
       {takesReview && (
         <div>
           <span className="block text-xs text-gray-400 mb-1">Review (optional)</span>
-          <div className="flex gap-1 items-center" role="group" aria-label="Rating">
-            {[1, 2, 3, 4, 5].map((star) => (
-              <button
-                key={star}
-                type="button"
-                aria-label={`${star} star${star > 1 ? 's' : ''}`}
-                aria-pressed={star === rating}
-                disabled={locked}
-                onClick={() => { if (star !== rating) edit(() => setRating(star)); }}
-                className="text-2xl disabled:opacity-50"
-              >
-                {star <= rating ? '★' : '☆'}
-              </button>
-            ))}
-            {rating > 0 && <span className="text-xs text-gray-400 ml-2">{STAR_LABELS[rating - 1]}</span>}
-            {rating > 0 && (
-              <button type="button" disabled={locked} onClick={() => edit(() => { setRating(0); setNote(''); })} className="text-xs text-gray-400 underline ml-3 disabled:opacity-50">
-                No review
-              </button>
-            )}
-          </div>
-          {rating > 0 && holds === 'stars' && <p className="text-xs text-gray-400 mt-2">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
+          <Stars value={rating} disabled={locked} onChange={(n) => edit(() => { setRating(n); if (!n) setNote(''); })} />
+          {rating > 0 && holds === 'stars' && <p className="text-xs text-gray-400 mt-2">{STARS_ONLY}</p>}
           {rating > 0 && holds !== 'stars' && (
             <textarea
               aria-label="Review note"

@@ -96,7 +96,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
           <BudgetCards chat={chat} job={job} user={user} onJobStatusChanged={onChanged} />
           <JobActions
             job={job} away={session.away} datasetAnswer={session.datasetResult} dispute={session.dispute} onUpdate={refresh} autoOpenPayment={session.autoOpenPayment} onAutoOpenConsumed={session.paymentOpened}
-            onJobStarted={refresh} onReviewRequested={reviewWindow.request} onStateChange={onStateChange}
+            onJobStarted={refresh} onReviewRequested={reviewWindow.request} reviewWithStep={session.reviewWithStep} onStateChange={onStateChange}
             extensionsVersion={`${extensionsVersion}:${chat.budgetRequests.length}`} payingExtensionId={chat.budgetPayment?.extensionId} ask={asked}
           />
           {chatIsLive(job.status) && (
@@ -106,7 +106,7 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
       </section>
       {reviewWindow.mounted && (
         <ReviewModal
-          job={job} hidden={!reviewWindow.shown || !visible} canSubmit={canLeaveReview(job)}
+          job={job} hidden={!reviewWindow.shown || !visible} canSubmit={canLeaveReview(job)} draft={reviewWindow.draft}
           onClose={reviewWindow.close} onSubmitted={session.refreshWithReview}
         />
       )}

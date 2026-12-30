@@ -183,20 +183,239 @@ async function approve() {
   assert.equal(link(), undefined, text());
 }
 
-test('the work is accepted on the phone, and then the page asks how it was', async () => {
+const reviewWindow = () => p.all((n) => n.props.role === 'dialog').some((n) => /review|rate/i.test(p.m.textOf(n)));
+
+test('the work is accepted on the phone without stars: no window asks for them again, and the button for a review stands there', async () => {
   await running();
   assert.ok(!button('Accept the work'));
   await p.seller.delivers(p.hire, 'Here it is.');
-  await news();
+  p.m.act(() => p.rig.socket(p.m, p.hire.id).fire('job_status_changed', { status: 'delivered' }));
+  await p.settle();
+  assert.ok(!reviewWindow(), 'the review comes with the yes, or after it');
   assert.ok(!button('Confirm Complete') && !button('Confirm with Verus Mobile') && !button('Dispute'));
   assert.match(text(), /Work delivered\. What you can do now stands above\./);
+  assert.doesNotMatch(text(), /The review opens on this page/);
+  assert.ok(!button('Leave a review'), 'on its own it would be a second scan');
   assert.doesNotMatch(text(), /Confirm completion/);
   await press('Accept the work');
+  assert.match(text(), /You can't take your yes back\..*Leave them empty to accept without one/);
+  assert.equal(link(), undefined);
+  assert.ok(stars().every((n) => n.props['aria-pressed'] === false), 'no stars are chosen for them');
+  await press(GO);
   assert.match(text(), /Beside the text to sign, your phone shows this:.*You accept the work\..*You can't take this back\./);
+  assert.doesNotMatch(text(), /your review|stars/i);
   assert.ok(!button('Accept the work') && !button('Reject Delivery'), 'one thing at a time');
   await approve();
   assert.equal(p.hire.status, 'completed');
-  assert.ok(p.all((n) => n.props.role === 'dialog').some((n) => /review|rate/i.test(p.m.textOf(n))), text());
+  await news();
+  assert.ok(!reviewWindow(), text());
+  await press('Leave a review');
+  assert.deepEqual([reviewWindow(), pressed()], [true, 0]);
+});
+
+test('a hire that ended by its time, without a yes, opens the window for its review by itself, as ever', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  p.hire.status = 'completed';
+  await later(6000);
+  assert.ok(reviewWindow(), text());
+});
+
+const stars = () => p.all((n) => n.type === 'button' && /^\d stars?$/.test(n.props['aria-label'] ?? ''));
+const star = async (n) => { p.m.click(stars()[n - 1]); await p.settle(); };
+/** How many stars are chosen on the page. */
+const pressed = () => stars().findIndex((n) => n.props['aria-pressed']) + 1;
+const MINE = 'Your words. Everybody can read them.';
+const written = () => p.all((n) => n.props.id === 'review-message')[0]?.props.value;
+const drafts = () => Object.keys(sessionStorage).filter((name) => name.startsWith('review-draft'));
+/** The yes to the work with this review, approved on the phone. */
+async function reviewed(rating, words) {
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Accept the work');
+  await star(rating);
+  if (words) await type(words, field(MINE));
+  await press(GO);
+  await p.server.phoneSigns('a buyer');
+  await later(3000);
+}
+
+test('the work is accepted with its review in one scan: who reads the words stands there before it, and nobody is asked again', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Accept the work');
+  assert.ok(!field(MINE), 'words only with stars');
+  await star(4);
+  assert.deepEqual(stars().map((n) => n.props['aria-pressed']), [false, false, false, true, false]);
+  assert.match(text(), /This hire is sealed\. The words of its review are not\./);
+  await type('Good, and quick.', field(MINE));
+  await press(GO);
+  assert.match(text(), /You accept the work\..*Your review: 4 of 5 stars\. Everybody can read it\..*The words of your review:\s*Good, and quick\./);
+  await p.server.phoneSigns('a buyer');
+  // The chat tells the page of the yes while Junction41 still stores the review.
+  const between = [];
+  p.server.change['POST /v1/jobs/sealed-consent/confirm/'] = async () => {
+    p.hire.status = 'completed';
+    p.m.act(() => p.rig.socket(p.m, p.hire.id).fire('job_status_changed', { status: 'completed' }));
+    await p.settle();
+    between.push(p.hire.review, reviewWindow());
+  };
+  await later(3000);
+  await p.settle();
+  assert.deepEqual(between, [undefined, false]);
+  assert.deepEqual([link(), p.hire.status, p.hire.review.rating, p.hire.review.message], [undefined, 'completed', 4, 'Good, and quick.']);
+  assert.ok(!reviewWindow() && !button('Leave a review'), text());
+  assert.deepEqual(p.rig.toasts, []);
+});
+
+test('a complaint that was not sent is never found among the words of the review, which everybody reads', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press('Cancel');
+  await press('Accept the work');
+  await star(1);
+  assert.equal(field(MINE).props.value, '');
+});
+
+test('"Cancel" empties the stars and the words of the review, and keeps those of a complaint', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Open a dispute');
+  await type(WHY, field('What is wrong?'));
+  await press('Cancel');
+  await press('Accept the work');
+  await star(5);
+  await type('Good.', field(MINE));
+  await press('Cancel');
+  await press('Accept the work');
+  assert.deepEqual([pressed(), field(MINE)], [0, undefined]);
+  await star(3);
+  assert.equal(field(MINE).props.value, '');
+  await press('Cancel');
+  await press('Open a dispute');
+  assert.equal(field('What is wrong?').props.value, WHY);
+});
+
+test('Junction41 can\'t store the review at once: the page says that the work is accepted, asks again, and nothing has to be typed or signed twice', async () => {
+  await running();
+  p.server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+  await reviewed(5, 'Good, and quick.');
+  assert.match(text(), /The work is accepted\. Junction41 is still saving your review/);
+  assert.deepEqual([link(), codes(), button('Cancel'), reviewWindow()], [undefined, [], undefined, false], 'there is nothing left to approve or to take back');
+  p.server.review = null;
+  await later(3000);
+  await p.settle();
+  assert.deepEqual([p.hire.review.message, reviewWindow(), p.rig.toasts, drafts()], ['Good, and quick.', false, [], []]);
+  assert.doesNotMatch(text(), /still saving/);
+});
+
+test('the review was not saved: that is said, and the window for it opens with the stars and the words, also after a reload, until it is there', async () => {
+  await running();
+  p.server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+  await reviewed(4, 'Good, and quick.');
+  assert.ok(!reviewWindow());
+  await later(62_000);
+  assert.match(p.rig.toasts.flat().join(' '), /The work is accepted, but your review couldn't be saved\. Your stars and words are still here: sign them once more\./);
+  assert.deepEqual([reviewWindow(), pressed(), written()], [true, 4, 'Good, and quick.']);
+  p.m.unmount();
+  p.rig.keepTabs(p.hire.id);
+  await p.page();
+  assert.deepEqual([reviewWindow(), pressed(), written()], [true, 4, 'Good, and quick.']);
+  p.m.unmount();
+  p.hire.review = { rating: 4, message: 'Good, and quick.', buyerVerusId: p.hire.buyer };
+  await p.page();
+  assert.deepEqual([reviewWindow(), drafts()], [false, []]);
+});
+
+test('the page is loaded again while the review is still being saved: the stars and the words are there', async () => {
+  await running();
+  p.server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+  await reviewed(4, 'Good, and quick.');
+  p.m.unmount();
+  p.rig.keepTabs(p.hire.id);
+  await p.page();
+  assert.deepEqual([reviewWindow(), pressed(), written()], [true, 4, 'Good, and quick.']);
+});
+
+test('a review that can never be taken is not asked for again, and nothing of it is kept', async () => {
+  for (const [code, said] of [['SELF_HIRE_BLOCKED', /The work is accepted\. Junction41 takes no review of this hire, so yours was not saved\./], ['RATING_ALREADY_SET', /There was a review of this hire already, so this one was not saved\./]]) {
+    await running();
+    p.server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+    await reviewed(5, 'Good.');
+    p.server.review = { state: 'refused', code };
+    await later(3000);
+    assert.match(p.rig.toasts.flat().join(' '), said);
+    assert.deepEqual([p.hire.status, reviewWindow(), drafts()], ['completed', false, []]);
+    await p.restart();
+  }
+});
+
+test('a request with a review that comes to nothing gives the stars and the words back, also after a reload', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Accept the work');
+  await star(4);
+  await type('Good, and quick.', field(MINE));
+  await press(GO);
+  p.m.unmount();
+  await p.page();
+  assert.match(text(), /The words of your review:\s*Good, and quick\./);
+  await press('Cancel');
+  assert.deepEqual([link(), pressed(), field(MINE).props.value], [undefined, 4, 'Good, and quick.']);
+});
+
+test('a hire that takes no review asks for none: within one brand, with one already, or not paid yet', async () => {
+  for (const over of [{ withinBrand: true }, { payment: { verified: false } }]) {
+    await running();
+    await p.seller.delivers(p.hire, 'Here it is.');
+    const { payment } = await p.view();
+    globalThis.__swam.setJob({ ...await p.view(), ...over, payment: { ...payment, ...over.payment } });
+    await p.settle();
+    await press('Accept the work');
+    assert.ok(link(), JSON.stringify(over));
+    assert.deepEqual(stars(), []);
+    await p.restart();
+  }
+  await running();
+  p.hire.review = { rating: 3, message: '', buyerVerusId: p.hire.buyer };
+  await p.seller.delivers(p.hire, 'Here it is.');
+  p.m.act(() => p.rig.socket(p.m, p.hire.id).fire('job_status_changed', { status: 'delivered' }));
+  await p.settle();
+  await press('Accept the work');
+  assert.ok(link(), text());
+});
+
+test('a hire that was paid from a private address takes stars alone, and says why', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  p.hire.view = { payment: { kind: 'shielded' } };
+  await news();
+  await press('Accept the work');
+  await star(2);
+  assert.match(text(), /Stars only: this hire is sealed, and words with its review would stay readable at Junction41\./);
+  assert.ok(!field(MINE));
+  await press(GO);
+  assert.match(text(), /Your review: 2 of 5 stars\. The hire/);
+});
+
+test('a review whose words are too long for the code: the page says so, and the words are still there', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  await news();
+  await press('Accept the work');
+  await star(5);
+  await type('x'.repeat(990), field(MINE));
+  p.server.change['POST /v1/jobs/sealed-consent/challenge'] = () => ({ status: 400, body: { error: { code: 'REVIEW_TOO_LONG', message: 'x' } } });
+  await press(GO);
+  assert.match(text(), /too long to go with your yes in one code\. Shorten them, or accept without stars and write the review afterwards\./);
+  assert.equal(field(MINE).props.value.length, 990);
 });
 
 test('a complaint: its words go sealed, the page shows them beside the code, and nothing of them is in a request or kept', async () => {
@@ -363,6 +582,20 @@ test('without its key a hire can be accepted, disputed without words and called 
   await press('Open a dispute without words');
   await approve();
   assert.equal(p.hire.status, 'disputed');
+});
+
+test('without its key the work can be accepted with a review too: neither has anything of the hire in it', async () => {
+  await running();
+  await p.seller.delivers(p.hire, 'Here it is.');
+  p.idb = tinyIdb();
+  p.m.unmount();
+  await p.page();
+  await press('Accept the work');
+  await star(3);
+  await type('Fine.', field(MINE));
+  await press(GO);
+  await approve();
+  assert.deepEqual([p.hire.status, p.hire.review.rating, p.hire.review.message], ['completed', 3, 'Fine.']);
 });
 
 test('a command from the text box opens the step that it is for', async () => {

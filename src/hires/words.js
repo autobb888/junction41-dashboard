@@ -124,6 +124,9 @@ const WORDS = {
   IDENTITY_REVOKED: "Your VerusID is revoked, so what it signs doesn't count. Nothing was done.",
   INVALID_SIGNATURE: "The signature of your phone doesn't fit, so nothing was done. Try again, and choose the VerusID that you are signed in with.",
   VERIFICATION_UNAVAILABLE: "Junction41 can't check signatures right now, so nothing was done. Try again in a few minutes.",
+  REVIEW_TOO_LONG: 'The words of your review are too long to go with your yes in one code. Shorten them, or accept without stars and write the review afterwards.',
+  RATING_ALREADY_SET: "There is a review of this hire already, and it can't be replaced. Accept the work without stars.",
+  NO_REVIEWABLE_JOB: "The payment for this hire isn't confirmed yet, so it takes no review. Accept the work without stars, and write the review later.",
   // What Junction41 says that somebody did
   HIRE_EVENT_UNPROVEN: "Junction41 says so, but the signature under it isn't theirs. It doesn't count.",
   HIRE_SIGNATURE_UNCHECKED: "The signature under it can't be checked right now.",

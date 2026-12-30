@@ -38,6 +38,10 @@ function pauseFeeIn(facts, termsHash) {
 /** The steps that go also when nobody can open the hire any more. */
 const WITHOUT_KEY = ['complete', 'dispute', 'dispute_withdraw', 'keys_lost'];
 const DONE = 'done';
+/** A review that goes along with the yes to the work, as Junction41 takes it. Its words are for everybody. */
+const reviewBody = ({ rating, words }) => ({ rating, ...(words && { message: words, prosePublic: true }) });
+/** What became of it. Only Junction41's word that it is stored counts: an answer without one is about a yes that was given before. */
+const savedAs = (given) => ({ isSaved: given?.state === 'recorded', ...(given?.code && { code: codeOf(given.code) }) });
 
 /** `me`, `locks` and `now` as in order.js; `of`, `alone`, `fresh`, `taken` and `send` are those of hire.js. */
 export function createSteps({ network, me, locks, now, of, alone, fresh, taken, send }) {
@@ -157,13 +161,17 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     return commit;
   }
 
-  /** Asks the phone for a step. `text`, `amount`: what the person wrote; `askId`: the request that they say yes to. */
+  /**
+   * Asks the phone for a step. `text`, `amount`: what the person wrote; `askId`: the request that they say yes to; `review`: { rating, words }, which goes along with
+   * a yes to the work and is signed with the same scan.
+   */
   const ask = ({ jobId, action, ...wish }) => alone(jobId, async () => {
     const { person, store } = await me();
     const is = await fresh(jobId);
     const { job } = is;
+    const { review } = wish;
     const step = is.locked ? await withoutKey(is, person, action, wish) : await withKey(taken(is), action, wish);
-    const done = { is: DONE, action };
+    const done = { is: DONE, action, ...(review && { review: savedAs() }) };
     if (step.text === null) {
       const [where, body] = PLAIN[action](step.more);
       await fetchWithin(of(jobId, where), { method: 'POST', ...jsonBody(body), ms: PRESS_LIMIT_MS });
@@ -171,9 +179,9 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       return done;
     }
     const asked = await phone.ask(store, kept(jobId), {
-      body: { action, jobId, text: step.text, ...BESIDE[action]?.(step.more) },
-      check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about),
-      page: { action }, rest: { commit: step.commit },
+      body: { action, jobId, text: step.text, ...BESIDE[action]?.(step.more), ...(review && { review: reviewBody(review) }) },
+      check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about, review && { ...review, isPublic: job.payment?.kind !== 'shielded' }),
+      page: { action, ...(review && { review }) }, rest: { commit: step.commit },
     });
     return asked ? { ...asked, words: step.commit ? wish.text : null } : done;
   });
@@ -190,7 +198,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
   /** How the step stands that was asked for. Once the phone has approved it, this does it. */
   async function at({ jobId }) {
     const { store } = await me();
-    return phone.at(store, kept(jobId), async ({ page: { action } }) => { await store.drop(saidFor(jobId)); return { is: DONE, action }; });
+    return phone.at(store, kept(jobId), async ({ page: { action, review } }, made) => { await store.drop(saidFor(jobId)); return { is: DONE, action, ...(review && { review: savedAs(made.review) }) }; });
   }
   const drop = async ({ jobId }) => phone.drop((await me()).store, kept(jobId));
 

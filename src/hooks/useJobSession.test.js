@@ -152,6 +152,40 @@ test('a paid, finished job opens the review window at the front only', async () 
   assert.match(m.text(), /review=true/);
 });
 
+test('the review window waits for what Junction41 says of a review once the work is accepted, and one that is there keeps it shut', async () => {
+  server = job({ status: 'delivered', payment: paid, sealed: {} });
+  const m = await open({ active: true });
+  assert.match(m.text(), /status=delivered .*review=false/);
+  let say;
+  const jobs = globalThis.__api;
+  globalThis.__api = (url) => (url === '/v1/reviews/job/h1' ? new Promise((resolve) => { say = resolve; }) : jobs(url));
+  server = job({ status: 'completed', payment: paid, sealed: {} });
+  globalThis.__session.refresh();
+  await flush();
+  assert.match(m.text(), /status=completed .*review=false/, 'nobody has said yet whether there is one');
+  say({ ok: true, status: 200, json: async () => ({ data: { rating: 4, message: '' } }) });
+  await flush();
+  assert.match(m.text(), /review=false/);
+  assert.equal(globalThis.__session.reviewWithStep.isThere, true);
+});
+
+test('while a review waits for the phone with the yes to the work, the window stays shut, and it opens where nothing came of it', async () => {
+  server = job({ status: 'delivered', payment: paid, sealed: {} });
+  const m = await open({ active: true });
+  const { goes } = globalThis.__session.reviewWithStep;
+  m.act(() => goes(true));
+  server = job({ status: 'completed', payment: paid, sealed: {} });
+  await globalThis.__session.refresh();
+  await flush();
+  assert.match(m.text(), /status=completed .*review=false/);
+  m.act(() => { globalThis.__session.reviewWithStep.over(null); goes(false); });
+  await flush();
+  assert.match(m.text(), /review=false/, 'asked anew first');
+  await globalThis.__session.refresh();
+  await flush();
+  assert.match(m.text(), /review=true/);
+});
+
 test('refresh in the background asks for the job once', async () => {
   server = job({ status: 'delivered' });
   const m = await open({ active: false, initialJob: job() });

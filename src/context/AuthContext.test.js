@@ -209,10 +209,11 @@ test('signing out removes every key, and the readable draft of an order', async 
   assert.deepEqual(await globalThis.__auth.logout(), { hasForgotten: true, isOut: true });
   sessionStorage.setItem('j41-sale-key:iMe/iShop/sale', 'opened in that moment');
   sessionStorage.setItem('hire-draft', 'typed in that moment');
+  sessionStorage.setItem('review-draft:j1', '{"buyer":"iMe","rating":4,"words":"Quick."}');
   m.batching -= 1;
   m.render();
   assert.equal(m.text(), 'out');
-  assert.deepEqual([owners(), sessionStorage.getItem('hire-draft')], [[], null]);
+  assert.deepEqual([owners(), sessionStorage.getItem('hire-draft'), sessionStorage.getItem('review-draft:j1')], [[], null, null]);
 });
 
 test('without a clear answer to the sign-out the page never looks signed out, but every key is gone, and the other tabs hear nothing', async () => {

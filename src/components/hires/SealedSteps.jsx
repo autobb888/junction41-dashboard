@@ -6,12 +6,14 @@ import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legPay';
+import { canLeaveReview } from '../../utils/jobReview';
 import { payeeText } from '../../utils/payee';
 import { refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
 import RequestGone from '../RequestGone';
+import { useToast } from '../Toast';
 import PayMore from './PayMore';
-import { Complaint, MoreTime, TakeBack } from './StepForms';
+import { Accept, Complaint, MoreTime, TakeBack } from './StepForms';
 import StepRequest from './StepRequest';
 
 const AGREED = {
@@ -20,8 +22,14 @@ const AGREED = {
   rework: 'You said yes to the work again. It begins',
 };
 const SENT = "Both payments are on their way. This goes on by itself once they are confirmed. Don't send them again.";
-const EMPTY = { text: '', amount: '' };
-const FORMS = { dispute: Complaint, more: MoreTime, dispute_withdraw: TakeBack };
+/** `text` goes to the seller, sealed. `review` is for everybody, so it is never the same. */
+const EMPTY = { text: '', amount: '', rating: 0, review: '' };
+const FORMS = { complete: Accept, dispute: Complaint, more: MoreTime, dispute_withdraw: TakeBack };
+const NOT_SAVED = "The work is accepted, but your review couldn't be saved. Your stars and words are still here: sign them once more.";
+const TAKES_NONE = 'The work is accepted. Junction41 takes no review of this hire, so yours was not saved.';
+const WAS_THERE = 'The work is accepted. There was a review of this hire already, so this one was not saved.';
+/** Why a review is refused for good: signing it once more would change nothing. */
+const FOR_GOOD = { RATING_ALREADY_SET: WAS_THERE, ...Object.fromEntries(['SELF_HIRE_BLOCKED', 'OWN_HIRE_NO_REVIEW', 'NO_REVIEWABLE_JOB', 'SELLER_NOT_FOUND'].map((code) => [code, TAKES_NONE])) };
 /** The commands of the text box, and the step that each opens. */
 const COMMANDS = { confirm: 'complete', dispute: 'dispute', time: 'more' };
 
@@ -99,10 +107,12 @@ function WithoutKey({ can, isOpen, onStep }) {
 
 /**
  * What the buyer of a sealed hire does after the order. Where the hire is open in this browser, that is held against what the seller wrote and signed; where it
- * isn't, only the steps without words go. `news` counts what came over the chat, `command` is one of the text box. `onState({ panelOpen, extensionRequests,
- * budgetRequests, extensionsToPay, extensions })` tells the rest of the page what is open and what waits here, and the list of requests for more time.
+ * isn't, only the steps without words go. `news` counts what came over the chat, `command` is one of the text box. `onState({ panelOpen, isReviewGoing,
+ * extensionRequests, budgetRequests, extensionsToPay, extensions })` tells the rest of the page what is open and what waits here, whether the phone has a review, and
+ * the list of requests for more time. `review`: what the page knows of one, and has to hear of one that goes along with a yes (useJobSession.js).
  */
-export default function SealedSteps({ job, news, command, onUpdate, onState }) {
+export default function SealedSteps({ job, news, command, onUpdate, onState, review }) {
+  const toast = useToast();
   const { hire } = useContext(HireContext);
   const isOpen = hire?.is === 'open' && hire.seller === 'taken';
   const isLocked = hire?.is === 'locked';
@@ -117,26 +127,48 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
   const changed = () => { look(); onUpdate?.(); };
   const step = useStepRequest(job.id, {
     found: asked,
-    onDone(action) {
+    onDone(action, saved, given) {
       setForm(null);
       setDraft(EMPTY);
       setIsTold(action === 'keys_lost');
+      if (saved) {
+        const isLost = !saved.isSaved && !FOR_GOOD[saved.code];
+        review?.over(isLost ? given : null);
+        if (!saved.isSaved) toast(FOR_GOOD[saved.code] ?? NOT_SAVED, 'error');
+      }
       changed();
+    },
+    onUndone({ rating, words }) {
+      setDraft({ ...draft, rating, review: words });
+      setForm('complete');
     },
   });
   const { request, end } = step;
 
   const offer = can.rework_accept && answer?.action === 'rework' ? answer : null;
   const paying = toPay.find(({ id, code }) => id === payingId && !code);
-  const Form = isOpen ? FORMS[form] : undefined;
+  const Form = isOpen || form === 'complete' ? FORMS[form] : undefined; // the others have words, which need the key
   const panelOpen = Boolean(paying || request || Form);
+  const isReviewGoing = Boolean(request?.review);
   const count = (what) => asks.filter((ask) => ask.what === what).length;
   const [extensionRequests, budgetRequests, extensionsToPay] = [count('time'), count('budget'), toPay.filter(({ code, what }) => !code && what !== 'rework').length];
-  useEffect(() => { onState({ panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions }); }, [panelOpen, extensionRequests, budgetRequests, extensionsToPay, extensions, onState]);
+  useEffect(() => { onState({ panelOpen, isReviewGoing, extensionRequests, budgetRequests, extensionsToPay, extensions }); }, [panelOpen, isReviewGoing, extensionRequests, budgetRequests, extensionsToPay, extensions, onState]);
 
+  const reviewGoes = review?.goes;
+  useEffect(() => { if (!isReviewGoing) return undefined; reviewGoes?.(true); return () => reviewGoes?.(false); }, [isReviewGoing, reviewGoes]);
+
+  function cancel() {
+    setForm(null);
+    setDraft({ ...draft, rating: 0, review: '' }); // or somebody in a hurry signs with the next yes what they took back
+  }
+  const saving = request?.isSaving ? request.review : null;
+  const keepReview = review?.keep;
+  useEffect(() => { if (saving) keepReview?.(saving); }, [saving, keepReview]); // for a page that is loaded again before it is stored
+
+  const takesReview = canLeaveReview(job) && !review?.isThere;
   function start(action) {
     setRefused(null);
-    if (isOpen && FORMS[action]) setForm(action);
+    if (action === 'complete' ? takesReview : isOpen && FORMS[action]) setForm(action);
     else step.ask({ action });
   }
   useEffect(() => {
@@ -171,7 +203,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState }) {
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
-          : Form ? <Form draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={() => setForm(null)} />
+          : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
             : isLocked ? <WithoutKey can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>

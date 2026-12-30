@@ -9,7 +9,7 @@ import { useJobSession } from '../hooks/useJobSession';
 import { useSealedHire } from '../hooks/useSealedHire';
 import { chatIsLive } from '../utils/chatReconnect';
 import { workIsLate } from '../utils/disputeNext';
-import { canLeaveReview } from '../utils/jobReview';
+import { offersReview } from '../utils/jobReview';
 import ActionCard from './ActionCard';
 import ProjectStream from './ProjectStream';
 import { useSwam } from './SwamContext';
@@ -88,7 +88,7 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   }, [projectId, budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer, unread, setExtra]);
   useEffect(() => { if (reviewChecked) setExtra(projectId, { reviewed: Boolean(review) }); }, [projectId, reviewChecked, review, setExtra]);
 
-  const canReview = reviewChecked && !review && canLeaveReview(session.job);
+  const canReview = reviewChecked && !review && offersReview(session.job);
   const command = (name) => (OWN_COMMANDS.includes(name) ? setAsked(name) : onCommand?.(name));
 
   const refreshRef = useRef(session.refresh);

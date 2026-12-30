@@ -29,7 +29,7 @@ export const STUBS = {
   'utils/api': 'export async function apiFetch(url, init) { return globalThis.fetch(url, init); }',
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => ({ openSale: globalThis.__openSale, stop() {} });',
   'hires/hireWorker.js': 'export const askHires = (...a) => globalThis.__askHires(...a); export const hireProblem = () => null;',
-  '/Toast': 'export function useToast() { return () => {}; }',
+  '/Toast': 'export function useToast() { return globalThis.__toast; }',
 };
 
 export const T = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00Z`;
@@ -53,7 +53,7 @@ export function swamRig() {
       rig.jobs = {}; rig.answers = {}; rig.calls = []; rig.sockets = []; rig.mounted = []; rig.keys = []; rig.turned = new Set(); rig.narrow = false; rig.server = null;
       globalThis.__me = null;
       globalThis.__askHires = async () => ({ is: 'locked', number: 11, isOther: false, byProgram: true }); // a sealed hire of a dispatcher
-      globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
+      rig.toasts = []; globalThis.__toast = (...a) => rig.toasts.push(a); globalThis.__looked = []; globalThis.__commands = []; globalThis.__reviewAsked = null;
       globalThis.document = {
         visibilityState: 'visible', activeElement: null, querySelectorAll: () => [], body: { style: {} },
         addEventListener: (ev, fn) => { if (ev === 'keydown') rig.keys.push(fn); }, removeEventListener: (ev, fn) => { rig.keys = rig.keys.filter((k) => k !== fn); },

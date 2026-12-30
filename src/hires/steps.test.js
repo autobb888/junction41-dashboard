@@ -140,6 +140,100 @@ test('the work is accepted by the phone, and only work that the seller signed fo
   await assert.rejects(step(one, 'complete'), code('DELIVERY_UNPROVEN'));
 });
 
+const REVIEW = { rating: 4, words: "Good, and quick.\nI'd hire them again." };
+const REVIEWED = ['You accept the work.', "You can't take this back.", 'Your review: 4 of 5 stars. Everybody can read it.'];
+
+test('a review goes along with the yes to the work: one request with two texts, also after a reload, and it is saved', async () => {
+  const { one, hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  const asked = await step(one, 'complete', { review: REVIEW });
+  assert.deepEqual([asked.is, asked.review, asked.words, asked.lines.slice(0, 3)], ['asked', REVIEW, null, REVIEWED]);
+  const { review, text } = toSign().at(-1);
+  assert.deepEqual(review, { rating: 4, message: REVIEW.words, prosePublic: true }, 'the words are for everybody, and that is said');
+  assert.match(text, /^J41-COMPLETE\|/);
+  const two = await tab();
+  assert.deepEqual((await steps(two)).asked.review, REVIEW);
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(two), { is: 'done', action: 'complete', review: { isSaved: true } });
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete', review: { isSaved: true } }, 'the other tab hears the same');
+  assert.deepEqual([hire.status, hire.review.rating, hire.review.message], ['completed', 4, REVIEW.words]);
+});
+
+test('stars alone are said to be public too, but not those of a hire that was paid in private; and they go without the key of the hire', async () => {
+  const { hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  idb = tinyIdb();
+  const one = await tab();
+  hire.view = { payment: { kind: 'shielded' } };
+  assert.equal((await step(one, 'complete', { review: { rating: 2, words: '' } })).lines[2], 'Your review: 2 of 5 stars.');
+  hire.view = { payment: { kind: 'transparent' } };
+  const asked = await step(one, 'complete', { review: { rating: 2, words: '' } });
+  assert.equal(asked.lines[2], 'Your review: 2 of 5 stars. Everybody can read it.');
+  assert.deepEqual(toSign().at(-1).review, { rating: 2 });
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete', review: { isSaved: true } });
+});
+
+test('the work is accepted and its review is not saved: that is said, with the reason where there is one', async () => {
+  const { one, hire } = await running();
+  for (const [review, expected] of [[{ state: 'refused', code: 'RATING_ALREADY_SET' }, { isSaved: false, code: 'RATING_ALREADY_SET' }], [undefined, { isSaved: false }]]) {
+    await seller.delivers(hire, 'Here it is.');
+    await step(one, 'complete', { review: REVIEW });
+    await server.phoneSigns('a buyer');
+    server.change[`POST ${RAIL}/confirm/`] = () => ({ body: { data: { action: 'complete', jobId, updated: true, review } } });
+    assert.deepEqual(await stepAt(one), { is: 'done', action: 'complete', review: expected });
+  }
+  server.change = { [`POST ${RAIL}/challenge`]: () => ({ body: { data: { id: jobId, status: 'completed' } } }) };
+  assert.deepEqual(await step(one, 'complete', { review: REVIEW }), { is: 'done', action: 'complete', review: { isSaved: false } }, 'this yes was given before');
+});
+
+test('Junction41 can\'t store the review at this moment: it is asked again for a minute, also in another tab, and only then it counts as not saved', async () => {
+  for (const isBack of [true, false]) {
+    const { one, hire } = await running();
+    await seller.delivers(hire, 'Here it is.');
+    await step(one, 'complete', { review: REVIEW });
+    await server.phoneSigns('a buyer');
+    server.review = { state: 'pending', code: 'RPC_UNAVAILABLE' };
+    const { is, isSaving, review } = await stepAt(one);
+    assert.deepEqual([is, isSaving, review, hire.status], ['asked', true, REVIEW, 'completed']);
+    const two = await tab();
+    now += 50_000;
+    assert.equal((await stepAt(two)).isSaving, true);
+    if (isBack) server.review = null;
+    else now += 15_000;
+    const end = { is: 'done', action: 'complete', review: isBack ? { isSaved: true } : { isSaved: false, code: 'RPC_UNAVAILABLE' } };
+    assert.deepEqual([await stepAt(two), await stepAt(one)], [end, end]);
+    [idb, server.hires, server.review] = [tinyIdb(), new Map(), null];
+  }
+});
+
+test('no phone is asked for another review than the one on the page, nor for one that the page does not show', async () => {
+  const { one, hire } = await running();
+  await seller.delivers(hire, 'Here it is.');
+  const { sellerKit } = await import('../test-utils/hireSeller.js');
+  const kit = await sellerKit();
+  const NOBODY = { sellerName: null, buyerName: null, runBy: null, warning: null };
+  const given = (body, texts, shown) => ({ body: { data: { challengeId: idOf('x'), about: NOBODY, deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts, lines: kit.phoneLinesOfStep(body.text, hire.body.line, 'verustest', NOBODY, shown) }) } } });
+  const OPEN = { ...REVIEW, isPublic: true };
+  const text = (body, review) => kit.reviewOfStep(body.text, hire.body.line, review);
+  const wrong = [
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...OPEN, rating: 1 })], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, { ...OPEN, words: 'Bad.' })], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text], OPEN)],
+    [REVIEW, 'text', (body) => given(body, [body.text, text(body, OPEN), 'and this'], OPEN)],
+    [REVIEW, 'lines', (body) => given(body, [body.text, text(body, OPEN)])],
+    [REVIEW, 'lines', (body) => given(body, [body.text, text(body, OPEN)], { ...OPEN, words: '', isPublic: false })],
+    [undefined, 'text', (body) => given(body, [body.text, text(body, OPEN)])],
+  ];
+  const before = one.said.length;
+  for (const [review, field, answer] of wrong) {
+    server.change[`POST ${RAIL}/challenge`] = answer;
+    await assert.rejects(step(one, 'complete', { review }), code('SIGN_REQUEST_WRONG', field), field);
+  }
+  assert.ok(one.said.slice(before).every((said) => !said.deeplink));
+  assert.equal((await steps(one)).asked, null);
+});
+
 test("the person's own steps are held against their own keys too; while those can't be read, the hire is open all the same", async () => {
   const { one, hire } = await running();
   await signed(one, 'dispute', { text: WHY });

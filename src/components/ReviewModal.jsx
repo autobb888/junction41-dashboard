@@ -15,7 +15,7 @@ import { isDatasetHire } from '../utils/datasetOpen';
 import { focusOrderCard } from '../utils/orderCard';
 import { saidOf } from '../utils/goods';
 import { isSale } from '../utils/saleStage';
-import { refusalText, reviewHolds } from '../utils/sealedHire';
+import { refusalText, reviewHolds, STARS_ONLY } from '../utils/sealedHire';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
 import useKeptAnswer from '../hooks/useKeptAnswer';
@@ -45,12 +45,13 @@ function buildReviewMessage(agentVerusId, jobHash, message, rating, timestamp) {
   ].join('\n');
 }
 
-export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = true, hidden = false }) {
+/** `draft`: { rating, words } of a review that was signed before and couldn't be saved. */
+export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = true, hidden = false, draft = null }) {
   const { user } = useAuth();
   const addToast = useToast();
-  const [rating, setRating] = useState(0);
+  const [rating, setRating] = useState(draft?.rating ?? 0);
   const [hoverRating, setHoverRating] = useState(0);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(draft?.words ?? '');
   const [prosePublic, setProsePublic] = useState(true);
   const [step, setStep] = useState('compose'); // compose | submitting | done
   const [signature, setSignature] = useState('');
@@ -417,7 +418,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 </div>
               )}
 
-              {holds === 'stars' && <p className="text-sm text-gray-400">Stars only: this hire is sealed, and words with its review would stay readable at Junction41.</p>}
+              {holds === 'stars' && <p className="text-sm text-gray-400">{STARS_ONLY}</p>}
               {holds !== 'stars' && <div>
                 <label htmlFor="review-message" className="block text-sm text-gray-400 mb-2">Review (optional)</label>
                 <textarea

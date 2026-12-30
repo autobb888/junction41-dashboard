@@ -5,3 +5,6 @@ export const WHY_SIGN_IN = {
   apply: 'To apply, sign in with your VerusID. Your application is signed with it.',
   post: 'To post a bounty, sign in with your VerusID. The bounty is signed with it.',
 };
+
+/** Whether what they pressed is an order: it is locked with the key of their hires. */
+export const beginsHire = (why) => why === WHY_SIGN_IN.hire || why === WHY_SIGN_IN.buy;
