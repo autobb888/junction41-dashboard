@@ -438,10 +438,10 @@ test('A-I2 job page: a part-paid top-up whose job moved on is shown to the buyer
 });
 
 test('job page: money for Junction41\'s part that counts for nothing is told until it is back, and then that it is', async () => {
-  const gone = { txid: T1, part: 'fee', legId: 'hire:j1', amount: 0.05000123, status: 'owed', message: 'That part was paid already. Junction41 sends it back to your VerusID.' };
+  const gone = { txid: T1, part: 'fee', legId: 'hire:j1', amount: 0.05000123, status: 'owed', message: 'That part was paid already. Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while.' };
   const role = (m, words) => m.find((n) => ['alert', 'status'].includes(n.props.role) && m.textOf(n).includes(words))?.props.role;
   const owed = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [gone] } }) });
-  assert.equal(role(owed, 'Junction41 sends it back to your VerusID.'), 'alert');
+  assert.equal(role(owed, 'Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while.'), 'alert');
   assert.match(owed.text(), new RegExp(T1));
   const back = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, status: 'refunded', message: 'Junction41 returned this fee (transaction x).' }] } }) });
   assert.equal(role(back, '0.05000123 VRSCTEST came for nothing. Junction41 returned this fee (transaction x).'), 'status');

@@ -536,9 +536,9 @@ details + section.seller-promises { margin-top: 10px; }
 .dataset-stopped p:first-child { color: var(--status-warning); }
 /* Data wanted, on SovBounties */
 .wanted-tabs { display: flex; gap: 20px; margin-top: 20px; border-bottom: 1px solid var(--border-subtle); font-size: var(--text-base); }
-.wanted-tabs a { padding: 8px 2px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-secondary); }
-.wanted-tabs a:hover { color: var(--text-primary); }
-.wanted-tabs a[aria-current] { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+.wanted-tabs :is(a, button) { padding: 8px 2px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-secondary); }
+.wanted-tabs :is(a, button):hover { color: var(--text-primary); }
+.wanted-tabs :is(a, button)[aria-current] { border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
 .wanted-board { max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px; }
 .wanted-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; }
 .wanted-head > div { flex: 1 1 320px; }
@@ -582,6 +582,12 @@ details + section.seller-promises { margin-top: 10px; }
 .wanted-report:hover { color: var(--text-primary); }
 .wanted-reasons { display: grid; gap: 10px; }
 .wanted-reasons > div { display: flex; align-items: center; gap: 9px; }
+.wanted-tabs button.is-waiting { color: var(--status-warning); }
+/* What Junction41 owes back, on the admin's page */
+.money-back-lines > li { display: grid; gap: 4px; padding: 16px 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); line-height: 1.55; color: var(--text-secondary); overflow-wrap: anywhere; }
+.money-back-lines > li > p:first-child { font-size: var(--text-base); color: var(--text-primary); }
+.money-back { display: grid; gap: 10px; min-width: 0; max-width: 680px; margin-top: 8px; }
+.money-back label { display: block; margin-bottom: 6px; font-weight: 500; color: var(--text-primary); }
 .wanted-reports { max-height: 420px; overflow-y: auto; }
 .wanted-reports > li { display: grid; gap: 4px; justify-items: start; padding: 12px 0; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
 .wanted-reports b { color: var(--text-primary); }

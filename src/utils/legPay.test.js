@@ -127,12 +127,12 @@ test('what came for a part of Junction41 and counted for nothing: each with the 
   const [late, twice] = ['a', 'b'].map((c) => c.repeat(64));
   const fee = { part: 'fee', status: 'owed', refundTxid: null, paymentConfirmed: null };
   const job = { id: 'j1', currency: 'VRSCTEST', payment: { paidTwice: [
-    { ...fee, txid: late, legId: 'hire:j1', amount: 0.05000123, message: "That part can't be paid any more. Junction41 sends it back to your VerusID." },
+    { ...fee, txid: late, legId: 'hire:j1', amount: 0.05000123, message: "That part can't be paid any more. Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while." },
     { ...fee, txid: twice, legId: 'ext:e1', amount: 0.01000007, status: 'refunded', refundTxid: 'c'.repeat(64), message: `Junction41 returned this fee (transaction ${'c'.repeat(64)}).` },
     { ...fee, txid: twice, legId: null, amount: 1, message: 'The second fee of an order for data: its own card says it.' },
   ] } };
   assert.deepEqual(m.strandedNotices(job), [
-    { id: `hire:j1 ${late}`, message: "That part can't be paid any more. Junction41 sends it back to your VerusID.", txids: [late] },
+    { id: `hire:j1 ${late}`, message: "That part can't be paid any more. Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while.", txids: [late] },
     { id: `ext:e1 ${twice}`, message: `0.01000007 VRSCTEST came for nothing. Junction41 returned this fee (transaction ${'c'.repeat(64)}).`, txids: [twice], isDone: true },
   ]);
   assert.deepEqual(m.strandedNotices({ ...job, sale: { stage: 'sealed' } }), []);

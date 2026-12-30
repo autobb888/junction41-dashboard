@@ -3,8 +3,10 @@ import { apiFetch } from '../utils/api';
 import { useToast } from '../components/Toast';
 import SovguardAdmin from '../components/SovguardAdmin';
 import BrandChecks from '../components/BrandChecks';
+import MoneyToSendBack from '../components/MoneyToSendBack';
 import ThingReports from '../components/ThingReports';
 import WantedReports from '../components/wanted/WantedReports';
+import { useFeeReturns } from '../hooks/useFeeReturns';
 import { tierLabel, tierStyle } from '../utils/authenticity';
 import {
   ShieldCheck, Users, Briefcase, Star, Wrench, Activity,
@@ -114,6 +116,8 @@ export default function AdminDashboard() {
   const [error, setError] = useState(null);
   const [lastRefresh, setLastRefresh] = useState(null);
   const [releasingJobId, setReleasingJobId] = useState(null);
+  const [isMoneyOpen, setMoneyOpen] = useState(false);
+  const money = useFeeReturns();
 
   const fetchData = useCallback(async () => {
     try {
@@ -242,8 +246,10 @@ export default function AdminDashboard() {
   // platform simply cannot prove it yet, so this is framed as "stuck", not "failed".
   const stuckReviews = data?.stuckReviews || [];
 
-  return (
-    <div className="space-y-8 pb-12">
+  const hasMoney = money.lines || (money.error && money.error.status !== 404); // an older Junction41 has no such list
+  const open = money.error ? '?' : money.total;
+  const top = (
+    <>
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -260,7 +266,7 @@ export default function AdminDashboard() {
             </span>
           )}
           <button
-            onClick={() => { setLoading(true); fetchData(); }}
+            onClick={() => { setLoading(true); fetchData(); money.read(); }}
             className="p-2 rounded-lg border transition-colors hover:bg-white/5"
             style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-secondary)' }}
             title="Refresh"
@@ -269,6 +275,20 @@ export default function AdminDashboard() {
           </button>
         </div>
       </div>
+
+      {hasMoney && (
+        <nav className="wanted-tabs" aria-label="Parts of this page">
+          <button type="button" aria-current={isMoneyOpen ? undefined : 'true'} onClick={() => setMoneyOpen(false)}>Overview</button>
+          <button type="button" aria-current={isMoneyOpen ? 'true' : undefined} className={open ? 'is-waiting' : undefined} onClick={() => setMoneyOpen(true)}>{`Money to send back${open ? ` (${open})` : ''}`}</button>
+        </nav>
+      )}
+    </>
+  );
+  if (hasMoney && isMoneyOpen) return <div className="space-y-8 pb-12">{top}<MoneyToSendBack {...money} /></div>;
+
+  return (
+    <div className="space-y-8 pb-12">
+      {top}
 
       {/* Overview Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
