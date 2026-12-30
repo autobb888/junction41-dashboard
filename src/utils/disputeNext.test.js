@@ -47,8 +47,8 @@ test('a priced offer closes like a free one only where something was delivered',
 test('no answer yet, a refund that was agreed, and a rework that was taken each name the time and what follows', () => {
   const until = shortTime(LATER);
   assert.equal(nextWords(job(), dispute(), 'buyer'), `The sovagent has until ${until} to answer. If it doesn't, it can be made to owe you the whole amount, because nothing was delivered.`);
-  assert.equal(nextWords(job(DELIVERED), dispute(), 'buyer'), `The sovagent has until ${until} to answer. If it doesn't, the dispute closes then and nothing is owed back to you, because work was delivered.`);
-  assert.equal(nextWords(job(DELIVERED), dispute(), 'seller'), `Answer by ${until}. If you don't, the dispute closes then and you owe nothing, because you delivered.`);
+  assert.equal(nextWords(job(DELIVERED), dispute(), 'buyer'), `The sovagent has until ${until} to answer. If it doesn't, the dispute stays open until it does, or until you take it back.`);
+  assert.equal(nextWords(job(DELIVERED), dispute(), 'seller'), `Answer by ${until}. If you don't, the dispute stays open until you do, and buyers can see a warning beside your name.`);
   assert.match(nextWords(job(), dispute(), 'seller'), /you can be made to owe the buyer the whole amount/);
   const refund = dispute({ action: 'refund', refund_percent: 50 });
   assert.equal(nextWords(job(), refund, 'seller'), `Send it by ${until}. If it isn't on record by then, you can be made to owe the whole amount, and can't be hired until it's sent.`);
@@ -133,6 +133,17 @@ test('after the time it says so, and that it can still be done', () => {
   const held = nextWords(job(), dispute({ deadline_at: GONE, resolver_held_at: GONE }), 'seller');
   assert.equal(held, `The time to answer ended ${shortTime(GONE)}. A person at Junction41 looks at this dispute. Until then you can still answer.`);
   assert.doesNotMatch(nextWords(job(), dispute({ deadline_at: GONE }), 'buyer'), /you can still/, 'the answer is not the buyer\'s to give');
+});
+
+test('work that was delivered and paid for: after the time the dispute stays open, and nobody is told that it closes', () => {
+  const over = dispute({ deadline_at: GONE });
+  assert.equal(nextWords(job(DELIVERED), over, 'buyer'), `The time to answer ended ${shortTime(GONE)}. The dispute stays open until the sovagent answers it, or until you take it back.`);
+  assert.equal(nextWords(job(DELIVERED), over, 'seller'), `The time to answer ended ${shortTime(GONE)}. The dispute stays open until you answer it, and buyers can see a warning beside your name.`);
+  // Everything else ends by itself, or a person looks at it.
+  for (const [what, d] of [[{}, over], [{ ...DELIVERED, amount: 0 }, over], [DELIVERED, dispute({ deadline_at: GONE, outcome: 'work_missing' })], [DELIVERED, dispute({ ...OFFER, rework_cost: 2, deadline_at: GONE })]]) {
+    assert.match(nextWords(job(what), d, 'buyer'), /The dispute will be closed soon\./, JSON.stringify([what, d.action]));
+  }
+  assert.match(nextWords(job(DELIVERED), { ...over, resolver_held_at: GONE }, 'buyer'), /A person at Junction41 looks at this dispute\./);
 });
 
 test('nothing is said of a time that is not there, of a free job\'s money, or of an order for data', () => {

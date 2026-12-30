@@ -82,8 +82,8 @@ const anew = (job, dispute, role) => (!isBySeller(job, dispute) ? 'again' : role
 /** What follows if it isn't done in time. `delivered`: something that counts. */
 const ELSE = {
   answer: (delivered, dispute) => (delivered ? {
-    buyer: "If it doesn't, the dispute closes then and nothing is owed back to you, because work was delivered.",
-    seller: "If you don't, the dispute closes then and you owe nothing, because you delivered.",
+    buyer: "If it doesn't, the dispute stays open until it does, or until you take it back.",
+    seller: "If you don't, the dispute stays open until you do, and buyers can see a warning beside your name.",
   } : {
     buyer: `${CAN_OWE}, because ${isWorkMissing(dispute) ? "the work that it promised didn't come" : 'nothing was delivered'}.`,
     seller: `If you don't, you can be made to owe the buyer the whole amount, because ${isWorkMissing(dispute) ? "the work that you promised didn't come" : 'nothing was delivered'}, and can't be hired until it's sent.`,
@@ -100,6 +100,12 @@ const ELSE = {
     buyer: `${CAN_OWE}.`,
     seller: "If it isn't on record by then, you can be made to owe the whole amount, and can't be hired until it's sent.",
   }),
+};
+
+/** Nobody answered, and it was paid and delivered: that ends nothing (backend: waitsForAnswer). */
+const STAYS_OPEN = {
+  buyer: 'The dispute stays open until the sovagent answers it, or until you take it back.',
+  seller: 'The dispute stays open until you answer it, and buyers can see a warning beside your name.',
 };
 
 /** Promised work: from when the buyer can complain anew. */
@@ -144,12 +150,14 @@ export function nextWords(job, dispute, role) {
   if (!what || !until) return null;
   if (what === 'deliver') return redoWords(job, dispute, role, until);
   if (['answer', 'accept'].includes(what) && isBySeller(job, dispute)) return ownWords(what, dispute, role, until);
+  const [isPaid, isDelivered] = [Number(job.amount) > 0, Boolean(job.delivery) && !isWorkMissing(dispute)];
   if (hasPassed(dispute.deadline_at)) {
+    if (what === 'answer' && isPaid && isDelivered && !dispute.resolver_held_at) return `The time to answer ended ${until}. ${STAYS_OPEN[role]}`;
     const next = dispute.resolver_held_at ? 'A person at Junction41 looks at this dispute.' : 'The dispute will be closed soon.';
     return `The time to ${TO_DO[what]} ended ${until}. ${next}${TURN[what] === role && !(owner && what === 'refund') ? ` Until then you can still ${TO_DO[what]}.` : ''}`;
   }
   if (owner && what === 'refund') return `${owner} has until ${until} to send it. If they don't, they can be made to owe ${buyer} the whole amount.`;
-  const otherwise = Number(job.amount) > 0 || what === 'accept' ? ELSE[what](Boolean(job.delivery) && !isWorkMissing(dispute), dispute)[role] : null;
+  const otherwise = isPaid || what === 'accept' ? ELSE[what](isDelivered, dispute)[role] : null;
   return [UNTIL[what][role](until), otherwise].filter(Boolean).join(' ');
 }
 

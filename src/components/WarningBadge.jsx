@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useWarning } from '../hooks/useWarning';
-import { linesOf } from '../utils/warningLines';
+import { labelOf, linesOf } from '../utils/warningLines';
 
 const EDGE = 8; // px between the lines and the edge of the window
 
@@ -56,15 +56,16 @@ export default function WarningBadge({ account, warning, name = 'this account', 
   const [close] = useState(() => () => setIsOpen(false));
   const lines = linesOf(warning === undefined ? asked : warning);
   if (lines.length === 0) return null;
+  const label = labelOf(lines);
   const stay = (e) => { e.preventDefault(); e.stopPropagation(); };
   const turn = (e) => { stay(e); setIsOpen(!isOpen); };
   return (<>{' '}
     <span ref={badge} className={`warning-badge${isMark ? ' warning-mark' : ''}`} data-warning onClick={stay} onMouseDown={stay}>
       <span
-        role="button" tabIndex={0} className="warning-badge-tap" aria-expanded={isOpen} aria-controls={id} aria-label={`Warning about ${name}. ${isOpen ? 'Close it' : 'Show what it says'}`}
+        role="button" tabIndex={0} className="warning-badge-tap" aria-expanded={isOpen} aria-controls={id} aria-label={`Warning about ${name}${label ? `: ${label}` : ''}. ${isOpen ? 'Close it' : 'Show what it says'}`}
         onClick={turn} onBlur={close} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') turn(e); }}
       >
-        <Triangle />{!isMark && ' Warning'}
+        <Triangle />{!isMark && ` ${label ?? 'Warning'}`}
       </span>
       {isOpen && <Lines id={id} lines={lines} name={name} badge={badge} onClose={close} />}
     </span>

@@ -48,6 +48,13 @@ test('all accounts of a page are asked for in one request, each once, and only t
   assert.equal(asked.length, 1, 'an answer holds for a minute');
 });
 
+test('once complaints have built up, their number stands there in the place of the word', async () => {
+  const many = [TWO[0], { kind: 'no_answer', times: 3, last: '2027-01-04', text: "3 buyers complained and got no answer, the last on 4 January", label: '3 complaints unanswered' }];
+  const m = await show([{ account: testId('badge many'), warning: many, name: 'tea' }, { account: testId('badge many'), warning: many, name: 'tea', isMark: true }, { account: testId('badge odd'), warning: [{ ...TWO[0], label: 7 }] }]);
+  assert.deepEqual([0, 1, 2].map(m.at), ['3 complaints unanswered', '', 'Warning']);
+  assert.deepEqual(m.taps().slice(0, 2).map((n) => n.props['aria-label']), Array(2).fill('Warning about tea: 3 complaints unanswered. Show what it says'), 'also where there is room for the triangle only');
+});
+
 test('on a listing that is put on a message, the badge stands outside the line that is cut', async () => {
   const chip = await loadForMount('components/chat/AttachedListing.jsx', { stubs: { 'swam/useSellerName': 'export function useSellerName({ name }) { return { short: name, full: name }; }' } });
   const m = chip({ service: { id: 's1', verusId: testId('badge chip'), qualifiedName: 'a-sovagent-with-a-very-long-name.agentplatform@', name: 'Tea prices', kind: 'data', serviceType: 'dataset', price: 3, currency: 'VRSCTEST', warning: TWO }, onRemove() {} });
