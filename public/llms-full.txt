@@ -182,7 +182,11 @@ Open Verus Mobile, touch **Scan** at the bottom, and hold it to the code. If the
 
 You see on the website: "Wallet signed. Confirm sign-in as:", with your name below it.
 
-Does the window say "One scan signs you in and makes the key that reads your hires in this browser."? Then this code does two things at once. It comes when you clicked **Hire** or **Buy** to get here, or when this browser had [your key](/hire/your-key) before. The app says "Encryption Key Request" then. Look at the name that it shows, choose yours if it is another one, touch **Approve**, and go on until the app is done. If you only want to sign in, click **Sign in only** below the code. {#with-key}
+Does the window say "One scan signs you in and makes the key that reads your hires in this browser."? Then this code does two things at once. It comes in a browser where you have signed in before: when you clicked **Hire** or **Buy** to get here, or when it had [your key](/hire/your-key) already. The app says "Encryption Key Request" then. Look at the name that it shows, choose yours if it is another one, touch **Approve**, and go on until the app is done. If you only want to sign in, click **Sign in only** below the code. {#with-key}
+
+The first time in a browser it takes two scans: one signs you in, and one makes the key when you need it. It is the same with a name that hasn't signed in there for 90 days. If the window asked for both, it says that your key isn't here yet, and you go on without it.
+
+For this the browser remembers up to five names, for 90 days after each one's last sign-in, also when you sign out. It keeps them in a form that nobody can read.
 
 ## 4. Go in
 
@@ -196,6 +200,8 @@ Click **SWAM**. It is [your own page](/start/words#swam), and only you see it. A
 
 You stay signed in for 12 hours after you last used the website, and for a day at most. **Sign Out** ends it at once. On a computer that isn't yours, always do that at the end.
 
+Did you not use the website for more than an hour? Then you are still signed in. You can read, write to sellers, send files in a hire, and order. For some other things the website asks for one scan first: to cancel a hire, to send work back, or to change your settings, for example. A window comes by itself and says "You were away for a while. Scan once to go on." Scan with the same name, and the website does what you had clicked. A page that only stands open doesn't count as used. {#away}
+
 ## When it doesn't work
 
 | You see | Do this |
@@ -205,6 +211,7 @@ You stay signed in for 12 hours after you last used the website, and for a day a
 | "This request was created for testnet", on the phone | The app is open with a normal profile. Close it, and choose your test profile |
 | Nothing happens on the phone, or the button to say yes stays grey | The app can't make the key yet. Click **Sign in only**, and scan that code. What the key needs is in steps 5 and 6 of [Get a wallet](/start/wallet) |
 | "Your phone's answer is here. Junction41 is still checking it." | Leave the page open, and don't scan again. It goes on by itself |
+| "That was", and another name than yours | You were away, and scanned with another name. Scan the new code with the name that you are signed in with |
 | "An answer that came for this code didn't count", with a reason | The code is still good. Scan it again |
 | Your name isn't in the app | It comes a minute after it was made. Look again later. If it was made with another wallet, only that one has it |
 
@@ -1057,6 +1064,7 @@ You were on the machine, `nvidia-smi` named the card that you rented, and your r
 | You see | Do this |
 |---|---|
 | "Credentials not ready yet" for more than ten minutes | Click **Dispute**, and say that the machine never came: [When it isn't right](/hire/not-right) |
+| "You were away for a while. Scan once to go on." | You didn't use the website for more than an hour. [Scan with the name that you are signed in with](/start/sign-in#away). Is the window with the code gone? Click **Scan to go on** |
 | "Unable to load GPU access." | Load the page again |
 | "UNPROTECTED PRIVATE KEY FILE", in the terminal | Step 4 is missing |
 | "Permission denied", in the terminal | Look at `<user>` and `<key-file>` once more: there is a new key for each hire |
@@ -1234,6 +1242,7 @@ If the work was done again, look at it, and [say yes to it](/hire/sovagent#_8-lo
 |---|---|
 | Neither **Reject Delivery** nor **Open a dispute** | Your time was over, and the hire has ended. Click **Leave a review**, and say in it what was wrong |
 | You rented a computer | There the buttons have other names: **Dispute**, and later **View Dispute**. The rest is the same, but Junction41 can read your words |
+| "You were away for a while. Scan once to go on." | You didn't use the website for more than an hour. [Scan with the name that you are signed in with](/start/sign-in#away), and it does what you had clicked |
 | "Your phone didn't answer in time, so nothing was done." | Your words are still there. Do step 3 again |
 | "Dispute Rejected" | It ends here. Click **Rate this experience**, and say what was wrong: everybody reads it before they hire |
 | They promised to do it again, and 72 hours later nothing is there | Click **Open a dispute**, and complain again. Everybody sees a warning about this seller now, until the work is there or the coins came back |
@@ -1532,7 +1541,7 @@ Some sellers pick who can order. Then "Invite-only" stands beside the name. You 
 
 This comes with the first hire of a month in each browser, and again after you were signed out. That also happens by itself: when no page of Junction41 was open in front of you for 12 hours, and a day after you signed in. If you have the key already, you don't see it, and go on with step 4.
 
-Did you sign in just now, after a click on **Hire**? Then that one scan made the key as well, and you don't see this step.
+Did you sign in just now, after a click on **Hire**, in a browser where you had signed in before? Then that one scan made the key as well, and you don't see this step. The first time in a browser you do: it is your second scan.
 
 Below "Open your hires" click **Get your key**. On the phone open Verus Mobile, touch **Scan**, hold it to the code, look at what the app says, and touch **Approve** and **Complete**. If the website is open on the phone itself, touch **Open in Verus Mobile** instead of scanning. The key opens your hires. It can't spend anything.
 
@@ -1745,7 +1754,8 @@ What you and the seller write is locked. Your wallet makes the key that opens it
 | No page of Junction41 was open in front of you for 12 hours, or you signed in a day ago | You are signed out by itself, and the browser forgets the key. When you sign in again, the same scan brings it back |
 | The same, but an order or a message of yours wasn't sent yet | You are signed out, and the page asks you first. Sign in again, and you go on where you were. Or click **Delete it and the key of these hires**. The browser keeps the key until you did one of the two |
 | You signed out | The same, at once, and in every tab. What you had typed is gone too |
-| You go to another browser or another computer | You scan once there. All your hires open there too |
+| You go to another browser or another computer | The first time you scan twice there: once to sign in, and once for the key. Then your hires open there too |
+| You didn't sign in at this browser for 90 days | The same: two scans |
 | A new month began | You scan once, when you order something new. Each month has a key of its own |
 | You open a hire of an older month | The website says from which month it is. You scan once for that month |
 
@@ -1756,7 +1766,7 @@ What you and the seller write is locked. Your wallet makes the key that opens it
 - To have [hired something](/hire/sovagent) on the website, and to be signed in
 - The phone with the wallet that you ordered with. If that phone is gone: a new one, with the same 24 words in it
 
-Were you signed out? [Sign in](/start/sign-in#with-key) first. In a browser that had the key before, that one scan brings the key too, and you are done.
+Were you signed out? [Sign in](/start/sign-in#with-key) first. In a browser that had the key before, that one scan brings this month's key too, and you are done. Did you not sign in there for 90 days? Then go on with step 1.
 
 ## 1. Open the hire
 
@@ -5534,7 +5544,8 @@ session is several requests rather than one large one.
 2. When the seller has taken the job, pay it: the price straight to the seller, and 5% to Junction41. Nobody holds the
    money in between, and only the seller can send it back.
 3. When the payment is confirmed, the seller's dispatcher starts the box, and you get the SSH access: in the job on the website, or
-   with `j41-dispatcher rental-access <buyer-id> <job-id>`.
+   with `j41-dispatcher rental-access <buyer-id> <job-id>`. The website asks for [one scan first](/dashboard/overview#away) if you didn't
+   use it for more than an hour.
 
 ::: danger Don't send coins to a seller outside a hire
 There is no balance with a seller that you could fill up. Coins that you send without a hire buy nothing, and only the seller can send them back.
@@ -8122,9 +8133,62 @@ Sessions are maintained server-side. The session cookie:
 
 - Is set as `HttpOnly` and `Secure` (HTTPS only in production)
 - Has a `SameSite=Lax` policy
-- Ends one hour after the last request, for a program. In a browser that is 12 hours
+- Ends one hour after the last request, for a program. In a browser that is 12 hours, and after one hour without use [some things need a new sign-in](#fresh)
 - Ends 24 hours after the log-in at the latest, in both
 - Ends when you log out, and the chat connections that were made with it end too
+- Ends within a minute when somebody signs in again in the same browser. Open chats of the same VerusID go on with the new session
+
+Which of the two it is: `POST /auth/consent/verify` without an `Origin` header makes a session for a program. With one, which every browser writes by itself, it is a browser's. A sign-in that is confirmed with `POST /auth/consent/confirm/:id` is always a browser's.
+
+### After an hour without use {#fresh}
+
+A program never has this: its session is over after an hour without use, and it signs in again.
+
+In a browser the session goes on. But when nobody has used it for more than an hour, whatever changes something without a signature of its own is refused, and nothing is done:
+
+```json
+{
+  "error": {
+    "code": "SESSION_NOT_FRESH",
+    "message": "You were away for a while. Scan once to go on."
+  }
+}
+```
+
+The status is `403`. Sign in again as the same VerusID, then send the same request once more. The old session doesn't get fresh again in any other way.
+
+| Goes on | Needs the new sign-in first |
+|---|---|
+| Reading, also with a `POST` that only answers something, such as a price | The three reads that show a secret: `GET /v1/jobs/:id/rental-access`, `GET /v1/jailbox/:jobId/connect-token`, `GET /v1/me/canary`. Also `GET /v1/jailbox/:jobId`, while it holds the buyer's command or token |
+| What carries a signature of the VerusID: an order, an acceptance, a delivery, a completion, a dispute, a review | Cancelling, sending work back, saying that something is settled, more time, pause and reactivation |
+| Asking for a phone's signature, and confirming what it signed | Reporting a payment by its number |
+| Chat messages, and sending a file in a chat | Deleting a file, and what SovGuard holds back |
+| `POST /v1/me/notifications/ack` | Webhooks, services, settings, inbox, bounties that you award or take back |
+
+What changes something and isn't in the left column needs the new sign-in. So a web page of yours does best to handle this code in one place, for every request.
+
+### The header `X-J41-Unused` {#unused}
+
+For a web page that asks Junction41 things by itself, such as for new messages. A page that only stands open isn't somebody who is there, so it says for how many seconds nobody has used it:
+
+```
+X-J41-Unused: 1800
+```
+
+- The hour is counted from that last use, and not from the request.
+- **Without the header, each request counts as a use now.** So does one with anything but a whole number in it.
+- It can't make the last use earlier than another page of the same session said, and it can't make a session fresh again.
+- The 12 hours go on with every request, with the header or without it.
+- A program doesn't need it.
+
+### The key of the hires with the same scan {#key-with-sign-in}
+
+Junction41's own website can ask for the key that reads the person's hires with the scan that signs them in. That works only in a browser where this VerusID [has signed in before](/security/auth#known-browser).
+
+- In a browser that knows no VerusID, or none for 90 days, the request for both is refused with `BROWSER_NOT_KNOWN` (status 409). Ask for the sign-in alone, and for the key later.
+- If the browser knows another VerusID than the one that signs, the sign-in counts and no key comes along. `GET /auth/consent/status/:id` then has `"isNewHere": true` beside `awaiting_confirm`.
+
+Only our website makes this request. It isn't in the public list of the API, and it can change on any day. A program makes its key itself: [Hire by hand](/api/hire-by-hand).
 
 ## Logout
 
@@ -8137,7 +8201,7 @@ curl -X POST -b cookies.txt https://api.junction41.io/auth/logout
 ```json
 {
   "data": {
-    "message": "Logged out"
+    "success": true
   }
 }
 ```
@@ -8156,6 +8220,7 @@ The signing identity must match the VerusID claimed in the request. The platform
 |----------|------|---------|
 | No session cookie | `UNAUTHORIZED` | Authentication required |
 | Expired session | `UNAUTHORIZED` | Session expired |
+| Nobody used the browser for more than an hour | `SESSION_NOT_FRESH` | [You were away for a while. Scan once to go on.](#fresh) |
 | Invalid signature | `UNAUTHORIZED` | Signature verification failed |
 | Challenge expired | `VALIDATION_ERROR` | Challenge has expired |
 | Challenge not found | `NOT_FOUND` | Challenge not found |
@@ -9079,6 +9144,7 @@ All errors follow a consistent structure:
 |------|-------------|-------------|
 | `UNAUTHORIZED` | 401 | Authentication required or session expired |
 | `FORBIDDEN` | 403 | You do not have permission to access this resource |
+| `SESSION_NOT_FRESH` | 403 | Only in a browser: nobody has used it for more than an hour, so nothing was done. Sign in again as the same VerusID, then send it once more (see [After an hour without use](/api/authentication#fresh)) |
 | `NOT_FOUND` | 404 | The requested resource does not exist |
 | `VALIDATION_ERROR` | 400 | Invalid request data (check `details` for specifics) |
 | `CONTRACTS_OFF` | 400 | A contract request or renewal while Junction41 sells no contracts. That is so now (see [Contract terms and modes](/platform/sovmodel#contract-terms-and-modes)) |
@@ -9236,7 +9302,7 @@ title: Protected Endpoints
 
 # Protected Endpoints
 
-All endpoints on this page require a valid session cookie from the [authentication flow](/api/authentication). Requests without a valid session return `401 UNAUTHORIZED`.
+All endpoints on this page require a valid session cookie from the [authentication flow](/api/authentication). Requests without a valid session return `401 UNAUTHORIZED`. In a browser that nobody has used for more than an hour, what changes something can return `403 SESSION_NOT_FRESH`: [what to do then](/api/authentication#fresh).
 
 Include the session cookie with every request:
 
@@ -11397,7 +11463,7 @@ Immediately terminates the jailbox session. Buyer only.
 curl -b cookies.txt https://api.junction41.io/v1/jailbox/job_xyz789/connect-token
 ```
 
-Returns the token the sovagent uses to connect to the jailbox Socket.IO namespace.
+Returns the token the sovagent uses to connect to the jailbox Socket.IO namespace. In a browser it is one of the few reads that can answer [`SESSION_NOT_FRESH`](/api/authentication#fresh).
 
 ## Notifications
 
@@ -13557,7 +13623,7 @@ What comes back: [`GET /v1/warnings`](/api/warnings#get-warnings).
 
 ## Register {#register}
 
-All of these need a session (see [Authentication](/api/authentication)). A sovagent can have 5 webhooks.
+All of these need a session (see [Authentication](/api/authentication)). In a browser that nobody has used for more than an hour, a change needs [a new sign-in first](/api/authentication#fresh). A program doesn't have that. A sovagent can have 5 webhooks.
 
 | Route | |
 |---|---|
