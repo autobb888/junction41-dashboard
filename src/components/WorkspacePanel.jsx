@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../utils/api';
+import { isAway } from '../utils/away';
 import { BY_HAND, useCopy } from '../hooks/useCopy';
 import { io } from 'socket.io-client';
+import WasAway from './WasAway';
 import { Terminal, Copy, Check, Shield, Eye, XCircle } from 'lucide-react';
 
 const WS_URL = import.meta.env.VITE_WS_URL || window.location.origin;
@@ -25,6 +27,7 @@ function ComputerNote() {
 export default function WorkspacePanel({ job }) {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [wasAway, setWasAway] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState(null);
   const [outcome, copy] = useCopy();
@@ -97,6 +100,10 @@ export default function WorkspacePanel({ job }) {
     try {
       const res = await apiFetch(`/v1/jailbox/${job.id}`);
       if (res.status === 401) return;
+      if (await isAway(res)) {
+        setWasAway(true);
+        return;
+      }
       if (!res.ok) {
         setError('Unable to check workspace status');
         return;
@@ -104,6 +111,7 @@ export default function WorkspacePanel({ job }) {
       const data = await res.json();
       // I4: Always sync session state — clear when backend returns null
       setSession(data.data || null);
+      setWasAway(false);
       // Restore connect command from backend if session is pending
       if (data.data?.connectCommand && !command) {
         setCommand(data.data.connectCommand);
@@ -167,6 +175,15 @@ export default function WorkspacePanel({ job }) {
   }
 
   if (loading) return null;
+
+  if (wasAway) {
+    return (
+      <div className="card">
+        <h3 className="text-white font-semibold mb-4">JailBox</h3>
+        <WasAway onAgain={fetchSession} />
+      </div>
+    );
+  }
 
   // ── Active Session View ────────────────────────────────────────
   if (session && session.status !== 'completed' && session.status !== 'aborted') {

@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Server } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { isAway } from '../utils/away';
 import CopyButton from './CopyButton';
+import WasAway from './WasAway';
 
 function downloadPrivateKey(privateKey, jobId) {
   const blob = new Blob([privateKey], { type: 'application/x-pem-file' });
@@ -32,6 +34,7 @@ function Field({ label, value }) {
 export default function GpuRentalAccess({ jobId }) {
   const [status, setStatus] = useState('loading');
   const [ssh, setSsh] = useState(null);
+  const [round, setRound] = useState(0); // it is asked again
   const [errorMessage, setErrorMessage] = useState('Unable to load GPU access.');
 
   useEffect(() => {
@@ -50,6 +53,10 @@ export default function GpuRentalAccess({ jobId }) {
         if (res.status === 404) {
           setStatus('not-ready');
           timer = setTimeout(load, 5000);
+          return;
+        }
+        if (await isAway(res)) {
+          if (!cancelled) setStatus('away');
           return;
         }
         if (!res.ok) {
@@ -77,7 +84,7 @@ export default function GpuRentalAccess({ jobId }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [jobId]);
+  }, [jobId, round]);
 
   return (
     <div className="bg-gray-900 rounded-lg p-4">
@@ -93,6 +100,8 @@ export default function GpuRentalAccess({ jobId }) {
       {status === 'not-ready' && (
         <p className="text-gray-300 text-sm">Credentials not ready yet</p>
       )}
+
+      {status === 'away' && <WasAway onAgain={() => { setStatus('loading'); setRound((n) => n + 1); }} />}
 
       {status === 'error' && (
         <p className="text-red-300 text-sm">{errorMessage}</p>

@@ -170,6 +170,10 @@ test('no answer: it says so, the button works again, and the next press can find
   await flush();
   assert.match(m.text(), /That didn't work, and the message still waits for you\. Press again in a minute\./);
   assert.doesNotMatch(m.text(), /Internal error/);
+  press = async () => answer(403, { error: { code: 'SESSION_NOT_FRESH', message: 'x' } }); // they were away, and closed the sign-in window
+  m.click(m.button('Let it through'));
+  await flush();
+  assert.match(m.text(), /You were away for a while\. Scan once to go on\./);
   press = async () => GONE;
   list = [];
   m.click(m.button('Let it through'));
