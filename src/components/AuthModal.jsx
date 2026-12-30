@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAlarm } from '../context/AlarmContext';
 import { hireProblem } from '../hires/hireWorker.js';
 import { CANT_FORGET } from '../hires/keep';
-import { hadKey, markKey } from '../hires/keyMark';
+import { hadKey, markKey, markSignIn, signedInHere } from '../hires/keyMark';
 import { createSignIn } from '../hires/signIn';
 import { codeText, hireWords, isAlarm } from '../hires/words';
 import { useDialog } from '../hooks/useDialog';
@@ -69,7 +69,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [showIdDropdown, setShowIdDropdown] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName } when wallet has signed, awaiting user confirm
+  const [pendingConfirm, setPendingConfirm] = useState(null); // { verusId, identityName, isNewHere } when wallet has signed, awaiting user confirm
   const [confirming, setConfirming] = useState(false);
   const isConfirming = useRef(false);
   // 'genreq' is Verus Mobile 1.1 sign-in (the default). 'legacy' is the older
@@ -131,8 +131,8 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
       setSubmitting(false);
       setPendingConfirm(null);
       setConfirming(false);
-      // While something of theirs waits in this browser, the key is here still.
-      wantsKey.current = !only && !leftHere && !hireProblem() && (beginsHire(why) || hadKey());
+      // While something of theirs waits in this browser, the key is here still. In one where nobody has signed in yet, Junction41 would keep none.
+      wantsKey.current = !only && !leftHere && !hireProblem() && (hadKey() || (beginsHire(why) && signedInHere()));
       doFetchChallenge();
     } else {
       keyed.end();
@@ -255,6 +255,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
     try {
       await login(challenge.challengeId, only?.verusId ?? verusId, signature);
       if (!only) saveRecentId(verusId);
+      markSignIn();
       onSuccess?.();
     } catch (err) {
       setError(err.message || 'Sign-in failed — a fresh challenge was issued. Please sign again.');
@@ -272,7 +273,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
       doFetchChallenge(undefined, true);
       return;
     }
-    setPendingConfirm({ verusId: who.verusId, identityName: who.identityName });
+    setPendingConfirm({ verusId: who.verusId, identityName: who.identityName, isNewHere: who.isNewHere });
     if (only) handleConfirm();
   }
 
@@ -288,6 +289,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error?.message || 'Could not complete sign-in');
+      markSignIn();
       if (challenge.asksKey && await keyed.take(challenge.challengeId)) markKey(true);
       onSuccess?.();
     } catch (err) {
@@ -500,6 +502,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why, only = null
                   >
                     {confirming ? 'Signing in…' : `Continue as ${pendingConfirm.identityName || pendingConfirm.verusId}`}
                   </button>
+                  {pendingConfirm.isNewHere && (
+                    <p className="text-sm text-gray-300 mt-3">
+                      This VerusID hasn&apos;t signed in at this browser before, or not for a while, so the key that reads your hires isn&apos;t here yet. You&apos;re asked for it, with one more scan, when you need it.
+                    </p>
+                  )}
                   <p className="text-xs text-gray-500 mt-3">Not you? Close this dialog and start over.</p>
                 </div>
               ) : challenge.asksKey ? (

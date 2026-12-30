@@ -22,7 +22,7 @@ before(async () => {
 });
 beforeEach(() => {
   now = Date.parse('2026-12-28T12:00:00Z');
-  server = hireServer({ person: null, now: () => now });
+  server = hireServer({ person: null, now: () => now, known: [PERSON] });
   globalThis.fetch = (...a) => server.fetch(...a);
   [idb, locks] = [tinyIdb(), tinyLocks()];
 });

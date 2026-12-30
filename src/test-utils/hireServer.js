@@ -14,13 +14,13 @@ const PART = 8 * 1024 * 1024;
 const PAGE = 100;
 
 /**
- * `person`: who is signed in; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
+ * `person`: who is signed in; `known`: who has signed in at this browser before; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
  * `buyer.keys`: what the chain says of the person, once their phone signed something.
  * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `review`: what it says of one that was signed with a yes, in place of storing it.
  */
-export function hireServer({ person, now, listings = {} }) {
+export function hireServer({ person, now, listings = {}, known = [] }) {
   const server = {
-    person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
+    known: new Set(known), person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `person` approves the last sign-in. `sealed`: the wallet's key, if it gives one. */
@@ -74,19 +74,22 @@ export function hireServer({ person, now, listings = {} }) {
   /** The sign-in: its code, how it stands, and "Continue as". */
   function signIns(route, body) {
     if (/^(GET|POST) \/auth\/consent\/challenge/.test(route)) {
+      if (body && server.known.size === 0) return refusal(409, 'BROWSER_NOT_KNOWN');
       const [challengeId, expiresAt] = [idOf(`sign-in ${made += 1}`), now() + 5 * 60_000];
       const asked = body && { address: body.encryptToAddressHex, number: body.number };
       const deeplink = signInLink({ requestId: challengeId, ...asked });
-      server.signIns.set(challengeId, { ...asked, challengeId, expiresAt, deeplink });
+      server.signIns.set(challengeId, { ...asked, challengeId, expiresAt, deeplink, knownHere: [...server.known] });
       return { body: { data: { challengeId, protocol: 'genreq', deeplink, challengeHash: 'a'.repeat(64), qrDataUrl: 'data:image/png;base64,AAAA', isTestnet: true, expiresAt: new Date(expiresAt).toISOString() } } };
     }
     const [, step, id] = route.match(/^\w+ \/auth\/consent\/(status|confirm)\/(\w+)$/) ?? [];
     const one = server.signIns.get(id);
     if (!one) return null;
-    if (step === 'status') return { body: { data: one.expiresAt <= now() ? { status: 'expired' } : one.person ? { status: 'awaiting_confirm', verusId: one.person, identityName: 'a person' } : { status: 'pending' } } };
+    const isNewHere = Boolean(one.address) && !one.knownHere.includes(one.person);
+    if (step === 'status') return { body: { data: one.expiresAt <= now() ? { status: 'expired' } : one.person ? { status: 'awaiting_confirm', verusId: one.person, identityName: 'a person', ...(isNewHere && { isNewHere }) } : { status: 'pending' } } };
     if (!one.person) return refusal(409, 'NOT_READY');
     server.person = one.person;
-    if (one.sealed) server.requests.set(id, { ...one, expiresAt: one.expiresAt + 60_000 });
+    server.known.add(one.person);
+    if (one.sealed && !isNewHere) server.requests.set(id, { ...one, expiresAt: one.expiresAt + 60_000 });
     return { body: { data: { success: true, verusId: one.person, identityName: 'a person' } } };
   }
 
