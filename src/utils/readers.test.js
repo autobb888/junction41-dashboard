@@ -8,7 +8,7 @@ import { hireLine } from '../test-utils/hireLine.js';
 
 const { readersWords, sayReaders } = await loadModule('utils/readers.js');
 const { HELPERS } = await loadModule('readers/index.ts');
-const HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper. So Junction41 can see that the helper works on your hire.`;
+const HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper that the seller's program names. So Junction41 can see that the helper works on your hire.`;
 const CANT_SAY = "This page can't say who can read this hire";
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
 const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });

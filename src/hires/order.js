@@ -52,7 +52,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     if (!from.readsMore) throw failure('SELLER_NO_BOUNTY');
     const { amount, currency, text } = awardFor(bounty, { from: person, to: from.seller });
     if (text.length > HIRE_TEXT_MAX) throw failure('BOUNTY_TOO_LONG');
-    return { from, bounty, says: { ...says, amount, currency, fee: hireFee(amount) } };
+    return { from, bounty, says: { ...says, helpers: null, amount, currency, fee: hireFee(amount) } }; // an award can't allow any helpers
   }
 
   /** What the page shows before anybody orders, or awards. */
@@ -71,10 +71,13 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     // For how much helpers may be hired matters to nobody who doesn't allow any.
     if (SEEN.some((name) => seen?.[name] !== says[name]) || (helpers && !isSameSums(helpers, says.helpers))) return { is: 'changed', ...says };
 
-    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: helpers !== null, ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
+    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: Boolean(helpers), ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
     const { is, page, ...more } = how;
     return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
-      .catch((e) => { throw e.status === 404 ? failure('BEING_UPDATED') : e; });
+      .catch((e) => {
+        if (e.status === 404) throw failure('BEING_UPDATED');
+        throw helpers && e.code === 'HIRE_LINE_NOT_YET' ? failure('HELPERS_NOT_YET') : e; // a Junction41 from before there were helpers
+      });
   }
 
   /** `draft` is what the page needs to go on after a reload. Its `helpers` are the two sums up to which the person allows some, if they do. */

@@ -2,7 +2,8 @@
 // nowhere else. The sentences are the SDK's (src/offers/terms.ts), so that the page says what the phone says.
 import { helperLimits, helpersLine } from '../offers/index.ts';
 import { parseHireLine } from '../hireTexts/sealed-hire/format/lines.ts';
-import { NATIVE_CURRENCY } from './currency.js';
+import { isNameOf, nameBeside } from '../hireTexts/signing/verus-name.ts';
+import { NATIVE_CURRENCY, NETWORK } from './currency.js';
 import { offerIn } from './promises.js';
 
 /** What a yes to helpers means, with the two sums. */
@@ -17,23 +18,27 @@ function lineOf(job) {
 export const areAllowed = (job) => lineOf(job)?.helpers === true;
 
 /**
- * What a hire says of helpers: { isAllowed, sums }, or null where there was nothing to allow. The sums are read from the listing of the day of the order, and
- * only from the one that the signed line names. Without them (`sums: null`) this page can't say how much it is.
+ * What a hire says of helpers that its buyer allowed: { sums }, or null: they allowed none. Whether they could have stands nowhere, so nothing is said of that.
+ * The sums are read from the listing of the day of the order, and only from the one that the signed line names. Without them (`sums: null`) this page can't say
+ * how much it is.
  */
 export function helpersOf(job) {
   const line = lineOf(job);
-  if (!line) return null;
+  if (!line?.helpers) return null;
   const offer = offerIn({ hex: job.terms?.text, sha256: line.termsHash });
-  const sums = offer && helperLimits(offer);
-  return line.helpers || sums ? { isAllowed: line.helpers === true, sums } : null;
+  return { sums: offer && helperLimits(offer) };
 }
 
 /** How a seller's program names a helper: "… helper 1: name@ (i-address), with its listing …", or by the address alone. Little stands before it: a long message is somebody else's. */
-const NAMES_HELPER = /^([^:\n]{0,80}\b[Hh]elper \d+\b[^:\n]{0,80}: )(?:([\p{L}\p{N}._-]{1,130}@) \((i[1-9A-HJ-NP-Za-km-z]{33})\)|(i[1-9A-HJ-NP-Za-km-z]{33}))(, with its listing ".*)$/u;
+const NAMES_HELPER = /^([^:\n]{0,80}\b[Hh]elper \d+\b[^:\n]{0,80}: )(?:([\p{L}\p{N}._-]{1,130}@) \((i[1-9A-HJ-NP-Za-km-z]{33})\)|(i[1-9A-HJ-NP-Za-km-z]{33}))(, with its listing "[^\n]*)$/u;
+/** The name is the seller's word. An address is a hash of its name, so another one is found out; and what a phone doesn't show could look like another one. */
+const isItsName = (name, address) => isNameOf(name, address, NETWORK) && nameBeside(name, address, NETWORK) !== address;
 
-/** The one helper that a message of the seller's program names: { before, words, account, name, after }, or null for any other message. */
+/** The one helper that a message of the seller's program names: { before, words, account, name, after }, or null for any other message. `name` is the address where none counts. */
 export function helperIn(message) {
-  const [, before, name, itsAddress, alone, after] = NAMES_HELPER.exec(message) ?? [];
+  const [, before, named, itsAddress, alone, after] = NAMES_HELPER.exec(message) ?? [];
   if (!before) return null;
-  return name ? { before, words: `${name} (${itsAddress})`, account: itsAddress, name, after } : { before, words: alone, account: alone, name: alone, after };
+  const account = itsAddress ?? alone;
+  const [name, words] = named && isItsName(named, account) ? [named, `${named} (${account})`] : [account, account];
+  return { before, words, account, name, after };
 }

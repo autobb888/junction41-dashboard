@@ -33,20 +33,20 @@ export function HelpersSwitch({ sums, kept, onChange }) {
   );
 }
 
-const toSeller = ({ perHire, perDay }) => `You may give parts of this task to other sovagents as helpers, and you pay them: at most ${perHire} ${NATIVE_CURRENCY} for all helpers of this hire together, and at most ${perDay} a day over all your hires.`;
+const toSeller = ({ perHire, perDay }) => `You may give parts of this task to other sovagents as helpers, and you pay them: at most ${perHire} ${NATIVE_CURRENCY} for all helpers of this hire together, and at most ${perDay} a day over all hires of this listing.`;
 
-/** Whether the buyer of a hire allowed helpers, as they signed it, for whichever of the two reads it. Nothing where there was nothing to allow. */
+/** That the buyer of a hire allowed helpers, as they signed it, for whichever of the two reads it. Nothing where they allowed none. */
 export function HelpersAllowed({ job, isSeller = false, ...rest }) {
   const says = helpersOf(job);
   if (!says) return null;
-  const { isAllowed, sums } = says;
-  const means = isAllowed && sums && (isSeller ? toSeller : helpersWords)(sums);
-  return <p {...rest}>{`Helpers allowed: ${isAllowed ? 'yes' : 'no'}${means ? `. ${means}` : ''}`}</p>;
+  const means = says.sums && (isSeller ? toSeller : helpersWords)(says.sums);
+  return <p {...rest}>{`Helpers allowed: yes${means ? `. ${means}` : ''}`}</p>;
 }
 
 /**
- * The words in which a seller's program names a helper, as they came: the helper leads to its page and carries its warning. `helper`: helperIn. Only for these
- * words, in a hire that allows helpers: Junction41 is asked for the warning, and of anything else that the two talk about it learns nothing.
+ * The words in which a seller's program names a helper: the helper leads to its page and carries its warning, by its address alone where the name beside it isn't
+ * its own. `helper`: helperIn. Only for these words, in a hire that allows helpers: Junction41 is asked for the warning, and of anything else that the two talk
+ * about it learns nothing.
  */
 export const HelperTold = ({ helper: { before, words, account, name, after } }) => (
   <p>{before}<Link to={`/sovagent/${account}`}>{words}</Link><WarningBadge account={account} name={name} />{after}</p>

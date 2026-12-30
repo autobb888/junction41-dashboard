@@ -12,7 +12,7 @@ const WHY = {
 };
 
 /** Who reads what where helpers are allowed: the SDK's words, and then one of this page's own. No other program asks about a helper while its buyer reads (HelperTold). */
-export const HELPERS_HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper. So Junction41 can see that the helper works on your hire.`;
+export const HELPERS_HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper that the seller's program names. So Junction41 can see that the helper works on your hire.`;
 
 /** Whoever runs a sovagent for its owner reads along: `runBy` as Junction41 gives it, for whoCanRead. */
 const namesOf = (runBy) => (typeof runBy?.hostName === 'string' ? { host: shown(runBy.hostName), owner: shown(runBy.ownerName) } : null);

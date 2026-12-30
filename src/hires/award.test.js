@@ -92,6 +92,14 @@ test('a bounty that says anything else than its poster signed makes no request: 
   assert.deepEqual(challenges(), []);
 });
 
+test('an award can allow no helpers, so nothing is said of them, though the winner offers some in the listing', async () => {
+  server.listings.svcAda = await hireSeller('ada', { now: () => Math.floor(now / 1000), helpers: { perHire: '3', perDay: '10' } });
+  const one = await tab();
+  assert.equal((await one.ask('winner', ADA)).helpers, null);
+  await award(one, ADA);
+  assert.match(challenges().at(-1).line, /\|Helpers:no\|/);
+});
+
 test('another bounty of the same person in its place is not what they said yes to', async () => {
   const one = await tab();
   const seen = await one.ask('winner', ADA);

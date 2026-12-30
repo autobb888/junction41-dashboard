@@ -181,13 +181,11 @@ test('what the new order has no room for is signed in the older one', () => {
   assert.equal(forNewOrder({ hasDataTerms: true }), false);
 });
 
-test('for how much helpers may be hired is said in words where it changes', () => {
-  const helping = (perHire) => onChain({ ...OFFER, agent: { ...OFFER.agent, helpers: { perHire, perDay: '10' } } });
-  const words = (perHire) => new RegExp(`^The seller may give parts of your task to other sovagents as helpers, and pays them: at most ${perHire} VRSC(TEST)? for all helpers of your hire together, and at most 10 a day`);
-  const [row, ...more] = whatChanged(helping('3'), helping('4'));
-  assert.deepEqual([row.what, more], ['Helpers', []]);
-  assert.match(row.was, words(3));
-  assert.match(row.is, words(4));
-  assert.deepEqual(whatChanged(helping('3'), onChain(OFFER)).map(({ what, is }) => [what, is]), [['Helpers', 'nothing']]);
-  assert.match(new Map(listingSays(helping('3'))).get('Helpers'), words(3));
+test("of helpers neither the listing nor a change of it says anything: only an order that can allow some speaks of them, by itself", () => {
+  const helping = (perHire, agent = OFFER.agent) => onChain({ ...OFFER, agent: { ...agent, helpers: { perHire, perDay: '10' } } });
+  assert.deepEqual(whatChanged(helping('3'), helping('4')), []);
+  assert.deepEqual(whatChanged(helping('3'), onChain(OFFER)), []);
+  assert.deepEqual(whatChanged(helping('3'), helping('4', { length: '90m' })).map(({ what }) => what), ['Length']);
+  assert.doesNotMatch(JSON.stringify(listingSays(helping('3'))), /helper/i);
+  assert.match(JSON.stringify(listingSays(onChain({ ...OFFER, agent: { ...OFFER.agent, helpers: { perHire: '3' } } }))), /helpers.*perHire/, 'what is no such pair of sums stands as the seller wrote it');
 });

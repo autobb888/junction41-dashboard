@@ -246,7 +246,7 @@ test('an open hire asks for the requests for more time once at each look, and a 
 });
 
 const SUMS = { perHire: '3', perDay: '10' };
-const HELPER = idOf('a helper');
+const HELPER = idOf('linguist.agentplatform');
 const says = async (words) => { await p.seller.says(p.hire, 'chat', words); await news(); };
 const GIVES = `I'm giving a part of this to helper 1: linguist.agentplatform@ (${HELPER}), with its listing "Portuguese _by hand_", for 2 VRSCTEST. I pay that, you don't.`;
 const askedAbout = () => p.server.asked.filter(({ path }) => path.startsWith('/v1/warnings')).map(({ path }) => new URL(path, 'http://x').searchParams.get('accounts').split(',')).flat();
@@ -256,12 +256,11 @@ const helperLinks = () => p.all((n) => n.type === 'a' && String(n.props.href).in
 
 test('what the buyer allowed of helpers stands with the order, out of the line that they signed', async () => {
   await ordered({ helpers: SUMS });
-  assert.match(text(), /Helpers allowed: yes\. The seller may give parts of your task to other sovagents as helpers, and pays them: at most 3 VRSCTEST for all helpers of your hire together, and at most 10 a day over all its hires\./);
+  assert.match(text(), /Helpers allowed: yes\. The seller may give parts of your task to other sovagents as helpers, and pays them: at most 3 VRSCTEST for all helpers of your hire together, and at most 10 a day over all hires of this listing\./);
   assert.match(text(), /Who else can read it:.*Helpers, which are other sovagents/);
   await p.restart();
   await ordered({ helpers: SUMS, allows: false });
-  assert.match(text(), /Helpers allowed: no/);
-  assert.doesNotMatch(text(), /Helpers allowed: no.*The seller may give parts|Helpers, which are/);
+  assert.doesNotMatch(text(), /helper/i, 'they allowed none');
   await p.restart();
   await ordered();
   assert.doesNotMatch(text(), /helper/i, 'the seller offered none');
@@ -277,6 +276,16 @@ test("the line in which the seller's program names a helper: the helper leads to
   assert.equal(p.all((n) => n.props['aria-label']?.startsWith('Warning about linguist.agentplatform@')).length, 1);
   await says(`Helper 1 wasn't hired after all, and got nothing from me: ${HELPER}, with its listing "Portuguese".`);
   assert.deepEqual(helperLinks().map((n) => p.m.textOf(n)), [`linguist.agentplatform@ (${HELPER})`, HELPER]);
+});
+
+test("the name of somebody else beside a helper's address: the address stands alone, and neither the link nor the warning speaks of that name", async () => {
+  await p.running({ helpers: SUMS });
+  warns();
+  await says(`A word about helper 7: goodname@ (${HELPER}), with its listing "x", for 2 VRSCTEST.`);
+  assert.ok(text().replace(/ Warning ,/, ',').includes(`A word about helper 7: ${HELPER}, with its listing "x", for 2 VRSCTEST.`), text());
+  assert.deepEqual(helperLinks().map((n) => p.m.textOf(n)), [HELPER]);
+  assert.equal(p.all((n) => n.props['aria-label']?.startsWith(`Warning about ${HELPER}`)).length, 1);
+  assert.doesNotMatch(p.all((n) => n.props['aria-label']).map((n) => n.props['aria-label']).join() + text(), /goodname/);
 });
 
 test('Junction41 is asked about no other address that the two write of, nor about any in a hire without helpers', async () => {

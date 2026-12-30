@@ -454,6 +454,23 @@ test('Junction41 knows already that the seller hires no helpers any more: its co
   assert.equal((await one.ask('orderOf', { serviceId: 'svc1' })).is, 'none');
 });
 
+test('a Junction41 from before there were helpers refuses the line: that has a code of its own only where some were allowed', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = () => ({ status: 400, body: { error: { code: 'HIRE_LINE_NOT_YET', message: 'x' } } });
+  await assert.rejects(order(one, { draft: YES }), code('HELPERS_NOT_YET'));
+  for (const helpers of [undefined, null]) await assert.rejects(order(one, { draft: { ...DRAFT, helpers } }), code('HIRE_LINE_NOT_YET'));
+});
+
+test('nothing but two sums is a yes to helpers', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  for (const helpers of [false, 0, '']) {
+    assert.equal((await order(one, { draft: { ...DRAFT, helpers } })).is, 'asked');
+    assert.match([...server.orders.values()].at(-1).text, /^J41-JOB\|v:3\|/, JSON.stringify(helpers));
+  }
+});
+
 test('a phone that would say nothing of the helpers in the line, or something of helpers that it does not allow: no request is shown', async () => {
   server.listings.svc1 = seller = await helping();
   const one = await withKey();

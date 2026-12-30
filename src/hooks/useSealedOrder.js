@@ -11,11 +11,11 @@ import { differences } from './useNewOrder';
 import { usePhonePoll } from './usePhonePoll';
 
 const costOf = ({ amount, currency }) => `${amount} ${currency}`;
-/** What is different between two looks at the seller. The listing doesn't say whom the money goes to, what a bounty pays, nor whether the seller's program can hire helpers. */
+/** What is different between two looks at the seller. The listing doesn't say whom the money goes to, what a bounty pays, nor whether helpers can be allowed. */
 function rowsBetween(was, is) {
   const rows = whatChanged(was.facts, is.facts);
   if (costOf(was) !== costOf(is) && !rows.some(({ what }) => what === 'Price')) rows.push({ what: 'Price', was: costOf(was), is: costOf(is) });
-  if (!isSameSums(was.helpers, is.helpers) && !rows.some(({ what }) => what === 'Helpers')) {
+  if (!isSameSums(was.helpers, is.helpers)) {
     rows.push({ what: 'Helpers', was: was.helpers ? helpersWords(was.helpers) : 'nothing', is: is.helpers ? helpersWords(is.helpers) : "The seller doesn't offer helpers any more." });
   }
   return was.payTo === is.payTo ? rows : [...rows, { what: 'Paid to', was: was.payTo, is: is.payTo }];

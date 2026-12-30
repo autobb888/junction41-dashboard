@@ -504,7 +504,7 @@ test('where the owner of a sovagent is paid, their VerusID stands with the price
 const SUMS = { perHire: '3', perDay: '10' };
 const HELPING = ['helpers-1', 'hire-1', 'job-4', 'steps-1'];
 const LABEL = 'Let the seller hire helpers for parts of this';
-const means = ({ perHire, perDay }) => `The seller may give parts of your task to other sovagents as helpers, and pays them: at most ${perHire} VRSCTEST for all helpers of your hire together, and at most ${perDay} a day over all its hires.`;
+const means = ({ perHire, perDay }) => `The seller may give parts of your task to other sovagents as helpers, and pays them: at most ${perHire} VRSCTEST for all helpers of your hire together, and at most ${perDay} a day over all hires of this listing.`;
 const READ = 'Helpers, which are other sovagents: each reads the part of your task that it gets, and can show it to anybody.';
 const offers = async (how) => { seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers: SUMS, ...how }); server.listings.svc1 = seller; };
 const flat = (m) => m.text().replace(/\s+/g, ' ');
@@ -549,7 +549,7 @@ test('helpers: a yes says at once who reads parts of it, stands in the one line 
   assert.equal(helpersSwitch(m).props.checked, true);
   const isOpen = (n) => n.type === 'p' && m.textOf(n).includes(READ);
   assert.equal(m.hosts().filter(isOpen).length, 1, 'without a press');
-  const asks = 'whom and for how much. This page asks Junction41 whether there is a warning about a helper. So Junction41 can see that the helper works on your hire.';
+  const asks = "whom and for how much. This page asks Junction41 whether there is a warning about a helper that the seller's program names. So Junction41 can see that the helper works on your hire.";
   assert.equal(flat(m).split(asks).length - 1, 2, 'at the switch and in the list');
   assert.ok(m.hosts().some((n) => n.type === 'li' && m.textOf(n).startsWith(READ)), 'and among those who can read it');
   await m.order();
@@ -644,6 +644,33 @@ test('helpers: a seller who offers them no more is said to whom had allowed them
   await m.order();
   assert.match(lastLine(), /\|v:3\|/);
   assert.doesNotMatch(flat(m), /helper/i, 'what stands beside the request is what was ordered');
+});
+
+test("helpers: a Junction41 that takes no such order says so where some were allowed, and without them it goes", async () => {
+  await offers();
+  const m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = (body) => (body.line.includes('|Helpers:yes|') ? { status: 400, body: { error: { code: 'HIRE_LINE_NOT_YET', message: 'The line J41-JOB|v:4 is only for the award of a bounty so far.' } } } : undefined);
+  await m.order();
+  const says = "Junction41 doesn't take an order with helpers right now. Nothing was ordered. Turn helpers off and order again.";
+  assert.ok(flat(m).includes(says), flat(m));
+  assert.deepEqual([m.field().props.value, helpersSwitch(m).props.checked, server.orders.size], [WORDS, true, 0]);
+  await allow(m, false);
+  await m.order();
+  assert.match(lastLine(), /\|v:3\|/);
+  assert.ok(!flat(m).includes(says));
+});
+
+test('helpers: other sums in a listing whose seller has too old a program for them are no change that anybody reads of', async () => {
+  await offers({ reads: ['hire-1', 'job-4', 'steps-1'] });
+  const m = await withKey();
+  await m.type(WORDS);
+  seller.offer.agent.helpers = { perHire: '30', perDay: '100' };
+  seller.offer.agent.length = '90m';
+  await m.order();
+  assert.match(flat(m), /The seller has changed this listing\. Nothing was ordered\. Length It was:/);
+  assert.doesNotMatch(flat(m), /helper/i);
 });
 
 test('helpers: an order that waits from before there were helpers says nothing of them, though this tab still had a yes', async () => {
