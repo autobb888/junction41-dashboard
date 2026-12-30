@@ -21,7 +21,7 @@ const NOW = {
  */
 export default function SaleHireStep({ order, hire, promised, dataset }) {
   const { user } = useAuth();
-  const { phase, request, says, unpaid, outage, earlier, start, confirm } = hire;
+  const { phase, request, says, unpaid, outage, isAnswered, answerRefused, earlier, start, confirm } = hire;
   const step = useStep(phase);
   const title = useId();
   const [byCommand, setByCommand] = useState(false);
@@ -51,14 +51,14 @@ export default function SaleHireStep({ order, hire, promised, dataset }) {
       {order && !isCommand && <SellerPromises of={promised} />}
       {stop.says && <p role="alert" className="dataset-problem">{stop.says}</p>}
       {phase === 'idle' && !isCommand && <p>Your wallet shows the order, and you approve it there. Then you confirm it here.</p>}
-      <div role="status">{NOW[phase] && <p>{NOW[phase]}</p>}</div>
+      <div role="status">{NOW[phase] && !(phase === 'waiting' && isAnswered) && <p>{NOW[phase]}</p>}</div>
       {phase === 'checking' && outage && <p role="alert" className="dataset-problem">Junction41 can&apos;t be reached. This page goes on asking.</p>}
       {phase === 'waiting' && (<>
         <div className="dataset-asks">
           <p>Your phone shows these lines, among others:</p>
           <ul>{[`Amount: ${order.amount} ${order.currency}`, ...saleLines(order.datasetTerms, dataset.kind)].map((line, i) => <li key={i}>{line}</li>)}</ul>
         </div>
-        <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} />
+        <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} isAnswered={isAnswered} answerRefused={answerRefused} />
       </>)}
       {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} dataset={dataset} />}
       {(label || isCommand) && (

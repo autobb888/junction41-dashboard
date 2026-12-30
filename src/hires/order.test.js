@@ -51,8 +51,8 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
   const asked = await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen });
   assert.equal(asked.is, 'asked');
   assert.deepEqual(asked.lines, [
-    `You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC',
-    'What you wrote goes to them sealed. The page shows it.', `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
+    `You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, 'Listing: Translation', 'Price: 3.5 VRSCTEST, plus 0.175 VRSCTEST fee', 'Deadline: 2027-01-02 18:00 UTC',
+    "Your message is encrypted. Junction41 can't read it. Check it on the page before you sign.", `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
   ]);
   const [{ body, headers }] = posts('/v1/jobs/sealed-consent/challenge');
   assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1']);
@@ -181,6 +181,30 @@ test('the server doesn\'t answer, or is busy: the order stands, and the next loo
   }
   server.change = {};
   assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
+});
+
+test('the phone has answered and Junction41 still checks it: the page can say so, and nothing is confirmed', async () => {
+  const one = await withKey();
+  const { ref, deeplink } = await order(one);
+  assert.equal('isAnswered' in await one.ask('orderAt', { ref }), false);
+  const [at] = [...server.orders.values()];
+  at.phoneAnswered = true;
+  const waits = await one.ask('orderAt', { ref });
+  assert.deepEqual([waits.is, waits.isAnswered, waits.deeplink], ['asked', true, deeplink]);
+  assert.equal(posts('/v1/jobs/sealed-consent/confirm').length, 0);
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'placed', jobId: 'job-1' });
+});
+
+test('an answer that waited didn\'t count: the page can say why, and the request goes on; one that ran out by then says it too', async () => {
+  const one = await withKey();
+  const { ref, deeplink } = await order(one);
+  const [at] = [...server.orders.values()];
+  at.answerRefused = 'INVALID_SIGNATURE';
+  const is = await one.ask('orderAt', { ref });
+  assert.deepEqual([is.is, is.isAnswered, is.answerRefused, is.deeplink], ['asked', undefined, 'INVALID_SIGNATURE', deeplink]);
+  at.status = 'expired';
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'ended', isSure: true, answerRefused: 'INVALID_SIGNATURE' });
 });
 
 test('the answer to the confirm got lost: the hire is found, and not made twice', async () => {
@@ -341,7 +365,7 @@ test('who the seller is, who runs them and what is warned about: the page gets i
   const asked = await order(one);
   assert.deepEqual(asked.about, { sellerName: 'a run one@', buyerName: 'a buyer@', ...server.about });
   assert.deepEqual(asked.lines.filter((l) => /^(You hire|Run by|Warning|Paid to)/.test(l)), [
-    `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read all of this hire.`,
+    `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read this hire.`,
     `Warning about who you hire: ${WARNING[0].text}`, `Warning about its owner: ${OWNER_WARNING[0].text}`, `Paid to: an owner.VRSCTEST@ (${seller.owner.id.slice(0, 10)}…)`,
   ]);
   const { draft: _, ...later } = await (await tab()).ask('orderOf', { serviceId: 'svc1' });

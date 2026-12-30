@@ -12,6 +12,8 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
   requestActionPhoneCode, actionPhoneStatus, confirmActionPhone, actionRefusedMessage, PHONE_POLL_MS,
 } from '../utils/actionPhone';
+import { afterRefused } from '../utils/phoneAnswer';
+import useKeptAnswer from './useKeptAnswer';
 
 /**
  * action: bounty_post | bounty_apply | agent_status | … onDone(data) runs once, when a confirm says the action is in place.
@@ -24,6 +26,7 @@ export default function useActionPhone({ action, onDone }) {
   const [needsSave, setNeedsSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(challenge?.id);
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -122,13 +125,14 @@ export default function useActionPhone({ action, onDone }) {
     async function tick() {
       const s = await actionPhoneStatus(apiFetch, id);
       if (!current() || !s) return;
+      hear(id, s);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; }
       if (s.status === 'awaiting_confirm' || s.status === 'completed') {
         // completed: by another tab, or a confirm whose answer was lost; the confirm again reports it, writing nothing.
         if (timer) clearInterval(timer);
         confirm();
       } else if (s.status === 'expired') {
-        end('This code expired. Show a new phone code and approve it again.');
+        end(afterRefused(s.answerRefused, 'This code expired. Show a new phone code and approve it again.'));
       } else if (s.status === 'refused') {
         end(actionRefusedMessage(s.code, action));
       }
@@ -144,7 +148,7 @@ export default function useActionPhone({ action, onDone }) {
       clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
     };
-  }, [challenge, retryToken, action]);
+  }, [challenge, retryToken, action, hear]);
 
   /** Confirm again after a passing failure (the node could not answer, a rate limit). */
   function retrySave() {
@@ -154,5 +158,5 @@ export default function useActionPhone({ action, onDone }) {
     setRetryToken((n) => n + 1);
   }
 
-  return { challenge, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
+  return { challenge, isAnswered, answerRefused, busy, error, stale, needsSave, saving, request, invalidate, takeBack, retrySave };
 }

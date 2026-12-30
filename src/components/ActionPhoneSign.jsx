@@ -11,6 +11,7 @@ import { useEffect, useRef } from 'react';
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import RequestGone from './RequestGone';
 import useActionPhone from '../hooks/useActionPhone';
@@ -61,6 +62,7 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
 
       {link ? (
         <div className="space-y-2">
+          <AnswerHere isAnswered={phone.isAnswered} answerRefused={phone.answerRefused} className="text-xs" />
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
               <QRCode value={link} size={QR_SIZE} level="L" title="Phone code QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
@@ -81,7 +83,7 @@ export default function ActionPhoneSign({ action, title = TITLES[action], payloa
               {[phone.challenge.message, ...phone.challenge.lines].filter(Boolean).join('\n\n')}
             </pre>
           </details>
-          <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Confirming…' : 'Waiting for the phone…'}</p>
+          {!phone.isAnswered && <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Confirming…' : 'Waiting for the phone…'}</p>}
           {phone.needsSave && (
             <button type="button" onClick={phone.retrySave} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">
               Try the confirm again

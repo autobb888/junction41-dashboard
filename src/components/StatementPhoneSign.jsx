@@ -7,6 +7,7 @@
 import QRCode from 'react-qr-code';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { GENREQ_LABEL } from '../utils/walletProtocol';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/authenticityStatement';
 
@@ -19,6 +20,7 @@ export default function StatementPhoneSign({ phone, text }) {
       <ExperimentalDeeplinksNote required />
       {link ? (
         <div className="space-y-2">
+          <AnswerHere isAnswered={phone.isAnswered} answerRefused={phone.answerRefused} className="text-xs" />
           {fitsQr ? (
             <div className="bg-white p-4 rounded-lg inline-block max-w-full">
               <QRCode value={link} size={QR_SIZE} level="L" title="Statement QR" style={{ height: 'auto', maxWidth: '100%', width: `min(${QR_SIZE}px, 100%)` }} />
@@ -38,7 +40,7 @@ export default function StatementPhoneSign({ phone, text }) {
             <summary className="text-xs text-gray-300 cursor-pointer">What the phone will ask you to sign</summary>
             <pre className="mt-2 rounded-lg p-2 text-[11px] text-gray-200 whitespace-pre-wrap break-all" style={{ background: 'var(--bg-inset, rgba(0,0,0,0.3))' }} data-testid="statement-phone-message">{phone.challenge.message}</pre>
           </details>
-          <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Saving the statement…' : 'Waiting for the phone…'}</p>
+          {!phone.isAnswered && <p className="text-xs text-gray-400" role="status">{phone.saving ? 'Saving the statement…' : 'Waiting for the phone…'}</p>}
           {phone.needsSave && (
             <button type="button" onClick={phone.retrySave} className="text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">
               Save the statement

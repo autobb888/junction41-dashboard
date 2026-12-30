@@ -18,7 +18,8 @@ function forget(challengeId) {
  *   { is: 'here' }                         the key is in this browser. `isOther`: it has just come, and isn't the one that this browser had for this month
  *   { is: 'none' }                         it has to be asked for
  *   { is: 'asked', deeplink, until, … }    the wallet has to answer. `note`: why an answer didn't count; `outage`: why the server doesn't
- *                                          say how it stands; `isOthers`: another tab had asked already
+ *                                          say how it stands; `isOthers`: another tab had asked already;
+ *                                          `isAnswered`: the wallet has answered, and Junction41 still checks it
  *   { is: 'ended' }                        that request has just ended without an answer
  * each with the `number` of the month.
  */
@@ -57,6 +58,11 @@ export function createKeys({ network, me, library, locks, now }) {
     } catch (e) {
       if (e.status === 401) throw e;
       return { ...shown(number, ask), outage: codeOf(e.code) };
+    }
+    if (at.status === 'pending' && at.phoneAnswered) {
+      // Its time doesn't run out while Junction41 is late: the page gives it time again before half of it is over.
+      if (ask.until - now() < REQUEST_LASTS_MS / 2) await store.change(asked(number), (saved) => ({ value: saved?.challengeId === ask.challengeId ? { ...saved, until: now() + REQUEST_LASTS_MS } : saved }));
+      return { ...shown(number, ask), isAnswered: true };
     }
     if (at.status === 'pending') return { ...shown(number, ask), ...(at.lastError && { note: codeOf(at.lastError) }) };
     return alone(number, async () => {

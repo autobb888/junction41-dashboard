@@ -10,6 +10,8 @@ import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import {
   requestStatementPhoneCode, statementPhoneStatus, confirmStatementPhone, phoneRefusedMessage, PHONE_POLL_MS,
 } from '../utils/authenticityStatement';
+import { afterRefused } from '../utils/phoneAnswer';
+import useKeptAnswer from './useKeptAnswer';
 
 const ADDED = 'Your statement was added. It is public and permanent.';
 
@@ -22,6 +24,7 @@ export default function useStatementPhone({ target, onChanged }) {
   const [needsSave, setNeedsSave] = useState(false);
   const [saving, setSaving] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(challenge?.id);
   const gen = useRef(0); // the drawn code; bumps on every new code or edit
   const requestGen = useRef(0); // the challenge request in flight
   const confirmLock = useRef(false);
@@ -106,6 +109,7 @@ export default function useStatementPhone({ target, onChanged }) {
     async function tick() {
       const s = await statementPhoneStatus(apiFetch, id);
       if (!current() || !s) return;
+      hear(id, s);
       if (s.status === 'signed_out' || s.status === 'gone') { end(s.message); return; } // m-7: no polling a dead session
       if (s.status === 'awaiting_confirm') {
         if (timer) clearInterval(timer);
@@ -114,7 +118,7 @@ export default function useStatementPhone({ target, onChanged }) {
         if (timer) clearInterval(timer);
         onChangedRef.current?.(ADDED);
       } else if (s.status === 'expired') {
-        end('This code expired. Show a new phone code and approve it again.');
+        end(afterRefused(s.answerRefused, 'This code expired. Show a new phone code and approve it again.'));
       } else if (s.status === 'refused') {
         end(phoneRefusedMessage(s.code));
       }
@@ -129,7 +133,7 @@ export default function useStatementPhone({ target, onChanged }) {
       clearInterval(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
     };
-  }, [challenge, retryToken]);
+  }, [challenge, retryToken, hear]);
 
   function retrySave() {
     confirmLock.current = false;
@@ -137,6 +141,6 @@ export default function useStatementPhone({ target, onChanged }) {
     setRetryToken((n) => n + 1);
   }
 
-  return { challenge, busy, error, stale, needsSave, saving, request, invalidate, retrySave };
+  return { challenge, isAnswered, answerRefused, busy, error, stale, needsSave, saving, request, invalidate, retrySave };
 }
 

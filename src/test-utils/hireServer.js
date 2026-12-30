@@ -59,8 +59,8 @@ export function hireServer({ person, now, listings = {} }) {
       const isThere = request && request.person === server.person && request.expiresAt > now();
       if (method === 'DELETE') server.requests.delete(challengeId);
       if (!isThere || method === 'DELETE') return { body: { data: { challengeId, status: 'gone' } } };
-      const { sealed, lastError } = request;
-      return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }) } } };
+      const { sealed, lastError, phoneAnswered } = request;
+      return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }), ...(phoneAnswered && !sealed && { phoneAnswered }) } } };
     }
     return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
   }
@@ -129,7 +129,7 @@ export function hireServer({ person, now, listings = {} }) {
     if (order?.person !== server.person) return refusal(404, 'NOT_FOUND');
     const { action, jobId, code } = order;
     if (['pending', 'signed'].includes(order.status) && order.expiresAt <= now()) order.status = 'expired';
-    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }) } } };
+    if (step === 'status') return { body: { data: { status: order.status === 'signed' ? 'awaiting_confirm' : order.status, action, ...(jobId && { jobId }), ...(code && { code }), ...(order.phoneAnswered && order.status === 'pending' && { phoneAnswered: true }), ...(order.answerRefused && ['pending', 'expired'].includes(order.status) && { answerRefused: order.answerRefused }) } } };
     if (order.status === 'completed') return { body: { data: { action, jobId, updated: false } } };
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');

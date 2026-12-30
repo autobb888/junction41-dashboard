@@ -294,7 +294,7 @@ test('what the seller asks for stands with their own words, a yes to it goes by 
   assert.doesNotMatch(text(), /asks for more time/);
   assert.equal(needs(), 'Answer a budget request');
   await press('Say yes');
-  assert.match(text(), /You say yes to what they ask for on top\..*Price: 2 VRSCTEST/);
+  assert.match(text(), /You say yes to their request for more time or a bigger budget\..*Price: 2 VRSCTEST/);
   await approve();
   assert.equal(price.status, 'approved');
   assert.match(text(), /A higher price was agreed\. It counts once you pay 2 VRSCTEST/);

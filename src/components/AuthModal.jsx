@@ -3,11 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { CANT_FORGET } from '../hires/keep';
 import { useDialog } from '../hooks/useDialog';
+import useKeptAnswer from '../hooks/useKeptAnswer';
 import SignCopyButtons from './SignCopyButtons';
 import { shellQuote, signMessageCommand } from '../utils/shellQuote';
+import { afterRefused } from '../utils/phoneAnswer';
 import { safeWalletDeeplink } from '../utils/walletDeeplink';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, isLegacySunset, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import { SITE_HOST } from '../config/site';
+import AnswerHere from './AnswerHere';
 import ExperimentalDeeplinksNote from './ExperimentalDeeplinksNote';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -47,6 +50,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
   const navigate = useNavigate();
   const [tab, setTab] = useState('wallet');
   const [challenge, setChallenge] = useState(null);
+  const { isAnswered, answerRefused, hear } = useKeptAnswer(challenge?.challengeId);
   const [verusId, setVerusId] = useState('');
   const [signature, setSignature] = useState('');
   const [error, setError] = useState('');
@@ -128,19 +132,20 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
         try {
           const res = await fetch(`${API_BASE}/auth/consent/status/${challenge.challengeId}`, { credentials: 'include' });
           const data = await res.json();
+          hear(challenge.challengeId, data.data);
           if (data.data?.status === 'awaiting_confirm') {
             clearInterval(pollIntervalRef.current);
             setPendingConfirm({ verusId: data.data.verusId, identityName: data.data.identityName });
           } else if (data.data?.status === 'expired') {
             clearInterval(pollIntervalRef.current);
-            setError('Challenge expired — a fresh one was issued. Please sign again.');
+            setError(afterRefused(data.data.answerRefused, 'Challenge expired — a fresh one was issued. Please sign again.'));
             doFetchChallenge(undefined, true);
           }
         } catch {}
       }, 2000);
       return () => { if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); };
     }
-  }, [tab, challenge?.challengeId, isOpen]);
+  }, [tab, challenge?.challengeId, isOpen, hear]);
 
   if (!isOpen) return null;
 
@@ -435,6 +440,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                 </div>
               ) : (
                 <>
+                  <AnswerHere isAnswered={isAnswered} answerRefused={answerRefused} className="mb-4 text-sm" />
                   {/* Wallet-app protocol — changing it re-issues the challenge */}
                   <div className="flex items-center justify-center gap-2 mb-4 text-xs">
                     <span className="text-gray-500">Wallet app:</span>
@@ -512,7 +518,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess, why }) {
                   <p className="text-xs text-gray-400 mb-3">
                     Expires: {new Date(challenge.expiresAt).toLocaleTimeString()}
                   </p>
-                  <div className="animate-pulse text-gray-400 text-sm">Waiting for approval…</div>
+                  {!isAnswered && <div className="animate-pulse text-gray-400 text-sm">Waiting for approval…</div>}
                 </>
               )}
             </div>

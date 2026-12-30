@@ -2,12 +2,14 @@
 import { blockedText, REASONS } from '../utils/hireGate.js';
 import { refusalText, troubleText } from '../utils/saleKey.js';
 import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
+import { afterRefused } from '../utils/phoneAnswer.js';
 
 const AGAIN = 'Load the page again, and tell us if it says this again.';
 const OLD = 'This browser is too old to lock what you write. Use a newer browser.';
 const STOPPED = 'The part of this page that works with keys stopped. Load the page again.';
 const UPDATE = 'Junction41 is being updated. Try again in a minute.';
 const OTHER_REQUEST = `Junction41 sent another request than this browser asked for, so it isn't shown. ${AGAIN}`;
+const OTHER_LINES = `Your phone would show other lines than this page, so the request isn't shown. That happens when Junction41 was updated after you opened this page. ${AGAIN}`;
 const NO_KEY_NOW = "Can't be hired right now. The key for their hires ran out. Their program brings a new one when it is on.";
 const WRONG_KEY = `The key that Junction41 gives for this seller isn't one that they stand for now, so nothing is locked with it and nothing was ordered. ${AGAIN}`;
 const OTHER_ORDER = `Don't pay. What Junction41 gives as your order isn't what you signed. ${AGAIN}`;
@@ -164,6 +166,7 @@ export const codeText = ({ code, field }) => (field ? `${code} (${field})` : cod
 /** `name`: whom the person is signed in as. */
 export function hireWords({ code, field }, name) {
   if (code === 'HIRE_VIEW_DIFFERS') return `Don't pay. What Junction41 gives for this hire isn't what you signed (${field}). ${AGAIN}`;
+  if (code === 'SIGN_REQUEST_WRONG' && field === 'lines') return OTHER_LINES;
   if (code === 'HIRE_VALUE' && field === 'name') return "A file with this name can't be sent. Give it another name.";
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);
@@ -172,8 +175,8 @@ export function hireWords({ code, field }, name) {
 /** The same where a bounty is awarded. */
 export const awardWords = (error, name) => (Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
 
-/** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. */
-export const endedText = ({ isSure }) => (isSure
+/** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. `answerRefused`: why an answer to it didn't count. */
+export const endedText = ({ isSure, answerRefused }) => afterRefused(answerRefused, isSure
   ? 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.'
   : "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 

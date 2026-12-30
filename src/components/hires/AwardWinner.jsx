@@ -63,7 +63,7 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
         <div className="sealed-order-request">
           <PhoneSays lines={order.lines} about={order.about} />
           <p>They are hired for the title and the text of this bounty.</p>
-          <WalletRequest deeplink={order.deeplink} name={name} size={480} note={order.outage ? outageText(order.outage) : null} />
+          <WalletRequest deeplink={order.deeplink} name={name} size={480} note={order.outage ? outageText(order.outage) : null} isAnswered={order.isAnswered} answerRefused={order.answerRefused} />
           <button type="button" className="btn-secondary text-sm" onClick={takeBack}>Cancel</button>
         </div>
       )}

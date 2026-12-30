@@ -18,7 +18,7 @@ const NOW = { making: 'Making the request…', waiting: 'Waiting for your phone.
  */
 export default function SaleKeyStep({ seller, of, bought, says, ask = bought ? 'Scan again to open' : 'Get your key', onKey }) {
   const { user } = useAuth();
-  const { phase, request, answer, problem, outage, start, again, openAgain } = useSaleKey({ seller, ...bought });
+  const { phase, request, answer, problem, outage, isAnswered, start, again, openAgain } = useSaleKey({ seller, ...bought });
   const step = useStep(bought && phase === 'idle' ? null : phase);
   const title = useId();
   const { sale, addressHex: sealTo } = answer ?? {};
@@ -37,8 +37,8 @@ export default function SaleKeyStep({ seller, of, bought, says, ask = bought ? '
       {phase === 'idle' && says && <p role="alert" className="dataset-problem">{says}</p>}
       {phase === 'failed' && <p role="alert" className="dataset-problem">{note}</p>}
       {phase === 'idle' && <p>{saidOf(of, bought ? "Your key isn't in this tab. The wallet that you bought with makes the same one again, and the data opens with it." : 'Your wallet makes a key for this one purchase. The data opens with it.')}</p>}
-      <div role="status">{NOW[phase] && <p>{NOW[phase]}</p>}</div>
-      {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={problem !== 'NO_ANSWER' || Boolean(outage)} />}
+      <div role="status">{NOW[phase] && !(phase === 'waiting' && isAnswered) && <p>{NOW[phase]}</p>}</div>
+      {phase === 'waiting' && <WalletRequest makesKey deeplink={request.deeplink} note={note} name={name} advice={problem !== 'NO_ANSWER' || Boolean(outage)} isAnswered={isAnswered} />}
       {phase === 'ready' && <p className="dataset-hint">This tab keeps it until you are signed out, and your wallet can make the same one again.</p>}
       {label && <div className="dataset-check"><button type="button" className="btn-primary" aria-disabled={!press} onClick={press}>{label}</button></div>}
     </section>

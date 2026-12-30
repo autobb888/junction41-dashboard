@@ -31,6 +31,7 @@ const ENDS = { REQUEST_EXPIRED: 'REQUEST_EXPIRED', NOT_FOUND: 'REQUEST_EXPIRED',
  *   answer   {seller, sale, addressHex, wrapped, before}: the last key. `before`: the address it had at the scan before
  *   sealed   the wallet's answer, from when it came until it is opened
  *   problem  a code for refusalText. While waiting it is a note: anybody can cause one, and the right answer still counts
+ *   isAnswered  while waiting: the wallet has answered, and Junction41 still checks it
  *   outage   while waiting: a code for outageText, when Junction41 doesn't say how the request stands. `problem` is old then
  *   start()  a request for the key of `sale`, or of a new number; clear() first when there is an answer
  *   again()  one more request, for the same sale when that has an answer
@@ -133,6 +134,7 @@ export default function useSaleKey({ seller, sale: wanted, sealTo }) {
     const mine = turn.current;
     const { seller: at, sale, challengeId, askedAt } = waitingFor;
     let failedInARow = 0;
+    let isAnswered = false;
 
     function end(code) {
       nextTurn();
@@ -141,17 +143,18 @@ export default function useSaleKey({ seller, sale: wanted, sealTo }) {
     }
 
     async function poll() {
-      if (Date.now() - askedAt > REQUEST_LASTS_MS) { // so that nobody waits for it while Junction41 can't say so
-        end('REQUEST_EXPIRED');
-        return;
-      }
-      let status, lastError, answer;
+      const isPast = Date.now() - askedAt > REQUEST_LASTS_MS; // then nobody waits for it, unless Junction41 has the wallet's answer
+      let status, lastError, answer, phoneAnswered;
       try {
-        ({ status, lastError, answer } = await fetchWithin(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, { ms: POLL_LIMIT_MS }));
+        ({ status, lastError, answer, phoneAnswered } = await fetchWithin(`/v1/datasets/sales/${at}/${sale}/keyreq/${challengeId}`, { ms: POLL_LIMIT_MS }));
       } catch (e) {
         if (mine !== turn.current) return;
         if (ENDS[e.code]) {
           end(ENDS[e.code]);
+          return;
+        }
+        if (isPast && !isAnswered) {
+          end('REQUEST_EXPIRED');
           return;
         }
         failedInARow += 1;
@@ -160,8 +163,10 @@ export default function useSaleKey({ seller, sale: wanted, sealTo }) {
       }
       if (mine !== turn.current) return;
       failedInARow = 0;
+      isAnswered = phoneAnswered === true;
       if (status === 'answered') open(waitingFor, answer);
-      else setState((s) => ({ ...s, outage: null, problem: lastError ?? (Date.now() - askedAt > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null) }));
+      else if (isPast && !isAnswered) end('REQUEST_EXPIRED');
+      else setState((s) => ({ ...s, outage: null, isAnswered, problem: isAnswered ? null : lastError ?? (Date.now() - askedAt > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null) }));
     }
 
     poll();

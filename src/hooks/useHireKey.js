@@ -40,7 +40,7 @@ export default function useHireKey({ jobId, isTry = false } = {}) {
     isBusy.current = false;
     const at = Date.now();
     setState((s) => (next.is === 'asked' && s.deeplink === next.deeplink
-      ? { ...s, note: at - s.since > NO_ANSWER_AFTER_MS ? 'NO_ANSWER' : null, outage: null, ...next }
+      ? { ...s, note: at - s.since > NO_ANSWER_AFTER_MS && !next.isAnswered ? 'NO_ANSWER' : null, outage: null, isAnswered: false, ...next }
       : { ...next, since: at }));
     if (!next.problem) return;
     if (isAlarm(next.problem)) alarm(hireWords(next.problem), codeText(next.problem));

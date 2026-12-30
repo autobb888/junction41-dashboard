@@ -443,11 +443,11 @@ test('after its 30 minutes a request has ended, also when Junction41 cannot say 
   assert.equal(qr(m), linkOf(1));
   m.unmount();
   clock.advance(31 * 60_000);
-  server.hangs = (method) => method === 'GET';
   const before = polls();
   m = await open();
   assert.match(m.text(), ended, 'the phone was away for longer');
-  assert.equal(polls(), before, 'nothing is asked after it');
+  await poll(10_000);
+  assert.equal(polls(), before + 1, 'asked once, because Junction41 can have an answer that it still checks, and never again');
 });
 
 test('a poll that comes back after its request ended changes nothing', async () => {

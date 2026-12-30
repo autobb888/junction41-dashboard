@@ -34,6 +34,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
 
 test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {
   assert.equal(endedText({ is: 'ended', isSure: true }), 'This request ran out before it was finished, so nothing came of it and nothing was paid, even if you approved it on your phone. Start again if you still want it.');
+  assert.match(endedText({ is: 'ended', isSure: true, answerRefused: 'INVALID_SIGNATURE' }), /^An answer that came for this code didn't count, because its signature isn't valid\. This request ran out before it was finished, /);
   assert.equal(endedText({ is: 'ended' }), "This request isn't here any more, and this page can't say what came of it. Look at your jobs first. Start again if it isn't there.");
 });
 
@@ -50,6 +51,10 @@ test('whatever says that the money would go wrong is an alarm and says not to pa
 test('what a field changes', () => {
   assert.equal(hireWords({ code: 'HIRE_VIEW_DIFFERS', field: 'the price' }), "Don't pay. What Junction41 gives for this hire isn't what you signed (the price). Load the page again, and tell us if it says this again.");
   assert.match(hireWords({ code: 'SELLER_NOT_NOW', field: 'expired' }), /ran out/);
+  // The lines beside the text are the last thing that is compared, so everything else is right: most likely this page is older than Junction41's server.
+  assert.equal(hireWords({ code: 'SIGN_REQUEST_WRONG', field: 'lines' }), "Your phone would show other lines than this page, so the request isn't shown. That happens when Junction41 was updated after you opened this page. Load the page again, and tell us if it says this again.");
+  assert.match(hireWords({ code: 'SIGN_REQUEST_WRONG', field: 'text' }), /^Junction41 sent another request than this browser asked for/);
+  assert.ok(isAlarm({ code: 'SIGN_REQUEST_WRONG', field: 'lines' }), 'it could be a lie, too');
 });
 
 test('why something waits that goes by itself: nobody is told to try again', () => {

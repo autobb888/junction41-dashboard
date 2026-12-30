@@ -84,7 +84,7 @@ test('from the first look to the hire: price first, then the key, then the words
   await scanKey(m);
   await m.type(WORDS);
   await m.order();
-  assert.ok(m.text().replace(/\s+/g, ' ').includes(`Beside the text to sign, your phone shows this: You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…) Listing: Translation Price: 3.5 VRSCTEST, and 0.175 VRSCTEST fee`), m.text());
+  assert.ok(m.text().replace(/\s+/g, ' ').includes(`Beside the text to sign, your phone shows this: You hire: a seller.VRSCTEST@ (${seller.id.slice(0, 10)}…) Listing: Translation Price: 3.5 VRSCTEST, plus 0.175 VRSCTEST fee`), m.text());
   assert.match(m.text(), /You sign as: a buyer\.VRSCTEST@ \(\w{10}…\) ?If one of these lines is another one on your phone, don't approve it\./);
   assert.match(m.text(), /It can't show your words, because they are locked\. This is what you order: ?Translate the marmalade contract into Portuguese\./);
   assert.match(m.link(), /^verus:\/\/1\//);
@@ -283,7 +283,8 @@ test('while the phone is asked, the page says who the two are and what is warned
   const host = { host: idOf('harbor'), hostName: 'harbor@', owner: idOf('an owner'), ownerName: 'an owner@', says: 'harbor@ runs this sovagent.', warning: many, ownerWarning: many };
   server.about = { warning: [...many, { kind: 'data_failed', times: 3, last: '2026-10-01', text: '3 buyers got data that failed its check, the last on 1 October' }], runBy: host };
   await m.order();
-  assert.match(said(), /Warning about who you hire: 3 facts, which the page shows/);
+  assert.match(said(), /3 warnings about who you hire\. Read them on the page\./);
+  assert.equal(m.hosts().filter((n) => n.type === 'li' && n.props['data-warning']).length, 3, 'the seller, who runs it and its owner: each marked as a warning');
   assert.match(said(), /3 buyers got data that failed its check, the last on 1 October\./);
   assert.match(said(), /Warning about harbor@, who runs it .*They say: I was ill\./);
   assert.match(said(), /Warning about an owner@, who is paid/);
