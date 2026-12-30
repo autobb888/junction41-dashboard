@@ -207,6 +207,16 @@ test('money that was not applied is shown on a finished hire without being asked
   assert.match(m.text(), /This payment was not applied/);
 });
 
+test('money for Junction41\'s part that counts for nothing waits on you until it is back', async () => {
+  rig.keepTabs('a');
+  reviewed();
+  const gone = { txid: 'cd'.repeat(32), part: 'fee', legId: 'hire:a', amount: 0.05000123, message: 'It goes back to your VerusID.' };
+  for (const [status, label] of [['owed', 'About a payment you made'], ['refunded', 'Actions']]) {
+    const m = await rig.show([job('a', { payment: { paidTwice: [{ ...gone, status }] } })]);
+    assert.equal(head(m), label, status);
+  }
+});
+
 test('a refund of the seller that isn\'t clear yet: the card is open and says so, and nobody waits for the buyer', async () => {
   for (const status of ['disputed', 'defaulted']) {
     const m = await rig.show([job('a', { status, paymentAmbiguities: [{ txid: 'cd'.repeat(32), legs: ['refund:a'], reason: 'ambiguous' }] })]);

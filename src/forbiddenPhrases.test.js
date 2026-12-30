@@ -90,8 +90,8 @@ const FORBIDDEN = [
     example: 'No platform lock-in. No custody of funds. No middleman deciding who you can hire.',
   },
   {
-    find: /(from|with) any (wallet|address)|any wallet or address/i,
-    why: 'A payment counts for a hire only when it comes from the buyer\'s VerusID or one of its own addresses. The backend refuses every other one (SENDER_MISMATCH).',
+    find: /(?<!Only Junction41(?:'|&apos;)s (?:part|fee) can come )(from|with) any (wallet|address)|any wallet or address/i,
+    why: 'The seller\'s part of a hire counts only when it comes from the buyer\'s VerusID or one of its own addresses. The backend refuses every other one (SENDER_MISMATCH). Only Junction41\'s part counts from any wallet, by its number (hooks/usePayNumber.js), and that has to stand there with "Only".',
     example: 'you pay the hire amount from any wallet or address you control',
   },
   {

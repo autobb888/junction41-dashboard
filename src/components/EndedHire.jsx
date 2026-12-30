@@ -103,13 +103,14 @@ function ForBuyer({ job, unpaid, onUpdate }) {
   const back = payment?.sellerRefund?.message ?? payment?.platformFeeReturnNote;
   const form = <ReportLate job={job} onTaken={setTaken} onUpdate={onUpdate} />;
   const declined = isDeclined(job) ? job.declined : null;
+  const hasFeeBack = (payment?.paidTwice ?? []).some((p) => p.part === 'fee'); // it came, and stands with what goes back (utils/legPay.js strandedNotices)
   return (
     <>
       {declined && <WhyDeclined declined={declined} buyer />}
       {declined && !payment?.txid && <p>Don&apos;t pay for it any more, also not with a code that you still have.</p>}
       {unpaid && <p>The sovagent accepted this hire, but no confirmed payment for it came in time. So it has ended. Don&apos;t pay for it any more, also not with a code that you still have.</p>}
       {(back || payment?.txid) && <p role="status">{`${payment.txid ? `Junction41 has your payment on record. ${whyBack(job, payment, unpaid)}` : ''}${back ?? ''}`.trim()}</p>}
-      {payment?.txid && !payment.platformFeeTxid && <p>Did you also pay Junction41&apos;s fee, in a payment of its own? Contact support to get it back.</p>}
+      {payment?.txid && !payment.platformFeeTxid && !hasFeeBack && <p>Did you also pay Junction41&apos;s fee, in a payment of its own? Contact support to get it back.</p>}
       {!payment?.txid && takesLatePayment(job) && (unpaid
         ? <section className="late-payment"><h3>Did you pay for it?</h3>{form}</section>
         : <details className="late-payment"><summary>I have paid for this hire</summary>{form}</details>)}

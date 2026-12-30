@@ -31,15 +31,16 @@ const written = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-
 
 /**
  * The codes that pay `amountSats` to `address` in this coin, named as in the answer of Junction41: { genericRequestDeeplink, deeplink }, the second
- * one for older wallets. Null where there is nothing right to write.
+ * one for older wallets. `lastBlock`: until then a wallet takes them, or null for no end. Null where there is nothing right to write.
  */
-export function makePayCodes({ address, amountSats }, coin) {
+export function makePayCodes({ address, amountSats, lastBlock = null }, coin) {
   const isTestnet = Object.hasOwn(TESTNET, coin) ? TESTNET[coin] : null;
   const to = bytesOf(address);
   const kind = to && kindOf(to.version);
   if (isTestnet === null || !kind || !Number.isSafeInteger(amountSats) || amountSats <= 0) return null;
+  if (lastBlock !== null && !(Number.isSafeInteger(lastBlock) && lastBlock > 0)) return null;
   const currency = bytesOf(Object.keys(COINS).find((id) => COINS[id] === coin));
-  const invoice = [...size(1 | (isTestnet ? 128 : 0)), ...size(amountSats), kind, ...sized(to.hash), ...currency.hash];
+  const invoice = [...size(1 | (lastBlock ? 8 : 0) | (isTestnet ? 128 : 0)), ...size(amountSats), kind, ...sized(to.hash), ...currency.hash, ...(lastBlock ? size(lastBlock) : [])];
   return {
     genericRequestDeeplink: `${REQUEST}${written([1, isTestnet ? 16 : 0, 1, 1, ...sized(invoice)])}`,
     deeplink: `${INVOICE}${written([4, ...sized(invoice)])}`,

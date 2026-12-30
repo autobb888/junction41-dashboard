@@ -88,9 +88,6 @@ function readInvoice(bytes) {
   return { address, amountSats, currency, testnet, lastBlock };
 }
 
-/** What nobody signed has no end either. */
-const withoutEnd = (invoice) => (invoice.lastBlock === null ? { ...invoice, signer: null } : refuse());
-
 function readRequest(bytes) {
   const r = new Reader(bytes);
   r.expect(1);
@@ -99,7 +96,7 @@ function readRequest(bytes) {
     r.expect(1, 1);
     const invoice = readInvoice(r.sized());
     r.end();
-    return invoice.testnet === (marks !== 0) ? withoutEnd(invoice) : refuse();
+    return invoice.testnet === (marks !== 0) ? { ...invoice, signer: null } : refuse();
   }
   r.expect(0, 16, 2, 5); // the signature: made for one chain, of the second kind, over a SHA-256
   const chain = r.verusId();
@@ -133,19 +130,20 @@ export function readPayCode(uri) {
   r.expect(4);
   const invoice = readInvoice(r.sized());
   r.end();
-  return withoutEnd(invoice);
+  return { ...invoice, signer: null };
 }
 
 const read = (uri) => { try { return readPayCode(uri); } catch { return null; } };
 
 /**
  * Does this code pay this amount to this address, in this coin, and is a signed one signed by Junction41? 'yes', or 'no'. 'unread': it is
- * written in a way that this page doesn't know, so it says nothing of what it pays.
+ * written in a way that this page doesn't know, so it says nothing of what it pays. Only a code that this page wrote has an end that nobody signed:
+ * `lastBlock` is that end, and any other one is a 'no'.
  */
-export function paysThis(uri, { address, amountSats } = {}, coin) {
+export function paysThis(uri, { address, amountSats, lastBlock = null } = {}, coin) {
   const code = read(uri);
   if (!code) return 'unread';
-  const isOurs = code.signer === null || (coin in SIGNERS && code.signer === SIGNERS[coin]);
+  const isOurs = code.signer === null ? code.lastBlock === lastBlock : (coin in SIGNERS && code.signer === SIGNERS[coin]);
   return amountSats > 0 && code.amountSats === amountSats && code.address === address && code.currency === coin && isOurs ? 'yes' : 'no';
 }
 

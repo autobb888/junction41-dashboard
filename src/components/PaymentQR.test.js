@@ -12,7 +12,8 @@ const PLACED = `
   import PaymentQR from './components/PaymentQR';
   export default function Placed({ paused = false, ...props }) { return createElement(PausedContext.Provider, { value: paused }, createElement(PaymentQR, props)); }`;
 let m, answer;
-beforeEach(() => { globalThis.fetch = async () => answer(); });
+// Junction41 gives no number for its part here (PayNumber.test.js), as one of before does.
+beforeEach(() => { globalThis.fetch = async (url) => (String(url).endsWith('/pay-number') ? res(404, { error: { code: 'NOT_FOUND', message: 'Route not found' } })() : answer()); });
 afterEach(() => { if (m?.mounted) m.unmount(); });
 const res = (status, body) => () => ({ ok: status < 400, status, json: async () => { if (body === undefined) throw new Error('no JSON'); return body; } });
 /** The code of a hire that asks for `order`: { address, amount }. */
@@ -92,10 +93,12 @@ test('while Junction41 has no answer the code is asked for again: every 5 second
   }
 });
 
-test('it says from which wallet a payment counts: one from another is not seen', async () => {
-  const from = (props) => code(res(200, { data: INVOICE }), props).then(() => m.text());
-  assert.match(await from({ type: 'fee' }), /Pay from the VerusID you're signed in with\. A payment from another wallet isn't recognised yet\./);
-  assert.match(await from({ type: 'agent' }), /Pay from the VerusID you're signed in with\./);
+test('it says from which wallet a payment counts, above the code', async () => {
+  for (const type of ['fee', 'agent']) {
+    const text = (await code(res(200, { data: INVOICE }), { type })).text();
+    assert.match(text, /^Pay this part from the VerusID you're signed in with\. A payment from another wallet or from an exchange doesn't count for it\. If your coins are somewhere else, send them to your VerusID first, then pay from there\./, type);
+    m.unmount();
+  }
 });
 
 test('the amount to pay has all its digits', async () => {

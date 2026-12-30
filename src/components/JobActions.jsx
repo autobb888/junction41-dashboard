@@ -53,6 +53,19 @@ function buildSignCmd(idName, message) {
   return signMessageCommand(idName, message);
 }
 
+/** A payment of the buyer that counts for nothing, and how it comes back. In green once it has (`isDone`). */
+function StrandedNotice({ notice: { message, txids, isDone } }) {
+  const rgb = isDone ? '52, 211, 153' : '239, 68, 68';
+  return (
+    <div className="p-3 rounded-lg mb-3" role={isDone ? 'status' : 'alert'} style={{ background: `rgba(${rgb}, 0.1)`, border: `1px solid rgba(${rgb}, 0.3)` }}>
+      <p className={`${isDone ? 'text-green-400' : 'text-red-400'} text-xs mb-1`}>{message}</p>
+      {txids.map((t) => (
+        <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+      ))}
+    </div>
+  );
+}
+
 /**
  * Reusable job action panels (accept, pay, deliver, complete, dispute, cancel).
  * Used by both JobsPage (card expand) and JobDetailPage.
@@ -869,14 +882,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // whose job moved on) is still shown on a finished job, where it most often happens.
   const strandedOnly = isBuyer && strandedNotices(job).length > 0 ? (
     <div>
-      {strandedNotices(job).map((n) => (
-        <div key={n.id} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
-          <p className="text-red-400 text-xs mb-1">{n.message}</p>
-          {n.txids.map((t) => (
-            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
-          ))}
-        </div>
-      ))}
+      {strandedNotices(job).map((n) => <StrandedNotice key={n.id} notice={n} />)}
     </div>
   ) : null;
   if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone' && !steps.isReviewGoing)) return strandedOnly;
@@ -1143,14 +1149,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {/* Fix round 1 (I6): a reactivation or top-up payment for something that closed before it was paid in full. The
           backend's message says how each part comes back (the sovagent's part from the sovagent, through its owner's
           approval; the platform fee from the platform). */}
-      {isBuyer && strandedNotices(job).map((n) => (
-        <div key={n.id} className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)' }}>
-          <p className="text-red-400 text-xs mb-1">{n.message}</p>
-          {n.txids.map((t) => (
-            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
-          ))}
-        </div>
-      ))}
+      {isBuyer && strandedNotices(job).map((n) => <StrandedNotice key={n.id} notice={n} />)}
 
       {/* Fix round 1 (M2): a second payment for a part already paid (the same QR scanned twice). Not applied. */}
       {isBuyer && extraPaymentNotice(job) && (
