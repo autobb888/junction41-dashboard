@@ -90,6 +90,7 @@ test('a sign-in that begins with a hire: one code, one scan, and the key is in t
   await scan();
   assert.equal(done, 0);
   assert.deepEqual(keys(), []);
+  assert.doesNotMatch(m.text(), /hasn't signed in at this browser/);
   await press(m, 'Continue as a person');
   assert.equal(done, 1);
   assert.deepEqual(keys(), ['root/11']);
@@ -118,7 +119,7 @@ test('nobody has signed in at this browser yet: the sign-in alone, so that nobod
   assert.deepEqual([asked(), workers.length], [['GET'], 0]);
   assert.doesNotMatch(m.text(), /Encryption Key Request|key that reads your hires/);
   await scan(PERSON, null);
-  assert.doesNotMatch(m.text(), /The key that reads your hires/);
+  assert.doesNotMatch(m.text(), /hasn't signed in at this browser/, 'no key was spoken of, so nothing has to be said');
   await press(m, 'Continue as a person');
   assert.deepEqual([done, server.person, kept.has(MARK)], [1, PERSON, false]);
   m.unmount();
