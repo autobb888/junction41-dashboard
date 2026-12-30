@@ -5,6 +5,7 @@ import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
 import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
+import { HelpersAllowed } from '../components/hires/Helpers';
 import SaveFile from '../components/hires/SaveFile';
 import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
@@ -98,6 +99,7 @@ const STEPS = {
       <>
         {job.textsRemovedAt && <Result>What you asked for and the conversation: {TEXTS_REMOVED}</Result>}
         {job.bountyId && <Result><Link to={`/bounties/${job.bountyId}`}>From bounty</Link></Result>}
+        <HelpersAllowed job={job} className="swam-result" />
         {job.status === 'requested' && !isSale(job) && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
       </>
     ),

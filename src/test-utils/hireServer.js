@@ -113,6 +113,12 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     runBy: owner ? { host: idOf('harbor'), hostName: 'harbor@', owner: owner.id, ownerName: `${owner.name}@`, says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: null } : null, ...server.about,
   });
 
+  /** What is kept of the listing on the day of the order, with the two sums where the order allows helpers. */
+  async function termsOf(seller, line) {
+    const [kit, { form, termsHash: sha256, value: text }] = [await sellerKit(), seller.listing()];
+    return { form, sha256, text, helpers: form === 'offer' && line.includes('|Helpers:yes|') ? kit.helperLimits(kit.readOffer(text).offer) : null };
+  }
+
   /** A bounty: as its poster reads it, who of the applicants can be awarded, and closing it. */
   async function bountyRoutes(route, headers) {
     const [, method, id, query] = route.match(/^(GET|DELETE) \/v1\/bounties\/(\w+)(?:\/orders\?applicantIds=(\w+))?$/) ?? [];
@@ -142,12 +148,14 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     if (route === `POST ${RAIL}/challenge` && (isAward || body.action === 'order')) {
       const [id, text, seller] = [idOf(`order ${made += 1}`), body.line, Object.values(server.listings).find((s) => body.line.includes(`|To:${s.id}|`))];
       if (Number(text.match(/\|Ts:(\d+)/)[1]) > now() / 1000 + 300) return refusal(400, 'INVALID_TIMESTAMP');
+      const terms = await termsOf(seller, text);
+      if (text.includes('|Helpers:yes|') && !(terms.helpers && ['helpers-1', 'job-4'].every((word) => seller.reads.includes(word)))) return refusal(400, 'HELPERS_NOT_OFFERED');
       const { action, ...parts } = body;
       const about = aboutOf(seller);
       const lines = (await sellerKit()).phoneLinesOfOrder(text, 'verustest', about);
       const deeplink = signLink({ requestId: id, person: server.person, texts: [text], lines });
       const expiresAt = now() + 585_000;
-      server.orders.set(id, { person: server.person, action, body: parts, text, status: 'pending', expiresAt, seller });
+      server.orders.set(id, { person: server.person, action, body: parts, text, status: 'pending', expiresAt, seller, terms });
       return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, timestamp: Math.floor(now() / 1000), message: text, lines, about } } };
     }
     if (route === `POST ${RAIL}/challenge` && body.jobId) return askStep(body);
@@ -197,9 +205,9 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     return { body: { data: { challengeId: id, deeplink, expiresAt: new Date(expiresAt).toISOString(), action, message: body.text, lines, about, jobId } } };
   }
 
-  function newHire({ body, ref, signature, seller, person }) {
+  function newHire({ body, ref, signature, seller, terms, person }) {
     const hire = {
-      id: `job-${server.hires.size + 1}`, ref, body, signature, seller, buyer: person, log: [], stored: new Map(), uploads: new Map(), said: [], view: {}, times: {},
+      id: `job-${server.hires.size + 1}`, ref, body, signature, seller, terms, buyer: person, log: [], stored: new Map(), uploads: new Map(), said: [], view: {}, times: {},
       get status() { return hire.is; },
       set status(is) { hire.is = is; hire.times[is] = new Date(now()).toISOString(); },
       paid() { hire.isPaid = true; hire.status = 'in_progress'; },
@@ -225,7 +233,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     return structuredClone({
       id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, status: hire.status, signedSteps: true,
       deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
-      hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
+      terms: hire.terms, hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
       payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), platformFeeAddress: FEE_R, verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
       sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: { packet, wrap, buyerJobKey, buyerSigKey }, accept: hire.accept ?? null, delivery: hire.delivered ?? null }, ...more,
     });

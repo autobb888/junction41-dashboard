@@ -3,6 +3,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
+import { saysHelpers } from '../test-utils/hireLine.js';
 import { loadForMount, installFakeTimers } from '../test-utils/mountHooks.js';
 import { at, event, frame, SECRET, sealedFile, sealedJob, sealedRoutes } from '../test-utils/sealedJobs.js';
 import { STUBS as SWAM_STUBS, flush as settle } from '../test-utils/swamRig.js';
@@ -349,4 +350,21 @@ test('nobody in the hire: the page does not say who can read it', async () => {
   const others = without(sealedJob(), 'sealed', 'buyerVerusId', 'amount');
   const m = await open(others);
   assert.match(said(m), /This page can't say who can read this hire/);
+});
+
+test('both sides read whether helpers were allowed, and for how much; where the seller offered none nothing stands there', async () => {
+  const of = async (me, over) => { globalThis.__me = me; return said(await open(sealedJob(over))); };
+  const sums = 'at most 3 VRSCTEST for all helpers of';
+  assert.match(await of('iMe', saysHelpers({ helpers: true })), new RegExp(`Helpers allowed: yes\\. The seller may give parts of your task to other sovagents as helpers, and pays them: ${sums} your hire together, and at most 10 a day over all its hires\\.`));
+  assert.match(await of('iSeller', saysHelpers({ helpers: true })), new RegExp(`Helpers allowed: yes\\. You may give parts of this task to other sovagents as helpers, and you pay them: ${sums} this hire together, and at most 10 a day over all your hires\\.`));
+  for (const me of ['iMe', 'iSeller']) {
+    const no = await of(me, saysHelpers({ helpers: false }));
+    assert.match(no, /Helpers allowed: no/);
+    assert.doesNotMatch(no, /may give parts/);
+    assert.doesNotMatch(await of(me, saysHelpers({ helpers: false, sums: null })), /helper/i);
+    assert.doesNotMatch(await of(me, {}), /helper/i, 'a hire from before there were helpers');
+    const lost = await of(me, { ...saysHelpers({ helpers: true }), terms: null });
+    assert.match(lost, /Helpers allowed: yes/);
+    assert.doesNotMatch(lost, /undefined|null|at most/);
+  }
 });

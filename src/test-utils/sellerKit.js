@@ -6,6 +6,7 @@ export { HireFrames } from '../hires/sdk/sealed-hire/frames.ts';
 export { openFileInto, sealFile } from '../hires/sdk/sealed-hire/files.ts';
 export { hireFrameHash, parseHireFrame } from '../hires/sdk/sealed-hire/format/frame.ts';
 export { buildDeliver, jobRef, parseHireLine } from '../hires/sdk/sealed-hire/format/lines.ts';
+export { helperLimits, offerHash, readOffer, writeOffer } from '../hires/sdk/offers/form.ts';
 export { listingTermsHash } from '../hires/sdk/sealed-hire/format/index.ts';
 export { hireFee, wordsHash } from '../hires/sdk/signing/hire-v1.ts';
 export { buildBountyV1 } from '../hires/sdk/signing/bounty-v1.ts';

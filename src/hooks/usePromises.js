@@ -20,7 +20,7 @@ async function readListing(id) {
  * { state: 'reading' | 'ready' | 'failed', promises, offer, found }; `promises` null: this page can't read the offer; `found`: the listing by itself.
  *   look()          reads it again, for a step that doesn't name the listing's terms itself. Null: it is the one that stands here. Else
  *                   the sentence that says why not to go on; what is new stands here or in it then.
- *   ofOrder(facts)  the same for the offer that an order names (utils/newOrder.js).
+ *   ofOrder(facts)  the same for the offer that an order names (utils/newOrder.js), and nothing of helpers: an order has its own switch for them.
  * `off`: nothing is asked.
  */
 export function usePromises(listing, { off = false } = {}) {
@@ -50,8 +50,9 @@ export function usePromises(listing, { off = false } = {}) {
     const news = pageChanged(seen, next.found);
     return news.length > 0 ? `The seller has changed this listing. ${news.map(({ what, is }) => `${what}: ${is}`).join(' ')} Read it, then go on.` : null;
   }
-  const of = (one, state = 'ready') => (server && state === 'ready'
-    ? { state, offer: one, promises: promisesOf(listing?.dataset ? listing : mine.found ?? listing, one, server.rules), look }
+  const listed = listing?.dataset ? listing : mine.found ?? listing;
+  const of = (one, state = 'ready', about = listed) => (server && state === 'ready'
+    ? { state, offer: one, promises: promisesOf(about, one, server.rules), look }
     : { state: state === 'ready' ? 'reading' : state, offer: null, promises: null, look });
-  return { ...of(offer, mine.found ? 'ready' : mine.id ? 'failed' : 'reading'), found: mine.found, ofOrder: (facts) => of(offerOf(facts)) };
+  return { ...of(offer, mine.found ? 'ready' : mine.id ? 'failed' : 'reading'), found: mine.found, ofOrder: (facts) => of(offerOf(facts), 'ready', { ...listed, reads: [] }) };
 }

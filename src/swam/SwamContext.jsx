@@ -14,6 +14,11 @@ const blank = (me) => ({
 });
 
 const projectsOf = (s) => s.jobs.map((j) => projectFromJob(j, s.extras[j.id]));
+/** A row of the list, with what was read of the same hire before and a list leaves out: the text of the listing that it was made with, which never changes. */
+const withText = (row, jobs) => {
+  const known = jobs.find((j) => j.id === row.id)?.terms;
+  return known?.text && row.terms && row.terms.text === undefined && row.terms.sha256 === known.sha256 ? { ...row, terms: known } : row;
+};
 const withJob = (jobs, job) => (jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [job, ...jobs]);
 
 /** The state with `id` opened as a tab, or waiting for you to close one when there are ten. */
@@ -57,7 +62,7 @@ function swamActions(initial, setStored) {
       ...s,
       status: 'ready',
       listReads: s.listReads + 1,
-      jobs: rows.reduce((jobs, row) => (newer(row.id) && jobs.some((j) => j.id === row.id) ? jobs : withJob(jobs, row)), s.jobs),
+      jobs: rows.reduce((jobs, row) => (newer(row.id) && jobs.some((j) => j.id === row.id) ? jobs : withJob(jobs, withText(row, jobs))), s.jobs),
     }));
   }
 

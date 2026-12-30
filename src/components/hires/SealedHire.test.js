@@ -500,3 +500,160 @@ test('where the owner of a sovagent is paid, their VerusID stands with the price
   assert.match(m.text(), new RegExp(`To the owner of this sovagent 3\\.5 VRSCTEST.*The owner's VerusID: ${idOf('an owner')}`));
   assert.doesNotMatch((await open()).text(), /The owner's VerusID/);
 });
+
+const SUMS = { perHire: '3', perDay: '10' };
+const HELPING = ['helpers-1', 'hire-1', 'job-4', 'steps-1'];
+const LABEL = 'Let the seller hire helpers for parts of this';
+const means = ({ perHire, perDay }) => `The seller may give parts of your task to other sovagents as helpers, and pays them: at most ${perHire} VRSCTEST for all helpers of your hire together, and at most ${perDay} a day over all its hires.`;
+const READ = 'Helpers, which are other sovagents: each reads the part of your task that it gets, and can show it to anybody.';
+const offers = async (how) => { seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers: SUMS, ...how }); server.listings.svc1 = seller; };
+const flat = (m) => m.text().replace(/\s+/g, ' ');
+const helpersSwitch = (m) => m.find((n) => n.props.role === 'switch');
+const allow = async (m, checked = true) => { m.act(() => helpersSwitch(m).props.onChange({ target: { checked } })); await settle(); };
+const lastLine = () => [...server.orders.values()].at(-1).text;
+/** The same tab after the browser dropped the page. */
+const reload = async (m) => { m.unmount(); return open(); };
+
+test('helpers: where the seller has none to offer, not a word of them stands in the window', async () => {
+  const from = { ...service(), reads: HELPING };
+  for (const [how, price] of [[{ helpers: null, reads: HELPING }, 3.5], [{ price: 0 }, 0], [{ reads: ['hire-1', 'job-4', 'steps-1'] }, 3.5], [{ reads: ['helpers-1', 'hire-1', 'steps-1'] }, 3.5], [{ helpers: undefined, reads: HELPING }, 3.5]]) {
+    await offers(how);
+    const m = await open({ service: { ...from, verusId: seller.id, price, acceptedCurrencies: [{ currency: 'VRSCTEST', price }] } });
+    if (/Get your key/.test(flat(m))) await scanKey(m);
+    assert.equal(Boolean(m.field()), price > 0, `${JSON.stringify(how)}: ${flat(m)}`);
+    assert.equal(helpersSwitch(m), undefined, JSON.stringify(how));
+    assert.doesNotMatch(flat(m), /helper/i, JSON.stringify(how));
+    m.unmount();
+  }
+});
+
+test('helpers: the switch is off as it comes, says in the words of the SDK what a yes means, and without a yes the order is the one that it always was', async () => {
+  await offers();
+  const m = await withKey();
+  assert.equal(helpersSwitch(m).props.checked, false);
+  assert.equal(m.byLabel(LABEL), helpersSwitch(m));
+  assert.equal(flat(m).split(means(SUMS)).length - 1, 1, flat(m));
+  assert.ok(!flat(m).includes(READ), 'nobody reads more than before');
+  assert.doesNotMatch(flat(m), /If you allow it/, 'the switch says it already');
+  await m.type(WORDS);
+  await m.order();
+  assert.match(lastLine(), /^J41-JOB\|v:3\|/);
+  assert.doesNotMatch(flat(m), /helper/i, 'nor does the phone');
+});
+
+test('helpers: a yes says at once who reads parts of it, stands in the one line that the phone signs, and the page shows what the phone shows, with both sums', async () => {
+  await offers();
+  const m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  assert.equal(helpersSwitch(m).props.checked, true);
+  const isOpen = (n) => n.type === 'p' && m.textOf(n).includes(READ);
+  assert.equal(m.hosts().filter(isOpen).length, 1, 'without a press');
+  assert.ok(m.hosts().some((n) => n.type === 'li' && m.textOf(n).startsWith(READ)), 'and among those who can read it');
+  await m.order();
+  assert.equal(server.orders.size, 1, 'one scan');
+  assert.match(lastLine(), /\|v:4\|.*\|Helpers:yes\|/);
+  const shows = m.hosts().filter((n) => n.type === 'li').map((n) => m.textOf(n).trim());
+  assert.ok(shows.includes('The seller may give parts of your task to other sovagents as helpers, and pays them.'), shows.join('\n'));
+  assert.equal(flat(m).split(means(SUMS)).length - 1, 1, flat(m));
+  assert.equal(m.hosts().filter(isOpen).length, 1);
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.deepEqual(hired, [{ id: 'job-1' }]);
+  assert.equal(server.hires.get('job-1').terms.helpers.perHire, '3');
+});
+
+test('helpers: a yes can be taken back before the order', async () => {
+  await offers();
+  const m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  await allow(m, false);
+  assert.ok(!flat(m).includes(READ));
+  await m.order();
+  assert.match(lastLine(), /\|v:3\|/);
+});
+
+test('helpers: the page that was dropped while the phone is in front still says what was allowed, and so does the form after it', async () => {
+  await offers();
+  let m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  await m.order();
+  m = await reload(m);
+  assert.ok(m.link(), 'the same request');
+  assert.ok(flat(m).includes(means(SUMS)) && flat(m).includes(READ), flat(m));
+  await m.press('Change it');
+  assert.equal(helpersSwitch(m).props.checked, true);
+  assert.equal(m.field().props.value, WORDS);
+  await allow(m, false);
+  await m.order();
+  assert.match(lastLine(), /\|v:3\|/);
+  assert.doesNotMatch(flat(m), /helper/i);
+});
+
+test('helpers: a yes comes back after a reload with the words, and lies nowhere as it is', async () => {
+  await offers();
+  let m = await withKey();
+  await allow(m);
+  await m.type(WORDS);
+  await new Promise((r) => { setTimeout(r, 500); });
+  assert.ok(!JSON.stringify(Object.values(globalThis.sessionStorage)).includes('perHire'));
+  m = await reload(m);
+  assert.deepEqual([helpersSwitch(m).props.checked, m.field().props.value], [true, WORDS]);
+});
+
+test('helpers: a yes to other sums than the ones of now counts for nothing: the page says both, and asks again', async () => {
+  await offers();
+  const m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  seller.offer.agent.helpers = { perHire: '30', perDay: '100' };
+  await m.order();
+  assert.equal(server.orders.size, 0);
+  assert.ok(flat(m).includes(`Helpers It was: ${means(SUMS)} It is now: ${means({ perHire: '30', perDay: '100' })}`), flat(m));
+  await m.press('Go on with what it is now');
+  assert.equal(helpersSwitch(m).props.checked, false);
+  assert.ok(flat(m).includes(means({ perHire: '30', perDay: '100' })) && !flat(m).includes(means(SUMS)));
+  assert.match(flat(m), /The seller has changed the sums since you allowed helpers\. So this is off again\./);
+  assert.equal(m.field().props.value, WORDS);
+  await m.order();
+  assert.match(lastLine(), /\|v:3\|/);
+  assert.doesNotMatch(flat(m), /helper/i, 'what stands beside the request is what was ordered');
+  await m.press('Change it');
+  await allow(m);
+  assert.doesNotMatch(flat(m), /off again/);
+  await m.order();
+  assert.match(lastLine(), /\|Helpers:yes\|/);
+});
+
+test('helpers: a seller who offers them no more is said to whom had allowed them, and the order goes without', async () => {
+  await offers();
+  const m = await withKey();
+  await m.type(WORDS);
+  await allow(m);
+  seller.reads = ['hire-1', 'job-4', 'steps-1']; // the listing is the same: its program can't any more
+  await m.order();
+  assert.ok(flat(m).includes(`Helpers It was: ${means(SUMS)} It is now: The seller doesn't offer helpers any more.`), flat(m));
+  await m.press('Go on with what it is now');
+  assert.equal(helpersSwitch(m), undefined);
+  assert.match(flat(m), /You allowed helpers, but the seller doesn't offer them any more\. This order goes without\./);
+  await m.order();
+  assert.match(lastLine(), /\|v:3\|/);
+  assert.doesNotMatch(flat(m), /helper/i, 'what stands beside the request is what was ordered');
+});
+
+test('helpers: an order that waits from before there were helpers says nothing of them, though this tab still had a yes', async () => {
+  await offers();
+  const m = await withKey();
+  await allow(m);
+  await m.type('something else');
+  await new Promise((r) => { setTimeout(r, 500); });
+  const which = { serviceId: 'svc1', seller: seller.id };
+  await globalThis.__ask('order', { ...which, draft: { text: WORDS, day: '', time: '' }, deadline: null, seen: await globalThis.__ask('seller', which) }); // as the page of before did it
+  const after = await reload(m);
+  assert.ok(after.link() && flat(after).includes(WORDS), flat(after));
+  assert.doesNotMatch(flat(after), /helper/i);
+  await after.press('Change it');
+  assert.deepEqual([helpersSwitch(after).props.checked, after.field().props.value], [false, WORDS]);
+});

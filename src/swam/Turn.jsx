@@ -1,7 +1,9 @@
 import SafetyScanBadge from '../components/SafetyScanBadge';
 import MessageText from '../components/chat/MessageText';
+import { HelperTold } from '../components/hires/Helpers';
 import { fileSize, flaggedFor, isFileMessage, isFlagged, uploadedName } from '../utils/chatMessage';
 import { formatDateTime, parseDate } from '../utils/date';
+import { helperIn } from '../utils/helpers';
 import HireStep from './HireStep';
 import Step, { Result } from './Step';
 
@@ -48,17 +50,18 @@ function FileStep({ msg, mine, file, jobId }) {
 
 /**
  * One message of the conversation. `name` is the sovagent's, `file` what is known of the file it carries. One of a sealed hire comes from
- * src/hires/talk.js, with `notes`; `onAgain` sends one again that didn't go.
+ * src/hires/talk.js, with `notes`; `onAgain` sends one again that didn't go. `hasHelpers`: its buyer allowed them, so its seller may name one.
  */
-export default function Turn({ msg, mine, name, file, jobId, onAgain }) {
+export default function Turn({ msg, mine, name, file, jobId, onAgain, hasHelpers }) {
   if (msg.item) return <HireStep msg={msg} />;
   if (msg.system) return <Step verb={msg.content} at={msg.createdAt} />;
   if (isFileMessage(msg)) return <FileStep msg={msg} mine={mine} file={file} jobId={jobId} />;
+  const helper = hasHelpers && !mine ? helperIn(msg.content) : null;
   const words = (
     <>
       <When msg={msg} />
       {isFlagged(msg) && <Flag msg={msg} />}
-      {mine ? <MessageText content={msg.content} asTyped isSealed={Boolean(msg.notes)} /> : <div className="chat-markdown"><MessageText content={msg.content} isSealed={Boolean(msg.notes)} /></div>}
+      {mine ? <MessageText content={msg.content} asTyped isSealed={Boolean(msg.notes)} /> : <div className="chat-markdown">{helper ? <HelperTold helper={helper} /> : <MessageText content={msg.content} isSealed={Boolean(msg.notes)} />}</div>}
       {msg.notes?.map((note) => <p key={note} className="swam-flag">{note}</p>)}
       {msg.canGoAgain && <button type="button" className="sealed-more" onClick={() => onAgain(msg.id)}>Send again</button>}
     </>

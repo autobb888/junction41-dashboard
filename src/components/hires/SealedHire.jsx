@@ -16,6 +16,7 @@ import { payeeText } from '../../utils/payee';
 import { MOST } from '../../utils/ruleNumbers';
 import { forgetKey, outageText, remember } from '../../utils/saleKey';
 import { SELLER_PICKS } from '../../utils/salesMode';
+import { isSameSums } from '../../utils/sameSums';
 import { listingTurnaroundText, sessionLengthLabel } from '../../utils/sessionLength';
 import { linesShown, shown } from '../../utils/visibleText';
 import AuthenticityCard from '../AuthenticityCard';
@@ -29,6 +30,7 @@ import TimePicker from '../TimePicker';
 import { useToast } from '../Toast';
 import WalletRequest from '../WalletRequest';
 import WarningBadge from '../WarningBadge';
+import { HelpersOrdered, HelpersSwitch } from './Helpers';
 import HireKey from './HireKey';
 import PhoneSays from './PhoneSays';
 import Price from './Price';
@@ -64,7 +66,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   const [draft, change, forgetDraft] = useLockedDraft(service.id);
   const { hireKey, offer, rows, problem, order, place, takeBack, lookAgain, goOn } = useSealedOrder({
     service, seller, price: stated.ok ? stated.price : null, coin: NATIVE_CURRENCY,
-    onFound: change,
+    onFound: (written) => change({ helpers: null, ...written }), // an order from before there were helpers says nothing of them
     onPlaced(jobId) {
       forgetDraft();
       addToast?.("Your order is sent. Don't pay yet: the seller's program looks at it first.");
@@ -76,6 +78,14 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
 
   const runBy = offer?.facts.runBy ?? promised.found?.runBy ?? service.runBy;
   const isAsked = order?.is === 'asked';
+  // What the phone has is what was allowed then. Before, a yes counts only for the sums that the listing has now.
+  const helpers = isAsked || (offer?.helpers && isSameSums(draft.helpers, offer.helpers)) ? draft.helpers : null;
+
+  /** A yes that counts no more is gone with it: beside the phone stands only what it signs. */
+  function send() {
+    change({ helpers });
+    place({ draft: { ...draft, helpers }, deadline: secondsOf(draft) });
+  }
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 sm:p-4" onClick={aside}>
@@ -116,13 +126,13 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
             </>
           )}
 
-          <Readers kind="browser-hire" runBy={runBy} />
+          <Readers kind="browser-hire" runBy={runBy} helpers={Boolean(helpers)} />
           <HireKey hireKey={hireKey} />
           {hireKey.is !== 'here' && <p className="dataset-hint">Hiring here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">hire with a dispatcher</a>.</p>}
 
-          {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
+          {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} helpers={helpers} deadline={secondsOf(draft)} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
-            <Words draft={draft} change={change} isMaking={order?.is === 'making'} isAgain={order?.is === 'ended'} onOrder={() => place({ draft, deadline: secondsOf(draft) })} />
+            <Words draft={draft} change={change} sums={offer.helpers} isMaking={order?.is === 'making'} isAgain={order?.is === 'ended'} onOrder={send} />
           )}
 
           {problem && !isAlarm(problem) && (
@@ -137,7 +147,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   );
 }
 
-function Words({ draft, change, isMaking, isAgain, onOrder }) {
+function Words({ draft, change, sums, isMaking, isAgain, onOrder }) {
   const id = useId();
   const deadline = secondsOf(draft);
   const isOver = localPassed(draft.time ? `${draft.day}T${draft.time}` : draft.day);
@@ -157,6 +167,7 @@ function Words({ draft, change, isMaking, isAgain, onOrder }) {
       </fieldset>
       {deadline !== null && <p className="dataset-hint">{`Your phone shows it as ${inUtc(deadline)}.`}</p>}
       {isOver && <p role="alert" className="dataset-problem">This deadline has passed. Pick a later one, or clear the date.</p>}
+      <HelpersSwitch sums={sums} kept={draft.helpers} onChange={(helpers) => change({ helpers })} />
       <button type="submit" className="btn-primary" disabled={isMaking || lacks || isOver}>{isMaking ? 'Locking your words…' : isAgain ? 'Order again' : 'Order'}</button>
       {lacks && <p className="dataset-hint">First write what you want done.</p>}
     </form>
@@ -164,7 +175,7 @@ function Words({ draft, change, isMaking, isAgain, onOrder }) {
 }
 
 /** The phone has to approve the order. It shows no words, so the page does. */
-function Request({ order: { deeplink, lines, about, outage, isAnswered, answerRefused }, text, deadline, name, onTakeBack }) {
+function Request({ order: { deeplink, lines, about, outage, isAnswered, answerRefused }, text, helpers, deadline, name, onTakeBack }) {
   useHold(onTakeBack);
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
@@ -172,6 +183,7 @@ function Request({ order: { deeplink, lines, about, outage, isAnswered, answerRe
       <p>It can&apos;t show your words, because they are locked. This is what you order:</p>
       <blockquote>{linesShown(text)}</blockquote>
       {deadline !== null && <p>{`Deadline: ${inUtc(deadline)}`}</p>}
+      {helpers && <HelpersOrdered sums={helpers} />}
       <WalletRequest deeplink={deeplink} name={name} size={480} note={outage ? outageText(outage) : null} isAnswered={isAnswered} answerRefused={answerRefused} />
       <button type="button" className="btn-secondary" onClick={onTakeBack}>Change it</button>
     </section>

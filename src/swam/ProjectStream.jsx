@@ -15,6 +15,7 @@ import { isWritable, talkOf, whyNotWritable } from '../hires/talk';
 import { useMessageFiles } from '../hooks/useMessageFiles';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { isDatasetHire } from '../utils/datasetOpen';
+import { areAllowed } from '../utils/helpers';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
 import { isSealed } from '../utils/sealedHire';
@@ -102,6 +103,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
   const isOrder = isSale(job);
   const sealed = isSealed(job);
   const canWriteHere = isWritable(hire);
+  const hasHelpers = isOpenHere && areAllowed(job);
   const sale = isOrder ? saleView(job) : null;
   const settles = settling(job, user?.verusId, session.dispute);
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
@@ -157,7 +159,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
           {foldSteps(items).map((item) => (item.kind === 'card' ? (
             <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} onCommand={onCommand} />
           ) : (
-            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} onAgain={hire?.again} />
+            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} onAgain={hire?.again} hasHelpers={hasHelpers} />
           )))}
           {sealed && !isOpenHere && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} opener={hire && <HireOpener job={job} hire={hire} />} /></div></Step>}
           <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />

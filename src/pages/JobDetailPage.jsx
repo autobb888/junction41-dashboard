@@ -8,6 +8,7 @@ import ResolvedId from '../components/ResolvedId';
 import JobStepper from '../components/JobStepper';
 import Chat from '../components/Chat';
 import { HireReaders } from '../components/Readers';
+import { HelpersAllowed } from '../components/hires/Helpers';
 import SovguardAway from '../components/SovguardAway';
 import AlertBanner from '../components/AlertBanner';
 import JobActions from '../components/JobActions';
@@ -263,6 +264,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
         )}
 
         {!sale && <HireReaders job={job} />}
+        {!sale && <HelpersAllowed job={job} isSeller={isSeller} className="text-gray-400 text-sm" />}
 
         <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${sale ? '' : 'pt-4 border-t border-gray-700'}`}>
           <Link to={`/sovagent/${job.buyerVerusId}?as=buyer`} className="block hover:bg-gray-800/50 rounded-lg p-2 -m-2 transition-colors">

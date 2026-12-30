@@ -3,8 +3,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
 import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
-import { offerMinutes, readOffer } from '../offers/index.ts';
+import { helperLimits, offerMinutes, readOffer } from '../offers/index.ts';
 import { NATIVE_CURRENCY } from './currency.js';
+import { helpersWords } from './helpers.js';
 import { listingPriceIn } from './hirePrice.js';
 import { CANT_READ, canRead, offerOf, promisesOf } from './promises.js';
 import { refusalText } from './sealedHire.js';
@@ -156,7 +157,7 @@ export function orderSays(line, { seller, listing, words, sale, runBy, goods = '
 const LABELS = {
   name: 'Name', description: 'What it says', text: 'What it says', turnaround: 'Length', status: 'Status', sovguard: 'SovGuard', category: 'Category', price: 'Price',
   runBy: 'Run by', terms: 'What the seller promises', packs: 'Packs', serviceType: 'Kind', paymentTerms: 'When you pay', hosting: 'Others may show it',
-  contract: 'Contract', agent: 'Sovagent', compute: 'Computer', data: 'Data', model: 'Model', skill: 'Skill',
+  contract: 'Contract', helpers: 'Helpers', agent: 'Sovagent', compute: 'Computer', data: 'Data', model: 'Model', skill: 'Skill',
 };
 /** The fields that a listing has in each of its two forms. Any other one is the seller's own, whatever they call it. */
 const FIELDS = {
@@ -194,6 +195,11 @@ function fieldsOf(listing) {
     const minutes = /^(\d+)m$/.exec(length)?.[1];
     ours[kind] = Object.keys(more).length ? more : null;
     if (minutes) ours.turnaround = `${minutes} minutes`;
+  }
+  const sums = isOffer && helperLimits(said);
+  if (sums) {
+    const { helpers: _, ...more } = ours.agent;
+    Object.assign(ours, { helpers: helpersWords(sums), agent: Object.keys(more).length ? more : null });
   }
   const theirs = Object.entries(said).filter(([name]) => !known.includes(name));
   // In the words of the page. What only Junction41's rules say isn't the seller's to change, and what these words don't say stands by itself.

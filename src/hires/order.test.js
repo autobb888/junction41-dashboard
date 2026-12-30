@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
 import { hireSeller, sellerKit } from '../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../test-utils/hireServer.js';
 import { hireTab, verusLib } from '../test-utils/hireTab.js';
@@ -55,7 +56,7 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
     "Your message is encrypted. Junction41 can't read it. Check it on the page before you sign.", `You sign as: a buyer.VRSCTEST@ (${PERSON.slice(0, 10)}…)`,
   ]);
   const [{ body, headers }] = posts('/v1/jobs/sealed-consent/challenge');
-  assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1']);
+  assert.deepEqual([JSON.parse(body).action, JSON.parse(body).v, headers['X-J41-Reads']], ['order', 2, 'hire-1 steps-1 job-4']);
   assert.match(JSON.parse(body).line, /\|SG-ToBuyer:-\|SG-ToSeller:-\|/);
   assert.match(JSON.parse(body).line, new RegExp(`\\|Deadline:${DEADLINE}\\|`));
 
@@ -65,7 +66,7 @@ test('an order is sealed for the seller, signed by the phone and placed; only th
   assert.deepEqual(await one.ask('orderAt', { ref: asked.ref }), { is: 'placed', jobId: 'job-1' });
   const hire = server.hires.get('job-1');
   assert.equal(hire.ref, asked.ref);
-  assert.equal(posts('/v1/jobs/sealed-consent/confirm')[0].headers['X-J41-Reads'], 'hire-1 steps-1');
+  assert.equal(posts('/v1/jobs/sealed-consent/confirm')[0].headers['X-J41-Reads'], 'hire-1 steps-1 job-4');
   assert.equal(await seller.takes(hire), WORDS);
 });
 
@@ -393,4 +394,76 @@ test('a phone that would say something else about the two than this page: no req
     await assert.rejects(order(one), code('SIGN_REQUEST_WRONG', field), name);
   }
   assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
+});
+
+const hashOf = (hex) => createHash('sha256').update(Buffer.from(hex, 'hex')).digest('hex');
+const SUMS = { perHire: '3', perDay: '10' };
+const helping = (more) => hireSeller('a seller', { now: () => Math.floor(now / 1000), helpers: SUMS, ...more });
+const YES = { ...DRAFT, helpers: SUMS };
+const FIRST_HALF = 'The seller may give parts of your task to other sovagents as helpers, and pays them.';
+
+test('for how much a seller may hire helpers: only where its listing says both sums, costs something, and its program says that it can', async () => {
+  const one = await withKey();
+  for (const [how, helpers] of [[{}, SUMS], [{ helpers: null }, null], [{ reads: ['hire-1', 'job-4', 'steps-1'] }, null], [{ reads: ['helpers-1', 'hire-1', 'steps-1'] }, null]]) {
+    server.listings.svc1 = seller = await helping(how);
+    assert.deepEqual((await one.ask('seller', { ...LISTING })).helpers, helpers, JSON.stringify(how));
+  }
+  seller = await helping();
+  delete seller.offer.agent.helpers.perDay;
+  seller.listing = ((real) => () => { const { offer } = seller; seller.offer = { ...offer, agent: {} }; const it = real(); seller.offer = offer; const value = Buffer.from(Buffer.from(it.value, 'hex').toString().replace('"agent":{}', '"agent":{"helpers":{"perHire":"3"}}')).toString('hex'); return { ...it, value, termsHash: hashOf(value) }; })(seller.listing);
+  server.listings.svc1 = seller;
+  assert.equal((await one.ask('seller', { ...LISTING })).helpers, null, 'one of the two sums is missing');
+});
+
+test('an order that allows helpers says so in the line that the phone signs, and the phone says it; without the yes the line is the one that it was', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  const yes = await order(one, { draft: YES });
+  assert.equal(yes.is, 'asked');
+  const [first] = server.orders.values();
+  assert.match(first.text, /^J41-JOB\|v:4\|.*\|Data:[^|]*\|Bounty:-\|Ask:-\|Helpers:yes\|Deadline:/);
+  assert.equal(yes.lines.filter((line) => line === FIRST_HALF).length, 1);
+  await server.phoneSigns('a buyer');
+  assert.equal((await one.ask('orderAt', { ref: yes.ref })).is, 'placed');
+
+  const plain = await order(one);
+  const last = [...server.orders.values()].at(-1);
+  assert.match(last.text, /^J41-JOB\|v:3\|/);
+  assert.doesNotMatch(last.text + plain.lines.join(), /helper/i);
+});
+
+test('other sums than the ones that the person saw: with their yes nothing is asked, and they see what holds now', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  const seen = await one.ask('seller', { ...LISTING });
+  seller.offer.agent.helpers = { perHire: '30', perDay: '100' };
+  const other = await order(one, { draft: YES, seen });
+  assert.deepEqual([other.is, other.helpers], ['changed', { perHire: '30', perDay: '100' }]);
+  seller.offer.agent.helpers = SUMS;
+  seller.reads = ['hire-1', 'job-4', 'steps-1'];
+  const none = await order(one, { draft: YES, seen });
+  assert.deepEqual([none.is, none.helpers, server.orders.size], ['changed', null, 0]);
+  assert.equal((await order(one, { seen })).is, 'asked', 'who never allowed any is not held up');
+});
+
+test('Junction41 knows already that the seller hires no helpers any more: its code, and nothing is ordered', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = () => ({ status: 400, body: { error: { code: 'HELPERS_NOT_OFFERED', message: 'x' } } });
+  await assert.rejects(order(one, { draft: YES }), code('HELPERS_NOT_OFFERED'));
+  assert.equal((await one.ask('orderOf', { serviceId: 'svc1' })).is, 'none');
+});
+
+test('a phone that would say nothing of the helpers in the line, or something of helpers that it does not allow: no request is shown', async () => {
+  server.listings.svc1 = seller = await helping();
+  const one = await withKey();
+  const kit = await sellerKit();
+  const about = { sellerName: 'a seller@', buyerName: null, runBy: null, warning: null };
+  for (const [draft, change] of [[YES, (lines) => lines.filter((line) => line !== FIRST_HALF)], [DRAFT, (lines) => [...lines, FIRST_HALF]]]) {
+    server.change['POST /v1/jobs/sealed-consent/challenge'] = (body) => {
+      const lines = change(kit.phoneLinesOfOrder(body.line, 'verustest', about));
+      return { body: { data: { challengeId: idOf('x'), deeplink: signLink({ requestId: idOf('x'), person: PERSON, texts: [body.line], lines }), lines, about, expiresAt: new Date(now + 600_000).toISOString() } } };
+    };
+    await assert.rejects(order(one, { draft }), code('SIGN_REQUEST_WRONG', 'lines'));
+  }
 });

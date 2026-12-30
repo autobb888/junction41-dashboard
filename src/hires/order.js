@@ -2,6 +2,7 @@
 // are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { READS_AWARD } from '../utils/reads.js';
+import { isSameSums } from '../utils/sameSums.js';
 import { fromBytes, toBytes } from './bytes.js';
 import { codeOf } from './codes.js';
 import { readKeys } from './keysOf.js';
@@ -36,7 +37,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     // Junction41 doesn't say here whether they have the mark on the chain. So what is said without a key is true with it and without it (SELLER_NOT_YET).
     const from = readSeller({ network, seller, service: facts?.service, binding, keys, order: facts, seen: await store.get(seen), isMarked: false, now: seconds() });
     await store.change(seen, (saved) => ({ value: saved?.epoch > from.seen.epoch ? saved : from.seen }));
-    return { from, says: { facts, ...Object.fromEntries(SEEN.map((name) => [name, from[name]])) } };
+    return { from, says: { facts, helpers: from.helpers, ...Object.fromEntries(SEEN.map((name) => [name, from[name]])) } };
   }
 
   /** The one who is awarded a bounty, as they are now. What they are paid and hired for is what the poster signed, and nothing else that Junction41 says of it. */
@@ -60,27 +61,28 @@ export function createOrders({ network, me, derives, library, locks, now }) {
 
   /**
    * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, or this with `changed`): the person has said yes to that and to nothing
-   * else. `readNow` reads it again, `what` goes into the order, `how` to the phone.
+   * else. `readNow` reads it again, `what` goes into the order, `how` to the phone. `helpers`: the sums that they said yes to, or null.
    */
-  async function make({ store, person }, seen, { readNow, what, how }) {
+  async function make({ store, person }, seen, { readNow, what, how, helpers = null }) {
     const number = personKeyNumber(seconds());
     const [derive] = await derives(number);
     await library();
     const { from, bounty, says } = await readNow();
-    if (SEEN.some((name) => seen?.[name] !== says[name])) return { is: 'changed', ...says };
+    // For how much helpers may be hired matters to nobody who doesn't allow any.
+    if (SEEN.some((name) => seen?.[name] !== says[name]) || (helpers && !isSameSums(helpers, says.helpers))) return { is: 'changed', ...says };
 
-    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
+    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: helpers !== null, ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
     const { is, page, ...more } = how;
     return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
       .catch((e) => { throw e.status === 404 ? failure('BEING_UPDATED') : e; });
   }
 
-  /** `draft` is what the page needs to go on after a reload. */
+  /** `draft` is what the page needs to go on after a reload. Its `helpers` are the two sums up to which the person allows some, if they do. */
   async function order({ serviceId, seller, draft, deadline, seen }) {
     const mine = await me();
     const { store } = mine;
     return make(mine, seen, {
-      readNow: () => read(store, { serviceId, seller }), what: { text: draft.text, deadline },
+      readNow: () => read(store, { serviceId, seller }), what: { text: draft.text, deadline }, helpers: draft.helpers,
       how: { is: { action: 'order' }, rest: { serviceId, draft: await store.lock(toBytes(draft)) } },
     });
   }

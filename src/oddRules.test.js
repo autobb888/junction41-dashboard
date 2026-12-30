@@ -9,7 +9,7 @@ import { loadModule } from './test-utils/loadModule.js';
 import { profileFormFromDecoded } from './utils/profileUpdate.js';
 import { pickerFromTurnaround, sessionMinutesFromTurnaround } from './utils/sessionLength.js';
 
-const { canRead, offerOf } = await loadModule('utils/promises.js');
+const { canRead, offerOf, promisesOf } = await loadModule('utils/promises.js');
 const { priceNow } = await loadModule('utils/newOrder.js');
 const { checkSkill } = await loadModule('sovdata/skillCheck.js');
 const { compareNeeds, ordersIn, readPackage } = await loadModule('sovskills/index.ts');
@@ -29,6 +29,15 @@ test('one offer is read as it is, or not at all, and it costs what it says', () 
     const facts = { form: 'offer', value: Buffer.from(text, 'utf8').toString('hex'), termsHash: hashOf(Buffer.from(text, 'utf8')), currency: COIN };
     assert.equal(canRead(offerOf(facts)), read.ok === true, `${name}: ${what}`);
     if (hire) assert.equal(priceNow(facts), hire.isForHire && hire.least !== null ? Number(hire.least) : null, `${name}: ${what}`);
+  }
+});
+
+test('for how much helpers may be hired is said with both sums, or not at all', () => {
+  for (const { name, what, text, helpers } of examples('offers', 'helpers', 5)) {
+    const offer = offerOf({ form: 'offer', value: Buffer.from(text, 'utf8').toString('hex'), termsHash: hashOf(Buffer.from(text, 'utf8')) });
+    const said = promisesOf({ reads: ['helpers-1', 'job-4'] }, offer, null).lines.filter((line) => /helper/i.test(line));
+    assert.equal(said.length, helpers ? 1 : 0, `${name}: ${what}`);
+    if (helpers) assert.ok(said[0].includes(`at most ${helpers.perHire} ${COIN} `) && said[0].includes(`at most ${helpers.perDay} a day`), `${name}: ${said[0]}`);
   }
 });
 

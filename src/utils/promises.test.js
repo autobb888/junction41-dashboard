@@ -61,3 +61,14 @@ test('the facts of an order give the same offer as the listing', () => {
   assert.equal(isOtherOffer(null, null), false);
   assert.equal(offerOf(onChain({ name: 'Haikus' })), null);
 });
+
+test('that a seller hires helpers stands in what it promises only where a buyer could allow it, and never where an order is signed', () => {
+  const offer = { ...OFFER, agent: { ...OFFER.agent, helpers: { perHire: '3', perDay: '10' } } };
+  const about = (over) => (lines(listing(offer, over)) ?? []).filter((l) => /helper/i.test(l));
+  const [says, ...more] = about({ reads: ['helpers-1', 'hire-1', 'job-4'] });
+  assert.match(says, /^If you allow it: the seller may give parts of your task to other sovagents as helpers, and pays them: at most 3 VRSC(TEST)? for all helpers of your hire together, and at most 10 a day over all its hires\.$/);
+  assert.deepEqual(more, []);
+  for (const reads of [undefined, null, [], ['hire-1', 'job-4'], ['helpers-1', 'hire-1']]) assert.deepEqual(about({ reads }), [], JSON.stringify(reads));
+  const facts = { ...onChain(offer), reads: ['helpers-1', 'hire-1', 'job-4'] };
+  assert.ok(!promisesOf(null, offerOf(facts), '0').lines.some((l) => /helper/i.test(l)));
+});

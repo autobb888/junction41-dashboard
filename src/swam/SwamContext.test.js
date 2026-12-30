@@ -270,6 +270,23 @@ test('a list read does not undo a newer answer about one project', async () => {
   assert.ok(swam().jobsById.b);
 });
 
+test('a list leaves out the text of the listing that a hire was made with: the one that was read with the hire stays, and everything else is new', async () => {
+  const terms = { form: 'offer', sha256: 'aa', text: '7b7d', helpers: null };
+  list = [job('a'), job('b', { terms: { form: 'entry', sha256: null } })];
+  const m = await open();
+  await m.do((s) => s.setJob(job('a', { terms })));
+  now += 20_000;
+  list = [job('a', { status: 'delivered', terms: { form: 'offer', sha256: 'aa' } }), job('b', { terms: { form: 'entry', sha256: null } })];
+  await focus();
+  assert.deepEqual([swam().jobsById.a.status, swam().jobsById.a.terms], ['delivered', terms]);
+  assert.deepEqual(swam().jobsById.b.terms, { form: 'entry', sha256: null });
+  now += 20_000;
+  list = [job('a', { terms: { form: 'offer', sha256: 'bb' } }), job('b')];
+  await focus();
+  assert.deepEqual(swam().jobsById.a.terms, { form: 'offer', sha256: 'bb' }, 'no text of another listing');
+  assert.equal(swam().jobsById.b.terms, undefined);
+});
+
 test('what only the chat knows marks the tab, and does not loop', async () => {
   list = [job('a')];
   const m = await open();

@@ -3,12 +3,13 @@ import { useAuth } from '../context/AuthContext';
 import { askHires } from '../hires/hireWorker.js';
 import { forgetKey, recall, remember } from '../utils/saleKey';
 
-const EMPTY = { text: '', day: '', time: '' };
+const EMPTY = { text: '', day: '', time: '', helpers: null };
 const SAVE_AFTER_MS = 400;
 
 /**
- * What somebody types before they order: { text, day, time }. This tab keeps it for them until they order, close the tab or sign out, and only
- * as the worker locked it, so it can't be read out of the browser's storage. Gives [draft, change, forget].
+ * What somebody writes before they order: { text, day, time, helpers }. `helpers`: the two sums up to which they let the seller hire some, or null. This tab
+ * keeps it for them until they order, close the tab or sign out, and only as the worker locked it, so it can't be read out of the browser's storage. Gives
+ * [draft, change, forget].
  */
 export default function useLockedDraft(serviceId) {
   const { user } = useAuth();

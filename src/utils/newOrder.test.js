@@ -180,3 +180,14 @@ test('what the new order has no room for is signed in the older one', () => {
   assert.equal(forNewOrder({ deadline: '2099-01-01' }), false);
   assert.equal(forNewOrder({ hasDataTerms: true }), false);
 });
+
+test('for how much helpers may be hired is said in words where it changes', () => {
+  const helping = (perHire) => onChain({ ...OFFER, agent: { ...OFFER.agent, helpers: { perHire, perDay: '10' } } });
+  const words = (perHire) => new RegExp(`^The seller may give parts of your task to other sovagents as helpers, and pays them: at most ${perHire} VRSC(TEST)? for all helpers of your hire together, and at most 10 a day`);
+  const [row, ...more] = whatChanged(helping('3'), helping('4'));
+  assert.deepEqual([row.what, more], ['Helpers', []]);
+  assert.match(row.was, words(3));
+  assert.match(row.is, words(4));
+  assert.deepEqual(whatChanged(helping('3'), onChain(OFFER)).map(({ what, is }) => [what, is]), [['Helpers', 'nothing']]);
+  assert.match(new Map(listingSays(helping('3'))).get('Helpers'), words(3));
+});

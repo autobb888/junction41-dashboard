@@ -48,6 +48,7 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
+  HELPERS_NOT_OFFERED: "The seller doesn't offer helpers any more. Nothing was ordered. Look at the listing again.",
   // Before an award
   FORM_NOT_READ: "They can't be awarded until they update. Their program can't take the hire of a bounty yet.",
   BOUNTY_DIFFERS: `What Junction41 says about this bounty isn't what you signed when you posted it, so nobody was awarded. ${AGAIN}`,

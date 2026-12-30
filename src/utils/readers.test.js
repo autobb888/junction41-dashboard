@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
+import { hireLine } from '../test-utils/hireLine.js';
 
 const { readersWords, sayReaders } = await loadModule('utils/readers.js');
+const { HELPERS } = await loadModule('readers/index.ts');
 const CANT_SAY = "This page can't say who can read this hire";
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
 const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });
@@ -92,4 +94,18 @@ test('an order for data, a computer, a model and a hire from a bounty have their
 test('a kind alone', () => {
   assert.deepEqual([sayReaders({ kind: 'wanted' }).who, sayReaders({ kind: 'sealed-hire' }).who], ['junction41', 'nobody']);
   assert.throws(() => sayReaders({ kind: 'letters' }), RangeError);
+});
+
+test('helpers that the buyer allows stand behind the seller, and the lock stays closed', () => {
+  const [plain, helped] = [false, true].map((helpers) => sayReaders({ kind: 'browser-hire', helpers }));
+  assert.deepEqual(helped.others, [plain.others[0], HELPERS.other, ...plain.others.slice(1)]);
+  assert.deepEqual([helped.lock, helped.short], [plain.lock, plain.short]);
+  assert.ok(!plain.others.includes(HELPERS.other));
+});
+
+test('of a hire that is there, its own signed line says whether helpers read parts of it', () => {
+  const others = (hire) => readersWords({ ...sealed(null, null), hire }, true).others.includes(HELPERS.other);
+  assert.equal(others({ text: hireLine({ helpers: true }) }), true);
+  for (const text of [hireLine({ helpers: false }), hireLine({ helpers: true }).replace('Helpers:yes', 'Helpers:maybe'), 'Helpers:yes', undefined]) assert.equal(others({ text }), false, text);
+  assert.equal(others(undefined), false);
 });

@@ -41,15 +41,23 @@ const hashText = (text) => bytesToHex(sha256(utf8ToBytes(text)));
 /**
  * A seller with one listing. `now`: seconds. `reads`: what their program says it reads, with 'job-4' the hire of a bounty too. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
  * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `opens`, `asks`, `answers`.
+ * `helpers`: { perHire, perDay }, for how much it may hire helpers. Then the listing is an offer (`seller.offer`), as only those say it. null: an offer without helpers.
  */
-export async function hireSeller(name, { now, price = 3.5, owner = null, reads = ['hire-1', 'steps-1'] } = {}) {
+export async function hireSeller(name, { now, price = 3.5, owner = null, helpers, reads = helpers ? ['helpers-1', 'hire-1', 'job-4', 'steps-1'] : ['hire-1', 'steps-1'] } = {}) {
   const k = await sellerKit();
   const me = person(name, k);
   const boss = owner && person(owner, k);
   const intake = await k.generateSealKeys(sha256(utf8ToBytes(`intake of ${name}`)), { fromIAddr: me.id, toIAddr: me.id, index: 1 });
   const seller = {
-    ...me, owner: boss,
+    ...me, owner: boss, reads,
     entry: { name: 'Translation', description: 'One page', pricing: [{ currency: 'VRSCTEST', price }], status: 'active' },
+    offer: helpers === undefined ? null : { v: 1, id: 'translation', name: 'Translation', text: 'One page', status: 'active', price: [{ currency: 'VRSCTEST', amount: String(price) }], agent: { length: '60m', ...(helpers && { helpers: { ...helpers } }) } },
+    /** What the buyer signs of the listing. */
+    listing() {
+      if (!seller.offer) return { service: seller.entry.name, form: 'entry', termsHash: k.listingTermsHash(seller.entry), value: JSON.stringify(seller.entry) };
+      const value = k.writeOffer(seller.offer);
+      return { service: seller.offer.id, form: 'offer', termsHash: k.offerHash(value), value };
+    },
     binding({ caps = 'seal-v2,hires-v2,sovguard-off', epoch = 5, exp = now() + 6 * 86_400 } = {}) {
       const { pub } = intake;
       const binding = `J41-KEY-V2|intake|j41-seal-v2|${me.id}|-|${epoch}|${bytesToHex(pub.verusAddress)}|${bytesToHex(sha256(pub.ek))}|${caps}|${exp}|${now() - 7200}`;
@@ -57,8 +65,8 @@ export async function hireSeller(name, { now, price = 3.5, owner = null, reads =
       return { owner: me.id, kind: 'intake', epoch, binding, bindingSig: me.phone(binding), fresh, freshSig: me.phone(fresh), ek: Buffer.from(pub.ek).toString('base64url'), exp };
     },
     order: (part = {}) => ({
-      seller: me.id, service: seller.entry.name, form: 'entry', termsHash: k.listingTermsHash(seller.entry), value: JSON.stringify(seller.entry), payTo: boss?.id ?? me.id, currency: 'VRSCTEST', sovguardToSeller: null,
-      reads, ...(boss && { runBy: { owner: boss.id } }), ...part,
+      seller: me.id, ...seller.listing(), payTo: boss?.id ?? me.id, currency: 'VRSCTEST', sovguardToSeller: null,
+      reads: seller.reads, ...(boss && { runBy: { owner: boss.id } }), ...part,
     }),
 
     /** Opens the order of this hire, takes it, and gives its words. */

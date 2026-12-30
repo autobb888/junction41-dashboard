@@ -8,9 +8,9 @@ import { RunBySays } from './RunBy';
 /**
  * Who can read what is written or uploaded here, in one line with a lock. A press says the rest. The lock is closed only where no server
  * of Junction41 can read it. `kind`: what somebody does (readers/words.ts). `words` in its place for a hire that is there. `runBy`: who runs
- * the sovagent for its owner, and so reads along.
+ * the sovagent for its owner, and so reads along. `helpers`: the buyer allows them, and they read parts of it.
  */
-export default function Readers({ kind, runBy, words = sayReaders({ kind, runBy }), note, className = '' }) {
+export default function Readers({ kind, runBy, helpers, words = sayReaders({ kind, runBy, helpers }), note, className = '' }) {
   const { who, lock, short, aside, more, others, kept, page } = words;
   const Sign = lock === 'closed' ? Lock : LockOpen;
   return (

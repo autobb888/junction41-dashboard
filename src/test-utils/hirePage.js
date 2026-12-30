@@ -36,22 +36,23 @@ export function hirePage() {
       const [requestId, request] = [...p.server.requests].at(-1);
       p.server.answer(requestId, wallet(await verusLib(), name).answer({ ...request, requestId }));
     },
-    /** An order that the phone signed, and its page. */
-    async ordered() {
+    /** An order that the phone signed, and its page. `helpers`: the two sums of its listing, and the buyer allows them unless `allows` is false. */
+    async ordered({ helpers, allows = true } = {}) {
+      if (helpers) p.server.listings.svc1 = p.seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers });
       const ask = await p.tab();
       await ask('askKey', {});
       await p.scan();
       await ask('key', {});
       const which = { serviceId: 'svc1', seller: p.seller.id };
-      const { ref } = await ask('order', { ...which, draft: { text: ORDER, day: '', time: '' }, deadline: null, seen: await ask('seller', which) });
+      const { ref } = await ask('order', { ...which, draft: { text: ORDER, day: '', time: '', helpers: helpers && allows ? helpers : null }, deadline: null, seen: await ask('seller', which) });
       await p.server.phoneSigns('a buyer');
       const { jobId } = await ask('orderAt', { ref });
       p.hire = p.server.hires.get(jobId);
       await p.page();
     },
     /** And one that the seller took and that is paid. */
-    async running() {
-      await p.ordered();
+    async running(how) {
+      await p.ordered(how);
       await p.seller.takes(p.hire);
       p.hire.paid();
       await p.news();
