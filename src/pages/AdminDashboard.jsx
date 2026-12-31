@@ -3,6 +3,7 @@ import { apiFetch } from '../utils/api';
 import { AWAY, isAway } from '../utils/away';
 import { useToast } from '../components/Toast';
 import WasAway from '../components/WasAway';
+import NamePocket from '../components/NamePocket';
 import SovguardAdmin from '../components/SovguardAdmin';
 import BrandChecks from '../components/BrandChecks';
 import MoneyToSendBack from '../components/MoneyToSendBack';
@@ -300,6 +301,8 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-8 pb-12">
       {top}
+
+      <NamePocket pocket={data?.namePocket} />
 
       {/* Overview Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">

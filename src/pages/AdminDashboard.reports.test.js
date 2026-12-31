@@ -39,6 +39,38 @@ test('each report: the buyer\'s own words, the warning, both sides, the hire and
   assert.match(m.text(), /pii detected, warning.*Second one|Second one.*pii detected, warning/);
 });
 
+const POCKET = 'RTZMZHDFSTFQst8XmX2dR4DaH87cEUs3gC';
+const pocketText = () => m.textOf(m.find((n) => n.props['aria-label'] === 'What pays for new names'));
+test('what pays for new names: the address, for how many it is enough, and nothing alarming while nothing is missing', async () => {
+  await admin({ namePocket: { address: POCKET, parents: [{ parent: 'agentplatform@', missing: null, namesLeft: 340 }, { parent: 'sovagent@', missing: null, namesLeft: 1 }] } });
+  assert.match(pocketText(), new RegExp(`${POCKET}.*Below agentplatform@ it is enough for 340 more names\\..*Below sovagent@ it is enough for 1 more name\\.`));
+  assert.equal(m.find((n) => n.props.role === 'alert'), undefined);
+});
+
+test('what is missing for new names is said for each parent, in plain words', async () => {
+  await admin({ namePocket: { address: POCKET, parents: [
+    { parent: 'sovagent@', missing: 'tokens', namesLeft: 0 }, { parent: 'sovdata@', missing: 'coins', namesLeft: 0 }, { parent: 'sovskill@', missing: 'not_ready', namesLeft: 0 },
+    { parent: 'sovmodel@', missing: null, namesLeft: 0 }, { parent: 'sovcompute@', missing: 'something', namesLeft: 0 }, { parent: 'agentplatform@', missing: null, namesLeft: 12 },
+  ] } });
+  const alarm = m.textOf(m.find((n) => n.props.role === 'alert'));
+  assert.match(alarm, /Below sovagent@ nobody gets a name now: the address has no sovagent tokens left\. Send more to it, and what waits goes on by itself\./);
+  assert.match(alarm, /Below sovdata@ nobody gets a name now: the address has no VRSCTEST left\. Send more to it, and what waits goes on by itself\./);
+  assert.match(alarm, /Below sovskill@ nobody gets a name now: sovskill@ isn't registered, or isn't a token yet\./);
+  assert.match(alarm, /Below sovmodel@ a name can still be registered, but there is no VRSCTEST for its first coins\. Send more to the address\./);
+  assert.match(alarm, /Below sovcompute@ nobody gets a name now \(something\)\./);
+  assert.doesNotMatch(alarm, /agentplatform@/);
+  assert.match(pocketText(), /Below agentplatform@ it is enough for 12 more names\./);
+});
+
+test('nobody could look at what pays for names, and a server that doesn\'t tell', async () => {
+  await admin({ namePocket: null });
+  assert.match(pocketText(), /Junction41 couldn't look at the address that pays for new names\. Nobody knows whether it has enough\./);
+  assert.ok(m.find((n) => n.props.role === 'alert'));
+  m.unmount();
+  await admin({});
+  assert.doesNotMatch(m.text(), /pays for new names/);
+});
+
 test('none, and a server that doesn\'t tell', async () => {
   await admin({ alertReports: [] });
   assert.match(m.text(), /Nobody has reported a warning/);
