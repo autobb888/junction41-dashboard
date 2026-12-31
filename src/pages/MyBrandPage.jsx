@@ -64,7 +64,7 @@ function Says({ me, sells, canHavePage, canHaveWord }) {
             <>
               {isWritten(account?.page, isSeller) && <p><Link to={isSeller ? `/sovagent/${encodeURIComponent(me)}` : brandPath(me)}>See how others see it</Link></p>}
               {read.isGone && <p role="status">Your page is off your VerusID. Here it goes in about a minute.</p>}
-              <AccountPageForm key={String(read.isGone)} page={account?.page ?? null} isSeller={isSeller} isNameHeld={account?.nameHeld === true} onGone={() => setRead((r) => ({ ...r, account: r.account && { ...r.account, page: null, nameHeld: false }, isGone: true }))} />
+              <AccountPageForm key={String(read.isGone)} page={account?.nameHeld ? { ...account.page, name: account.page?.name ?? account.writtenName ?? null } : account?.page ?? null} isSeller={isSeller} isNameHeld={account?.nameHeld === true} onGone={() => setRead((r) => ({ ...r, account: r.account && { ...r.account, page: null, nameHeld: false }, isGone: true }))} />
             </>
           ))}
         </section>

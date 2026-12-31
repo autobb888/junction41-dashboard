@@ -448,7 +448,7 @@ test('a page without a name says nothing about its name; one whose name waits sa
   assert.ok(!('name' in sent(UPDATE)[0].page));
   none.unmount();
   calls = [];
-  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: 'Junction 41', tagline: 'Boats' }, nameHeld: true }));
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: null, tagline: 'Boats' }, nameHeld: true, writtenName: 'Junction 41' }));
   const m = await show();
   assert.match(m.text(), HELD);
   assert.equal(m.byLabel('Name').props.value, 'Junction 41');
