@@ -38,13 +38,16 @@ export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
 /** What the buyer gets and says yes to, in the middle of a sentence: the phone calls it the same. */
 export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' ? 'the work' : 'what you got');
 
+/** What is bought, for the sentences on who reads it. */
+const soldAs = (job) => (isSkill(job.sale) ? 'skill' : 'data');
+
 /** Who can read this hire, by its own data: { who, mark, kind, sovguard }. Without a `kind` this page can't say it. Never a guess. */
 export function readersOf(job) {
   const side = isSealed(job) ? guarded(job) : null;
-  if (side) return { ...GUARDED[side], kind: `sealed-${kindOfService(job.serviceType)}`, sovguard: side };
+  if (side) return { ...GUARDED[side], kind: `sealed-${isSale(job) ? soldAs(job) : kindOfService(job.serviceType)}`, sovguard: side };
   // Somebody who isn't in the hire gets it without the buyer, and without a word on whether it is sealed.
   if (isSealed(job) || !isThing(job) || !job.buyerVerusId) return { who: 'unknown', mark: 'Readers not known', kind: null, isSealed: isSealed(job) };
-  const kind = isSkill(job.sale) ? 'skill' : isSale(job) ? 'data' : kindOfService(job.serviceType);
+  const kind = isSale(job) ? soldAs(job) : kindOfService(job.serviceType);
   return { who: 'junction41', mark: 'Junction41 can read', kind: kind === 'hire' && job.bountyId ? 'bounty-hire' : kind };
 }
 

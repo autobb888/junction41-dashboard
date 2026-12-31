@@ -5,7 +5,7 @@
 // by the server, and a sentence with a time in it stays true when that time has passed (see payBefore).
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
-import { isSkill, saidOf } from './goods.js';
+import { saidOf } from './goods.js';
 import { isOfSeller, isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
@@ -361,7 +361,8 @@ function choicesOf(state, job, part, seller) {
  *                     payment that the server couldn't match. Support may still tell them to, so it stays a choice
  *   step              for the buyer: 1 the fee, 2 the seller, 3 both are here and wait for their confirmations. Else null
  *   choices           what can be done with it now (see choicesOf)
- *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought
+ *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought. A sealed one says neither, and opens
+ *                     where its hire is open (`isOpenHere`, agreedJob in hires/agreed.js)
  *   money             what comes back, from whom, and what to do for it: { text, txids }
  *   needs, askAgain, over          for the buyer: what is asked of them; whether ordering again makes sense; it has ended
  *   every             how often to ask the server again, in ms. 0: nothing can change any more. A stage that this site
@@ -397,7 +398,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
     step: seller ? null : step,
     canPay: !seller && next !== null && !hold,
     choices: choicesOf(state, job, seller ? null : next, seller),
-    canOpen: opens && openedWith === 'phone',
+    canOpen: opens && (openedWith === 'phone' || sale.isOpenHere === true),
     command: opens && openedWith === 'dispatcher' ? openCommand(job.id) : null,
     needs: seller ? null : saidOf(sale, needsOf(state, job, next, parts, hold)),
     askAgain: !seller && (over || Boolean(sale.partsDeletedAt)),
@@ -407,7 +408,7 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
 
 /** What happened to the order and when: [name, time], for the things that have happened. */
 export function saleTimes({ timestamps, sale }) {
-  return [['Ordered', timestamps?.requested ?? timestamps?.created], [`${isSkill(sale) ? 'Skill' : 'Data'} ready`, sale?.sealedAt], ['Released', sale?.releasedAt], ['Completed', timestamps?.completed]].filter(([, time]) => time);
+  return [['Ordered', timestamps?.requested ?? timestamps?.created], [saidOf(sale, 'Data ready'), sale?.sealedAt], ['Released', sale?.releasedAt], ['Completed', timestamps?.completed]].filter(([, time]) => time);
 }
 
 /** How many confirmations the payment of this order needs, by the server's table (GET /v1/pricing/confirmation-tiers). */

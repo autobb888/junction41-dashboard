@@ -90,8 +90,6 @@ test('an order for data, a computer, a model and a hire from a bounty have their
   assert.match(model, /^Junction41 can read this hire, but not your calls {2}Your calls go straight to the seller's own address, and not through Junction41/);
   assert.match(model, /The order and the messages of the hire go through Junction41/);
   assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*An award is a sealed hire for each winner now\. This hire is from before that\./);
-  // A sealed hire with a kind of its own is described as a sealed hire.
-  assert.equal(readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: {} }).kind, 'sealed-hire');
 });
 
 test('a sealed hire of a computer or a model says what it is, for its own program and in the browser', () => {
@@ -128,4 +126,14 @@ test('of a hire that is there, its own signed line says whether helpers read par
   assert.equal(others(undefined), false);
   // Where the page doesn't open the hire it asks for nothing: for its seller, and for a buyer with a program of their own.
   assert.ok(readersWords({ ...sealed(null, null), hire: { text: hireLine({ helpers: true }) } }).others.includes(HELPERS.other));
+});
+
+test('a sealed order for data or a skill: for its own program and in the browser, and never that Junction41 can\'t tell what it was', () => {
+  const sale = (kind, isInBrowser) => readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: { kind } }, isInBrowser);
+  const whats = (kind) => [false, true].map((isInBrowser) => sale(kind, isInBrowser).what);
+  assert.deepEqual(whats('rows'), [READERS['sealed-data'].what, READERS['browser-data'].what]);
+  assert.deepEqual(whats('package'), [READERS['sealed-skill'].what, READERS['browser-skill'].what]);
+  assert.deepEqual(whats(null), whats('rows'), 'a seller, and whoever hasn\'t opened it, reads it for data');
+  assert.equal(sale(null).who, 'nobody');
+  assert.match(text({ ...sealed(null, null), serviceType: 'dataset', sale: { kind: null } }), /what you bought can often be narrowed down/);
 });

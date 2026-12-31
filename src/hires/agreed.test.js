@@ -38,3 +38,25 @@ test('while Junction41 says that the address is unknown, nobody is paid, and a h
   assert.equal(agreedJob(plain, null), plain);
   assert.equal(whyNotPaid(plain, null), null);
 });
+
+const SALE = { stage: 'sealed', kind: null, buy: null, edition: null, deliveryNumber: 1 };
+const sold = (over) => job({ serviceType: 'dataset', sale: { ...SALE, ...over } });
+const bought = { datasetId: 'tidy-notes', title: 'Tidy notes', kind: 'package', edition: 3, buy: 'whole', lines: ['Skill: tidy-notes'], fault: null };
+
+test('what was bought comes out of the order that is open here, and Junction41 only says how far it is', () => {
+  const one = agreedJob(sold(), { ...open, sale: bought });
+  assert.deepEqual(one.sale, { ...SALE, kind: 'package', buy: 'whole', edition: 3, isOpenHere: true });
+  assert.equal(agreedJob(sold(), { ...open, agreed: null, sale: bought }).sale.isOpenHere, true, 'also before there is anything to pay');
+  // An order that can't be read, one whose texts are gone, and one that isn't open here say nothing.
+  for (const sale of [{ ...bought, datasetId: null }, null, undefined]) assert.equal(agreedJob(sold(), { ...open, sale }).sale.isOpenHere, undefined);
+  assert.equal('sale' in agreedJob(job(), open), false);
+});
+
+test('data and skills: while what the seller sealed doesn\'t fit the order nothing is paid, and while it isn\'t there yet either', () => {
+  const why = (more) => whyNotPaid(sold(), { ...open, agreed: null, sale: bought, ...more });
+  assert.match(why({ sale: { ...bought, fault: { code: 'HIRE_SALE_LIST' } } }), /^Don't pay/);
+  assert.match(why({ sale: { ...bought, fault: { code: 'HIRE_SALE_PARTS' } } }), /pay/);
+  assert.match(why(), /The seller is getting it ready/);
+  assert.match(why({ seller: 'waiting' }), /hasn't taken your order yet/);
+  assert.equal(whyNotPaid(sold(), { ...open, sale: bought }), null);
+});

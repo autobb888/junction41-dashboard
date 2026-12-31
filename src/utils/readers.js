@@ -26,7 +26,7 @@ export function sayReaders({ kind, sovguard, who, isSealed, runBy, helpers }) {
 }
 
 /** The same hire where its buyer opens it on this website. A model needs a program that calls it, so its hire is never one of the page. */
-const HERE = { 'sealed-hire': 'browser-hire', 'sealed-computer': 'browser-computer' };
+const HERE = { 'sealed-hire': 'browser-hire', 'sealed-computer': 'browser-computer', 'sealed-data': 'browser-data', 'sealed-skill': 'browser-skill' };
 
 /** `isInBrowser`: a sealed hire that its buyer opens on this website. */
 export function readersWords(job, isInBrowser = false) {

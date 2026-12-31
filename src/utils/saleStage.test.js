@@ -691,3 +691,18 @@ test('an order that was signed with a command on this website opens with the pho
   assert.equal(SKILL_WORDS, 'Deliver the skill named in this order.');
   for (const words of ['Apples', null, undefined]) assert.equal(at(words).openedWith, 'dispatcher');
 });
+
+test('a sealed order: Junction41 doesn\'t say what it is, so both are named; it opens only where its hire is open, and no program is named for it', () => {
+  const nothing = { kind: null, sale: null, sealTo: null, edition: null, editionSha256: null, buy: null, rows: null, bytes: null, price: null, hire: null };
+  for (const stage of EVERY_STAGE) for (const bySeller of [false, true]) {
+    const job = saleJob(stage, { sale: nothing, datasetTerms: undefined });
+    const view = saleView(job, { seller: bySeller });
+    assert.deepEqual([view.canOpen, view.command, view.openedWith], [false, null, null], stage);
+    for (const text of [view.title, view.needs ?? '', ...view.words, ...saleTimes(job).map(([name]) => name)]) assert.doesNotMatch(text, /\bdata(set)?\b(?! or skill)|or skill or skill|dispatcher only|null|undefined/i, stage);
+  }
+  assert.equal(buyer('sealed', { sale: nothing }).needs, 'Pay for your data or skill');
+  const here = { ...nothing, kind: 'package', isOpenHere: true };
+  assert.deepEqual([buyer('released', { sale: here }).canOpen, seller('released', { sale: here }).canOpen], [true, false]);
+  assert.equal(buyer('released', { sale: { ...here, partsDeletedAt: at(-1) } }).canOpen, false);
+  assert.equal(buyer('released', { sale: here }).needs, 'Open your skill, then confirm or dispute');
+});

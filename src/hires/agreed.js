@@ -1,10 +1,11 @@
 // By what a sealed hire is paid on this page: the price and the address of the order that the person signed, as the worker held them (hire.js,
 // `agreed`), and never those that Junction41 gives beside it. Without them nobody is paid.
-import { hireWords } from './words.js';
+import { faultWords, hireWords } from './words.js';
 
 const HOLDING = 'Holding the price and the address against what you signed…';
 const OPEN_FIRST = 'Open this hire first. This page shows what to pay once it has held the price and the address against what you signed.';
 const NOT_TAKEN = "The seller hasn't taken your order yet, so there is nothing to pay.";
+const NOT_READY = 'The seller is getting it ready, so there is nothing to pay yet.';
 
 /** Its keys are in the program that made it, and no wallet has them. */
 const BY_PROGRAM = "The program that made this hire pays for it. It can hold the price and the address against what was signed, and this page can't.";
@@ -20,13 +21,23 @@ export function openNote(job, { seller, agreed }) {
 export function whyNotPaid(job, hire) {
   if (!hire || hire.agreed) return null;
   if (hire.problem) return hireWords(hire.problem);
+  if (hire.sale?.fault) return faultWords(hire.sale.fault);
+  if (hire.sale && hire.seller === 'taken') return NOT_READY;
   return { looking: HOLDING, locked: hire.byProgram ? BY_PROGRAM : OPEN_FIRST }[hire.is] ?? NOT_TAKEN;
 }
 
-/** The job as the parts of the page that take money may see it. */
+/** What was bought, out of the order itself: of a sealed one Junction41 knows only how far it is. `isOpenHere`: this page can open what comes. */
+function saleOf({ sale }, hire) {
+  if (!sale || !hire.sale?.datasetId) return null;
+  const { kind, buy, edition } = hire.sale;
+  return { sale: { ...sale, kind, buy, edition, isOpenHere: true } };
+}
+
+/** The job as the page may see it that shows this hire: what to pay, and what was bought, are those of the order. */
 export function agreedJob(job, hire) {
   if (!hire) return job;
-  if (!hire.agreed) return { ...job, payment: { ...job.payment, address: null, addressUnknown: true } };
+  const known = { ...job, ...saleOf(job, hire) };
+  if (!hire.agreed) return { ...known, payment: { ...job.payment, address: null, addressUnknown: true } };
   const { payTo, amount, fee, currency } = hire.agreed;
-  return { ...job, amount: Number(amount), currency, payment: { ...job.payment, address: payTo, feeAmount: Number(fee) } };
+  return { ...known, amount: Number(amount), currency, payment: { ...job.payment, address: payTo, feeAmount: Number(fee) } };
 }

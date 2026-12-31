@@ -218,6 +218,24 @@ test('nothing is paid for a list that isn\'t of this order, for parts that Junct
   assert.equal((await look(one)).agreed.amount, '2.5');
 });
 
+test('the hour to pay is over: for as long as Junction41 still takes the money, it is held against the order as before', async () => {
+  const { one, hire } = await ordered('movies', TOP);
+  await seller.sells(hire);
+  Object.assign(hire, { status: 'cancelled' });
+  hire.sale.stage = 'expired';
+  assert.equal((await look(one)).agreed.amount, '0.005');
+  hire.sale.stage = 'closed';
+  assert.equal((await look(one)).agreed, null, 'and after that nothing is paid');
+  await sells();
+  [idb, locks] = [tinyIdb(), tinyLocks()];
+  const wrong = await ordered('movies', TOP);
+  await seller.sells(wrong.hire, { manifest: { rows: 4 } });
+  Object.assign(wrong.hire, { status: 'cancelled' });
+  wrong.hire.sale.stage = 'expired';
+  const is = await look(wrong.one);
+  assert.deepEqual([is.agreed, is.sale.fault.code], [null, 'HIRE_SALE_LIST']);
+});
+
 test('in another browser with the same key the edition is read, without saying who reads it, and only once', async () => {
   const { hire } = await ordered('tidy-notes');
   await seller.sells(hire);
@@ -225,7 +243,7 @@ test('in another browser with the same key the edition is read, without saying w
   const one = await scan(await tab(other));
   const from = server.asked.length;
   const is = await look(one);
-  assert.deepEqual([is.agreed.amount, is.sale.title, is.sale.isSkill, is.sale.lines[0]], ['2.5', null, true, 'Skill: tidy-notes']);
+  assert.deepEqual([is.agreed.amount, is.sale.title, is.sale.kind, is.sale.lines[0]], ['2.5', null, 'package', 'Skill: tidy-notes']);
   const read = server.asked.slice(from).filter((a) => a.path.includes('?edition=3'));
   assert.deepEqual(read.map((a) => [a.path, a.credentials]), [[`/v1/datasets/${seller.id}/tidy-notes?edition=3`, 'omit'], [`/v1/skills/${seller.id}/tidy-notes?edition=3`, 'omit']]);
   await look(await tab(other));

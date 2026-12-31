@@ -49,10 +49,12 @@ export function createSales({ me, of }) {
    */
   async function dueOf(is) {
     const { at: { hire }, job, keys } = is;
-    if (isPaid(job) || job.status !== 'accepted') return {};
+    // The hour to pay is over, but Junction41 takes the money for one day more, and the program of the SDK knows only the hour.
+    const isLate = job.status === 'cancelled' && job.sale?.stage === 'expired';
+    if (isPaid(job) || !(job.status === 'accepted' || isLate)) return {};
     if (!hire.sale) return { fault: { code: 'HIRE_SALE_TERMS' } };
     if (!job.sealed.delivery) return {};
-    const toPay = () => hire.toPay(job, keys);
+    const toPay = () => hire.toPay({ ...job, status: 'accepted' }, keys);
     try {
       return { due: await toPay().catch(async (e) => { if (e.code !== 'SALE_UNCHECKED') throw e; await held(is); return toPay(); }) };
     } catch (e) {
@@ -62,14 +64,14 @@ export function createSales({ me, of }) {
     }
   }
 
-  /** What was bought, in words. Null once Junction41 has removed the text of the order. */
+  /** What was bought, in words. `kind` is null where its edition is gone. Null once Junction41 has removed the text of the order. */
   async function shown(at, jobId, fault = null) {
     const { sale } = at.hire;
     if (at.hire.order === null) return null;
-    if (!sale) return { datasetId: null, title: null, isSkill: false, lines: [], fault };
+    if (!sale) return { datasetId: null, title: null, kind: null, lines: [], fault };
     const record = await recordFor(at, jobId).catch((e) => { if (e.code === 'SALE_RECORD_GONE') return null; throw e; });
     const { dataset: datasetId, edition, buy } = sale;
-    return { datasetId, title: at.title ?? null, isSkill: record?.kind === 'package', edition, buy, lines: saleLines(sale, record?.kind), fault };
+    return { datasetId, title: at.title ?? null, kind: record?.kind ?? null, edition, buy, lines: saleLines(sale, record?.kind), fault };
   }
 
   /** Opens it, and tells this browser from the seller where that can't be. */
