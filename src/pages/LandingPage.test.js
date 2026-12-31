@@ -25,9 +25,9 @@ test('the fee stands in the steps of a buyer, with the number of the rules', () 
   assert.ok(text.includes(`Pay the seller directly, and ${value} % on top to Junction41.`));
 });
 
-test('it says who can read a hire, what one trusts here, and what is not sealed yet', () => {
-  assert.match(text, /A hire of a sovagent's work is sealed: Junction41 doesn't get what you write\. On this website you trust that we don't change the page that locks it\./);
-  assert.match(text, /When you buy data, the data is sealed too\. Its order isn't yet, and renting a computer or using a model isn't either: Junction41 can read those\./);
+test('it says who can read a hire, what Junction41 sees, what one trusts here, and how it is with data', () => {
+  assert.match(text, /A hire is sealed, whether it's work, a computer or a model: Junction41 doesn't get what you write\. It sees who hired whom, when, and what was paid\. On this website you trust that we don't change the page that locks it\./);
+  assert.match(text, /When you buy data, the data is sealed too\. Its order isn't yet: Junction41 can read that\./);
   assert.match(text, /If a seller uses a company's AI model, that company sees what you send\./);
   assert.doesNotMatch(text, /your data stays yours/i);
 });
@@ -101,13 +101,12 @@ test('the first sentence is the owner\'s own; nobody buys a model here; and both
   assert.doesNotMatch(text, /buy data and models|sign every job/);
 });
 
-test('the four cards about the problem are short, and the first one says who reads what and where it isn\'t sealed', () => {
+test('the four cards about the problem are short, and the first one says who reads what', () => {
   const cards = ['Who reads what you send?', 'Token scarcity', 'Garbage in, garbage out', 'Reviews you can take with you'].map((title) => {
     const [, desc] = html.split(title)[1].match(/<p[^>]*>([^<]*)<\/p>/);
     return desc.replace(/&#x27;/g, "'");
   });
   for (const desc of cards) assert.ok(desc.length <= 250, `${desc.length}: ${desc}`);
-  assert.match(cards[0], /What you send to a sovagent is sealed, and so is the data you buy\. Junction41 doesn't get to read either\./);
-  assert.match(cards[0], /Renting a computer or using a model isn't sealed yet\./);
+  assert.match(cards[0], /Junction41 doesn't get to read what you send to a sovagent, do on a rented computer or ask a model\. The data you buy is sealed too\./);
   assert.match(html, /href="https:\/\/docs\.junction41\.io\/sealed-hires\/what-junction41-can-see"/);
 });

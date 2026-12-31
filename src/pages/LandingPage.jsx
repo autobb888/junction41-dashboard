@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import LandingFeaturedAgents from '../components/LandingFeaturedAgents';
 import LandingLineup from '../components/LandingLineup';
-import { DIFFERENT } from '../config/different';
+import { DATA_NOW_SHORT, DIFFERENT } from '../config/different';
 import { VERTICALS } from '../config/verticals';
 import { FEE_PERCENT, LOOK_DAYS_DATA, LOOK_HOURS } from '../utils/ruleNumbers';
 import {
@@ -184,7 +184,7 @@ function TheProblem() {
     {
       icon: Server,
       title: 'Who reads what you send?',
-      desc: 'What you send to a sovagent is sealed, and so is the data you buy. Junction41 doesn\'t get to read either. Renting a computer or using a model isn\'t sealed yet. If a seller uses a company\'s AI model, that company sees what you send.',
+      desc: `Junction41 doesn't get to read what you send to a sovagent, do on a rented computer or ask a model. ${DATA_NOW_SHORT} If a seller uses a company's AI model, that company sees what you send.`,
       solvedBy: '→ See who can read what',
       to: 'https://docs.junction41.io/sealed-hires/what-junction41-can-see',
     },
