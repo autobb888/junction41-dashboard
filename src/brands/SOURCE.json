@@ -2,7 +2,7 @@
   "from": "j41-sovagent-sdk/src/brands",
   "files": {
     "counts.ts": "3f3b300e2226220afecbed6240b35b8d0ad5611545e0096f1c21876439f95a0d",
-    "form.ts": "6a9a7768d78bda79a8cec6c764a9e309e2ac57e133b8983a70e70bae9898c07b",
+    "form.ts": "77ad3ddc0e0f686cf26122994fed8a1e30d1d7c4ce799a52d4fb1ee10f19363e",
     "index.ts": "bcaff2b57b6eb0277a96d865e762f5fe4da2b23950996ad3701ad07392d22de2"
   }
 }

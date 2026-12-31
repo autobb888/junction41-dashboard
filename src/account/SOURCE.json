@@ -1,0 +1,9 @@
+{
+  "from": "j41-sovagent-sdk/src/account",
+  "files": {
+    "content.ts": "2b5fa594e2d9c27df24fe6c19d2c1f01b04074689cef8373c93202b4d7076164",
+    "form.ts": "5abf0a0f27830d7d50df48f0480128f931f110087571d17326299e2c0db2f9e4",
+    "index.ts": "43c61600928d7db8e77d9fea2424d5a6939f75258d42236bf8680f736384f502",
+    "receipt.ts": "fc643bda854676826da845387c18b691b60a2e1d44437b4abd5521d15f166c0e"
+  }
+}

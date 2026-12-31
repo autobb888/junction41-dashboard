@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-for (const folder of ['brands', 'hires/sdk', 'offers', 'rules', 'sovskills']) {
+for (const folder of ['account', 'brands', 'hires/sdk', 'keys', 'offers', 'rules', 'sovskills']) {
   test(`src/${folder} holds the files SOURCE.json names, unchanged, and no other`, () => {
     const root = fileURLToPath(new URL(`./${folder}/`, import.meta.url));
     const read = (name) => fs.readFileSync(path.join(root, name));
