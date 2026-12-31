@@ -7,7 +7,7 @@ import { loadModule } from '../test-utils/loadModule.js';
 import { hireLine } from '../test-utils/hireLine.js';
 
 const { readersWords, sayReaders } = await loadModule('utils/readers.js');
-const { HELPERS } = await loadModule('readers/index.ts');
+const { HELPERS, READERS } = await loadModule('readers/index.ts');
 const HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper that the seller's program names. So Junction41 can see that the helper works on your hire.`;
 const CANT_SAY = "This page can't say who can read this hire";
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
@@ -86,10 +86,27 @@ test('an order for data, a computer, a model and a hire from a bounty have their
   assert.doesNotMatch(skill, /\bdata\b/);
   assert.equal(readersWords({ ...open, serviceType: 'dataset' }).short, 'Junction41 can read this hire'); // a dataset that isn't sold as data
   assert.match(text({ ...open, serviceType: 'gpu-rental' }), /has the login to the computer/);
-  assert.match(text({ ...open, serviceType: 'api-endpoint' }), /not your calls to the seller's own address.*can read them on the way/);
+  const model = text({ ...open, serviceType: 'api-endpoint' });
+  assert.match(model, /^Junction41 can read this hire, but not your calls  Your calls go straight to the seller's own address, and not through Junction41/);
+  assert.match(model, /The order and the messages of the hire go through Junction41/);
   assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*An award is a sealed hire for each winner now\. This hire is from before that\./);
   // A sealed hire with a kind of its own is described as a sealed hire.
   assert.equal(readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: {} }).kind, 'sealed-hire');
+});
+
+test('a sealed hire of a computer or a model says what it is, for its own program and in the browser', () => {
+  const kinds = (serviceType) => [false, true].map((isInBrowser) => readersWords({ ...sealed(null, null), serviceType }, isInBrowser).what);
+  assert.deepEqual(kinds('gpu-rental'), [READERS['sealed-computer'].what, READERS['browser-computer'].what]);
+  assert.deepEqual(kinds('agent'), [READERS['sealed-hire'].what, READERS['browser-hire'].what]);
+  // A browser can't use a model: that hire is one of a program, whoever looks at it.
+  assert.deepEqual(kinds('api-endpoint'), [READERS['sealed-model'].what, READERS['sealed-model'].what]);
+  const computer = readersWords({ ...sealed(null, null), serviceType: 'gpu-rental' }, true);
+  assert.deepEqual([computer.lock, computer.who], ['closed', 'nobody']);
+  assert.match(computer.others.join(' '), /The owner of the computer, who can see what you do there/);
+  assert.match(text({ ...sealed(null, null), serviceType: 'api-endpoint' }), /whose program reads your calls and sees your internet address/);
+  // With SovGuard on, the lock is open there too.
+  assert.deepEqual(says({ ...sealed('j41', null), serviceType: 'gpu-rental' }), ["Junction41's SovGuard reads what comes in to the buyer", 'open', 'sovguard']);
+  assert.deepEqual(says({ ...sealed('x', null), serviceType: 'gpu-rental' }), [CANT_SAY, null, 'unknown']);
 });
 
 test('a kind alone', () => {

@@ -70,7 +70,7 @@ for (const [place, props, readers, writes, opens] of [
   ['components/ProfileSetupForm.jsx', { onDone() {} }, "Everybody can read this, Junction41's server too", 'textarea'],
   ['pages/RegisterAgentPage.jsx', {}, "Everybody can read this, Junction41's server too", 'textarea'],
   ['pages/MyServicesPage.jsx', {}, "Everybody can read this, Junction41's server too", 'textarea', 'Add Service'],
-  ['components/ApiAccessRequest.jsx', {}, "Junction41 can read what goes through it, but not your calls to the seller's own address", 'input'],
+  ['components/ApiAccessRequest.jsx', {}, 'No server of Junction41 can read this hire', 'input'],
 ]) {
   test(`${place} says it beside what one writes`, async () => {
     const m = (await loadForMount(place, { stubs: STUBS }))(props);
@@ -83,7 +83,8 @@ for (const [place, props, readers, writes, opens] of [
   });
 }
 
-test("a model on a seller's page says what Junction41 can read of its use", async () => {
+test("a model on a seller's page says that no server of Junction41 reads its use, and that the seller does", async () => {
   const html = (await loadForRender('components/ApiEndpointPanel.jsx'))({ service: { id: 's', price: 1, currency: 'VRSCTEST', modelPricing: [] }, sellerVerusId: 'iS' });
-  assert.match(summary(html), /not your calls to the seller's own address/);
+  assert.equal(summary(html), 'No server of Junction41 can read this hire');
+  assert.match(words(html), /Your calls go straight to the seller's own address, and not through Junction41\..*whose program reads your calls and sees your internet address/);
 });

@@ -33,10 +33,15 @@ const GUARDED = {
 /** What is hired, as the sentences call it. A dataset without a catalog is a hire like any other (isSale). */
 export const kindOfService = (serviceType) => own({ 'gpu-rental': 'computer', 'api-endpoint': 'model' }, serviceType) ?? 'hire';
 
+/** A computer that is rented. */
+export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
+/** What the buyer gets and says yes to, in the middle of a sentence: the phone calls it the same. */
+export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' ? 'the work' : 'what you got');
+
 /** Who can read this hire, by its own data: { who, mark, kind, sovguard }. Without a `kind` this page can't say it. Never a guess. */
 export function readersOf(job) {
   const side = isSealed(job) ? guarded(job) : null;
-  if (side) return { ...GUARDED[side], kind: 'sealed-hire', sovguard: side };
+  if (side) return { ...GUARDED[side], kind: `sealed-${kindOfService(job.serviceType)}`, sovguard: side };
   // Somebody who isn't in the hire gets it without the buyer, and without a word on whether it is sealed.
   if (isSealed(job) || !isThing(job) || !job.buyerVerusId) return { who: 'unknown', mark: 'Readers not known', kind: null, isSealed: isSealed(job) };
   const kind = isSkill(job.sale) ? 'skill' : isSale(job) ? 'data' : kindOfService(job.serviceType);

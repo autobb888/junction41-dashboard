@@ -25,8 +25,11 @@ export function sayReaders({ kind, sovguard, who, isSealed, runBy, helpers }) {
   return { ...words, others, who: who ?? { yes: 'junction41', no: 'nobody', sovguard: 'sovguard' }[words.junction41] };
 }
 
+/** The same hire where its buyer opens it on this website. A model needs a program that calls it, so its hire is never one of the page. */
+const HERE = { 'sealed-hire': 'browser-hire', 'sealed-computer': 'browser-computer' };
+
 /** `isInBrowser`: a sealed hire that its buyer opens on this website. */
 export function readersWords(job, isInBrowser = false) {
   const readers = readersOf(job);
-  return sayReaders({ ...readers, ...(isInBrowser && readers.kind === 'sealed-hire' && { kind: 'browser-hire' }), runBy: job?.runBy, helpers: areAllowed(job) });
+  return sayReaders({ ...readers, ...(isInBrowser && HERE[readers.kind] && { kind: HERE[readers.kind] }), runBy: job?.runBy, helpers: areAllowed(job) });
 }

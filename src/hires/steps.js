@@ -4,7 +4,7 @@
 import { failure, fetchBody, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { codeOf } from './codes.js';
 import { createPhone } from './phone.js';
-import { checkStepRequest, stepWithoutKey } from './sdk/browser-hire/index.ts';
+import { checkStepRequest, orderKindOf, stepWithoutKey } from './sdk/browser-hire/index.ts';
 import { canStep } from './sdk/hires/places.ts';
 import { hireAmount } from './sdk/sealed-hire/format/fields.ts';
 import { listingTermsHash } from './sdk/sealed-hire/format/listing.ts';
@@ -180,6 +180,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     }
     const asked = await phone.ask(store, kept(jobId), {
       body: { action, jobId, text: step.text, ...BESIDE[action]?.(step.more), ...(review && { review: reviewBody(review) }) },
+      kind: is.locked ? orderKindOf(job.serviceType) : is.at.hire.kind,
       check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about, review && { ...review, isPublic: job.payment?.kind !== 'shielded' }),
       page: { action, ...(review && { review }) }, rest: { commit: step.commit },
     });

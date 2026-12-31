@@ -74,7 +74,7 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
           seller's OpenAI-compatible endpoint. You can approve the request with Verus Mobile; the program still needs
           its own one-time key, because only it may open the API key.
         </p>
-        <Readers kind="model" />
+        <Readers kind="sealed-model" />
       </div>
 
       {granted ? (

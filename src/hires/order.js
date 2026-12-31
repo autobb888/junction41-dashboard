@@ -1,4 +1,4 @@
-// The order of a sovagent's work, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
+// The order of a sovagent's work or of a computer, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
 // are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
 import { keepsAccountSovguard } from '../account/form.ts';
 import { failure, fetchBody, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
@@ -55,6 +55,13 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     return { from, says: { facts, helpers: from.helpers, ...Object.fromEntries(SEEN.map((name) => [name, from[name]])) } };
   }
 
+  /** The same to hire them from this page. What calls a model is a program, and the key for the calls has to end up there. */
+  async function readToHire(mine, which) {
+    const is = await read(mine, which);
+    if (is.from.kind === 'model') throw failure('MODEL_NEEDS_PROGRAM');
+    return is;
+  }
+
   /** The one who is awarded a bounty, as they are now. What they are paid and hired for is what the poster signed, and nothing else that Junction41 says of it. */
   async function readWinner(mine, { bountyId, applicantId }) {
     const path = `/v1/bounties/${inPath(bountyId)}`;
@@ -71,7 +78,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   }
 
   /** What the page shows before anybody orders, or awards. */
-  const look = async (which) => (await read(await me(), which)).says;
+  const look = async (which) => (await readToHire(await me(), which)).says;
   const winner = async (which) => (await readWinner(await me(), which)).says;
 
   /**
@@ -88,7 +95,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
 
     const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: Boolean(helpers), ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
     const { is, page, ...more } = how;
-    return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
+    return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, kind: from.kind, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
       .catch((e) => {
         if (e.status === 404) throw failure('BEING_UPDATED');
         throw helpers && e.code === 'HIRE_LINE_NOT_YET' ? failure('HELPERS_NOT_YET') : e; // a Junction41 from before there were helpers
@@ -100,7 +107,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     const mine = await me();
     const { store } = mine;
     return make(mine, seen, {
-      readNow: () => read(mine, { serviceId, seller }), what: { text: draft.text, deadline }, helpers: draft.helpers,
+      readNow: () => readToHire(mine, { serviceId, seller }), what: { text: draft.text, deadline }, helpers: draft.helpers,
       how: { is: { action: 'order' }, rest: { serviceId, draft: await store.lock(toBytes(draft)) } },
     });
   }

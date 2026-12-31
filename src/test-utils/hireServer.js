@@ -111,8 +111,8 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
   }
 
   /** Who the two are, as the phone's lines say it. `server.about` changes it. */
-  const aboutOf = ({ name, owner }) => ({
-    sellerName: `${name}@`, buyerName: idOf('a buyer') === server.person ? 'a buyer@' : null, warning: null,
+  const aboutOf = ({ name, owner, kind }) => ({
+    sellerName: `${name}@`, buyerName: idOf('a buyer') === server.person ? 'a buyer@' : null, warning: null, kind,
     runBy: owner ? { host: idOf('harbor'), hostName: 'harbor@', owner: owner.id, ownerName: `${owner.name}@`, says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: null } : null, ...server.about,
   });
 
@@ -234,7 +234,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     const [amount, currency] = field('Amt').split(' ');
     const { payment, ...more } = hire.view;
     return structuredClone({
-      id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, status: hire.status, signedSteps: true,
+      id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, serviceType: hire.seller.serviceType, status: hire.status, signedSteps: true,
       deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
       terms: hire.terms, hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
       payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), platformFeeAddress: FEE_R, verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
@@ -267,6 +267,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       if (there) return there.frame === body.frame ? { body: { data: { no: there.no } } } : refusal(409, 'FRAME_NUMBER_TAKEN');
       return { status: 201, body: { data: hire.add(server.person, { frame: body.frame }) } };
     }
+    if (`${method} ${rest}` === 'POST /compute-edge/attach') return hire.relay ? { body: { ...hire.relay } } : refusal(409, 'COMPUTE_EDGE_NOT_OPEN'); // without `data` around it
     if (`${method} ${rest}` === 'POST /end-session') return hire.status === 'in_progress' ? { body: { data: { jobId: hire.id, status: 'end_session_requested' } } } : refusal(400, 'INVALID_STATUS');
     if (`${method} ${rest}` === 'POST /reject-delivery') {
       if (hire.status !== 'delivered') return refusal(400, 'INVALID_STATUS');

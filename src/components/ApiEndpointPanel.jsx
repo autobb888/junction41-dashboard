@@ -66,7 +66,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
         <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>{`You pay the seller ${service.price} ${service.currency} first, and ${FEE_PERCENT} % on top to Junction41. Each call takes what its tokens cost from the ${service.price} ${service.currency}.`}</p>
       )}
 
-      <div style={{ marginBottom: 12 }}><Readers kind="model" runBy={service.runBy} /></div>
+      <div style={{ marginBottom: 12 }}><Readers kind="sealed-model" runBy={service.runBy} /></div>
 
       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>

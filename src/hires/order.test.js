@@ -393,7 +393,7 @@ test('who the seller is, who runs them and what is warned about: the page gets i
   server.about = { warning: WARNING, runBy: { host: idOf('harbor'), hostName: 'harbor@', owner: seller.owner.id, ownerName: 'an owner@', says: 'harbor@ runs this sovagent.', warning: null, ownerWarning: OWNER_WARNING } };
   const one = await withKey();
   const asked = await order(one);
-  assert.deepEqual(asked.about, { sellerName: 'a run one@', buyerName: 'a buyer@', ...server.about });
+  assert.deepEqual(asked.about, { sellerName: 'a run one@', buyerName: 'a buyer@', kind: 'work', ...server.about });
   assert.deepEqual(asked.lines.filter((l) => /^(You hire|Run by|Warning|Paid to)/.test(l)), [
     `You hire: a run one.VRSCTEST@ (${seller.id.slice(0, 10)}…)`, `Run by: harbor.VRSCTEST@ (${idOf('harbor').slice(0, 10)}…). They can read this hire.`,
     `Warning about who you hire: ${WARNING[0].text}`, `Warning about its owner: ${OWNER_WARNING[0].text}`, `Paid to: an owner.VRSCTEST@ (${seller.owner.id.slice(0, 10)}…)`,

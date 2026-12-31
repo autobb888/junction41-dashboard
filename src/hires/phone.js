@@ -18,9 +18,9 @@ const isTrouble = ({ code, status }) => code === 'UNREACHABLE' || code === 'PAYM
 
 /**
  * Who the two are, as the page shows it beside the code and as the phone's lines say it. Something that Junction41 doesn't say stays missing: then no line can be
- * made of it, and nothing is asked.
+ * made of it, and nothing is asked. `kind`: what is hired, as this browser read it and not as Junction41 says it.
  */
-const aboutOf = (given) => given && { sellerName: given.sellerName, buyerName: given.buyerName, runBy: given.runBy, warning: given.warning };
+const aboutOf = (given, kind) => given && { sellerName: given.sellerName, buyerName: given.buyerName, runBy: given.runBy, warning: given.warning, kind };
 
 /** `check(deeplink, about)` is one of the SDK's: it throws where the request isn't the one, and else gives the lines. */
 function held(check, deeplink, about) {
@@ -42,14 +42,14 @@ function held(check, deeplink, about) {
 export function createPhone({ locks, now }) {
   const shown = ({ page, deeplink, lines, about, savingSince }) => ({ is: 'asked', ...page, deeplink, lines, about, ...(savingSince && { isSaving: true }) });
 
-  /** `page` goes to the page each time, `rest` stays here. Null: this very text was signed and done before. */
-  async function ask(store, name, { body, reads = READS, check, page, rest }) {
+  /** `kind`: what is hired. `page` goes to the page each time, `rest` stays here. Null: this very text was signed and done before. */
+  async function ask(store, name, { body, kind, reads = READS, check, page, rest }) {
     const asking = jsonBody(body);
     const headers = { ...asking.headers, 'X-J41-Reads': reads };
     const given = await fetchWithin(`${RAIL}/challenge`, { method: 'POST', ...asking, headers, ms: PRESS_LIMIT_MS });
     if (body.jobId && !given.challengeId) return null;
     if (!given.deeplink) throw failure('SIGN_REQUEST_WRONG', { field: 'request' });
-    const about = aboutOf(given.about);
+    const about = aboutOf(given.about, kind);
     const { challengeId, deeplink } = given;
     const made = { ...rest, page, reads, challengeId, deeplink, lines: held(check, deeplink, about), about, at: now(), until: now() + ASKED_MS };
     await store.put(name, made);

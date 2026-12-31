@@ -2,10 +2,11 @@
 // from the person's key and from what Junction41 has, and nothing counts because Junction41 says so (sdk/browser-hire/hire.ts holds it against
 // what was signed). What goes out to the page is what the person reads, and never a key.
 import { failure, fetchBody, fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { createAccess } from './access.js';
 import { codeOf } from './codes.js';
 import { fetchFile, sendFile } from './files.js';
 import { readKeys } from './keysOf.js';
-import { keyNumberOf, openBuyerHire } from './sdk/browser-hire/index.ts';
+import { keyNumberOf, openBuyerHire, orderKindOf } from './sdk/browser-hire/index.ts';
 import { jobRef } from './sdk/sealed-hire/format/lines.ts';
 import { createSteps } from './steps.js';
 
@@ -67,7 +68,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     await library();
     for (const derive of all) {
       try {
-        const hire = await openBuyerHire({ network, derive, keyNumber: number, job, store: store.notes(job.jobHash), lock: (name, work) => locks.request(name, work), now: seconds });
+        const hire = await openBuyerHire({ network, derive, keyNumber: number, job, kind: orderKindOf(job.serviceType), store: store.notes(job.jobHash), lock: (name, work) => locks.request(name, work), now: seconds });
         return { hire, items: [], read: 0 };
       } catch (e) {
         if (e.code !== 'HIRE_OTHER_KEY') throw e;
@@ -123,12 +124,14 @@ export function createHires({ network, me, derives, library, locks, now }) {
 
   /** `place` says to openFile which one it is. The key stays here. */
   const filesOf = (item) => (item?.files ?? []).map(({ name, type, size }, i) => ({ name, type, size, place: { no: item.no, i } }));
-  function shownItem(item) {
+  /** The words of this message say how to get into the computer (access.js). For a person they are no words, whatever stands in them. */
+  const isAccess = (hire, { kind, isMine }) => hire.kind === 'computer' && kind === 'delivery' && !isMine;
+  function shownItem(hire, item) {
     const { type, no, at, code } = item;
     if (type === 'unread') return { type, no, at, code };
     const { by, isMine } = item;
     if (type === 'step') return { type, no, at, by, isMine, event: item.event, code };
-    return { type, no, at, by, isMine, kind: item.kind, text: item.text, files: filesOf(item), missing: item.missing, code };
+    return { type, no, at, by, isMine, kind: item.kind, ...(isAccess(hire, item) ? { text: '', isAccess: true } : { text: item.text }), files: filesOf(item), missing: item.missing, code };
   }
 
   /** The work that counts now, or why none does. */
@@ -136,7 +139,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     if (!job.sealed.delivery) return null;
     try {
       const { no, signedAt, text, files } = hire.delivery(job, keys);
-      return { no, signedAt, text, files: files.length ? filesOf(items.find((m) => m.files === files)) : [] };
+      return { no, signedAt, ...(hire.kind === 'computer' ? { text: '', isAccess: true } : { text }), files: files.length ? filesOf(items.find((m) => m.files === files)) : [] };
     } catch (e) {
       if (!/^DELIVERY_/.test(e.code)) throw e;
       return e.code === 'DELIVERY_AGAIN' && job.status !== 'delivered' ? null : { code: e.code };
@@ -161,7 +164,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return {
       is: 'open', seller, order: hire.order, owner: hire.owner, status: job.status,
       agreed: isTaken ? due ?? { payTo, amount, fee, currency } : null,
-      items: items.filter(({ no }) => no > after).map(shownItem), last: at.read,
+      items: items.filter(({ no }) => no > after).map((item) => shownItem(hire, item)), last: at.read,
       unsent: { count: isTaken ? (await hire.waiting()).length : 0, code: unsentWhy },
       delivery: isTaken ? deliveryOf(at, job, keys) : null,
       isLostThere: isTaken && hire.isLostThere,
@@ -184,8 +187,12 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return send(at, jobId);
   });
 
+  /** One that was opened before, as it was read then. */
+  const openedAt = async (jobId) => known.get(jobId) ?? (await alone(jobId, () => opened(jobId))).at;
+  const access = createAccess({ of, openedAt });
+
   async function openFile({ jobId, place }) {
-    const at = known.get(jobId) ?? (await alone(jobId, () => opened(jobId))).at;
+    const at = await openedAt(jobId);
     const entry = at.items.find(({ no }) => no === place.no)?.files?.[place.i];
     if (!entry) throw failure('FILE_NOT_FOUND');
     return { name: entry.name, blob: await fetchFile({ hire: at.hire, files: of(jobId, '/sealed-files'), entry }) };
@@ -219,5 +226,5 @@ export function createHires({ network, me, derives, library, locks, now }) {
 
   const steps = createSteps({ network, me, locks, now, of, alone, fresh, taken, send });
 
-  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, sendBack, end, steps };
+  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, access, sendBack, end, steps };
 }

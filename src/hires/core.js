@@ -1,5 +1,6 @@
 // What the worker of the sealed hires does, apart from being a worker (that is hire.worker.js). It asks Junction41 itself, and the page
-// gives it wishes and draws what comes back. No key, no secret of a hire and no sentence of an error goes out of it.
+// gives it wishes and draws what comes back. No key, no secret of a hire and no sentence of an error goes out of it, but for the key of a rented computer: that one is a
+// file for whoever pressed for it (access.js).
 import { libraryFrom } from '../sovdata/library.js';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { fromBytes, packed, toBytes, unpacked } from './bytes.js';
@@ -49,6 +50,8 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
     say: hires.say,
     sendFile: hires.putFile,
     openFile: hires.openFile,
+    access: hires.access.look,
+    accessFile: hires.access.openFile,
     sendBack: hires.sendBack,
     end: hires.end,
     steps: hires.steps.look,
