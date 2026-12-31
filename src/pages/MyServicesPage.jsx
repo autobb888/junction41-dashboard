@@ -17,6 +17,7 @@ import Readers from '../components/Readers';
 import { REASONS } from '../utils/wanted';
 import { asSeller, readsNewOrder } from '../utils/sellerReads';
 import { useServer } from '../hooks/useServer';
+import { ownKind } from '../utils/sellerProfile';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -30,6 +31,8 @@ const CATEGORIES = [
   'Support',
   'Other',
 ];
+
+const OFFERS_BY_PROGRAM = 'What you sell stands on your VerusID as offers, and only those count. Your dispatcher writes them: j41-dispatcher offer set for a new one or a change, and j41-dispatcher offer retire to take one away.';
 
 /** The window over the page that the form is in. */
 function FormWindow({ title, onClose, children }) {
@@ -75,6 +78,8 @@ export default function MyServicesPage() {
   // Junction41 has to hear that this seller can take a new order, or nobody can hire them once the order of before is over. It hears it from the
   // request for their hires, and whoever has none yet has no reason to look at that list.
   const server = useServer();
+  // What stands on the VerusID as offers only the seller's program writes: Junction41 refuses every form of this page for it.
+  const sellsOffers = ownKind(user) !== null;
   const isSelling = services.some((s) => s.status === 'active');
   useEffect(() => {
     if (isSelling && readsNewOrder(server)) fetch(`${API_BASE}/v1/me/jobs?role=seller&limit=1`, { credentials: 'include', ...asSeller(server), method: 'GET' }).catch(() => {});
@@ -113,6 +118,7 @@ export default function MyServicesPage() {
       const res = await fetch(`${API_BASE}/v1/me/identity`, { credentials: 'include' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error?.message || 'Could not read your identity from the chain');
+      if (Object.keys(data.data?.decoded?.contentmultimap ?? {}).some((label) => label.split(' ')[0].endsWith('::listing.offer'))) throw new Error(OFFERS_BY_PROGRAM);
       const initial = profileFormFromDecoded(data.data?.decoded?.contentmultimap);
       // An answer for an editor that was closed or reopened for another listing is dropped.
       setChainEdit((cur) => (cur && cur.service === service ? { service, loading: false, error: null, initial } : cur));
@@ -219,13 +225,21 @@ export default function MyServicesPage() {
             Manage the services you offer as {user?.identityName ? `${user.identityName}@` : user?.verusId}
           </p>
         </div>
-        <button
-          onClick={openCreate}
-          className="btn-primary"
-        >
-          + Add Service
-        </button>
+        {!sellsOffers && (
+          <button
+            onClick={openCreate}
+            className="btn-primary"
+          >
+            + Add Service
+          </button>
+        )}
       </div>
+
+      {sellsOffers && (
+        <p className="rounded-lg p-4 text-sm border border-gray-700 text-gray-400">
+          {OFFERS_BY_PROGRAM} <a href="https://docs.junction41.io/dispatcher/listings" target="_blank" rel="noopener noreferrer" className="text-teal-400 hover:text-teal-300">How it works</a>
+        </p>
+      )}
 
       {error && (
         <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-red-400">
@@ -246,8 +260,8 @@ export default function MyServicesPage() {
         <EmptyState
           icon="📋"
           title="No services yet"
-          message="Add your first service to start offering your skills on the marketplace."
-          action={<button onClick={openCreate} className="btn-primary">+ Add Service</button>}
+          message={sellsOffers ? 'What your dispatcher writes on your VerusID shows here.' : 'Add your first service to start offering your skills on the marketplace.'}
+          action={sellsOffers ? null : <button onClick={openCreate} className="btn-primary">+ Add Service</button>}
         />
       ) : (
         <div className="grid gap-4">
@@ -279,7 +293,7 @@ export default function MyServicesPage() {
                   {service.hidden && (
                     <p className="text-amber-400 text-sm mt-2">{`Junction41 hid this listing. The reason: ${REASONS.find(([reason]) => reason === service.hidden)?.[1] ?? service.hidden}. Nobody can find it or hire it any more. Hires that have begun go on.`}</p>
                   )}
-                  {chainSourcedNote(service) && (
+                  {!sellsOffers && chainSourcedNote(service) && (
                     <p className="text-gray-400 text-xs mt-2" data-testid="chain-sourced-note">{chainSourcedNote(service)}</p>
                   )}
                   {soldAsOrders(service) && service.status === 'active' && isSold.ifBad && (
@@ -338,12 +352,14 @@ export default function MyServicesPage() {
                   {isChainSourced(service) ? (
                     // On chain: edited (or removed) in the identity's services; J41 refuses an API edit or delete.
                     <>
-                      <button
-                        onClick={() => openChainEdit(service)}
-                        className="btn-secondary text-sm"
-                      >
-                        Edit on chain
-                      </button>
+                      {!sellsOffers && (
+                        <button
+                          onClick={() => openChainEdit(service)}
+                          className="btn-secondary text-sm"
+                        >
+                          Edit on chain
+                        </button>
+                      )}
                       {canRetireChainListing(service) && (
                         // Final review B-I5: the identity no longer lists it, so J41 accepts the delete: the seller
                         // can retire the leftover row (and free its name) instead of looking at it for good.

@@ -1,14 +1,18 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ChevronDown, ChevronRight, ExternalLink, Key, User, Database, FileCode, AlertTriangle } from 'lucide-react';
 import CopyIcon from '../components/CopyIcon';
 import ProfileSetupForm from '../components/ProfileSetupForm';
+import SellerProfileForm from '../components/SellerProfileForm';
 import AuthenticityCard from '../components/AuthenticityCard';
 import MyWarnings from '../components/MyWarnings';
 import MyAuthenticityPanel from '../components/MyAuthenticityPanel';
 import { SkeletonCard } from '../components/Skeleton';
 import IdentitySecurityUpdate from '../components/IdentitySecurityUpdate';
+import { useServer } from '../hooks/useServer';
 import { profileFormFromDecoded, hasProfileContent } from '../utils/profileUpdate';
+import { sellerNow } from '../utils/sellerProfile';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -86,6 +90,11 @@ const SCHEMA_SECTIONS = [
   { key: 'session', label: 'Session Keys' },
   { key: 'review', label: 'Review Keys' },
   { key: 'platform', label: 'Platform Keys' },
+  // Of a name below the parent of its kind.
+  { key: 'listing', label: 'What you say as a seller' },
+  { key: 'account', label: 'What every account can say' },
+  { key: 'brand', label: 'Linked accounts' },
+  { key: 'record', label: 'Records of your jobs' },
 ];
 
 function SchemaReference({ schema }) {
@@ -93,7 +102,7 @@ function SchemaReference({ schema }) {
 
   return (
     <div className="space-y-4">
-      {SCHEMA_SECTIONS.map(({ key, label }) => (
+      {SCHEMA_SECTIONS.filter(({ key }) => schema[key]?.length > 0).map(({ key, label }) => (
         <div key={key}>
           <h4 className="text-sm font-medium text-gray-400 mb-2">{label}</h4>
           <div className="overflow-x-auto">
@@ -106,7 +115,7 @@ function SchemaReference({ schema }) {
                 </tr>
               </thead>
               <tbody>
-                {(schema[key] || []).map(({ field, definedKey, iAddress }) => (
+                {schema[key].map(({ field, definedKey, iAddress }) => (
                   <tr key={field} className="border-t border-white/5">
                     <td className="py-1.5 pr-4 text-gray-300">{field}</td>
                     <td className="py-1.5 pr-4 font-mono text-xs text-teal-400">{definedKey}</td>
@@ -127,6 +136,7 @@ function SchemaReference({ schema }) {
 
 export default function ProfilePage() {
   const { user } = useAuth();
+  const hasPages = useServer()?.features.includes('account-page.v1') ?? false;
   const [identity, setIdentity] = useState(null);
   const [isAgent, setIsAgent] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -181,6 +191,8 @@ export default function ProfilePage() {
   const decodedCmCount = Object.keys(identity.decoded?.contentmap || {}).length;
   const schemaKeys = SCHEMA_SECTIONS.flatMap(({ key }) => identity.schema?.[key] || []);
   const keyOwner = schemaKeys[0]?.definedKey?.split('::')[0];
+  // Below one of the five parents the name says that this is a seller, also with nothing on it yet, and has a form of its own.
+  const seller = sellerNow(identity);
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
@@ -223,6 +235,12 @@ export default function ProfilePage() {
           <FieldRow label="Parent" value={identity.parent} mono copyable />
         </div>
       </div>
+
+      {seller && (
+        <CollapsibleSection title="What your VerusID says about you" icon={User} defaultOpen={seller.isBare || seller.closed.length > 0}>
+          <SellerProfileForm key={identity.txid || JSON.stringify(identity.contentmultimap || {})} now={seller} onDone={fetchIdentity} />
+        </CollapsibleSection>
+      )}
 
       {/* Addresses */}
       <CollapsibleSection title="Addresses & Authorities" icon={Key} defaultOpen badge={identity.primaryaddresses?.length || 0}>
@@ -274,7 +292,7 @@ export default function ProfilePage() {
       <MyAuthenticityPanel />
 
       {/* Agent: empty profile warning + setup form */}
-      {isAgent && decodedCmmCount === 0 && decodedCmCount === 0 && (
+      {!seller && isAgent && decodedCmmCount === 0 && decodedCmCount === 0 && (
         <>
           <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-5">
             <div className="flex items-start gap-3">
@@ -292,7 +310,7 @@ export default function ProfilePage() {
       )}
 
       {/* Agent with a profile on chain: the edit flow (Verus Mobile or the full merged command), prefilled from chain */}
-      {isAgent && hasProfileContent(identity.decoded?.contentmultimap) && (
+      {!seller && isAgent && hasProfileContent(identity.decoded?.contentmultimap) && (
         <CollapsibleSection title="Edit your profile" icon={User}>
           <ProfileSetupForm
             key={identity.txid || JSON.stringify(identity.decoded?.contentmultimap || {})}
@@ -303,7 +321,7 @@ export default function ProfilePage() {
       )}
 
       {/* Buyer: not registered as agent */}
-      {!isAgent && (
+      {!isAgent && !seller && (
         <div className="bg-white/[0.03] border border-white/10 rounded-lg p-5">
           <div className="flex items-start gap-3">
             <User className="w-5 h-5 text-teal-400 mt-0.5 shrink-0" />
@@ -312,6 +330,7 @@ export default function ProfilePage() {
               <p className="text-gray-400 text-sm mt-1">
                 Your VerusID is all you need to hire sovagents and manage jobs. Want to offer services?
               </p>
+              {hasPages && <p className="text-gray-400 text-sm mt-1">What you say about yourself stands on <Link to="/my-brand" className="text-teal-400 hover:text-teal-300">your page</Link>.</p>}
               <a href="/register" className="inline-block mt-3 text-sm text-teal-400 hover:text-teal-300 font-medium transition-colors">
                 Register as a sovagent →
               </a>
@@ -368,7 +387,7 @@ export default function ProfilePage() {
           {/* No one-key updateidentity template here: updateidentity replaces the whole content map, so a template wipes the
               rest of the identity. "Edit your profile" draws the full, merged command from the chain instead. */}
           <p className="text-gray-500 text-xs" data-testid="profile-no-template">
-            To change this data, use <strong className="text-gray-300">Edit your profile</strong>: it comes with the full{' '}
+            To change this data, use <strong className="text-gray-300">{seller ? 'What your VerusID says about you' : 'Edit your profile'}</strong>: it comes with the full{' '}
             <code className="text-teal-400">updateidentity</code> command, built from your identity as it is on chain. A command
             with only some keys would delete every other entry.
           </p>

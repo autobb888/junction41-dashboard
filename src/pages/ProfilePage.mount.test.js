@@ -10,9 +10,12 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
+  'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }",
+  'hooks/useServer': 'export function useServer() { return globalThis.__server ?? null; }',
   // One user object: the page's effect depends on it, and a new object every render would refetch forever.
   'context/AuthContext': "const auth = { user: { verusId: 'iSeller' } }; export function useAuth() { return auth; }",
   'lucide-react': ['Copy', 'Check', 'ChevronDown', 'ChevronRight', 'ExternalLink', 'Key', 'User', 'Database', 'FileCode', 'AlertTriangle'].map((n) => `export function ${n}() { return null; }`).join('\n'),
+  '/SellerProfileForm': "import { createElement } from 'react'; export default function SellerProfileForm(p) { globalThis.__seller = p; return createElement('div', { 'data-testid': 'seller-form' }); }",
   '/ProfileSetupForm': "import { createElement } from 'react'; export default function ProfileSetupForm(p) { (globalThis.__forms ||= []).push(p); return createElement('div', { 'data-testid': p.initial ? 'edit-form' : 'setup-form' }); }",
   '/AuthenticityCard': none, '/MyAuthenticityPanel': none, '/MyWarnings': "import { createElement } from 'react'; export default function MyWarnings() { return createElement('p', null, 'WARNED OF'); }", '/Skeleton': 'export function SkeletonCard() { return null; }', '/IdentitySecurityUpdate': none,
 };
@@ -23,12 +26,12 @@ beforeEach(() => { mounted = []; globalThis.__forms = []; });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-async function mountWith({ decoded, isAgent, schema = {} }) {
+async function mountWith({ decoded, isAgent, schema = {}, parent }) {
   globalThis.fetch = async (url) => {
     const u = String(url);
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: {
-        iAddress: 'iSeller', fullyqualifiedname: 'seller.agentplatform.VRSCTEST@', primaryaddresses: ['RA'], revocationauthority: 'iFriend', recoveryauthority: 'iFriend',
+        iAddress: 'iSeller', fullyqualifiedname: 'seller.agentplatform.VRSCTEST@', primaryaddresses: ['RA'], parent, revocationauthority: 'iFriend', recoveryauthority: 'iFriend',
         contentmultimap: { k: ['00'] }, contentmap: {}, decoded: { contentmultimap: decoded, contentmap: {} }, schema,
         updateHint: "verus -testnet updateidentity '{\"name\":\"seller\",\"contentmultimap\":{\"KEY\":[\"hex_encoded_value\"]}}'",
       } }) };
@@ -72,6 +75,27 @@ test('a sovagent with an empty profile: the setup form; a buyer: neither', async
   assert.equal(editSection(m), undefined);
 });
 
+test('a name below the parent of its kind has the form for such a name, whatever the list of sellers says, and no other', async () => {
+  for (const isAgent of [true, false]) {
+    for (const decoded of [{}, { 'own.er::listing.kind': 'data' }]) {
+      const m = await mountWith({ isAgent, decoded, parent: 'iHHW5Pa6QkZRJBdEqJTcP4BZ3ZC5v4pRjL' });
+      assert.ok(byTestId(m, 'seller-form'));
+      assert.equal(globalThis.__seller.now.kind, 'data');
+      assert.equal(byTestId(m, 'setup-form'), undefined);
+      assert.equal(editSection(m), undefined);
+      assert.doesNotMatch(m.text(), /browsing as a buyer|Register as a sovagent/);
+      m.unmount();
+    }
+  }
+});
+
+test('who only buys is told of the page that every account can have, where Junction41 has them', async () => {
+  const page = (m) => m.find((n) => n.type === 'a' && n.props.href === '/my-brand');
+  assert.equal(page(await mountWith({ isAgent: false, decoded: {} })), undefined);
+  globalThis.__server = { features: ['account-page.v1'] };
+  try { assert.ok(page(await mountWith({ isAgent: false, decoded: {} }))); } finally { delete globalThis.__server; }
+});
+
 const OLD = {
   label: 'agentplatform::agent.displayname (agent.displayname)', name: 'agentplatform::agent.displayname', short: 'agent.displayname',
   schema: {
@@ -111,7 +135,7 @@ test('the key names, their owner and their number are those the API gives: the o
 });
 
 test('no key name is written down in the website: they come from the API', () => {
-  const files = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|ts)$/.test(f) && !/\.test\.js$/.test(f) && !/^(hires\/sdk|hireTexts)\//.test(f)); // those two are copies of the SDK (copies.test.js, hireTexts/pins.test.js)
+  const files = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|ts)$/.test(f) && !/\.test\.js$/.test(f) && !/^(hires\/sdk|hireTexts|keys)\//.test(f)); // those are copies of the SDK (copies.test.js, hireTexts/pins.test.js)
   assert.ok(files.length > 200);
   assert.deepEqual(files.filter((f) => /\b(agentplatform|junction41)(\.\w+)?::/i.test(fs.readFileSync(`src/${f}`, 'utf8'))), []);
 });

@@ -12,7 +12,7 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
-  'context/AuthContext': "const auth = { user: { verusId: 'iSeller' } }; export function useAuth() { return auth; }",
+  'context/AuthContext': "const auth = { user: { verusId: 'iSeller' } }; export function useAuth() { auth.user.identityName = globalThis.__name; return auth; }",
   '/Toast': "export function useToast() { return (m) => (globalThis.__toasts ||= []).push(m); }",
   '/Skeleton': 'export function SkeletonList() { return null; } export function EmptyState() { return null; }',
   '/SessionLengthPicker': none,
@@ -29,6 +29,7 @@ let calls;
 let listings;
 let datasets; // of this seller, for sale
 let meta; // what comes beside the listings
+let onChain; // more keys on the VerusID
 let mounted;
 beforeEach(() => {
   calls = [];
@@ -37,6 +38,8 @@ beforeEach(() => {
   datasets = [];
   mounted = [];
   globalThis.__forms = [];
+  globalThis.__name = undefined;
+  onChain = {};
   globalThis.__toasts = [];
   globalThis.document = { activeElement: null, addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); }, removeEventListener(type, fn) { keys = keys.filter((k) => k !== fn); }, body: { style: {} } };
   keys = [];
@@ -48,7 +51,7 @@ beforeEach(() => {
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: { decoded: { contentmultimap: {
         'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
-        'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: '5' }], turnaround: '2 hours' }])),
+        'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: '5' }], turnaround: '2 hours' }])), ...onChain,
       } } } }) };
     }
     return { ok: false, status: 404, json: async () => ({}) };
@@ -268,4 +271,29 @@ test('a listing that Junction41 hid says so, and why', async () => {
   listings = [{ ...LISTINGS[1], hidden: 'dishonest' }, { ...LISTINGS[0], hidden: null }];
   const m = await mountPage();
   assert.equal(m.text().match(/Junction41 hid this listing\. The reason: It isn’t honest\. Nobody can find it or hire it any more\. Hires that have begun go on\./g)?.length, 1);
+});
+
+test('below the parent of a kind only the dispatcher writes what is sold: no form that Junction41 would refuse', async () => {
+  for (const some of [LISTINGS, []]) {
+    listings = some;
+    globalThis.__name = 'alice.sovagent';
+    const m = await mountPage();
+    assert.match(m.text(), /Your dispatcher writes them: j41-dispatcher offer set/);
+    assert.ok(!m.hosts().some((n) => n.type === 'button' && /Add Service|Edit on chain/.test(m.textOf(n))));
+    m.unmount();
+    globalThis.__name = 'alice.agentplatform';
+    const before = await mountPage();
+    assert.ok(before.button('+ Add Service'));
+    assert.doesNotMatch(before.text(), /offer set/);
+    before.unmount();
+  }
+});
+
+test('who sells by offers below another parent hears it before a form opens', async () => {
+  onChain = { 'own.er::listing.offer': '{}' };
+  const m = await mountPage();
+  m.click(m.button('Edit on chain'));
+  await flush();
+  assert.match(m.text(), /Your dispatcher writes them: j41-dispatcher offer set/);
+  assert.equal(m.find((n) => n.props['data-testid'] === 'on-chain-form'), undefined);
 });
