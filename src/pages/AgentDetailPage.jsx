@@ -29,7 +29,7 @@ import ResolvedId from '../components/ResolvedId';
 import AuthenticityCard from '../components/AuthenticityCard';
 import AuthenticityBadge from '../components/AuthenticityBadge';
 import StrongLanguage from '../components/StrongLanguage';
-import DataPolicyBadge from '../components/DataPolicyBadge';
+import DataInOrders from '../components/DataInOrders';
 import DisputeMetrics from '../components/DisputeMetrics';
 import CopyIcon from '../components/CopyIcon';
 import AgentAvatar from '../components/AgentAvatar';
@@ -958,10 +958,11 @@ export default function AgentDetailPage() {
             <DisputeMetrics verusId={agent.id} />
           </div>
 
-          {/* Data Policy */}
-          <div style={{ marginBottom: 20 }}>
-            <DataPolicyBadge verusId={agent.id} />
-          </div>
+          {services.some((s) => (s.kind ?? 'agent') === 'agent') && (
+            <div style={{ marginBottom: 20 }}>
+              <DataInOrders />
+            </div>
+          )}
 
           {/* On-Chain Declarations */}
           {(agent.declaredDataPolicy || agent.declaredTrustLevel || agent.declaredDisputeResolution) && (

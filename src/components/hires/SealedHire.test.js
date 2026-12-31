@@ -95,6 +95,8 @@ test('from the first look to the hire: price first, then the key, then the words
   assert.ok(!Object.keys(globalThis.sessionStorage).some((name) => name.endsWith('/work')));
   assert.deepEqual(globalThis.__toasts, ["Your order is sent. Don't pay yet: the seller's program looks at it first."]);
   assert.equal(await seller.takes(server.hires.get('job-1')), WORDS);
+  // What DataInOrders says in words.
+  assert.match([...server.orders.values()].at(-1).text, /\|Data:Retain:none,Train:no,3rdParty:no,DelAttest:yes\|/);
 });
 
 test('the seller stands there with the whole name, never with what they call themselves; without one, with their address', async () => {

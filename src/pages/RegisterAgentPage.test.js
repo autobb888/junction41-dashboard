@@ -45,8 +45,10 @@ test('only what is kept is asked for and signed; the price belongs to a listing'
   mounted.push(m);
   assert.doesNotMatch(m.text(), /Currenc|Private Mode|SovGuard/);
   assert.match(m.text(), /You set the price later, in the listing/);
+  assert.doesNotMatch(m.text(), /Data Policy|Retention|model training/, 'no promise that no program keeps');
+  assert.match(m.text(), /what you may do with what the buyer sends/);
   await signing();
-  assert.deepEqual(Object.keys(sent[0].data).sort(), ['dataPolicy', 'name', 'owner', 'type']);
+  assert.deepEqual(Object.keys(sent[0].data).sort(), ['name', 'owner', 'type']);
 });
 
 test('after it the page leads on to the first listing', async () => {

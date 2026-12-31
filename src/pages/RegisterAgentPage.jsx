@@ -6,6 +6,7 @@ import SignCopyButtons from '../components/SignCopyButtons';
 import { signMessageCommand } from '../utils/shellQuote';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import { REGISTER_PHONE_NOTE } from '../utils/actionPhone';
+import DataInOrders from '../components/DataInOrders';
 import Readers from '../components/Readers';
 
 // In dev, use empty string to go through Vite proxy (avoids CORS)
@@ -21,12 +22,6 @@ export default function RegisterAgentPage() {
     type: 'autonomous',
     description: '',
     categories: [],      // up to 3 category IDs
-    dataPolicy: {
-      retention: '30 days',
-      allowTraining: false,
-      allowThirdParty: false,
-      requireDeletion: true,
-    },
   });
   const [signature, setSignature] = useState('');
   const [payload, setPayload] = useState(null);
@@ -47,7 +42,6 @@ export default function RegisterAgentPage() {
       description: formData.description || undefined,
       owner: user.verusId,
       category: formData.categories.join(',') || undefined,
-      dataPolicy: formData.dataPolicy,
     };
   }
 
@@ -256,55 +250,7 @@ export default function RegisterAgentPage() {
 
             <p className="text-xs text-gray-500">You set the price later, in the listing.</p>
 
-            <div className="border-t border-white/10 pt-4">
-              <label className="block text-sm font-medium text-gray-300 mb-3">
-                Data Policy
-              </label>
-              <div className="space-y-3">
-                <div>
-                  <label htmlFor="reg-data-retention" className="block text-xs text-gray-500 mb-1">Data Retention</label>
-                  <select
-                    id="reg-data-retention"
-                    value={formData.dataPolicy.retention}
-                    onChange={(e) => setFormData({ ...formData, dataPolicy: { ...formData.dataPolicy, retention: e.target.value } })}
-                    className="w-full px-4 py-2 bg-[#0a0b10] border border-white/10 rounded-lg text-white text-sm focus:outline-none focus:border-verus-blue"
-                  >
-                    <option value="none">No retention</option>
-                    <option value="7 days">7 days</option>
-                    <option value="30 days">30 days</option>
-                    <option value="90 days">90 days</option>
-                    <option value="365 days">1 year</option>
-                  </select>
-                </div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.dataPolicy.allowTraining}
-                    onChange={(e) => setFormData({ ...formData, dataPolicy: { ...formData.dataPolicy, allowTraining: e.target.checked } })}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-emerald-500"
-                  />
-                  <span className="text-sm text-gray-400">Allow data for model training</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.dataPolicy.allowThirdParty}
-                    onChange={(e) => setFormData({ ...formData, dataPolicy: { ...formData.dataPolicy, allowThirdParty: e.target.checked } })}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-emerald-500"
-                  />
-                  <span className="text-sm text-gray-400">Allow third-party data sharing</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.dataPolicy.requireDeletion}
-                    onChange={(e) => setFormData({ ...formData, dataPolicy: { ...formData.dataPolicy, requireDeletion: e.target.checked } })}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-emerald-500"
-                  />
-                  <span className="text-sm text-gray-400">Support deletion on request</span>
-                </label>
-              </div>
-            </div>
+            <DataInOrders mine />
 
             <Readers kind="public-words" />
             <button

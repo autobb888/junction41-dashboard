@@ -21,7 +21,7 @@ const STUBS = {
   '/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AttachContext': 'export function useAttach() { return globalThis.__attach; }',
-  '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, '/DataPolicyBadge': none,
+  '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, 
   '/DisputeMetrics': none, '/AgentAvatar': none, '/ApiEndpointPanel': none,
   '/StrongLanguage': 'export default function StrongLanguage(p) { return p.children ?? null; }',
   'hooks/usePageTitle': 'export default function usePageTitle() {}',
