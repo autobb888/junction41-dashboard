@@ -252,6 +252,18 @@ test('where the order isn\'t open: both words, nothing to pay, and where it open
   assert.equal(button('Open your data'), undefined);
 });
 
+test('without the key of the order nobody can prove what came: that is said beside the dispute, and what was sent again has none here', async () => {
+  await here('guide');
+  p.m.unmount();
+  await p.page(tinyIdb());
+  assert.match(text(), /You can't open this hire any more\?.*Without the key nobody checks the data or skill for you, and the seller can reject the dispute\./);
+  assert.ok(button('Open a dispute without words'));
+  p.hire.sale.deliveryNumber = 2;
+  await news();
+  assert.match(text(), /The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one\./);
+  assert.equal(button('Open a dispute without words'), undefined);
+});
+
 test('an order that a program made: that program pays and opens it', async () => {
   await ready('guide');
   p.m.unmount();

@@ -195,7 +195,7 @@ const NO_WORDS_YET = "Junction41 doesn't have the words to this step yet, so not
 const NOT_IN_A_BLOCK = "A payment for this hire isn't in a block yet, so nothing was done. Try again when it is.";
 const NOT_TO_BE_PAID = "The price that the seller named for this can't be paid here, so nothing was agreed. The seller has to answer again.";
 const NO_PRICE = "The seller's answer about the price can't be read, so there is no price. Check the price again, and then ask the seller.";
-const PROOF_LACKS = 'They delivered this a second time, so a dispute about it goes only with the proof. Nothing was filed. Tick that Junction41 may check this sale.';
+const PROOF_LACKS = 'They delivered this a second time, so a dispute about it goes only with the proof, and only a browser that opens this hire can make one. Nothing was filed.';
 const BOUNTY_MOVED = 'This bounty changed in the meantime, so nobody was awarded. Load the page again.';
 /** Codes that mean something else where a bounty is awarded. */
 const AT_AWARD = {

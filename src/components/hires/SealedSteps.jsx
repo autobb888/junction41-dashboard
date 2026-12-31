@@ -5,9 +5,12 @@ import { useSealedSteps } from '../../hooks/useSealedSteps';
 import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
+import { saidOf } from '../../utils/goods';
 import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
 import { payeeText, upperFirst } from '../../utils/payee';
+import { keyIsNeeded } from '../../utils/saleCheck';
+import { isSale } from '../../utils/saleStage';
 import { gotText, refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
 import RequestGone from '../RequestGone';
@@ -87,8 +90,9 @@ function Offer({ answer, isBusy, onYes, onNo }) {
 }
 
 /** A hire whose key this browser doesn't have, for somebody whose wallet doesn't have it any more either. */
-function WithoutKey({ got, can, isOpen, onStep }) {
+function WithoutKey({ job, got, can, isOpen, onStep }) {
   const [isToggled, setIsToggled] = useState(false);
+  const canDispute = can.dispute && !keyIsNeeded(job);
   return (
     <details open={isOpen || isToggled} onToggle={(e) => setIsToggled(e.currentTarget.open)}>
       <summary>You can&apos;t open this hire any more?</summary>
@@ -96,9 +100,11 @@ function WithoutKey({ got, can, isOpen, onStep }) {
         <p>First try the wallet that you ordered with. Without the key you can still do this, without words:</p>
         <div className="step-buttons">
           {can.complete && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('complete')}>{`Accept ${got}`}</button>}
-          {can.dispute && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute')}>Open a dispute without words</button>}
+          {canDispute && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute')}>Open a dispute without words</button>}
           {can.dispute_withdraw && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute_withdraw')}>Take your dispute back</button>}
         </div>
+        {can.dispute && isSale(job) && <p>{canDispute ? saidOf(job.sale, 'Without the key nobody checks the data for you, and the seller can reject the dispute.')
+          : 'The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one.'}</p>}
         <p>Say it only if no wallet and no browser opens this hire any more. The seller is told, and you can&apos;t take it back. A dispute and a refund go on, without words.</p>
         <button type="button" className="btn-secondary text-sm" onClick={() => onStep('keys_lost')}>Tell the seller that the keys are lost</button>
       </div>
@@ -206,7 +212,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {request ? <StepRequest got={got} request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
           : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
-            : isLocked ? <WithoutKey got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
+            : isLocked ? <WithoutKey job={job} got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>
                   {toPay.map((more) => <ToPay key={more.id} job={job} more={more} onPay={() => setPayingId(more.id)} />)}
