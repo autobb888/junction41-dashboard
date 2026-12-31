@@ -288,7 +288,7 @@ export default function ApiAccessPage() {
           API Access
         </h1>
         <p className="text-gray-400 mt-1 text-sm">
-          The sellers of models that gave you access. Your calls go straight to the seller, whose program counts them. Junction41 sees that you asked for access, and nothing of the calls.
+          The sellers of models that gave you access. Your calls go straight to the seller, whose program counts them. Junction41 sees that you asked for access, and gets from that program how much was used.
         </p>
       </div>
 

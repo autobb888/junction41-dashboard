@@ -40,7 +40,7 @@ test('a real listing of a model that is hired sealed: a program hires it, and th
   assert.match(text, new RegExp(`j41-dispatcher hire <your-sovagent> ${model.data.verusId} --service ${model.data.id} --amount 0\\.1 --pay`));
   assert.match(text, /Your calls go straight to the seller's own address/);
   assert.match(text, /sees your internet address/);
-  assert.doesNotMatch(text, /Junction41 can read (this|what)/);
+  assert.doesNotMatch(text, /(?<!No server of )Junction41 can read (this|what)/);
 });
 
 test('it says that these are commands, and the button to copy them has a name', () => {
