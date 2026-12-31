@@ -74,6 +74,7 @@ const WORDS = {
   DATASET_QUESTION_TOO_SLOW: "This question takes the seller's computer too long. Ask something simpler.",
   DATASET_NO_ROWS: 'No row fits your question. Change it, and ask again.',
   DATASET_QUESTION_INVALID: "The seller's program can't answer this question. Load the page again, and look whether the dataset has changed.",
+  NO_PRICE_IN_TIME: 'There is no price after 4 minutes. Nothing was ordered. Check the price again later.',
   SELLER_KEY_CHANGED: 'The seller got a new key just now. Nothing was ordered. Check the price again.',
   SELLER_COUNTING: "The seller's program is counting the rows that fit.",
   SELLER_BUSY: "The seller's program is answering others. Yours is next.",

@@ -18,7 +18,7 @@ test('each code that the worker can say has a sentence, plain and with nothing o
     ...['hire.ts', 'memory.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /'([A-Z]+_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     ...['packet', 'open', 'frames', 'files', 'sale', 'price-question', 'format/lines', 'format/price-question', 'format/sale-proof'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     // of the price of some rows: the seller's program (sdk/sealed-hire/price-question.ts) and Junction41 (server: api/routes/dataset-question.ts)
-    ...Object.keys(PRICE_ANSWERS), 'SELLER_KEY_CHANGED', 'SELLER_COUNTING', 'SELLER_BUSY', 'SELLER_ANSWER_INVALID', 'TOO_MANY_QUESTIONS', 'DATASET_NOT_AVAILABLE',
+    ...Object.keys(PRICE_ANSWERS), 'SELLER_KEY_CHANGED', 'SELLER_COUNTING', 'SELLER_BUSY', 'SELLER_ANSWER_INVALID', 'TOO_MANY_QUESTIONS', 'DATASET_NOT_AVAILABLE', 'NO_PRICE_IN_TIME',
     // and of an order of data, what came of it and a dispute about it
     'TOO_MANY_UNPAID_SALES', 'SALE_NOT_RELEASED', 'SALE_PARTS_DELETED', 'SALE_PROOF_NEEDED', 'SALE_CHECK_UNAVAILABLE', 'HIRE_DELIVERY_CHANGED',
     // Junction41's own, for messages, files and sending back (server: api/routes/sealed-files.ts, sealed-hires.ts)
