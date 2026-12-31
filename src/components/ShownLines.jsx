@@ -51,7 +51,7 @@ function readersSay(job) {
  */
 export default function ShownLines({ shown, job, me, isOpen }) {
   if (!Array.isArray(shown)) return null;
-  const lines = shownOf(shown);
+  const lines = shownOf(shown, job);
   const command = showLinesCommand(job.id);
   return (
     <section className="shown-lines" aria-label="Lines shown in this dispute">

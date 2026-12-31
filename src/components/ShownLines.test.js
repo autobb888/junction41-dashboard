@@ -119,3 +119,28 @@ test('it is read again when something new is in the hire, and by itself while th
 test('its entry in the hire says that a line was shown, and not which', () => {
   assert.deepEqual(entryWords(event(9, 'iMe', 'line_shown')), { what: 'Showed a line in the dispute', isSealed: false });
 });
+
+test('the order and the delivery of data and of a computer lie in JSON: they are shown in lines, and what isn\'t in its form as it is', async () => {
+  const order = (text) => ({ ...ORDER, order: { text: typeof text === 'string' ? text : JSON.stringify(text), kd: 'k' } });
+  const sent = (text) => says(2, 'seller', JSON.stringify({ text: JSON.stringify(text) }), { kind: 'delivery' });
+  const terms = { v: 3, dataset: 'orchard', edition: 3, editionSha256: 'ab'.repeat(32), buy: 'rows', where: [{ field: 'color', op: 'eq', value: 'red' }], rows: 2, bytes: 90, price: '0.1', sealTo: 'cd'.repeat(43) };
+  const list = { v: 1, dataset: 'orchard', edition: 3, rows: 2, bytes: 90, parts: [{}, {}] };
+  const sale = (kind) => sealedJob({ status: 'disputed', serviceType: 'dataset', sale: { stage: 'released', kind } });
+  answer.shown = [order(terms), sent(list)];
+  const data = text(await open(sale('rows')));
+  assert.match(data, /You wrote Order.*Dataset: orchard Edition: 3 Rows: 2 .*Where: color eq "red".*The seller wrote Delivery.*Dataset: orchard Edition: 3 Stored: 2 rows, 90 B, in 2 parts/);
+  assert.doesNotMatch(data, /[{}]|sealTo/);
+  answer.shown = [order({ ...terms, buy: 'whole', where: undefined, rows: undefined, bytes: undefined }), sent({ ...list, rows: 0, parts: [{}] })];
+  assert.match(text(await open(sale('package'))), /Skill: orchard Edition: 3 .*Skill: orchard Edition: 3 Stored: 90 B, in 1 part\b/);
+
+  const rental = sealedJob({ status: 'disputed', serviceType: 'gpu-rental' });
+  answer.shown = [order({ note: 'Ubuntu, please.', ssh: 'ssh-ed25519 AAAA', v: 1 }), sent({ at: { host: 'box.example.org', port: 22 }, hostKey: 'ssh-ed25519 BBBB', user: 'renter', v: 1 })];
+  assert.match(text(await open(rental)), /Ubuntu, please\. SSH key: ssh-ed25519 AAAA.*Host: box\.example\.org Port: 22 User: renter Key of the computer: ssh-ed25519 BBBB/);
+  answer.shown = [order({ note: '', ssh: 'ssh-ed25519 AAAA', v: 1 }), sent({ at: 'relay', hostKey: 'ssh-ed25519 BBBB', user: 'renter', v: 1 })];
+  assert.match(text(await open(rental)), /wrote Order.*SSH key: ssh-ed25519 AAAA.*Through Junction41's relay User: renter/);
+
+  for (const odd of ['{"v":3}', '[1]', 'not JSON', '{"note":5}']) {
+    answer.shown = [order(odd), says(2, 'seller', JSON.stringify({ text: odd }), { kind: 'delivery' })];
+    for (const job of [sale('rows'), rental]) assert.equal(text(await open(job)).split(odd).length, 3, `${job.serviceType} ${odd}`);
+  }
+});
