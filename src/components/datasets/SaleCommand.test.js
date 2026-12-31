@@ -43,7 +43,7 @@ beforeEach(() => {
     const what = `${init.method ?? 'GET'} ${url}`;
     if (what === 'GET /v1/services/s-data/order') { assert.equal(init.headers?.['X-J41-Reads'], undefined); return facts(); }
     if (what === `GET /v1/accounts/${BUYER}`) return account();
-    if (what === 'GET /v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
+    if (what === 'GET /v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: ['account-sovguard.v1'] }) };
     if (what === 'GET /v1/services/s-data') return answer({ id: 's-data', serviceType: 'dataset', offer, ...more });
     if (what === `GET /v1/datasets/${SELLER}/orchard-2026`) return { ...answer(sold), clone() { return this; } };
     if (what === 'POST /v1/jobs') { posts.push({ body: JSON.parse(init.body), headers: init.headers }); return { ...await take(posts.at(-1).body), clone() { return this; } }; }

@@ -325,7 +325,7 @@ test('the task starts empty, with a hint of what to write: the words that are si
 
 test('a draft that an older page kept is not put back if it is only the advertisement; a buyer\'s own is', async () => {
   for (const [description, comesBack] of [[ADVERT, ''], ['A haiku about rain', 'A haiku about rain']]) {
-    globalThis.sessionStorage = { getItem: () => JSON.stringify({ serviceId: 's1', description, message: 'Thanks' }), setItem() {}, removeItem() {} };
+    globalThis.sessionStorage = { getItem: (name) => (name === 'hire-draft' ? JSON.stringify({ serviceId: 's1', description, message: 'Thanks' }) : null), setItem() {}, removeItem() {} };
     const m = await hireForm({ service: advertised() });
     assert.equal(typed(m, 'hire-description'), comesBack);
     assert.equal(typed(m, 'hire-message'), 'Thanks');

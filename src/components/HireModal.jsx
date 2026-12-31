@@ -227,7 +227,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const words = [task, message.trim()].filter(Boolean).join('\n\n');
   const buyer = user?.verusId;
   const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: guard.hasIt ? 'j41' : null, nonce: order.nonce, ts: order.ts }) : null;
-  // Clear signature AND any in-flight wallet consent when a signed field changes —
+  // Clear signature AND any in-flight wallet consent when a signed field changes, or who is signed in —
   // both commit to the exact terms, so a stale one must be discarded.
   useEffect(() => {
     termsVersion.current += 1;
@@ -235,7 +235,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     dropRequest();
     setConsentError('');
     setError(null);
-  }, [description, deadlineDate, deadlineTime, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, guard.hasIt]);
+  }, [description, deadlineDate, deadlineTime, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, guard.hasIt, user?.verusId]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
   useEffect(() => () => { termsVersion.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);

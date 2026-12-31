@@ -338,6 +338,19 @@ test('the buyer\'s own account asks for SovGuard, or its word can\'t be read: no
   assert.equal((await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen })).is, 'asked');
 });
 
+test('a Junction41 that knows no word of an account isn\'t asked for it, and nothing hangs on that; one that can\'t say what it knows is asked', async () => {
+  const about = () => server.asked.filter(({ path }) => path.startsWith('/v1/accounts/')).length;
+  server.change[`GET /v1/accounts/${PERSON}`] = () => ({ status: 503, body: { error: { code: 'BUSY', message: 'later' } } });
+  server.features = ['brands.v1'];
+  const one = await withKey();
+  const seen = await one.ask('seller', { ...LISTING });
+  assert.equal(about(), 0);
+  server.features = ['account-sovguard.v1'];
+  await assert.rejects(one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen }), code('BUSY'), 'it was updated meanwhile');
+  server.change['GET /v1/version'] = () => ({ status: 503, body: {} });
+  await assert.rejects((await tab()).ask('seller', { ...LISTING }), code('BUSY'));
+});
+
 test('an owner whom somebody runs the sovagent for is named, and is paid', async () => {
   seller = await hireSeller('a hosted one', { now: () => Math.floor(now / 1000), owner: 'the owner' });
   server.listings.svc1 = seller;

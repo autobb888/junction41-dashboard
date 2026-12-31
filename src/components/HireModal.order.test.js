@@ -30,7 +30,7 @@ beforeEach(() => {
     if (url !== '/v1/version' && !/^\/v1\/(accounts|agents|warnings)\b/.test(url)) asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (String(url).endsWith('/order')) { assert.equal(init?.headers?.['X-J41-Reads'], undefined); return order(); }
     if (String(url).startsWith('/v1/accounts/')) return account();
-    if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
+    if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: ['account-sovguard.v1'] }) };
     if (url === '/v1/services/s1') return found();
     if (String(url).startsWith('/v1/agents/')) return answer({ id: url.split('/').at(-1), warning });
     if (init?.method === 'POST' && url === '/v1/jobs') { const body = JSON.parse(init.body); posts.push({ body, headers: init.headers }); return take(body); }
@@ -39,13 +39,17 @@ beforeEach(() => {
   };
 });
 afterEach(() => open.forEach((m) => m.mounted && m.unmount()));
+const OFFER_BY = testId('somebody else');
 
 /** The listing by itself, as GET /v1/services/:id has it: with its offer, if it is one. */
 const listed = (one) => ({ id: 's1', serviceType: 'agent', offer: one.v === 1 ? { id: one.id, text: JSON.stringify(one), sha256: onChain(one).termsHash, block: 5 } : null });
 const listing = (more = {}) => ({ id: 's1', verusId: SELLER, qualifiedName: 'grove.sovagent@', ...ENTRY, ...more });
 async function byCommand({ service = listing(), words = 'A haiku about rain', read = false } = {}) {
-  const m = mount({ service, agent: { name: 'grove', id: SELLER }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) });
+  const given = { service, agent: { name: 'grove', id: SELLER }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) };
+  const m = mount(given);
   open.push(m);
+  m.again = () => m.rerender(given);
+  m.waits = () => m.hosts().some((n) => n.type === 'a' && /Verus Mobile/.test(m.textOf(n))) || /Waiting for/.test(m.text());
   m.fill = (label, value) => m.change(m.byLabel(label), value);
   m.fill('hire-description', words);
   if (read) await waitAll();
@@ -193,6 +197,27 @@ test('a buyer whose account asks for SovGuard has it in the order, whatever the 
     order = () => answer(orderFacts());
     m.unmount(); older.unmount();
   }
+});
+
+test('somebody else signs in while a code or a signature stands there: both are gone, because they are for the first one', async () => {
+  const m = await byCommand();
+  m.fill('hire-signature', 'AbCd=');
+  globalThis.testUser = { identityName: 'other', verusId: OFFER_BY };
+  m.again();
+  await waitAll();
+  assert.equal(m.byLabel('hire-signature').props.value, '');
+  m.unmount();
+  globalThis.testUser = { identityName: 'buyer', verusId: BUYER };
+  order = () => NO_ROUTE();
+  const phone = await byCommand();
+  phone.click(phone.button(/Verus Wallet/));
+  phone.click(phone.button(/Continue with Verus Wallet/));
+  await waitAll();
+  assert.ok(phone.waits(), phone.text());
+  globalThis.testUser = { identityName: 'other', verusId: OFFER_BY };
+  phone.again();
+  await waitAll();
+  assert.ok(!phone.waits(), phone.text());
 });
 
 test('the account began to ask for it a moment ago: Junction41\'s sentence stands there', async () => {

@@ -16,11 +16,11 @@ const PAGE = 100;
 /**
  * `person`: who is signed in; `known`: who has signed in at this browser before; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
  * `buyer.keys`: what the chain says of the person, once their phone signed something.
- * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `accounts`: { [i-address]: what the account says of itself }. `review`: what it says of one that was signed with a yes, in place of storing it.
+ * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `accounts`: { [i-address]: what the account says of itself }. `features`: what it can do. `review`: what it says of one that was signed with a yes, in place of storing it.
  */
 export function hireServer({ person, now, listings = {}, known = [] }) {
   const server = {
-    known: new Set(known), person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {}, accounts: {},
+    known: new Set(known), person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {}, accounts: {}, features: ['account-sovguard.v1'],
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `person` approves the last sign-in. `sealed`: the wallet's key, if it gives one. */
@@ -47,6 +47,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
 
   async function handle(route, body, headers) {
     if (route === 'GET /auth/session') return { body: { data: server.person ? { authenticated: true, verusId: server.person, identityName: 'a person' } : { authenticated: false } } };
+    if (route === 'GET /v1/version') return { body: { version: '1', features: server.features } };
     const signIn = signIns(route, body);
     if (signIn) return signIn;
     if (!server.person) return refusal(401, 'UNAUTHORIZED');

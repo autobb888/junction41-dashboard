@@ -1,7 +1,7 @@
 // The order of a sovagent's work, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
 // are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
 import { keepsAccountSovguard } from '../account/form.ts';
-import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
+import { failure, fetchBody, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { READS_AWARD } from '../utils/reads.js';
 import { isSameSums } from '../utils/sameSums.js';
 import { fromBytes, toBytes } from './bytes.js';
@@ -26,12 +26,15 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   const kept = (ref) => `order/${ref}`;
   const seconds = () => Math.floor(now() / 1000);
   const phone = createPhone({ locks, now });
+  let hasWords = false; // does this Junction41 know the word of an account? It can learn to while the page is open.
 
   /**
    * What the buyer's own VerusID says about SovGuard. No page here can have Junction41's SovGuard look at what comes in, and an order that names it would promise that. So
-   * whoever's account asks for it signs nothing here.
+   * whoever's account asks for it signs nothing here. A Junction41 that knows no such word isn't asked for it; one that doesn't answer what it knows is.
    */
   async function keepsWord(person) {
+    hasWords ||= await fetchBody('/v1/version', { ms: PRESS_LIMIT_MS }).then((version) => version.features?.includes('account-sovguard.v1') ?? false, () => true);
+    if (!hasWords) return;
     const account = await get(`/v1/accounts/${inPath(person)}`).catch((e) => { if (e.status === 404) return null; throw e; });
     const word = account?.sovguard ?? null;
     if (!keepsAccountSovguard(word, 'none')) throw failure(word === 'unreadable' ? 'ACCOUNT_SOVGUARD_UNREADABLE' : 'ACCOUNT_ASKS_FOR_SOVGUARD');

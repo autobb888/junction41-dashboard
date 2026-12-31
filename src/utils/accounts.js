@@ -27,6 +27,13 @@ export function stricterWord(id, read) {
   return read === 'junction41' || read === 'unreadable' ? read : word ?? read;
 }
 
+/** Has this account asked for Junction41's SovGuard in this tab, and Junction41 doesn't say so yet? The worker of the sealed hires can't know that: it has only what Junction41 says. */
+export async function asksForIt(id) {
+  if (writtenWord(id, null) !== 'junction41') return false;
+  const { data, error } = await readAccount(id);
+  return Boolean(error) || writtenWord(id, data?.sovguard ?? null) === 'junction41';
+}
+
 /** Does somebody sell here? The list of sellers says it. `{ data }`: true or false. */
 export async function readIsSeller(id) {
   const answer = await readSoon((within) => apiFetch(`/v1/agents/${encodeURIComponent(id)}`, within));

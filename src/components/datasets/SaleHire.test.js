@@ -107,7 +107,7 @@ async function respond(url, method, body) {
   if ((at = is('GET /v1/services/([\\w-]+)'))) return server.listing?.() ?? reply(200, { data: { id: at[1], serviceType: 'dataset', offer: null } });
   if (is('GET /v1/agents/iSeller')) return reply(200, { data: { id: 'iSeller', warning: null } });
   if (is('GET /v1/accounts/[\\w-]+')) return server.account?.() ?? reply(404, { error: { code: 'NOT_FOUND' } });
-  if (is('GET /v1/version')) return reply(200, { version: '1', rules: '0', features: [] });
+  if (is('GET /v1/version')) return reply(200, { version: '1', rules: '0', features: ['account-sovguard.v1'] });
   sent.push([`${method} ${url}`, body]);
   if ((at = is('POST /v1/datasets/iSeller/([\\w-]+)/price'))) {
     const { edition, ...question } = body;

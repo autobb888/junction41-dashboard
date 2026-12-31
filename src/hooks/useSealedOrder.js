@@ -3,6 +3,8 @@ import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires } from '../hires/hireWorker.js';
 import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
+import { asksForIt } from '../utils/accounts';
+import { failure } from '../utils/fetchWithin';
 import { helpersWords } from '../utils/helpers';
 import { whatChanged } from '../utils/newOrder';
 import { isSameSums } from '../utils/sameSums';
@@ -35,7 +37,7 @@ function rowsBetween(was, is) {
  * `award`, in place of the listing and `onFound`: { bountyId, applicantId }. What they are hired for and paid is in the bounty, so there is no draft.
  */
 export default function useSealedOrder({ service, seller, price, coin, onFound, onPlaced, award }) {
-  const { refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const alarm = useAlarm();
   const hireKey = useHireKey();
   const [offer, setOffer] = useState(null);
@@ -59,6 +61,7 @@ export default function useSealedOrder({ service, seller, price, coin, onFound, 
   async function look() {
     setProblem(null);
     try {
+      if (await asksForIt(user?.verusId)) throw failure('ACCOUNT_ASKS_FOR_SOVGUARD');
       const now = await askHires(award ? 'winner' : 'seller', which);
       setOffer(now);
       setRows(award ? null : differences({ page: service, price, coin, shown: null }, now.facts));
