@@ -6,7 +6,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 import { verusLib } from './hireTab.js';
 import { loadModule } from './loadModule.js';
-import { compute, model } from './realAnswers/index.js';
+import { compute, data, model, skill } from './realAnswers/index.js';
 import { idOf } from './phone.js';
 
 let kit;
@@ -40,11 +40,11 @@ function memoryStore() {
 const hashText = (text) => bytesToHex(sha256(utf8ToBytes(text)));
 
 /** What a seller of this kind offers, as real ones wrote it on a chain (test-utils/realAnswers). A sovagent's work is an entry or an offer, by `helpers`. */
-const OFFERS = { computer: ['gpu-rental', compute.data.offer.text], model: ['api-endpoint', model.data.offer.text] };
-const READS = { computer: ['computer-1', 'hire-1', 'steps-1'], model: ['hire-1', 'model-1', 'steps-1'] };
+const OFFERS = { computer: ['gpu-rental', compute.data.offer.text], model: ['api-endpoint', model.data.offer.text], data: ['dataset', data.data.offer.text], skill: ['dataset', skill.data.offer.text] };
+const READS = { computer: ['computer-1', 'hire-1', 'steps-1'], model: ['hire-1', 'model-1', 'steps-1'], data: ['data-1', 'hire-1', 'steps-1'], skill: ['data-1', 'hire-1', 'steps-1'] };
 
 /**
- * A seller with one listing. `kind`: 'computer' or 'model' in place of a sovagent's work; `price` isn't for them. `now`: seconds. `reads`: what their program says it reads, with 'job-4' the hire of a bounty too. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
+ * A seller with one listing. `kind`: 'computer', 'model', 'data' or 'skill' (dataSeller.js) in place of a sovagent's work; `price` isn't for them. `now`: seconds. `reads`: what their program says it reads, with 'job-4' the hire of a bounty too. What Junction41 passes on of them: `keys`, `binding()`, `order()`. What their program does with a hire of
  * hireServer.js: `takes`, `says`, `hears`, `uploads`, `delivers`, `opens`, `asks`, `answers`.
  * `helpers`: { perHire, perDay }, for how much it may hire helpers. Then the listing is an offer (`seller.offer`), as only those say it. null: an offer without helpers.
  */
@@ -54,7 +54,7 @@ export async function hireSeller(name, { now, price = 3.5, owner = null, helpers
   const boss = owner && person(owner, k);
   const intake = await k.generateSealKeys(sha256(utf8ToBytes(`intake of ${name}`)), { fromIAddr: me.id, toIAddr: me.id, index: 1 });
   const seller = {
-    ...me, owner: boss, reads, kind, serviceType: OFFERS[kind]?.[0] ?? 'agent',
+    ...me, owner: boss, reads, kind, intake, serviceType: OFFERS[kind]?.[0] ?? 'agent',
     entry: { name: 'Translation', description: 'One page', pricing: [{ currency: 'VRSCTEST', price }], status: 'active' },
     offer: OFFERS[kind] ? JSON.parse(OFFERS[kind][1]) : helpers === undefined ? null : { v: 1, id: 'translation', name: 'Translation', text: 'One page', status: 'active', price: [{ currency: 'VRSCTEST', amount: String(price) }], agent: { length: '60m', ...(helpers && { helpers: { ...helpers } }) } },
     /** What the buyer signs of the listing. */

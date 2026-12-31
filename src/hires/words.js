@@ -48,7 +48,7 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
-  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. Junction41's SovGuard can't look into sealed hires yet, so with this you can buy only data and skills for now. Nothing was ordered. Change what your account says to hire this.",
+  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now. Nothing was ordered. Change what your account says to order this.",
   ACCOUNT_SOVGUARD_UNREADABLE: "What your account says about SovGuard can't be read, so nobody knows what you want. Nothing was ordered. Write the word again.",
   SELLER_TAKES_NO_SOVGUARD: "This seller takes no buyer for whom Junction41's SovGuard reads what comes in. Nothing was ordered. Take another one.",
   SOVGUARD_NOT_THERE: "Junction41's SovGuard isn't there at the moment, and this order needs it. Nothing was ordered. Try again later.",
@@ -56,6 +56,36 @@ const WORDS = {
   HELPERS_NOT_YET: "Junction41 doesn't take an order with helpers right now. Nothing was ordered. Turn helpers off and order again.",
   SEALED_HIRE_NOT_FOR_KIND: "Junction41 can't take this sealed yet, and there is no other way to order it here. Nothing was ordered. Try again later.",
   MODEL_NEEDS_PROGRAM: 'A model is used by a program, so a program has to hire it. Its listing shows how.',
+  // Before an order of data or a skill
+  SALE_OTHER_LISTING: 'The seller sells this under another listing now. Nothing was ordered. Load the page again.',
+  SALE_FACTS_WRONG: "What Junction41 says about this doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
+  SALE_NOT_LISTED: "The seller doesn't sell this now, or Junction41 is still checking what they changed. Nothing was ordered. Try again in a few minutes.",
+  DATASET_NOT_AVAILABLE: "This isn't for sale at the moment. If the seller has just changed something, Junction41 is still checking it: try again in a few minutes.",
+  SALE_FREE: 'This skill is free now, so there is nothing to order. Load the page again to get it.',
+  SALE_NOT_SOLD_SO: "The seller doesn't sell it this way any more. Nothing was ordered. Load the page again.",
+  SALE_QUESTION: "Your question doesn't fit the columns of this dataset. Nothing was ordered. Change it, and ask again.",
+  SALE_NOT_COUNTED: 'The price for these rows is gone from this page. Nothing was ordered. Check the price again.',
+  SALE_TOO_LARGE: 'One order takes at most 100 MB, and this is more. Nothing was ordered. Ask for fewer rows.',
+  TOO_MANY_UNPAID_SALES: "You have too many orders that aren't paid or not confirmed yet. Nothing was ordered. Pay one of them or cancel it, then order again.",
+  // The price of some rows
+  DATASET_EDITION_CHANGED: 'The seller has a new edition of this dataset. Nothing was ordered. Check the price again.',
+  DATASET_SALE_TOO_LARGE: 'One order takes at most 20,000 rows and 100 MB, and this is more. Ask for fewer rows.',
+  DATASET_SORT_TOO_LARGE: "Sorting by this column takes too much memory on the seller's computer. Sort by another column, or ask for fewer rows.",
+  DATASET_QUESTION_TOO_SLOW: "This question takes the seller's computer too long. Ask something simpler.",
+  DATASET_NO_ROWS: 'No row fits your question. Change it, and ask again.',
+  DATASET_QUESTION_INVALID: "The seller's program can't answer this question. Load the page again, and look whether the dataset has changed.",
+  SELLER_KEY_CHANGED: 'The seller got a new key just now. Nothing was ordered. Check the price again.',
+  SELLER_COUNTING: "The seller's program is counting the rows that fit.",
+  SELLER_BUSY: "The seller's program is answering others. Yours is next.",
+  SELLER_ANSWER_INVALID: "The seller's program gave an answer that can't be right, so there is no price. Try again, and then ask the seller.",
+  TOO_MANY_QUESTIONS: 'You asked this seller for many prices in a short time. Wait a few minutes and try again.',
+  // Data and skills that were ordered
+  SALE_UNCHECKED: "What the seller has ready wasn't held against your order yet, so you can't pay yet. Load the page again.",
+  SALE_NOT_SEALED: "The seller doesn't have it ready yet.",
+  SALE_NOT_THERE: "It can't be opened yet: Junction41 hands it out once your payment is confirmed.",
+  SALE_PARTS_DELETED: "Junction41 doesn't have it any more: it keeps what was sold only for a time.",
+  SALE_CHECK_UNAVAILABLE: "Junction41 can't check what came right now, so nothing was filed. Try again later.",
+  HIRE_PROOF_KEY: "The key of this browser doesn't open this sale, so nothing was filed.",
   // Before an award
   FORM_NOT_READ: "They can't be awarded until they update. Their program can't take the hire of a bounty yet.",
   BOUNTY_DIFFERS: `What Junction41 says about this bounty isn't what you signed when you posted it, so nobody was awarded. ${AGAIN}`,
@@ -147,10 +177,24 @@ const WORDS = {
   HIRE_EVENT_UNPROVEN: "Junction41 says so, but the signature under it isn't theirs. It doesn't count.",
   HIRE_SIGNATURE_UNCHECKED: "The signature under it can't be checked right now.",
 };
+/** Why data that was ordered must not be paid: after "Don't pay." */
+const FAULTS = {
+  HIRE_SALE_TERMS: "Your order can't be read as one for data or a skill.",
+  HIRE_SALE_RECORD: 'Junction41 gives another edition than the one that you ordered.',
+  HIRE_SALE_LIST: "What the seller has ready isn't what you ordered.",
+  HIRE_SALE_PARTS: "Junction41 doesn't have the files that the seller signed for. Load the page again. They may only be late.",
+  SALE_RECORD_GONE: "Junction41 doesn't have the edition any more that you ordered, so nobody can tell whether this is it.",
+  DELIVERY_MISSING: "Junction41 says that it is ready, but the seller's list isn't here.",
+  DELIVERY_UNPROVEN: "Junction41 says that it is ready, but the seller didn't sign that.",
+  HIRE_DELIVERY_CHANGED: "What Junction41 shows as the seller's list isn't the one that the seller signed.",
+};
+for (const code of Object.keys(FAULTS)) WORDS[code] ??= `${FAULTS[code]} Nothing was done.`;
 const CHANGED = 'This hire changed in the meantime, so nothing was done. Look at it, and try again if it is still needed.';
 const NO_WORDS_YET = "Junction41 doesn't have the words to this step yet, so nothing was done. Try again.";
 const NOT_IN_A_BLOCK = "A payment for this hire isn't in a block yet, so nothing was done. Try again when it is.";
 const NOT_TO_BE_PAID = "The price that the seller named for this can't be paid here, so nothing was agreed. The seller has to answer again.";
+const NO_PRICE = "The seller's answer about the price can't be read, so there is no price. Check the price again, and then ask the seller.";
+const PROOF_LACKS = 'They delivered this a second time, so a dispute about it goes only with the proof. Nothing was filed. Tick that Junction41 may check this sale.';
 const BOUNTY_MOVED = 'This bounty changed in the meantime, so nobody was awarded. Load the page again.';
 /** Codes that mean something else where a bounty is awarded. */
 const AT_AWARD = {
@@ -168,11 +212,14 @@ const GROUPS = [
   [NO_WORDS_YET, ['REASON_FRAME_MISSING', 'WORDS_FRAME_MISSING']],
   [NOT_IN_A_BLOCK, ['PAYMENT_HOLD', 'PAYMENT_NOT_MINED', 'HIRE_PAYMENT_UNSETTLED']],
   [NOT_TO_BE_PAID, ['REWORK_COST_ABOVE_MAXIMUM', 'REWORK_COST_BELOW_MINIMUM']],
+  [NO_PRICE, ['HIRE_QUESTION_FORM', 'HIRE_ANSWER_FORM', 'HIRE_ANSWER_NOT_OPENED', 'HIRE_ANSWER_WRONG']],
+  [PROOF_LACKS, ['HIRE_PROOF_NEEDED', 'SALE_PROOF_NEEDED']],
   [STAYS_SHUT, ['HIRE_FRAME_FORM', 'HIRE_FRAME_OTHER_HIRE', 'HIRE_FRAME_OWN', 'HIRE_FRAME_SIGNATURE', 'HIRE_FRAME_NOT_OPENED', 'HIRE_FRAME_COMMIT', 'HIRE_FRAME_KIND', 'HIRE_FILES_FORM']],
 ];
 for (const [text, codes] of GROUPS) for (const code of codes) WORDS[code] = text;
 WORDS.HIRE_FILE_TOO_LARGE = WORDS.FILE_TOO_LARGE;
 WORDS.INVALID_TIMESTAMP = WORDS.STEP_TEXT_WRONG;
+WORDS.SALE_NOT_RELEASED = WORDS.SALE_NOT_THERE;
 WORDS.SELLER_NO_BOUNTY = WORDS.FORM_NOT_READ;
 
 /** Those that nobody may miss: each stands over every page until the person has closed it (useAlarm). */
@@ -191,6 +238,12 @@ export function hireWords({ code, field }, name) {
   if (code === 'HIRE_VALUE' && field === 'name') return "A file with this name can't be sent. Give it another name.";
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);
+}
+
+/** Of data and skills: why nothing may be paid for what the seller has ready. An order that isn't paid ends by itself. */
+export function faultWords({ code }) {
+  if (code === 'DELIVERY_UNCHECKED') return "You can't pay yet. The seller's signature can't be checked right now. Try again in a minute.";
+  return `Don't pay. ${FAULTS[code] ?? `Something is wrong with what the seller has ready (${code}).`} An order that isn't paid ends by itself.`;
 }
 
 /** The same where a bounty is awarded. */

@@ -56,8 +56,11 @@ export function createPhone({ locks, now }) {
     return shown(made);
   }
 
-  /** How it stands now. Once the phone has approved it, this does what was signed. `done(kept, { jobId, result })` gives what is said of it from then on. */
-  async function at(store, name, done) {
+  /**
+   * How it stands now. Once the phone has approved it, this does what was signed. `done(kept, { jobId, result })` gives what is said of it from then on.
+   * `beside(kept)`: what goes along only then, because Junction41 shall not have it before; or null.
+   */
+  async function at(store, name, done, beside = () => null) {
     const one = await store.get(name);
     if (!one) return { is: 'ended' };
     if (one.end) return one.end;
@@ -67,7 +70,7 @@ export function createPhone({ locks, now }) {
       if (is.status === 'refused') return await gone(store, name, one, { is: 'refused', code: codeOf(is.code) });
       if (is.status === 'expired') return await gone(store, name, one, { ...RAN_OUT, ...refusedIn(is) });
       if (is.status !== 'awaiting_confirm') return { ...shown(one), ...(is.phoneAnswered && { isAnswered: true }), ...refusedIn(is) };
-      return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done));
+      return await locks.request(`j41-hires/${name}`, () => confirm(store, name, one, done, beside));
     } catch (e) {
       if (isTrouble(e)) return { ...shown(one), outage: codeOf(e.code) };
       if (e.code === 'EXPIRED') return gone(store, name, one, RAN_OUT);
@@ -76,14 +79,16 @@ export function createPhone({ locks, now }) {
     }
   }
 
-  async function confirm(store, name, { challengeId }, done) {
+  async function confirm(store, name, { challengeId }, done, beside) {
     const one = await store.get(name);
     if (one?.end) return one.end; // another tab was first
     if (one?.challengeId !== challengeId) return { is: 'ended' }; // it isn't here any more, or another one has its name
+    const its = await beside(one);
+    const given = its && jsonBody(its);
     await store.put(name, { ...one, isSent: true });
     let made;
     try {
-      made = await fetchWithin(`${RAIL}/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST', headers: { 'X-J41-Reads': one.reads }, ms: PRESS_LIMIT_MS });
+      made = await fetchWithin(`${RAIL}/confirm/${encodeURIComponent(challengeId)}`, { method: 'POST', ...given, headers: { ...given?.headers, 'X-J41-Reads': one.reads }, ms: PRESS_LIMIT_MS });
     } catch (e) {
       if (isTrouble(e) || [401, 404].includes(e.status) || e.code === 'EXPIRED') throw e;
       if (e.code === 'CHALLENGE_USED' || e.code === 'NOT_READY') return shown(one); // the next look says what became of it

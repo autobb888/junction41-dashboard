@@ -18,3 +18,14 @@ export { phoneLinesOfOrder, phoneLinesOfStep } from '../hires/sdk/signing/phone-
 export { reviewOfStep } from '../hires/sdk/signing/review-line.ts';
 export { magicHash, signdataHash } from '../hires/sdk/identity/signature-check.ts';
 export { encodeBase58check } from '../hires/sdk/crypto/base58check.ts';
+// Of data and skills
+export { openPriceQuestion, sealPriceAnswer } from '../hires/sdk/sealed-hire/price-question.ts';
+export { checkSaleOrder } from '../hires/sdk/sealed-hire/sale.ts';
+export { checkSaleProof } from '../hires/sdk/sealed-hire/format/sale-proof.ts';
+export { concat, fromHex, toHex } from '../hires/sdk/sovdata/bytes.ts';
+export { buildTree, layerSizes, proveRows, rowLeaf, treeRoot } from '../hires/sdk/sovdata/mmr.ts';
+export { checkQuestion, pickRows } from '../hires/sdk/sovdata/question.ts';
+export { contentHash, manifestText, sealDelivery } from '../hires/sdk/sovdata/manifest.ts';
+export { encodeProof } from '../hires/sdk/sovdata/row-proof.ts';
+export { keyFitsAddress } from '../hires/sdk/sovdata/part.ts';
+export { saleSize, sealedSaleTerms } from '../hires/sdk/sovdata/terms.ts';

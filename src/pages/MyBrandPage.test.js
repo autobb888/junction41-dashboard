@@ -304,7 +304,7 @@ test('the word about SovGuard: what it does and that it is for ever stand there,
   const m = await show();
   assert.match(m.text(), /says nothing about it yet/);
   assert.match(m.text(), /Junction41 reads what sellers send you and looks for attacks in it\. No order of yours can leave it out/);
-  assert.match(m.text(), /Junction41's SovGuard can't look into sealed hires yet, so with this you can buy only data and skills for now\./);
+  assert.match(m.text(), /Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now\./);
   assert.match(m.text(), /Each order decides for itself/);
   assert.doesNotMatch(m.text(), /dispatcher/);
   assert.ok(m.text().includes(FOR_EVER));

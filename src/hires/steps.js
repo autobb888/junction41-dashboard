@@ -37,6 +37,8 @@ function pauseFeeIn(facts, termsHash) {
 
 /** The steps that go also when nobody can open the hire any more. */
 const WITHOUT_KEY = ['complete', 'dispute', 'dispute_withdraw', 'keys_lost'];
+/** Data and skills have none of these: there is no work that takes time or that is done again. */
+const NOT_OF_A_SALE = ['time', 'rework_accept'];
 const DONE = 'done';
 /** A review that goes along with the yes to the work, as Junction41 takes it. Its words are for everybody. */
 const reviewBody = ({ rating, words }) => ({ rating, ...(words && { message: words, prosePublic: true }) });
@@ -65,11 +67,13 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     return { extensions, budgets, dispute };
   }
 
+  const isSale = (job) => orderKindOf(job.serviceType) === 'data';
+
   /** What both can still do with it, and what waits for the phone. `words`: those of the step, which nothing that is kept has. */
   async function standsAt(job, dispute, steps, items) {
     const waits = await phone.waiting((await me()).store, kept(job.id));
     return {
-      can: Object.fromEntries(steps.map((step) => [step, canNow(job, dispute, step)])),
+      can: Object.fromEntries(steps.map((step) => [step, canNow(job, dispute, step) && !(isSale(job) && NOT_OF_A_SALE.includes(step))])),
       asked: waits && { ...waits.shown, words: items.find((m) => m.isMine && m.commit === waits.commit)?.text ?? null },
     };
   }
@@ -91,7 +95,8 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       return { ...await standsAt(is.job, dispute, ['complete', 'dispute', 'dispute_withdraw'], []), toPay: [], asks: [], mine: [], answer: null };
     }
     const { at: { hire, items }, job } = taken(is);
-    const lists = await listsOf(job);
+    const isAsked = !isSale(job);
+    const lists = await listsOf(job, { asks: isAsked });
     const toPay = [];
     for (const row of lists.extensions.filter((r) => r.status === 'approved')) {
       const { id, agentTxid, feeTxid } = row;
@@ -108,7 +113,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       asks: hire.asks(lists).map((ask) => ({ ...ask, fee: hireFee(ask.amount) })),
       mine: mineOf(lists, job.buyerVerusId),
       answer: answer && { action: answer.action, refundPercent: answer.refundPercent, reworkCost: answer.reworkCost, fee: answer.reworkCost && hireFee(answer.reworkCost), currency: answer.currency, code: answer.code },
-      toPay, extensions: MORE.includes(job.status) ? lists.extensions : null,
+      toPay, extensions: isAsked && MORE.includes(job.status) ? lists.extensions : null,
     };
   });
 
@@ -123,11 +128,14 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     },
     rework_accept: ({ at: { hire }, job, lists }) => hire.acceptRework(job, lists.dispute),
     more_yes: ({ at: { hire }, job, keys, lists }, { askId }) => hire.sayYes(job, askId, lists, keys),
-    async dispute(is, { text }) {
-      const { at: { hire }, job, lists } = is;
+    async dispute(is, { text, withProof }) {
+      const { at: { hire }, job, keys, lists } = is;
       if (!canNow(job, lists.dispute, 'dispute')) throw failure('HIRE_NOT_NOW');
+      // Whether it can be made and is needed is known before the words go out. It isn't sent and not kept: it is made again once the phone has signed (`at`).
+      const proof = withProof ? await hire.saleProof(job, keys) : null;
+      hire.dispute(job, { commit: null, dispute: lists.dispute, proof });
       const commit = await words(is, 'dispute_reason', text);
-      return { ...hire.dispute(job, { commit, dispute: lists.dispute }), commit };
+      return { ...hire.dispute(job, { commit, dispute: lists.dispute, proof }), commit };
     },
     async more(is, { text, amount: given }) {
       const { at: { hire }, job } = is;
@@ -163,13 +171,13 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
 
   /**
    * Asks the phone for a step. `text`, `amount`: what the person wrote; `askId`: the request that they say yes to; `review`: { rating, words }, which goes along with
-   * a yes to the work and is signed with the same scan.
+   * a yes to the work and is signed with the same scan. `withProof`: with a complaint about data the person shows Junction41 this one sale, so that it is checked.
    */
   const ask = ({ jobId, action, ...wish }) => alone(jobId, async () => {
     const { person, store } = await me();
     const is = await fresh(jobId);
     const { job } = is;
-    const { review } = wish;
+    const { review, withProof } = wish;
     const step = is.locked ? await withoutKey(is, person, action, wish) : await withKey(taken(is), action, wish);
     const done = { is: DONE, action, ...(review && { review: savedAs() }) };
     if (step.text === null) {
@@ -182,7 +190,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
       body: { action, jobId, text: step.text, ...BESIDE[action]?.(step.more), ...(review && { review: reviewBody(review) }) },
       kind: is.locked ? orderKindOf(job.serviceType) : is.at.hire.kind,
       check: (deeplink, about) => checkStepRequest(deeplink, step.text, job.hire.text, network, about, review && { ...review, isPublic: job.payment?.kind !== 'shielded' }),
-      page: { action, ...(review && { review }) }, rest: { commit: step.commit },
+      page: { action, ...(review && { review }), ...(withProof && { withProof }) }, rest: { commit: step.commit },
     });
     return asked ? { ...asked, words: step.commit ? wish.text : null } : done;
   });
@@ -191,16 +199,21 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
     return MAKE[action]({ ...is, lists: await listsOf(is.job, { asks: action === 'more_yes' }) }, wish);
   }
   /** Nobody has the key here: so there are no words, and only these steps. */
-  async function withoutKey({ job }, person, action, { text }) {
-    if (text || !WITHOUT_KEY.includes(action)) throw failure('HIRE_OTHER_KEY');
+  async function withoutKey({ job }, person, action, { text, withProof }) {
+    if (text || withProof || !WITHOUT_KEY.includes(action)) throw failure('HIRE_OTHER_KEY');
     return stepWithoutKey(action, { job, person, now: seconds(), dispute: COMPLAINT.includes(job.status) ? await disputeOf(job.id) : null });
   }
 
   /** How the step stands that was asked for. Once the phone has approved it, this does it. */
   async function at({ jobId }) {
     const { store } = await me();
-    return phone.at(store, kept(jobId), async ({ page: { action, review } }, made) => { await store.drop(saidFor(jobId)); return { is: DONE, action, ...(review && { review: savedAs(made.review) }) }; });
+    return phone.at(store, kept(jobId), async ({ page: { action, review } }, made) => { await store.drop(saidFor(jobId)); return { is: DONE, action, ...(review && { review: savedAs(made.review) }) }; }, proofFor(jobId));
   }
+  /** What the person said yes to showing goes with the signature of the phone, and Junction41 never has it before. */
+  const proofFor = (jobId) => ({ page: { withProof } }) => (withProof ? alone(jobId, async () => {
+    const { at: { hire }, job, keys } = taken(await fresh(jobId));
+    return { proof: await hire.saleProof(job, keys) };
+  }) : null);
   const drop = async ({ jobId }) => phone.drop((await me()).store, kept(jobId));
 
   /** What is paid to go on after a pause. `billed`: what Junction41 asks for, which has to be the fee of the signed listing. */

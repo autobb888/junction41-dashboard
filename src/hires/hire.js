@@ -6,7 +6,9 @@ import { createAccess } from './access.js';
 import { codeOf } from './codes.js';
 import { fetchFile, sendFile } from './files.js';
 import { readKeys } from './keysOf.js';
+import { createSales } from './sale.js';
 import { keyNumberOf, openBuyerHire, orderKindOf } from './sdk/browser-hire/index.ts';
+import { isPaid } from './sdk/hires/view.ts';
 import { jobRef } from './sdk/sealed-hire/format/lines.ts';
 import { createSteps } from './steps.js';
 
@@ -108,10 +110,14 @@ export function createHires({ network, me, derives, library, locks, now }) {
     const own = await keysOf(person).catch(() => null); // only their own earlier steps are held against it
     const keys = [...await Promise.all([at.hire.facts.to, at.hire.owner].filter(Boolean).map(keysOf)), own];
     const seller = await at.hire.look(job, keys);
-    const due = seller === 'taken' && job.status === 'accepted' ? await at.hire.toPay(job, keys).catch((e) => { if (e.code === 'HIRE_PAID') return null; throw e; }) : null;
-    const unsentWhy = seller === 'taken' && !job.textsRemovedAt ? await catchUp(at, jobId, keys) : null;
-    return { at, job, keys, seller, due, unsentWhy };
+    const isTaken = seller === 'taken';
+    const isSale = at.hire.kind === 'data';
+    const due = isTaken && !isSale && job.status === 'accepted' ? await at.hire.toPay(job, keys).catch((e) => { if (e.code === 'HIRE_PAID') return null; throw e; }) : null;
+    const unsentWhy = isTaken && !job.textsRemovedAt ? await catchUp(at, jobId, keys) : null;
+    // Of data and skills the seller's list is among the messages, and nothing is paid before it was held against the order.
+    return { at, job, keys, seller, due, unsentWhy, ...(isSale && isTaken && await sales.dueOf({ at, job, keys })) };
   }
+  const sales = createSales({ me, of });
   /** One that the person can work with. */
   function taken(is) {
     if (is.locked) throw failure('HIRE_OTHER_KEY');
@@ -124,14 +130,15 @@ export function createHires({ network, me, derives, library, locks, now }) {
 
   /** `place` says to openFile which one it is. The key stays here. */
   const filesOf = (item) => (item?.files ?? []).map(({ name, type, size }, i) => ({ name, type, size, place: { no: item.no, i } }));
-  /** The words of this message say how to get into the computer (access.js). For a person they are no words, whatever stands in them. */
-  const isAccess = (hire, { kind, isMine }) => hire.kind === 'computer' && kind === 'delivery' && !isMine;
+  /** The words of a delivery that are none for a person: how to get into the computer (access.js), or the list of the sealed parts (sale.js). */
+  const NO_WORDS = { computer: { text: '', isAccess: true }, data: { text: '', isData: true } };
+  const wordsOf = (hire, { kind, isMine, text }) => (kind === 'delivery' && !isMine && NO_WORDS[hire.kind]) || { text };
   function shownItem(hire, item) {
     const { type, no, at, code } = item;
     if (type === 'unread') return { type, no, at, code };
     const { by, isMine } = item;
     if (type === 'step') return { type, no, at, by, isMine, event: item.event, code };
-    return { type, no, at, by, isMine, kind: item.kind, ...(isAccess(hire, item) ? { text: '', isAccess: true } : { text: item.text }), files: filesOf(item), missing: item.missing, code };
+    return { type, no, at, by, isMine, kind: item.kind, ...wordsOf(hire, item), files: filesOf(item), missing: item.missing, code };
   }
 
   /** The work that counts now, or why none does. */
@@ -139,7 +146,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
     if (!job.sealed.delivery) return null;
     try {
       const { no, signedAt, text, files } = hire.delivery(job, keys);
-      return { no, signedAt, ...(hire.kind === 'computer' ? { text: '', isAccess: true } : { text }), files: files.length ? filesOf(items.find((m) => m.files === files)) : [] };
+      return { no, signedAt, ...(NO_WORDS[hire.kind] ?? { text }), files: files.length ? filesOf(items.find((m) => m.files === files)) : [] };
     } catch (e) {
       if (!/^DELIVERY_/.test(e.code)) throw e;
       return e.code === 'DELIVERY_AGAIN' && job.status !== 'delivered' ? null : { code: e.code };
@@ -151,19 +158,23 @@ export function createHires({ network, me, derives, library, locks, now }) {
    *   agreed     { payTo, amount, fee, currency } of the order's line, once the seller has taken it and Junction41 says the same (toPay of the SDK while
    *              the hire waits for the money). Null: pay nothing. The page writes its payment codes from this alone
    *   items      what was said and done behind `after`, by its number; `last`: up to there it was read
+   *   order      its words. Null once Junction41 has removed them, and for data and skills:
+   *   sale       of those it is { datasetId, title, isSkill, edition, buy, lines, fault }. `fault`: { code } why it must not be paid
    *   unsent     { count, code }: what this browser couldn't send yet, and why
    *   delivery   the work that the seller signed for, or { code }: why it doesn't count
    */
   async function shown({ jobId, after = 0 }) {
     const is = await fresh(jobId);
     if (is.locked) return is.locked;
-    const { at, job, keys, seller, due, unsentWhy } = is;
+    const { at, job, keys, seller, due, fault, unsentWhy } = is;
     const { hire, items } = at;
     const isTaken = seller === 'taken';
+    const isSale = hire.kind === 'data';
     const { payTo, amount, fee, currency } = hire.facts;
     return {
-      is: 'open', seller, order: hire.order, owner: hire.owner, status: job.status,
-      agreed: isTaken ? due ?? { payTo, amount, fee, currency } : null,
+      is: 'open', seller, order: isSale ? null : hire.order, owner: hire.owner, status: job.status,
+      agreed: isTaken ? due ?? (isSale && !isPaid(job) ? null : { payTo, amount, fee, currency }) : null,
+      ...(isSale && { sale: await sales.shown(at, jobId, fault) }),
       items: items.filter(({ no }) => no > after).map((item) => shownItem(hire, item)), last: at.read,
       unsent: { count: isTaken ? (await hire.waiting()).length : 0, code: unsentWhy },
       delivery: isTaken ? deliveryOf(at, job, keys) : null,
@@ -198,6 +209,8 @@ export function createHires({ network, me, derives, library, locks, now }) {
     return { name: entry.name, blob: await fetchFile({ hire: at.hire, files: of(jobId, '/sealed-files'), entry }) };
   }
 
+  const openSale = ({ jobId }, tell) => sales.open(jobId, (work) => alone(jobId, async () => work(await opened(jobId))), tell);
+
   /** Sends the work back, with the reason. If that failed half way, the same words aren't said twice. */
   const sendBack = ({ jobId, text }) => alone(jobId, async () => {
     const { at, job, keys } = await opened(jobId);
@@ -226,5 +239,5 @@ export function createHires({ network, me, derives, library, locks, now }) {
 
   const steps = createSteps({ network, me, locks, now, of, alone, fresh, taken, send });
 
-  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, access, sendBack, end, steps };
+  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, access, openSale, sendBack, end, steps };
 }

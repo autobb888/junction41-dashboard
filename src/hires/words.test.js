@@ -1,20 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { endedText, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
+import { loadModule } from '../test-utils/loadModule.js';
+import { endedText, faultWords, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
 
+const { PRICE_ANSWERS } = await loadModule('hires/sdk/sealed-hire/price-question.ts');
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
 const codesIn = (file, pattern) => [...read(file).matchAll(pattern)].map((m) => m[1]);
 
 /** For a seller's program, or a mistake in one of ours. */
-const NOT_THE_BUYERS = ['HIRE_OTHER_INTAKE_KEY', 'HIRE_FRAME_DONE', 'HIRE_FILE_NOT_DONE', 'KEYS_OLD', 'NO_KEYS', 'NO_CONNECTION'];
+const NOT_THE_BUYERS = ['HIRE_OTHER_INTAKE_KEY', 'HIRE_QUESTION_NOT_OPENED', 'HIRE_FRAME_DONE', 'HIRE_FILE_NOT_DONE', 'KEYS_OLD', 'NO_KEYS', 'NO_CONNECTION'];
 
 test('each code that the worker can say has a sentence, plain and with nothing of the code in it', () => {
   const thrown = [
-    ...['core.js', 'key.js', 'order.js', 'hire.js', 'files.js', 'keysOf.js', 'phone.js', 'steps.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
-    ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE', 'SELLER_PROFILE_UNREADABLE', 'ACCOUNT_ASKS_FOR_SOVGUARD', 'ACCOUNT_SOVGUARD_UNREADABLE', 'SELLER_TAKES_NO_SOVGUARD', 'SOVGUARD_NOT_THERE',
+    ...['core.js', 'key.js', 'order.js', 'price.js', 'saleItem.js', 'sale.js', '../sovdata/download.js', 'hire.js', 'files.js', 'keysOf.js', 'phone.js', 'steps.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
+    ...['seller.ts', 'order.ts', 'sale.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE', 'SELLER_PROFILE_UNREADABLE', 'ACCOUNT_ASKS_FOR_SOVGUARD', 'ACCOUNT_SOVGUARD_UNREADABLE', 'SELLER_TAKES_NO_SOVGUARD', 'SOVGUARD_NOT_THERE',
     ...['hire.ts', 'memory.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /'([A-Z]+_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
-    ...['packet', 'open', 'frames', 'files', 'format/lines'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
+    ...['packet', 'open', 'frames', 'files', 'sale', 'price-question', 'format/lines', 'format/price-question', 'format/sale-proof'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
+    // of the price of some rows: the seller's program (sdk/sealed-hire/price-question.ts) and Junction41 (server: api/routes/dataset-question.ts)
+    ...Object.keys(PRICE_ANSWERS), 'SELLER_KEY_CHANGED', 'SELLER_COUNTING', 'SELLER_BUSY', 'SELLER_ANSWER_INVALID', 'TOO_MANY_QUESTIONS', 'DATASET_NOT_AVAILABLE',
+    // and of an order of data, what came of it and a dispute about it
+    'TOO_MANY_UNPAID_SALES', 'SALE_NOT_RELEASED', 'SALE_PARTS_DELETED', 'SALE_PROOF_NEEDED', 'SALE_CHECK_UNAVAILABLE', 'HIRE_DELIVERY_CHANGED',
     // Junction41's own, for messages, files and sending back (server: api/routes/sealed-files.ts, sealed-hires.ts)
     'ACCEPT_PENDING', 'SESSION_PAUSED', 'JOB_CLOSED', 'TEXTS_REMOVED', 'FRAMES_FULL', 'NOTE_EXISTS', 'FRAME_NUMBER_TAKEN', 'HIRE_NOT_PAID', 'FILE_TOO_LARGE', 'FILES_FULL', 'FILE_COMPLETE', 'FILE_NOT_FOUND',
     // and for the later steps (server: rules/api.json, the routes that a step by phone stands for)
@@ -48,6 +54,17 @@ test('whatever says that the money would go wrong is an alarm and says not to pa
   for (const error of [{ code: 'KEY_REQUEST_WRONG' }, { code: 'SIGN_REQUEST_WRONG' }, { code: 'SELLER_KEY_WRONG', field: 'epoch_rollback' }]) assert.ok(isAlarm(error), error.code);
   for (const error of [{ code: 'UNREACHABLE' }, { code: 'ACCEPT_UNCHECKED' }, { code: 'ACCEPT_PENDING' }, { code: 'SELLER_NOT_NOW', field: 'expired' }, { code: 'CLOCK_WRONG' }]) assert.ok(!isAlarm(error), error.code);
   assert.match(hireWords({ code: 'SELLER_KEY_WRONG' }), /isn't one that they stand for now.*nothing was ordered/);
+});
+
+test('data that is not what was ordered must not be paid, whatever is wrong with it; and that is said of data, not of work', () => {
+  for (const code of ['HIRE_SALE_TERMS', 'HIRE_SALE_RECORD', 'HIRE_SALE_LIST', 'HIRE_SALE_PARTS', 'SALE_RECORD_GONE', 'DELIVERY_MISSING', 'DELIVERY_UNPROVEN', 'HIRE_DELIVERY_CHANGED']) {
+    const text = faultWords({ code });
+    assert.match(text, /^Don't pay\. .*\.$/, code);
+    assert.doesNotMatch(text, /\bwork\b|accept|undefined/, code);
+    assert.ok(!text.includes(code), code);
+  }
+  assert.match(faultWords({ code: 'DELIVERY_UNCHECKED' }), /^You can't pay yet\. .*Try again in a minute\.$/);
+  assert.match(faultWords({ code: 'SOMETHING_NEW' }), /^Don't pay\. .*SOMETHING_NEW/);
 });
 
 test('what a field changes', () => {

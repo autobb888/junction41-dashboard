@@ -1,5 +1,5 @@
-// The order of a sovagent's work or of a computer, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
-// are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
+// The order of a sovagent's work, a computer, data or a skill, and the award of a bounty, which is an order too: the seller is read and held against what they signed,
+// the words are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
 import { keepsAccountSovguard } from '../account/form.ts';
 import { failure, fetchBody, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { READS_AWARD } from '../utils/reads.js';
@@ -8,6 +8,7 @@ import { fromBytes, toBytes } from './bytes.js';
 import { codeOf } from './codes.js';
 import { readKeys } from './keysOf.js';
 import { createPhone } from './phone.js';
+import { createPrices, isSamePrice } from './price.js';
 import { checkOrderRequest, makeOrder, personKeyNumber, readSeller } from './sdk/browser-hire/index.ts';
 import { awardFor } from './sdk/hires/bounty-line.ts';
 import { HIRE_TEXT_MAX } from './sdk/sealed-hire/format/packet.ts';
@@ -81,21 +82,26 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   const look = async (which) => (await readToHire(await me(), which)).says;
   const winner = async (which) => (await readWinner(await me(), which)).says;
 
+  const prices = createPrices({ read: async (which) => read(await me(), which), now });
+
   /**
-   * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, or this with `changed`): the person has said yes to that and to nothing
-   * else. `readNow` reads it again, `what` goes into the order, `how` to the phone. `helpers`: the sums that they said yes to, or null.
+   * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, the price, or this with `changed`): the person has said yes to that and to
+   * nothing else. `readNow` reads it again, `what` goes into the order, `how` to the phone. `helpers`: the sums that they said yes to, or null.
    */
   async function make({ store, person }, seen, { readNow, what, how, helpers = null }) {
     const number = personKeyNumber(seconds());
     const [derive] = await derives(number);
     await library();
-    const { from, bounty, says } = await readNow();
+    const { from, bounty, sale, item, isMoved, says } = await readNow();
+    if (isMoved) return { is: 'changed', now: item };
     // For how much helpers may be hired matters to nobody who doesn't allow any.
-    if (SEEN.some((name) => seen?.[name] !== says[name]) || (helpers && !isSameSums(helpers, says.helpers))) return { is: 'changed', ...says };
+    if (SEEN.some((name) => seen?.[name] !== says[name]) || (helpers && !isSameSums(helpers, says.helpers)) || (sale && !isSamePrice(seen.sale, says.sale))) return { is: 'changed', ...says };
 
-    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: Boolean(helpers), ...(bounty && { bounty }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
-    const { is, page, ...more } = how;
-    return phone.ask(store, kept(ref), { ...more, body: { ...is, ...body }, kind: from.kind, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
+    const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: Boolean(helpers), ...(bounty && { bounty }), ...(sale && { sale }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
+    const { is, page, rest, ...more } = how;
+    // Its record goes with the hire: what the seller sends is held against that, and Junction41 isn't asked for the edition again.
+    const its = sale && { sale: await store.lock(toBytes({ record: sale.record, title: item.title ?? null })) };
+    return phone.ask(store, kept(ref), { ...more, rest: { ...rest, ...its }, body: { ...is, ...body }, kind: from.kind, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
       .catch((e) => {
         if (e.status === 404) throw failure('BEING_UPDATED');
         throw helpers && e.code === 'HIRE_LINE_NOT_YET' ? failure('HELPERS_NOT_YET') : e; // a Junction41 from before there were helpers
@@ -112,6 +118,16 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     });
   }
 
+  /** Data or a skill. `which` as in price.js, and `draft` as in `order`, with the `datasetId`: a seller has one listing for all of them. */
+  async function orderSale({ draft, seen, ...which }) {
+    const mine = await me();
+    const { store } = mine;
+    return make(mine, seen, {
+      readNow: () => prices.toOrder(which), what: {},
+      how: { is: { action: 'order' }, rest: { serviceId: which.serviceId, draft: await store.lock(toBytes({ ...draft, datasetId: which.item.datasetId })) } },
+    });
+  }
+
   /** One winner of a bounty: their hire is there as soon as the phone has signed. */
   async function award({ bountyId, applicantId, seen }) {
     const mine = await me();
@@ -121,28 +137,34 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     });
   }
 
-  /** The order of this listing that waits for the phone, with what the person had written, or the award of this bounty (to this applicant); the last one, if there are more. */
-  async function waiting({ serviceId, bountyId, applicantId }) {
+  /**
+   * The order of this listing that waits for the phone, with what the person had written, or the award of this bounty (to this applicant); the last one, if there
+   * are more. `datasetId`: which of the things that a seller of data has in one listing.
+   */
+  async function waiting({ serviceId, datasetId, bountyId, applicantId }) {
     const { store } = await me();
     const isIt = (one) => (bountyId ? one.bountyId === bountyId && (!applicantId || one.applicantId === applicantId) : one.serviceId === serviceId);
     const all = await Promise.all((await store.names('order/')).map((name) => phone.waiting(store, name)));
-    const last = all.filter((one) => one && isIt(one)).sort((a, b) => b.at - a.at)[0];
-    if (!last) return { is: 'none' };
-    return { ...last.shown, ...(last.draft && { draft: fromBytes(await store.unlock(last.draft)) }) };
+    for (const one of all.filter((each) => each && isIt(each)).sort((a, b) => b.at - a.at)) {
+      const draft = one.draft && fromBytes(await store.unlock(one.draft));
+      if (draft?.datasetId === datasetId) return { ...one.shown, ...(draft && { draft }) };
+    }
+    return { is: 'none' };
   }
 
   /** How an order stands now. Once the phone has approved it, this makes the hire. */
   async function at({ ref }) {
     const { store } = await me();
-    return phone.at(store, kept(ref), async (_, { jobId, result }) => {
+    return phone.at(store, kept(ref), async ({ sale }, { jobId, result }) => {
       const jobHash = result?.data?.jobHash;
       if (jobHash !== undefined && jobHash !== ref) throw failure('HIRE_VIEW_DIFFERS', { field: 'the order' });
       await store.put(`made/${jobId}`, { ref }); // which order it is stays, so that no other is shown for it (hire.js)
+      if (sale) await store.put(`sale/${jobId}`, sale);
       return { is: 'placed', jobId };
     });
   }
 
   const drop = async ({ ref }) => phone.drop((await me()).store, kept(ref));
 
-  return { look, winner, order, award, waiting, at, drop };
+  return { look, winner, price: prices.look, order, orderSale, award, waiting, at, drop };
 }

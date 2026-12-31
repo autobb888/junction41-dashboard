@@ -5,6 +5,8 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { idOf, keyLink, signInLink, signLink } from './phone.js';
 import { FEE_R } from './payCodes.js';
 import { person as signer, sellerKit } from './hireSeller.js';
+import { verusLib } from './hireTab.js';
+import { saleRoutes } from './saleRoutes.js';
 import { doStep, isDone, stepRefused, stepRoutes, stepsOf } from './hireSteps.js';
 
 const refusal = (status, code) => ({ status, body: { error: { code, message: `the server's words for ${code}` } } });
@@ -32,10 +34,10 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       if (by.id === server.person) server.buyer.keys ??= by.keys;
       Object.assign(order, { status: 'signed', signature: by.phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
     },
-    async fetch(url, { method = 'GET', body, headers: sent } = {}) {
+    async fetch(url, { method = 'GET', body, headers: sent, credentials } = {}) {
       const headers = Object.fromEntries(Object.entries(sent ?? {}).map(([name, value]) => [name.toLowerCase(), value])); // as every server reads them
       const path = String(url);
-      server.asked.push({ method, path, body: body ?? null, headers: sent ?? {} });
+      server.asked.push({ method, path, body: body ?? null, headers: sent ?? {}, credentials });
       const route = `${method} ${path}`;
       const own = Object.entries(server.change).find(([start]) => route.startsWith(start))?.[1];
       const isJson = typeof body === 'string';
@@ -71,7 +73,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     if (account) return server.accounts[account] ? { body: { data: server.accounts[account] } } : refusal(404, 'NOT_FOUND');
     const reviewOf = /^GET \/v1\/reviews\/job\/(\w+)$/.exec(route)?.[1];
     if (reviewOf) { const { review } = [...server.hires.values()].find((hire) => hire.ref === reviewOf); return review ? { body: { data: review } } : refusal(404, 'NOT_FOUND'); }
-    return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
+    return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? await saleRoutes(server, { route, body, refusal, mine }) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
   }
 
   /** The sign-in: its code, how it stands, and "Continue as". */
@@ -173,6 +175,8 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     if (order.status === 'expired') return refusal(400, 'EXPIRED');
     if (order.status !== 'signed') return refusal(409, order.status === 'pending' ? 'NOT_READY' : 'CHALLENGE_USED');
     if (order.jobId) {
+      const wrong = await proofRefused(server.hires.get(jobId), order, body);
+      if (wrong) return refusal(400, wrong);
       await doStep(server.hires.get(jobId), order);
       order.status = 'completed';
       return { body: { data: { action, jobId, updated: true, ...reviewed(order), result: { data: {} } } } };
@@ -181,6 +185,19 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     Object.assign(order, { status: 'completed', jobId: hire.id });
     if (action === 'award') return { body: { data: { action, jobId: hire.id, updated: true, result: { data: awardTo(order.body, hire) } } } };
     return { body: { data: { action, jobId: hire.id, updated: true, result: { data: { id: hire.id, jobHash: hire.ref, status: hire.status } } } } };
+  }
+
+  /** The proof of a complaint about data comes with the confirmation. The code why it isn't taken, or null. What it shows stays in `hire.shown`. */
+  async function proofRefused(hire, { action, text }, { proof } = {}) {
+    if (!proof) return action === 'dispute' && hire.sale?.deliveryNumber > 1 ? 'SALE_PROOF_NEEDED' : null;
+    if (action !== 'dispute' || !hire.sale) return 'VALIDATION_ERROR';
+    const kit = await sellerKit();
+    const lib = await verusLib();
+    try {
+      hire.shown = kit.checkSaleProof(proof, { line: hire.body.line, deliver: hire.delivered.text, isNeeded: true, fits: (sealTo, saleKey) => kit.keyFitsAddress(lib, kit.fromHex(sealTo), kit.fromHex(saleKey)) }, { ref: hire.ref, buyerSigKey: hire.body.buyerSigKey, sellerSigKey: hire.accept.sellerSigKey });
+    } catch (e) { return e.code; }
+    hire.proof = { ...proof, text };
+    return null;
   }
 
   /** Stores the review that was signed with a yes, whenever it is asked about it. `server.review`: what it says in place of that. */
@@ -237,6 +254,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       id: hire.id, jobHash: hire.ref, buyerVerusId: hire.buyer, sellerVerusId: hire.seller.id, amount: Number(amount), currency, serviceType: hire.seller.serviceType, status: hire.status, signedSteps: true,
       deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
       terms: hire.terms, hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
+      ...(hire.sale && { sale: { kind: null, sale: null, sealTo: null, edition: null, editionSha256: null, buy: null, rows: null, bytes: null, price: null, hire: null, ...hire.sale } }),
       payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), platformFeeAddress: FEE_R, verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
       sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: { packet, wrap, buyerJobKey, buyerSigKey }, accept: hire.accept ?? null, delivery: hire.delivered ?? null }, ...more,
     });
