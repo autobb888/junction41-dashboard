@@ -36,7 +36,7 @@ export const kindOfService = (serviceType) => own({ 'gpu-rental': 'computer', 'a
 /** A computer that is rented. */
 export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
 /** What the buyer gets and says yes to, in the middle of a sentence: the phone calls it the same. */
-export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' ? 'the work' : 'what you got');
+export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' && !isSale(job) ? 'the work' : 'what you got');
 
 /** What is bought, for the sentences on who reads it. */
 const soldAs = (job) => (isSkill(job.sale) ? 'skill' : 'data');

@@ -393,3 +393,21 @@ test('no answer from Junction41: the card says so, to its buyer with what that m
     assert.equal(says(m), '');
   }
 });
+
+test('a sealed one without its hire open, as in the list of the jobs and for its seller: its money and its stage, and nothing of what was bought', async () => {
+  const sealed = (stage) => saleJob(stage, { sealed: { v: 2 }, datasetTerms: null, description: null, sale: { kind: null, sale: null, sealTo: null, edition: null, editionSha256: null, buy: null, rows: null, bytes: null, price: null, hire: null } });
+  for (const viewer of ['iMe', 'iSeller']) {
+    globalThis.__viewer = { verusId: viewer };
+    for (const stage of EVERY_STAGE) {
+      const m = await card(sealed(stage));
+      assert.match(m.text(), /An order for 0\.0214 VRSCTEST and Junction41's fee of 0\.00107 VRSCTEST/, `${viewer} ${stage}`);
+      assert.doesNotMatch(m.text(), /null|undefined|NaN|orchard/, `${viewer} ${stage}`);
+      assert.ok(!m.find((n) => n.type === 'dl'), `${viewer} ${stage}`);
+      for (const href of links(m)) assert.doesNotMatch(href, /dataset=|action=/, `${viewer} ${stage}`);
+    }
+  }
+  globalThis.__viewer = { verusId: 'iMe' };
+  assert.match((await card(sealed('released'), { onUpdate: () => {} })).text(), /It opens here once this hire is open in this browser\./);
+  globalThis.__viewer = { verusId: 'iSeller' };
+  assert.doesNotMatch((await card(sealed('released'), { onUpdate: () => {} })).text(), /It opens here|Open your data/);
+});

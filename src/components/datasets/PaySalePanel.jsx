@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useContext, useEffect } from 'react';
+import { HireContext } from '../../context/HireContext';
 import { useConfirmations } from '../../hooks/useConfirmations';
 import { useInvoice } from '../../hooks/useInvoice';
 import { usePayLink } from '../../hooks/usePayLink';
@@ -6,7 +7,8 @@ import { setPaymentMark, usePaymentMark } from '../../hooks/usePaymentMark';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
 import { hasPassed, shortTime } from '../../utils/date';
-import { payTo, toSats, WRONG_CODE } from '../../utils/payCode';
+import { makePayCodes } from '../../utils/makePayCode';
+import { lastBlockOf, payTo, toSats, WRONG_CODE } from '../../utils/payCode';
 import { payeeText } from '../../utils/payee';
 import { payBefore, saleView } from '../../utils/saleStage';
 import AddressUnknown from '../AddressUnknown';
@@ -43,7 +45,10 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
   const order = { address: payTo(job)[part], amount: fee ? job.payment.feeAmount : job.amount };
   const payee = payeeText(job.runBy, 'the seller');
   const unknown = order.address === null; // nobody can be paid at the moment, and the server gives no invoice either
-  const { link: deeplink, other: otherCode, wrong } = usePayLink(over ? null : invoice, { address: order.address, amountSats: toSats(order.amount) });
+  // Of a sealed order the page writes the code itself, from what it held against the order. Junction41's answer says that it can be paid, and until when.
+  const { isOwn } = useContext(HireContext);
+  const paid = { address: order.address, amountSats: toSats(order.amount), lastBlock: isOwn ? lastBlockOf(invoice) : null };
+  const { link: deeplink, other: otherCode, wrong } = usePayLink(over ? null : isOwn && invoice ? makePayCodes(paid, job.currency) : invoice, paid);
   useEffect(() => {
     if (!deeplink) return undefined;
     const look = () => { if (document.visibilityState === 'hidden') goes(); };

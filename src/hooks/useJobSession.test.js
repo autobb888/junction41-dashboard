@@ -373,3 +373,13 @@ test('the payment of an order opens by itself when its data is ready, unless a d
   await flush();
   assert.match(m.text(), /pay=true/, 'while you look at it');
 });
+
+test('the payment of a sealed order opens by itself where a phone signed it, and not where a program did', async () => {
+  const sealed = (form) => order('sealed', { sealed: { v: 2 }, hire: { text: 'x', signature: 'y', form }, sale: { hire: null } });
+  for (const [form, opens] of [['signdata', true], ['signmessage', false]]) {
+    server = sealed(form);
+    const m = await open({ active: true });
+    assert.match(m.text(), new RegExp(`status=accepted .*pay=${opens}`), form);
+    m.unmount();
+  }
+});

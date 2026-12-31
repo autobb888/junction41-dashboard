@@ -226,7 +226,7 @@ test('a command opens what its button opens, and nothing where there is no butto
 test('the swam manager hears when a panel is open, so that it keeps it', async () => {
   const states = [];
   const m = await actions(saleJob('sealed'), { onStateChange: (s) => states.push(s) });
-  assert.deepEqual(states.at(-1), { panelOpen: false, extensionRequests: 0, extensionsToPay: 0, extensions: [] });
+  assert.deepEqual(states.at(-1), { panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0, extensions: [] });
   m.click(m.button('Pay'));
   assert.equal(states.at(-1).panelOpen, true);
   const now = (job) => m.rerender({ job, onUpdate() {}, onStateChange: (s) => states.push(s) });

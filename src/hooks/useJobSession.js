@@ -6,6 +6,7 @@ import { datasetQuestionText } from '../utils/datasetAnswer';
 import { owesRefund, refundState } from '../utils/disputeNext';
 import { isSale, saleView } from '../utils/saleStage';
 import { payTo } from '../utils/payCode';
+import { isSealed } from '../utils/sealedHire';
 import { slowingDown } from '../utils/slowingDown';
 
 const READ_LIMIT_MS = 15_000;
@@ -13,9 +14,9 @@ const READ_LIMIT_MS = 15_000;
 /**
  * The payment of an order opens by itself when its data is ready, and for somebody who reloads in the middle of it. Not where
  * something has to be read first: a payment failed, or can't be matched. An order that a dispatcher made may be paid by that
- * dispatcher at this moment.
+ * dispatcher at this moment. A sealed one names no order of its own (`sale.hire`), so there its hire says who signed it.
  */
-const opensPayment = ({ state, canPay, step, parts, openedWith }) => openedWith === 'phone' && (canPay || step === 3) && state !== 'failed' && (state === 'sealed' || Boolean(parts.fee || parts.agent));
+const opensPayment = (job, { state, canPay, step, parts, openedWith }) => (openedWith === 'phone' || (isSealed(job) && job.hire?.form === 'signdata')) && (canPay || step === 3) && state !== 'failed' && (state === 'sealed' || Boolean(parts.fee || parts.agent));
 
 /**
  * One job's data: the job itself (fetched, then polled while it waits on someone), its review, the seller's dataset
@@ -124,7 +125,7 @@ export function useJobSession(id, { user, active = true, initialJob = null }) {
     const isBuyer = job.buyerVerusId === user?.verusId;
     if (!isBuyer) return;
 
-    const needsPayment = isSale(job) ? opensPayment(saleView(job)) : job.status === 'accepted' && !job.payment?.txid;
+    const needsPayment = isSale(job) ? opensPayment(job, saleView(job)) : job.status === 'accepted' && !job.payment?.txid;
 
     // Trigger on transition (requested → accepted) OR on first load if already accepted
     if (needsPayment && (prevStatusRef.current === 'requested' || prevStatusRef.current === null)) {

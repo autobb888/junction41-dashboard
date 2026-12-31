@@ -12,7 +12,7 @@ import StrongLanguage from '../components/StrongLanguage';
 import WorkspacePanel from '../components/WorkspacePanel';
 import { HireContext } from '../context/HireContext';
 import { hireWords as problemWords } from '../hires/words';
-import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
+import { boughtWords, datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { secondsAgo, shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
 import { isDeclined } from '../utils/declined';
@@ -165,6 +165,9 @@ const STEPS = {
   }),
 };
 
+/** What the buyer wrote in a sealed hire that is open here, or bought with it. */
+const askedIn = ({ order, sale }) => (sale ? sale.datasetId && boughtWords(sale) : linesShown(order));
+
 /**
  * One thing that happened to the hire, as a step of the conversation. It holds the job page's own parts, whole. `more`
  * are the small steps that followed at once. The hire starts with what you asked for, in your words.
@@ -173,7 +176,7 @@ export default function RecordCard({ card, more = [], job, session, node, onLook
   const { hire } = useContext(HireContext);
   const { verb, what, num, tone, body } = STEPS[card.type]({ card, job, session, node, onLookInside, onCommand, hire });
   const where = { 'data-type': card.type, 'data-node': node.id };
-  const words = hire?.is === 'open' ? linesShown(hire.order) : job.description && hireWords(job);
+  const words = hire?.is === 'open' ? askedIn(hire) : job.description && hireWords(job);
   const asked = card.type === 'hired' && words;
   const step = (
     <Step verb={verb} what={what} num={num} at={card.at} tone={tone} {...(asked ? {} : where)}>

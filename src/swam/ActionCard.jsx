@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import JobActions from '../components/JobActions';
 import ReviewModal from '../components/ReviewModal';
 import BudgetCards from '../components/chat/BudgetCards';
 import ChatActionBar from '../components/chat/ChatActionBar';
+import { HireContext } from '../context/HireContext';
 import { useNarrow } from '../hooks/useNarrow';
 import { chatIsLive } from '../utils/chatReconnect';
 import { hasPassed } from '../utils/date';
 import { canLeaveReview, isNegativeJobOutcome } from '../utils/jobReview';
 import { extraPaymentNotice, strandedNotices, theirUnclearNotice } from '../utils/legPay';
 import { focusOrderCard } from '../utils/orderCard';
+import { saidOf } from '../utils/goods';
 import { isSale, saleView } from '../utils/saleStage';
 
 const MINUTE_MS = 60_000;
@@ -42,7 +44,10 @@ export default function ActionCard({ session, chat, job, user, needs, visible = 
   const opensHere = useNarrow() && Boolean(sale?.canOpen) && choices.includes('confirm');
   const lastDay = useLastDay(job.sale?.partsExpireAt);
   const later = opensHere && !lastDay;
-  const label = opensHere ? 'Confirm or dispute' : needs?.label ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : !choices && theirUnclearNotice(job, true) ? 'About your refund' : 'Actions');
+  // The list of the hires doesn't know what a sealed order bought, nor whether this page lets it be paid.
+  const { why } = useContext(HireContext);
+  const asks = sale?.canPay && why ? 'Before you pay' : needs?.label && saidOf(job.sale, needs.label);
+  const label = opensHere ? 'Confirm or dispute' : asks ?? (chat.budgetPayment ? 'Pay for the extra budget' : misplaced ? 'About a payment you made' : !choices && theirUnclearNotice(job, true) ? 'About your refund' : 'Actions');
   const waiting = label !== 'Actions';
   // What you chose holds until what it is waiting on changes, or the time for it has come.
   const [choice, setChoice] = useState(null);

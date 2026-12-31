@@ -1,5 +1,7 @@
+import { useContext } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { HireContext } from '../../context/HireContext';
 import { useConfirmations } from '../../hooks/useConfirmations';
 import { useKeepMarks } from '../../hooks/usePaymentMark';
 import { saleLines } from '../../sovdata/shared/index.ts';
@@ -10,9 +12,11 @@ import { rowsText } from '../../utils/listing';
 import { orderCardId } from '../../utils/orderCard';
 import { AWAY } from '../../utils/paymentState';
 import { saleView } from '../../utils/saleStage';
+import { isSealed } from '../../utils/sealedHire';
 import { escaped, shown } from '../../utils/visibleText';
 import CopyButton from '../CopyButton';
 import OpenSale from './OpenSale';
+import OpenSealedSale from './OpenSealedSale';
 import ReportPayment from './ReportPayment';
 
 /** "214 rows, 61.0 KB, for 0.0214 VRSC and Junction41's fee of 0.00107 VRSC", as the server has it. */
@@ -24,22 +28,28 @@ function orderText({ sale, amount, currency, payment }) {
   return sale.rows > 0 ? `The whole dataset (${rowsText(sale.rows, sale.bytes)}) ${price}` : `A ${isSkill(sale) ? 'skill' : 'file'} of ${fileSize(sale.bytes)} ${price}`;
 }
 
-/** The lines of the terms that the buyer signed, as their wallet showed them: [name, value]. */
-function orderLines({ datasetTerms, sale }) {
+/** The lines of the terms that the buyer signed, as their wallet showed them. */
+function signedLines({ datasetTerms, sale }) {
   try {
     const terms = JSON.parse(datasetTerms.canonical);
-    if (!terms.dataset) return [];
-    return saleLines(terms, sale?.kind).map((line) => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; });
+    return terms.dataset ? saleLines(terms, sale?.kind) : [];
   } catch {
     return [];
   }
 }
 
-/** Where to order the same dataset again: on the seller's page, with the hire window open. A skill has its card there, which leads to its own page. */
-function againPath({ sellerVerusId, serviceId, datasetTerms }) {
-  const query = new URLSearchParams({ ...(serviceId && { listing: serviceId }), dataset: datasetTerms?.datasetId ?? '', action: 'hire' });
+/** What was ordered: [name, value]. `sealed`: the order as this browser has opened it, of a hire that Junction41 can't read (src/hires/sale.js). */
+const orderLines = (job, sealed) => (sealed?.lines ?? signedLines(job)).map((line) => { const at = line.indexOf(': '); return [line.slice(0, at), line.slice(at + 2)]; });
+
+/** Where to order the same dataset again: on the seller's page, with the hire window open. A skill has its card there, which leads to its own page. Without knowing which it was, the page alone. */
+function againPath({ sellerVerusId, serviceId, datasetTerms }, sealed) {
+  const dataset = sealed?.datasetId ?? datasetTerms?.datasetId;
+  const query = new URLSearchParams({ ...(serviceId && { listing: serviceId }), ...(dataset && { dataset, action: 'hire' }) });
   return `/sovagent/${encodeURIComponent(sellerVerusId)}?${query}`;
 }
+
+/** In place of opening it, where the buyer's order isn't open here. */
+const opensWhere = (hire) => (hire?.byProgram ? 'The program that made this hire opens it.' : 'It opens here once this hire is open in this browser.');
 
 /**
  * An order for a dataset: what its stage means for the one who looks at it, what became of the money, and what was
@@ -52,7 +62,11 @@ export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) 
   const { user } = useAuth();
   const seller = job.sellerVerusId === user?.verusId;
   const view = saleView(job, { seller, confirmations: useConfirmations(job) });
-  const lines = orderLines(job);
+  const { hire } = useContext(HireContext);
+  const sealed = isSealed(job);
+  const lines = orderLines(job, hire?.sale);
+  const Open = sealed ? OpenSealedSale : OpenSale;
+  const isReleased = Boolean(onUpdate) && job.sale?.stage === 'released';
   useKeepMarks(job.id, seller ? {} : view.parts); // here: a buyer always has this card, and not always the payment open
   return (
     <div id={orderCardId(job.id)} tabIndex={-1} className="sale-card">
@@ -79,8 +93,9 @@ export default function SaleCard({ job, away, onUpdate, onDispute, onUnsaved }) 
         {lines.length > 0 && <dl>{lines.map(([name, value], i) => <div key={i}><dt>{name}</dt> <dd>{value}</dd></div>)}</dl>}
       </details>
       {onUpdate && !seller && <ReportPayment job={job} view={view} onUpdate={onUpdate} />}
-      {onUpdate && job.sale?.stage === 'released' && <OpenSale job={job} canOpen={view.canOpen} onUpdate={onUpdate} onDispute={onDispute} onUnsaved={onUnsaved} />}
-      {view.askAgain && <Link to={againPath(job)} className="btn-secondary">Ask again</Link>}
+      {isReleased && sealed && !seller && !job.sale.isOpenHere && !job.sale.partsDeletedAt && <p>{opensWhere(hire)}</p>}
+      {isReleased && <Open job={job} canOpen={view.canOpen} onUpdate={onUpdate} onDispute={onDispute} onUnsaved={onUnsaved} />}
+      {view.askAgain && <Link to={againPath(job, hire?.sale)} className="btn-secondary">Ask again</Link>}
     </div>
   );
 }

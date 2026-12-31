@@ -149,8 +149,10 @@ export function paysThis(uri, { address, amountSats, lastBlock = null } = {}, co
 
 /** A code with an end is asked for again this often while it is shown. Junction41 gives none out with less than 20 blocks left. */
 export const RENEW_MS = 10 * 60_000;
+/** Until when a wallet takes the codes in this answer, or null for no end. */
+export const lastBlockOf = (invoice) => [invoice?.genericRequestDeeplink, invoice?.deeplink].map((uri) => (uri ? read(uri)?.lastBlock : null)).find((block) => block > 0) ?? null;
 /** Does one of the codes in this answer have an end? */
-export const codeEnds = (invoice) => [invoice?.genericRequestDeeplink, invoice?.deeplink].some((uri) => uri && read(uri)?.lastBlock > 0);
+export const codeEnds = (invoice) => lastBlockOf(invoice) !== null;
 
 /** Coins in satoshis, as the server makes them for its codes. NaN when there is no amount. */
 export const toSats = (coins) => Math.round(Number(coins) * 1e8);

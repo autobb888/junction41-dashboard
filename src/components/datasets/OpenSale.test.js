@@ -15,7 +15,7 @@ import { recallKey, rememberKey } from '../../utils/saleKey.js';
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__viewer, refreshUser() {} }; }',
   'sovdata/saleWorker.js': 'export const browserProblem = () => globalThis.__lacks; export const startSaleWorker = () => globalThis.__startWorker();',
-  'hooks/useFoundHere': 'export const setFoundHere = (jobId, what) => { globalThis.__found[jobId] = what; };',
+  '/useFoundHere': 'export const setFoundHere = (jobId, what) => { globalThis.__found[jobId] = what; };',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 const SEAL_TO = 'cd'.repeat(43);

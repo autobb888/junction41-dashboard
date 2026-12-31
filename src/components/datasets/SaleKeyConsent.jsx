@@ -3,16 +3,10 @@ import { useFoundHere } from '../../hooks/useFoundHere';
 import { useStep } from '../../hooks/useStep';
 import { saidOf } from '../../utils/goods';
 import { keyIsNeeded } from '../../utils/saleCheck';
+import { foundText } from '../../utils/saleFound';
 import { saleView } from '../../utils/saleStage';
+import { isSealed } from '../../utils/sealedHire';
 import SaleKeyStep from './SaleKeyStep';
-
-/** What this page found itself, when the data was opened on it. `say`: for a skill in its words, but not what was found, which can name a file. */
-function foundText(found, say) {
-  if (!found) return say("You haven't opened the data on this page, so it has checked nothing.");
-  const says = found.says.join(' ');
-  if (!found.ok) return `${say("This page checked your data, and it isn't what you ordered:")} ${says}`;
-  return found.complete ? say('This page opened your data, and every check passed.') : `${say("This page opened your data and found nothing wrong, but it couldn't check everything.")} ${says}`;
-}
 
 /**
  * Beside the reason of a dispute about an order for a dataset: may Junction41 have the key of this one sale, to check the data
@@ -28,11 +22,12 @@ export default function SaleKeyConsent({ job, on, onChange, hasKey, onKey, disab
   const { sale, sellerVerusId } = job;
   const isNeeded = keyIsNeeded(job);
   const say = (text) => saidOf(sale, text);
+  const maker = isSealed(job) ? 'program' : 'dispatcher';
   if (saleView(job).openedWith !== 'phone' && isNeeded) {
-    return <p className="sale-consent">{say('The first data of this order was wrong, so Junction41 checks this data too, and needs the key for it.')} This order was made with a dispatcher, and only that dispatcher has the key: open the dispute with that dispatcher.</p>;
+    return <p className="sale-consent">{say('The first data of this order was wrong, so Junction41 checks this data too, and needs the key for it.')} {`This order was made with a ${maker}, and only that ${maker} has the key: open the dispute with that ${maker}.`}</p>;
   }
   if (saleView(job).openedWith !== 'phone') {
-    return <p className="sale-consent">{say("This order was made with a dispatcher, and only that dispatcher has the key to the data. A dispute that is filed here goes without it, so Junction41 doesn't check the data.")}</p>;
+    return <p className="sale-consent">{say(`This order was made with a ${maker}, and only that ${maker} has the key to the data. A dispute that is filed here goes without it, so Junction41 doesn't check the data.`)}</p>;
   }
   return (
     <div {...step} className="sale-consent">

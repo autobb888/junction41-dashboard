@@ -1,8 +1,12 @@
 import { useId } from 'react';
 import { NATIVE_CURRENCY } from '../../utils/currency';
+import { saidOf } from '../../utils/goods';
 import { MOST } from '../../utils/ruleNumbers';
+import { keyIsNeeded } from '../../utils/saleCheck';
+import { isSale } from '../../utils/saleStage';
 import { isRental, reviewHolds, STARS_ONLY } from '../../utils/sealedHire';
 import { ReviewReaders } from '../Readers';
+import SaleProof from '../datasets/SaleProof';
 import MoreTokens from '../MoreTokens';
 import Stars from '../Stars';
 
@@ -53,11 +57,16 @@ export function Accept({ job, draft, onDraft, onGo, onCancel }) {
   );
 }
 
-export function Complaint({ draft, onDraft, onGo, onCancel }) {
+/** About data or a skill the buyer may let Junction41 look at the sale too, and only with the dispute itself. */
+export function Complaint({ job, draft, onDraft, onGo, onCancel }) {
   const text = draft.text.trim();
+  const isSold = isSale(job);
+  const withProof = isSold && (draft.withProof === true || keyIsNeeded(job));
   return (
-    <Form canGo={Boolean(text)} onGo={() => onGo({ action: 'dispute', text })} onCancel={onCancel}>
+    <Form canGo={Boolean(text)} onGo={() => onGo({ action: 'dispute', text, ...(withProof && { withProof }) })} onCancel={onCancel}>
       <Words label="What is wrong?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
+      {isSold && <SaleProof job={job} on={withProof} onChange={(is) => onDraft({ ...draft, withProof: is })} />}
+      {isSold && job.sale.ifBad && <p className="dataset-hint">{saidOf(job.sale, job.sale.ifBad.text)}</p>}
       <p className="dataset-hint">The seller gets these words, sealed, as soon as you go on. The dispute is open once your phone has approved it.</p>
     </Form>
   );

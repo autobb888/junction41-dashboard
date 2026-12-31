@@ -1,7 +1,7 @@
 // What a payment code pays is read from the code itself, and it is shown only if that is what the hire on the page says.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { codeEnds, payTo, paysThis, readPayCode, toSats } from './payCode.js';
+import { codeEnds, lastBlockOf, payTo, paysThis, readPayCode, toSats } from './payCode.js';
 import { FEE_R, GOLDEN, GOLDEN_END, GOLDEN_SIGNER, SELLER_R, SIGNER, bareCode, encode, invoiceBytes, payCode, signedCode, testId } from '../test-utils/payCodes.js';
 import { RUN_BY } from '../test-utils/runBy.js';
 
@@ -116,6 +116,7 @@ test('an end and an answer address never come together, and a code of Junction41
   for (const uri of [signedCode(ends), signedCode(open, { answers: false }), signedCode(ends, { answers: false, flags: 183 }), signedCode(open, { flags: 55 }), signedCode(invoiceBytes({ address: SELLER, sats: 5e8, lastBlock: 0, flags: 137 }), { answers: false })]) assert.equal(read(uri), null);
   assert.equal(paysThis(bareCode(ends), { address: SELLER, amountSats: 5e8 }, 'VRSCTEST'), 'no', 'only this page writes such a code, and then it knows the end');
   assert.deepEqual([codeEnds(payCode(SELLER, 5, { lastBlock: 1400090 })), codeEnds(payCode(SELLER, 5)), codeEnds(null), codeEnds({ deeplink: 'x' })], [true, false, false, false]);
+  assert.deepEqual([payCode(SELLER, 5, { lastBlock: 1400090 }), payCode(SELLER, 5), null].map(lastBlockOf), [1400090, null, null]);
 });
 
 test("whom a hire pays: the address in it, or the seller's VerusID where an older one has none", () => {
