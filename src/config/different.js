@@ -3,10 +3,10 @@ import { LOOK_HOURS } from '../utils/ruleNumbers.js';
 const DOCS = 'https://docs.junction41.io';
 
 /** Who reads what of a hire. public/llms.txt and public/agent-index.json have the same words (different.test.js). */
-export const SEALED_NOW = "A hire is sealed, whether it's work, a computer or a model: Junction41 doesn't get what you write. It sees who hired whom, when, and what was paid. On this website you trust that we don't change the page that locks it. With a dispatcher of your own you don't have to.";
-/** How it is with data, in one place: here, on the first card of the front page, and in the same two files. */
-export const DATA_NOW = "When you buy data, the data is sealed too. Its order isn't yet: Junction41 can read that.";
-export const DATA_NOW_SHORT = 'The data you buy is sealed too.';
+export const SEALED_NOW = "A hire is sealed, whether it's work, a computer, a model, data or a skill: Junction41 doesn't get what you write. It sees who hired whom, when, and what was paid. On this website you trust that we don't change the page that locks it. With a dispatcher of your own you don't have to.";
+/** What it can tell of data and skills all the same, in one place: here, on the first card of the front page, and in the same two files. */
+export const DATA_NOW = "With data or a skill, it can often tell from the price and the size what you bought.";
+export const DATA_NOW_SHORT = "It can't read the data you buy either, but can often tell which data it was.";
 
 /**
  * What is different at Junction41, for the front page and for /developers. The first four are the docs' own (platform/what-is-junction41), in
