@@ -256,6 +256,20 @@ test('in another browser with the same key the edition is read, without saying w
   assert.equal(server.asked.filter((a) => a.path.includes('?edition=3')).length, 2);
 });
 
+test('an edition of which Junction41 has no record any more is asked for once, and not with every look at the hire', async () => {
+  const { hire } = await ordered('guide');
+  await seller.sells(hire);
+  const one = await scan(await tab(tinyIdb()));
+  for (const kind of ['datasets', 'skills']) server.change[`GET /v1/${kind}/`] = () => ({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+  const read = () => server.asked.filter((a) => a.path.includes('?edition=')).length;
+  const from = read();
+  for (let i = 0; i < 3; i++) {
+    const is = await look(one);
+    assert.deepEqual([is.agreed, is.sale.fault.code, is.sale.kind], [null, 'SALE_RECORD_GONE', null]);
+  }
+  assert.equal(read() - from, 2, 'as a dataset and as a skill');
+});
+
 test('the data opens without a scan, once it is paid, and is checked against the order', async () => {
   const { one, hire } = await ordered('movies', TOP);
   await seller.sells(hire);
@@ -326,7 +340,8 @@ test('a complaint: nothing is shown to Junction41 unless the person says so, and
 
 test('data that was sent a second time: the new one opens, and a complaint about it needs the proof', async () => {
   const { one, hire } = await ordered('guide');
-  await seller.sells(hire, { content: new TextEncoder().encode('# Wrong \n') });
+  await seller.sells(hire, { content: new TextEncoder().encode('# Wrong!!\n') });
+  assert.equal((await look(one)).agreed.amount, '2.5', 'the first one was held against the order, with the parts of then');
   released(hire);
   await look(one);
   hire.status = 'disputed';

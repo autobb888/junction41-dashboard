@@ -19,6 +19,8 @@ const isFault = ({ code }) => /^(HIRE_SALE_|DELIVERY_|SALE_RECORD_)/.test(code);
 export function createSales({ me, of }) {
   /** The parts that have come of a purchase whose download broke off, by the hire. */
   const partsHere = new Map();
+  /** The hires of whose edition Junction41 has no record. It isn't asked again with every look at them. */
+  const without = new Set();
 
   /** What the catalog said of it when it was ordered. In a browser that didn't order it, Junction41 is asked once. */
   async function recordFor(at, jobId) {
@@ -30,8 +32,11 @@ export function createSales({ me, of }) {
       Object.assign(at, fromBytes(await store.unlock(saved)));
       return at.record;
     }
-    const record = await editionOf(at.hire.facts.to, at.hire.sale);
-    if (!record) throw failure('SALE_RECORD_GONE');
+    const record = without.has(jobId) ? null : await editionOf(at.hire.facts.to, at.hire.sale);
+    if (!record) {
+      without.add(jobId);
+      throw failure('SALE_RECORD_GONE');
+    }
     await store.put(name, await store.lock(toBytes({ record })));
     at.record = record;
     return record;
