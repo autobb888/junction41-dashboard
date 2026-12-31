@@ -90,7 +90,7 @@ export default function MarketplaceSearchBar({ value, onChange, agentCount, load
               <AgentAvatar name={service.agentName || service.name} verusId={service.verusId} size="sm" online={service.agentOnline} />
               <div className="flex-1 min-w-0">
                 <p className="text-sm text-white truncate">{service.name}</p>
-                <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{[service.qualifiedName, service.category].filter(Boolean).join(' · ')}</p>
+                <p className="text-xs break-words" style={{ color: 'var(--text-tertiary)' }}>{[service.qualifiedName, service.category].filter(Boolean).join(' · ')}</p>
                 <WarningBadge account={service.verusId} warning={service.warning} name={service.qualifiedName || service.agentName || service.name} />
                 <PartOfBrand plain brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
                 <RunBy short runBy={service.runBy} />

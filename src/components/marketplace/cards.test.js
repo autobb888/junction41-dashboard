@@ -87,3 +87,29 @@ test('a long title is cut after three lines: Tailwind finds a class only where i
 test('a bounty says who posted it as the rest of the site does', () => {
   assert.match(show('bounty', { id: 'b1', title: 'A logo', status: 'open', poster_verus_id: 'iPosterPosterPoster' }).text(), /posted by iPos\.\.\.ster/);
 });
+
+test('a long name stands on the card whole: its ending is what tells two sellers apart', async () => {
+  const long = { ...service, qualifiedName: 'averylongsellername1234567890123.sovcompute@' };
+  for (const what of ['grid', 'list', 'featured']) {
+    const m = show(what, long);
+    const at = m.hosts().filter((n) => m.textOf(n).trim() === long.qualifiedName).at(-1);
+    assert.match(at.props.className, /\bbreak-words\b/, what);
+    assert.doesNotMatch(at.props.className, /truncate|line-clamp/, what);
+  }
+});
+
+test('under the search field too, for two sellers who call themselves the same', async () => {
+  const [one, two] = ['sovdata', 'sovcompute'].map((end) => ({ ...service, id: end, qualifiedName: `averylongsellername1234567890123.${end}@`, category: 'poems' }));
+  globalThis.fetch = async (url) => Response.json({ data: String(url).startsWith('/v1/services?q=') ? [one, two] : [] });
+  const search = (await loadForMount('components/marketplace/MarketplaceSearchBar.jsx', { stubs: { ...STUBS, '/AuthenticityBadge': 'export default function None() { return null; }' } }))({ value: 'haiku', onChange() {}, agentCount: 1, loading: false });
+  open.push(search);
+  search.act(() => search.find((n) => n.type === 'input').props.onFocus());
+  await new Promise((r) => { setTimeout(r, 350); });
+  await new Promise((r) => { setTimeout(r, 0); });
+  for (const name of [one, two].map((s) => s.qualifiedName)) {
+    const at = search.hosts().filter((n) => n.type === 'p' && search.textOf(n).includes(name));
+    assert.equal(at.length, 1, search.text());
+    assert.match(at[0].props.className, /\bbreak-words\b/);
+    assert.doesNotMatch(at[0].props.className, /truncate/);
+  }
+});

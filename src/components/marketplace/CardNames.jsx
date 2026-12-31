@@ -18,7 +18,7 @@ export default function CardNames({ service, to, hasCorner = false }) {
       <h3 className={`font-semibold text-white line-clamp-3 ${hasCorner ? 'pr-16' : ''}`} style={{ fontSize: 15 }}>
         {to ? <Link to={to} onClick={(e) => e.stopPropagation()} className="text-white hover:underline">{service.name}</Link> : service.name}
       </h3>
-      {seller && <p className="text-[11px] truncate" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>{seller}</p>}
+      {seller && <p className="text-[11px] break-words" style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-tertiary)' }}>{seller}</p>}
       {isClosedNow(service) && <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>Can&apos;t be hired now</p>}
       <WarningBadge account={account} warning={service.warning} name={seller || service.name} />
       <PartOfBrand plain={!to} brand={service.brand} seller={account} isNew={service.isNewAgent} />
