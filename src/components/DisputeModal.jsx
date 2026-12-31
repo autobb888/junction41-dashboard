@@ -379,7 +379,8 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
 
         {/* Filing phase — buyer */}
         {isFilingPhase && isLate && <p className="text-sm text-gray-300 mb-3">The work that the seller promised isn&apos;t here in time. If you complain now, they get new time to answer. They can still deliver.</p>}
-        {isFilingPhase && sealed && (fileMsg ? (
+        {isFilingPhase && sealed && mayAskForKey && <SaleKeyConsent job={job} />}
+        {isFilingPhase && sealed && !isFiledElsewhere && (fileMsg ? (
           <>
             <p className="text-sm text-gray-400">This hire is sealed, so a dispute that you file here has no reason in it. Use the program that made this hire to tell the seller what is wrong.</p>
             {signatureSection(fileMsg)}

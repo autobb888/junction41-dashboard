@@ -2,8 +2,10 @@
 // what the buyer does when it isn't what they ordered.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { released } from '../test-utils/dataSeller.js';
 import { hirePage } from '../test-utils/hirePage.js';
+import { verusLib } from '../test-utils/hireTab.js';
 import { FEE_R, payCode } from '../test-utils/payCodes.js';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
 import { makePayCodes } from '../utils/makePayCode.js';
@@ -89,8 +91,9 @@ test('from the order to the yes: what was ordered, both payments by what the ord
 
 test('nobody pays before the seller\'s list was held against the order, and never by what Junction41 says', async () => {
   await ready('movies', TOP, { manifest: { rows: 4 } });
-  assert.match(text(), /Don't pay\. What the seller has ready isn't what you ordered\. An order that isn't paid ends by itself\./);
+  assert.match(text(), /Before you pay.*Don't pay\. What the seller has ready isn't what you ordered\. An order that isn't paid ends by itself\./);
   assert.deepEqual([codes(), button('Pay'), asked('payment-qr')], [[], undefined, []]);
+  assert.equal(all((n) => n.type === 'button' && /Pay/.test(p.m.textOf(n))).length, 0, 'nor any other button to pay');
 
   await p.restart();
   await bought('guide');
@@ -181,6 +184,9 @@ test('sent a second time: the new one opens, and a dispute about it always goes 
   await here('guide', undefined, { content: new TextEncoder().encode('# Wrong!!\n') });
   files();
   await press('Open your data');
+  p.m.click(all((n) => n.type === 'a' && n.props.download)[0]);
+  await p.settle();
+  assert.match(text(), /Check that it is in your downloads before you leave this page\./);
   p.hire.status = 'disputed';
   await news();
   await p.seller.sellsAgain(p.hire);
@@ -189,7 +195,7 @@ test('sent a second time: the new one opens, and a dispute about it always goes 
   assert.match(text(), /The seller has sent the data again\. What is open here is what they sent first\./);
   assert.match(text(), /Stored what you ordered ?from the seller/, 'the first one, as something that was');
   await press('Open the new data');
-  assert.match(text(), /Your data is open/);
+  assert.match(text(), /Your data is open.*Nothing is saved yet\./, 'only the first one was saved');
   await press('Open a dispute');
   assert.equal(box(), undefined);
   assert.match(text(), /The first data of this order was wrong, so Junction41 checks this data too/);
@@ -209,6 +215,27 @@ test('a download that breaks off says so, and opening it again goes on', async (
   p.server.change = {};
   await press('Open your data');
   assert.match(text(), /Your data is open/);
+
+  await p.restart();
+  await here('movies', TOP); // the rows, and the proof for them
+  files();
+  p.server.change[`GET /v1/jobs/${p.hire.id}/sealed/1/parts/2`] = () => ({ status: 403, body: { error: { code: 'NOT_NOW', message: 'Not at the moment.' } } });
+  await press('Open your data');
+  assert.match(text(), /What has come so far stays here until you load this page again: opening it once more goes on from there\./);
+  p.server.change = {};
+  await press('Open your data');
+  assert.match(text(), /Your data is open/);
+  assert.deepEqual([1, 2].map((no) => p.server.asked.filter((a) => a.path.endsWith(`/parts/${no}`)).length), [1, 2], 'what was here is not asked for again');
+});
+
+test('what doesn\'t open with the key of the order is the seller\'s fault, and the dispute says so', async () => {
+  const { address } = (await verusLib()).zGetEncryptionAddress(new Uint8Array(32).fill(7), new Uint8Array(20), new Uint8Array(20), 0);
+  await here('guide', undefined, { sealTo: Buffer.from(address).toString('hex') });
+  files();
+  await press('Open your data');
+  assert.doesNotMatch(text(), /Your data is open/);
+  await press('Open a dispute');
+  assert.match(text(), /It doesn't open with the key of this order\./);
 });
 
 test('where the order isn\'t open: both words, nothing to pay, and where it opens', async () => {
@@ -236,4 +263,14 @@ test('an order that a program made: that program pays and opens it', async () =>
   await news();
   assert.match(text(), /The program that made this hire opens it\./);
   assert.ok(button('Confirm with a command'));
+  await press('Dispute');
+  assert.match(text(), /This order was made with a program, and only that program has the key to the data or skill\. A dispute that is filed here goes without it, so Junction41 doesn't check the data or skill\./);
+  assert.ok(button('File Dispute'));
+  await press('Close');
+
+  p.hire.sale.deliveryNumber = 2;
+  await news();
+  await press('Dispute');
+  assert.match(text(), /The first data or skill of this order was wrong, so Junction41 checks this data or skill too, and needs the key for it\. This order was made with a program, and only that program has the key: open the dispute with that program\./);
+  assert.equal(button('File Dispute'), undefined, 'no button that can do nothing');
 });
