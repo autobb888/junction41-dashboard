@@ -8,6 +8,25 @@ export async function readAccount(id) {
   return answer.error?.status === 404 ? { data: null } : answer;
 }
 
+// The word about SovGuard that was written in this tab. Junction41 answers from its copy of the chain, which is about a minute behind it.
+const WRITTEN = 'j41-account-sovguard:';
+/** Remembers what the account has just written on its VerusID. */
+export function keepWrittenWord(id, word) { try { sessionStorage.setItem(WRITTEN + id, word); } catch { /* then Junction41's copy counts alone */ } }
+/** What was written here and isn't in Junction41's copy (`read`) yet, or null. Once it is, the copy counts alone: the word can be changed from elsewhere too. */
+export function writtenWord(id, read) {
+  try {
+    const word = sessionStorage.getItem(WRITTEN + id);
+    if (word !== read) return word;
+    sessionStorage.removeItem(WRITTEN + id);
+  } catch { /* as if there were none */ }
+  return null;
+}
+/** The word that an order is held to: of the one that Junction41 has and the one that was just written the stricter. */
+export function stricterWord(id, read) {
+  const word = writtenWord(id, read);
+  return read === 'junction41' || read === 'unreadable' ? read : word ?? read;
+}
+
 /** Does somebody sell here? The list of sellers says it. `{ data }`: true or false. */
 export async function readIsSeller(id) {
   const answer = await readSoon((within) => apiFetch(`/v1/agents/${encodeURIComponent(id)}`, within));

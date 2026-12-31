@@ -10,9 +10,11 @@ import { useAuth } from '../context/AuthContext';
 import { usePages } from '../hooks/usePages';
 import usePageTitle from '../hooks/usePageTitle';
 import { useServer } from '../hooks/useServer';
-import { readAccount, readHasOldNames, readIsSeller } from '../utils/accounts';
+import { isWritten } from '../utils/accountPage';
+import { readAccount, readHasOldNames, readIsSeller, writtenWord } from '../utils/accounts';
 import { accountText, brandPath, readMyLinks } from '../utils/brands';
 import { formatDate, formatDateTime } from '../utils/date';
+import { accountTitle } from '../components/nav/siteNav';
 import { ownKind } from '../utils/sellerProfile';
 import WarningBadge from '../components/WarningBadge';
 
@@ -28,7 +30,7 @@ function standing({ state, since, waitsFor, countsFromBlock, endsAtBlock }) {
 const MoveFirst = () => (
   <section className="card" aria-label="Your page">
     <h2>Your page, and SovGuard when you buy</h2>
-    <p role="status">Your VerusID still has Junction41&apos;s old key names, and what you say here can only stand beside the new ones. Move it first: any change of your VerusID with Verus Mobile does it, for instance who can recover it, on <Link to="/profile">your profile</Link>. With a dispatcher it is <code>j41-dispatcher keys move</code>. There is no way back.</p>
+    <p role="status">Your VerusID was last written in an older form. Before you can write here, it has to be brought up to date once: change anything on <Link to="/profile">your profile</Link> with Verus Mobile, for instance who can recover it. That can&apos;t be undone, and a dispatcher before 2.41 can&apos;t read it afterwards. If you sell with a dispatcher, <code>j41-dispatcher keys move</code> does it too.</p>
   </section>
 );
 
@@ -40,11 +42,13 @@ function Says({ me, sells, canHavePage, canHaveWord }) {
     let left = false;
     Promise.all([readAccount(me), readIsSeller(me), readHasOldNames()]).then(([account, seller, old]) => {
       // Whether the names are old is only said to spare a try that fails.
-      if (!left) setRead(account.error || seller.error ? { error: account.error ?? seller.error } : { account: account.data, isSeller: sells || seller.data, isOld: old.data ?? false });
+      if (!left) setRead(account.error || seller.error ? { error: account.error ?? seller.error } : {
+        account: account.data, word: writtenWord(me, account.data?.sovguard ?? null) ?? account.data?.sovguard ?? null, isSeller: sells || seller.data, isOld: old.data ?? false,
+      });
     });
     return () => { left = true; };
   }, [me, sells, turn]);
-  const { account, isSeller, isOld } = read;
+  const { account, word, isSeller, isOld } = read;
   const inside = (form) => {
     if (read.error) return <p role="alert" className="dataset-problem">{read.error.message} <button type="button" className="dataset-again" onClick={() => { setRead({}); setTurn((n) => n + 1); }}>Try again</button></p>;
     if (account === undefined) return <p role="status">Loading…</p>;
@@ -58,14 +62,14 @@ function Says({ me, sells, canHavePage, canHaveWord }) {
           <h2>Your page</h2>
           {inside(() => (
             <>
-              {account?.page && <p><Link to={isSeller ? `/sovagent/${encodeURIComponent(me)}` : brandPath(me)}>See how others see it</Link></p>}
+              {isWritten(account?.page, isSeller) && <p><Link to={isSeller ? `/sovagent/${encodeURIComponent(me)}` : brandPath(me)}>See how others see it</Link></p>}
               {read.isGone && <p role="status">Your page is off your VerusID. Here it goes in about a minute.</p>}
-              <AccountPageForm key={String(read.isGone)} page={account?.page ?? null} isSeller={isSeller} onGone={() => setRead((r) => ({ ...r, account: r.account && { ...r.account, page: null }, isGone: true }))} />
+              <AccountPageForm key={String(read.isGone)} page={account?.page ?? null} isSeller={isSeller} isNameHeld={account?.nameHeld === true} onGone={() => setRead((r) => ({ ...r, account: r.account && { ...r.account, page: null, nameHeld: false }, isGone: true }))} />
             </>
           ))}
         </section>
       )}
-      {canHaveWord && <section className="card" aria-label="SovGuard when you buy"><h2>SovGuard when you buy</h2>{inside(() => <AccountSovguard now={account?.sovguard ?? null} />)}</section>}
+      {canHaveWord && <section className="card" aria-label="SovGuard when you buy"><h2>SovGuard when you buy</h2>{inside(() => <AccountSovguard me={me} now={word} />)}</section>}
     </>
   );
 }
@@ -144,12 +148,13 @@ function Mine({ me, sells }) {
 
 /** What everybody reads about one's own account (/my-brand): its page, who checks what it gets, and, where Junction41 has them, who belongs to it and the check mark. */
 export default function MyBrandPage() {
-  usePageTitle('Your page');
   const { user } = useAuth();
+  const title = accountTitle(useServer()?.features);
+  usePageTitle(title);
   return (
     <div className="wanted-page brand-page">
       <div>
-        <h1>Your page</h1>
+        <h1>{title}</h1>
         <p className="dataset-note">What everybody can read about your account. Nobody has to write any of it.</p>
       </div>
       {user && <Mine key={user.verusId} me={user.verusId} sells={ownKind(user) !== null} />}

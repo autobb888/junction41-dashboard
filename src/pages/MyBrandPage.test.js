@@ -3,6 +3,7 @@
 // What the link means is all said before anything is signed. A press goes out as a browser sends it, and the answers are made up.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { account, CHECK_SAYS, effect, EFFECT_SAYS, HARBOUR, link, LINK_TEXT, links, noCheck, page, PILOT, TIDES } from '../test-utils/brands.js';
 import { loadModule } from '../test-utils/loadModule.js';
@@ -25,6 +26,7 @@ const write = (lines) => ok({ requestId: 'r1', deeplink: DEEPLINK, lines, cliCom
 
 let calls, open, routes, before;
 beforeEach(() => {
+  globalThis.sessionStorage = fakeStorage();
   before = { fetch: globalThis.fetch, document: globalThis.document, window: globalThis.window };
   calls = []; open = []; globalThis.__user = { verusId: HARBOUR, identityName: 'harbour@' }; globalThis.__server = { features: ['brands.v1', 'account-page.v1'] };
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
@@ -228,7 +230,7 @@ test('the page of an account: what is typed is written, what the form doesn\'t s
   assert.equal(m.byLabel('Name').props.value, 'Harbour');
   assert.ok(m.text().includes(FOR_EVER));
   m.type('One line about it', 'Boats');
-  assert.match(m.text(), /\d+ of 1,500 bytes/);
+  assert.match(m.text(), /\d+ of 1,500 \(the room that your VerusID has for it\)/);
   await m.press('Publish it');
   const { links: web, languages, about, contact, website } = page().profile;
   assert.deepEqual(sent(UPDATE), [{ kind: 'account_page', page: { name: 'Harbour', tagline: 'Boats', about, picture, website, contact, links: web, languages, featured: [PILOT] } }]);
@@ -276,7 +278,7 @@ test('what no reader would take isn\'t sent, and the form says where it is', asy
   assert.match(m.text(), /This text is too long/);
   m.type('About it', 'é'.repeat(900));
   await m.press('Publish it');
-  assert.match(m.text(), /It is too long: 1,\d+ of 1,500 bytes/);
+  assert.match(m.text(), /It is too long: it takes 1,\d+, and your VerusID has room for 1,500\./);
   assert.deepEqual(sent(UPDATE), []);
 });
 
@@ -301,7 +303,10 @@ test('the word about SovGuard: what it does and that it is for ever stand there,
   routes['GET /v1/me/identity/update-request/r1'] = () => ok({ status: 'approved', txid: 'ab' });
   const m = await show();
   assert.match(m.text(), /says nothing about it yet/);
-  assert.match(m.text(), /can read what sellers send you\. No order of yours can leave it out/);
+  assert.match(m.text(), /Junction41 reads what sellers send you and looks for attacks in it\. No order of yours can leave it out/);
+  assert.match(m.text(), /With this you can't hire a sovagent's work on this website any more, only data, skills, computers and models\./);
+  assert.match(m.text(), /Each order decides for itself/);
+  assert.doesNotMatch(m.text(), /dispatcher/);
   assert.ok(m.text().includes(FOR_EVER));
   assert.doesNotMatch(m.text(), /Brands can't be used/, 'nobody asked for them');
   const radios = () => m.hosts().filter((n) => n.props.type === 'radio');
@@ -325,9 +330,9 @@ test('a VerusID on the old key names is told to move first, in place of forms th
   globalThis.__server = { features: ['brands.v1', 'account-page.v1', 'account-sovguard.v1'] };
   routes['GET /v1/me/identity'] = () => ok({ parent: 'iRoot', decoded: { contentmultimap: { 'old::agent.displayname (agent.displayname)': 'Harbour' } } });
   const m = await show();
-  assert.match(m.text(), /still has Junction41's old key names/);
+  assert.match(m.text(), /was last written in an older form\. Before you can write here, it has to be brought up to date once/);
   assert.match(m.text(), /j41-dispatcher keys move/);
-  assert.match(m.text(), /There is no way back/);
+  assert.match(m.text(), /That can't be undone/);
   assert.ok(!m.has('Publish it') && !m.has('Write it'));
   m.unmount();
   routes['GET /v1/me/identity'] = () => ok({ parent: 'iRoot', decoded: { contentmultimap: { 'new.vrsctest::listing.displayname (agent.displayname)': 'Harbour' } } });
@@ -408,4 +413,111 @@ test('once it is on the VerusID the page says so and reads again; what was typed
   await m.press('Take it away');
   assert.match(m.text(), /Your page is off your VerusID/);
   assert.equal(m.byLabel('Name').props.value, '');
+});
+
+const link41 = (m, words) => m.find((n) => n.type === 'a' && m.textOf(n).includes(words));
+const code = (m) => m.find((n) => n.type === 'svg' && n.props['data-qr']);
+
+test('a seller who never wrote a page isn\'t offered to take it away: what stands there is their listing', async () => {
+  globalThis.__user = { verusId: HARBOUR, identityName: 'harbour.sovdata' };
+  routes[UPDATE] = () => write([]);
+  for (const profile of [{ name: 'Harbour' }, { name: 'Harbour', website: 'https://harbour.example' }]) {
+    routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: profile, sells: 'data' }));
+    const m = await show();
+    assert.ok(m.has('Publish it') && !m.has('Take the page away'), JSON.stringify(profile));
+    assert.equal(link41(m, 'See how others see it'), undefined);
+    await m.press('Publish it');
+    assert.match(m.text(), /Write something first/);
+    m.type('One line about it', 'Tides');
+    assert.ok(!m.has('Take the page away'), 'nor once something is typed');
+    m.unmount();
+  }
+  assert.deepEqual(sent(UPDATE), []);
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: 'Harbour', tagline: 'Tides' }, sells: 'data' }));
+  const m = await show();
+  assert.ok(m.has('Take the page away') && link41(m, 'See how others see it'));
+});
+
+test('a page without a name says nothing about its name; one whose name waits says so, and the name stays in what is written', async () => {
+  const HELD = /Others don't see this name yet/;
+  routes[UPDATE] = () => write([]);
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: null, tagline: 'Boats' } }));
+  const none = await show();
+  assert.doesNotMatch(none.text(), /Others don't see|Take another|is not shown/);
+  await none.press('Publish it');
+  assert.ok(!('name' in sent(UPDATE)[0].page));
+  none.unmount();
+  calls = [];
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: 'Junction 41', tagline: 'Boats' }, nameHeld: true }));
+  const m = await show();
+  assert.match(m.text(), HELD);
+  assert.equal(m.byLabel('Name').props.value, 'Junction 41');
+  m.type('One line about it', 'More boats');
+  await m.press('Publish it');
+  assert.deepEqual(sent(UPDATE)[0].page, { name: 'Junction 41', tagline: 'More boats' });
+  m.type('Name', 'Harbour');
+  assert.doesNotMatch(m.text(), HELD, 'it is about the one that waits');
+  m.unmount();
+  // A server that says that it waits, and not what it is: whoever writes now has to write it again.
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: null, tagline: 'Boats' }, nameHeld: true }));
+  const blind = await show();
+  assert.match(blind.text(), /Write it here again, or it is gone when you publish\./);
+});
+
+test('what the form has no field for, and writes again, stands on the screen', async () => {
+  const picture = { url: 'https://harbour.example/logo.png', sha256: 'ab'.repeat(32) };
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { ...page().profile, picture, featured: [PILOT, TIDES] } }));
+  const m = await show();
+  assert.match(m.text(), /Your picture stays: https:\/\/harbour\.example\/logo\.png/);
+  assert.ok(m.text().replace(/\s+/g, ' ').includes(`Shown first: ${PILOT}, ${TIDES}`), m.text());
+  m.unmount();
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account());
+  assert.doesNotMatch((await show()).text(), /Your picture stays|Shown first/);
+});
+
+test('a code that was drawn is for what stood in the form then: a change takes it away', async () => {
+  globalThis.__server = { features: ['account-page.v1', 'account-sovguard.v1'] };
+  routes[UPDATE] = () => write(['x']);
+  const m = await show();
+  m.type('Name', 'Harbour');
+  await m.press('Publish it');
+  assert.ok(code(m));
+  m.type('Name', 'Harbour Two');
+  assert.equal(code(m), undefined, 'the page');
+  const radios = () => m.hosts().filter((n) => n.props.type === 'radio');
+  m.act(() => radios()[0].props.onChange());
+  await m.press('Write it');
+  assert.ok(code(m));
+  m.act(() => radios()[1].props.onChange());
+  assert.equal(code(m), undefined, 'the word');
+});
+
+test('a word that was just written holds in this tab, before Junction41 has read the block', async () => {
+  const { stricterWord } = await loadModule('utils/accounts.js');
+  globalThis.__server = { features: ['account-sovguard.v1'] };
+  routes[UPDATE] = () => write([]);
+  routes['GET /v1/me/identity/update-request/r1'] = () => ok({ status: 'approved', txid: 'ab' });
+  const m = await show();
+  m.act(() => m.hosts().filter((n) => n.props.type === 'radio')[0].props.onChange());
+  await m.press('Write it');
+  assert.equal(stricterWord(HARBOUR, null), 'junction41');
+  assert.equal(stricterWord(PILOT, null), null, 'it is the word of this account');
+  m.unmount();
+  const later = await show();
+  assert.match(later.text(), /Your VerusID asks for Junction41's SovGuard in every order\./, 'the form knows it too');
+});
+
+test('on a Junction41 that has only the links the page is called what it shows', async () => {
+  const h1 = (m) => m.textOf(m.find((n) => n.type === 'h1'));
+  globalThis.__server = { features: ['brands.v1'] };
+  const m = await show();
+  assert.equal(h1(m), 'Your accounts');
+  assert.doesNotMatch(m.text(), /Your page/);
+  m.unmount();
+  for (const features of [['brands.v1', 'account-page.v1'], ['account-sovguard.v1']]) {
+    globalThis.__server = { features };
+    const now = await show();
+    assert.equal(h1(now), 'Your page');
+    now.unmount();
+  }
 });

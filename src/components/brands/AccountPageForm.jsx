@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ACCOUNT_PAGE_MAX_BYTES, FOR_EVER, PAGE_LINK_WORDS, writeAccountPage } from '../../account/index.ts';
+import { formOf, isWritten, pageOf } from '../../utils/accountPage';
 import IdentityUpdatePhone from '../IdentityUpdatePhone';
 
 const many = (n) => n.toLocaleString('en-US');
@@ -15,25 +16,20 @@ const bytesOf = (page) => new TextEncoder().encode(JSON.stringify({ v: 1, ...pag
 function wrongWith(page) {
   try { writeAccountPage({ v: 1, ...page }); return null; } catch (err) {
     const field = String(err.field ?? '').split(/[.[]/)[0];
-    if (field === 'size') return { text: `It is too long: ${many(bytesOf(page))} of ${many(ACCOUNT_PAGE_MAX_BYTES)} bytes. Everything together has to fit on your VerusID.` };
+    if (field === 'size') return { text: `It is too long: it takes ${many(bytesOf(page))}, and your VerusID has room for ${many(ACCOUNT_PAGE_MAX_BYTES)}.` };
     return { field, text: WRONG[field] ?? 'This can’t be written on a VerusID.' };
   }
 }
 
-const formOf = (p) => ({ name: p?.name ?? '', tagline: p?.tagline ?? '', about: p?.about ?? '', website: p?.website ?? '', contact: p?.contact ?? '', links: (p?.links ?? []).map((l, i) => ({ ...l, id: i })), languages: (p?.languages ?? []).join(', ') });
-/** As it is written: what the form doesn't show stays as it was, and an empty field is none. The name and the website of a seller stand with their listing. */
-function pageOf(form, before, isSeller) {
-  const languages = form.languages.split(/[\s,]+/).filter(Boolean);
-  const links = form.links.map(({ kind, url }) => ({ kind: kind.trim().toLowerCase(), url: url.trim() })).filter((l) => l.kind || l.url);
-  const typed = { name: form.name.trim(), tagline: form.tagline.trim(), about: form.about.trim(), website: form.website.trim(), contact: form.contact.trim(), links, languages, ...(isSeller && { name: '', website: '' }) };
-  return JSON.parse(JSON.stringify({ ...before, ...Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.length > 0 ? v : undefined])) }));
-}
+const NAME_WAITS = "Others don't see this name yet: it is one of Junction41 or of one of its partners, or looks like one, so somebody at Junction41 looks at it first. Take another if you don't want to wait.";
+const WRITE_IT_AGAIN = "Others don't see the name on your VerusID yet: it is one of Junction41 or of one of its partners, or looks like one, so somebody at Junction41 looks at it first. Write it here again, or it is gone when you publish.";
 
 /**
  * The page of an account, whoever it is: what it says about itself, written into its VerusID (account.page). `page`: how it is now, or null. `isSeller`: their name
- * and website stand with their listing, so they aren't here. `onGone` once it is taken away.
+ * and website stand with their listing, so they aren't here. `isNameHeld`: the name isn't shown to others yet, and only its owner hears of it. `onGone` once the page is
+ * taken away.
  */
-export default function AccountPageForm({ page, isSeller = false, onGone }) {
+export default function AccountPageForm({ page, isSeller = false, isNameHeld = false, onGone }) {
   const id = useId();
   const [form, setForm] = useState(() => formOf(page));
   const [wrong, setWrong] = useState(null);
@@ -43,7 +39,7 @@ export default function AccountPageForm({ page, isSeller = false, onGone }) {
   const written = pageOf(form, page, isSeller);
   const text = JSON.stringify(written);
   const isEmpty = Object.keys(written).length === 0;
-  const isThere = Boolean(page) || published.times > 0;
+  const isThere = isWritten(page, isSeller) || published.times > 0;
   const target = () => {
     const found = isEmpty && !isThere ? { text: 'Write something first.' } : wrongWith(written);
     setWrong(found);
@@ -63,7 +59,7 @@ export default function AccountPageForm({ page, isSeller = false, onGone }) {
   const link = (at, more) => change({ links: form.links.map((l) => (l.id === at ? { ...l, ...more } : l)) });
   return (
     <div className="dataset-form">
-      {page && page.name === null && !isSeller && <p className="dataset-first">The name on your VerusID is not shown: it is one of Junction41 or of its partners, or looks like one. Take another.</p>}
+      {isNameHeld && !isSeller && form.name.trim() === (page?.name ?? '') && <p className="dataset-first">{page?.name ? NAME_WAITS : WRITE_IT_AGAIN}</p>}
       {isSeller ? <p>Your name and your website stand with your listing. <Link to="/profile">Change them there</Link></p> : field('name', 'Name')}
       {field('tagline', 'One line about it')}
       {field('about', 'About it', { rows: 4 })}
@@ -71,7 +67,7 @@ export default function AccountPageForm({ page, isSeller = false, onGone }) {
       {field('contact', 'How to reach you')}
       <fieldset>
         <legend>Links</legend>
-        <p className="dataset-hint">{`Programs find a link by its word: ${PAGE_LINK_WORDS.join(', ')}. For anything else take a word of your own.`}</p>
+        <p className="dataset-hint">{`Give each link a short word for what it is. Programs look for these: ${PAGE_LINK_WORDS.join(', ')}. For anything else take a word of your own.`}</p>
         <datalist id={`${id}-words`}>{PAGE_LINK_WORDS.map((word) => <option key={word} value={word} />)}</datalist>
         {form.links.map((l, i) => (
           <div key={l.id} className="brand-link-row">
@@ -84,9 +80,11 @@ export default function AccountPageForm({ page, isSeller = false, onGone }) {
         <button type="button" className="btn-secondary" onClick={() => change({ links: [...form.links, { id: Math.max(-1, ...form.links.map((l) => l.id)) + 1, kind: '', url: '' }] })}>Add a link</button>
       </fieldset>
       {field('languages', 'Languages', { placeholder: 'en, nl' })}
+      {written.picture && <p className="break-words">{`Your picture stays: ${written.picture.url}`}</p>}
+      {written.featured?.length > 0 && <p className="break-words">{`Shown first: ${written.featured.join(', ')}`}</p>}
       <div>
         <p>{FOR_EVER}</p>
-        <p className="dataset-hint">{`${many(bytesOf(written))} of ${many(ACCOUNT_PAGE_MAX_BYTES)} bytes`}</p>
+        <p className="dataset-hint">{`${many(bytesOf(written))} of ${many(ACCOUNT_PAGE_MAX_BYTES)} (the room that your VerusID has for it)`}</p>
       </div>
       {wrong && !['name', 'tagline', 'about', 'website', 'contact', 'links', 'languages'].includes(wrong.field) && <p role="alert" className="dataset-problem">{wrong.text}</p>}
       <IdentityUpdatePhone key={published.times} target={target} version={text} title="Write the page into your VerusID" buttonLabel={isEmpty && isThere ? 'Take the page away' : 'Publish it'} showLines onDone={isEmpty ? onGone : () => setPublished((p) => ({ text, times: p.times + 1 }))} />

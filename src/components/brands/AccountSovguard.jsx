@@ -1,18 +1,22 @@
 import { useId, useState } from 'react';
 import { FOR_EVER } from '../../account/index.ts';
+import { keepWrittenWord } from '../../utils/accounts';
 import IdentityUpdatePhone from '../IdentityUpdatePhone';
 
 const WORDS = [
-  ['junction41', "Junction41's SovGuard, in every order", "It looks for attacks, and can read what sellers send you. No order of yours can leave it out. Some sellers take no buyer who has it. This website can't have it look at the hires of sovagents, so you hire those with a dispatcher then."],
-  ['none', 'What each order says', 'None of your orders has it unless you ask for it there.'],
+  ['junction41', "Junction41's SovGuard, in every order", "Junction41 reads what sellers send you and looks for attacks in it. No order of yours can leave it out, and some sellers take no buyer who has it. With this you can't hire a sovagent's work on this website any more, only data, skills, computers and models."],
+  ['none', 'Each order decides for itself', 'None of your orders has it unless you ask for it there.'],
 ];
 const NOW = {
   junction41: "Your VerusID asks for Junction41's SovGuard in every order.", none: 'Your VerusID leaves it to each order.',
   unreadable: "What stands there can't be read, so every order without Junction41's SovGuard is refused. Write it again.",
 };
 
-/** The one word about SovGuard that an account has on its VerusID (account.sovguard). An order can ask for more than it, never for less. `now`: how it is, or null. */
-export default function AccountSovguard({ now }) {
+/**
+ * The one word about SovGuard that the account `me` has on its VerusID (account.sovguard). An order can ask for more than it, never for less. `now`: how it is, or null.
+ * What was just written holds in this tab at once: Junction41's own copy has it about a minute later.
+ */
+export default function AccountSovguard({ me, now }) {
   const id = useId();
   const [written, setWritten] = useState(null);
   const stands = written ?? now;
@@ -30,7 +34,7 @@ export default function AccountSovguard({ now }) {
         ))}
       </fieldset>
       <p>{FOR_EVER}</p>
-      <IdentityUpdatePhone key={written ?? 'first'} target={{ kind: 'account_sovguard', sovguard: word }} version={word} disabled={!word || word === stands} title="Write it into your VerusID" buttonLabel="Write it" showLines onDone={() => setWritten(word)} />
+      <IdentityUpdatePhone key={written ?? 'first'} target={{ kind: 'account_sovguard', sovguard: word }} version={word} disabled={!word || word === stands} title="Write it into your VerusID" buttonLabel="Write it" showLines onDone={() => { keepWrittenWord(me, word); setWritten(word); }} />
       {written && <p role="status">It is on your VerusID, and holds for your next order.</p>}
     </div>
   );
