@@ -288,12 +288,17 @@ test('a code that came to nothing says why, stops asking, and a new one can be m
     const m = await nameStep('SovAgents');
     await go(m);
     assert.match(m.text(), words);
-    assert.doesNotMatch(m.text(), /Waiting for approval/);
+    assert.doesNotMatch(m.text(), /Waiting for approval|the name comes all the same/, 'nothing comes of it');
     assert.equal(j41.of('/provision/status').length, 1);
     m.click(m.button('Make a new code'));
     await settle();
     assert.equal(j41.of('/genreq').length, 2);
   }
+  globalThis.sessionStorage = fakeStorage();
+  server({ moved: ['agent'] });
+  const m = await nameStep('SovAgents');
+  await go(m);
+  assert.match(m.text(), /the name comes all the same/);
 });
 
 test('an answer about another whole name is never shown as one\'s own', async () => {

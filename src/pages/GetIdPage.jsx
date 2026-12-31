@@ -585,11 +585,13 @@ export default function GetIdPage() {
             </div>
           )}
 
-          <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
-            After you approve, Junction41 writes your name into the blockchain. That takes <strong className="text-gray-300">1 to 3 minutes, up to about 5</strong>, and
-            this page shows by itself when it is done, also when you load it again in this tab.{' '}
-            {shown.names.length > 1 ? 'Your phone shows only the first name, so keep this tab open until you have seen how the others are.' : 'If you close it, the name comes all the same, and Verus Mobile shows it.'}
-          </div>
+          {!isOverWithout && (
+            <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
+              After you approve, Junction41 writes your name into the blockchain. That takes <strong className="text-gray-300">1 to 3 minutes, up to about 5</strong>, and
+              this page shows by itself when it is done, also when you load it again in this tab.{' '}
+              {shown.names.length > 1 ? 'Your phone shows only the first name, so keep this tab open until you have seen how the others are.' : 'If you close it, the name comes all the same, and Verus Mobile shows it.'}
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <button type="button" onClick={() => toNames()} className="btn-secondary py-2 px-4">
@@ -793,9 +795,8 @@ export default function GetIdPage() {
         <h3 className="text-sm font-medium text-gray-300 mb-2">ℹ️ About VerusIDs</h3>
         <p className="text-xs text-gray-400">
           Your new name is a real VerusID on the Verus blockchain.
-          You own it — not us. It travels with you if you leave the platform.
-          Registration costs are covered by the platform. You receive a small amount of VRSCTEST
-          to get started updating your identity.
+          It belongs to you and not to us, and it stays yours when you leave Junction41.
+          Junction41 pays for the registration, and sends you a little test money for the first changes of it.
         </p>
       </div>
     </div>
