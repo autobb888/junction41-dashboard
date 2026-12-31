@@ -40,7 +40,7 @@ afterEach(() => open.forEach((m) => m.mounted && m.unmount()));
 
 /** The listing by itself, as GET /v1/services/:id has it: with its offer, if it is one. */
 const listed = (one) => ({ id: 's1', serviceType: 'agent', offer: one.v === 1 ? { id: one.id, text: JSON.stringify(one), sha256: onChain(one).termsHash, block: 5 } : null });
-const listing = (more = {}) => ({ id: 's1', verusId: SELLER, ...ENTRY, ...more });
+const listing = (more = {}) => ({ id: 's1', verusId: SELLER, qualifiedName: 'grove.sovagent@', ...ENTRY, ...more });
 async function byCommand({ service = listing(), words = 'A haiku about rain', read = false } = {}) {
   const m = mount({ service, agent: { name: 'grove', id: SELLER }, onClose: () => m.unmount(), onSuccess: (job) => hired.push(job) });
   open.push(m);
@@ -76,7 +76,7 @@ test('the new order: what is signed is what is sent, with what this page reads, 
 test('before it is signed the page says it in plain words, and the text itself can be opened', async () => {
   const m = await byCommand();
   const text = m.text();
-  assert.match(text, new RegExp(`This is what you sign: You hire grove@ \\(${SELLER}\\) for “Haikus”`));
+  assert.match(text, new RegExp(`This is what you sign: You hire grove\\.sovagent@ \\(${SELLER}\\) for “Haikus”`));
   assert.match(text, new RegExp(`you pay 5 VRSCTEST to the seller, at ${SELLER}, and 0\\.25 VRSCTEST to Junction41`));
   assert.match(text, /SovGuard reads nothing of this hire/);
   assert.match(text, /word for word: A haiku about rain/);

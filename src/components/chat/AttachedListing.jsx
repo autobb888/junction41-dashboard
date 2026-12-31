@@ -5,12 +5,12 @@ import WarningBadge from '../WarningBadge';
 
 /** A listing on the message you are writing. */
 export default function AttachedListing({ service, onRemove }) {
-  const { short } = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
+  const seller = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
   return (
     <span className="attached-listing" data-attached={listingKey(service)}>
       <span>
         <b>{service.name}</b>
-        <small>{`${KIND_LABELS[listingKind(service)]} from ${short}, ${listingPrice(service)}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={short} />
+        <small>{`${KIND_LABELS[listingKind(service)]} from ${seller}, ${listingPrice(service)}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={seller} />
       </span>
       <button type="button" aria-label={`Remove ${service.name}`} onClick={onRemove}>×</button>
     </span>

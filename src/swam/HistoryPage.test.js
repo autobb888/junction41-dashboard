@@ -43,7 +43,7 @@ test('newest first, with the seller, the state, the price and what it waits on',
   ]);
   const r = rows(m);
   assert.deepEqual(r.map((x) => x.href), ['/swam/a', '/swam/b', '/swam/c', '/swam/d']);
-  assert.match(r[0].text, /Work a .*sovagent-a ?, .*Confirm or dispute the delivery .*2 VRSC/);
+  assert.match(r[0].text, /Work a .*sovagent-a\.agentplatform@ ?, .*Confirm or dispute the delivery .*2 VRSC/);
   assert.match(r[1].text, /Working/);
   assert.match(r[2].text, /Old work .*Finished .*7 VRSC/);
   assert.match(r[3].text, /Cancelled/);
@@ -112,7 +112,7 @@ test('one list in groups: what waits on you, what is running, then finished work
 
 test('each row says what it was; with more than one kind you can look at one of them', async () => {
   const m = await history([made('a', 0), made('d', 1, { serviceType: 'dataset' }), made('g', 2, { serviceType: 'gpu-rental', status: 'cancelled' })]);
-  assert.match(rows(m)[1].text, /SovData from sovagent-a/);
+  assert.match(rows(m)[1].text, /SovData from sovagent-a\.agentplatform@/);
   const kinds = () => m.hosts().filter((n) => n.type === 'button' && 'aria-pressed' in n.props).map((n) => [m.textOf(n).trim(), n.props['aria-pressed']]);
   assert.deepEqual(kinds(), [['All', true], ['SovAgent', false], ['SovData', false], ['SovCompute', false]]);
   m.click(m.button('SovCompute'));

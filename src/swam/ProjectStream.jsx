@@ -86,7 +86,7 @@ function toEnd(el, place, isOrder) {
  * transcript: what you typed, what the sovagent said, and between them the steps that were done (spec 2026-12-15 §14.6).
  */
 export default function ProjectStream({ session, chat: given, job, project, user, draft, onDraft, onLookInside, extensions, canReview, onCommand, children }) {
-  const { short } = useSellerName(project.root);
+  const seller = useSellerName(project.root);
   const { hire } = useContext(HireContext);
   const isOpenHere = hire?.is === 'open';
   const chat = isOpenHere ? sealedTalk(given, hire, { me: user?.verusId, seller: job.sellerVerusId }) : given;
@@ -159,7 +159,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
           {foldSteps(items).map((item) => (item.kind === 'card' ? (
             <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} onCommand={onCommand} />
           ) : (
-            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={short} file={fileOf(item.message)} jobId={job.id} onAgain={hire?.again} hasHelpers={hasHelpers} />
+            <Turn key={item.key} msg={item.message} mine={item.message.senderVerusId === user?.verusId} name={seller} file={fileOf(item.message)} jobId={job.id} onAgain={hire?.again} hasHelpers={hasHelpers} />
           )))}
           {sealed && !isOpenHere && <Step verb="Conversation" what="sealed"><div className="swam-step-body"><SealedContents job={job} me={user?.verusId} news={chat.news} opener={hire && <HireOpener job={job} hire={hire} />} /></div></Step>}
           <HeldForBuyer chat={chat} job={job} status={status} frame={StoppedStep} />
@@ -171,9 +171,9 @@ export default function ProjectStream({ session, chat: given, job, project, user
         {sessionWarning && <p className="swam-status" data-tone="warn" role="status">{sessionWarning}</p>}
         {children}
         {hire && <FileOnItsWay {...hire} />}
-        {!closed && (!sealed || canWriteHere) && <Working name={short} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
+        {!closed && (!sealed || canWriteHere) && <Working name={seller} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
-          chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, short, attached, sale)}
+          chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, seller, attached, sale)}
           commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
         >
           <Cost project={project} />

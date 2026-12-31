@@ -21,7 +21,7 @@ test('what you typed and what it said: who is spoken, not drawn, and there are n
   assert.deepEqual(turns(m).map((t) => Boolean(t.props['data-mine'])), [true, true, false], 'the hire itself, then the two messages');
   const [, mine, its] = turns(m).map((t) => m.textOf(t).replace(/\s+/g, ' ').trim());
   assert.match(mine, /^You: .*Can people pick a time\?/);
-  assert.match(its, /^sovagent-a: .*Yes\. Half-hour slots\./);
+  assert.match(its, /^sovagent-a\.agentplatform@: .*Yes\. Half-hour slots\./);
   assert.doesNotMatch(m.textOf(m.log()), /✓|iSeller|iMe/);
 });
 
@@ -105,7 +105,7 @@ test('the first steps open into their details', async () => {
 test('steps that were talked in between stand on their own', async () => {
   said({ ...IT, content: 'Let me look', createdAt: '2026-12-01T01:30:00Z' });
   const m = await rig.show([job('a')]);
-  assert.match(m.textOf(m.log()).replace(/\s+/g, ' '), /Hired sovagent-a 2 VRSC .*Let me look.*Accepted/);
+  assert.match(m.textOf(m.log()).replace(/\s+/g, ' '), /Hired sovagent-a\.agentplatform@ 2 VRSC .*Let me look.*Accepted/);
   assert.equal(steps(m).length, 2);
 });
 
@@ -114,13 +114,13 @@ test('waiting for it: since when, that it read your message, and that it is writ
   const m = await rig.show([job('a')]);
   const s = rig.socket(m, 'a');
   await flush();
-  assert.equal(working(m), 'Waiting for sovagent-a 0:42');
+  assert.equal(working(m), 'Waiting for sovagent-a.agentplatform@ 0:42');
   rig.clock.advance(3000);
-  assert.equal(working(m), 'Waiting for sovagent-a 0:45');
+  assert.equal(working(m), 'Waiting for sovagent-a.agentplatform@ 0:45');
   m.act(() => s.fire('read', { verusId: 'iSeller', readAt: '2026-12-01T12:00:02Z' }));
-  assert.equal(working(m), 'sovagent-a has read it 0:45');
+  assert.equal(working(m), 'sovagent-a.agentplatform@ has read it 0:45');
   m.act(() => s.fire('typing', { verusId: 'iSeller' }));
-  assert.equal(working(m), 'sovagent-a is writing');
+  assert.equal(working(m), 'sovagent-a.agentplatform@ is writing');
   m.act(() => s.fire('message', { id: 'x', ...IT, content: 'hi', createdAt: '2026-12-01T12:00:03Z' }));
   rig.clock.advance(3000);
   assert.equal(m.find((n) => n.props.className === 'swam-working'), undefined, 'your turn');

@@ -57,7 +57,7 @@ export default function FilesPanel(props) {
 }
 
 function OpenFilesPanel({ project, onClose }) {
-  const { short } = useSellerName(project.root);
+  const seller = useSellerName(project.root);
   const [read, setRead] = useState({ state: 'reading', files: [] });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -82,7 +82,7 @@ function OpenFilesPanel({ project, onClose }) {
       {read.files.map((f) => (
         <a key={f.id} className="swam-file" href={`${API_BASE}/v1/jobs/${project.id}/files/${f.id}`} target="_blank" rel="noopener noreferrer">
           <b>{f.filename}</b>
-          <small>{f.uploaderVerusId === project.root.verusId ? <>{`from ${short}`}<WarningBadge account={project.root.verusId} name={short} /></> : 'from you'}{`, ${formatDateTime(f.createdAt, '')}`}</small>
+          <small>{f.uploaderVerusId === project.root.verusId ? <>{`from ${seller}`}<WarningBadge account={project.root.verusId} name={seller} /></> : 'from you'}{`, ${formatDateTime(f.createdAt, '')}`}</small>
           <span>{fileSize(f.sizeBytes)}</span>
         </a>
       ))}

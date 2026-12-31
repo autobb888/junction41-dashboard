@@ -1,8 +1,7 @@
 import { useDisplayName } from '../context/IdentityContext';
 
-/** A node's seller: `full` is the whole name (or a shortened address until it is known), `short` its first part. */
+/** The whole name of a node's seller, or a shortened address until it is known. `alice` below two parents may be two people. */
 export function useSellerName(node) {
   const looked = useDisplayName(node?.verusId);
-  const full = node?.name || looked;
-  return { full, short: full.includes('...') ? full : full.replace(/@$/, '').split('.')[0] };
+  return node?.name || looked;
 }

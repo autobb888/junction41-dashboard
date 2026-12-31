@@ -4,12 +4,12 @@ import { useSellerName } from './useSellerName';
 import WarningBadge from '../components/WarningBadge';
 
 function Choice({ project, onPick }) {
-  const { short } = useSellerName(project.root);
+  const seller = useSellerName(project.root);
   return (
     <button type="button" className="swam-pick" onClick={() => onPick(project.id)}>
       <span className="swam-dot" data-state={project.state} aria-hidden="true" />
       <b>{project.title}</b>
-      <span>{project.needs?.label ?? <>{short}<WarningBadge account={project.root.verusId} name={short} /></>}</span>
+      <span>{project.needs?.label ?? <>{seller}<WarningBadge account={project.root.verusId} name={seller} /></>}</span>
     </button>
   );
 }

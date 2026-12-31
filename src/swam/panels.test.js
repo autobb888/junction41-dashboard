@@ -88,11 +88,11 @@ test('the map has room for every node', () => {
 test('the map draws you, the sovagent and everything it hired; pressing one opens it', async () => {
   const seen = [];
   const m = await mount('MapPanel', { project: project(2), onNode: (id) => seen.push(id), onClose() {} });
-  assert.match(m.text(), /You .*sovagent-a.*child-0 .*child-1/);
-  m.click(m.button('sovagent-a'));
+  assert.match(m.text(), /You .*sovagent-a\.agentplatform@.*child-0@ .*child-1/);
+  m.click(m.button('sovagent-a.agentplatform@'));
   m.click(m.button('child-1'));
   assert.deepEqual(seen, ['job-1', 'c1']);
-  assert.match(m.text(), /child-0 SovCompute, working .*child-1 SovCompute, finished/);
+  assert.match(m.text(), /child-0@ SovCompute, working .*child-1@ SovCompute, finished/);
 });
 
 test('Look inside: what is on Junction41’s record, and nothing that signs it', async () => {

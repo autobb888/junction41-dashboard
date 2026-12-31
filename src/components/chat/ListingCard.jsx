@@ -10,14 +10,14 @@ import { canHireHere, hireLabel, listingKind, listingPath, listingPrice } from '
 import WarningBadge from '../WarningBadge';
 
 function Listing({ service }) {
-  const { full } = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
+  const seller = useSellerName({ verusId: service.verusId, name: service.qualifiedName });
   const path = listingPath(service);
   const byDataset = service.hireBlockedReason === 'SOLD_BY_DATASET';
   return (
     <>
       <div className="listing-card-what">
         <b>{service.name}</b>
-        <small>{`${KIND_LABELS[listingKind(service)]} from ${full}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={full} />
+        <small>{`${KIND_LABELS[listingKind(service)]} from ${seller}`}</small><WarningBadge account={service.verusId} warning={service.warning} name={seller} />
         <PartOfBrand brand={service.brand} seller={service.verusId} isNew={service.isNewAgent} />
         <RunBy short runBy={service.runBy} />
       </div>

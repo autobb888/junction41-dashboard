@@ -27,7 +27,7 @@ test('a sealed hire: who can read it, its steps, what lies in it, and no text bo
   const m = await rig.show([mine({}, { last: 3 })]);
   const text = said(m);
   assert.equal(text.split(LINE).length - 1, 1);
-  assert.match(text, /Hired.*sovagent-a.*2 VRSC/);
+  assert.match(text, /Hired.*sovagent-a\.agentplatform@.*2 VRSC/);
   assert.match(text, /2 sealed texts and 1 file/);
   assert.match(text, /Message.*You.*SovGuard was away.*Junction41.*Delivery.*The seller/);
   assert.match(text, /with the program that made this hire/);

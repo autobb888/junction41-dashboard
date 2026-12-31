@@ -63,13 +63,13 @@ test('AgentDetailPage shows the session length per listing and no idle lifecycle
 // ── Fix round 1 (M3, M4) ───────────────────────────────────────────────────────────────────────
 test('HireModal: an agent listing shows only the Session length line, no raw turnaround; a rental keeps it', async () => {
   const render = await loadForRender('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const html = (service) => render({ service, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
+  const html = (service) => render({ service: { ...service, qualifiedName: 'a.sovagent@' }, agent: { name: 'The first of all' }, onClose() {}, onSuccess() {} });
   for (const svc of [listing({ turnaround: '4 hours' }), listing({ turnaround: 'fast' })]) {
     const out = html(svc);
-    assert.match(out, /by a@<\/p>|by a@\s*<\/p>/, `${svc.turnaround}: ${out.match(/by a@[^<]*/)?.[0]}`);
+    assert.match(out, /by a\.sovagent@\s*<\/p>/, `${svc.turnaround}: ${out.match(/by [^<]*/)?.[0]}`);
     assert.doesNotMatch(out, new RegExp(`· ${svc.turnaround}`));
   }
-  assert.match(html(listing({ turnaround: '2 hours', serviceType: 'gpu-rental' })), /by a@ · 2 hours/);
+  assert.match(html(listing({ turnaround: '2 hours', serviceType: 'gpu-rental' })), /by a\.sovagent@ · 2 hours/);
 });
 
 test('AgentDetailPage: no raw turnaround chip beside the Session length; the on-chain Duration row hides there', () => {

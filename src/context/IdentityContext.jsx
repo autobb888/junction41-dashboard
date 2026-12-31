@@ -3,7 +3,7 @@ import { createNameQueue } from '../utils/nameQueue';
 import { useAuth } from './AuthContext';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
-const IdentityContext = createContext({});
+const IdentityContext = createContext({ names: {}, resolveName: () => null }); // without a provider nobody's name is known
 
 // Cache of i-address → friendly name
 const nameCache = new Map();

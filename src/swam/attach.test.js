@@ -79,7 +79,7 @@ test('+ offers a file or something from Junction41; picking one puts it on the m
   assert.equal(globalThis.__nav.path, '/swam/p1', 'back in the conversation');
   assert.deepEqual(m.chips(), ['l-tea']);
   assert.match(m.text(), /Tea prices/);
-  assert.equal(m.box().props.placeholder, 'What should sovagent-a do with this?');
+  assert.equal(m.box().props.placeholder, 'What should sovagent-a.agentplatform@ do with this?');
 
   const send = () => m.hosts().find((n) => n.type === 'button' && n.props.type === 'submit');
   assert.equal(send().props.disabled, true, 'it needs your words');

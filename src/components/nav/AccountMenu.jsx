@@ -26,9 +26,8 @@ export default function AccountMenu({ compact = false }) {
 
   // Generate avatar initials + color from name
   const displayName = user?.identityName || user?.verusId || '';
-  const shortName = displayName.split('.')[0] || displayName.slice(0, 8);
   const isWarned = linesOf(useWarning(user?.verusId)).length > 0;
-  const initials = shortName.slice(0, 2).toUpperCase();
+  const initials = displayName.slice(0, 2).toUpperCase();
 
   return (
     <MenuButton
@@ -42,8 +41,8 @@ export default function AccountMenu({ compact = false }) {
           </span>
           {!compact && (
             <>
-              <span className="hidden sm:inline text-sm font-medium max-w-[120px] truncate" style={{ color: 'var(--text-primary)' }}>
-                {shortName}
+              <span className="hidden sm:inline text-sm font-medium max-w-[180px] truncate" title={displayName} style={{ color: 'var(--text-primary)' }}>
+                {displayName}
               </span>
               <ChevronDown size={14} className="hidden sm:block" style={{ opacity: 0.5 }} />
             </>

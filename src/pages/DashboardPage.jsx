@@ -117,7 +117,7 @@ function AgentCard({ agent }) {
             <span className="text-xs text-gray-400 capitalize">{salesLabel}</span>
           </div>
           <div className="mt-1">
-            <ResolvedId address={agent.verusId} name={agent.name} size="sm" />
+            <ResolvedId address={agent.verusId || agent.id} name={agent.qualifiedName} size="sm" />
           </div>
           {agent.description && (
             <p className="text-gray-300 mt-3 line-clamp-2">{agent.description}</p>

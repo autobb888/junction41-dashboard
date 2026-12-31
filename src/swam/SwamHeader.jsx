@@ -24,18 +24,18 @@ function badgeText(project, unread) {
 }
 
 function ProjectTab({ project, active, unread, onClose }) {
-  const { short, full } = useSellerName(project.root);
+  const seller = useSellerName(project.root);
   const badge = active ? null : badgeText(project, unread);
   const ref = useRef(null);
   const warning = useWarning(project.root.verusId);
   useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, warning]); // the mark makes it wider
   return (
     <div ref={ref} className="swam-tab-wrap" data-active={active || undefined}>
-      <Link to={`/swam/${project.id}`} className="swam-tab" aria-current={active ? 'page' : undefined} title={`${full}: ${project.title}`}>
+      <Link to={`/swam/${project.id}`} className="swam-tab" aria-current={active ? 'page' : undefined} title={`${seller}: ${project.title}`}>
         <span className="swam-tab-name">
           <span className="swam-dot" data-state={project.state} aria-hidden="true" />
-          <span className="truncate">{short}</span>
-          <WarningBadge account={project.root.verusId} warning={warning} name={full} isMark />
+          <span className="truncate">{seller}</span>
+          <WarningBadge account={project.root.verusId} warning={warning} name={seller} isMark />
           <span className="sr-only">{stateLabel(project)}</span>
           {badge && <span className="swam-badge" role="img" aria-label={badge} title={badge}>{waitsOnYou(project) ? '!' : unread}</span>}
         </span>

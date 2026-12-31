@@ -60,8 +60,8 @@ test("a tab per project: the seller's name, the project's title and its state", 
   setSwam([projectFromJob(job('a')), projectFromJob(job('b', { sellerVerusId: 'iB', serviceType: 'gpu-rental', status: 'completed' }))]);
   const m = await shell();
   assert.deepEqual(tabs(m).map((t) => [t.props.href, t.props['aria-current'] ?? null]), [['/swam/a', 'page'], ['/swam/b', null]]);
-  assert.match(m.textOf(tabs(m)[0]), /sovagent-a .*Work a/);
-  assert.match(m.textOf(tabs(m)[1]), /gpu-node-7 .*Finished.* Work b/);
+  assert.match(m.textOf(tabs(m)[0]), /sovagent-a\.agentplatform@ .*Work a/);
+  assert.match(m.textOf(tabs(m)[1]), /gpu-node-7@ .*Finished.* Work b/);
 });
 
 test('a seller who is known for something has the mark in the tab, without the word, and the open tab comes into sight again when it gets wider', async () => {
@@ -119,9 +119,9 @@ test('closing a tab: the open one goes to its neighbour, another stays where you
 test('the second row: a tab for who you can talk to, a chip for what is running and cannot', async () => {
   setSwam([projectFromJob(job('a'))]);
   const row = (m) => m.textOf(m.byLabel('In this project')).replace(/\s+/g, ' ').trim();
-  assert.equal(row(await shell()), 'sovagent-a');
+  assert.equal(row(await shell()), 'sovagent-a.agentplatform@');
   setSwam([projectFromJob(job('a', { serviceType: 'gpu-rental', sellerVerusId: 'iB' }))]);
-  assert.match(row(await shell()), /gpu-node-7 SovCompute/);
+  assert.match(row(await shell()), /gpu-node-7@ SovCompute/);
 });
 
 test('a project with five hires of its own (what step 2 returns) is drawn by the same row', async () => {
@@ -131,7 +131,7 @@ test('a project with five hires of its own (what step 2 returns) is drawn by the
   setSwam([p]);
   const m = await shell();
   const row = m.byLabel('In this project');
-  assert.deepEqual(m.hosts(row).filter((n) => n.type === 'button').map((b) => m.textOf(b).replace(/\s+/g, ' ').trim()), ['sovagent-a', 'scout', 'gpu SovCompute', 'base SovModel', '2 finished']);
+  assert.deepEqual(m.hosts(row).filter((n) => n.type === 'button').map((b) => m.textOf(b).replace(/\s+/g, ' ').trim()), ['sovagent-a.agentplatform@', 'scout.x@', 'gpu.x@ SovCompute', 'base.x@ SovModel', '2 finished']);
 });
 
 test('the map opens over the project, and a node in it opens Look inside', async () => {
@@ -142,8 +142,8 @@ test('the map opens over the project, and a node in it opens Look inside', async
   assert.deepEqual(globalThis.__sessions, { a: true }, 'the project stays behind it');
   m.click(m.find((n) => n.type === 'button' && n.props.className?.includes('swam-map-press')));
   const dialogs = m.hosts().filter((n) => n.props.role === 'dialog').map((n) => n.props['aria-label']);
-  assert.deepEqual(dialogs, ['sovagent-a']);
-  m.click(m.byLabel('Close sovagent-a'));
+  assert.deepEqual(dialogs, ['sovagent-a.agentplatform@']);
+  m.click(m.byLabel('Close sovagent-a.agentplatform@'));
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
 });
 
@@ -242,7 +242,7 @@ test('the commands that are not about one hire: the map, the record, Browse and 
   assert.equal(map.length, 1);
   assert.equal(record.length, 1);
   assert.notDeepEqual(map, record);
-  assert.match(String(record), /sovagent-a/);
+  assert.match(String(record), /sovagent-a\.agentplatform@/);
   await opens('browse');
   await opens('history');
   assert.deepEqual(globalThis.__nav.went, ['/listings', '/swam/history']);
@@ -260,7 +260,7 @@ test('/files: who sent what, how large, and where to get it', async () => {
   const files = m.hosts().filter((n) => n.props.className === 'swam-file');
   assert.deepEqual(files.map((f) => f.props.href), ['/v1/jobs/a/files/f1', '/v1/jobs/a/files/f2']);
   assert.match(m.textOf(files[0]), /menu\.md from you ?, .*1\.2 KB/);
-  assert.match(m.textOf(files[1]), /front\.png from sovagent-a *, .*500 B/);
+  assert.match(m.textOf(files[1]), /front\.png from sovagent-a\.agentplatform@ *, .*500 B/);
 });
 
 test('/files that cannot be read says so and tries again; none is not the same as failed', async () => {

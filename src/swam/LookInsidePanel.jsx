@@ -27,13 +27,13 @@ function Row({ label, value, mono = false, empty = null }) {
  * asking for that signs it. What the sovagent reports itself (`node.views`) arrives in step 2.
  */
 export default function LookInsidePanel({ node, project, onClose }) {
-  const { short, full } = useSellerName(node);
+  const seller = useSellerName(node);
   const { record, dataset } = node;
   return (
-    <Panel title={short} onClose={onClose}>
+    <Panel title={seller} onClose={onClose}>
       <h3 className="swam-fact-head">On Junction41's record</h3>
       <dl className="swam-facts">
-        <Row label="Seller" value={<>{full}<WarningBadge account={node.verusId} name={full} /></>} />
+        <Row label="Seller" value={<>{seller}<WarningBadge account={node.verusId} name={seller} /></>} />
         <Row label="Identity" value={node.verusId} mono />
         <Row label="Kind" value={KIND_LABELS[node.kind]} />
         <Row label="State" value={stateLabel(node)} />
@@ -53,7 +53,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
       <div className="swam-inside-more">
         <AuthenticityCard identity={node.verusId} role="seller" compact />
         {node.state === 'finished' && <DeletionAttestationView jobId={record.jobId} />}
-        <p><Link to={`/sovagent/${node.verusId}`}>See {short} and its listings</Link></p>
+        <p><Link to={`/sovagent/${node.verusId}`}>See {seller} and its listings</Link></p>
         <p>The signed receipt for a finished job arrives in your <Link to="/inbox">Inbox</Link>.</p>
       </div>
     </Panel>

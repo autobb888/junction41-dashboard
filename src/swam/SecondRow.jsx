@@ -3,20 +3,20 @@ import { useSellerName } from './useSellerName';
 import WarningBadge from '../components/WarningBadge';
 
 function NodeButton({ node, selected, chip, onNode }) {
-  const { short, full } = useSellerName(node);
+  const seller = useSellerName(node);
   return (<>
     <button
       type="button"
       className={chip ? 'swam-chip' : 'swam-node-tab'}
-      aria-label={`${full}, ${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}
+      aria-label={`${seller}, ${KIND_LABELS[node.kind]}, ${stateLabel(node).toLowerCase()}`}
       aria-pressed={chip ? undefined : selected}
       onClick={() => onNode(node)}
     >
       <span className="swam-dot" data-state={node.state} aria-hidden="true" />
-      {short}
+      {seller}
       {chip && <small> {KIND_LABELS[node.kind]}</small>}
     </button>
-    <WarningBadge account={node.verusId} name={full} />
+    <WarningBadge account={node.verusId} name={seller} />
   </>);
 }
 

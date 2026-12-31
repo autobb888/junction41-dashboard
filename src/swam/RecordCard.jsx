@@ -36,8 +36,8 @@ function acceptText(lastSeenAt) {
 }
 
 function SellerName({ node, onLookInside }) {
-  const { short } = useSellerName(node);
-  return <><button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{short}</button><WarningBadge account={node.verusId} name={short} /></>;
+  const seller = useSellerName(node);
+  return <><button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{seller}</button><WarningBadge account={node.verusId} name={seller} /></>;
 }
 
 function paidText({ payment: { txid, platformFeeTxid }, runBy }) {

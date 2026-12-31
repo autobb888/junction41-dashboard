@@ -63,9 +63,9 @@ test('a finished project opens no connection and still shows its messages', asyn
 // Each card shows the part it is made from.
 test('hired: who, what, the price and the bounty it came from', async () => {
   const m = await show([job('a', { bountyId: 'b7', description: 'Logo ideas\nthree of them' })]);
-  assert.match(m.text(), /Logo ideas three of them Hired sovagent-a 2 VRSC/);
+  assert.match(m.text(), /Logo ideas three of them Hired sovagent-a\.agentplatform@ 2 VRSC/);
   assert.equal(m.find((n) => n.type === 'a' && m.textOf(n) === 'From bounty').props.href, '/bounties/b7');
-  m.click(m.button('sovagent-a'));
+  m.click(m.button('sovagent-a.agentplatform@'));
   assert.deepEqual(globalThis.__looked, ['a']);
 });
 
