@@ -37,6 +37,9 @@ const TIER_STYLES = {
 
 const known = (tier) => TIER_NAMES.includes(tier);
 
+/** The tiers that a buyer can filter the listings by, best first. */
+export const FILTER_TIERS = ['reputable', 'mixed', 'caution', 'new', 'flagged'];
+
 /** "Reputable", ...; a tier this dashboard doesn't know (a later formula's) is "Unrated", never a guess. */
 export function tierLabel(tier) {
   return known(tier) ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'Unrated';

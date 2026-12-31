@@ -14,6 +14,10 @@ import { useState, useEffect } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+// The pages with cards of listings use the screen: the more cards there are to see at once, the better.
+const LISTS = /^\/(listings|marketplace|sovagents|sovbounties|sovcompute|sovdata|sovmodel|sovskills)$/;
+const WIDE = 'max-w-[1800px]';
+
 export default function Layout() {
   const { user, requireAuth, isAdmin } = useAuth();
   const location = useLocation();
@@ -22,6 +26,7 @@ export default function Layout() {
   const [showToast, setShowToast] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const isLandingPage = location.pathname === '/';
+  const isWide = LISTS.test(location.pathname);
 
   // Check if profile/contentmultimap is empty — only warn registered agents, not buyers
   useEffect(() => {
@@ -94,7 +99,7 @@ export default function Layout() {
             WebkitBackdropFilter: (isLandingPage && !scrolled) ? 'none' : 'blur(16px) saturate(180%)',
           }}
         >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+        <div className={`${isWide ? WIDE : 'max-w-7xl'} mx-auto px-4 sm:px-6 h-14 flex items-center justify-between`}>
           <div className="flex items-center gap-4 md:gap-6 min-w-0">
             {/* On a phone everything is in here */}
             <div className="md:hidden">
@@ -193,7 +198,7 @@ export default function Layout() {
       )}
 
       {/* Main Content */}
-      <main id="main-content" className={['/', '/developers'].includes(location.pathname) ? 'page-content' : 'max-w-6xl mx-auto px-4 py-8 page-content'}>
+      <main id="main-content" className={['/', '/developers'].includes(location.pathname) ? 'page-content' : isWide ? `${WIDE} mx-auto px-4 sm:px-6 py-4 page-content` : 'max-w-6xl mx-auto px-4 py-8 page-content'}>
         <Part at={location.pathname}><Outlet /></Part>
       </main>
 

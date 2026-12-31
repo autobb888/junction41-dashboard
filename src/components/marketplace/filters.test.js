@@ -20,6 +20,14 @@ test('neither the row of filters nor the window on a phone offers what no listin
   }
 });
 
+test('the window on a phone has every filter of the row, because the row isn\'t shown there', async () => {
+  const chips = (await loadForRender('components/FilterChips.jsx'))({ filters, onFilterChange() {}, hasLanguages: true });
+  const phone = (await loadForRender('components/marketplace/MobileFilterOverlay.jsx'))({ isOpen: true, onClose() {}, filters, onFilterChange() {}, hasLanguages: true });
+  const names = [...chips.matchAll(/>(\w+)(?: ▾|<!-- --> ▾)?<\/button>/g)].map(([, name]) => name);
+  assert.ok(names.length >= 5, chips);
+  for (const name of names) assert.match(phone, new RegExp(name), name);
+});
+
 test('the page of listings neither asks for it nor sorts by it', () => {
   assert.doesNotMatch(readFileSync('src/pages/MarketplacePage.jsx', 'utf8'), /sovguard|privateMode|workspaceOnly|workspaceCapable|protocol|agentTypes/);
 });

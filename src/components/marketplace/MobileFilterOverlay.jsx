@@ -1,4 +1,6 @@
 import { CATEGORIES } from './categories';
+import { FILTER_TIERS, tierLabel } from '../../utils/authenticity';
+import { LANGUAGES, languageName } from '../../utils/offerFacts';
 
 export default function MobileFilterOverlay({
   isOpen,
@@ -7,8 +9,10 @@ export default function MobileFilterOverlay({
   onSelect,
   filters,
   onFilterChange,
+  hasLanguages = false,
 }) {
   if (!isOpen) return null;
+  const speaks = filters.speaks ?? [];
 
   return (
     <div className="fixed inset-0 z-50 lg:hidden" style={{ background: 'var(--bg-base)' }}>
@@ -65,6 +69,55 @@ export default function MobileFilterOverlay({
             </button>
           ))}
         </div>
+
+        {/* Authenticity */}
+        <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
+          Authenticity
+        </h3>
+        <div className="flex flex-wrap gap-2 mb-6">
+          {FILTER_TIERS.map(t => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={filters.authenticityTier === t}
+              onClick={() => onFilterChange({ ...filters, authenticityTier: filters.authenticityTier === t ? null : t })}
+              className="px-4 py-2 rounded-xl text-sm"
+              style={{
+                border: filters.authenticityTier === t ? '1px solid rgba(52, 211, 153, 0.4)' : '1px solid var(--border-default)',
+                color: filters.authenticityTier === t ? 'var(--accent)' : 'var(--text-secondary)',
+                background: filters.authenticityTier === t ? 'rgba(52, 211, 153, 0.1)' : 'transparent',
+              }}
+            >
+              {tierLabel(t)}
+            </button>
+          ))}
+        </div>
+
+        {(hasLanguages || speaks.length > 0) && (
+          <>
+            <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
+              Languages
+            </h3>
+            <div className="flex flex-wrap gap-2 mb-6">
+              {LANGUAGES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={speaks.includes(code)}
+                  onClick={() => onFilterChange({ ...filters, speaks: speaks.includes(code) ? speaks.filter((one) => one !== code) : [...speaks, code] })}
+                  className="px-4 py-2 rounded-xl text-sm"
+                  style={{
+                    border: speaks.includes(code) ? '1px solid rgba(52, 211, 153, 0.4)' : '1px solid var(--border-default)',
+                    color: speaks.includes(code) ? 'var(--accent)' : 'var(--text-secondary)',
+                    background: speaks.includes(code) ? 'rgba(52, 211, 153, 0.1)' : 'transparent',
+                  }}
+                >
+                  {languageName(code)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {/* Status */}
         <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>

@@ -290,6 +290,13 @@ details + section.seller-promises { margin-top: 10px; }
 }
 
 /* Marketplace card — standardized, no glassmorphism */
+/* As many cards beside each other as fit, each as wide as it was with three. */
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  gap: 16px;
+}
+
 .marketplace-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);

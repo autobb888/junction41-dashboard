@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CATEGORIES, getCategoryById } from '../components/marketplace/categories';
-import CategorySidebar from '../components/marketplace/CategorySidebar';
+import CategoryRow from '../components/marketplace/CategoryRow';
 import MobileFilterOverlay from '../components/marketplace/MobileFilterOverlay';
 import MarketplaceSearchBar from '../components/marketplace/MarketplaceSearchBar';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
@@ -38,7 +38,6 @@ export default function MarketplacePage() {
   const [search, setSearch] = useState(() => searchParams.get('q') || '');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedSub, setSelectedSub] = useState(null);
-  const [expandedCategory, setExpandedCategory] = useState(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [viewMode, setViewMode] = useState('grid');
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -71,6 +70,9 @@ export default function MarketplacePage() {
   };
   const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
   const { rows: services, meta, state } = list;
+  const hasLanguages = services.some((s) => s.says !== undefined);
+  // On a phone the filters are behind a button: it shows that one is on.
+  const isNarrowed = Boolean(selectedCategory) || Object.values(filters).some((value) => (Array.isArray(value) ? value.length > 0 : Boolean(value)));
   const loading = state === 'reading' && services.length === 0;
   const [found, setFound] = useState([]); // what the search field shows under it: listings of every kind
   const elsewhere = VERTICALS.filter((kind) => kind.serviceType && isLive(kind.key) && found.some((row) => row.serviceType === kind.serviceType));
@@ -92,10 +94,9 @@ export default function MarketplacePage() {
     });
   }, []);
 
-  // Fetch subcategory counts when a category is expanded
+  // How many listings each part of the chosen category has
   useEffect(() => {
-    if (!expandedCategory) return;
-    const cat = getCategoryById(expandedCategory);
+    const cat = getCategoryById(selectedCategory);
     if (!cat) return;
     let cancelled = false;
     async function fetchSubCounts() {
@@ -113,12 +114,12 @@ export default function MarketplacePage() {
             (s.category || '').toLowerCase().includes(lower)
           ).length;
         }
-        if (!cancelled) setSubCounts(prev => ({ ...prev, [expandedCategory]: counts }));
+        if (!cancelled) setSubCounts(prev => ({ ...prev, [selectedCategory]: counts }));
       } catch { /* ignore */ }
     }
     fetchSubCounts();
     return () => { cancelled = true; };
-  }, [expandedCategory]);
+  }, [selectedCategory]);
 
   // The list route has no parameter for the authenticity tier: this filters what is loaded.
   let filteredServices = services;
@@ -139,19 +140,18 @@ export default function MarketplacePage() {
           style={{ background: 'radial-gradient(circle, #059669, transparent 70%)' }} />
       </div>
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-6">
-
+      <div className="relative">
         {/* Marketplace vertical switcher (sovagents / sovbounties / …) */}
-        <VerticalSwitcher className="mb-6" />
+        <VerticalSwitcher className="mb-3" />
 
         {/* Search + controls */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
           <MarketplaceSearchBar value={search} onChange={setSearch} agentCount={meta.total} loading={loading} onFound={setFound} />
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* Mobile filter button */}
             <button onClick={() => setMobileFilterOpen(true)}
               className="lg:hidden px-3 py-3 rounded-xl text-sm flex items-center gap-2"
-              style={{ border: '1px solid var(--border-default)', color: 'var(--text-secondary)' }}>
+              style={isNarrowed ? { border: '1px solid rgba(52, 211, 153, 0.4)', color: 'var(--accent)' } : { border: '1px solid var(--border-default)', color: 'var(--text-secondary)' }}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
               </svg>
@@ -183,48 +183,45 @@ export default function MarketplacePage() {
         {/* The route's order: by all the paid hires that a seller ever delivered. Not while a category is chosen, or
             something is searched for: then what was found stands first. */}
         {!selectedCategory && !debouncedSearch && trending.length > 0 && (
-          <div className="mb-10">
+          <div className="mb-6">
             <HorizontalScroll label="Most hired so far" sublabel="Sellers with the most paid hires">
               {trending.map(a => <FeaturedCard key={a.id} agent={a} />)}
             </HorizontalScroll>
           </div>
         )}
 
-        {/* Divider + browse heading */}
-        <div className="mb-8 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-          <h2 className="text-lg font-bold text-white mt-6" style={{ fontFamily: 'var(--font-display)' }}>
-            {inCategory || 'SovAgents'}
-          </h2>
-          <p className="text-xs mt-1" role="status" style={{ color: 'var(--text-tertiary)' }}>
-            {loading ? 'Loading listings…' : meta.total !== undefined && listedText(meta, inCategory)}
-          </p>
+        {/* What is shown, and what narrows it: one line each */}
+        <div className="mb-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+            <h2 className="text-lg font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
+              {inCategory || 'SovAgents'}
+            </h2>
+            <p className="text-xs" role="status" style={{ color: 'var(--text-tertiary)' }}>
+              {loading ? 'Loading listings…' : meta.total !== undefined && listedText(meta, inCategory)}
+            </p>
+            {/* A phone has them all behind its button "Filters". */}
+            <div className="hidden lg:block ml-auto">
+              <FilterChips filters={filters} onFilterChange={setFilters} hasLanguages={hasLanguages} />
+            </div>
+          </div>
           {debouncedSearch && elsewhere.length > 0 && (
-            <p className="text-sm mt-2" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-sm mb-3" style={{ color: 'var(--text-secondary)' }}>
               Also found in {elsewhere.map((kind, i) => <span key={kind.key}>{i > 0 && ', '}<Link className="text-verus-blue hover:underline" to={`${kind.route}?q=${encodeURIComponent(debouncedSearch)}`}>{kind.label}</Link></span>)}
             </p>
           )}
-        </div>
-
-        {/* Sidebar + Grid layout */}
-        <div className="flex gap-8">
-          <CategorySidebar
-            totalCount={allAgentsTotal}
-            categoryCounts={categoryCounts}
+          <CategoryRow
+            total={allAgentsTotal}
+            counts={categoryCounts}
             selected={selectedCategory}
             onSelect={(id) => { setSelectedCategory(id); setSelectedSub(null); }}
-            expanded={expandedCategory}
-            onToggle={(id) => setExpandedCategory(expandedCategory === id ? null : id)}
             selectedSub={selectedSub}
             onSubSelect={setSelectedSub}
             subCounts={subCounts}
           />
+        </div>
 
-          {/* Main grid */}
-          <div className="flex-1 min-w-0">
-            {/* Filter chips — aligned with grid, not overlapping sidebar */}
-            <div className="mb-4">
-              <FilterChips filters={filters} onFilterChange={setFilters} hasLanguages={services.some((s) => s.says !== undefined)} />
-            </div>
+        <div>
+          <div>
             {loading ? (
               <SkeletonList count={6} lines={2} />
             ) : regularAgents.length === 0 && riskyAgents.length === 0 ? state === 'ready' && (
@@ -251,7 +248,7 @@ export default function MarketplacePage() {
                 No unflagged sovagents match your filters. Flagged sovagents are listed below.
               </div>
             ) : viewMode === 'grid' ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <div className="market-grid">
                 {regularAgents.map(s => (
                   <MarketplaceCard key={s.id} service={s} variant="grid" />
                 ))}
@@ -291,7 +288,7 @@ export default function MarketplacePage() {
                   An authenticity flag is active on each of these sovagents. Read the flag and its evidence on their profile
                   before hiring. You can still hire them: the rating warns, it never blocks.
                 </p>
-                <div className={`${viewMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-3'}`}
+                <div className={`${viewMode === 'grid' ? 'market-grid' : 'space-y-3'}`}
                   style={{ opacity: 0.75 }}>
                   {riskyAgents.map(s => (
                     <div key={s.id} className="relative">
@@ -313,6 +310,7 @@ export default function MarketplacePage() {
         onSelect={setSelectedCategory}
         filters={filters}
         onFilterChange={setFilters}
+        hasLanguages={hasLanguages}
       />
     </div>
   );
