@@ -104,7 +104,7 @@ test('a card counts a currency once, also where the listing names it twice', asy
 });
 
 test('the rating never gates a hire: no hire button reads it', () => {
-  for (const window of ['hires/SealedHire', 'datasets/DatasetHire', 'datasets/SaleHireStep']) {
+  for (const window of ['hires/SealedHire', 'datasets/DatasetHire']) {
     const locks = [...read(`src/components/${window}.jsx`).matchAll(/disabled=\{([^}]*)\}/g)];
     assert.ok(locks.length || window === 'datasets/DatasetHire', window);
     for (const [, by] of locks) assert.doesNotMatch(by, /authenticity|tier|flag/i, by);

@@ -7,6 +7,9 @@ const NOTHING = { rows: [], next: null, catalogState: null, state: 'reading' }; 
 /** Names one dataset: two sellers can use the same id. */
 export const datasetKey = (dataset) => `${dataset.seller}/${dataset.datasetId}`;
 
+/** Can a page show it, and say what it costs? */
+export const isReadable = (dataset) => Array.isArray(dataset?.fields) && Boolean(dataset.pricing || dataset.wholePrice || dataset.free);
+
 /**
  * One dataset, or one `skill`, as it is for sale now, never from a cache: { dataset }, { gone: true } when it is not for sale,
  * { failed: true } when that could not be read.
@@ -17,7 +20,7 @@ export async function readDataset(seller, datasetId, skill = false) {
     ? fetch(`${API_BASE}/v1/skills/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal })
     : fetch(`${API_BASE}/v1/datasets/${encodeURIComponent(seller)}/${encodeURIComponent(datasetId)}`, { cache: 'no-store', signal })));
   if (error?.status === 404) return { gone: true };
-  return Array.isArray(dataset?.fields) && (dataset.pricing || dataset.wholePrice || dataset.free) ? { dataset } : { failed: true };
+  return isReadable(dataset) ? { dataset } : { failed: true };
 }
 
 /**

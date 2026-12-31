@@ -1,85 +1,18 @@
-// The new order of a hire (`J41-HIRE|v:1`), as this website makes one for a command: what the listing is now is asked, held
-// against itself and against the page, and the line is built here from the SDK's own code. Junction41 builds nothing of it.
-import { sha256 } from '@noble/hashes/sha2.js';
-import { buildHireV1, hireFee, hireRef, readHireV1, wordsHash } from '../hireTexts/signing/hire-v1.ts';
-import { hireAmount } from '../hireTexts/sealed-hire/format/fields.ts';
+// What a listing says in its two forms on the chain, in the words of the page, and what is different between two states of one.
 import { helperLimits, offerMinutes, readOffer } from '../offers/index.ts';
 import { NATIVE_CURRENCY } from './currency.js';
 import { listingPriceIn } from './hirePrice.js';
-import { CANT_READ, canRead, offerOf, promisesOf } from './promises.js';
-import { refusalText } from './sealedHire.js';
+import { offerOf, promisesOf } from './promises.js';
 import { formatSessionMinutes } from './sessionLength.js';
-import { escaped, linesShown, shown } from './visibleText.js';
+import { escaped, shown } from './visibleText.js';
 
-const API_BASE = import.meta.env?.VITE_API_URL || '';
-
-export const CANT_SAY = "Junction41 can't say what this listing is now, so there is nothing to sign yet. Try again in a minute.";
-const NOT_HERE = "This listing can't be hired here yet. It stands on the chain in a new form, and the seller's program doesn't read an order for it.";
-export const WORDS_MAX = 2000;
-/** After one of these refusals the text to sign is made anew: the listing or the time isn't what the signed one says. */
-export const SIGN_ANEW = ['SOVGUARD_NOT_SAID', 'SOVGUARD_REQUIRED', 'INVALID_TIMESTAMP', 'HIRE_WORDS_CHANGED'];
-
-const hashOf = (bytes) => Array.from(sha256(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 const bytesOfHex = (hex) => (/^(?:[0-9a-f]{2})+$/i.test(hex) ? Uint8Array.from(hex.match(/../g), (h) => parseInt(h, 16)) : null);
 
-/** What the listing says and the bytes that its hash is made of. Throws on anything that is neither an entry nor an offer. */
+/** What the listing says. Throws on anything that is neither an entry nor an offer. */
 function readListing({ form, value }) {
   if (form !== 'entry' && form !== 'offer') throw new Error('form');
-  const bytes = form === 'offer' ? bytesOfHex(value) : new TextEncoder().encode(value);
-  const said = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  return { said, bytes, name: form === 'offer' ? said.id : said.name };
+  return { said: JSON.parse(form === 'offer' ? new TextDecoder('utf-8', { fatal: true }).decode(bytesOfHex(value)) : value) };
 }
-
-/** Nothing is signed for a hash that isn't that of the text beside it, or for a text of another listing or seller. */
-function fits(facts, seller) {
-  if (facts?.seller !== seller) return false;
-  // The owner of a sovagent that somebody runs for them is paid, and nobody else: the host has the key of the sovagent's own address.
-  if (facts.runBy && !(facts.payTo && facts.payTo === facts.runBy.owner)) return false;
-  if (facts.form === 'none') return facts.termsHash === null && facts.value === null;
-  try {
-    const { bytes, name } = readListing(facts);
-    return name === facts.service && hashOf(bytes) === facts.termsHash;
-  } catch { return false; }
-}
-
-/** Is it a listing of this seller that fits together, and that this page can read? */
-export const isListing = (facts, seller) => fits(facts, seller) && canRead(offerOf(facts));
-
-/** What Junction41 says of a listing of this seller, if it fits together and this page can read it. Throws with words for the person. */
-export function checkedListing(facts, seller) {
-  if (!fits(facts, seller)) throw new Error("What Junction41 says about this listing doesn't fit together, so there is nothing to sign. Try again in a minute.");
-  if (!canRead(offerOf(facts))) throw new Error(CANT_READ);
-  return facts;
-}
-
-/** What a listing is now. Null: this Junction41 has no address for it. Throws with words for the person when it can't be said, or not be read here. */
-export async function askListing(serviceId, seller, ask = fetch) {
-  let res, body;
-  try {
-    res = await ask(`${API_BASE}/v1/services/${encodeURIComponent(serviceId)}/order`, { credentials: 'include' });
-    body = await res.json().catch(() => null);
-  } catch { throw new Error(CANT_SAY); }
-  // An address that isn't there is answered in these words, or by whatever stands before the server. A listing that is gone has the same code.
-  if (res.status === 404 && (!body?.error || /^Route .* not found$/.test(body.error.message))) return null;
-  if (body?.error?.code === 'NOT_FOUND') throw new Error("Junction41 doesn't have this listing any more, so nobody can be hired with it.");
-  if (!res.ok) throw new Error(refusalText(body, CANT_SAY));
-  return checkedListing(body?.data, seller);
-}
-
-/**
- * What a new order of this listing has to name. Null: the older order is the one to sign, because this Junction41 has no other or the
- * seller's program reads no other. Throws with words for the person when neither can be signed now.
- */
-export async function askOrder(serviceId, seller, ask = fetch) {
-  const facts = await askListing(serviceId, seller, ask);
-  if (!facts) return null;
-  if (Array.isArray(facts.reads) && facts.reads.includes('hire-1')) return facts;
-  if (facts.form === 'offer') throw new Error(NOT_HERE);
-  return null;
-}
-
-/** Has the new order room for all of this? A deadline, terms for the buyer's data and the check of what comes back are only in the older one. */
-export const forNewOrder = ({ deadline, hasDataTerms }) => !deadline && !hasDataTerms;
 
 /** A price in the older form of a listing: a plain decimal, or a small number as a program writes it (1e-7). Nothing is a price only for what costs by use. */
 const PRICE = /^(?:(?:0|[1-9]\d*)(?:\.\d+)?|[1-9](?:\.\d+)?e-(?:[7-9]|[12]\d|30))$/;
@@ -109,49 +42,8 @@ export function priceNow(facts) {
   } catch { return null; }
 }
 
-/** The price and Junction41's part of it, as they will stand in the line; null for a price that can't stand in one. */
-export function newOrderParts(amount) {
-  try { return { amount: hireAmount(amount), fee: hireFee(amount) }; } catch { return null; }
-}
-
 /** 32 random bytes as hex, once for each order. */
 export const orderNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
-
-/**
- * The line that the buyer signs, and its number: { line, ref }. Null while there are no words; { error } for a value that can't stand in one.
- * All that the listing decides comes out of `facts`. `bountyHash`: for the winner of a bounty, whose words are the bounty's own.
- */
-export function newOrderLine({ facts, from, words, amount, sovguardToBuyer, nonce, ts, saleTermsHash = null, bountyHash = null }) {
-  if (!words) return null;
-  if (words.length > WORDS_MAX && !bountyHash) return { error: 'What you write can be 2,000 characters long, with the message. Make it shorter.' };
-  try {
-    const line = buildHireV1({
-      from, to: facts.seller, service: facts.service, form: facts.form, termsHash: facts.termsHash, hireNonce: nonce, wordsHash: wordsHash(nonce, words),
-      amount, fee: hireFee(amount), currency: facts.currency, payTo: facts.payTo, sovguardToBuyer, sovguardToSeller: facts.sovguardToSeller, saleTermsHash, bountyHash, ts,
-    });
-    return { line, ref: hireRef(line) };
-  } catch (err) {
-    if (err?.field === 'Words') return { error: 'There is half a character in what you wrote. Type the last emoji or sign again.' };
-    if (err?.field === 'From') return { error: 'Sign in with your VerusID first: the order has to name it.' };
-    return { error: `This listing can't be ordered here: its order can't be written (${err?.field ?? 'unknown'}).` };
-  }
-}
-
-/**
- * What stands in the line, in plain words. The amounts, the address and who reads along are taken out of the line, not out of the page.
- * `sale`: what of a dataset is bought, in lines; the order names it by its hash. `goods`: 'data' or 'skill'. `runBy`: who runs the sovagent
- * for its owner, who is paid.
- */
-export function orderSays(line, { seller, listing, words, sale, runBy, goods = 'data' }) {
-  const it = readHireV1(line);
-  const sides = [it.sovguardToSeller && 'what the seller gets from you', it.sovguardToBuyer && 'what you get from the seller'].filter(Boolean);
-  return [
-    `You hire ${shown(seller)} (${it.to}) for ${it.form === 'offer' ? `“${shown(listing)}” (${it.service})` : `“${shown(it.service)}”`}${it.form === 'none' ? '. The listing isn\'t on the chain, so the order holds nobody to its terms.' : ', on the terms that the seller has on the chain now.'}`,
-    `${sale ? `Once the ${goods} is ready, and before you get it,` : 'Before the work begins'} you pay ${it.amount} ${it.currency} to ${runBy ? `${shown(runBy.ownerName)}, the owner of this sovagent` : 'the seller'}, at ${it.payTo}, and ${it.fee} ${it.currency} to Junction41.`,
-    sides.length ? `Junction41's SovGuard reads ${sides.join(' and ')}.` : "Junction41's SovGuard reads nothing of this hire.",
-    sale ? `You buy: ${sale.map(shown).join('; ')}.` : `What you want done, word for word: ${linesShown(words)}`,
-  ];
-}
 
 const LABELS = {
   name: 'Name', description: 'What it says', text: 'What it says', turnaround: 'Length', status: 'Status', sovguard: 'SovGuard', category: 'Category', price: 'Price',

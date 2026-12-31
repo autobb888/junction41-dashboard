@@ -319,7 +319,7 @@ class Mounted {
       try { return this.expand(props.children, `${p}.p`); } finally { this.contexts.pop(); }
     }
     if (typeof type === 'function') {
-      const key = `${p}/${type.name || 'anon'}`;
+      const key = `${p}/${type.name || 'anon'}${node.key == null ? '' : `#${node.key}`}`; // another key is another one, also of an only child
       let inst = this.instances.get(key);
       if (!inst) { inst = { hooks: [], index: 0 }; this.instances.set(key, inst); }
       this.visited.add(key);

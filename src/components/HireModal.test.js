@@ -32,7 +32,8 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 const nothing = 'export default function Stub() { return null; }';
 const SET_STUBS = {
   ...HIRE_STUBS, './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing,
-  'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => {};',
+  'hires/hireWorker.js': "export const askHires = async (type) => ({ is: 'none' }); export const hireProblem = () => null;",
+  'react-router-dom': 'export function Link(p) { return p.children; }',
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 const waitAll = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
@@ -60,7 +61,6 @@ async function hireWindow(props) {
 
 // ── A dataset ───────────────────────────────────────────────────────────────
 // One dataset of a catalog has a window of its own: components/datasets/DatasetHire.test.js.
-const GUIDE = 'https://docs.junction41.io/dispatcher/hiring#hiring-a-dataset';
 
 test('the window of a dataset sold by the row, whole, both ways and of a file opens, with its price in words', async () => {
   for (const { dataset, says, holds } of FOUR_KINDS) {
@@ -97,42 +97,32 @@ async function closable(make) {
   return m;
 }
 
-test('a seller without a catalog: no form, but why not, and how the dispatcher asks the exact price first', async () => {
-  const old = apples('VRSCTEST');
+test('a seller without a catalog: the window says that nothing can be ordered there now, and what it takes; and it names no other way', async () => {
   const bare = { id: 's-data', verusId: 'iSeller', name: 'Apples', description: 'Every apple.', serviceType: 'dataset', price: 2, currency: 'VRSCTEST' };
-  for (const service of [old, bare]) {
+  for (const service of [apples('VRSCTEST'), bare]) {
     const m = await hireWindow({ service });
     const text = m.text().replace(/\s+/g, ' ');
-    assert.match(text, /Apples/);
-    assert.match(text, /This dataset cannot be hired on this site/);
-    assert.match(text, /priced by the number of rows that match your question: 2 VRSCTEST per row/);
-    assert.match(text, /cannot ask the seller how many match yet/);
-    assert.match(text, /The Junction41 dispatcher asks the seller for the exact price first/);
-    assert.match(text, /j41-dispatcher hire BUYER iSeller --q "red delicious" --amount 2/);
-    assert.match(text, /j41-dispatcher buyers/);
-    assert.ok(m.find((n) => n.type === 'a' && n.props.href === GUIDE));
-    assert.doesNotMatch(text, /Continue with Verus Wallet|Sign Your Request|Payment Breakdown|Service Price/);
+    assert.match(text, /Apples.*This dataset can't be ordered now\. Its seller sells it in an old way, for 2 VRSCTEST per row that matches a question, and has published no edition of it\. Every order is sealed, and that needs one\./);
+    assert.match(text, /It can be ordered once the seller publishes it as an edition\./);
+    assert.doesNotMatch(text, /j41-dispatcher|Sign Your Request|undefined/);
     assert.equal(m.hosts().filter((n) => ['input', 'textarea', 'select', 'form'].includes(n.type)).length, 0);
     assert.deepEqual(asked, [], 'nothing is asked of the server');
   }
 });
 
-test('the window of a seller without a catalog closes, and names no command for a coin that cannot be paid', async () => {
+test('the window of a seller without a catalog closes', async () => {
   for (const close of [WAYS_OUT['×'], WAYS_OUT.Escape]) {
     const m = await closable((props) => hireWindow({ ...props, service: apples('VRSCTEST') }));
     close(m);
     assert.equal(m.mounted, false);
   }
-  const m = await hireWindow({ service: apples('vETH') });
-  assert.match(m.text(), /priced in vETH\. Only VRSCTEST can be paid on Junction41/);
-  assert.doesNotMatch(m.text(), /j41-dispatcher hire/);
 });
 
 // ── The focus ───────────────────────────────────────────────────────────────
 test('each window takes the focus when it opens and gives it back when it closes, also one that cannot be drawn', async () => {
   const one = FOUR_KINDS[0].dataset;
   const broken = { ...one, datasetId: 'broken', fields: null };
-  for (const [name, service] of [['How to hire this dataset', apples('VRSCTEST')], ['Hire a dataset', datasetListing(one)], ['Hire a dataset', datasetListing(broken)]]) {
+  for (const [name, service] of [['Hire a dataset', apples('VRSCTEST')], ['Hire a dataset', datasetListing(one)], ['Hire a dataset', datasetListing(broken)]]) {
     const doc = globalThis.document;
     const opener = { focus() { doc.activeElement = opener; } };
     opener.focus();

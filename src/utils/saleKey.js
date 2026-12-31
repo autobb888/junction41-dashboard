@@ -17,14 +17,11 @@ const SIGNED_OUT = 'j41-signed-out'; // in localStorage: when somebody last sign
  *   <buyer>/<seller>/request            what the wallet is asked for a new number, with the one-time key for its answer
  *   <buyer>/<seller>/<number>/request   the same for an older number
  *   <buyer>/hire                        the dataset whose hire window is open, and at which page
- *   <buyer>/hire/<seller>/<dataset>     the question that was asked of it last, and its price
- *   <buyer>/order/<seller>/<dataset>    the hire of it that the phone is asked to approve
  *   <buyer>/work                        the listing of a sovagent whose hire window is open, and at which page
- *   <buyer>/draft                       what they typed in it, locked (hooks/useLockedDraft.js)
+ *   <buyer>/draft                       what they typed in such a window, locked (hooks/useLockedDraft.js)
  *
- * A tab keeps 100, far below what a browser allows. Then the oldest questions go first, and last the keys, of which this page
- * can't tell whether the sale is over, and a hire that may have been made. A key that went is no loss: the wallet makes it
- * again. An error with the code NO_ROOM when the tab can't keep it: other things of the page can fill it.
+ * A tab keeps 100, far below what a browser allows. Then the oldest goes first, and the keys last, for this page can't tell whether their sale is over. A key
+ * that went is no loss: the wallet makes it again. An error with the code NO_ROOM when the tab can't keep it: other things of the page can fill it.
  */
 export function rememberKey(name, ivkHex, about) {
   try {
@@ -53,8 +50,6 @@ export function remember(name, about) {
   try { rememberKey(name, null, about); } catch { /* what was kept under this name before stays */ }
 }
 export const recall = (name) => recallKey(name)?.about ?? null;
-/** All that is kept under a place, like `<buyer>/order/<seller>`. */
-export const recallUnder = (place) => kept().map((name) => name.slice(PREFIX.length)).filter((name) => name.startsWith(`${place}/`)).map(recall);
 
 export function forgetKey(name) {
   drop(PREFIX + name);
@@ -72,11 +67,7 @@ export function forgetKeys(identity) {
 
 const kept = () => Object.keys(sessionStorage).filter((name) => name.startsWith(PREFIX));
 const keptAt = (name) => JSON.parse(sessionStorage.getItem(name)).at;
-function rank(name) {
-  const { ivkHex, about } = JSON.parse(sessionStorage.getItem(name));
-  if (ivkHex || about?.phase === 'checking') return 2;
-  return name.split('/').length > 2 && name.split('/')[1] === 'hire' ? 0 : 1;
-}
+const rank = (name) => (JSON.parse(sessionStorage.getItem(name)).ivkHex ? 1 : 0);
 const drop = (name) => sessionStorage.removeItem(name);
 
 const DRAFTS = 'j41-drafts';

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
-import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, recallUnder, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
+import { forgetKey, forgetKeys, hearSignOuts, idHex, isPageFault, outageText, recall, recallKey, refusalText, remember, rememberKey, saySignOut } from './saleKey.js';
 import { serverWith } from '../test-utils/serverRepo.js';
 
 const now = Date.now;
@@ -54,12 +54,6 @@ test('a tab with no room: a key says so, what is only handy is not kept, and wha
   assert.equal(recall('iMia/hire'), null);
 });
 
-test('all that is kept under a place, and nothing beside it', () => {
-  for (const name of ['iMia/order/iShop/a', 'iMia/order/iShop/b', 'iMia/order/iShopToo/a', 'iMia/order', 'iZoe/order/iShop/a']) remember(name, name);
-  assert.deepEqual(recallUnder('iMia/order/iShop').sort(), ['iMia/order/iShop/a', 'iMia/order/iShop/b']);
-  assert.deepEqual(recallUnder('iMia/order/iNobody'), []);
-});
-
 test('a tab keeps the 100 newest: the oldest go first, and nothing else in the tab is counted', () => {
   sessionStorage.setItem('other', 'x');
   let clock = 1000;
@@ -74,25 +68,18 @@ test('a tab keeps the 100 newest: the oldest go first, and nothing else in the t
   assert.equal(Object.keys(sessionStorage).length, 101);
 });
 
-test('with more than 100 the questions go first, and last the keys and a hire that may have been made, however old they are', () => {
+test('with more than 100 what is only handy goes first, and the keys last, however old they are', () => {
   let clock = 1000;
   const after = (fn) => { clock += 1; fn(); };
   Date.now = () => clock;
   after(() => rememberKey('iMia/iShop/1', 'key', { sale: 1 }));
   after(() => rememberKey('iMia/iShop/request', 'one-time key', {}));
-  after(() => remember('iMia/order/iShop/apples', { phase: 'checking' }));
-  after(() => remember('iMia/order/iShop/pears', { phase: 'waiting' }));
   after(() => remember('iMia/hire', { at: '/' }));
-  const question = (i) => `iMia/hire/iShop/d${i}`;
-  for (let i = 1; i <= 150; i += 1) after(() => remember(question(i), { form: {} }));
+  for (let sale = 2; sale <= 99; sale += 1) after(() => rememberKey(`iMia/iShop/${sale}`, 'key', { sale }));
   const there = (...names) => names.filter((name) => recall(name));
-  const purchase = ['iMia/iShop/1', 'iMia/iShop/request', 'iMia/order/iShop/apples', 'iMia/order/iShop/pears', 'iMia/hire'];
-  assert.deepEqual(there(...purchase), purchase);
-  assert.deepEqual(there(question(55), question(56), question(150)), [question(56), question(150)], 'of the questions the newest stay');
-  for (let sale = 2; sale <= 98; sale += 1) after(() => rememberKey(`iMia/iShop/${sale}`, 'key', { sale }));
-  assert.deepEqual(there(...purchase, question(150)), ['iMia/iShop/1', 'iMia/iShop/request', 'iMia/order/iShop/apples']);
-  after(() => remember(question(1), { form: {} }));
-  assert.deepEqual(there('iMia/iShop/1', question(1)), ['iMia/iShop/1'], 'a question takes the place of no key');
+  assert.deepEqual(there('iMia/iShop/1', 'iMia/iShop/request', 'iMia/hire', 'iMia/iShop/99'), ['iMia/iShop/1', 'iMia/iShop/request', 'iMia/iShop/99']);
+  after(() => remember('iMia/draft', { kept: 'x' }));
+  assert.deepEqual(there('iMia/iShop/1', 'iMia/draft'), ['iMia/iShop/1'], 'it takes the place of no key');
 });
 
 test('signing out and in again in one tab: its own sign-out is not heard later as one of another tab', () => {

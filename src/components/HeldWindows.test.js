@@ -165,7 +165,7 @@ test('every part that shows a request for the phone holds its window', () => {
     'components/SignInWithKey.jsx': 'signing in too, in the window of AuthModal.jsx: nothing is ordered, and the key opens nowhere but in this window',
     'components/hires/HireKey.jsx': 'a key: it goes on when the page is opened again',
     'components/datasets/SaleKeyStep.jsx': 'a key: it goes on when the window is opened again',
-    'components/datasets/SaleHireStep.jsx': 'its window has the request (DatasetHire.jsx)',
+    'components/datasets/DatasetRequest.jsx': 'its window has the request (DatasetHire.jsx)',
     'components/datasets/PaySalePanel.jsx': 'a payment, on a page',
     'components/PaymentQR.jsx': 'a payment: it counts whether or not this is open',
     'components/RefundPayPanel.jsx': 'a payment: it counts whether or not this is open',

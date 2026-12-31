@@ -1,10 +1,8 @@
 // The part of a hire that is about one dataset: everything, or which of its rows. DatasetHireFields.jsx draws the form, and
 // `readDatasetForm` makes the question of it that is priced. Everything typed stays text until then.
 import { checkQuestion, firstSecondOf, isStandardField, MAX_SALE_ROWS, saleLines } from '../sovdata/shared/index.ts';
-import { canPayIn, NATIVE_CURRENCY } from './currency.js';
 import { conditionFromText, OPS_BY_TYPE, searchText } from './hirePrice.js';
 import { editionText } from './listing.js';
-import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
 
 export const OP_LABELS = { eq: 'is', in: 'is one of', gte: 'is at least', lte: 'is at most', contains: 'contains' };
@@ -102,31 +100,19 @@ export function datasetChanges(before, after) {
   return changes;
 }
 
-/** Is the dataset sold as `priced` says, the answer to a price or the terms of an order? Only the price of what that buys counts. */
-export function isSoldAs({ edition, pricing, wholePrice }, priced) {
-  const price = priced.buy === 'whole' ? wholePrice : pricing;
-  return edition?.number === priced.edition && edition.sha256 === priced.editionSha256
-    && Boolean(price) && canPayIn(price.currency) && Number(price.amount) === Number(priced.price);
-}
-
-/** What a tab keeps of a question and its price. Of the seller's only the type of the columns it names: `askedBefore` needs those. */
-export const keptQuestion = (form, price, { edition, fields }) => ({
-  edition: edition?.number, form, price,
+/** What is kept of a question. Of the seller's only the type of the columns it names: `askedBefore` needs those. */
+export const keptQuestion = (form, { edition, fields }) => ({
+  edition: edition?.number, form,
   columns: fields.filter(({ name }) => form.conditions.some((c) => c.field === name)).map(({ name, type }) => ({ name, type })),
 });
 
-/**
- * That question again, on the dataset as it is now: { form, price, says }. The form keeps what still fits, the price only stays
- * if the dataset is still sold at it, and `says` tells what went, a sentence each.
- */
-export function askedBefore({ edition, form: asked, price, columns }, dataset) {
+/** That question again, on the dataset as it is now: { form, says }. The form keeps what still fits, and `says` tells what went, a sentence each. */
+export function askedBefore({ edition, form: asked, columns }, dataset) {
   const form = carryForm(asked, { fields: columns }, dataset);
-  const stands = !price || isSoldAs(dataset, price);
   const says = takenOut(asked, { fields: columns }, dataset);
   if (form.buy !== asked.buy) says.unshift(`It is not sold ${asked.buy === 'whole' ? 'whole' : 'by the row'} any more.`);
   if (edition !== dataset.edition?.number) says.unshift('The seller has published a new edition since you were here. Check the price again.');
-  else if (!stands) says.unshift('The price has changed since you were here. Check it again.');
-  return { form, price: stands ? price : null, ...(says.length > 0 && { says }) };
+  return { form, ...(says.length > 0 && { says }) };
 }
 
 const noColumn = (name, instead) => `This dataset has no column ${shown(name)} any more. Choose another one, or ${instead}.`;
@@ -181,37 +167,3 @@ export function questionLines(question) {
   // saleLines takes the terms of a whole sale. What a question does not hold is filled in here, and its lines are left out.
   return saleLines({ dataset: '', edition: 0, rows: 0, price: '', ...question }).filter((line) => /^(Question|Where|Sort|Limit): /.test(line));
 }
-
-// Where this page knows more than the server, or the server's words are for a program. Every other refusal is said in its words.
-// An edition's columns never change. So a question that this form made and the server refuses is nearly always about a new one.
-const REFUSALS = {
-  VALIDATION_ERROR: 'This dataset does not take your question any more: the seller has probably published a new edition. Load it; what still fits of your question stays.',
-  DATASET_NOT_FOUND: 'This dataset is not for sale right now.',
-  DATASET_NOT_AVAILABLE: 'This dataset is not for sale at this moment. If the seller has just changed something, Junction41 is still checking it: try again in a few minutes.',
-  CURRENCY_NOT_ACCEPTED: `This dataset is priced in another currency now, and only ${NATIVE_CURRENCY} can be paid on Junction41. Load the new price; your question stays.`,
-  SALE_NUMBER_UNKNOWN: 'Your key is too old for this hire. Get a new one, then hire again; nothing was ordered.',
-  SALE_NUMBER_USED: 'Your key belongs to another hire you made. Get a new one, then hire again; nothing new was ordered.',
-  TERMS_IN_DESCRIPTION: 'Ask for other rows: this value is the same as the public text of the hire.',
-  SELF_HIRE_BLOCKED: 'This is your own dataset, so you cannot hire it.',
-  CHAIN_SYNCING: 'Junction41 is catching up with the chain. Try again in a minute.',
-  RPC_UNAVAILABLE: 'Junction41 could not read the chain. Try again in a minute.',
-  RATE_LIMITED: 'That was many tries in a short time. Wait a minute and try again.',
-  INTERNAL_ERROR: 'Something went wrong at Junction41. Try again in a minute.',
-};
-
-/** Why the server gave no price, or refused a hire, in plain words. */
-export function datasetRefusalText(error) {
-  return REFUSALS[error?.code] ?? wordsFor({ error }) ?? error?.message ?? 'That did not work. Try again.';
-}
-
-// After a refusal that says the order is not for this price, or not with this key. Any other can be tried again where it came.
-const BACK_TO = {
-  price: [
-    'VALIDATION_ERROR', 'TERMS_IN_DESCRIPTION', 'DATASET_NOT_FOUND', 'DATASET_NOT_AVAILABLE', 'DATASET_NOT_PRICED', 'CURRENCY_NOT_ACCEPTED', 'DATASET_HIRE_TOO_LARGE',
-    'DATASET_PRICE_CHANGED', 'DATASET_EDITION_CHANGED', 'DATASET_PRICE_UNKNOWN', 'DATASET_COUNT_MISMATCH', 'DATASET_AMOUNT_MISMATCH',
-  ],
-  key: ['SALE_NUMBER_USED', 'SALE_NUMBER_UNKNOWN'],
-};
-
-/** Which step a refused hire goes back to: 'price', 'key', or undefined when it stays where it is. */
-export const hireGoesBackTo = (code) => Object.keys(BACK_TO).find((step) => BACK_TO[step].includes(code));

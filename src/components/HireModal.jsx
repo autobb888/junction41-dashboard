@@ -4,15 +4,13 @@ import ListingBoundary from './ListingBoundary';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
 
-const sellerOf = (service, agent) => service?.verusId || service?.agentVerusId || service?.sellerVerusId || agent?.verusId || agent?.id;
-
 /**
  * The hire window of data and skills. `service.dataset` is the one that is hired (datasetListing); `datasets` are the
  * seller's other ones to pick from. A dataset without a catalog cannot be hired here: the window says how it can.
  */
 export default function HireModal(props) {
-  const { service, agent, onClose } = props;
-  if (service && pricedByMatches(service)) return <PricedByMatches service={service} sellerId={sellerOf(service, agent)} onClose={onClose} />;
+  const { service, onClose } = props;
+  if (service && pricedByMatches(service)) return <PricedByMatches service={service} onClose={onClose} />;
   return <ListingBoundary instead={<BrokenWindow onClose={onClose} />}><DatasetHire {...props} /></ListingBoundary>;
 }
 

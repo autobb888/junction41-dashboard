@@ -34,5 +34,3 @@ export const orderFacts = (listing = ENTRY, more = {}) => ({ seller: SELLER, ...
 export const answer = (data, status = 200) => ({
   ok: status < 300, status, headers: { get: () => null }, json: async () => (status < 300 ? { data } : { error: data }), clone() { return this; },
 });
-/** What a Junction41 without this route answers. */
-export const NO_ROUTE = () => answer({ code: 'NOT_FOUND', message: 'Route GET /v1/services/s1/order not found' }, 404);

@@ -5,23 +5,9 @@ import { askHires } from '../hires/hireWorker.js';
 import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
 import { asksForIt } from '../utils/accounts';
 import { failure } from '../utils/fetchWithin';
-import { helpersWords } from '../utils/helpers';
-import { whatChanged } from '../utils/newOrder';
-import { isSameSums } from '../utils/sameSums';
+import { differences, rowsBetween } from '../utils/orderChanged';
 import useHireKey from './useHireKey';
-import { differences } from './useNewOrder';
 import usePhoneOrder from './usePhoneOrder';
-
-const costOf = ({ amount, currency }) => `${amount} ${currency}`;
-/** What is different between two looks at the seller. The listing doesn't say whom the money goes to, what a bounty pays, nor whether helpers can be allowed. */
-function rowsBetween(was, is) {
-  const rows = whatChanged(was.facts, is.facts);
-  if (costOf(was) !== costOf(is) && !rows.some(({ what }) => what === 'Price')) rows.push({ what: 'Price', was: costOf(was), is: costOf(is) });
-  if (!isSameSums(was.helpers, is.helpers)) {
-    rows.push({ what: 'Helpers', was: was.helpers ? helpersWords(was.helpers) : 'nothing', is: is.helpers ? helpersWords(is.helpers) : "The seller doesn't offer helpers any more." });
-  }
-  return was.payTo === is.payTo ? rows : [...rows, { what: 'Paid to', was: was.payTo, is: is.payTo }];
-}
 
 /**
  * The sealed order of one listing, from the first look at the seller until the hire is there (src/hires/order.js does the work).

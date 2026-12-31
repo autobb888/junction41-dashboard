@@ -8,7 +8,7 @@ import { FOUR_KINDS, kindOfDataset } from '../test-utils/datasetKinds.js';
 import { loadModule } from '../test-utils/loadModule.js';
 import { OPS_BY_TYPE } from './hirePrice.js';
 
-const { addCondition, askedBefore, carryForm, changeCondition, datasetChanges, datasetRefusalText, emptyForm, hasSeen, isFilled, isSoldAs, keptQuestion, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
+const { addCondition, askedBefore, carryForm, changeCondition, datasetChanges, emptyForm, hasSeen, isFilled, keptQuestion, opsFor, questionLines, readDatasetForm, searchedColumns, sortableColumns, takenOut } = await loadModule('utils/datasetForm.js');
 const { checkQuestion, questionHash } = await loadModule('sovdata/shared/index.ts');
 const read = (name) => JSON.parse(readFileSync(new URL(`../test-fixtures/${name}`, import.meta.url), 'utf8'));
 const goldens = read('dataset-terms-goldens.json');
@@ -224,29 +224,16 @@ test('a fixed list that changed keeps the comparison and the values that are sti
   assert.deepEqual(takenOut(form([]), set, numbers), []);
 });
 
-test('sold as it was priced: the edition, its bytes, the currency and the price of what is bought', () => {
-  const rows = { buy: 'rows', edition: set.edition.number, editionSha256: set.edition.sha256, price: '0.0001' };
-  const whole = { ...rows, buy: 'whole', price: '4' };
-  for (const [sold, byRow, all] of [
-    [set, true, true], [{ ...set, pricing: price('0.00010') }, true, true], [{ ...set, pricing: price('0.0002') }, false, true], [{ ...set, wholePrice: price('5') }, true, false],
-    [{ ...set, pricing: null }, false, true], [{ ...set, wholePrice: null }, true, false], [{ ...set, pricing: price('0.0001', 'vETH') }, false, true], [{ ...set, edition: null }, false, false],
-    [{ ...set, edition: { ...set.edition, number: 9 } }, false, false], [{ ...set, edition: { ...set.edition, sha256: '99'.repeat(32) } }, false, false],
-  ]) assert.deepEqual([isSoldAs(sold, rows), isSoldAs(sold, whole)], [byRow, all], JSON.stringify(sold));
-});
-
 test('a question that this tab kept: the same on the same edition; on a newer one what fits, and what went is said', () => {
   const asked = form([{ field: 'color', op: 'in', picked: ['red', 'green'] }, { field: 'weight_g', op: 'gte', text: '5' }], { q: 'ripe' });
-  const answer = { buy: 'rows', edition: set.edition.number, editionSha256: set.edition.sha256, price: '0.0001' };
-  const kept = (q, p) => JSON.parse(JSON.stringify(keptQuestion(q, p, set)));
-  assert.deepEqual(kept(asked, null).columns, [{ name: 'color', type: 'enum' }, { name: 'weight_g', type: 'number' }]);
-  assert.deepEqual(askedBefore(kept(asked, answer), set), { form: asked, price: answer });
-  assert.deepEqual(askedBefore(kept(asked, null), { ...set, pricing: price('3') }), { form: asked, price: null }, 'there was no price, so none has changed');
-  assert.deepEqual(askedBefore(kept(asked, answer), { ...set, pricing: price('3') }), { form: asked, price: null, says: ['The price has changed since you were here. Check it again.'] });
+  const kept = (q) => JSON.parse(JSON.stringify(keptQuestion(q, set)));
+  assert.deepEqual(kept(asked).columns, [{ name: 'color', type: 'enum' }, { name: 'weight_g', type: 'number' }]);
+  assert.deepEqual(askedBefore(kept(asked), { ...set, pricing: price('3') }), { form: asked }, 'no price is kept, so none has changed');
   const next = { ...set, edition: { ...set.edition, number: set.edition.number + 1 }, fields: [col('color', 'enum', ['red']), col('weight_g')] };
-  const got = askedBefore(kept(asked, answer), next);
+  const got = askedBefore(kept(asked), next);
   assert.deepEqual(got.form.conditions.map((c) => [c.field, c.picked, c.text]), [['color', ['red'], ''], ['weight_g', [], '']]);
-  assert.deepEqual([got.price, got.says], [null, ['The seller has published a new edition since you were here. Check the price again.', '‘green’ was taken out of your question: color has no such value any more.']]);
-  const said = (buy, over) => askedBefore(kept({ ...asked, buy }, null), { ...set, ...over });
+  assert.deepEqual(got.says, ['The seller has published a new edition since you were here. Check the price again.', '‘green’ was taken out of your question: color has no such value any more.']);
+  const said = (buy, over) => askedBefore(kept({ ...asked, buy }), { ...set, ...over });
   assert.deepEqual([said('rows', { pricing: null }).form.buy, said('rows', { pricing: null }).says], ['whole', ['It is not sold by the row any more.']]);
   assert.deepEqual([said('whole', { wholePrice: null }).form.buy, said('whole', { wholePrice: null }).says], ['rows', ['It is not sold whole any more.']]);
 });
@@ -269,55 +256,6 @@ test('a column whose name looks like another one is told apart in every sentence
   assert.match(says({ field: 'note ', op: 'eq', text: '' }), /Type what note\[space\] should be/);
   assert.match(says({ field: 'price', op: 'gte', text: '1' }, { field: 'flag ', dir: 'asc' }), /cannot be sorted by flag\[space\]/);
   assert.match(says({ field: 'price', op: 'gte', text: '1' }, { field: 'cost\u200b', dir: 'asc' }), /no column cost\[hidden U\+200B\] any more/);
-});
-
-// ── Why a price or a hire was refused ───────────────────────────────────────
-// What the server says (backend src/marketplace/dataset-price.ts, dataset-hire.ts, src/jobs/dataset-sale.ts, hire-consent.ts).
-const SERVER = {
-  DATASET_EDITION_CHANGED: 'The seller sells edition 4 of this dataset now. Ask about that one; nothing was ordered.',
-  DATASET_NOT_PRICED: 'This dataset is only sold as a whole, for 4 VRSCTEST. Nothing was ordered.',
-  DATASET_NO_ROWS: 'No row of this dataset fits the question. Change it and ask again; nothing was ordered.',
-  DATASET_SALE_TOO_LARGE: 'One sale holds at most 20,000 rows and 100 MB, and this is more. Add a condition or set a lower limit; nothing was ordered.',
-  DATASET_QUESTION_TOO_SLOW: "This question takes the seller's computer too long. Ask something simpler, or buy the whole dataset if it has a price; nothing was ordered.",
-  DATASET_SORT_TOO_LARGE: "Sorting by this column takes too much memory on the seller's computer. Sort by another column, or narrow the question down; nothing was ordered.",
-  TOO_MANY_QUESTIONS: "You asked 20 new questions in 10 minutes, and sellers' computers count for each. Ask this one again in 7 min; nothing was ordered.",
-  SELLER_UNREACHABLE: "The seller's computer doesn't give a price right now. Try again later; nothing was ordered.",
-  SELLER_ANSWER_INVALID: "The seller's computer gave an answer that can't be right, so there is no price. Nothing was ordered.",
-  DATASET_PRICE_CHANGED: 'The price changed. Ask for the price again; nothing was ordered.',
-  DATASET_PRICE_UNKNOWN: 'The seller has not counted the rows for this question yet. Ask for the price first; nothing was ordered.',
-  DATASET_COUNT_MISMATCH: "Your order doesn't have the number of rows that the seller counted. Ask for the price again; nothing was ordered.",
-  DATASET_HIRE_TOO_LARGE: 'One sale holds at most 100 MB, and this is more. Ask for fewer rows; nothing was ordered.',
-  DATASET_AMOUNT_MISMATCH: "An amount this large can't be signed exactly. Ask for fewer rows; nothing was ordered.",
-  TOO_MANY_UNPAID_SALES: "You have 3 datasets ordered and not paid yet, so nothing was ordered now. Cancel one that the seller hasn't answered yet, or pay for one that is ready.",
-  WALLET_UPDATE_REQUIRED: 'Your wallet must show you this order before you sign it. Update Verus Mobile to version 1.1 or later, then scan a new code; nothing was ordered.',
-  SIGNATURE_FORM_NOT_ACCEPTED: "The seller's program can't check the signature that your wallet made, so nothing was ordered. Update your wallet and start the hire again, or buy with the Junction41 dispatcher.",
-  TOO_LONG_FOR_QR: 'This question is too long for a QR code. Use fewer or shorter conditions, or buy with the Junction41 dispatcher. Nothing was ordered.',
-  ORDER_JUST_ENDED: 'Your open order for this question ended just now. Hire again; nothing new was ordered.',
-};
-// The page knows more than the server here, or the server's words are for a program.
-const OWN = {
-  VALIDATION_ERROR: ['where[0].field is not a field this dataset declares.', /does not take your question.*new edition.*Load it.*of your question stays/],
-  DATASET_NOT_AVAILABLE: ["Catalog not yet verified: this seller's datasets are not for sale until Junction41 has checked the catalog the chain names.", /not for sale at this moment.*try again in a few minutes/],
-  DATASET_NOT_FOUND: ['No such dataset for sale', /not for sale right now/],
-  SALE_NUMBER_UNKNOWN: ['You have no such sale number for this seller: an unused one is kept for a day.', /key.*Get a new one.*nothing was ordered/],
-  SALE_NUMBER_USED: ['This sale number belongs to a hire you made before.', /key.*another hire.*Get a new one.*nothing new was ordered/],
-  CURRENCY_NOT_ACCEPTED: ['This service accepts: VRSC', /priced in another currency now/],
-  TERMS_IN_DESCRIPTION: ['The public description must not carry the dataset filter.', /same as the public text/],
-  SELF_HIRE_BLOCKED: ['You cannot hire yourself: the buyer and seller resolve to the same owner.', /your own dataset/],
-  CHAIN_SYNCING: ['Chain is catching up.', /catching up with the chain/],
-  RPC_UNAVAILABLE: ['Backend RPC unavailable, retry with backoff', /could not read the chain/],
-  RATE_LIMITED: ['Rate limit exceeded', /Wait a minute/],
-};
-
-test('a refusal is said as the server says it, for people; the page says it itself where it knows more', () => {
-  for (const [code, message] of Object.entries(SERVER)) assert.equal(datasetRefusalText({ code, message }), message, code);
-  for (const [code, [message, words]] of Object.entries(OWN)) {
-    const text = datasetRefusalText({ code, message });
-    assert.match(text, words, code);
-    assert.ok(!text.includes(message) && !PLAIN.test(text), `${code}: ${text}`);
-    assert.doesNotMatch(text, /Reload/, 'that loses the question');
-  }
-  for (const error of [undefined, {}, { code: 'X' }]) assert.match(datasetRefusalText(error), /Try again/);
 });
 
 // ── New since a day ─────────────────────────────────────────────────────────

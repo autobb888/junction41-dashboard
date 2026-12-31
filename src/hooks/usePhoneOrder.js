@@ -9,7 +9,7 @@ import { usePhonePoll } from './usePhonePoll';
  *   make(type, fields)   the message for the worker. Gives what isn't as the person has seen it, and then nothing was asked; else null
  *   takeBack()
  *
- * `find`: for which one an order may wait already, from before a reload or from another tab. `onFound` gets what the person had written then.
+ * `find`: for which one an order may wait already, from before a reload or from another tab; null while nobody is signed in. `onFound` gets what the person had written then.
  */
 export default function usePhoneOrder({ find, onFound, onPlaced, onFailed }) {
   const [order, setOrder] = useState(null);
@@ -68,6 +68,7 @@ export default function usePhoneOrder({ find, onFound, onPlaced, onFailed }) {
 
   const which = JSON.stringify(find);
   useEffect(() => {
+    if (!find) return undefined;
     const mine = ++turn.current;
     askHires('orderOf', find).then(({ draft, ...at }) => {
       if (turn.current !== mine) return;

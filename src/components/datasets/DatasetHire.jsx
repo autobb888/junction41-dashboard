@@ -1,45 +1,58 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { Link } from 'react-router-dom';
+import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
-import { useDatasetPrice } from '../../hooks/useDatasetPrice';
-import { datasetKey, readDataset } from '../../hooks/useDatasets';
+import { hireProblem } from '../../hires/hireWorker.js';
+import { codeText, endedText, hireWords, isAboutWho, isAlarm, isOfAccount } from '../../hires/words.js';
+import { datasetKey, isReadable, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
 import { useHeldWindow } from '../../hooks/useHeldWindow';
+import useHireKey from '../../hooks/useHireKey';
+import useLockedDraft from '../../hooks/useLockedDraft';
+import usePhoneOrder from '../../hooks/usePhoneOrder';
 import { usePromises } from '../../hooks/usePromises';
-import { sellerPicks, SELLER_PICKS } from '../../utils/salesMode';
 import { here } from '../../hooks/useReopenedHire';
-import useSaleHire from '../../hooks/useSaleHire';
-import { browserProblem } from '../../sovdata/saleWorker.js';
-import { saleTerms } from '../../sovdata/shared/index.ts';
+import { useSalePrice } from '../../hooks/useSalePrice';
+import { sellerPicks, SELLER_PICKS } from '../../utils/salesMode';
 import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
 import { payeeText } from '../../utils/payee';
-import { askedBefore, carryForm, datasetChanges, datasetRefusalText, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
+import { askedBefore, carryForm, datasetChanges, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { isSkill, saidOf } from '../../utils/goods';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
-import { forgetKey, numberIsUsed, recall, refusalText, remember } from '../../utils/saleKey';
-import { SALE_WORDS, SKILL_WORDS } from '../../utils/saleStage';
+import { rowsBetween } from '../../utils/orderChanged';
+import { forgetKey, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
+import { ToYourPage } from '../AccountSovguardNote';
+import HireKey from '../hires/HireKey';
+import ListingChanged from '../ListingChanged';
 import Readers from '../Readers';
+import RequestGone from '../RequestGone';
+import SellerPromises from '../SellerPromises';
 import { useToast } from '../Toast';
 import DatasetHireFields from './DatasetHireFields';
+import DatasetRequest from './DatasetRequest';
 import PaidDirectly from '../PaidDirectly';
 import RunBy from '../RunBy';
-import SaleHireStep from './SaleHireStep';
-import SaleKeyStep from './SaleKeyStep';
 import WarningBadge from '../WarningBadge';
 
-// What was refused because the page has an older dataset than the server: the button that reads it again.
+// What was refused because the page has an older dataset than is sold now: the button that reads it again.
 const READ_AGAIN = {
-  DATASET_EDITION_CHANGED: 'Load the new edition', VALIDATION_ERROR: 'Load the new edition',
-  DATASET_NOT_PRICED: 'Load the new price', CURRENCY_NOT_ACCEPTED: 'Load the new price', DATASET_PRICE_CHANGED: 'Load the new price',
+  DATASET_EDITION_CHANGED: 'Load the new edition', DATASET_QUESTION_INVALID: 'Load the new edition', SALE_QUESTION: 'Load the new edition',
+  SALE_NOT_SOLD_SO: 'Load the new price', SELLER_PRICE: 'Load the new price',
 };
+const UNREAD = 'The dataset could not be read. Try again.';
+const CHANGED = 'The seller has changed this dataset. Check the price again.';
+const NOTHING_ASKED = { asked: null };
+/** A price that was refused with one of these is none any more. Whatever else goes wrong with an order leaves it. */
+const isOfPrice = ({ code }) => /^(SALE|DATASET)_/.test(code) || ['SELLER_PRICE', 'SELLER_KEY_CHANGED', 'LISTING_GONE'].includes(code);
 
 /** Why this dataset cannot be bought here at all, or null. */
-function cannotHire({ kind, rows, edition, pricing, wholePrice }) {
+function cannotHire({ kind, rows, edition, pricing, wholePrice, free }) {
   const prices = [pricing, wholePrice].filter(Boolean);
   const other = prices.find((price) => !canPayIn(price.currency));
   if (other) return `This dataset is priced in ${other.currency}. Only ${NATIVE_CURRENCY} can be paid on Junction41, so it cannot be hired here.`;
+  if (free) return 'This is free now, so there is nothing to order. Get it from its page.';
   if (!['file', 'package'].includes(kind) && rows === 0) return 'This dataset has no rows right now, so there is nothing to buy.';
   return prices.length > 0 && edition ? null : "This dataset can't be hired on this site right now.";
 }
@@ -54,9 +67,9 @@ function useFocusInside(window, came) {
   });
 }
 
-/** What the question costs: the seller's count and the server's amounts, digit for digit. */
-function Price({ price, dataset, runBy, came }) {
-  const { buy, rows, bytes, amount, fee, currency } = price;
+/** What the question costs: `sale` as the worker counted it, digit for digit. */
+function Price({ sale, buy, dataset, runBy, came }) {
+  const { rows, bytes, amount, fee, currency } = sale;
   const listed = buy === 'whole' ? dataset.wholePrice : dataset.pricing;
   const per = buy === 'whole' ? 'for everything' : 'per row';
   return (
@@ -66,135 +79,144 @@ function Price({ price, dataset, runBy, came }) {
       </p>
       <p>Total: <b>{`${addAmounts(amount, fee)} ${currency}`}</b>. The fee goes to Junction41, the rest to {payeeText(runBy, 'the seller')}. If a dispute ends in a refund, the fee comes back only {`when Junction41's check found the ${isSkill(dataset) ? 'skill' : 'data'} wrong.`}</p>
       {isMuchForPhone(bytes) && <p>That is a lot to open on a phone, and it may stop halfway. Buy it on a computer, with your phone as the wallet.</p>}
-      {Number(listed.amount) !== Number(price.price) && <p>{`The seller asks ${price.price} ${currency} ${per} now, not ${listed.amount}.`}</p>}
+      {Number(listed.amount) !== Number(sale.price) && <p>{`The seller asks ${sale.price} ${currency} ${per} now, not ${listed.amount}.`}</p>}
     </div>
   );
 }
 
-/** This buyer's order for what is on the screen, as POST /v1/jobs/consent/challenge takes it. Without a price or a key there is none. */
-function orderOf(dataset, question, price, key) {
-  if (!price) return null;
-  const { edition, editionSha256, rows, price: each, amount, currency } = price;
-  const asked = { v: 2, dataset: dataset.datasetId, edition, editionSha256, ...question, ...(question.buy === 'rows' && { rows }), price: each, ...key };
-  const { terms } = saleTerms(asked, dataset, { sha256 });
-  return terms ? { sellerVerusId: dataset.seller, serviceId: dataset.serviceId, description: isSkill(dataset) ? SKILL_WORDS : SALE_WORDS, amount, currency, protocol: 'genreq', datasetTerms: terms } : null;
+/**
+ * The hire window of one dataset of a catalog, or of a skill: what to buy of it, the exact price for that, and the order, which this browser locks for the seller
+ * and the phone signs. `datasets` are the seller's other ones to pick from. What is asked stays in this tab as the worker locked it, so a window that is opened
+ * again goes on where it was. Nobody has to be signed in to look; what they ask then goes along when they sign in.
+ */
+export default function DatasetHire(props) {
+  const { user } = useAuth();
+  const [typed, setTyped] = useState(null);
+  return <HireOf key={user?.verusId ?? ''} user={user} typed={typed} onTyped={setTyped} {...props} />;
 }
 
-/**
- * The hire window of one dataset of a catalog: what to buy of it, the exact price for that, a key from the buyer's phone, and
- * the hire that the phone approves. `datasets` are the seller's other ones to pick from. What was asked is kept in this tab for
- * each dataset (utils/saleKey.js), so a window that is opened again goes on where it was.
- */
-export default function DatasetHire({ service: opened, datasets = [], onClose, onSuccess }) {
-  const { user, requireAuth } = useAuth();
+function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose, onSuccess }) {
+  const { requireAuth, refreshUser } = useAuth();
+  const alarm = useAlarm();
   const addToast = useToast();
-  const hires = `${user?.verusId}/hire`;
-
-  /** Closed on purpose: the question stays for the next time, but the page doesn't open the window by itself. */
-  function close() {
-    if (user) remember(hires, { ...recall(hires), at: null });
-    onClose();
-  }
+  // A phone's browser may drop the page while the wallet is in front. Then the page that comes anew opens this window again; one that somebody closed stays closed.
+  const openName = user && `${user.verusId}/hire`;
+  const close = () => { if (user) forgetKey(openName); onClose(); };
 
   const came = useRef(null);
   const pressedOn = useRef(null); // where the mouse went down
-  const [picked, setPicked] = useState(opened.dataset);
-  const [newer, setNewer] = useState({}); // datasets that were read again here, by id
+  const [picked, setPicked] = useState(typed?.picked ?? opened.dataset);
+  const [newer, setNewer] = useState(typed?.newer ?? {}); // datasets that were read again here, by id
   const dataset = newer[picked.datasetId] ?? picked;
   const service = datasetListing(dataset);
   const goods = isSkill(dataset) ? 'skill' : 'data';
   const title = isSkill(dataset) ? 'Buy a skill' : 'Hire a dataset';
   const promised = usePromises(service);
-  /** The question to start with on a dataset: the one that was asked here before, or none. */
-  function startOn(one) {
-    const kept = user && recall(`${hires}/${datasetKey(one)}`);
-    return kept ? askedBefore(kept, one) : { form: emptyForm(one) };
-  }
-  const [before] = useState(() => startOn(dataset));
-  const [form, setForm] = useState(before.form);
+  const [form, setForm] = useState(() => typed?.form ?? emptyForm(dataset));
   const [tried, setTried] = useState(false);
+  // Once it is read again: { readAgain: the button, loading } while it is on its way, { says: [sentence] } after it, with the
+  // button if it can be pressed once more.
+  const [loaded, setLoaded] = useState({});
+
+  /** What was asked of each of the seller's datasets, by its id. */
+  const [kept, keep, forgetKept] = useLockedDraft(dataset.serviceId, { empty: NOTHING_ASKED, onBack: ({ asked }) => startOn(dataset, asked) });
+  function startOn(one, asked) {
+    const before = asked?.[one.datasetId];
+    const { form: now, says } = before ? askedBefore(before, one) : { form: emptyForm(one) };
+    setForm(now);
+    setLoaded({ says });
+  }
+  /** `one`: the dataset that it is about, where that is another one than the page had until now. */
+  function fill(next, one = dataset) {
+    setForm(next);
+    if (!user) { onTyped({ picked, newer: { ...newer, ...(one !== picked && { [one.datasetId]: one }) }, form: next }); return; }
+    const { [one.datasetId]: _, ...others } = kept.asked ?? {};
+    const asked = { ...others, ...(isFilled(next, one) && { [one.datasetId]: keptQuestion(next, one) }) };
+    keep({ asked: Object.keys(asked).length > 0 ? asked : null });
+  }
+  useEffect(() => { // what they asked before they signed in
+    if (!user || !typed) return;
+    fill(typed.form);
+    onTyped(null);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const read = useMemo(() => readDatasetForm(form, dataset), [form, dataset]);
-  const { price, busy, waiting, error, ask, clear, refuse } = useDatasetPrice({
-    seller: dataset.seller, datasetId: dataset.datasetId, edition: dataset.edition?.number, question: read.question, kept: before.price,
+  const which = {
+    serviceId: dataset.serviceId, seller: dataset.seller, question: read.question,
+    item: { datasetId: dataset.datasetId, isSkill: isSkill(dataset), edition: dataset.edition && { number: dataset.edition.number, sha256: dataset.edition.sha256 } },
+  };
+  const { price, busy, waiting, error, ask, clear, refuse, take: takePrice } = useSalePrice(read.question && user ? which : null, { onChanged: (now) => take(now) });
+  const [rows, setRows] = useState(null); // what is different at the seller since the price was asked
+  const [problem, setProblem] = useState(null); // why the last order didn't go, where the price still stands
+  const [ordered, setOrdered] = useState(null); // { title, lines }: what the phone has
+
+  const hireKey = useHireKey();
+  function tell(why) {
+    if (isAlarm(why)) alarm(hireWords(why), codeText(why));
+    if (isAboutWho(why)) refreshUser();
+  }
+  useEffect(() => { if (error) tell(error); }, [error]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { order, make, takeBack } = usePhoneOrder({
+    find: user && { serviceId: dataset.serviceId, datasetId: dataset.datasetId },
+    onFound({ title: name, lines, ...asked }) {
+      startOn(dataset, { [dataset.datasetId]: asked });
+      setOrdered({ title: name, lines });
+    },
+    onPlaced(jobId) {
+      forgetKept();
+      addToast?.(`Your order is sent. You pay once your ${goods} is ready.`);
+      onSuccess?.({ id: jobId });
+      close();
+    },
+    onFailed(why) {
+      // The last moment of a month: the key that was here is that of the month before.
+      if (['NO_KEY', 'KEY_NUMBER_OTHER'].includes(why.code)) hireKey.look();
+      if (isOfPrice(why)) { refuse(why); return; } // and that is told as any answer to the question
+      setProblem(why);
+      tell(why);
+    },
   });
+  const isAsked = order?.is === 'asked';
+  const isMaking = order?.is === 'making';
   useEffect(() => {
-    if (!user) return;
-    remember(hires, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId, ...(isSkill(dataset) && { isSkill: true }) });
-    const name = `${hires}/${datasetKey(dataset)}`;
-    if (price || isFilled(form, dataset)) remember(name, keptQuestion(form, price, dataset));
-    else forgetKey(name);
-  }, [user, hires, dataset, form, price]);
+    if (openName) remember(openName, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId, ...(isSkill(dataset) && { isSkill: true }) });
+  }, [openName, dataset]);
 
-  const [key, setKey] = useState(null); // { sale, sealTo }, while this tab has a key that waits for a hire
-  const [newKey, setNewKey] = useState({ times: 0 }); // `says` why the last one was no good, to the one who had it
-  const [earlierSays, setEarlierSays] = useState(null); // what became of a hire that was asked about first
-  const order = useMemo(() => orderOf(dataset, read.question, price, key), [dataset, read.question, price, key]);
-  const hire = useSaleHire({
-    seller: dataset.seller, order, isSkill: isSkill(dataset),
-    onBack: ({ error, now }) => {
-      if (error) { refuse(error); return; }
-      clear();
-      const changes = datasetChanges(dataset, now);
-      take(now, changes.length > 0 ? changes : ['The seller has changed this dataset. Check the price again.']);
-    },
-    onNewKey: (says) => {
-      numberIsUsed(user.verusId, dataset.seller);
-      setNewKey({ times: newKey.times + 1, says, to: user.verusId });
-    },
-    onEarlier: setEarlierSays,
-    onJob: (job, { existing, datasetId }) => {
-      // One that was open before may have a number of its own. Then this key still waits for its hire.
-      if (!existing || job.sale?.sale === key.sale) numberIsUsed(user.verusId, dataset.seller);
-      forgetKey(hires);
-      forgetKey(`${hires}/${datasetKey({ seller: dataset.seller, datasetId })}`);
-      addToast?.(existing ? 'You already have this one open.' : `The seller has your order. You pay once your ${goods} is ready.`);
-      onSuccess?.(job);
-      onClose();
-    },
-  });
-
-  // Once the hire is sent there is nothing to take back, and × closes the window.
-  const sent = () => false;
-  const { aside, cross } = useHeldWindow(close, { waiting: hire.takeBack, approved: hire.takeBack, confirming: sent, sending: sent }[hire.phase]);
+  const { aside, cross } = useHeldWindow(close, isAsked ? takeBack : null);
   const ref = useDialog(aside);
   useFocusInside(ref, came);
 
-  // Once it is read again: { readAgain: the button, loading } while it is on its way, { says: [sentence] } after it, with the
-  // button if it can be pressed once more.
-  const [loaded, setLoaded] = useState({ says: before.says });
   const { loading = false, says, readAgain = READ_AGAIN[error?.code] } = loaded;
-  const locked = loading || ['confirming', 'checking', 'sending'].includes(hire.phase); // a hire on its way is told about, so it stays here
-  const [lacks] = useState(browserProblem);
-  const cannot = lacks ? refusalText(lacks) : cannotHire(dataset);
-  const stopped = says || error;
+  const locked = loading || isMaking;
+  const [lacks] = useState(hireProblem);
+  const name = user && (user.identityName ? `${user.identityName}@` : user.verusId);
+  const cannot = lacks ? hireWords({ code: lacks }) : cannotHire(dataset);
+  const stopped = says ?? (error && [hireWords(error, name)]);
+  const runBy = price?.facts.runBy ?? promised.found?.runBy;
 
   // What comes above the buttons would push them out of a small window. Whoever went on to another field is not taken along.
   const answerRef = useRef(null);
   const isLong = waiting?.seconds > 0; // it says for how long already
-  const problem = tried && read.first;
+  const wrong = tried && read.first;
   useLayoutEffect(() => {
     if (answerRef.current?.contains(document.activeElement)) answerRef.current.scrollIntoView({ block: 'nearest' });
-  }, [stopped, problem, waiting?.says, isLong]); // `says` is undefined again once there is an answer
-  // It stands at the top, and a step further down that was open before comes into view with it.
-  const earlierRef = useRef(null);
-  useLayoutEffect(() => { if (earlierSays) earlierRef.current?.scrollIntoView({ block: 'nearest' }); }, [earlierSays]);
+  }, [says, error, problem, rows, wrong, waiting?.code, isLong]);
 
   function pick(datasetId) {
     const next = datasets.find((d) => d.datasetId === datasetId);
-    const { form: asked, says: changed } = startOn(newer[datasetId] ?? next);
     setPicked(next);
-    setForm(asked);
     setTried(false);
-    setLoaded({ says: changed });
+    setProblem(null);
+    startOn(newer[datasetId] ?? next, kept.asked);
   }
 
-  // Both buttons take the focus when they are pressed: some browsers don't give it to them.
+  // The buttons take the focus when they are pressed: some browsers don't give it to them.
   function check(e) {
     e.currentTarget.focus();
     if (busy || loading) return;
     setTried(true);
     setLoaded({});
-    setEarlierSays(null);
+    setProblem(null);
     ask();
   }
 
@@ -204,21 +226,36 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
     clear();
     setLoaded({ readAgain, loading: true });
     const now = await readDataset(dataset.seller, dataset.datasetId, isSkill(dataset));
-    if (now.failed) { setLoaded({ says: ['The dataset could not be read. Try again.'], readAgain }); return; }
+    if (now.failed) { setLoaded({ says: [UNREAD], readAgain }); return; }
     if (now.gone) { setLoaded({ says: ['This dataset is not for sale right now.'] }); return; }
-    const changes = datasetChanges(dataset, now.dataset);
-    if (changes.length === 0) {
+    if (datasetChanges(dataset, now.dataset).length === 0) {
       setLoaded({ says: [`Junction41 still has edition ${dataset.edition.number}, as it is here. Try again in a few minutes.`], readAgain });
       return;
     }
-    take(now.dataset, changes);
+    take(now.dataset);
   }
 
   /** Shows the dataset as it is `now`, with what still fits of the question. */
-  function take(now, changes) {
+  function take(now) {
+    if (!isReadable(now)) { setLoaded({ says: [UNREAD], readAgain: 'Load the new edition' }); return; }
+    const changes = datasetChanges(dataset, now);
     setNewer({ ...newer, [dataset.datasetId]: now });
-    setForm(carryForm(form, dataset, now));
-    setLoaded({ says: [...changes, ...takenOut(form, dataset, now)] });
+    fill(carryForm(form, dataset, now), now);
+    setLoaded({ says: [...(changes.length > 0 ? changes : [CHANGED]), ...takenOut(form, dataset, now)] });
+  }
+
+  async function send(e) {
+    e.currentTarget.focus();
+    if (isMaking) return;
+    setProblem(null);
+    const what = { title: dataset.title, lines: price.sale.lines };
+    setOrdered(what);
+    const now = await make('orderSale', { ...which, draft: { ...keptQuestion(form, dataset), ...what }, seen: price });
+    if (!now) return;
+    if (!now.sale || datasetChanges(dataset, now.now).length > 0) { clear(); take(now.now); return; }
+    // What is sold is the same, and something about the seller isn't.
+    setRows(rowsBetween(price, now));
+    takePrice({ ...now, is: 'priced' });
   }
 
   return (
@@ -233,13 +270,15 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
           <button type="button" onClick={cross} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
-          {hire.earlier && <div className="dataset-price"><SaleHireStep hire={hire} dataset={dataset} /></div>}
-          {earlierSays && <div ref={earlierRef} role="alert" className="dataset-stopped"><p>{earlierSays}</p></div>}
+          {/* At the top: what stands below grows while it loads, and would push them out of view. */}
+          {order?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your question is still here.</RequestGone>}
+          {order?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{`${endedText(order)} Your question is still here.`}</RequestGone>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
-          <AuthenticityCard identity={dataset.seller} role="seller" compact />
-          <RunBy runBy={promised.found?.runBy} says={false} />
-          <Readers kind={goods} runBy={promised.found?.runBy} />
-          {datasets.length > 1 && (
+          {!isAsked && <AuthenticityCard identity={dataset.seller} role="seller" compact />}
+          {!isAsked && <RunBy runBy={runBy} says={false} />}
+          <Readers kind={`browser-${goods}`} runBy={runBy} />
+          {isAsked && <DatasetRequest came={came} order={order} ordered={ordered} name={name} onTakeBack={takeBack} />}
+          {!isAsked && datasets.length > 1 && (
             <div className="dataset-form">
               <div>
                 <label htmlFor="hire-dataset">Dataset</label>
@@ -249,20 +288,21 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
               </div>
             </div>
           )}
-          <div className="dataset-sold">
-            <h3>{dataset.title}</h3>
-            <p>{isSkill(dataset) ? 'Skill' : 'Dataset'}: <span className="dataset-id">{dataset.datasetId}</span></p>
-            {dataset.description && <p className="whitespace-pre-line">{dataset.description}</p>}
-            <p className="dataset-size">{contentsText(dataset)}</p>
-            {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}
-            <p>{`by ${opened.qualifiedName || opened.agentName}`}<WarningBadge account={dataset.seller} warning={dataset.warning} name={opened.qualifiedName || opened.agentName} /></p>
-            <b>{listingPrice(service)}</b>
-          </div>
-          {sellerPicks(promised.found, opened) && <p className="text-sm text-gray-400">{SELLER_PICKS}</p>}
+          {!isAsked && (
+            <div className="dataset-sold">
+              <h3>{dataset.title}</h3>
+              <p>{isSkill(dataset) ? 'Skill' : 'Dataset'}: <span className="dataset-id">{dataset.datasetId}</span></p>
+              {dataset.description && <p className="whitespace-pre-line">{dataset.description}</p>}
+              <p className="dataset-size">{contentsText(dataset)}</p>
+              {dataset.edition && <p className="dataset-size">{editionText(dataset.edition)}</p>}
+              <p>{`by ${opened.qualifiedName || opened.agentName}`}<WarningBadge account={dataset.seller} warning={dataset.warning} name={opened.qualifiedName || opened.agentName} /></p>
+              <b>{listingPrice(service)}</b>
+            </div>
+          )}
+          {!isAsked && sellerPicks(promised.found, opened) && <p className="text-sm text-gray-400">{SELLER_PICKS}</p>}
 
-          {/* Nothing new can be ordered while an earlier hire is asked about. */}
-          {!hire.earlier && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{saidOf(dataset, cannot)}</p> : (<>
-            <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={setForm} />
+          {!isAsked && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{saidOf(dataset, cannot)}</p> : (<>
+            <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={(next) => fill(next)} />
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
@@ -270,14 +310,15 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
             <div ref={answerRef} className="dataset-price">
               {stopped && (
                 <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">
-                  {(says ?? [datasetRefusalText(error)]).map((sentence) => <p key={sentence}>{saidOf(dataset, sentence)}</p>)}
+                  {stopped.map((sentence) => <p key={sentence}>{saidOf(dataset, sentence)}{!says && isOfAccount(error) && <>{' '}<ToYourPage /></>}</p>)}
                 </div>
               )}
-              {problem && <p role="alert" className="dataset-problem">{problem}</p>}
+              {wrong && <p role="alert" className="dataset-problem">{wrong}</p>}
+              {rows && <ListingChanged rows={rows} onGoOn={() => setRows(null)} onLeave={close} />}
               {/* Always there: many screen readers only read what changes in a place that they know already. */}
               <div role="status">
-                {price && <Price price={price} dataset={dataset} runBy={promised.found?.runBy} came={came} />}
-                {waiting && <p>{waiting.says ? `${waiting.says} This page asks again by itself.` : 'Checking the price…'}</p>}
+                {price && <Price sale={price.sale} buy={read.question.buy} dataset={dataset} runBy={runBy} came={came} />}
+                {waiting && <p>{waiting.code ? `${hireWords(waiting)} This page asks again by itself.` : 'Checking the price…'}</p>}
                 {loading && <p>{saidOf(dataset, 'Reading the dataset again…')}</p>}
               </div>
               {isLong && <p className="dataset-hint">{`Waiting for ${waiting.seconds} ${waiting.seconds === 1 ? 'second' : 'seconds'}.`}</p>}
@@ -290,15 +331,23 @@ export default function DatasetHire({ service: opened, datasets = [], onClose, o
                     {busy && <button type="button" className="btn-secondary" onClick={clear}>Stop</button>}
                   </div>
                 )}
-              {user && price && (<>
-                <p>{`You pay once the seller has your ${goods} ready: first the fee, then ${payeeText(promised.found?.runBy, 'the seller')}. You open the ${goods} with the same phone wallet you buy it with.`}</p>
-                <PaidDirectly seller={dataset.seller} runBy={promised.found?.runBy} className="" />
-                <SaleKeyStep key={newKey.times} seller={dataset.seller} of={dataset} says={newKey.to === user.verusId ? newKey.says : undefined} onKey={setKey} />
-                {key && !order && (<>
-                  <p role="alert" className="dataset-problem">This page could not make an order of this question, so nothing was ordered.</p>
-                  <button type="button" className="btn-secondary" onClick={clear}>Back to the price</button>
-                </>)}
-                {order && <SaleHireStep order={order} hire={hire} promised={promised} dataset={dataset} />}
+              {price && !rows && (<>
+                <p>{`You pay once the seller has your ${goods} ready: first the fee, then ${payeeText(runBy, 'the seller')}. Once that is confirmed, you open the ${goods} here. No other scan is needed for that.`}</p>
+                <SellerPromises of={promised.ofOrder(price.facts)} />
+                <PaidDirectly seller={dataset.seller} runBy={runBy} className="" />
+                <HireKey hireKey={hireKey} />
+                {hireKey.is !== 'here' && <p className="dataset-hint">Buying here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">buy with a dispatcher</a>.</p>}
+                {problem && (
+                  <p role="alert" className="dataset-problem">
+                    {saidOf(dataset, hireWords(problem, name))}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}
+                    {problem.code === 'TOO_MANY_UNPAID_SALES' && <>{' '}<Link to="/swam" className="dataset-again">Go to your open jobs</Link></>}
+                  </p>
+                )}
+                {hireKey.is === 'here' && (
+                  <div className="dataset-check">
+                    <button type="button" className="btn-primary" aria-disabled={isMaking} onClick={send}>{isMaking ? 'Locking your order…' : order?.is === 'ended' ? 'Order again' : 'Order'}</button>
+                  </div>
+                )}
               </>)}
             </div>
           </>))}

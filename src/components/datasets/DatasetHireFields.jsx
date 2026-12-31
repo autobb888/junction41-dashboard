@@ -162,7 +162,7 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
               aria-describedby={said('since') ? 'hire-dataset-since-problem' : 'hire-dataset-since-hint'} {...(said('since') ? { 'aria-invalid': true } : {})}
             />
             {said('since') ? <p id="hire-dataset-since-problem" className="dataset-problem">{problems.since}</p>
-              : <p id="hire-dataset-since-hint" className="dataset-hint">Only rows that were seen on this day or later. The day begins at midnight UTC, and your phone shows it as a number of seconds. A row without a date doesn&apos;t come along.</p>}
+              : <p id="hire-dataset-since-hint" className="dataset-hint">Only rows that were seen on this day or later. The day begins at midnight UTC, and your order says it as a number of seconds. A row without a date doesn&apos;t come along.</p>}
           </>
         )}
         {searched.length > 0 && (<>
@@ -184,11 +184,11 @@ export default function DatasetHireFields({ dataset, form, read, tried, disabled
           aria-describedby={limitProblem ? 'hire-dataset-limit-problem' : 'hire-dataset-limit-hint'} {...(limitProblem ? { 'aria-invalid': true } : {})}
         />
         {limitProblem ? <p id="hire-dataset-limit-problem" className="dataset-problem">{limitProblem}</p>
-          : <p id="hire-dataset-limit-hint" className="dataset-hint">{`You get the first ones in this order. Bought by the row, one hire holds ${MAX_SALE_ROWS.toLocaleString('en-US')} rows at most.`}</p>}
+          : <p id="hire-dataset-limit-hint" className="dataset-hint">{`You get the first ones in this order. Bought by the row, one order holds ${MAX_SALE_ROWS.toLocaleString('en-US')} rows at most.`}</p>}
         {said('filter') && <p className="dataset-problem">{problems.filter}</p>}
         {lines.length > 0 && (
           <div className="dataset-asks">
-            <p>Your phone shows your question like this:</p>
+            <p>Your order says it like this:</p>
             <ul>{lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
           </div>
         )}

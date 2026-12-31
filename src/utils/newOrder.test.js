@@ -1,104 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from '../test-utils/loadModule.js';
-import { RUN_BY } from '../test-utils/runBy.js';
-import { answer, BUYER, ENTRY, NO_ROUTE, OFFER, onChain, orderFacts, SELLER, texts } from '../test-utils/orders.js';
+import { ENTRY, OFFER, onChain, orderFacts } from '../test-utils/orders.js';
 
-const { askListing, askOrder, isListing, listingSays, newOrderLine, orderSays, priceNow, whatChanged, forNewOrder } = await loadModule('utils/newOrder.js');
-const asked = (reply) => { const urls = []; return { urls, ask: async (url, init) => { urls.push([String(url), init]); return reply; } }; };
-const NONCE = 'ab'.repeat(32);
-const order = (more = {}) => ({ facts: orderFacts(), from: BUYER, words: 'A haiku about rain', amount: 5, sovguardToBuyer: null, nonce: NONCE, ts: 1798300000, ...more });
-
-test('the listing is asked for by its number, and this page never says there what it reads', async () => {
-  const { urls, ask } = asked(answer(orderFacts()));
-  const facts = await askOrder('s 1', SELLER, ask);
-  assert.equal(facts.termsHash, orderFacts().termsHash);
-  assert.equal(urls[0][0], '/v1/services/s%201/order');
-  assert.equal(urls[0][1]?.headers, undefined);
-});
-
-test('a Junction41 without the route, and a seller whose program does not read the new order, get the old one', async () => {
-  assert.equal(await askOrder('s1', SELLER, asked(NO_ROUTE()).ask), null);
-  assert.equal(await askOrder('s1', SELLER, async () => ({ ok: false, status: 404, json: async () => { throw new Error('no JSON'); } })), null);
-  for (const reads of [[], ['steps-1'], ['hire-10']]) assert.equal(await askOrder('s1', SELLER, asked(answer(orderFacts(ENTRY, { reads }))).ask), null, String(reads));
-});
-
-test('an offer can only be ordered in the new form, so a seller who does not read it is said before anybody signs', async () => {
-  await assert.rejects(askOrder('s1', SELLER, asked(answer(orderFacts(OFFER, { reads: [] }))).ask), /can't be hired here yet/);
-});
-
-test('any other refusal is no reason for the old order: it is said', async () => {
-  await assert.rejects(askOrder('s1', SELLER, asked(answer({ code: 'SERVICE_NOT_FOUND', message: 'gone' }, 404)).ask), /gone/);
-  await assert.rejects(askOrder('s1', SELLER, asked(answer({ code: 'SELLER_REVOKED', message: 'revoked' }, 400)).ask), /revoked/);
-  await assert.rejects(askOrder('s1', SELLER, asked(answer({}, 500)).ask), /can't say what this listing is now/);
-  await assert.rejects(askOrder('s1', SELLER, async () => { throw new TypeError('Failed to fetch'); }), /can't say what this listing is now/);
-});
-
-test('what doesn\'t fit together is never signed: another seller, another hash, another listing', async () => {
-  const wrong = {
-    'another seller': orderFacts(ENTRY, { seller: BUYER }),
-    'another hash': orderFacts(ENTRY, { termsHash: 'cd'.repeat(32) }),
-    'the value of another listing': orderFacts({ ...ENTRY, name: 'Sonnets' }, { service: 'Haikus' }),
-    'another value': orderFacts(ENTRY, { value: onChain({ ...ENTRY, price: 1 }).value }),
-    'an offer of another id': orderFacts(OFFER, { service: 'sonnets' }),
-    'an offer with another hash': orderFacts(OFFER, { termsHash: onChain(ENTRY).termsHash }),
-    'on no chain, with a hash': orderFacts(null, { termsHash: 'cd'.repeat(32) }),
-    'on no chain, with a value': orderFacts(null, { value: '{}' }),
-    'a form that nobody knows': orderFacts(ENTRY, { form: 'other' }),
-    'no text at all': orderFacts(ENTRY, { value: null }),
-    'nothing': {},
-    'run for its owner, and a stranger is paid': orderFacts(ENTRY, { runBy: RUN_BY, payTo: BUYER }),
-    'run for its owner, and the sovagent itself is paid': orderFacts(ENTRY, { runBy: RUN_BY }),
-    'run for its owner, and nobody is named to be paid': orderFacts(ENTRY, { runBy: RUN_BY, payTo: undefined }),
-    'run for somebody who isn\'t named': orderFacts(ENTRY, { runBy: { ...RUN_BY, owner: undefined }, payTo: undefined }),
-    'on no chain, run for its owner, and a stranger is paid': orderFacts(null, { runBy: RUN_BY, payTo: BUYER }),
-  };
-  for (const [name, facts] of Object.entries(wrong)) {
-    await assert.rejects(askOrder('s1', SELLER, asked(answer(facts)).ask), /doesn't fit together/, name);
-    assert.equal(isListing(facts, SELLER), false, name);
-  }
-  assert.equal((await askOrder('s1', SELLER, asked(answer(orderFacts(ENTRY, { runBy: RUN_BY, payTo: RUN_BY.owner }))).ask)).payTo, RUN_BY.owner);
-  for (const listing of [ENTRY, OFFER, null]) assert.ok(await askOrder('s1', SELLER, asked(answer(orderFacts(listing))).ask));
-});
-
-test('for an award the listing is asked for in the same way, whatever order the seller\'s program reads', async () => {
-  for (const listing of [ENTRY, OFFER, null]) assert.equal((await askListing('s1', SELLER, asked(answer(orderFacts(listing, { reads: [] }))).ask)).termsHash, orderFacts(listing).termsHash);
-  assert.equal(await askListing('s1', SELLER, asked(NO_ROUTE()).ask), null);
-  // A listing or a seller that is gone has the same code as a missing address, and other words.
-  await assert.rejects(askListing('s1', SELLER, asked(answer({ code: 'NOT_FOUND', message: 'Service not found' }, 404)).ask), /doesn't have this listing any more/);
-  await assert.rejects(askListing('s1', BUYER, asked(answer(orderFacts())).ask), /doesn't fit together/);
-});
-
-test('the line says what the page and the listing say, and its number is its hash', () => {
-  const facts = orderFacts(ENTRY, { sovguardToSeller: 'j41', payTo: 'RSe11erPaysHereABCDEFGHJKLMNPQRSTx' });
-  const { line, ref } = newOrderLine(order({ facts, sovguardToBuyer: null }));
-  assert.deepEqual(texts.readHireV1(line), {
-    from: BUYER, to: SELLER, service: 'Haikus', form: 'entry', termsHash: facts.termsHash, hireNonce: NONCE, wordsHash: texts.wordsHash(NONCE, 'A haiku about rain'),
-    amount: '5', fee: '0.25', currency: 'VRSCTEST', payTo: 'RSe11erPaysHereABCDEFGHJKLMNPQRSTx', sovguardToBuyer: null, sovguardToSeller: 'j41', saleTermsHash: null, bountyHash: null, ts: 1798300000,
-  });
-  assert.equal(ref, texts.hireRef(line));
-  assert.equal(texts.readHireV1(newOrderLine(order({ sovguardToBuyer: 'j41' })).line).sovguardToBuyer, 'j41');
-  assert.equal(texts.readHireV1(newOrderLine(order({ sovguardToBuyer: 'j41' })).line).sovguardToSeller, null);
-  assert.equal(texts.readHireV1(newOrderLine(order({ saleTermsHash: 'cd'.repeat(32) })).line).saleTermsHash, 'cd'.repeat(32));
-  assert.equal(newOrderLine(order({ words: '' })), null, 'without words there is nothing to order');
-  assert.match(newOrderLine(order({ words: 'half \ud83d' })).error, /character/);
-  assert.match(newOrderLine(order({ words: 'x'.repeat(2001) })).error, /2,000/);
-  assert.ok(newOrderLine(order({ words: '🙂'.repeat(1000) })).line);
-});
-
-test('what the person reads comes out of the line itself', () => {
-  const facts = orderFacts(ENTRY, { sovguardToSeller: 'j41' });
-  const says = orderSays(newOrderLine(order({ facts, amount: 7.5 })).line, { seller: 'grove@', listing: 'Haikus', words: 'A haiku about rain' }).join('\n');
-  assert.match(says, new RegExp(`You hire grove@ \\(${SELLER}\\) for “Haikus”`));
-  assert.match(says, new RegExp(`7\\.5 VRSCTEST to the seller, at ${SELLER}`));
-  assert.match(says, /0\.375 VRSCTEST to Junction41/);
-  assert.match(says, /what the seller gets from you/);
-  assert.match(says, /A haiku about rain/);
-  assert.match(orderSays(newOrderLine(order({ facts: orderFacts(OFFER) })).line, { seller: 'grove@', listing: 'Fine haikus', words: 'x' })[0], /for “Fine haikus” \(haikus\)/);
-  assert.match(orderSays(newOrderLine(order()).line, { seller: 'grove@', listing: 'Another name', words: 'x' })[0], /for “Haikus”/);
-  assert.match(orderSays(newOrderLine(order({ facts: orderFacts(null) })).line, { seller: 'grove@', listing: 'Haikus', words: 'x' })[0], /isn't on the chain/);
-  assert.match(orderSays(newOrderLine(order()).line, { seller: 'grove@', listing: 'Haikus', words: 'x' }).join('\n'), /SovGuard reads nothing of this hire/);
-});
+const { listingSays, priceNow, whatChanged } = await loadModule('utils/newOrder.js');
 
 test('the price is the one that the listing has now, in the coin of the chain', () => {
   assert.equal(priceNow(orderFacts()), 5);
@@ -145,7 +50,6 @@ test('a field of the seller\'s own never stands under a name of this page, and c
       // It stands first in what the seller wrote, and last: neither may win.
       for (const put of [{ [name]: LIE, ...listing }, { ...listing, [name]: LIE }]) {
         const facts = onChain(put);
-        assert.equal(isListing({ seller: SELLER, ...facts }, SELLER), true, `${form}: ${name}`);
         assert.deepEqual(listingSays(facts), [...plain, [`Seller's field “${name}”`, LIE]], `${form}: ${name}`);
       }
     }
@@ -173,12 +77,6 @@ test('what the seller wrote beside the promises that this page knows is said as 
   assert.deepEqual(alike.map(([, is]) => is).sort(), ['one', 'two']);
   assert.deepEqual(listingSays(onChain({ ...ENTRY, 'x”. Junction41 says: “y': 1 })).at(-1)[0], 'Seller\'s field “x\\”. Junction41 says: \\“y”');
   assert.ok(listingSays(onChain({ ...ENTRY, ['x'.repeat(3000)]: 1 })).at(-1)[0].length < 130);
-});
-
-test('what the new order has no room for is signed in the older one', () => {
-  assert.equal(forNewOrder({}), true);
-  assert.equal(forNewOrder({ deadline: '2099-01-01' }), false);
-  assert.equal(forNewOrder({ hasDataTerms: true }), false);
 });
 
 test("of helpers neither the listing nor a change of it says anything: only an order that can allow some speaks of them, by itself", () => {
