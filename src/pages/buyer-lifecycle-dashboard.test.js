@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const marketplace = fs.readFileSync('src/pages/MarketplacePage.jsx', 'utf8');
-const sidebar = fs.readFileSync('src/components/marketplace/CategorySidebar.jsx', 'utf8');
+const categoryRow = fs.readFileSync('src/components/marketplace/CategoryRow.jsx', 'utf8');
 const kindPage = fs.readFileSync('src/pages/ComputeMarketplacePage.jsx', 'utf8');
 const searchBar = fs.readFileSync('src/components/marketplace/MarketplaceSearchBar.jsx', 'utf8');
 const card = fs.readFileSync('src/components/marketplace/MarketplaceCard.jsx', 'utf8');
@@ -21,14 +21,15 @@ test('listings search placeholder does not interpolate 0 while loading', () => {
   );
 });
 
-test('CategorySidebar does not coerce unset All SovAgents total to 0', () => {
-  assert.doesNotMatch(sidebar, /\(totalCount \|\| 0\)/);
+test('the line of categories does not show an unknown total as 0', () => {
+  assert.doesNotMatch(categoryRow, /total \|\| 0/);
+  assert.match(categoryRow, /count > 0 && <span/);
 });
 
 test('listings count line omits numeric 0 while loading', () => {
   const countLine = marketplace.slice(
-    marketplace.indexOf('borderTop: \'1px solid var(--border-subtle)\''),
-    marketplace.indexOf('Sidebar + Grid layout'),
+    marketplace.indexOf('What is shown, and what narrows it'),
+    marketplace.indexOf('<CategoryRow'),
   );
   assert.match(countLine, /loading/);
   assert.doesNotMatch(countLine, /\{totalCount\} \{totalCount === 1/);

@@ -48,7 +48,6 @@ const WITHOUT = {
   'components/hires/SealedHire.jsx': { 'service.name': THING, name: ME },
   'components/hosted/AgreeToHost.jsx': { 'offer.name': THING, 'host ×7': `${HOST_ABOVE}, and the lines of the warning stand above the yes` },
   'components/hosted/OwnersMoney.jsx': { host: 'the question after a press; the first sentence above it has the mark' },
-  'components/marketplace/CategorySidebar.jsx': { 'cat.name': THING },
   'components/marketplace/MobileFilterOverlay.jsx': { 'cat.name': THING },
   'components/nav/AccountMenu.jsx': { displayName: ME, 'user?.verusId': ME },
   'components/packs/PackOrders.jsx': { 'who ×2': 'only "you" or "Junction41"' },

@@ -102,8 +102,8 @@ for (const [what, empty, path, search] of LISTS) {
 test('/listings asks for the list once, and takes the number of all sovagents from it', async () => {
   answer = () => Response.json({ data: [row(1)], meta: { total: 41, hireableTotal: 3, hasMore: false } });
   const m = await page('pages/MarketplacePage.jsx');
-  assert.deepEqual(calls.map((c) => `${c.path}?${c.params}`), ['/v1/services?status=active&limit=24&sort=created_at&order=desc&serviceType=agent']);
-  assert.match(m.text(), /All SovAgents 41/);
+  assert.deepEqual(calls.map((c) => `${c.path}?${c.params}`), ['/v1/services?status=active&limit=48&sort=created_at&order=desc&serviceType=agent']);
+  assert.match(m.text(), /Authenticity ▾ All 41 Development/);
   assert.match(m.text(), /Most hired so far Sellers with the most paid hires/);
 });
 

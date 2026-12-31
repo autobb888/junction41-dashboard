@@ -3,7 +3,7 @@ import { listingSummary } from '../utils/authenticity';
 import { readSoon } from '../utils/said';
 import { usePages } from './usePages';
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 48;
 // The server's order knows nothing of this: so it is done page by page, and what you have read stays where it was. Only for the
 // newest: an order that somebody chose, as by price, stays whole.
 const isFirst = (row) => (row.hireable ? 2 : 0) + (row.agentOnline ? 1 : 0);

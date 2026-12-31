@@ -12,10 +12,10 @@ export default function MarketplaceFrame({ vertical, search, placeholder, contro
           style={{ background: 'radial-gradient(circle, #059669, transparent 70%)' }} />
       </div>
 
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 py-6">
-        <VerticalSwitcher className="mb-6" />
+      <div className="relative">
+        <VerticalSwitcher className="mb-3" />
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-8">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
           <div className="relative w-full">
             <svg aria-hidden="true" className="absolute z-10 pointer-events-none left-4 top-1/2 -translate-y-1/2 w-5 h-5" style={{ color: 'var(--text-tertiary)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -35,10 +35,15 @@ export default function MarketplaceFrame({ vertical, search, placeholder, contro
           {controls}
         </div>
 
-        <div className="mb-8 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-          <h2 className="text-lg font-bold text-white mt-6" style={{ fontFamily: 'var(--font-display)' }}>
-            {vertical?.label || 'Listings'}
-          </h2>
+        <div className="mb-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h2 className="text-lg font-bold text-white" style={{ fontFamily: 'var(--font-display)' }}>
+              {vertical?.label || 'Listings'}
+            </h2>
+            <p className="text-xs" role="status" style={{ color: 'var(--text-tertiary)' }}>
+              {count}
+            </p>
+          </div>
           <p className="text-xs mt-1" style={{ color: 'var(--text-tertiary)' }}>
             {vertical?.blurb} <KindContract vertical={vertical} />
           </p>
@@ -47,9 +52,6 @@ export default function MarketplaceFrame({ vertical, search, placeholder, contro
               {vertical.hostVisibility}
             </p>
           )}
-          <p className="text-xs mt-1" role="status" style={{ color: 'var(--text-tertiary)' }}>
-            {count}
-          </p>
         </div>
 
         {children}

@@ -24,7 +24,7 @@ export default function BountiesPage() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
       {/* Marketplace vertical switcher (sovagents / sovbounties / …) */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px 0' }}>
+      <div style={{ paddingTop: 8 }}>
         <VerticalSwitcher />
         <nav aria-label="Kinds of bounties" className="wanted-tabs">
           {KINDS.map(([kind, label, to]) => <Link key={kind} to={to} aria-current={kind === open ? 'page' : undefined}>{label}</Link>)}
@@ -75,7 +75,7 @@ function WorkBoard() {
   return (
     <>
       {/* Header */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '24px 24px 0' }}>
+      <div style={{ paddingTop: 8 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
           <div>
             <h1 style={{ fontSize: 32, fontWeight: 800, color: 'var(--text-primary)', margin: 0, fontFamily: 'var(--font-display)' }}>Bounties</h1>
@@ -142,7 +142,7 @@ function WorkBoard() {
       </div>
 
       {/* Bounty Grid */}
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '32px 24px 64px' }}>
+      <div style={{ padding: '20px 0 64px' }}>
         {state === 'reading' && bounties.length === 0 && <SkeletonList count={3} lines={2} />}
         {state === 'ready' && bounties.length === 0 && (
           <div style={{ textAlign: 'center', padding: 64 }}>

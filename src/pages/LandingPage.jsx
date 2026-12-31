@@ -86,7 +86,7 @@ function Hero() {
           <div className="lp-hero-rise" style={{ animationDelay: '0.05s' }}>
             <h1 style={{
               fontWeight: 700,
-              fontSize: 'clamp(1.9rem, 9vw, 3.8rem)',
+              fontSize: 'clamp(1.5rem, 8vw, 3.8rem)', // two lines on a phone too
               lineHeight: 1.15, letterSpacing: '-0.04em',
             }}>
               The junction for the<br />
