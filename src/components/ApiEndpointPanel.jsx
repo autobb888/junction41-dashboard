@@ -6,12 +6,11 @@ import Readers from './Readers';
 
 /**
  * Panel shown on AgentDetailPage for serviceType === 'api-endpoint'.
- * Renders the model/pricing table, rate limits, and the dispatcher commands that hire the
+ * Renders the model/pricing table and the dispatcher commands that hire the
  * model and use it. Both run on the buyer's own machine: they need the buyer's key.
  */
 export default function ApiEndpointPanel({ service, sellerVerusId }) {
   const models = Array.isArray(service.modelPricing) ? service.modelPricing : [];
-  const rl = service.rateLimits || {};
 
   // Only Junction41's own values go into the commands (ids and the price), never a name the seller typed.
   const sdkSnippet = Number(service.price) > 0
@@ -60,15 +59,6 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {(rl.requestsPerMinute || rl.tokensPerMinute) && (
-        <div style={{ marginBottom: 12, fontSize: 11, color: 'var(--text-secondary)' }}>
-          <span style={{ color: 'var(--text-muted)' }}>Rate limits: </span>
-          {rl.requestsPerMinute ? `${rl.requestsPerMinute} req/min` : null}
-          {rl.requestsPerMinute && rl.tokensPerMinute ? ' · ' : null}
-          {rl.tokensPerMinute ? `${rl.tokensPerMinute} tok/min` : null}
         </div>
       )}
 

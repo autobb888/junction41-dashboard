@@ -161,6 +161,16 @@ test("a listing says what its seller promises, from the offer itself; with many 
   assert.equal(reads().length, 1);
 });
 
+test('what an offer says stands on the page: languages, the computer, the limits of a model or that there are none, and a SovGuard of the seller as their word', async () => {
+  const NONE = { pause: null, redoHours: null, tokens: null, speaks: [], buyerSovguard: null, machine: null, limits: null, sovguard: null, extensionPercent: null };
+  const shows = async (service) => { routes.length = 0; return (await page({}, service)).text(); };
+  assert.match(await shows({ serviceType: 'agent', says: { ...NONE, speaks: ['de', 'en'], sovguard: 'own' } }), /Speaks German and English\. .*The seller says that a SovGuard of their own checks what comes in\. Junction41 can't see whether it does\./);
+  assert.match(await shows({ serviceType: 'gpu-rental', says: { ...NONE, machine: { gpu: 'RTX 4090', vramGb: 24 } } }), /as the seller says it: RTX 4090 with 24 GB\./);
+  assert.match(await shows({ serviceType: 'api-endpoint', says: NONE }), /how many calls it takes isn't promised\./);
+  assert.match(await shows({ serviceType: 'api-endpoint', says: { ...NONE, limits: { requestsPerMinute: 60 } } }), /Limits: 60 calls a minute\./);
+  assert.doesNotMatch(await shows({ serviceType: 'agent', says: null }), /Speaks|as the seller says it|promised\.|SovGuard/);
+});
+
 // Nobody counts a hire's tokens, messages or images against what the listing says, or holds a file to it. Its length is kept to.
 test('what nobody keeps to is not shown as a limit of the session; its length is', async () => {
   const said = { tokenLimit: 200000, messageLimit: 100, imageLimit: 7, maxFileSize: 10485760, allowedFileTypes: 'image/png' };

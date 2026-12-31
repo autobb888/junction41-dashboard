@@ -28,3 +28,21 @@ test('final review D M-4 (ruling F15): the authenticity tier filter says it filt
   const chip = src.slice(src.indexOf('<Chip label="Authenticity"'), src.indexOf('</Chip>', src.indexOf('<Chip label="Authenticity"')));
   assert.match(chip, /listings loaded on this page/);
 });
+
+test('languages can be filtered for where Junction41 finds listings by them; several at once, and all are cleared together', async () => {
+  const mount = await loadForMount('components/FilterChips.jsx');
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  let now = { ...filters, speaks: [] };
+  const draw = (props) => mount({ filters: now, onFilterChange: (next) => { now = next; }, ...props });
+  assert.doesNotMatch(draw({}).text(), /Language/, 'an older Junction41 would answer with every listing');
+  for (const [name, speaks] of [['Portuguese', ['pt']], ['English', ['pt', 'en']], ['Portuguese', ['en']]]) {
+    const m = draw({ hasLanguages: true });
+    m.click(m.button(/Language/));
+    m.click(m.button(name));
+    assert.deepEqual(now.speaks, speaks);
+  }
+  const m = draw({ hasLanguages: true });
+  m.click(m.button('Clear all'));
+  assert.deepEqual(now, { ...filters, speaks: [] });
+  delete globalThis.document;
+});

@@ -29,6 +29,20 @@ test('a card shows the host of the website', async () => {
   }
 });
 
+test('a seller of data: where the website is their program its address stands in place of the text, any other website is a link beside it', async () => {
+  const mount = await loadForMount('components/marketplace/MarketplaceCard.jsx', { stubs: {
+    'react-router-dom': "import { createElement } from 'react'; export const useNavigate = () => () => {}; export const Link = (p) => createElement('a', { href: p.to }, p.children);",
+    '/UseInChat': 'export default () => null;', '/WarningBadge': 'export default () => null;',
+  } });
+  const draw = (door) => mount({ service: { id: 's', verusId: 'iSeller', name: 'Tides', description: 'Every tide.', kind: 'data', price: 1, currency: 'VRSC', website: 'https://tides.example/shop', ...door } });
+  for (const [door, hasText] of [[{}, false], [{ door: 'https://tides.example' }, false], [{ door: 'https://program.example/j41' }, true], [{ door: null }, true]]) {
+    const m = draw(door);
+    assert.equal(/Every tide\./.test(m.text()), hasText, JSON.stringify(door));
+    assert.match(m.text(), /tides\.example/);
+    assert.doesNotMatch(m.text(), /program\.example/, 'nobody visits a program');
+  }
+});
+
 // A link that leaves this website goes through AwayLink, unless this website wrote its address itself.
 const OWN = {
   'components/AwayLink.jsx': 'the link itself',

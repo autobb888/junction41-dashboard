@@ -22,9 +22,10 @@ import { hireCurrencies, noPriceText } from '../utils/hirePrice';
 import { useDialog } from '../hooks/useDialog';
 import useKeptAnswer from '../hooks/useKeptAnswer';
 import { useHeldWindow } from '../hooks/useHeldWindow';
-import { pricedByMatches, sovguardSays } from '../utils/listing';
+import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
+import OfferFacts from './OfferFacts';
 import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
 import RequestGone from './RequestGone';
@@ -38,6 +39,7 @@ import { afterRefused } from '../utils/phoneAnswer';
 import { payeeText, upperFirst } from '../utils/payee';
 import { FEE_RATE, MOST } from '../utils/ruleNumbers';
 import { kindOfService, refusalText } from '../utils/sealedHire';
+import { useSellerName } from '../swam/useSellerName';
 import DatasetHire from './datasets/DatasetHire';
 import PricedByMatches from './datasets/PricedByMatches';
 import WarningBadge from './WarningBadge';
@@ -186,6 +188,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // Generate message to sign — must match backend's generateJobRequestMessage exactly
   // Use explicit verusId resolution to avoid signing payloads with To:undefined.
   const sellerVerusId = sellerOf(service, agent);
+  const sellerName = useSellerName({ verusId: sellerVerusId, name: service?.qualifiedName });
   // The buyer picks one of the currencies that have a price of their own. If none has one, there is nothing to hire in.
   const currencies = hireCurrencies(service);
   const [selectedCurrencyIdx, setSelectedCurrencyIdx] = useState(() => Math.max(currencies.findIndex((c) => c.ok), 0));
@@ -496,7 +499,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 <p className="text-white font-medium">{service?.name}</p>
                 <p className="text-gray-400 text-sm mt-1">{service?.description}</p>
                 <p className="text-gray-500 text-sm mt-2">
-                  by {agent?.name || service?.agentName}@<WarningBadge account={sellerVerusId} warning={service?.warning} name={`${agent?.name || service?.agentName}@`} />{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
+                  by {sellerName}<WarningBadge account={sellerVerusId} warning={service?.warning} name={sellerName} />{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}
                 </p>
               </div>
               <div className="text-right">
@@ -554,7 +557,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           {/* Who can read what is typed below */}
           <RunBy runBy={runBy} says={false} />
           <Readers kind={kind} runBy={runBy} />
-          {sovguardSays(service) && <p className="text-sm text-gray-400">{sovguardSays(service)}</p>}
+          {service && <OfferFacts service={service} className="text-sm text-gray-400" />}
 
           {/* Job details */}
           <div className="space-y-4">
@@ -827,7 +830,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                 <p className="text-gray-400 text-sm">
                   Copy the message and sign it with your VerusID to create a binding job request.
                 </p>
-                {isNew && <SignedWords says={orderSays(toSign, { seller: agent?.name || service?.agentName ? `${agent?.name || service.agentName}@` : 'the seller', listing: service?.name, words, runBy: order.facts.runBy })} text={toSign} listing={listingSays(order.facts)} />}
+                {isNew && <SignedWords says={orderSays(toSign, { seller: sellerName || 'the seller', listing: service?.name, words, runBy: order.facts.runBy })} text={toSign} listing={listingSays(order.facts)} />}
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-400">Timestamp: {new Date((isNew ? order.ts : timestamp) * 1000).toLocaleTimeString()}. It counts for 10 minutes.</span>
                   <button type="button" onClick={isNew ? order.again : () => setTimestamp(Math.floor(Date.now() / 1000))} className="text-xs text-verus-blue hover:text-blue-400">Refresh</button>

@@ -97,6 +97,13 @@ test('from the first look to the hire: price first, then the key, then the words
   assert.equal(await seller.takes(server.hires.get('job-1')), WORDS);
 });
 
+test('the seller stands there with the whole name, never with what they call themselves; without one, with their address', async () => {
+  const whole = await open({ service: { ...service(), agentName: 'alice', qualifiedName: 'alice.sovagent@' }, agent: { name: 'alice', id: seller.id } });
+  assert.match(whole.text(), /One page by alice\.sovagent@/);
+  const bare = await open();
+  assert.match(bare.text(), new RegExp(`One page by ${seller.id.slice(0, 4)}\\.\\.\\.${seller.id.slice(-4)}`));
+});
+
 test('before the key it says what one needs; and a SovGuard that is asked for and not there is said, and stops nothing', async () => {
   const real = seller.order;
   seller.order = () => real({ sovguardToSeller: 'j41' });

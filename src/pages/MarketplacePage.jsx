@@ -48,6 +48,7 @@ export default function MarketplacePage() {
     minRating: null,
     onlineOnly: false,
     authenticityTier: null,
+    speaks: [],
   });
 
   const [trending, setTrending] = useState([]);
@@ -66,6 +67,7 @@ export default function MarketplacePage() {
     ...(filters.maxPrice && { maxPrice: filters.maxPrice }),
     ...(filters.onlineOnly && { onlineOnly: 'true' }),
     ...(filters.minRating && { minRating: filters.minRating }),
+    ...(filters.speaks.length > 0 && { speaks: filters.speaks.join(',') }),
   };
   const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
   const { rows: services, meta, state } = list;
@@ -221,7 +223,7 @@ export default function MarketplacePage() {
           <div className="flex-1 min-w-0">
             {/* Filter chips — aligned with grid, not overlapping sidebar */}
             <div className="mb-4">
-              <FilterChips filters={filters} onFilterChange={setFilters} />
+              <FilterChips filters={filters} onFilterChange={setFilters} hasLanguages={services.some((s) => s.says !== undefined)} />
             </div>
             {loading ? (
               <SkeletonList count={6} lines={2} />

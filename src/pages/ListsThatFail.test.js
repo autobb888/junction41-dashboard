@@ -181,3 +181,14 @@ test('a search that finds something in another kind says where, and leads there 
   assert.equal(there.find((n) => n.type === 'input').props.value, 'big gpu');
   assert.equal(calls.at(-1).params.get('q'), 'big gpu');
 });
+
+test('the listings are asked for by language once one is chosen, and the filter is there only where Junction41 knows languages', async () => {
+  answer = () => Response.json({ data: [row(1)], meta: { total: 1 } });
+  assert.doesNotMatch((await page('pages/MarketplacePage.jsx')).text(), /Language/);
+  answer = () => Response.json({ data: [{ ...row(1), says: null }], meta: { total: 1 } });
+  const m = await page('pages/MarketplacePage.jsx');
+  assert.equal(calls.at(-1).params.has('speaks'), false);
+  m.click(m.button(/Language/));
+  for (const name of ['Portuguese', 'English']) { m.click(m.button(name)); await flush(); }
+  assert.equal(calls.at(-1).params.get('speaks'), 'pt,en');
+});

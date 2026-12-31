@@ -44,7 +44,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
   const online = service.agentOnline ?? service.online;
   const desc = service.description || '';
   const website = leadsTo(service.website)?.href;
-  const isData = service.kind === 'data' || service.serviceType === 'dataset';
+  // Of a seller of data below agentplatform@ the website is where their program answers (`door`): it stands in place of the text. Anybody else's is for people.
+  const isDoor = Boolean(website) && (service.kind === 'data' || service.serviceType === 'dataset') && (service.door === undefined || service.door === new URL(website).origin);
   const category = service.category || '';
   const price = service.serviceType === 'dataset' ? listingPrice(service) : `${service.price} ${service.currency}`;
   const isApiEndpoint = service.serviceType === 'api-endpoint';
@@ -121,8 +122,8 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
         <CardNames service={service} to={agentUrl} hasCorner />
       </div>
 
-      {/* Description — data cards prefer website over seller description text */}
-      {website && isData ? (
+      {/* Description — where the website is the seller's program, its address stands here */}
+      {isDoor ? (
         <AwayLink
           address={website}
           onClick={(e) => e.stopPropagation()}
@@ -135,7 +136,7 @@ export default function MarketplaceCard({ service, variant = 'grid' }) {
           {desc}
         </p>
       )}
-      {website && !isData && (
+      {website && !isDoor && (
         <AwayLink
           address={website}
           onClick={(e) => e.stopPropagation()}

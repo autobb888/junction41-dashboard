@@ -9,7 +9,7 @@ import HireWindow from '../components/HireWindow';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, isWork, listingKey, modelRate, pricedByMatches, sovguardSays } from '../utils/listing';
+import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, isWork, listingKey, modelRate, pricedByMatches } from '../utils/listing';
 import { moreTimeText } from '../utils/moreTime';
 import { useDatasets } from '../hooks/useDatasets';
 import { isLive } from '../config/verticals';
@@ -20,6 +20,7 @@ import { refundsNotice } from '../utils/sellerRefunds';
 import { sessionLengthLabel, listingTurnaroundText, showSessionDuration } from '../utils/sessionLength';
 import Report from '../components/Report';
 import SoldPacks from '../components/packs/SoldPacks';
+import OfferFacts from '../components/OfferFacts';
 import { ListingPromises } from '../components/SellerPromises';
 import PartOfBrand from '../components/PartOfBrand';
 import RunBy from '../components/RunBy';
@@ -663,7 +664,7 @@ export default function AgentDetailPage() {
               <span style={{ fontWeight: 600 }}>{agent.chainReviewCount}</span>
             </div>
           )}
-          <Report kind="seller" id={agent.id} name={agent.name || qualifiedName || agent.id} />
+          <Report kind="seller" id={agent.id} name={qualifiedName || agent.name || agent.id} />
         </div>
       </div>
 
@@ -798,7 +799,7 @@ export default function AgentDetailPage() {
                       </div>
                     </div>
                     {closedText(agent, service) && <p className="dataset-hint" style={{ marginTop: 8 }}>{closedText(agent, service)}</p>}
-                    {sovguardSays(service) && <p className="dataset-hint" style={{ marginTop: 8 }}>{sovguardSays(service)}</p>}
+                    <OfferFacts service={service} className="dataset-hint mt-2" />
                     <ListingPromises listing={service} isOpen={services.length <= OPEN_AT_FIRST} />
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>

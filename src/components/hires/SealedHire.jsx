@@ -10,7 +10,6 @@ import useSealedOrder from '../../hooks/useSealedOrder';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { localDay, localPassed } from '../../utils/date';
 import { listingPriceIn } from '../../utils/hirePrice';
-import { sovguardSays } from '../../utils/listing';
 import { listingName } from '../../utils/newOrder';
 import { payeeText } from '../../utils/payee';
 import { MOST } from '../../utils/ruleNumbers';
@@ -24,11 +23,13 @@ import ListingChanged from '../ListingChanged';
 import PaidDirectly from '../PaidDirectly';
 import Readers from '../Readers';
 import RunBy from '../RunBy';
+import OfferFacts from '../OfferFacts';
 import SellerPromises from '../SellerPromises';
 import RequestGone from '../RequestGone';
 import TimePicker from '../TimePicker';
 import { useToast } from '../Toast';
 import WalletRequest from '../WalletRequest';
+import { useSellerName } from '../../swam/useSellerName';
 import WarningBadge from '../WarningBadge';
 import { HelpersOrdered, HelpersSwitch } from './Helpers';
 import HireKey from './HireKey';
@@ -48,7 +49,7 @@ export default function SealedHire(props) {
   return user ? <HireOf key={user.verusId} user={user} {...props} /> : null;
 }
 
-function HireOf({ user, service, agent, onClose, onSuccess }) {
+function HireOf({ user, service, onClose, onSuccess }) {
   const addToast = useToast();
   // A phone's browser may drop the page while the wallet is in front, and the frame around the page can change. Then the page that comes anew
   // opens this window again. One that somebody closed stays closed.
@@ -59,7 +60,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
   const window_ = useDialog(aside);
   const title = useId();
   const seller = service.verusId;
-  const sellerName = `${agent?.name || service.agentName}@`;
+  const sellerName = useSellerName({ verusId: seller, name: service.qualifiedName });
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
   const stated = listingPriceIn(service, NATIVE_CURRENCY);
 
@@ -109,7 +110,7 @@ function HireOf({ user, service, agent, onClose, onSuccess }) {
                 <p>{service.description}</p>
                 <p className="dataset-hint">by {sellerName}<WarningBadge account={seller} warning={service.warning} name={sellerName} />{listingTurnaroundText(service) && ` · ${listingTurnaroundText(service)}`}</p>
                 {service.sellerPicks && <p>{SELLER_PICKS}</p>}
-                {sovguardSays(service) && <p>{sovguardSays(service)}</p>}
+                <OfferFacts service={service} className="" />
                 {sessionLengthLabel(service) && <p>{`${sessionLengthLabel(service)}.`} At the end the seller has 10 minutes to deliver, then the job closes as delivered for your review.</p>}
               </section>
               <RunBy runBy={runBy} says={false} />

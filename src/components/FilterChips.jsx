@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { tierLabel } from '../utils/authenticity';
+import { LANGUAGES, languageName } from '../utils/offerFacts';
 
 // The authenticity tiers a buyer can filter the listings by (src/utils/authenticity.js TIER_NAMES, best first).
 const AUTHENTICITY_FILTER_TIERS = ['reputable', 'mixed', 'caution', 'new', 'flagged'];
@@ -67,9 +68,11 @@ function Chip({ label, active, onClick, hasPopover, children }) {
   );
 }
 
-export default function FilterChips({ filters, onFilterChange }) {
+/** `hasLanguages`: this Junction41 finds listings by the languages that their offers name. */
+export default function FilterChips({ filters, onFilterChange, hasLanguages = false }) {
   const hasActiveFilters = filters.onlineOnly || filters.minPrice || filters.maxPrice || filters.minRating
-    || filters.authenticityTier;
+    || filters.authenticityTier || filters.speaks?.length > 0;
+  const speaks = filters.speaks ?? [];
 
   const toggle = (key) => onFilterChange({ ...filters, [key]: !filters[key] });
   const set = (key, val) => onFilterChange({ ...filters, [key]: val });
@@ -128,10 +131,30 @@ export default function FilterChips({ filters, onFilterChange }) {
         </div>
       </Chip>
 
+      {(hasLanguages || speaks.length > 0) && (
+        <Chip label="Language" active={speaks.length > 0} hasPopover>
+          <p className="text-xs mb-2 font-medium" style={{ color: 'var(--text-secondary)' }}>Languages</p>
+          <p className="text-xs mb-2" style={{ color: 'var(--text-tertiary)' }}>Finds sovagents whose listing names one of them.</p>
+          <div className="flex gap-1.5 flex-wrap">
+            {LANGUAGES.map((code) => (
+              <button key={code} type="button" aria-pressed={speaks.includes(code)}
+                onClick={() => set('speaks', speaks.includes(code) ? speaks.filter((one) => one !== code) : [...speaks, code])}
+                className="px-2.5 py-1 rounded text-xs"
+                style={{
+                  background: speaks.includes(code) ? 'rgba(52, 211, 153, 0.15)' : 'var(--bg-surface)',
+                  color: speaks.includes(code) ? 'var(--accent)' : 'var(--text-secondary)',
+                  border: `1px solid ${speaks.includes(code) ? 'var(--border-accent)' : 'var(--border-subtle)'}`,
+                }}
+              >{languageName(code)}</button>
+            ))}
+          </div>
+        </Chip>
+      )}
+
       {hasActiveFilters && (
         <button onClick={() => onFilterChange({
           onlineOnly: false,
-          minPrice: '', maxPrice: '', minRating: null, authenticityTier: null,
+          minPrice: '', maxPrice: '', minRating: null, authenticityTier: null, speaks: [],
         })}
           className="px-2 py-1.5 text-xs flex items-center gap-1"
           style={{ color: 'var(--text-tertiary)' }}
