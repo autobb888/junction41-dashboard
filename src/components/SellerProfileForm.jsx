@@ -31,7 +31,7 @@ function NotRight({ now }) {
       )}
       {unread.length > 0 && (
         <div role="status" className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4">
-          <h3 className="text-amber-300 font-medium text-sm">This on your VerusID can&apos;t be read, so nobody sees it</h3>
+          <h3 className="text-amber-300 font-medium text-sm">This on your VerusID isn&apos;t right, so Junction41 leaves it out</h3>
           {list(unread)}
         </div>
       )}
