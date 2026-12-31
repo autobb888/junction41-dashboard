@@ -36,7 +36,7 @@ test('the way into a rented computer: it comes by itself, two files on a click, 
   await news();
   const name = `j41-${p.hire.ref.slice(0, 8)}`;
   assert.ok(!text().includes(START));
-  assert.match(text(), new RegExp(`With a computer .*${name}\\.key Save ?${name}\\.known_hosts Save ?In the folder with both files, on Linux and macOS once before the first time: ?chmod 600 ${name}\\.key.*Then connect: ?ssh -i ${name}\\.key .*renter@box\\.example\\.org`));
+  assert.match(text(), new RegExp(`With a computer .*${name}\\.key Save ?${name}\\.known_hosts Save ?In the folder with both files, on Linux and macOS once before the first time: ?chmod 600 ${name}\\.key.*Then connect: ?ssh -F none -o IdentityFile=${name}\\.key -o IdentitiesOnly=yes .*renter@box\\.example\\.org`));
   assert.match(text(), /With a phone .*Host ?box\.example\.org.*Port ?2222.*User ?renter.*Fingerprint ?SHA256:[A-Za-z0-9+/]{43}.*The app shows a fingerprint the first time\. Go on only if it is this one\./);
   assert.doesNotMatch(text(), /"hostKey"|"at"|PRIVATE KEY|ssh-ed25519 A/, 'no JSON, and no key on the page');
   assert.match(text(), /Delivered.*The seller sent the way into the computer\. It stands under "Your machine"\./);

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useServer } from '../hooks/useServer';
+import { later } from '../utils/later';
 import { REASONS, reportThing } from '../utils/wanted';
 import { shown } from '../utils/visibleText';
-import Readers from './Readers';
+import Part from './Part';
 import WantedWindow from './wanted/WantedWindow';
+
+const Readers = later(() => import('./Readers')); // long, and only in this window
 
 /** The one form for telling Junction41 that something is wrong. `send(reason)` answers as the calls of utils/wanted.js do. */
 export function ReportWindow({ title, name, send, onClose }) {
@@ -31,7 +34,7 @@ export function ReportWindow({ title, name, send, onClose }) {
               </div>
             ))}
           </div>
-          <Readers kind="report" />
+          <Part><Readers kind="report" /></Part>
           {problem && <p role="alert" className="dataset-problem">{problem}</p>}
           <div className="dataset-check"><button type="button" className="btn-primary" disabled={busy} onClick={press}>{busy ? 'Sending…' : 'Send the report'}</button></div>
         </div>

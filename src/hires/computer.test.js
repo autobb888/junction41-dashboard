@@ -111,7 +111,7 @@ test('the way in: nothing before the seller sent it, then the command and what a
   assert.deepEqual([is.is, is.host, is.port, is.user, is.changedAt], ['there', 'box.example.org', 2222, 'renter', null]);
   assert.match(is.fingerprint, /^SHA256:[A-Za-z0-9+/]{43}$/);
   assert.equal(is.protect, `chmod 600 ${name}.key`);
-  assert.match(is.command, new RegExp(`^ssh -i ${name}\\.key .*StrictHostKeyChecking=yes.* -p 2222 renter@box\\.example\\.org$`));
+  assert.match(is.command, new RegExp(`^ssh -F none -o IdentityFile=${name}\\.key -o IdentitiesOnly=yes .*StrictHostKeyChecking=yes.* -p 2222 renter@box\\.example\\.org$`));
   assert.deepEqual(is.files, { key: `${name}.key`, host: `${name}.known_hosts` });
   assert.deepEqual(Object.keys(is).sort(), ['changedAt', 'command', 'files', 'fingerprint', 'host', 'is', 'port', 'protect', 'user']);
   assert.doesNotMatch(page(), /PRIVATE KEY|ssh-ed25519 [A-Za-z0-9+/]/, 'neither of the files');
