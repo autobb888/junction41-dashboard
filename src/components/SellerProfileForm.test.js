@@ -74,7 +74,7 @@ test('a VerusID that isn\'t right: which key, why, and who can mend it', () => {
 
 test('an address with a port that Junction41 doesn\'t ask is told, as Junction41 does: it stops data, a model and a skill, and work or a computer is hired all the same', () => {
   const read = (kind, says) => notRight(sellerNow(identity(kind, says)));
-  const PORT = "Where your program answers has a port that Junction41 doesn't ask: leave it out, or write 443.";
+  const PORT = "The address of your program has a number after a colon that Junction41 doesn't use: take it out, or write 443.";
   for (const kind of ['data', 'model', 'skill']) {
     const { stops, unread } = read(kind, { program: 'https://box.example:8443/j41' });
     assert.deepEqual([stops.map((s) => s.text), unread], [[PORT], []], kind);
@@ -84,7 +84,7 @@ test('an address with a port that Junction41 doesn\'t ask is told, as Junction41
     assert.deepEqual([stops, unread.map((s) => s.text)], [[], [`${PORT} This alone stops nobody from hiring you.`]], kind);
   }
   const { stops, unread } = read('data', { program: 'https://box.example', catalog: 'https://c.example:81' });
-  assert.deepEqual([stops, unread.map((s) => s.text)], [[], ["Where your catalog is has a port that Junction41 doesn't ask: leave it out, or write 443."]]);
+  assert.deepEqual([stops, unread.map((s) => s.text)], [[], ["The address of your catalog has a number after a colon that Junction41 doesn't use: take it out, or write 443."]]);
   for (const program of ['https://box.example', 'https://box.example:443/j41', 'https://box.example:80']) assert.deepEqual(read('data', { program }), { stops: [], unread: [] }, program);
 });
 
@@ -98,7 +98,7 @@ test('an address that no browser can read, and a wrong one of a sovagent', () =>
 
 test('a port that Junction41 doesn\'t ask is refused at its field before it is written, and one that stands there stops no other change', () => {
   const now = sellerNow(identity('data', { program: 'https://box.example' }));
-  const PORT = "Junction41 doesn't ask this port. Leave it out, or write 443.";
+  const PORT = 'Take the number after the colon out of the address (or write 443): Junction41 reaches a program only there.';
   assert.deepEqual(sellerUpdate({ ...now.before, program: 'https://box.example:8443' }, now), { field: 'program', error: PORT });
   assert.deepEqual(sellerUpdate({ ...now.before, catalog: 'https://box.example:99999' }, now).field, 'catalog');
   const there = sellerNow(identity('agent', { program: 'https://box.example:8443' }));
@@ -155,7 +155,7 @@ test('no field has a number or a word of ours in it, and nothing can be publishe
 test('what stops nobody from hiring stands in a box of its own, without that alarm', async () => {
   const m = await show(identity('agent', { program: 'https://box.example:8443' }));
   assert.equal(m.find((n) => n.props.role === 'alert'), undefined);
-  assert.match(m.text(), /This on your VerusID isn't right, so Junction41 leaves it out.*has a port that Junction41 doesn't ask.*This alone stops nobody from hiring you\..*Write it below/s);
+  assert.match(m.text(), /This on your VerusID isn't right, so Junction41 leaves it out.*has a number after a colon that Junction41 doesn't use.*This alone stops nobody from hiring you\..*Write it below/s);
   assert.doesNotMatch(m.text(), /Nobody can hire you: /);
 });
 
@@ -163,4 +163,27 @@ test('a refused one says so above the form', async () => {
   const m = await show(identity('data', {}, { 'listing.endpoints': writeEndpoints({ v: 1, program: 'https://box.example' }).replace(/^7b/, '5b') }));
   const alarm = m.find((n) => n.props.role === 'alert');
   assert.match(m.textOf(alarm), /Nobody can hire you: something on your VerusID isn't right.*Where your program answers isn't right.*listing\.endpoints.*Write it below/s);
+});
+
+test('the code to scan is made again for every change: one that stands there is never for something else than the form', async () => {
+  const m = await show(identity('data', { program: 'https://box.example' }));
+  const drawn = () => m.find((n) => n.props['data-qr']);
+  m.change(m.byLabel('Name *'), 'Alice Two');
+  m.click(m.button('Publish it'));
+  await flush();
+  assert.ok(drawn(), m.text());
+  m.change(m.byLabel('Name *'), 'Alice Three');
+  await flush();
+  assert.equal(drawn(), undefined);
+});
+
+test('no word on the form and in what isn\'t right that only a programmer knows', async () => {
+  const m = await show(identity('model', { program: 'https://box.example' }));
+  assert.match(m.text(), /The web address at which your program answers buyers\. Without it nobody can buy from you\./);
+  const { stops, unread } = notRight(sellerNow(identity('agent', {}, { 'listing.kind': hex('data'), 'listing.since': 'zz', 'listing.payaddress': hex('box') })));
+  const says = [...stops, ...unread].map((s) => s.text).join(' ');
+  assert.match(says, /it says something else than the ending of your name, and the ending counts/);
+  assert.match(says, /it has to be a VerusID's address \(starts with i\) or a wallet address \(starts with R\)/);
+  assert.match(says, /From when your offers count/);
+  assert.doesNotMatch(says, /\bparent\b|\bport\b|i-address/);
 });

@@ -17,7 +17,7 @@ import Readers from '../components/Readers';
 import { REASONS } from '../utils/wanted';
 import { asSeller, readsNewOrder } from '../utils/sellerReads';
 import { useServer } from '../hooks/useServer';
-import { ownKind } from '../utils/sellerProfile';
+import { kindOfMe } from '../utils/sellerProfile';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -32,7 +32,7 @@ const CATEGORIES = [
   'Other',
 ];
 
-const OFFERS_BY_PROGRAM = 'What you sell stands on your VerusID as offers, and only those count. Your dispatcher writes them: j41-dispatcher offer set for a new one or a change, and j41-dispatcher offer retire to take one away.';
+const OFFERS_BY_PROGRAM = 'You can\'t change what you sell on this page. It stands on your VerusID as offers, and only those count. Your dispatcher writes them: j41-dispatcher offer set for a new one or a change, and j41-dispatcher offer retire to take one away.';
 
 /** The window over the page that the form is in. */
 function FormWindow({ title, onClose, children }) {
@@ -79,7 +79,13 @@ export default function MyServicesPage() {
   // request for their hires, and whoever has none yet has no reason to look at that list.
   const server = useServer();
   // What stands on the VerusID as offers only the seller's program writes: Junction41 refuses every form of this page for it.
-  const sellsOffers = ownKind(user) !== null;
+  const [kind, setKind] = useState(); // null: their name stands below none of the five
+  const sellsOffers = Boolean(kind);
+  useEffect(() => {
+    let left = false;
+    kindOfMe(user).then((is) => { if (!left) setKind(is); });
+    return () => { left = true; };
+  }, [user]);
   const isSelling = services.some((s) => s.status === 'active');
   useEffect(() => {
     if (isSelling && readsNewOrder(server)) fetch(`${API_BASE}/v1/me/jobs?role=seller&limit=1`, { credentials: 'include', ...asSeller(server), method: 'GET' }).catch(() => {});
@@ -207,7 +213,7 @@ export default function MyServicesPage() {
     }
   }
 
-  if (loading) {
+  if (loading || kind === undefined) {
     return (
       <div role="status" aria-label="Loading">
         <SkeletonList count={3} lines={2} />

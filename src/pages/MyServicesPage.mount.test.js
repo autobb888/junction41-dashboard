@@ -30,6 +30,7 @@ let listings;
 let datasets; // of this seller, for sale
 let meta; // what comes beside the listings
 let onChain; // more keys on the VerusID
+let parent; // and below whom it stands
 let mounted;
 beforeEach(() => {
   calls = [];
@@ -38,8 +39,9 @@ beforeEach(() => {
   datasets = [];
   mounted = [];
   globalThis.__forms = [];
-  globalThis.__name = undefined;
+  globalThis.__name = 'alice.agentplatform';
   onChain = {};
+  parent = undefined;
   globalThis.__toasts = [];
   globalThis.document = { activeElement: null, addEventListener(type, fn) { if (type === 'keydown') keys.push(fn); }, removeEventListener(type, fn) { keys = keys.filter((k) => k !== fn); }, body: { style: {} } };
   keys = [];
@@ -49,7 +51,7 @@ beforeEach(() => {
     if (u.endsWith('/v1/me/services')) return { ok: true, status: 200, json: async () => ({ data: listings, meta }) };
     if (u.includes('/v1/datasets?')) return { ok: true, status: 200, json: async () => ({ data: datasets, nextCursor: null }) };
     if (u.endsWith('/v1/me/identity')) {
-      return { ok: true, status: 200, json: async () => ({ data: { decoded: { contentmultimap: {
+      return { ok: true, status: 200, json: async () => ({ data: { parent, decoded: { contentmultimap: {
         'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot'),
         'agentplatform::agent.services (agent.services)': dd(JSON.stringify([{ name: 'Review', status: 'active', pricing: [{ currency: 'VRSCTEST', amount: '5' }], turnaround: '2 hours' }])), ...onChain,
       } } } }) };
@@ -278,7 +280,7 @@ test('below the parent of a kind only the dispatcher writes what is sold: no for
     listings = some;
     globalThis.__name = 'alice.sovagent';
     const m = await mountPage();
-    assert.match(m.text(), /Your dispatcher writes them: j41-dispatcher offer set/);
+    assert.match(m.text(), /You can't change what you sell on this page\. .*Your dispatcher writes them: j41-dispatcher offer set/);
     assert.ok(!m.hosts().some((n) => n.type === 'button' && /Add Service|Edit on chain/.test(m.textOf(n))));
     m.unmount();
     globalThis.__name = 'alice.agentplatform';
@@ -296,4 +298,36 @@ test('who sells by offers below another parent hears it before a form opens', as
   await flush();
   assert.match(m.text(), /Your dispatcher writes them: j41-dispatcher offer set/);
   assert.equal(m.find((n) => n.props['data-testid'] === 'on-chain-form'), undefined);
+});
+
+test('a session that can\'t say the whole name: the VerusID itself tells whether its offers come from the dispatcher', async () => {
+  for (const name of [null, 'iSeller', 'alice']) {
+    globalThis.__name = name;
+    parent = 'iHHW5Pa6QkZRJBdEqJTcP4BZ3ZC5v4pRjL';
+    const m = await mountPage();
+    assert.match(m.text(), /Your dispatcher writes them: j41-dispatcher offer set/, String(name));
+    assert.ok(!m.hosts().some((n) => n.type === 'button' && /Add Service|Edit on chain/.test(m.textOf(n))));
+    m.unmount();
+    parent = 'iMJbDy8t8sK9PGKmgK7WMHZr5dn7sTwMZG';
+    const other = await mountPage();
+    assert.ok(other.button('+ Add Service'));
+    other.unmount();
+  }
+  for (const name of ['alice.sovagent', 'alice.agentplatform']) {
+    [globalThis.__name, calls] = [name, []];
+    (await mountPage()).unmount();
+    assert.ok(!calls.some((c) => c.url.endsWith('/v1/me/identity')), `${name} says it, and the node isn't asked`);
+  }
+  const { fetch } = globalThis;
+  globalThis.__name = null;
+  let tells;
+  globalThis.fetch = async (url, init) => { if (String(url).endsWith('/v1/me/identity')) await new Promise((r) => { tells = r; }); return fetch(url, init); };
+  parent = 'iHHW5Pa6QkZRJBdEqJTcP4BZ3ZC5v4pRjL';
+  const waits = await mountPage();
+  assert.doesNotMatch(waits.text(), /Add Service/, 'no form before it is known whose it is');
+  tells();
+  await flush();
+  assert.match(waits.text(), /j41-dispatcher offer set/);
+  globalThis.fetch = async (url, init) => (String(url).endsWith('/v1/me/identity') ? { ok: false, status: 503, json: async () => ({ error: { message: 'later' } }) } : fetch(url, init));
+  assert.match((await mountPage()).text(), /Solo/, 'the listings are there though the node is away');
 });

@@ -2,12 +2,20 @@
 // SDK's own functions (src/account), as Junction41 does it: what is refused there is refused here first. The offers aren't in it: the seller's program writes those.
 import { AccountError, isProgramMissing, readSellerContent, sellerContent } from '../account/index.ts';
 import { kindOfParent, keyAddress } from '../keys/index.ts';
+import { apiFetch } from './api.js';
 import { NETWORK } from './currency.js';
+import { readSoon } from './said.js';
 
 const KEYS = ['listing.kind', 'listing.since', 'listing.displayname', 'listing.description', 'listing.status', 'listing.payaddress', 'listing.endpoints', 'listing.profile.website', 'listing.profile.tags', 'listing.sealkeys', 'listing.offer'];
 
 /** What the one that is signed in sells, by their name alone. Null: their name stands below none of the five. */
 export const ownKind = (user) => (user?.identityName ? kindOfParent(user.identityName, NETWORK) : null);
+/** The same, read from the VerusID where the session doesn't have the whole name (Junction41 couldn't ask the chain when they signed in). Null too when it can't be read. */
+export async function kindOfMe(user) {
+  if (user?.identityName?.includes('.')) return ownKind(user);
+  const { data } = await readSoon((within) => apiFetch('/v1/me/identity', within));
+  return data?.parent ? kindOfParent(data.parent, NETWORK) : null;
+}
 
 /** Junction41 asks a seller's program at no other port (https has 443 by itself). The form of the address takes any. */
 const PORTS_ASKED = ['', '80'];
@@ -79,26 +87,27 @@ export function sellerUpdate(form, { before, parent, kind }) {
     return { field, error: HAS_TO_BE[field] };
   }
   const fault = portFault(profile);
-  if (fault) return { field: fault, error: "Junction41 doesn't ask this port. Leave it out, or write 443." };
+  if (fault) return { field: fault, error: 'Take the number after the colon out of the address (or write 443): Junction41 reaches a program only there.' };
   return Object.keys(profile).length ? { body: { kind: 'profile', profile } } : { isSame: true };
 }
 
 const CALLED = {
-  'listing.displayname': 'Your name', 'listing.description': 'Your description', 'listing.status': 'Whether you can be hired', 'listing.payaddress': 'The address that buyers pay to', 'listing.since': 'The block from which your offers count',
+  'listing.displayname': 'Your name', 'listing.description': 'Your description', 'listing.status': 'Whether you can be hired', 'listing.payaddress': 'The address that buyers pay to', 'listing.since': 'From when your offers count',
   'listing.endpoints': 'Where your program answers', 'listing.profile.website': 'Your website', 'listing.profile.tags': 'Your tags', 'listing.kind': 'What you sell', 'listing.sealkeys': 'Whether your program takes sealed hires',
 };
 const NOT_RIGHT = {
   'listing.displayname': 'it has to be 1 to 64 characters, on one line', 'listing.description': 'it can have at most 1,000 characters', 'listing.status': 'it has to be one of active, invite and inactive',
-  'listing.payaddress': 'it has to be an i-address or an R-address', 'listing.since': 'it has to be the number of a block', 'listing.endpoints': 'it has to be a web address with https:// in front',
-  'listing.profile.website': 'it has to be a web address with https:// in front', 'listing.profile.tags': 'it has to be a list of up to 20 short words', 'listing.kind': 'it says something else than the parent of your name, and the parent counts',
+  'listing.payaddress': 'it has to be a VerusID\'s address (starts with i) or a wallet address (starts with R)', 'listing.since': 'it has to be the number of a block', 'listing.endpoints': 'it has to be a web address with https:// in front',
+  'listing.profile.website': 'it has to be a web address with https:// in front', 'listing.profile.tags': 'it has to be a list of up to 20 short words', 'listing.kind': 'it says something else than the ending of your name, and the ending counts',
   'listing.sealkeys': 'nobody knows this word',
 };
 const BY_FORM = [...Object.keys(FIELD), 'listing.endpoints'];
 /** One key that isn't right, in words: { key, text, byForm }. `byForm`: the form mends it; anything else only the seller's program can write. */
 function said(key, wrong) {
   const isThere = wrong.find((w) => w.key === key);
-  const called = key === 'listing.endpoints' && isThere?.field.startsWith('catalog') ? 'Where your catalog is' : CALLED[key] ?? key;
-  const why = !isThere ? "isn't there" : isThere.field.endsWith('.port') ? "has a port that Junction41 doesn't ask: leave it out, or write 443"
+  const [ofCatalog, hasNumber] = [key === 'listing.endpoints' && isThere?.field.startsWith('catalog'), isThere?.field.endsWith('.port')];
+  const called = hasNumber ? `The address of your ${ofCatalog ? 'catalog' : 'program'}` : ofCatalog ? 'Where your catalog is' : CALLED[key] ?? key;
+  const why = !isThere ? "isn't there" : hasNumber ? "has a number after a colon that Junction41 doesn't use: take it out, or write 443"
     : `isn't right: ${isThere.field === 'checksum' ? 'a letter in it is mistyped' : NOT_RIGHT[key]}`;
   return { key, text: `${called} ${why}.`, byForm: BY_FORM.includes(key) };
 }

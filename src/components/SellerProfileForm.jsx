@@ -86,7 +86,7 @@ export default function SellerProfileForm({ now, onDone }) {
         </div>
         {field('profile.website', 'Website', 'For people. No program uses it.', { placeholder: 'https://', inputMode: 'url' })}
         {field('profile.tags', 'Tags', 'Up to 20 words with a comma between them.')}
-        {has.program && field('program', has.needsProgram ? 'Where your program answers *' : 'Where your program answers', has.needsProgram ? 'The address of your dispatcher. Without it nobody can buy from you.' : 'The address of your dispatcher.', { placeholder: 'https://', inputMode: 'url' })}
+        {has.program && field('program', has.needsProgram ? 'Where your program answers *' : 'Where your program answers', `The web address at which your program answers buyers.${has.needsProgram ? ' Without it nobody can buy from you.' : ''}`, { placeholder: 'https://', inputMode: 'url' })}
         {has.catalog && field('catalog', 'Where your catalog is', "Only if your program doesn't hand it out itself.", { placeholder: 'https://', inputMode: 'url' })}
       </div>
       <IdentityUpdatePhone target={ask} version={JSON.stringify(form)} disabled={Boolean(update.isSame)} title="Write it on your VerusID" note={FOR_EVER} buttonLabel="Publish it" onDone={onDone} />
