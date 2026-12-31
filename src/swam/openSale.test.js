@@ -80,6 +80,9 @@ test('from the order to the yes: what was ordered, both payments by what the ord
   await news();
   assert.equal(p.hire.status, 'completed');
   assert.match(text(), /Your data is open/, 'what is open stays');
+  const sent = p.server.asked.filter(({ method }) => method !== 'GET').map((c) => JSON.stringify([c.path, c.body]));
+  assert.ok(sent.length > 1 && !sent.some((c) => /movies|Film 1|"rank"/.test(c)), 'nothing that was sent says what was bought');
+  assert.ok(!p.server.asked.some(({ path }) => path.includes('movies')), 'and no address that was asked for');
 });
 
 test('nobody pays before the seller\'s list was held against the order, and never by what Junction41 says', async () => {
