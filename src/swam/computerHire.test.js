@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { sellerKit } from '../test-utils/hireSeller.js';
 import { hirePage } from '../test-utils/hirePage.js';
+import { tinyIdb } from '../test-utils/tinyIdb.js';
 
 const p = hirePage();
 const { news, text, button, press, asked, later } = p;
@@ -27,6 +28,7 @@ async function saves(names) {
   return [saved, await Promise.all(blobs.map((blob) => blob.text()))];
 }
 
+const YES_ENDS = /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./;
 const hostFiles = () => [...new Set(text().match(/j41-[0-9a-f]{8}-[0-9a-f]{8}\.known_hosts/g))];
 
 test('the way into a rented computer: it comes by itself, two files on a click, the command, and what somebody with only a phone types and compares', async () => {
@@ -136,9 +138,32 @@ test('a rented computer is no work: nothing on its page calls it that', async ()
   await news();
   assert.ok(button('Accept what you got') && button('Open a dispute'));
   assert.doesNotMatch(text(), /\bwork\b/i, text());
+  assert.match(button('Accept what you got').props.className, /btn-secondary/, 'nobody has to press it to get into the computer');
   await press('Accept what you got');
+  assert.match(text(), YES_ENDS);
   await press('Go on with your phone');
   assert.match(text(), /You accept what you got\./);
+});
+
+test('the yes to a rented computer is never one press: that it ends the rental is said first, also where no review goes along or no key is here', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  p.hire.view = { withinBrand: true };
+  await news();
+  await press('Accept what you got');
+  assert.match(text(), YES_ENDS);
+  assert.doesNotMatch(text(), /stars/, 'within one brand there is no review');
+  assert.deepEqual(p.server.asked.filter((a) => a.path.endsWith('/challenge') && JSON.parse(a.body).action === 'complete'), []);
+  await press('Go on with your phone');
+  assert.match(text(), /You accept what you got\./);
+
+  await p.restart();
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  p.m.unmount();
+  await p.page(tinyIdb());
+  await press('Accept what you got');
+  assert.match(text(), YES_ENDS);
 });
 
 test('more time for a computer that runs: the way to it stands on its page, by the button and by /time', async () => {
@@ -154,6 +179,21 @@ test('more time for a computer that runs: the way to it stands on its page, by t
   await later(5_000);
   assert.match(text(), /You asked for more time, for 2 VRSCTEST\. The seller hasn't answered yet\./);
   assert.match(text(), /Host ?box\.example\.org/, 'and the way in stays');
+});
+
+test('a computer that a program rented: its way in is with that program, and no page here will ever open it', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  p.m.unmount();
+  await p.page(tinyIdb());
+  assert.match(text(), /The way in is sealed\. It stands here once this hire is open in this browser\./);
+  p.hire.view = { hire: { text: p.hire.body.line, signature: p.hire.signature, form: 'signmessage' } };
+  p.m.unmount();
+  await p.page(tinyIdb());
+  assert.match(text(), /The program that made this hire has the way in\./);
+  assert.doesNotMatch(text(), /once this hire is open in this browser/);
+  assert.match(text(), YES_ENDS, 'the yes stands here too');
+  assert.match(button('Confirm Complete').props.className, /btn-secondary/);
 });
 
 test('in a dispute the way in stays, and through the relay it says why there is none', async () => {

@@ -20,7 +20,7 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { isNegativeJobOutcome, offersReview } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
-import { isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
+import { isRental, isSealed, refusalText, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
@@ -570,6 +570,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
             {/* Buyer actions */}
             {/* The list does not read the seller's count. */}
             {isBuyer && job.status === 'delivered' && deliveryWords(job)?.before && <p className="dataset-first">{deliveryWords(job).before} Its page says if there are any, and how to open them.</p>}
+            {isBuyer && job.status === 'delivered' && isRental(job) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
             {isBuyer && job.status === 'delivered' && !signPanel && (
               <button
                 onClick={() => {
@@ -581,7 +582,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
                   setSignatureInput('');
                 }}
                 disabled={loading}
-                className="btn-primary text-sm"
+                className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
               >
                 Confirm Complete
               </button>

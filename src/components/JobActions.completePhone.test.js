@@ -392,3 +392,17 @@ test('the panel is a phone-signing screen: it names the switch, and its requests
   assert.doesNotMatch(src, /fetch\(/);
   assert.match(fs.readFileSync('src/hooks/useCompletePhone.js', 'utf8'), /from '\.\.\/utils\/completePhone'/);
 });
+
+test('the yes to a rented computer ends the rental, and that stands beside both ways to it before anybody presses one', async () => {
+  const ENDS = /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./;
+  const m = await mountActions({ job: job({ serviceType: 'gpu-rental' }), onUpdate() {} });
+  assert.match(m.text(), ENDS);
+  assert.match(m.button('Confirm Complete').props.className, /btn-secondary/);
+  m.click(m.button('Confirm with Verus Mobile'));
+  assert.match(m.text(), ENDS);
+  const work = await mountActions({ job: job(), onUpdate() {} });
+  assert.doesNotMatch(work.text(), /rental/);
+  assert.match(work.button('Confirm Complete').props.className, /btn-primary/);
+  const seller = await mountActions({ job: job({ serviceType: 'gpu-rental', buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });
+  assert.doesNotMatch(seller.text(), ENDS);
+});

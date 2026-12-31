@@ -38,7 +38,7 @@ import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearN
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
-import { isRental, isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
+import { isRental, isSealed, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
@@ -1026,6 +1026,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
         {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
+        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && isRental(job) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
         {isBuyer && !bySteps && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button
@@ -1038,7 +1039,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
                 setSignatureInput('');
               }}
               disabled={loading}
-              className="btn-primary text-sm"
+              className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
             >
               Confirm Complete
             </button>

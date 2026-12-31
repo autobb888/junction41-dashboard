@@ -114,3 +114,12 @@ test('a delivered dataset hire in the list: open the rows before you confirm; th
   routes.length = 0;
   assert.doesNotMatch((await mountList('delivered')).text(), /any rows/);
 });
+
+test('a rented computer in the list: what the yes does stands there first, and it has no first colour', async () => {
+  const m = await mountList('delivered', { serviceType: 'gpu-rental' });
+  assert.match(m.text(), /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./);
+  assert.match(m.button('Confirm Complete').props.className, /btn-secondary/);
+  routes = [];
+  const work = await mountList('delivered');
+  assert.doesNotMatch(work.text(), /rental/);
+});

@@ -5,13 +5,14 @@ import { useSealedSteps } from '../../hooks/useSealedSteps';
 import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
+import { shortTime } from '../../utils/date';
 import { saidOf } from '../../utils/goods';
 import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
 import { payeeText, upperFirst } from '../../utils/payee';
 import { keyIsNeeded } from '../../utils/saleCheck';
 import { isSale } from '../../utils/saleStage';
-import { gotText, refusalText } from '../../utils/sealedHire';
+import { gotText, isRental, refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
 import RequestGone from '../RequestGone';
 import { useToast } from '../Toast';
@@ -104,7 +105,8 @@ function WithoutKey({ job, got, can, isOpen, onStep }) {
           {can.dispute_withdraw && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute_withdraw')}>Take your dispute back</button>}
         </div>
         {can.dispute && isSale(job) && <p>{canDispute ? saidOf(job.sale, 'Without the key nobody checks the data for you, and the seller can reject the dispute.')
-          : 'The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one.'}</p>}
+          : 'The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one. '
+            + `Open this hire here with one scan of the wallet that you ordered with. You can open a dispute until ${shortTime(job.sale.partsExpireAt)}.`}</p>}
         <p>Say it only if no wallet and no browser opens this hire any more. The seller is told, and you can&apos;t take it back. A dispute and a refund go on, without words.</p>
         <button type="button" className="btn-secondary text-sm" onClick={() => onStep('keys_lost')}>Tell the seller that the keys are lost</button>
       </div>
@@ -176,7 +178,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const takesReview = canLeaveReview(job) && !review?.isThere;
   function start(action) {
     setRefused(null);
-    if (action === 'complete' ? takesReview : isOpen && FORMS[action]) setForm(action);
+    if (action === 'complete' ? takesReview || isRental(job) : isOpen && FORMS[action]) setForm(action); // the yes to a rental ends it, so that is said first
     else step.ask({ action });
   }
   useEffect(() => {
@@ -211,7 +213,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest got={got} request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
-          : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
+          : Form ? <Form job={job} takesReview={takesReview} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
             : isLocked ? <WithoutKey job={job} got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>
@@ -220,7 +222,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
                   {offer && <Offer answer={offer} isBusy={isBusy} onYes={() => step.ask({ action: 'rework_accept' })} onNo={() => sayNo('/dispute/rework-decline')} />}
                   {mine.map(({ id, what, amount }) => <p key={id} role="status">{`You asked for ${what === 'time' ? 'more time' : 'a higher price'}, for ${amount} ${NATIVE_CURRENCY}. The seller hasn't answered yet.`}</p>)}
                   <div className="step-buttons">
-                    {can.complete && <button type="button" className="btn-primary text-sm" onClick={() => start('complete')}>{`Accept ${got}`}</button>}
+                    {can.complete && <button type="button" className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`} onClick={() => start('complete')}>{`Accept ${got}`}</button>}
                     {can.time && !hire.isLostThere && mine.length === 0 && <button type="button" className="btn-secondary text-sm" onClick={() => start('more')}>Ask for more time</button>}
                     {can.dispute && <button type="button" className="btn-danger text-sm" onClick={() => start('dispute')}>Open a dispute</button>}
                     {can.dispute_withdraw && <button type="button" className="btn-secondary text-sm" onClick={() => start('dispute_withdraw')}>Take your dispute back</button>}

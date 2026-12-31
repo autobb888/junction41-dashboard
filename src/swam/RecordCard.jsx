@@ -82,7 +82,8 @@ function endWords(job) {
 /** A rented computer. The login of a sealed one is in the hire; Junction41 has only those of hires from before. */
 function Machine({ job, hire }) {
   if (!isSealed(job)) return <GpuRentalAccess jobId={job.id} />;
-  return hire?.is === 'open' ? <ComputerAccess job={job} hire={hire} /> : <Result>The way in is sealed. It stands here once this hire is open in this browser.</Result>;
+  if (hire?.is === 'open') return <ComputerAccess job={job} hire={hire} />;
+  return <Result>{hire?.byProgram ? 'The program that made this hire has the way in.' : 'The way in is sealed. It stands here once this hire is open in this browser.'}</Result>;
 }
 
 /** What came with the delivery of a sealed hire: what its seller signed for, or why it doesn't count. Null while it isn't open here. */
