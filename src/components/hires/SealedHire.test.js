@@ -280,23 +280,21 @@ test('"Change it" brings the words back, and what the phone does afterwards orde
 });
 
 test('the phone was faster than "Change it": the hire is there, and the page says so, also if the window is closed already', async () => {
-  const { fetch } = globalThis;
   for (const isClosed of [false, true]) {
+    let pressed = 0;
     const m = isClosed ? await open() : await withKey();
     await m.type(WORDS);
     await m.order();
     await server.phoneSigns('a buyer');
-    globalThis.fetch = async (url, init) => {
-      const res = await fetch(url, init);
-      if (!/sealed-consent\/confirm$/.test(url)) return res;
-      m.click(m.button('Change it')); // the hire is made, and this page doesn't know it yet
+    server.change['POST /v1/jobs/sealed-consent/confirm'] = async () => { // the order is on its way to Junction41, and nobody here knows yet what comes of it
+      pressed += 1;
+      m.click(m.button('Change it'));
       if (isClosed) m.unmount();
       await settle();
-      return res;
     };
     await later(3000);
-    globalThis.fetch = fetch;
-    assert.deepEqual([server.hires.size, hired.length], [1, 1], String(isClosed));
+    await settle();
+    assert.deepEqual([pressed, server.hires.size, hired.length], [1, 1, 1], String(isClosed));
     hired.length = 0;
     server.hires.clear();
   }
