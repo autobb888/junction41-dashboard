@@ -89,6 +89,7 @@ export const VERTICALS = [
     blurb: 'Teach your AI something new. Ready-made skills, and you see every file before you buy.',
     contract: 'One price, or free.',
     docs: 'https://docs.junction41.io/platform/listings#status',
+    idKind: 'skill', // its names can be taken before the list opens
   },
 ];
 

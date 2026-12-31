@@ -8,6 +8,9 @@ import { ID_KINDS } from '../config/verticals';
 import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, walletProtocolOptions } from '../utils/walletProtocol';
 import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
 import { provisionErrorMessage } from '../utils/provisionError';
+import MoreNames from '../components/names/MoreNames';
+import { NamesBeside, NamesNow } from '../components/names/NamesBeside';
+import { askedKinds, codeNow, isOnItsWay, isOwnName, namesFrom, parentOf, statusQuery, wholeName, whyNoTick } from '../utils/newName';
 import rules from '../rules/defaults.json';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -23,37 +26,49 @@ const STEPS = [
   { num: 4, title: 'Done!', desc: 'Your identity is ready to use' },
 ];
 
+const LABEL = Object.fromEntries(ID_KINDS.map((v) => [v.idKind, v.label]));
+const ASK_MS = 5000; // how often the page asks how far a name is
+
 const KIND_ACCENT = {
   agent:   { color: 'var(--accent)', border: 'rgba(52,211,153,0.45)', bg: 'rgba(52,211,153,0.08)' },
   compute: { color: '#38BDF8',       border: 'rgba(56,189,248,0.45)',  bg: 'rgba(56,189,248,0.08)' },
   data:    { color: '#A78BFA',       border: 'rgba(167,139,250,0.45)', bg: 'rgba(167,139,250,0.08)' },
   model:   { color: '#F472B6',       border: 'rgba(244,114,182,0.45)', bg: 'rgba(244,114,182,0.08)' },
+  skill:   { color: '#F59E0B',       border: 'rgba(245,158,11,0.45)',  bg: 'rgba(245,158,11,0.08)' },
   general: { color: '#94A3B8',       border: 'rgba(148,163,184,0.45)', bg: 'rgba(148,163,184,0.10)' },
 };
+
+/** Why there is no name, by the answer of POST /v1/onboard. Who asked for several reads the reason of each. */
+const noNames = ({ message, names }) => [message || 'Registration failed', ...(names ?? []).filter((n) => n.message).map((n) => `${n.identity ?? LABEL[n.kind] ?? n.kind}: ${n.message}`)].join(' ');
 
 export default function GetIdPage() {
   const { setShowAuthModal } = useAuth();
   const [step, setStep] = useState(1);
   const [name, setName] = useState('');
   const [kind, setKind] = useState('agent');
-  const [hostingKinds, setHostingKinds] = useState(null); // { agent: { parent, open }, ... }
+  // Below which parent the next name of each kind stands, as the server says it: { agent: { parent, open }, … }. 'none': it didn't answer.
+  const [hostingKinds, setHostingKinds] = useState(null);
+  const [versionTurn, setVersionTurn] = useState(0);
+  const [ticked, setTicked] = useState([]); // the other kinds that the same name is wanted for
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Primary (Verus Mobile) flow: signed provisioning QR + on-chain poll.
-  const [prov, setProv] = useState(null); // { challengeId, name, identity, deeplink, qrDataUrl, expiresAt }
+  const [prov, setProv] = useState(null); // { challengeId, name, kind, identity, names, deeplink, qrDataUrl, expiresAt }
+  const [came, setCame] = useState(null); // what came of that code so far (codeNow), and whether it has run out
   // 'genreq' is Verus Mobile 1.1. 'legacy' is the older claim QR, until 2027-01-15.
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
-  const [result, setResult] = useState(null); // { status, identity, iAddress, funded? }
+  const [result, setResult] = useState(null); // { status, identity, iAddress, names, funded? }
 
   // Manual (CLI / Desktop) fallback — the legacy /v1/onboard challenge-sign flow.
   const [manualMode, setManualMode] = useState(false);
   const [manualPhase, setManualPhase] = useState('address'); // 'address' | 'sign'
   const [address, setAddress] = useState('');
   const [pubkey, setPubkey] = useState('');
-  const [pollStatus, setPollStatus] = useState('');
-  // Live name availability for step 2: 'idle' | 'checking' | 'available' | 'taken' | 'invalid' | 'error'
-  const [availability, setAvailability] = useState({ state: 'idle', reason: null });
+  const [onboarding, setOnboarding] = useState(null); // the number of a registration that was begun by hand
+  const [pollStatus, setPollStatus] = useState({}); // how far it is: { status, waits }
+  // Live name availability for step 2: 'idle' | 'checking' | 'known' (then `names` has an answer for each whole name) | 'error'
+  const [availability, setAvailability] = useState({ state: 'idle', names: {} });
 
   // Every step begins at the top of the page: the button that leads to it stands far down.
   const shownStep = useRef(step);
@@ -64,49 +79,54 @@ export default function GetIdPage() {
   }, [step]);
 
   const addressValid = /^R[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
-  const parentName = hostingKinds?.[kind]?.parent || 'agentplatform@';
-  const kindOpen = (k) => hostingKinds?.[k]?.open !== false;
+  const kinds = hostingKinds === 'none' ? null : hostingKinds;
+  const parentName = parentOf(kinds, kind);
+  const typed = name.trim().toLowerCase();
+  const full = parentName && wholeName(typed || 'yourname', parentName);
+  const isOpenKind = (k) => !kinds || parentOf(kinds, k) !== null;
 
   useEffect(() => {
     let cancelled = false;
     fetch(`${API_BASE}/v1/version`)
       .then((r) => r.json())
-      .then((data) => {
-        if (!cancelled && data?.hosting?.kinds) setHostingKinds(data.hosting.kinds);
-      })
-      .catch(() => {});
+      .then((data) => { if (!cancelled) setHostingKinds(data?.hosting?.kinds ?? 'none'); })
+      .catch(() => { if (!cancelled) setHostingKinds('none'); });
     return () => { cancelled = true; };
-  }, []);
+  }, [versionTurn]);
 
   // Debounced availability check — tells the user a name is taken BEFORE they scan,
   // instead of failing at the callback. Authoritative re-check happens server-side.
+  // Asked for several kinds, the server answers for each whole name; one from before reads only `kind`.
+  const asked = askedKinds(kinds, kind).join(',');
   useEffect(() => {
     if (step !== 2) return;
-    const n = name.trim().toLowerCase();
-    if (n.length < 3) { setAvailability({ state: 'idle', reason: null }); return; }
-    setAvailability({ state: 'checking', reason: null });
+    if (typed.length < 3 || !parentName) { setAvailability({ state: 'idle', names: {} }); return; }
+    setAvailability({ state: 'checking', names: {} });
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/v1/onboard/provision/available?name=${encodeURIComponent(n)}&kind=${encodeURIComponent(kind)}`);
+        const query = new URLSearchParams({ name: typed, kind, ...(asked.includes(',') && { kinds: asked }) });
+        const res = await fetch(`${API_BASE}/v1/onboard/provision/available?${query}`);
         const data = await res.json();
         if (cancelled) return;
-        if (res.ok && data?.data) {
-          if (data.data.available) setAvailability({ state: 'available', reason: null });
-          else setAvailability({ state: data.data.reason === 'taken' ? 'taken' : 'invalid', reason: data.data.reason });
-        } else {
-          setAvailability({ state: 'error', reason: null });
-        }
+        if (res.ok && data?.data) setAvailability({ state: 'known', names: namesFrom(data.data, wholeName(typed, parentName)) });
+        else setAvailability({ state: 'error', names: {} });
       } catch {
-        if (!cancelled) setAvailability({ state: 'error', reason: null });
+        if (!cancelled) setAvailability({ state: 'error', names: {} });
       }
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [name, step, kind]);
+  }, [typed, step, kind, asked, parentName]);
+  const mainAnswer = availability.state === 'known' ? availability.names[full] ?? null : null;
 
   // Block Continue on a known-bad name; allow on available, or on a check error
   // (the server re-checks at /challenge, so a flaky check endpoint shouldn't trap the user).
-  const nameUsable = name.trim().length >= 3 && (availability.state === 'available' || availability.state === 'error');
+  const nameUsable = typed.length >= 3 && (mainAnswer?.state === 'free' || availability.state === 'error');
+  // Those that are ticked and that can be had. A tick stays while another kind is looked at, so it's judged here.
+  const beside = ticked.filter((other) => other !== kind && parentOf(kinds, other) && !whyNoTick(kinds, kind, ticked.filter((k) => k !== kind), other)
+    && (availability.names[wholeName(typed, parentOf(kinds, other))]?.state ?? 'free') === 'free');
+  /** For whom the name is asked: `kinds` only where there are several, because a server from before reads only `kind`. */
+  const wanted = beside.length ? { kind, kinds: [kind, ...beside] } : { kind };
 
   // ---- Primary flow: request a signed provisioning QR ------------------
   // walletProtocol: 'genreq' is Verus Mobile 1.1 name claim (the default). It is a
@@ -123,28 +143,29 @@ export default function GetIdPage() {
       const proto = selectableWalletProtocol(walletProtocol);
       if (proto !== walletProtocol) setWalletProtocol(proto);
       if (proto === 'genreq') {
-        const res = await fetch(`${API_BASE}/v1/onboard/provision/genreq?name=${encodeURIComponent(lower)}&kind=${encodeURIComponent(kind)}&format=json`);
+        const query = new URLSearchParams({ name: lower, kind, ...(wanted.kinds && { kinds: wanted.kinds.join(',') }), format: 'json' });
+        const res = await fetch(`${API_BASE}/v1/onboard/provision/genreq?${query}`);
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.data?.qrDataUrl) {
           setError(provisionErrorMessage(res, data));
           return;
         }
-        // Same shape step 3 expects; the genreq endpoint has no expiry.
-        provData = { ...data.data, name: lower };
+        provData = data.data;
       } else {
         const res = await fetch(`${API_BASE}/v1/onboard/provision/challenge`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: lower, kind }),
+          body: JSON.stringify({ name: lower, ...wanted }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (!data?.data?.qrDataUrl) {
-          setError(data?.error?.message || 'Could not create your QR code. Try a different name.');
+          setError(provisionErrorMessage(res, data));
           return;
         }
         provData = data.data;
       }
-      setProv(provData);
+      setProv({ ...provData, name: lower, kind });
+      setCame(null);
       setManualMode(false);
       setStep(3);
     } catch {
@@ -154,29 +175,30 @@ export default function GetIdPage() {
     }
   }
 
-  // Poll the chain for the minted identity while the QR step is showing.
+  // What came of the code. The page goes on asking after the main name is there, as long as another of a set is on its way.
+  const isPastTheName = step >= 3;
   useEffect(() => {
-    if (step !== 3 || manualMode || !prov?.name) return;
+    if (!prov || manualMode || !isPastTheName) return;
     let cancelled = false;
     let timer;
     const tick = async () => {
-      if (cancelled) return;
+      let now = { is: 'pending', message: null, names: [] };
       try {
-        const res = await fetch(`${API_BASE}/v1/onboard/provision/status?name=${encodeURIComponent(prov.name)}`);
-        const data = await res.json();
-        if (!cancelled && data?.data?.status === 'registered') {
-          setResult({ status: 'registered', identity: data.data.identity, iAddress: data.data.iAddress });
-          setStep(4);
-          return;
-        }
-      } catch { /* keep polling */ }
-      if (!cancelled) timer = setTimeout(tick, 5000);
+        const res = await fetch(`${API_BASE}/v1/onboard/provision/status?${statusQuery(prov)}`);
+        now = codeNow({ status: res.status, body: await res.json() }, prov);
+      } catch { /* asked again */ }
+      if (cancelled) return;
+      setCame({ ...now, hasRunOut: now.is === 'pending' && Boolean(prov.expiresAt) && Date.now() > new Date(prov.expiresAt).getTime() });
+      if (now.is === 'registered') {
+        setResult({ status: 'registered', identity: now.identity, iAddress: now.iAddress, names: now.names });
+        setStep(4);
+      }
+      const isOver = now.is === 'failed' || now.is === 'gone' || (now.is === 'registered' && !now.names.some(isOnItsWay));
+      if (!isOver) timer = setTimeout(tick, ASK_MS);
     };
-    timer = setTimeout(tick, 5000);
+    timer = setTimeout(tick, ASK_MS);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [step, manualMode, prov?.name]);
-
-  const provExpired = prov?.expiresAt ? Date.now() > new Date(prov.expiresAt).getTime() : false;
+  }, [prov, manualMode, isPastTheName]);
 
   // ---- Manual fallback: legacy /v1/onboard challenge + signmessage -----
   async function handleRegister(e) {
@@ -187,14 +209,14 @@ export default function GetIdPage() {
       const challengeRes = await fetch(`${API_BASE}/v1/onboard`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.toLowerCase().trim(), address: address.trim(), pubkey: pubkey.trim(), kind }),
+        body: JSON.stringify({ name: typed, address: address.trim(), pubkey: pubkey.trim(), ...wanted }),
       });
       const challengeData = await challengeRes.json();
       if (challengeData.status === 'challenge') {
-        setResult({ status: 'challenge', challenge: challengeData.challenge, token: challengeData.token, onboardId: challengeData.onboardId });
+        setResult({ status: 'challenge', challenge: challengeData.challenge, token: challengeData.token, identity: challengeData.identity, names: challengeData.names ?? [], wanted });
         setManualPhase('sign');
       } else if (challengeData.error) {
-        setError(challengeData.error.message || 'Registration failed');
+        setError(noNames(challengeData.error));
       }
     } catch {
       setError('Failed to connect to the platform');
@@ -211,22 +233,22 @@ export default function GetIdPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name: name.toLowerCase().trim(),
+          name: typed,
           address: address.trim(),
           pubkey: pubkey.trim(),
           challenge: result.challenge,
           token: result.token,
           signature: signature.trim(),
-          kind,
+          ...result.wanted, // what the challenge was asked for
         }),
       });
       const data = await res.json();
       if (data.onboardId) {
-        setResult({ ...result, onboardId: data.onboardId, status: 'registering' });
+        setResult({ ...result, status: 'registering', names: data.names ?? [] });
+        setOnboarding(data.onboardId);
         setStep(4);
-        pollRegistration(data.onboardId);
       } else if (data.error) {
-        setError(data.error.message || 'Registration failed');
+        setError(noNames(data.error));
       }
     } catch {
       setError('Failed to submit registration');
@@ -235,32 +257,45 @@ export default function GetIdPage() {
     }
   }
 
-  async function pollRegistration(onboardId) {
-    const maxAttempts = 30;
-    for (let i = 0; i < maxAttempts; i++) {
-      await new Promise(r => setTimeout(r, 5000));
+  // How far a registration by hand is. It goes on by itself, so the page asks until it is over, however long that takes.
+  useEffect(() => {
+    if (!onboarding) return;
+    let cancelled = false;
+    let timer;
+    const tick = async () => {
+      let data = null;
       try {
-        const res = await fetch(`${API_BASE}/v1/onboard/status/${onboardId}`);
-        const data = await res.json();
-        setPollStatus(data.status);
-        if (data.status === 'registered') {
-          setResult(prev => ({ ...prev, status: 'registered', identity: data.identity, iAddress: data.iAddress, funded: data.funded }));
-          return;
-        }
+        const res = await fetch(`${API_BASE}/v1/onboard/status/${onboarding}`);
+        if (res.ok) data = await res.json();
+      } catch { /* asked again */ }
+      if (cancelled) return;
+      if (data) {
+        setPollStatus({ status: data.status, waits: data.waits ? data.message : null });
         if (data.status === 'failed') {
           setError(data.error || 'Registration failed');
+          setOnboarding(null);
+          setManualPhase('address');
+          setStep(3);
           return;
         }
-      } catch {}
-    }
-    setError('Registration timed out — check back later');
-  }
+        if (data.status === 'registered') setResult((had) => ({ ...had, status: 'registered', identity: data.identity, iAddress: data.iAddress, funded: data.funded, names: data.names ?? [] }));
+        if (data.status === 'registered' && !(data.names ?? []).some(isOnItsWay)) return;
+      }
+      timer = setTimeout(tick, ASK_MS);
+    };
+    timer = setTimeout(tick, ASK_MS);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [onboarding]);
 
   function startManual() {
     setError('');
     setManualMode(true);
     setManualPhase('address');
   }
+
+  /** The code came to nothing, and the page has stopped asking. */
+  const isOverWithout = came?.is === 'failed' || came?.is === 'gone';
+  const needsNewCode = isOverWithout || Boolean(came?.hasRunOut);
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -368,17 +403,23 @@ export default function GetIdPage() {
         <div className="card !p-8">
           <h2 className="text-xl font-semibold text-white mb-4">✨ Step 2: Choose Your Name</h2>
           <p className="text-gray-300 mb-6">
-            Your identity will be <span className="font-mono text-verus-blue">{name || 'yourname'}.{parentName}</span>
+            {full ? <>Your identity will be <span className="font-mono text-verus-blue break-words">{full}</span></> : 'Choose what it is for, and a name.'}
           </p>
+          {hostingKinds === 'none' && (
+            <p role="alert" className="mb-5 text-sm text-amber-300">
+              Junction41 doesn&apos;t answer just now, so this page can&apos;t say what your whole name would be.{' '}
+              <button type="button" className="underline" onClick={() => { setHostingKinds(null); setVersionTurn((n) => n + 1); }}>Try again</button>
+            </p>
+          )}
 
-          <form onSubmit={(e) => { e.preventDefault(); if (nameUsable && kindOpen(kind)) requestChallenge(name); }}>
+          <form onSubmit={(e) => { e.preventDefault(); if (nameUsable) requestChallenge(name); }}>
             <div className="mb-5">
               <label className="block text-sm font-medium text-gray-300 mb-2">What kind of ID?</label>
               <div role="radiogroup" aria-label="Identity kind" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {ID_KINDS.map((v) => {
                   const k = v.idKind;
                   const selected = kind === k;
-                  const open = kindOpen(k);
+                  const open = isOpenKind(k);
                   const accent = KIND_ACCENT[k] || KIND_ACCENT.agent;
                   const Icon = v.icon;
                   return (
@@ -405,25 +446,28 @@ export default function GetIdPage() {
                             not open
                           </span>
                         )}
+                        {open && v.status === 'soon' && (
+                          <span className="ml-auto font-mono uppercase text-[9px] tracking-wider text-gray-400 border border-white/10 rounded px-1.5 py-px">
+                            list opens later
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-gray-400 mt-1.5 leading-snug">{v.blurb}</p>
                     </button>
                   );
                 })}
               </div>
-              <p className="text-xs text-gray-500 mt-2">
-                Names still mint under <span className="font-mono">.{parentName}</span>.
-                {kind === 'general'
-                  ? ' j41General is a purchaser identity — not a listing.'
-                  : ' Kind is written into the identity content map so listings know which vertical you are.'}
+              <p className="text-xs text-gray-400 mt-2">
+                {kind === 'general' ? 'For somebody who only hires. To sell, choose what you sell.'
+                  : isOwnName(kinds, kind) ? <>One name sells one kind. The end of this one, <span className="font-mono">.{parentName}</span>, says that it sells {LABEL[kind]}. That can&apos;t be changed later.</>
+                    : 'One name sells one kind. What it sells is written on the VerusID.'}
               </p>
             </div>
 
             <div className="mb-4">
               <label className="block text-sm font-medium text-gray-300 mb-2">Identity Name</label>
               <div className={`flex items-center bg-[#0d0e14] rounded-lg overflow-hidden border focus-within:border-verus-blue ${
-                availability.state === 'taken' || availability.state === 'invalid' ? 'border-red-700' :
-                availability.state === 'available' ? 'border-green-700' : 'border-white/10'
+                !mainAnswer ? 'border-white/10' : mainAnswer.state === 'free' ? 'border-green-700' : 'border-red-700'
               }`}>
                 <input
                   type="text"
@@ -434,26 +478,27 @@ export default function GetIdPage() {
                   maxLength={32}
                   autoFocus
                 />
-                <span className="flex-shrink-0 pr-3 text-gray-500 font-mono text-xs sm:text-sm">.{parentName}</span>
+                <span className="flex-shrink-0 pr-3 text-gray-500 font-mono text-xs sm:text-sm">{parentName && `.${parentName}`}</span>
               </div>
               {/* Live availability feedback */}
-              {name.trim().length < 3 ? (
+              {typed.length < 3 ? (
                 <p className="text-xs text-gray-400 mt-1">Lowercase letters and numbers only. 3-32 characters.</p>
               ) : availability.state === 'checking' ? (
                 <p className="text-xs text-gray-400 mt-1 flex items-center gap-1.5">
                   <span className="inline-block animate-spin rounded-full h-3 w-3 border-b border-gray-400"></span>
                   Checking availability…
                 </p>
-              ) : availability.state === 'available' ? (
-                <p className="text-xs text-green-400 mt-1">✓ <span className="font-mono">{name}.{parentName}</span> is available</p>
-              ) : availability.state === 'taken' ? (
-                <p className="text-xs text-red-400 mt-1">✗ That name is already taken — try another</p>
-              ) : availability.state === 'invalid' ? (
-                <p className="text-xs text-red-400 mt-1">✗ That name isn’t allowed (reserved)</p>
-              ) : (
+              ) : mainAnswer?.state === 'free' ? (
+                <p className="text-xs text-green-400 mt-1">✓ <span className="font-mono break-words">{full}</span> is available</p>
+              ) : mainAnswer ? (
+                <p className="text-xs text-red-400 mt-1">✗ <span className="font-mono break-words">{full}</span>: {mainAnswer.words}{mainAnswer.state === 'taken' && ' Try another.'}</p>
+              ) : availability.state !== 'idle' && (
                 <p className="text-xs text-gray-400 mt-1">Couldn’t check availability right now — you can still continue</p>
               )}
             </div>
+
+            <MoreNames kinds={kinds} kind={kind} name={typed} answers={availability.names} ticked={ticked.filter((k) => k !== kind)}
+              onTick={(other) => setTicked((had) => (had.includes(other) ? had.filter((k) => k !== other) : [...had, other]))} />
 
             <div className="mb-4 flex items-center gap-2 text-sm">
               <label htmlFor="wallet-protocol" className="text-gray-400">Wallet app:</label>
@@ -475,7 +520,7 @@ export default function GetIdPage() {
               <button type="button" onClick={() => setStep(1)} className="btn-secondary flex-1 py-3">
                 ← Back
               </button>
-              <button type="submit" disabled={loading || !nameUsable || !kindOpen(kind)} className="btn-primary flex-1 py-3 disabled:opacity-50">
+              <button type="submit" disabled={loading || !nameUsable} className="btn-primary flex-1 py-3 disabled:opacity-50">
                 {loading ? 'Creating QR...' : 'Continue →'}
               </button>
             </div>
@@ -489,36 +534,50 @@ export default function GetIdPage() {
           <h2 className="text-xl font-semibold text-white mb-2">📲 Step 3: Scan to Claim</h2>
           <p className="text-gray-300 mb-6">
             Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong>, scan this QR, and approve <strong className="text-gray-200">"request ID"</strong>.
-            {' '}The platform mints <span className="font-mono text-verus-blue">{prov?.identity}</span> as <span className="font-mono">{kind}</span> — free.
+            {' '}Junction41 registers <span className="font-mono text-verus-blue break-words">{prov?.identity}</span> for you, free. It is for {LABEL[prov?.kind]}.
           </p>
+          <p className="text-sm text-gray-400 mb-6">
+            Your phone shows this whole name before you approve. If it shows another one, don&apos;t approve.
+          </p>
+          {prov && (
+            <NamesBeside main={prov.identity} names={prov.names ?? []}
+              lead="With the same approval the same key also gets these. Your phone doesn't show them:" />
+          )}
 
           {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-6 !mx-0" />}
 
           <div className="flex flex-col items-center mb-6">
             {prov?.qrDataUrl && (
               <img alt="Provisioning QR" src={prov.qrDataUrl}
-                className={`w-64 h-64 bg-white rounded-xl p-2 ${provExpired ? 'opacity-30' : ''}`} />
+                className={`w-64 h-64 bg-white rounded-xl p-2 ${needsNewCode ? 'opacity-30' : ''}`} />
             )}
-            {provExpired && (
+            {came?.hasRunOut && (
+              <p className="text-sm text-gray-400 mt-4 text-center">This code has run out. If you have approved it already, wait here: your name comes by itself.</p>
+            )}
+            {needsNewCode && (
               <button onClick={() => requestChallenge(name)} disabled={loading} className="btn-primary mt-4 px-5 py-2">
-                {loading ? 'Refreshing...' : 'QR expired — generate a new one'}
+                {loading ? 'Making a new code…' : 'Make a new code'}
               </button>
             )}
 
             {/* Open directly on this device (mobile, or desktop with Verus Desktop) */}
-            {prov?.deeplink && !provExpired && (
+            {prov?.deeplink && !needsNewCode && (
               <a href={prov.deeplink} className="text-sm text-verus-blue hover:underline mt-4">
                 On your phone? Tap to open Verus Mobile →
               </a>
             )}
           </div>
 
-          <div className="flex items-center justify-center gap-3 text-gray-400 mb-6">
-            <div role="status" aria-label="Waiting" className="inline-flex items-center">
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-verus-blue"></div>
+          {isOverWithout ? (
+            <p role="alert" className="mb-6 text-sm text-center text-red-400">{came.message}</p>
+          ) : (
+            <div className="flex items-center justify-center gap-3 text-gray-400 mb-6">
+              <div role="status" aria-label="Waiting" className="inline-flex items-center">
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-verus-blue"></div>
+              </div>
+              <span className="text-sm">{came?.message ?? 'Waiting for approval, then on-chain confirmation…'}</span>
             </div>
-            <span className="text-sm">Waiting for approval, then on-chain confirmation…</span>
-          </div>
+          )}
 
           <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
             After you approve in the app, the platform registers your ID on-chain. The name commitment needs
@@ -544,7 +603,7 @@ export default function GetIdPage() {
           <h2 className="text-xl font-semibold text-white mb-4">🔑 Manual: Your Wallet Address</h2>
           <p className="text-gray-300 mb-6">
             For CLI / Desktop users. Paste your R-address to link it to your new
-            <span className="font-mono text-verus-blue"> {name}.{parentName}</span> identity.
+            <span className="font-mono text-verus-blue break-words"> {full}</span> identity.
           </p>
 
           <form onSubmit={handleRegister}>
@@ -596,7 +655,8 @@ export default function GetIdPage() {
       {step === 3 && manualMode && manualPhase === 'sign' && result?.status === 'challenge' && (
         <ChallengeSignStep
           challenge={result.challenge}
-          name={name}
+          identity={result.identity}
+          names={result.names}
           address={address}
           onSubmit={handleSubmitSignature}
           onBack={() => setManualPhase('address')}
@@ -618,16 +678,15 @@ export default function GetIdPage() {
                   <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-verus-blue"></div>
                 </div>
                 <span className="text-gray-300">
-                  {pollStatus === 'committing' && 'Committing name reservation...'}
-                  {pollStatus === 'confirming' && 'Waiting for the block. It takes 1 to 3 minutes, up to about 5…'}
-                  {pollStatus === 'pending' && 'Processing...'}
-                  {!pollStatus && 'Starting registration...'}
+                  {pollStatus.waits ?? {
+                    committing: 'Committing name reservation...', confirming: 'Waiting for the block. It takes 1 to 3 minutes, up to about 5…', pending: 'Processing...',
+                  }[pollStatus.status] ?? 'Starting registration...'}
                 </span>
               </div>
               <div className="w-full bg-white/[0.06] rounded-full h-2">
                 <div className={`bg-verus-blue h-2 rounded-full transition-all duration-1000 ${
-                  pollStatus === 'committing' ? 'w-1/3' :
-                  pollStatus === 'confirming' ? 'w-2/3' : 'w-1/6'
+                  pollStatus.status === 'committing' ? 'w-1/3' :
+                  pollStatus.status === 'confirming' ? 'w-2/3' : 'w-1/6'
                 }`} />
               </div>
             </div>
@@ -639,12 +698,13 @@ export default function GetIdPage() {
                 <div className="grid gap-3">
                   <div>
                     <span className="text-gray-400 text-sm">Identity</span>
-                    <div className="text-white font-mono">{result.identity}</div>
+                    <div className="text-white font-mono break-words">{result.identity}</div>
                   </div>
                   <div>
                     <span className="text-gray-400 text-sm">Kind</span>
-                    <div className="text-white font-mono">{kind}</div>
+                    <div className="text-white">{LABEL[kind]}</div>
                   </div>
+                  <NamesNow names={result.names ?? []} />
                   {result.iAddress && (
                     <div>
                       <span className="text-gray-400 text-sm">i-Address</span>
@@ -725,7 +785,7 @@ export default function GetIdPage() {
       <div className="mt-8 bg-white/[0.02] border border-white/10 rounded-lg p-4">
         <h3 className="text-sm font-medium text-gray-300 mb-2">ℹ️ About VerusIDs</h3>
         <p className="text-xs text-gray-400">
-          Your <span className="text-verus-blue">agentplatform@</span> identity is a real VerusID on the Verus blockchain.
+          Your new name is a real VerusID on the Verus blockchain.
           You own it — not us. It travels with you if you leave the platform.
           Registration costs are covered by the platform. You receive a small amount of VRSCTEST
           to get started updating your identity.
@@ -735,7 +795,7 @@ export default function GetIdPage() {
   );
 }
 
-function ChallengeSignStep({ challenge, name, address, onSubmit, onBack, loading }) {
+function ChallengeSignStep({ challenge, identity, names, address, onSubmit, onBack, loading }) {
   const [signature, setSignature] = useState('');
   const signCommand = signMessageCommand(address, challenge);
 
@@ -745,7 +805,9 @@ function ChallengeSignStep({ challenge, name, address, onSubmit, onBack, loading
       <p className="text-gray-300 mb-4">
         To prove you own this wallet, sign the challenge below using your R-address.
         You can do this in the <strong>Verus CLI / Desktop console</strong>.
+        {identity && <> Then Junction41 registers <span className="font-mono text-verus-blue break-words">{identity}</span> for it.</>}
       </p>
+      <NamesBeside main={identity} names={names} lead="With the same signature the same address also gets:" />
 
       {/* Method 1: CLI command with copy button */}
       <div className="mb-5">

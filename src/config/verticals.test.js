@@ -74,10 +74,11 @@ test('SovData says both ways to pay: by the row, or one price for all of it', ()
   assert.match(contract, /^Pay per matching row, or one price for all of it\.$/);
 });
 
-test('SovSkills is announced, and has no address before it is live', () => {
+test('SovSkills is announced, and has no address before it is live. A name for it can be taken already', () => {
   const skills = src.slice(src.indexOf("key: 'skills'"), src.indexOf('export const isLive'));
   assert.match(skills, /status: 'soon'/);
-  assert.doesNotMatch(skills, /idKind|\bsafe\b|\bverified\b/, 'nobody makes such an ID here, and nothing is promised of what is in one');
+  assert.match(skills, /idKind: 'skill'/);
+  assert.doesNotMatch(skills, /\bsafe\b|\bverified\b/, 'nothing is promised of what is in one');
   const routes = fs.readFileSync('src/App.jsx', 'utf8').split('\n').filter((line) => /path="sovskills/.test(line));
   assert.equal(routes.length, 2);
   for (const line of routes) assert.match(line, /isLive\('skills'\) && </);

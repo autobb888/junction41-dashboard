@@ -1,0 +1,44 @@
+import { isOnItsWay, nameSaid } from '../../utils/newName';
+
+const isRefused = (n) => n.status === 'refused' || n.status === 'failed';
+const Line = ({ name, children }) => <li><span className="font-mono break-words text-gray-200">{name.identity ?? name.kind}</span>{children}</li>;
+
+/** What else one approval is for, and what it isn't for. The phone shows only the main name of a set, so it stands beside the code (`lead`). `main`: that name. */
+export function NamesBeside({ main, names, lead }) {
+  const others = names.filter((n) => n.identity !== main);
+  if (!others.length) return null;
+  const [got, not] = [others.filter((n) => !isRefused(n)), others.filter(isRefused)];
+  return (
+    <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
+      {got.length > 0 && (
+        <>
+          <p>{lead}</p>
+          <ul className="mt-2 space-y-1">{got.map((n) => <Line key={n.kind} name={n} />)}</ul>
+        </>
+      )}
+      {not.length > 0 && (
+        <>
+          <p className={got.length ? 'mt-3' : ''}>Not these:</p>
+          <ul className="mt-2 space-y-1">{not.map((n) => <Line key={n.kind} name={n}>: {n.message}</Line>)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** After it: how far each name is. */
+export function NamesNow({ names }) {
+  if (names.length < 2) return null;
+  return (
+    <div>
+      <span className="text-gray-400 text-sm">All your names</span>
+      <ul className="mt-1 space-y-1 text-sm">
+        {names.map((n) => (
+          <Line key={n.kind} name={n}>
+            <span className={`text-xs ${isRefused(n) ? 'text-amber-300' : isOnItsWay(n) ? 'text-gray-400' : 'text-green-400'}`}>: {nameSaid(n)}</span>
+          </Line>
+        ))}
+      </ul>
+    </div>
+  );
+}
