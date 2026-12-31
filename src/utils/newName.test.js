@@ -2,7 +2,7 @@
 // kinds have parents of their own, and with one where all five have.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ONE_OF_THESE, askedKinds, codeNow, isOnItsWay, isOwnName, nameSaid, namesFrom, otherKinds, parentOf, statusQuery, whyNoTick } from './newName.js';
+import { ONE_OF_THESE, askedKinds, codeNow, endOf, handNow, isOnItsWay, isOver, isOwnName, nameSaid, namesFrom, otherKinds, parentOf, statusQuery, whyNoTick, withMine } from './newName.js';
 
 const LEGACY = { parent: 'agentplatform@', open: true };
 const none = { agent: LEGACY, compute: LEGACY, data: LEGACY, model: LEGACY, skill: LEGACY, general: LEGACY };
@@ -25,6 +25,7 @@ test('the same name for the other kinds is offered only where it can stand below
   assert.deepEqual(otherKinds(all, 'data'), ['agent', 'compute', 'model', 'skill']);
   assert.deepEqual(otherKinds(some, 'agent'), ['compute', 'data', 'model', 'skill']);
   assert.deepEqual(otherKinds({ ...all, model: { parent: 'sovmodel@', open: false } }, 'agent'), ['compute', 'data', 'skill']);
+  assert.deepEqual(otherKinds({ ...all, agent: { parent: 'sovagent@', open: false } }, 'agent'), [], 'nothing beside a name that nobody gets');
 });
 
 test('one below each parent is asked for: the main one first, and each whole name once', () => {
@@ -94,3 +95,51 @@ test('one name of several in words, and whether it is still on its way', () => {
   assert.deepEqual(words({ status: 'failed' }), ['It couldn\'t be registered.', false]);
   assert.deepEqual(words({ status: 'pending', waits: 'tokens', message: 'Waits, and goes on by itself.' }), ['Waits, and goes on by itself.', true]);
 });
+
+const set = (agent, data) => [{ kind: 'agent', identity: 'alice.sovagent@', ...agent }, { kind: 'data', identity: 'alice.sovdata@', ...data }];
+const two = { identity: 'alice.sovagent@', kind: 'agent' };
+
+test('of several names one can come to nothing, and the others go on: it is over only when none is on its way', () => {
+  const now = (names, more) => codeNow({ status: 200, body: { data: { identity: 'alice.sovagent@', status: 'failed', message: 'Somebody was faster.', names, ...more } } }, two);
+  const goesOn = now(set({ status: 'failed', message: 'Somebody was faster.' }, { status: 'confirming' }));
+  assert.deepEqual([goesOn.is, isOver(goesOn)], ['waits', false]);
+  assert.equal(goesOn.message, 'alice.sovagent@: Somebody was faster. The others go on.');
+  const other = now(set({ status: 'failed', message: 'Somebody was faster.' }, { status: 'registered', iAddress: 'iD' }));
+  assert.deepEqual([other.is, other.identity, other.iAddress, other.kind, isOver(other)], ['registered', 'alice.sovdata@', 'iD', 'data', true], 'the one that came is shown');
+  const none = now(set({ status: 'failed' }, { status: 'refused', message: 'x' }));
+  assert.deepEqual([none.is, none.message, isOver(none)], ['failed', 'Somebody was faster.', true]);
+  const main = codeNow({ status: 200, body: { data: { identity: 'alice.sovagent@', status: 'registered', iAddress: 'iA', kind: 'agent', names: set({ status: 'registered', iAddress: 'iA' }, { status: 'pending' }) } } }, two);
+  assert.deepEqual([main.is, main.kind, isOver(main)], ['registered', 'agent', false]);
+  for (const [now2, over] of [[null, false], [{ is: 'pending', names: [] }, false], [{ is: 'waits', names: [] }, false], [{ is: 'gone', names: [] }, true]]) assert.equal(isOver(now2), over);
+});
+
+test('a registration by hand is read the same way: what it has, why it failed, how far it is, and what came with it', () => {
+  const hand = (body, status = 200) => handNow({ status, body }, two);
+  assert.deepEqual(hand({ status: 'committing', identity: 'alice.sovagent@' }), { is: 'pending', message: null, names: [], step: 'committing' });
+  assert.equal(hand({ status: 'confirming', identity: 'alice.sovagent@', waits: 'coins', message: 'It waits.' }).message, 'It waits.');
+  const there = hand({ status: 'registered', identity: 'alice.sovagent@', iAddress: 'iA', kind: 'agent', funded: { amount: 1, currency: 'VRSCTEST' } });
+  assert.deepEqual([there.is, there.identity, there.iAddress, there.funded.amount], ['registered', 'alice.sovagent@', 'iA', 1]);
+  assert.deepEqual([hand({ status: 'failed', identity: 'alice.sovagent@', error: 'Not enough' }).is, hand({ status: 'failed', identity: 'alice.sovagent@', error: 'Not enough' }).message], ['failed', 'Not enough']);
+  assert.equal(hand({ status: 'failed', identity: 'alice.sovagent@', error: 'x', names: set({ status: 'failed' }, { status: 'pending' }) }).is, 'waits');
+  assert.equal(hand({ error: { code: 'NOT_FOUND' } }, 404).is, 'pending', 'asked again');
+});
+
+test('one\'s own name is never somebody\'s: what the codes of this visit say goes before what Junction41 says of the name', () => {
+  const taken = { state: 'taken', words: 'Somebody has it already.' };
+  const free = { state: 'free', words: 'free' };
+  const answers = { 'alice.sovagent@': taken, 'alice.sovdata@': taken, 'alice.sovskill@': free, 'alice.sovmodel@': taken };
+  const mine = (all) => Object.fromEntries(Object.entries(withMine(answers, all)).map(([k, v]) => [k.split('.')[1], v.state]));
+  const of = (now, names = []) => ({ identity: 'Alice.SovAgent@', names, now });
+  assert.deepEqual(mine([]), { 'sovagent@': 'taken', 'sovdata@': 'taken', 'sovskill@': 'free', 'sovmodel@': 'taken' });
+  assert.equal(withMine(answers, [of({ is: 'registered', names: [] })])['alice.sovagent@'].words, 'This one is yours already.');
+  assert.equal(withMine(answers, [of({ is: 'waits', names: [] })])['alice.sovagent@'].words, 'This one is on its way to you.');
+  const open = withMine(answers, [of(null, [{ identity: 'alice.sovagent@', status: 'free' }, { identity: 'alice.sovdata@', status: 'free' }, { identity: 'alice.sovmodel@', status: 'refused' }])]);
+  assert.match(open['alice.sovagent@'].words, /^You have a code for it already\. If you approved that one, the name is on its way to you\.$/);
+  assert.deepEqual([open['alice.sovagent@'].state, open['alice.sovdata@'].state, open['alice.sovmodel@'].state], ['mine', 'mine', 'taken'], 'one that the code isn\'t for is somebody\'s');
+  assert.equal(withMine(answers, [{ identity: 'alice.sovskill@', names: [], now: null }])['alice.sovskill@'].state, 'free', 'nobody approved that code, and the name can still be had');
+  const several = withMine(answers, [of({ is: 'registered', names: set({ status: 'registered', iAddress: 'iA' }, { status: 'confirming' }) })]);
+  assert.deepEqual([several['alice.sovagent@'].words, several['alice.sovdata@'].words], ['This one is yours already.', 'This one is on its way to you.']);
+  assert.equal(withMine(answers, [of({ is: 'failed', names: [] })])['alice.sovagent@'].state, 'taken', 'a code that came to nothing gives no name');
+});
+
+test('the ending of a whole name', () => { assert.deepEqual(['alice.sovagent@', 'a.b.c@'].map(endOf), ['sovagent@', 'b.c@']); });

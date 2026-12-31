@@ -10,10 +10,12 @@ export const parentOf = (kinds, kind) => (kinds?.[kind]?.open === true ? kinds[k
 /** Has this kind of seller a parent of its own here? Buyers never do. */
 export const isOwnName = (kinds, kind) => parentOf(kinds, kind) !== null && parentOf(kinds, kind) !== kinds.general?.parent;
 export const wholeName = (name, parent) => `${name}.${parent}`;
+/** What a whole name ends in, behind its first dot. */
+export const endOf = (identity) => identity.slice(identity.indexOf('.') + 1);
 
 /** The kinds that the same name can be taken for as well. None where they all stand below one parent: there a name sells one kind. */
 export function otherKinds(kinds, kind) {
-  if (!SELLER_KINDS.includes(kind)) return [];
+  if (!SELLER_KINDS.includes(kind) || !parentOf(kinds, kind)) return [];
   const others = SELLER_KINDS.filter((other) => other !== kind && parentOf(kinds, other));
   return others.some((other) => parentOf(kinds, other) !== parentOf(kinds, kind)) ? others : [];
 }
@@ -38,21 +40,7 @@ export function namesFrom(data, main) {
 export const statusQuery = ({ challengeId, name, kind }) => new URLSearchParams({ ...(challengeId && { challenge: challengeId }), name, kind }).toString();
 
 const WAITS = 'Junction41 pays for new names, and what it pays with is used up at the moment. Your registration waits and goes on by itself. Nothing is lost.';
-const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-
-/**
- * What came of a code. `registered`, `failed`, `gone` (nobody knows this code) or still open: `pending`, or `waits` when Junction41 has nothing left to pay with, which is
- * no failure. An answer for another whole name, or none at all, says nothing: ask again.
- */
-export function codeNow({ status, body }, { identity }) {
-  const data = body?.data;
-  const now = (is, message = null) => ({ is, message, names: data?.names ?? [], ...(is === 'registered' && { identity: data.identity, iAddress: data.iAddress }) });
-  if (status === 404 && body?.error?.code === 'CHALLENGE_UNKNOWN') return now('gone', body.error.message);
-  if (!data || !same(data.identity, identity)) return { is: 'pending', message: null, names: [] };
-  if (data.status === 'registered' && data.iAddress) return now('registered');
-  if (data.status === 'failed') return now('failed', data.message ?? 'The registration failed. Make a new code and scan it.');
-  return data.waits ? now('waits', data.message ?? WAITS) : now('pending');
-}
+export const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /** One of several names (`names`), for people. */
 export const isOnItsWay = ({ status }) => !['registered', 'failed', 'refused', 'free'].includes(status);
@@ -60,4 +48,58 @@ export function nameSaid(n) {
   if (n.status === 'registered') return 'Yours';
   if (n.waits) return n.message ?? WAITS;
   return isOnItsWay(n) ? 'On its way' : n.message ?? 'It couldn\'t be registered.';
+}
+
+/** What an answer about one name, and those that were asked for with it, comes to. `why`: the reason if the first one failed. */
+function nowOf(data, { identity }, why) {
+  const names = data?.names ?? [];
+  const now = (is, message = null, more = {}) => ({ is, message, names, ...more });
+  if (!data || !same(data.identity, identity)) return { is: 'pending', message: null, names: [] };
+  const there = ({ identity: name, iAddress, kind }) => now('registered', null, { identity: name, iAddress, ...(kind && { kind }), ...(data.funded && { funded: data.funded }) });
+  if (data.status === 'registered' && data.iAddress) return there(data);
+  if (data.status === 'failed') {
+    // The first came to nothing. The others are names of their own, and go on.
+    if (names.some(isOnItsWay)) return now('waits', `${data.identity}: ${why} The others go on.`);
+    const other = names.find((n) => n.status === 'registered' && n.iAddress);
+    return other ? there(other) : now('failed', why);
+  }
+  return data.waits ? now('waits', data.message ?? WAITS) : now('pending');
+}
+
+/**
+ * What came of a code. `registered` (a name that is there, and which one), `failed`, `gone` (nobody knows this code) or still open: `pending`, or `waits` with a message, for
+ * instance when Junction41 has nothing left to pay with, which is no failure. An answer for another whole name, or none at all, says nothing: ask again.
+ */
+export function codeNow({ status, body }, code) {
+  if (status === 404 && body?.error?.code === 'CHALLENGE_UNKNOWN') return { is: 'gone', message: body.error.message, names: [] };
+  return nowOf(body?.data, code, body?.data?.message ?? 'The registration failed. Make a new code and scan it.');
+}
+
+/** The same for a registration that was signed by hand: GET /v1/onboard/status/:id. `step`: the server's word for how far it is. */
+export function handNow({ status, body }, registration) {
+  const now = nowOf(status === 200 ? body : null, registration, body?.error || 'The registration failed.');
+  return now.is === 'pending' && status === 200 ? { ...now, step: body.status } : now;
+}
+
+/** Nothing more is to come: `now` as codeNow and handNow give it, or null when nobody has asked yet. */
+export const isOver = (now) => now?.is === 'failed' || now?.is === 'gone' || (now?.is === 'registered' && !now.names.some(isOnItsWay));
+
+/** The names of a code or a registration (useNewNames), each with how it stands. Empty while nothing is known of it. */
+export function namesOf({ identity, kind, now }) {
+  if (!now || now.is === 'gone') return [];
+  if (now.names.length) return now.names;
+  if (now.is === 'pending') return [];
+  return [{ kind, identity, status: now.is === 'waits' ? 'pending' : now.is, ...(now.message && { message: now.message, waits: now.is === 'waits' }) }];
+}
+
+/** The answers about names (namesFrom), put right by what the codes of this visit (`all`) say: one's own name isn't somebody's. */
+export function withMine(answers, all) {
+  const mine = (words) => ({ state: 'mine', words });
+  return Object.fromEntries(Object.entries(answers).map(([identity, answer]) => {
+    const known = all.flatMap(namesOf).filter((n) => n.identity && same(n.identity, identity));
+    if (known.some((n) => n.status === 'registered')) return [identity, mine('This one is yours already.')];
+    if (known.some(isOnItsWay)) return [identity, mine('This one is on its way to you.')];
+    const isAsked = all.some((one) => !isOver(one.now) && [one, ...one.names].some((n) => n.identity && n.status !== 'refused' && same(n.identity, identity)));
+    return [identity, isAsked && answer.state !== 'free' ? mine('You have a code for it already. If you approved that one, the name is on its way to you.') : answer];
+  }));
 }
