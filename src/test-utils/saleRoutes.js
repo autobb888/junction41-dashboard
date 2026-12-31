@@ -2,11 +2,12 @@
 // is one of dataSeller.js.
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { codeOf } from './payCodes.js';
 
 const list = (parts) => parts.map((part, i) => ({ no: i + 1, bytes: part.length, sha256: bytesToHex(sha256(part)) }));
 
-/** The answer to `route`, or null. `mine(id)`: the hire, for one of the two. `changed`: { [part no]: bytes } in place of what was stored. */
-export async function saleRoutes(server, { route, body, refusal, mine }) {
+/** The answer to `route`, or null. `mine(id)`: the hire, for one of the two. `changed`: { [part no]: bytes } in place of what was stored. `code(url)`: another payment code than the right one. */
+export async function saleRoutes(server, { route, body, refusal, mine, viewOf }) {
   const [, table, sellerId, id, edition] = route.match(/^GET \/v1\/(datasets|skills)\/(\w+)\/([\w-]+)(?:\?edition=(\d+))?$/) ?? [];
   const sellerOf = (who) => Object.values(server.listings).find((s) => s.id === who && s.page);
   const all = /^GET \/v1\/datasets\?seller=(\w+)&limit=\d+(?:&cursor=(\d+))?$/.exec(route);
@@ -29,6 +30,8 @@ export async function saleRoutes(server, { route, body, refusal, mine }) {
     if (own) return own;
     try { return { body: { data: { answer: await seller.counts({ packet: body.packet, wrap: body.wrap }) } } }; } catch (e) { return e.code === 'HIRE_QUESTION_NOT_OPENED' ? refusal(409, 'SELLER_KEY_CHANGED') : refusal(502, 'SELLER_ANSWER_INVALID'); }
   }
+  const payer = mine(/^GET \/v1\/jobs\/(job-\d+)\/payment-qr\?/.exec(route)?.[1]);
+  if (payer?.sale) return { body: { data: payer.code?.(route.split(' ')[1]) ?? codeOf(viewOf(payer), route.split(' ')[1]) } };
   const [, jobId, delivery, no] = route.match(/^GET \/v1\/jobs\/(job-\d+)\/sealed(?:\/(\d+)\/parts\/(\d+))?$/) ?? [];
   const hire = jobId && mine(jobId);
   if (!hire) return null;

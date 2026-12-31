@@ -34,10 +34,10 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       if (by.id === server.person) server.buyer.keys ??= by.keys;
       Object.assign(order, { status: 'signed', signature: by.phone(order.text), ...(!order.jobId && { ref: kit.jobRef(order.text) }) });
     },
-    async fetch(url, { method = 'GET', body, headers: sent, credentials } = {}) {
+    async fetch(url, { method = 'GET', body, headers: sent, credentials, isQuiet } = {}) {
       const headers = Object.fromEntries(Object.entries(sent ?? {}).map(([name, value]) => [name.toLowerCase(), value])); // as every server reads them
       const path = String(url);
-      server.asked.push({ method, path, body: body ?? null, headers: sent ?? {}, credentials });
+      server.asked.push({ method, path, body: body ?? null, headers: sent ?? {}, credentials, isQuiet });
       const route = `${method} ${path}`;
       const own = Object.entries(server.change).find(([start]) => route.startsWith(start))?.[1];
       const isJson = typeof body === 'string';
@@ -73,7 +73,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     if (account) return server.accounts[account] ? { body: { data: server.accounts[account] } } : refusal(404, 'NOT_FOUND');
     const reviewOf = /^GET \/v1\/reviews\/job\/(\w+)$/.exec(route)?.[1];
     if (reviewOf) { const { review } = [...server.hires.values()].find((hire) => hire.ref === reviewOf); return review ? { body: { data: review } } : refusal(404, 'NOT_FOUND'); }
-    return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? await saleRoutes(server, { route, body, refusal, mine }) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
+    return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? await saleRoutes(server, { route, body, refusal, mine, viewOf }) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');
   }
 
   /** The sign-in: its code, how it stands, and "Continue as". */
@@ -240,6 +240,7 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
     };
     stepsOf(hire, now);
     hire.status = 'requested';
+    if (seller.serviceType === 'dataset') hire.sale = { stage: 'hired', deliveryNumber: 1, answerBy: new Date(now() + 24 * 3_600_000).toISOString() };
     server.hires.set(hire.id, hire);
     return hire;
   }

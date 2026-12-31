@@ -70,6 +70,8 @@ test('data that is not what was ordered must not be paid, whatever is wrong with
 test('what a field changes', () => {
   assert.equal(hireWords({ code: 'HIRE_VIEW_DIFFERS', field: 'the price' }), "Don't pay. What Junction41 gives for this hire isn't what you signed (the price). Load the page again, and tell us if it says this again.");
   assert.match(hireWords({ code: 'SELLER_NOT_NOW', field: 'expired' }), /ran out/);
+  for (const field of ['computer-1', 'data-1']) assert.match(hireWords({ code: 'SELLER_NOT_YET', field }), /until they have updated the program that takes their hires/);
+  assert.match(hireWords({ code: 'SELLER_NOT_YET' }), /has no key of theirs/);
   // The lines beside the text are the last thing that is compared, so everything else is right: most likely this page is older than Junction41's server.
   assert.equal(hireWords({ code: 'SIGN_REQUEST_WRONG', field: 'lines' }), "Your phone would show other lines than this page, so the request isn't shown. That happens when Junction41 was updated after you opened this page. Load the page again, and tell us if it says this again.");
   assert.match(hireWords({ code: 'SIGN_REQUEST_WRONG', field: 'text' }), /^Junction41 sent another request than this browser asked for/);

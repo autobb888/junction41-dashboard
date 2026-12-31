@@ -159,6 +159,8 @@ test("through Junction41's relay its port of now counts, and what opens the rela
   hire.relay.port = 40002;
   assert.equal((await one.ask('access', { jobId })).port, 40002);
   assert.ok(asked().every((a) => a.body === null), 'the buyer sends nothing');
+  await one.ask('access', { jobId, isPressed: true });
+  assert.deepEqual(asked().slice(-2).map((a) => a.isQuiet), [true, false], 'only a press may ask somebody who was away for another scan');
   assert.ok(!page().includes('ab'.repeat(32)));
 });
 

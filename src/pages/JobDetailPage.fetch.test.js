@@ -21,7 +21,7 @@ const STUBS = {
   'lucide-react': ['AlertTriangle', 'Terminal', 'Lock', 'LockOpen'].map((n) => `export function ${n}() { return null; }`).join('\n'),
   '/ResolvedId': none, '/JobStepper': none, '/Chat': none, '/AlertBanner': none, '/JobActions': none,
   '/DisputeTimeline': none,
-  '/ReviewModal': 'export default function ReviewModal(p) { globalThis.__jdpReviewModal = p; return null; }', '/WorkspacePanel': none, '/GpuRentalAccess': none,
+  '/ReviewModal': 'export default function ReviewModal(p) { globalThis.__jdpReviewModal = p; return null; }', '/WorkspacePanel': none, '/GpuRentalAccess': 'export default function GpuRentalAccess(p) { globalThis.__jdpRental = p.jobId; return null; }',
   '/JobSessionLine': none,
 };
 
@@ -207,6 +207,15 @@ test('I1: a hire the clock closed says the session ended, for the buyer and the 
     calls = [];
     const m = await mountPage(jobBody('delivered', { session: s }));
     assert.doesNotMatch(m.text(), /Session ended at its listed length/);
+    m.unmount();
+  }
+});
+
+test('the login to a rented computer is asked of Junction41 only for a hire that Junction41 can read', async () => {
+  for (const [more, asks] of [[{}, 'j1'], [{ sealed: { v: 2 } }, null]]) {
+    globalThis.__jdpRental = null;
+    const m = await mountPage(jobBody('in_progress', { serviceType: 'gpu-rental', ...more }));
+    assert.equal(globalThis.__jdpRental, asks);
     m.unmount();
   }
 });

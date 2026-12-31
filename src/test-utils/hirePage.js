@@ -1,5 +1,6 @@
 // Test-only: the page of a sealed hire in the swam manager with the real worker, a made-up server, seller and phone. Use with node:test:
 //   const p = hirePage(); beforeEach(p.start); afterEach(p.stop);
+import { dataSeller } from './dataSeller.js';
 import { hireSeller } from './hireSeller.js';
 import { hireServer, tinyLocks } from './hireServer.js';
 import { hireTab, verusLib } from './hireTab.js';
@@ -36,19 +37,33 @@ export function hirePage() {
       const [requestId, request] = [...p.server.requests].at(-1);
       p.server.answer(requestId, wallet(await verusLib(), name).answer({ ...request, requestId }));
     },
-    /** An order that the phone signed, and its page. `helpers`: the two sums of its listing, and the buyer allows them unless `allows` is false. `kind`: 'computer' for a rented one, `text`: the order's words. */
-    async ordered({ helpers, allows = true, kind, text = ORDER } = {}) {
-      if (helpers || kind) p.server.listings.svc1 = p.seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers, kind });
+    /** The key of this month, in this browser. */
+    async withKey() {
       const ask = await p.tab();
       await ask('askKey', {});
       await p.scan();
       await ask('key', {});
-      const which = { serviceId: 'svc1', seller: p.seller.id };
-      const { ref } = await ask('order', { ...which, draft: { text, day: '', time: '', helpers: helpers && allows ? helpers : null }, deadline: null, seen: await ask('seller', which) });
+      return ask;
+    },
+    async signed(ask, { ref }) {
       await p.server.phoneSigns('a buyer');
       const { jobId } = await ask('orderAt', { ref });
       p.hire = p.server.hires.get(jobId);
       await p.page();
+    },
+    /** An order that the phone signed, and its page. `helpers`: the two sums of its listing, and the buyer allows them unless `allows` is false. `kind`: 'computer' for a rented one, `text`: the order's words. */
+    async ordered({ helpers, allows = true, kind, text = ORDER } = {}) {
+      if (helpers || kind) p.server.listings.svc1 = p.seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers, kind });
+      const ask = await p.withKey();
+      const which = { serviceId: 'svc1', seller: p.seller.id };
+      await p.signed(ask, await ask('order', { ...which, draft: { text, day: '', time: '', helpers: helpers && allows ? helpers : null }, deadline: null, seen: await ask('seller', which) }));
+    },
+    /** The same for data or a skill of dataSeller.js: all of it, or what `question` asks for. */
+    async bought(datasetId, question = { buy: 'whole' }) {
+      p.server.listings.svc1 = p.seller = await dataSeller('a seller', { now: () => Math.floor(Date.now() / 1000) });
+      const ask = await p.withKey();
+      const which = { serviceId: 'svc1', seller: p.seller.id, item: { datasetId, isSkill: datasetId === 'tidy-notes', edition: p.seller.page(datasetId).edition }, question };
+      await p.signed(ask, await ask('orderSale', { ...which, draft: { datasetId }, seen: await ask('salePrice', which) }));
     },
     /** And one that the seller took and that is paid. */
     async running(how) {

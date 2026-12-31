@@ -16,6 +16,9 @@ const SKILL = JSON.parse(fs.readFileSync(new URL('../rules/odd/skills/right-at-t
 const withBreaks = (lines) => new Uint8Array(Buffer.concat(lines.flatMap((line) => [line, Uint8Array.of(10)])));
 export const CONTENT = { movies: withBreaks(LINES), guide: utf8ToBytes('# A guide\n'), 'tidy-notes': new Uint8Array(Buffer.from(SKILL.zip, 'base64')) };
 
+/** The server's words where it doesn't know which of the two was sold. */
+const IF_BAD = { sendAgainHours: 24, refundPercent: 100, text: "If the buyer disputes the order and Junction41's check shows that the data or skill isn't what was sold, the seller has 24 hours to send the right data or skill, once. If it doesn't come, or is wrong again, the seller owes the buyer the whole price back, and can't sell until it is returned." };
+
 export async function dataSeller(name, { now, listing = 'data', ...how }) {
   const k = await sellerKit();
   const seller = await hireSeller(name, { now, kind: listing, ...how });
@@ -69,6 +72,7 @@ export async function dataSeller(name, { now, listing = 'data', ...how }) {
     return { parts, text: k.manifestText(manifest) };
   }
 
+  const inHours = (hours) => new Date((now() + hours * 3600) * 1000).toISOString();
   return Object.assign(seller, {
     catalog, editions, page,
     /** The list of the datasets for sale: a skill isn't in it. */
@@ -89,7 +93,7 @@ export async function dataSeller(name, { now, listing = 'data', ...how }) {
       const text = await seller.takes(hire);
       const is = await k.checkSaleOrder({ line: hire.body.line, order: text, records: Object.keys(CONTENT).map(page), count });
       if (!is.ok) throw new Error(`the seller declines: ${is.reason}, ${is.field}`);
-      Object.assign(hire, { sold: is, sale: { stage: 'sealed', deliveryNumber: 1, sealedAt: new Date(now() * 1000).toISOString() } });
+      Object.assign(hire, { sold: is, sale: { stage: 'sealed', deliveryNumber: 1, sealedAt: inHours(0), payBy: inHours(1), payUntil: inHours(25), ifBad: IF_BAD } });
       await seller.stores(hire, how);
       hire.status = 'accepted';
       return is.terms;
@@ -113,5 +117,5 @@ export async function dataSeller(name, { now, listing = 'data', ...how }) {
 export function released(hire) {
   hire.isPaid = true;
   hire.status = 'delivered';
-  hire.sale.stage = 'released';
+  Object.assign(hire.sale, { stage: 'released', payUntil: null, partsExpireAt: new Date(Date.parse(hire.sale.payBy) + 7 * 24 * 3_600_000).toISOString() });
 }
