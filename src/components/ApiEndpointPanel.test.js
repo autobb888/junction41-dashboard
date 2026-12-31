@@ -35,11 +35,13 @@ test('a model that can\'t be hired now: why, in place of the commands', () => {
 });
 
 test('a real listing of a model that is hired sealed: a program hires it, and the calls go straight to the seller', () => {
-  const text = words(render({ service: sealedNow(model), sellerVerusId: model.data.verusId, closed: null })).replaceAll('&#x27;', "'");
+  const html = render({ service: sealedNow(model), sellerVerusId: model.data.verusId, closed: null }).replaceAll('&#x27;', "'");
+  const text = words(html);
+  const isOpen = words(html.replace(/<details[\s\S]*?<\/details>/g, ' ')); // what stands there without a press
+  assert.match(isOpen, /Your calls go straight to the seller, who sees your internet address\./);
   assert.match(text, /A model is used by a program, so a program hires it: this website can't\./);
   assert.match(text, new RegExp(`j41-dispatcher hire <your-sovagent> ${model.data.verusId} --service ${model.data.id} --amount 0\\.1 --pay`));
   assert.match(text, /Your calls go straight to the seller's own address/);
-  assert.match(text, /sees your internet address/);
   assert.doesNotMatch(text, /(?<!No server of )Junction41 can read (this|what)/);
 });
 

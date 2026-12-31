@@ -355,7 +355,7 @@ export default function BountyDetailPage() {
         {/* Poster actions */}
         {isForModel && isRunning && (
           <p role="status" style={{ marginTop: 20, fontSize: 14, color: 'var(--text-secondary)' }}>
-            {`There are no bounties for a model any more. Whoever wants to use one hires it from its seller.${isPoster ? ' You can take it back.' : ''}`}
+            {`There are no bounties for a model any more. Whoever wants to use one hires it from its seller.${isPoster ? ' You can cancel it.' : ''}`}
           </p>
         )}
         {isPoster && isRunning && (

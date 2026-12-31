@@ -72,7 +72,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
       <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         {reason ? <p role="status" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{blockedText(reason)}</p> : (
           <>
-            <p style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-secondary)' }}>A model is used by a program, so a program hires it: this website can&apos;t.</p>
+            <p style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-secondary)' }}>A model is used by a program, so a program hires it: this website can&apos;t. Your calls go straight to the seller, who sees your internet address.</p>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                 <Terminal size={11} /> How to hire it, in your terminal

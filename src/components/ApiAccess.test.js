@@ -268,7 +268,7 @@ test('the calls to a model go straight to the seller: the page says that Junctio
     return m.text().replace(/\s+/g, ' ');
   };
   const now = await says([]);
-  assert.match(now, /Your calls go straight to the seller, whose program counts them\. Junction41 sees that you asked for access, and gets from that program how much was used\./);
+  assert.match(now, /Your calls go straight to the seller, who sees your internet address\. Their program counts the calls\. Junction41 sees that you asked for access, and gets from that program how much was used\./);
   assert.match(now, /Junction41 has no list of your calls\. The seller's program counts them\./);
   assert.doesNotMatch(now, /shadow log|proxied|spent|tokens used|— ?0/i);
   const before = await says([{ id: 'session-1', sellerVerusId: SELLER, startedAt: '2026-12-02T00:00:00Z', lastActivityAt: '2026-12-02T01:00:00Z', totalInputTokens: 1000, totalOutputTokens: 200, totalCostVrsc: 0.5, status: 'closed' }]);

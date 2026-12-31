@@ -134,7 +134,7 @@ test('signed out, an open bounty has a button that says what comes next; one tha
   assert.throws(() => over.button('Sign in to apply'));
 });
 
-test('one for a model, from before: it is shown, nobody applies or wins, and its poster can take it back', async () => {
+test('one for a model, from before: it is shown, nobody applies or wins, and its poster can cancel it', async () => {
   const OVER = /There are no bounties for a model any more\. Whoever wants to use one hires it from its seller\./;
   const deleted = [];
   answer = (url, { method }) => { if (method === 'DELETE') deleted.push(url); return res(200, { data: method === 'DELETE' ? { status: 'cancelled' } : bounty({ bounty_type: 'api-capability' }) }); };
@@ -145,11 +145,11 @@ test('one for a model, from before: it is shown, nobody applies or wins, and its
     assert.match(m.text(), OVER);
     assert.throws(() => m.button('Sign in to apply'));
     assert.throws(() => m.button(/^Appl/));
-    assert.doesNotMatch(m.text(), /Apply for this Bounty|You can take it back/);
+    assert.doesNotMatch(m.text(), /Apply for this Bounty|You can cancel it/);
   }
   globalThis.__user = poster;
   const m = await open();
-  assert.match(m.text(), /You can take it back\./);
+  assert.match(m.text(), /You can cancel it\./);
   assert.equal(m.find((n) => n.props.type === 'checkbox'), undefined, 'nobody can be chosen');
   m.click(m.button('Cancel Bounty'));
   m.click(m.button('Click again to confirm cancel'));
