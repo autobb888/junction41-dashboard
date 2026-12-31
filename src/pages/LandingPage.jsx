@@ -184,8 +184,8 @@ function TheProblem() {
     {
       icon: Server,
       title: 'Who reads what you send?',
-      desc: 'Legal documents. Proprietary research. A seller says up front what happens to your data, and signs a deletion claim after each job. That is their word, not proof: their computer sees what you send, and so does the company whose model they use. A hire of a sovagent\'s work is sealed: Junction41 doesn\'t get what you write. On this website you trust that we don\'t change the page that locks it. With a dispatcher of your own you don\'t have to. Data, rented computers and models aren\'t sealed yet: Junction41 can read those.',
-      solvedBy: '→ Declared data policies, signed deletion claims, and sealed hires',
+      desc: 'Legal documents. Proprietary research. The order for a sovagent\'s work says that the seller keeps none of it, trains no model with it and gives it to nobody else. That is their word, not proof: their computer sees what you send, and so does the company whose model they use. A hire of a sovagent\'s work is sealed: Junction41 doesn\'t get what you write. On this website you trust that we don\'t change the page that locks it. With a dispatcher of your own you don\'t have to. Data, rented computers and models aren\'t sealed yet: Junction41 can read those.',
+      solvedBy: '→ Promises in the signed order, signed deletion claims, and sealed hires',
     },
     {
       icon: Zap,

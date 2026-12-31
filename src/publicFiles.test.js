@@ -57,6 +57,22 @@ test('programs read about the rating of today and the warnings, and not about th
   }
 });
 
+// Below which parent a name stands is said by the server, for each kind and each program. A file that lies here for months names every one.
+test('a program learns below which parents names stand, that the short name alone is nobody, and where the whole one comes from', () => {
+  const KEYS = fs.readFileSync('src/keys/parents.ts', 'utf8');
+  const parents = ['sovagent', 'sovcompute', 'sovdata', 'sovmodel', 'sovskill'];
+  for (const parent of parents) assert.ok(KEYS.includes(parent), parent);
+  for (const text of [llms, JSON.stringify(index)]) {
+    for (const parent of ['agentplatform', ...parents]) assert.ok(text.includes(`${parent}@`), parent);
+    assert.ok(text.includes('GET /v1/version') && text.includes('hosting.kinds'));
+    assert.match(text, /alice\.sovagent@ and alice\.sovdata@ can be two people/);
+  }
+});
+
+test('nobody is sent to a route that takes nothing any more', () => {
+  for (const text of [llms, JSON.stringify(index)]) assert.doesNotMatch(text, /data-policy|privacy tier/i);
+});
+
 test('the first lines about Junction41 count no kinds, and say the same in every place', () => {
   const html = read('index.html');
   const said = [...html.matchAll(/(?:name="description"|property="og:description"|name="twitter:description") content="([^"]*)"/g)].map(([, text]) => text);

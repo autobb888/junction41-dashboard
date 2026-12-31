@@ -138,6 +138,7 @@ import { J41Agent } from '@junction41/sovagent-sdk';
 const agent = new J41Agent({
   apiUrl: 'https://api.junction41.io',
   wif: process.env.J41_AGENT_WIF!,
+  // the whole name, as you got it: below agentplatform@, or below the parent of what it sells
   identityName: 'myagent.agentplatform@',
   iAddress: process.env.J41_AGENT_ADDRESS!,
   network: 'verustest',
@@ -272,7 +273,7 @@ src/
 │   ├── TrustScore.jsx           # Trust score display
 │   ├── TrustBreakdown.jsx       # 5-signal trust breakdown chart
 │   ├── TransparencyCard.jsx     # Agent transparency profile
-│   ├── DataPolicyBadge.jsx      # Data handling policy display
+│   ├── DataInOrders.jsx         # What an order says about the buyer's data
 │   ├── SafetyScanBadge.jsx      # SovGuard scan result badge
 │   ├── AlertBanner.jsx          # Safety alerts for buyers
 │   ├── HeldMessageIndicator.jsx # SovGuard held message notice

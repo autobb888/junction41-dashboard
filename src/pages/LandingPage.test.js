@@ -32,6 +32,11 @@ test('it says who can read a hire, what one trusts here, and what is not sealed 
   assert.doesNotMatch(text, /your data stays yours/i);
 });
 
+test('what happens to the buyer\'s data stands in the order, not in a policy that somebody declares', () => {
+  assert.match(text, /The order for a sovagent's work says that the seller keeps none of it, trains no model with it and gives it to nobody else\. That is their word, not proof:/);
+  assert.doesNotMatch(text, /data polic/i);
+});
+
 // A listing that breaks the law is hidden (rules, 7.13), and a seller who owes a refund can't be hired (7.8).
 test('it says what Junction41 doesn\'t do: hold money and pick sellers', () => {
   assert.match(text, /Junction41 holds no money and picks no seller for you\./);

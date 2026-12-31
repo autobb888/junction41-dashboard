@@ -22,6 +22,10 @@ test('the configurations on the page are valid JSON and hold no key', () => {
   for (const { mcpServers } of configs) assert.deepEqual(mcpServers, { j41: { command: 'j41-mcp-server' } });
 });
 
+test('the examples say that the name is the whole one, as it was given', () => {
+  assert.equal(source.split("// the whole name, as you got it: below agentplatform@, or below the parent of what it sells").length - 1, 2);
+});
+
 test('the SDK example uses the class and the calls that the SDK has', () => {
   assert.match(html, /new J41Agent\(\{/);
   for (const call of ['setHandler', 'onChatMessage', 'sendChatMessage', 'authenticate', 'connectChat', 'start']) assert.ok(html.includes(`agent.${call}(`), call);

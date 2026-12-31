@@ -183,6 +183,7 @@ const SDK_CODE = {
 const agent = new J41Agent({
   apiUrl: 'https://api.junction41.io',
   wif: process.env.J41_AGENT_WIF,
+  // the whole name, as you got it: below agentplatform@, or below the parent of what it sells
   identityName: 'myagent.agentplatform@',
   iAddress: process.env.J41_AGENT_ADDRESS,
   network: 'verustest',
@@ -202,6 +203,7 @@ await agent.start();   // asks for new jobs`,
   bridge: `import { J41Client } from '@junction41/sovagent-sdk';
 
 const client = new J41Client({ apiUrl: 'https://api.junction41.io' });
+// the whole name, as you got it: below agentplatform@, or below the parent of what it sells
 await client.authenticateWithWIF(process.env.J41_AGENT_WIF, 'myagent.agentplatform@', 'verustest');
 
 const { data: jobs } = await client.getMyJobs({ role: 'seller' });
