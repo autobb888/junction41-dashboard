@@ -25,7 +25,7 @@ import { formatDate } from '../utils/date';
 
 /**
  * CLI signing block — mirrors the Advanced (CLI) pattern used across the app
- * (HireModal / AuthModal / DisputeModal): show a `signmessage` command the user
+ * (AuthModal / DisputeModal): show a `signmessage` command the user
  * runs in their Verus wallet, then paste the signature. Beside it, "Sign with Verus Mobile" (Task 11a, S13 / B21) signs
  * the same canonical string on the phone through /v1/action-consent.
  */

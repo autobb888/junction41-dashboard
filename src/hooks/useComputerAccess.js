@@ -21,12 +21,13 @@ export function useComputerAccess(job, hire) {
   const { access } = hire;
   const isTaken = hire.seller === 'taken'; // the page can hear that it is paid before this hire is read anew
 
-  async function look(isPressed) {
+  function look(isPressed) {
     const mine = ++turn.current;
-    const next = await access(isPressed).catch((problem) => ({ is: 'failed', problem }));
-    if (turn.current !== mine) return;
-    setState(next);
-    if (next.problem) failed(next.problem, `${job.id} access`);
+    access(isPressed).catch((problem) => ({ is: 'failed', problem })).then((next) => {
+      if (turn.current !== mine) return;
+      setState(next);
+      if (next.problem) failed(next.problem, `${job.id} access`);
+    });
   }
   useEffect(() => {
     if (!isTaken) return undefined;

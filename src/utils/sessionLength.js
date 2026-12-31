@@ -92,7 +92,7 @@ export function formatSessionMinutes(minutes) {
 }
 
 /**
- * The listing line HireModal and AgentDetailPage show: `Session length: 4 hours`, or the 60-minute
+ * The listing line the hire windows and AgentDetailPage show: `Session length: 4 hours`, or the 60-minute
  * fallback for an unreadable length. Null for a listing whose hire has no session (rental, API), and for
  * one dataset (datasetListing): GET /v1/datasets does not say its listing's length, so none is claimed.
  */

@@ -88,6 +88,18 @@ test('a seller that has not checked in: "Seller offline", and nothing opens the 
   assert.doesNotMatch(m.text(), /HIRE-WINDOW-OPEN/);
 });
 
+test("a model: its panel is told why nobody can hire it now, or that they can", async () => {
+  const panel = { '/ApiEndpointPanel': 'export default function Panel(p) { globalThis.__panel = p; return null; }' };
+  for (const code of [null, 'SELLER_PROGRAM_TOO_OLD', 'SELLER_UNREACHABLE']) {
+    routes.length = 0;
+    globalThis.__panel = null;
+    const says = { hireable: code === null, hireBlockedReason: code };
+    const m = await page(says, { serviceType: 'api-endpoint', ...says }, panel);
+    assert.equal(globalThis.__panel?.closed, code, m.text());
+    assert.equal(hireButton(m), undefined);
+  }
+});
+
 test('an inactive listing of an online seller: "Service inactive", no Hire', async () => {
   const m = await page({}, { status: 'inactive', hireable: false, hireBlockedReason: 'SERVICE_UNAVAILABLE' });
   assert.equal(hireButton(m), undefined);

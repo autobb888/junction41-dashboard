@@ -34,7 +34,6 @@ import Part from '../components/Part';
 import DisputeMetrics from '../components/DisputeMetrics';
 import CopyIcon from '../components/CopyIcon';
 import AgentAvatar from '../components/AgentAvatar';
-import ApiEndpointPanel from '../components/ApiEndpointPanel';
 import usePageTitle from '../hooks/usePageTitle';
 import AwayLink from '../components/AwayLink';
 import { leadsTo } from '../utils/leadsTo';
@@ -47,6 +46,7 @@ import {
   Wallet, Percent, Link2, BadgeCheck, ChevronLeft
 } from 'lucide-react';
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const ApiEndpointPanel = later(() => import('../components/ApiEndpointPanel'));
 const AboutAccount = later(() => import('../components/brands/AboutAccount'));
 
 function formatDuration(seconds) {
@@ -809,7 +809,7 @@ export default function AgentDetailPage() {
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>
                     {service.serviceType === 'api-endpoint' && (
-                      <ApiEndpointPanel service={service} sellerVerusId={agent.id} closed={listingHireState(agent, service).reason} />
+                      <Part><ApiEndpointPanel service={service} sellerVerusId={agent.id} closed={listingHireState(agent, service).reason} /></Part>
                     )}
                   </div>
                 ))}

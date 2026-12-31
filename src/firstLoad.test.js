@@ -16,7 +16,7 @@ const PAGES = {
 };
 const LATER = [
   'node_modules/recharts/', 'node_modules/react-markdown/', 'node_modules/react-qr-code/', 'node_modules/socket.io-client/',
-  'src/components/AuthModal.jsx', 'src/components/HireModal.jsx', 'src/components/datasets/DatasetHire.jsx', 'src/components/Chat.jsx', 'src/components/JobActions.jsx',
+  'src/components/AuthModal.jsx', 'src/components/HireModal.jsx', 'src/components/ApiEndpointPanel.jsx', 'src/components/datasets/DatasetHire.jsx', 'src/components/Chat.jsx', 'src/components/JobActions.jsx',
   'src/swam/SwamShell.jsx', 'src/sovdata/verusGlue.js', 'src/sovdata/workerCore.js', 'src/sovdata/openSale.js', 'src/pages/AdminDashboard.jsx', 'src/pages/DashboardPage.jsx',
 ];
 

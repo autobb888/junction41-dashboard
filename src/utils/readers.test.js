@@ -87,7 +87,7 @@ test('an order for data, a computer, a model and a hire from a bounty have their
   assert.equal(readersWords({ ...open, serviceType: 'dataset' }).short, 'Junction41 can read this hire'); // a dataset that isn't sold as data
   assert.match(text({ ...open, serviceType: 'gpu-rental' }), /has the login to the computer/);
   const model = text({ ...open, serviceType: 'api-endpoint' });
-  assert.match(model, /^Junction41 can read this hire, but not your calls  Your calls go straight to the seller's own address, and not through Junction41/);
+  assert.match(model, /^Junction41 can read this hire, but not your calls {2}Your calls go straight to the seller's own address, and not through Junction41/);
   assert.match(model, /The order and the messages of the hire go through Junction41/);
   assert.match(text({ ...open, bountyId: 'b' }), /^Junction41 can read this hire .*An award is a sealed hire for each winner now\. This hire is from before that\./);
   // A sealed hire with a kind of its own is described as a sealed hire.
