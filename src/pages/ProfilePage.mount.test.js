@@ -5,7 +5,9 @@
 //    from the chain; an empty profile still gets the setup form; a buyer gets neither.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
+import { loadModule } from '../test-utils/loadModule.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 
 const none = 'export default function Stub() { return null; }';
@@ -26,13 +28,13 @@ beforeEach(() => { mounted = []; globalThis.__forms = []; });
 afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-async function mountWith({ decoded, isAgent, schema = {}, parent }) {
+async function mountWith({ decoded, isAgent, schema = {}, parent, content = { k: ['00'] } }) {
   globalThis.fetch = async (url) => {
     const u = String(url);
     if (u.endsWith('/v1/me/identity')) {
       return { ok: true, status: 200, json: async () => ({ data: {
         iAddress: 'iSeller', fullyqualifiedname: 'seller.agentplatform.VRSCTEST@', primaryaddresses: ['RA'], parent, revocationauthority: 'iFriend', recoveryauthority: 'iFriend',
-        contentmultimap: { k: ['00'] }, contentmap: {}, decoded: { contentmultimap: decoded, contentmap: {} }, schema,
+        contentmultimap: content, contentmap: {}, decoded: { contentmultimap: decoded, contentmap: {} }, schema,
         updateHint: "verus -testnet updateidentity '{\"name\":\"seller\",\"contentmultimap\":{\"KEY\":[\"hex_encoded_value\"]}}'",
       } }) };
     }
@@ -86,6 +88,18 @@ test('a name below the parent of its kind has the form for such a name, whatever
       assert.doesNotMatch(m.text(), /browsing as a buyer|Register as a sovagent/);
       m.unmount();
     }
+  }
+});
+
+test('the form is open by itself where something on the VerusID isn\'t right, also what stops nobody from hiring', async () => {
+  const { keyAddress } = await loadModule('keys/index.ts');
+  const hex = (t) => Buffer.from(t).toString('hex');
+  const at = (ends) => Object.fromEntries([['listing.kind', 'agent'], ['listing.displayname', 'Alice'], ...(ends ? [['listing.endpoints', ends]] : [])].map(([key, v]) => [keyAddress(key, 'verustest'), [hex(v)]]));
+  for (const [ends, isOpen] of [[null, false], ['{"v":1,"program":"https://box.example"}', false], ['{"v":1,"program":"https://box.example:8443"}', true]]) {
+    const content = at(ends);
+    const m = await mountWith({ isAgent: true, content, decoded: { 'own.er::listing.kind': 'agent', 'own.er::listing.displayname': 'Alice', ...(ends && { 'own.er::listing.endpoints': ends }) }, parent: 'iLNsmcWacTYbtqW52Shi9ArJmJwGXYGXhL' });
+    assert.equal(byTestId(m, 'seller-form') !== undefined, isOpen, String(ends));
+    m.unmount();
   }
 });
 

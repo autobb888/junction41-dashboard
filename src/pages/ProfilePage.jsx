@@ -237,7 +237,7 @@ export default function ProfilePage() {
       </div>
 
       {seller && (
-        <CollapsibleSection title="What your VerusID says about you" icon={User} defaultOpen={seller.isBare || seller.closed.length > 0}>
+        <CollapsibleSection title="What your VerusID says about you" icon={User} defaultOpen={seller.isBare || seller.closed.length + seller.wrong.length > 0}>
           <SellerProfileForm key={identity.txid || JSON.stringify(identity.contentmultimap || {})} now={seller} onDone={fetchIdentity} />
         </CollapsibleSection>
       )}
