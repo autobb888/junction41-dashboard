@@ -55,7 +55,7 @@ export function createSteps({ network, me, locks, now, of, alone, fresh, taken, 
   const saidFor = (jobId) => `said/${jobId}`;
   /** Only a complaint of their own that nobody has answered can be taken back. */
   const isOpenOwn = (job, dispute) => dispute?.action === 'pending' && dispute.raised_by !== job.sellerVerusId;
-  const canNow = (job, dispute, step) => canStep(step, job, { dispute, seller: job.sellerVerusId, now: seconds() }) && (step !== 'dispute_withdraw' || isOpenOwn(job, dispute));
+  const canNow = (job, dispute, step) => canStep(step, job, { dispute, seller: job.sellerVerusId, now: seconds(), kind: orderKindOf(job.serviceType) }) && (step !== 'dispute_withdraw' || isOpenOwn(job, dispute));
   async function disputeOf(jobId) {
     const { dispute, deadline_at: until, deadline_owner: whose } = await fetchBody(of(jobId, '/dispute'), { ms: PRESS_LIMIT_MS }).catch((e) => { if (e.status === 404) return {}; throw e; });
     return dispute ? { ...dispute, deadline_at: until, deadline_owner: whose } : null;

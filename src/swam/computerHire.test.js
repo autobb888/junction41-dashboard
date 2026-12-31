@@ -27,6 +27,8 @@ async function saves(names) {
   return [saved, await Promise.all(blobs.map((blob) => blob.text()))];
 }
 
+const hostFiles = () => [...new Set(text().match(/j41-[0-9a-f]{8}-[0-9a-f]{8}\.known_hosts/g))];
+
 test('the way into a rented computer: it comes by itself, two files on a click, the command, and what somebody with only a phone types and compares', async () => {
   await rented();
   assert.ok(text().includes(NOTE));
@@ -35,13 +37,15 @@ test('the way into a rented computer: it comes by itself, two files on a click, 
   await p.seller.delivers(p.hire, await access());
   await news();
   const name = `j41-${p.hire.ref.slice(0, 8)}`;
+  const [hosts, ...others] = hostFiles();
+  assert.deepEqual([hosts.startsWith(`${name}-`), others], [true, []], 'one name, on the button and in the command');
   assert.ok(!text().includes(START));
-  assert.match(text(), new RegExp(`With a computer .*${name}\\.key Save ?${name}\\.known_hosts Save ?In the folder with both files, on Linux and macOS once before the first time: ?chmod 600 ${name}\\.key.*Then connect: ?ssh -F none -o IdentityFile=${name}\\.key -o IdentitiesOnly=yes .*renter@box\\.example\\.org`));
+  assert.match(text(), new RegExp(`With a computer .*${name}\\.key Save ?${hosts} Save ?In the folder with both files, on Linux and macOS once before the first time: ?chmod 600 ${name}\\.key.*Then connect: ?ssh -F none -o IdentityFile=${name}\\.key -o IdentitiesOnly=yes .*renter@box\\.example\\.org`));
   assert.match(text(), /With a phone .*Host ?box\.example\.org.*Port ?2222.*User ?renter.*Fingerprint ?SHA256:[A-Za-z0-9+/]{43}.*The app shows a fingerprint the first time\. Go on only if it is this one\./);
   assert.doesNotMatch(text(), /"hostKey"|"at"|PRIVATE KEY|ssh-ed25519 A/, 'no JSON, and no key on the page');
   assert.match(text(), /Delivered.*The seller sent the way into the computer\. It stands under "Your machine"\./);
-  const [saved, inside] = await saves([`Save ${name}.key`, `Save ${name}.known_hosts`]);
-  assert.deepEqual(saved, [`${name}.key`, `${name}.known_hosts`]);
+  const [saved, inside] = await saves([`Save ${name}.key`, `Save ${hosts}`]);
+  assert.deepEqual(saved, [`${name}.key`, hosts]);
   assert.match(inside[0], /^-----BEGIN OPENSSH PRIVATE KEY-----/);
   assert.match(inside[1], new RegExp(`^${name} ssh-ed25519 `));
   assert.equal(attached(), 0, 'its own address needs no way through Junction41');
@@ -54,10 +58,26 @@ test('another way in than before: the page says since when, and the old one is g
   await later(3_600_000);
   await p.seller.says(p.hire, 'delivery', await access({ at: { host: '192.0.2.7', port: 22 } }), { manifest: null });
   await news();
-  assert.match(text(), /The seller sent another way in on 28 Dec, 13:00\. Take the files and the command again: the ones from before may not work any more\./);
+  assert.match(text(), /The seller sent another way in on 28 Dec, 13:00\. Save the second file again in the same folder, and take the new command: the ones from before may not work any more\./);
   assert.match(text(), /Host ?192\.0\.2\.7/);
   assert.ok(!text().includes('box.example.org'));
   assert.match(text(), /The way into the computer ?from the seller/);
+});
+
+test('a new key of the computer: the host file has a new name, the command reads that one, and the page says to save it', async () => {
+  await rented();
+  await p.seller.delivers(p.hire, await access());
+  await news();
+  const [before] = hostFiles();
+  const kit = await sellerKit();
+  await p.seller.says(p.hire, 'delivery', await access({ hostKey: kit.sshLine(new TextEncoder().encode('two'.padEnd(32, '.'))) }), { manifest: null });
+  await news();
+  const [now, ...others] = hostFiles();
+  assert.notEqual(now, before);
+  assert.deepEqual(others, [], 'the name of before stands nowhere');
+  assert.ok(button(`Save ${now}`));
+  assert.ok(text().includes(`UserKnownHostsFile=${now}`));
+  assert.match(text(), /Save the second file again in the same folder, and take the new command/);
 });
 
 test("the seller's last message is no way in: that is said, and no older way is shown", async () => {
@@ -119,6 +139,21 @@ test('a rented computer is no work: nothing on its page calls it that', async ()
   await press('Accept what you got');
   await press('Go on with your phone');
   assert.match(text(), /You accept what you got\./);
+});
+
+test('more time for a computer that runs: the way to it stands on its page, by the button and by /time', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  await news();
+  await press('Ask for more time');
+  assert.match(text(), /A rental goes on for whole periods/);
+  await p.type('One more day.', p.field('What do you need the time for?'));
+  await p.type('2', p.field('What do you offer for it, in VRSCTEST?'));
+  await press('Go on with your phone');
+  await p.server.phoneSigns('a buyer');
+  await later(5_000);
+  assert.match(text(), /You asked for more time, for 2 VRSCTEST\. The seller hasn't answered yet\./);
+  assert.match(text(), /Host ?box\.example\.org/, 'and the way in stays');
 });
 
 test('in a dispute the way in stays, and through the relay it says why there is none', async () => {

@@ -16,7 +16,7 @@ function Fact({ label, value }) {
 function WayIn({ access: { changedAt, files, protect, command, host, port, user, fingerprint, again }, openFile }) {
   return (
     <>
-      {changedAt && <p role="status" className="swam-flag">{`The seller sent another way in on ${shortTime(changedAt)}. Take the files and the command again: the ones from before may not work any more.`}</p>}
+      {changedAt && <p role="status" className="swam-flag">{`The seller sent another way in on ${shortTime(changedAt)}. Save the second file again in the same folder, and take the new command: the ones from before may not work any more.`}</p>}
       <h3>With a computer</h3>
       <p>Save both files in one folder. The first one is your key: whoever has it gets into the computer.</p>
       {['key', 'host'].map((which) => <SaveFile key={which} file={{ name: files[which], place: which }} openFile={openFile} />)}

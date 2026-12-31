@@ -18,6 +18,14 @@ test('each state offers what can be done in it', () => {
   assert.deepEqual(names({ status: 'cancelled' }), ALWAYS);
 });
 
+test('more time is offered for a sealed rental that runs, and it is delivered for all of its time; not for work that is delivered', () => {
+  const here = { sealed: true, isWritable: true };
+  assert.ok(names({ ...here, status: 'delivered', isRental: true }).includes('time'));
+  assert.ok(!names({ ...here, status: 'completed', isRental: true }).includes('time'));
+  assert.ok(!names({ sealed: true, isWritable: false, status: 'delivered', isRental: true }).includes('time'), 'its words need the key');
+  assert.ok(!names({ ...here, status: 'delivered' }).includes('time'));
+});
+
 test('pay is there while a payment waits, whichever payment it is', () => {
   for (const label of ['Pay the sovagent', "Pay Junction41's fee", 'Pay again', 'Pay for more time', 'Pay for the rework', 'Finish paying for more time']) {
     assert.equal(names({ status: 'accepted', needs: { label } })[0], 'pay', label);

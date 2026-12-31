@@ -42,13 +42,13 @@ async function withKey() {
 }
 const which = () => ({ serviceId: 'svc1', seller: seller.id });
 const order = async (one) => one.ask('order', { ...which(), draft: { text: NOTE, day: '', time: '' }, deadline: null, seen: await one.ask('seller', which()) });
-async function rented() {
+async function rented(kind = 'computer') {
   const one = await withKey();
   const asked = await order(one);
   await server.phoneSigns('a buyer');
   assert.deepEqual(await one.ask('orderAt', { ref: asked.ref }), { is: 'placed', jobId });
   const hire = server.hires.get(jobId);
-  const says = kit.readOrderText('computer', await seller.takes(hire));
+  const says = kit.readOrderText(kind, await seller.takes(hire));
   hire.paid();
   return { one, hire, says, asked };
 }
@@ -108,11 +108,14 @@ test('the way in: nothing before the seller sent it, then the command and what a
 
   const is = await one.ask('access', { jobId });
   const name = `j41-${hire.ref.slice(0, 8)}`;
+  const hosts = is.files.host;
+  assert.match(hosts, new RegExp(`^${name}-[0-9a-f]{8}\\.known_hosts$`));
+  assert.ok(is.command.includes(`UserKnownHostsFile=${hosts} `), is.command);
   assert.deepEqual([is.is, is.host, is.port, is.user, is.changedAt], ['there', 'box.example.org', 2222, 'renter', null]);
   assert.match(is.fingerprint, /^SHA256:[A-Za-z0-9+/]{43}$/);
   assert.equal(is.protect, `chmod 600 ${name}.key`);
   assert.match(is.command, new RegExp(`^ssh -F none -o IdentityFile=${name}\\.key -o IdentitiesOnly=yes .*StrictHostKeyChecking=yes.* -p 2222 renter@box\\.example\\.org$`));
-  assert.deepEqual(is.files, { key: `${name}.key`, host: `${name}.known_hosts` });
+  assert.equal(is.files.key, `${name}.key`);
   assert.deepEqual(Object.keys(is).sort(), ['changedAt', 'command', 'files', 'fingerprint', 'host', 'is', 'port', 'protect', 'user']);
   assert.doesNotMatch(page(), /PRIVATE KEY|ssh-ed25519 [A-Za-z0-9+/]/, 'neither of the files');
 
@@ -131,11 +134,16 @@ test('the way in: nothing before the seller sent it, then the command and what a
 test('the last way in counts, the page says when it changed, and where the last one is no good none is shown', async () => {
   const { one, hire } = await rented();
   await seller.delivers(hire, access());
+  await look(one);
+  const before = await one.ask('access', { jobId });
   now += 3_600_000;
   await seller.says(hire, 'delivery', access({ at: { host: '192.0.2.7', port: 22 }, hostKey: hostKey('two') }), { manifest: null });
   await look(one);
   const is = await one.ask('access', { jobId });
   assert.deepEqual([is.host, is.port, is.changedAt], ['192.0.2.7', 22, new Date(now).toISOString()]);
+  assert.equal(is.files.key, before.files.key);
+  assert.notEqual(is.files.host, before.files.host, 'a file of before is never written over, so the command must not read it');
+  assert.ok(is.command.includes(is.files.host) && !is.command.includes(before.files.host));
   await seller.says(hire, 'delivery', 'ssh renter@192.0.2.7 -o ProxyCommand=evil', { manifest: null });
   const { items } = await look(one, 2);
   assert.deepEqual([items[0].text, items[0].isAccess], ['', true], 'words that are no way in are not shown either');
@@ -186,4 +194,23 @@ test("a sovagent's work that Junction41 calls a computer stays shut: the order t
   await assert.rejects(one.ask('access', { jobId }), code('HIRE_VALUE', 'kind'));
   server.hires.get(jobId).view = { serviceType: 'gpu-rental' };
   await assert.rejects(tab().then(look), code('HIRE_VIEW_DIFFERS', 'the kind'));
+});
+
+test('a rented computer can get more time for as long as it runs; work that is delivered can not', async () => {
+  const { one, hire } = await rented();
+  await seller.delivers(hire, access());
+  await look(one);
+  assert.equal((await one.ask('steps', { jobId })).can.time, true);
+  const asked = await one.ask('step', { jobId, action: 'more', text: 'One more day.', amount: '2' });
+  assert.deepEqual([asked.is, asked.action], ['asked', 'more']);
+  hire.status = 'completed';
+  assert.equal((await one.ask('steps', { jobId })).can.time, false);
+  await assert.rejects(one.ask('step', { jobId, action: 'more', text: 'And another.', amount: '2' }), code('HIRE_NOT_NOW'));
+
+  await sells('work');
+  [idb, locks] = [tinyIdb(), tinyLocks()];
+  const work = await rented('work');
+  await seller.delivers(work.hire, 'Here it is.');
+  await look(work.one);
+  assert.equal((await work.one.ask('steps', { jobId })).can.time, false);
 });
