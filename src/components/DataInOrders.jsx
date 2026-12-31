@@ -1,6 +1,6 @@
 import { Shield } from 'lucide-react';
 
-// The line `Data:` of an order, in words: Retain:none, Train:no, 3rdParty:no, DelAttest:yes. The website signs no other (SealedHire.test.js, HireModal.test.js).
+// The line `Data:` of an order, in words: Retain:none, Train:no, 3rdParty:no, DelAttest:yes. The website signs no other (SealedHire.test.js).
 const SAYS = ['keeps none of it once the hire is over', 'trains no model with it', 'gives it to nobody else', 'signs that it is deleted'];
 const NOBODY_SEES = "This is a promise with a signature. Junction41 can't see whether it is kept.";
 

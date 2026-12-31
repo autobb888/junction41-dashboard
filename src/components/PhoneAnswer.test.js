@@ -19,28 +19,27 @@ const STUBS = {
   'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
 };
 
-let server, open, looks, keys, closed;
+let server, open, looks;
 beforeEach(() => {
-  [open, looks, keys, closed] = [[], new Set(), new Set(), 0];
-  server = { status: { status: 'pending' }, confirms: 0, asked: 0, expiresAt: '2099-01-01T00:00:00Z' };
+  [open, looks] = [[], new Set()];
+  server = { status: { status: 'pending' }, confirms: 0, asked: 0 };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/', pathname: '/', host: 'x' }, history: { state: null } };
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.localStorage = globalThis.sessionStorage;
   globalThis.document = {
     visibilityState: 'visible', body: { style: {} }, activeElement: null, querySelectorAll: () => [],
-    addEventListener: (type, fn) => { ({ visibilitychange: looks, keydown: keys })[type]?.add(fn); }, removeEventListener: (_, fn) => { looks.delete(fn); keys.delete(fn); },
+    addEventListener: (type, fn) => { if (type === 'visibilitychange') looks.add(fn); }, removeEventListener: (_, fn) => { looks.delete(fn); },
   };
   const reply = (status, data) => { const r = { ok: status < 400, status, headers: { get: () => null }, json: async () => ({ data }), clone: () => r }; return r; };
   globalThis.fetch = async (url) => {
     if (/challenge(\?.*)?$/.test(url)) {
       server.asked += 1;
-      return reply(200, { challengeId: `c${server.asked}`, protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, message: 'J41-…', lines: [], expiresAt: server.expiresAt });
+      return reply(200, { challengeId: `c${server.asked}`, protocol: 'genreq', challengeHash: 'a'.repeat(64), deeplink: DEEPLINK, message: 'J41-…', lines: [], expiresAt: '2099-01-01T00:00:00Z' });
     }
     if (/\/status\//.test(url)) return url.endsWith(server.isSilentAbout) ? new Promise(() => {}) : reply(200, server.status);
     if (/\/confirm\//.test(url)) { server.confirms += 1; return reply(200, {}); }
-    if (/\/order$/.test(url)) return reply(404, {});
     if (/\/me\/authenticity$/.test(url)) return reply(200, { identity: 'iMe', warnings: [WARNING], flags: [], statementsTruncated: false });
-    return reply(200, /services\/s1$/.test(url) ? { id: 's1' } : /categories$/.test(url) ? [] : {});
+    return reply(200, /categories$/.test(url) ? [] : {});
   };
 });
 afterEach(() => {
@@ -51,14 +50,13 @@ const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) 
 const wait = async (ms) => { await new Promise((r) => { setTimeout(r, ms); }); await settle(); };
 
 async function show(path, props, stubs = {}) {
-  const m = (await loadForMount(null, { source: `import Window from './${path}'; export default Window;`, stubs: { ...STUBS, ...stubs } }))({ onClose: () => { closed += 1; }, ...props });
+  const m = (await loadForMount(null, { source: `import Window from './${path}'; export default Window;`, stubs: { ...STUBS, ...stubs } }))({ onClose() {}, ...props });
   open.push(m);
   await settle();
   m.press = async (label) => { m.click(m.button(label)); await settle(); };
   m.qr = () => m.find((n) => n.props['data-qr'] || (n.type === 'img' && /QR/.test(n.props.alt ?? '')) || n.props.href === DEEPLINK);
   return m;
 }
-const service = { id: 's1', verusId: 'iSeller', name: 'A model', description: 'x', serviceType: 'model', price: 5, currency: 'VRSCTEST', acceptedCurrencies: [{ currency: 'VRSCTEST', price: 5 }] };
 const job = { id: 'j1', jobHash: 'h1', status: 'delivered', currency: 'VRSCTEST', amount: 5, buyerVerusId: 'iMe', sellerVerusId: 'iSeller', payment: { verified: true, txid: 't', platformFeeTxid: 'f' } };
 
 const WARNING = {
@@ -69,12 +67,6 @@ const WARNING = {
 /** Each up to the code. */
 const PAGES = {
   'signing in': () => show('components/AuthModal', { isOpen: true, onSuccess() {} }, { 'react-router-dom': 'export function useNavigate() { return () => {}; }' }),
-  'an order of a model': async () => {
-    const m = await show('components/HireModal', { service, agent: { name: 'grove', id: 'iSeller' }, onSuccess() {} });
-    m.change(m.byLabel('hire-description'), 'Ten answers');
-    await m.press('Continue with Verus Wallet');
-    return m;
-  },
   'a dispute': async () => {
     const m = await show('components/DisputeModal', { job, dispute: null, role: 'buyer', onAction() {} });
     m.change(m.byLabel('Dispute reason'), 'The output was empty and nobody answers.');
@@ -158,22 +150,6 @@ test('why an answer didn\'t count stands beside its own code, and not beside a n
   assert.equal(server.asked, 2);
   assert.ok(m.qr());
   assert.doesNotMatch(m.text(), REFUSED);
-});
-
-test('an order of a model: the time of the request doesn\'t run out in the page while Junction41 checks the answer', async () => {
-  server.expiresAt = new Date(Date.now() + 2000).toISOString();
-  const m = await PAGES['an order of a model']();
-  server.status = { status: 'pending', phoneAnswered: true };
-  await wait(2700);
-  await wait(2700);
-  assert.match(m.text(), HERE);
-  assert.doesNotMatch(m.text(), /expired/);
-  m.act(() => keys.forEach((fn) => fn({ key: 'Escape', preventDefault() {} })));
-  await settle();
-  assert.equal(closed, 0, 'its window is held as long as the request stands');
-  server.status = { status: 'awaiting_confirm', verusId: 'iMe', identityName: 'mia' };
-  await wait(2700);
-  m.button('Confirm hire as mia');
 });
 
 test('every part that draws a request to sign, or for a key, can say that the answer is here, and why one didn\'t count', () => {

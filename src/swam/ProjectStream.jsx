@@ -18,7 +18,7 @@ import { isDatasetHire } from '../utils/datasetOpen';
 import { areAllowed } from '../utils/helpers';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
-import { isSealed } from '../utils/sealedHire';
+import { isRental, isSealed } from '../utils/sealedHire';
 import { workIsLate } from '../utils/disputeNext';
 import { settling } from '../utils/settling';
 import { commandsFor } from './commands';
@@ -174,7 +174,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
         {!closed && (!sealed || canWriteHere) && <Working name={seller} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
           chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, seller, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute) })} onCommand={onCommand}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute), isRental: isRental(job) })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

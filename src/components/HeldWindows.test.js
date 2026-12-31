@@ -32,8 +32,7 @@ beforeEach(() => {
     if (/challenge$/.test(url)) return reply(200, { challengeId: 'c1', deeplink: DEEPLINK, message: 'J41-…', lines: [], expiresAt: '2099-01-01T00:00:00Z' });
     if (/\/status\//.test(url)) return reply(200, server.status);
     if (/\/confirm\//.test(url)) return server.confirm ?? reply(200, {});
-    if (/\/order$/.test(url)) return reply(404, {});
-    return reply(200, /services\/s1$/.test(url) ? { id: 's1' } : /categories$/.test(url) ? [] : {});
+    return reply(200, /categories$/.test(url) ? [] : {});
   };
 });
 afterEach(() => {
@@ -51,17 +50,10 @@ async function show(source, props) {
   return m;
 }
 const windowOf = (path) => `import Window from './${path}'; export default Window;`;
-const service = { id: 's1', verusId: 'iSeller', name: 'A model', description: 'x', serviceType: 'model', price: 5, currency: 'VRSCTEST', acceptedCurrencies: [{ currency: 'VRSCTEST', price: 5 }] };
 const job = { id: 'j1', jobHash: 'h1', status: 'delivered', currency: 'VRSCTEST', amount: 5, sellerVerusId: 'iSeller' };
 
 /** Each window with a request, up to the code. `beside`: a press beside it closes it, while the phone has nothing. */
 const WINDOWS = {
-  'an order of a model': { beside: true, says: /The request to your phone is taken back, so nothing was ordered\./, async ask() {
-    const m = await show(windowOf('components/HireModal'), { service, agent: { name: 'grove', id: 'iSeller' }, onSuccess() {} });
-    m.change(m.byLabel('hire-description'), 'Ten answers');
-    await m.press('Continue with Verus Wallet');
-    return m;
-  } },
   'a dispute': { says: /The request to your phone is taken back, so it isn't used, even if you approved it there\./, async ask() {
     const m = await show(windowOf('components/DisputeModal'), { job, dispute: null, role: 'buyer', onAction() {} });
     m.change(m.byLabel('Dispute reason'), 'The output was empty and nobody answers.');
@@ -149,20 +141,6 @@ for (const [name, { ask, says, beside: closesBeside, cancel }] of Object.entries
     assert.equal(closed, 1);
   });
 }
-
-test('an order that is approved and waits for the yes on this page is held too', async () => {
-  server.status = { status: 'awaiting_confirm', verusId: 'iMe', identityName: 'mia' };
-  const m = await WINDOWS['an order of a model'].ask();
-  await new Promise((r) => { setTimeout(r, 2700); });
-  m.button('Confirm hire as mia');
-  await escape(m);
-  assert.equal(closed, 0);
-  m.click(cross(m));
-  await settle();
-  assert.equal(closed, 0);
-  assert.match(m.text(), /is taken back, so nothing was ordered/);
-  assert.doesNotMatch(m.text(), /Confirm hire as/);
-});
 
 test('while Junction41 is being told, it can\'t be taken back any more: × says nothing untrue and closes the window, a press beside it does nothing', async () => {
   server.status = { status: 'awaiting_confirm' };

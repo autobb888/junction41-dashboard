@@ -5,6 +5,7 @@ import SaleCard from '../components/datasets/SaleCard';
 import DisputeTimeline from '../components/DisputeTimeline';
 import EndedHire from '../components/EndedHire';
 import GpuRentalAccess from '../components/GpuRentalAccess';
+import ComputerAccess from '../components/hires/ComputerAccess';
 import { HelpersAllowed } from '../components/hires/Helpers';
 import SaveFile from '../components/hires/SaveFile';
 import StrongLanguage from '../components/StrongLanguage';
@@ -18,6 +19,7 @@ import { isDeclined } from '../utils/declined';
 import { endedUnpaid } from '../utils/paymentState';
 import { payeeUnnamed } from '../utils/payee';
 import { isSale, saleView } from '../utils/saleStage';
+import { isRental, isSealed } from '../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { linesShown } from '../utils/visibleText';
@@ -77,10 +79,17 @@ function endWords(job) {
   return { verb: job.status === 'cancelled' ? 'Cancelled' : 'Ended', what: 'this hire', tone: 'off' };
 }
 
-/** The work of a sealed hire: what its seller signed for, or why it doesn't count. Null while it isn't open here. */
+/** A rented computer. The login of a sealed one is in the hire; Junction41 has only those of hires from before. */
+function Machine({ job, hire }) {
+  if (!isSealed(job)) return <GpuRentalAccess jobId={job.id} />;
+  return hire?.is === 'open' ? <ComputerAccess job={job} hire={hire} /> : <Result>The way in is sealed. It stands here once this hire is open in this browser.</Result>;
+}
+
+/** What came with the delivery of a sealed hire: what its seller signed for, or why it doesn't count. Null while it isn't open here. */
 function SealedWork({ hire: { delivery, openFile } }) {
   if (!delivery) return null;
   if (delivery.code) return <Result role="alert">{problemWords(delivery)}</Result>;
+  if (delivery.isAccess) return <Result>The seller sent the way into the computer. It stands under &quot;Your machine&quot;.</Result>;
   return (
     <>
       <p className="swam-said">{linesShown(delivery.text)}</p>
@@ -106,7 +115,7 @@ const STEPS = {
   }),
   accepted: ({ node, onLookInside }) => ({ verb: 'Accepted', what: <>by <SellerName node={node} onLookInside={onLookInside} /></> }),
   paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamed(job.runBy)} and Junction41's fee` }),
-  started: () => ({ verb: 'Started', what: 'the work' }),
+  started: ({ job }) => ({ verb: 'Started', what: isRental(job) ? 'the computer' : 'the work' }),
   'more-time': ({ job, card: { extension: e } }) => ({
     verb: 'More time',
     what: e.reason,
@@ -114,7 +123,7 @@ const STEPS = {
     tone: e.status === 'paid' ? undefined : 'wait',
     body: <Result>{e.status === 'paid' ? 'Paid' : e.agentTxid && e.feeTxid ? 'Paid. Waiting for the payment to confirm.' : 'Not paid yet'}</Result>,
   }),
-  machine: ({ job }) => ({ verb: 'Your machine', body: <GpuRentalAccess jobId={job.id} /> }),
+  machine: ({ job, hire }) => ({ verb: 'Your machine', body: <Machine job={job} hire={hire} /> }),
   jailbox: ({ job }) => ({ verb: 'JailBox', what: 'work on files on your own computer', body: <WorkspacePanel job={job} /> }),
   delivered: ({ job, session, hire }) => ({
     verb: 'Delivered',

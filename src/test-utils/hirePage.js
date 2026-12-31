@@ -36,15 +36,15 @@ export function hirePage() {
       const [requestId, request] = [...p.server.requests].at(-1);
       p.server.answer(requestId, wallet(await verusLib(), name).answer({ ...request, requestId }));
     },
-    /** An order that the phone signed, and its page. `helpers`: the two sums of its listing, and the buyer allows them unless `allows` is false. */
-    async ordered({ helpers, allows = true } = {}) {
-      if (helpers) p.server.listings.svc1 = p.seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers });
+    /** An order that the phone signed, and its page. `helpers`: the two sums of its listing, and the buyer allows them unless `allows` is false. `kind`: 'computer' for a rented one, `text`: the order's words. */
+    async ordered({ helpers, allows = true, kind, text = ORDER } = {}) {
+      if (helpers || kind) p.server.listings.svc1 = p.seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), helpers, kind });
       const ask = await p.tab();
       await ask('askKey', {});
       await p.scan();
       await ask('key', {});
       const which = { serviceId: 'svc1', seller: p.seller.id };
-      const { ref } = await ask('order', { ...which, draft: { text: ORDER, day: '', time: '', helpers: helpers && allows ? helpers : null }, deadline: null, seen: await ask('seller', which) });
+      const { ref } = await ask('order', { ...which, draft: { text, day: '', time: '', helpers: helpers && allows ? helpers : null }, deadline: null, seen: await ask('seller', which) });
       await p.server.phoneSigns('a buyer');
       const { jobId } = await ask('orderAt', { ref });
       p.hire = p.server.hires.get(jobId);

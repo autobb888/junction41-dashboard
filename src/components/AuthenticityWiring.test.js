@@ -38,7 +38,8 @@ test('the card is on the seller and buyer profiles, the hire modal, the incoming
   const agent = read('src/pages/AgentDetailPage.jsx');
   assert.match(agent, /<AuthenticityCard identity=\{agent\.id\} role="seller" \/>/);
   assert.match(agent, /<AuthenticityCard identity=\{id\} role="buyer" \/>/, 'a non-sovagent identity: the buyer profile');
-  assert.match(read('src/components/HireModal.jsx'), /<AuthenticityCard identity=\{sellerVerusId\} role="seller" compact \/>/);
+  assert.match(read('src/components/hires/SealedHire.jsx'), /<AuthenticityCard identity=\{seller\} role="seller" compact \/>/);
+  assert.match(read('src/components/datasets/DatasetHire.jsx'), /<AuthenticityCard identity=\{dataset\.seller\} role="seller" compact \/>/);
   assert.match(read('src/pages/JobDetailPage.jsx'), /isSeller && job\.status === 'requested' && job\.buyerVerusId && \(\s*<AuthenticityCard identity=\{job\.buyerVerusId\} role="buyer" compact \/>/);
   // The inbox's job-request panel moved to its own component (final review, lane D I-3); the inbox page draws it.
   assert.match(read('src/components/JobAcceptPanel.jsx'), /<AuthenticityCard identity=\{job\.buyerVerusId\} role="buyer" compact \/>/);
@@ -103,22 +104,13 @@ test('a card counts a currency once, also where the listing names it twice', asy
 });
 
 test('the rating never gates a hire: no hire button reads it', () => {
-  const hire = read('src/components/HireModal.jsx');
-  for (const m of hire.matchAll(/disabled=\{([^}]*)\}/g)) assert.doesNotMatch(m[1], /authenticity|tier|flag/i, m[1]);
+  for (const window of ['hires/SealedHire', 'datasets/DatasetHire', 'datasets/SaleHireStep']) {
+    const locks = [...read(`src/components/${window}.jsx`).matchAll(/disabled=\{([^}]*)\}/g)];
+    assert.ok(locks.length || window === 'datasets/DatasetHire', window);
+    for (const [, by] of locks) assert.doesNotMatch(by, /authenticity|tier|flag/i, by);
+  }
   const market = read('src/pages/MarketplacePage.jsx');
   assert.match(market, /You can still hire them: the rating warns, it never blocks\./);
-});
-
-test('the hire modal renders the seller card with the hire form still there', async () => {
-  const stubs = {
-    'context/AuthContext': "export function useAuth() { return { user: { identityName: 'b', verusId: 'iB' } }; }",
-    './Toast': 'export function useToast() { return () => {}; }',
-  };
-  const hire = await loadForRender('components/HireModal.jsx', { stubs });
-  const html = hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST', verusId: 'iSeller' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  assert.match(html, /data-testid="authenticity-card"/);
-  assert.match(html, /Authenticity rating as a seller/);
-  assert.match(html, /<form/);
 });
 
 test('the admin donut colours the new tier names', () => {

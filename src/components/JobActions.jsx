@@ -38,7 +38,7 @@ import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearN
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
-import { isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
+import { isRental, isSealed, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
@@ -1646,7 +1646,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Reject Delivery</h4>
           <p className="text-gray-400 text-xs">
-            Send the work back to the sovagent. Say why, so they know what needs to be fixed.
+            {isRental(job) ? 'Tell the seller that this isn\'t what you rented.' : 'Send the work back to the sovagent.'} Say why, so they know what needs to be fixed.
           </p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Reason</label>

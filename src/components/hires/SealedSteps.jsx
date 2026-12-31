@@ -7,8 +7,8 @@ import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
-import { payeeText } from '../../utils/payee';
-import { refusalText } from '../../utils/sealedHire';
+import { payeeText, upperFirst } from '../../utils/payee';
+import { gotText, refusalText } from '../../utils/sealedHire';
 import { linesShown } from '../../utils/visibleText';
 import RequestGone from '../RequestGone';
 import { useToast } from '../Toast';
@@ -25,9 +25,10 @@ const SENT = "Both payments are on their way. This goes on by itself once they a
 /** `text` goes to the seller, sealed. `review` is for everybody, so it is never the same. */
 const EMPTY = { text: '', amount: '', rating: 0, review: '' };
 const FORMS = { complete: Accept, dispute: Complaint, more: MoreTime, dispute_withdraw: TakeBack };
-const NOT_SAVED = "The work is accepted, but your review couldn't be saved. Your stars and words are still here: sign them once more.";
-const TAKES_NONE = 'The work is accepted. Junction41 takes no review of this hire, so yours was not saved.';
-const WAS_THERE = 'The work is accepted. There was a review of this hire already, so this one was not saved.';
+/** Each follows on "… is accepted". */
+const NOT_SAVED = ", but your review couldn't be saved. Your stars and words are still here: sign them once more.";
+const TAKES_NONE = '. Junction41 takes no review of this hire, so yours was not saved.';
+const WAS_THERE = '. There was a review of this hire already, so this one was not saved.';
 /** Why a review is refused for good: signing it once more would change nothing. */
 const FOR_GOOD = { RATING_ALREADY_SET: WAS_THERE, ...Object.fromEntries(['SELF_HIRE_BLOCKED', 'OWN_HIRE_NO_REVIEW', 'NO_REVIEWABLE_JOB', 'SELLER_NOT_FOUND'].map((code) => [code, TAKES_NONE])) };
 /** The commands of the text box, and the step that each opens. */
@@ -86,7 +87,7 @@ function Offer({ answer, isBusy, onYes, onNo }) {
 }
 
 /** A hire whose key this browser doesn't have, for somebody whose wallet doesn't have it any more either. */
-function WithoutKey({ can, isOpen, onStep }) {
+function WithoutKey({ got, can, isOpen, onStep }) {
   const [isToggled, setIsToggled] = useState(false);
   return (
     <details open={isOpen || isToggled} onToggle={(e) => setIsToggled(e.currentTarget.open)}>
@@ -94,7 +95,7 @@ function WithoutKey({ can, isOpen, onStep }) {
       <div className="step-form">
         <p>First try the wallet that you ordered with. Without the key you can still do this, without words:</p>
         <div className="step-buttons">
-          {can.complete && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('complete')}>Accept the work</button>}
+          {can.complete && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('complete')}>{`Accept ${got}`}</button>}
           {can.dispute && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute')}>Open a dispute without words</button>}
           {can.dispute_withdraw && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute_withdraw')}>Take your dispute back</button>}
         </div>
@@ -113,6 +114,7 @@ function WithoutKey({ can, isOpen, onStep }) {
  */
 export default function SealedSteps({ job, news, command, onUpdate, onState, review }) {
   const toast = useToast();
+  const got = gotText(job);
   const { hire } = useContext(HireContext);
   const isOpen = hire?.is === 'open' && hire.seller === 'taken';
   const isLocked = hire?.is === 'locked';
@@ -134,7 +136,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       if (saved) {
         const isLost = !saved.isSaved && !FOR_GOOD[saved.code];
         review?.over(isLost ? given : null);
-        if (!saved.isSaved) toast(FOR_GOOD[saved.code] ?? NOT_SAVED, 'error');
+        if (!saved.isSaved) toast(`${upperFirst(got)} is accepted${FOR_GOOD[saved.code] ?? NOT_SAVED}`, 'error');
       }
       changed();
     },
@@ -201,10 +203,10 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {end?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was done.</RequestGone>}
       {problem && !isAlarm(problem) && <p role="status" className="dataset-problem">{hireWords(problem)}</p>}
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
-      {request ? <StepRequest request={request} onTakeBack={step.takeBack} />
+      {request ? <StepRequest got={got} request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
           : Form ? <Form job={job} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
-            : isLocked ? <WithoutKey can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
+            : isLocked ? <WithoutKey got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>
                   {toPay.map((more) => <ToPay key={more.id} job={job} more={more} onPay={() => setPayingId(more.id)} />)}
@@ -212,7 +214,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
                   {offer && <Offer answer={offer} isBusy={isBusy} onYes={() => step.ask({ action: 'rework_accept' })} onNo={() => sayNo('/dispute/rework-decline')} />}
                   {mine.map(({ id, what, amount }) => <p key={id} role="status">{`You asked for ${what === 'time' ? 'more time' : 'a higher price'}, for ${amount} ${NATIVE_CURRENCY}. The seller hasn't answered yet.`}</p>)}
                   <div className="step-buttons">
-                    {can.complete && <button type="button" className="btn-primary text-sm" onClick={() => start('complete')}>Accept the work</button>}
+                    {can.complete && <button type="button" className="btn-primary text-sm" onClick={() => start('complete')}>{`Accept ${got}`}</button>}
                     {can.time && !hire.isLostThere && mine.length === 0 && <button type="button" className="btn-secondary text-sm" onClick={() => start('more')}>Ask for more time</button>}
                     {can.dispute && <button type="button" className="btn-danger text-sm" onClick={() => start('dispute')}>Open a dispute</button>}
                     {can.dispute_withdraw && <button type="button" className="btn-secondary text-sm" onClick={() => start('dispute_withdraw')}>Take your dispute back</button>}

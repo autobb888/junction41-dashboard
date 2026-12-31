@@ -67,24 +67,3 @@ test('beside the code stands the address of the site as it was built, not the on
   assert.match(m.text(), /Approve only if this page's address is junction41\.io ?\./);
 });
 
-test('a hire has no older request: the window offers no button for Verus Desktop, and points to the command', async () => {
-  globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-  // This server has no new order: the command is the older one.
-  globalThis.fetch = async (url) => String(url).includes('/order') ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ data: { id: 's1', challengeId: 'h', deeplink: link('genreq'), isTestnet: true, status: 'pending', expiresAt: '2099-01-01T00:00:00Z' } }));
-  const m = (await loadForMount('components/HireModal.jsx', { stubs: {
-    'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: 'iMe' } }; }", './Toast': 'export function useToast() { return () => {}; }',
-    'react-qr-code': "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value }); }",
-    './AuthenticityCard': 'export default function A() { return null; }', './AuthenticityRulesLine': 'export default function A() { return null; }',
-  } }))({ service: { id: 's1', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  mounted.push(m);
-  await flush();
-  assert.match(m.text(), /With Verus Desktop, use the command under Advanced \(CLI\)/);
-  m.change(m.byLabel('hire-description'), 'Write a haiku');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  assert.ok(m.find((n) => n.props?.['data-qr'] === link('genreq')), 'the code is there');
-  assert.doesNotMatch(m.text(), /Open in Verus Desktop/);
-  m.click(m.button(/^the command$/));
-  await flush();
-  assert.match(m.text(), /signmessage/);
-});

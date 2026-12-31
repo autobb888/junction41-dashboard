@@ -3,6 +3,8 @@ import { shown } from '../../utils/visibleText';
 import { RunByWarnings } from '../RunBy';
 import { GivenWarnings } from '../Warnings';
 
+/** The seller, as the phone's own lines call them for what is hired. */
+const WHOM = { computer: 'who you rent from', model: 'who you buy from' };
 /** A warning, or how many there are where the phone has no room for them. */
 const IS_WARNING = /^(Warning|\d+ warnings?) about /;
 
@@ -21,7 +23,7 @@ export default function PhoneSays({ lines, about }) {
       <ul>
         {lines.map((line) => <li key={line} data-warning={IS_WARNING.test(line) || undefined}>{shown(line)}{answerTo(line) && <span>{` They say: ${shown(answerTo(line))}`}</span>}</li>)}
       </ul>
-      {isShort && <><GivenWarnings warning={about.warning} about="who you hire" /><RunByWarnings runBy={about.runBy} /></>}
+      {isShort && <><GivenWarnings warning={about.warning} about={WHOM[about.kind] ?? 'who you hire'} /><RunByWarnings runBy={about.runBy} /></>}
       <p>If one of these lines is another one on your phone, don&apos;t approve it.</p>
     </div>
   );

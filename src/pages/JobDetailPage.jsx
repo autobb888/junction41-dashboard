@@ -335,7 +335,7 @@ export default function JobDetailPage({ buyerInSwam = false }) {
           </div>
         )}
 
-        {isBuyer && job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status) && (
+        {isBuyer && !isSealed(job) && job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status) && (
           <GpuRentalAccess jobId={id} />
         )}
 

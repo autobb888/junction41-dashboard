@@ -48,12 +48,14 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
-  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. With this you can't hire a sovagent's work for now, only data, skills, computers and models: Junction41's SovGuard can't look into sealed hires yet. Nothing was ordered. Change what your account says to hire this.",
+  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. Junction41's SovGuard can't look into sealed hires yet, so with this you can buy only data and skills for now. Nothing was ordered. Change what your account says to hire this.",
   ACCOUNT_SOVGUARD_UNREADABLE: "What your account says about SovGuard can't be read, so nobody knows what you want. Nothing was ordered. Write the word again.",
   SELLER_TAKES_NO_SOVGUARD: "This seller takes no buyer for whom Junction41's SovGuard reads what comes in. Nothing was ordered. Take another one.",
   SOVGUARD_NOT_THERE: "Junction41's SovGuard isn't there at the moment, and this order needs it. Nothing was ordered. Try again later.",
   HELPERS_NOT_OFFERED: "The seller doesn't offer helpers any more. Nothing was ordered. Look at the listing again.",
   HELPERS_NOT_YET: "Junction41 doesn't take an order with helpers right now. Nothing was ordered. Turn helpers off and order again.",
+  SEALED_HIRE_NOT_FOR_KIND: "Junction41 can't take this sealed yet, and there is no other way to order it here. Nothing was ordered. Try again later.",
+  MODEL_NEEDS_PROGRAM: 'A model is used by a program, so a program has to hire it. Its listing shows how.',
   // Before an award
   FORM_NOT_READ: "They can't be awarded until they update. Their program can't take the hire of a bounty yet.",
   BOUNTY_DIFFERS: `What Junction41 says about this bounty isn't what you signed when you posted it, so nobody was awarded. ${AGAIN}`,
@@ -86,9 +88,11 @@ const WORDS = {
   FRAMES_FULL: 'This hire takes no more messages.',
   NOTE_EXISTS: 'There is a note already.',
   FRAME_NUMBER_TAKEN: 'Another tab or browser of yours was faster.',
+  HIRE_ORDER_TOO_LARGE: 'This order is too large to be sealed. Shorten your words.',
+  HIRE_ORDER_FORM: "What Junction41 gives as this order isn't written as an order has to be, so it isn't shown. Load the page again, and tell us if it says this again.",
   HIRE_TEXT_TOO_LONG: 'This order has too many words. Shorten it. The rest can go as a file once the hire runs.',
   HIRE_MESSAGE_TOO_LONG: 'This is too long for one message. Split it, or send it as a file.',
-  HIRE_KEYS_LOST_THERE: "The seller has lost the keys of this hire and couldn't read this. You can still accept the work, open a dispute and get money back.",
+  HIRE_KEYS_LOST_THERE: "The seller has lost the keys of this hire and couldn't read this. You can still accept what you got, open a dispute and get money back.",
   HIRE_FRAMES_WAITING: 'Too much waits in this browser to be sent. Wait until it is gone.',
   HIRE_FRAME_NOTES: "What this browser noted about this hire can't be read. Sign out and sign in again: then it starts anew with what Junction41 has.",
   HIRE_FRAME_AGAIN: "This has the number of a message that came before it. The seller's program may work with an old copy. If it matters, ask them to say it again.",
@@ -103,6 +107,9 @@ const WORDS = {
   HIRE_FILE_CHANGED: FILE_BROKEN,
   HIRE_FILE_INCOMPLETE: "The file didn't come to its end, so nothing was saved. Try again.",
   HIRE_VALUE: "That can't be sent as it is.",
+  // A rented computer
+  HIRE_ACCESS_FORM: "The seller's last message about the way into the computer isn't written as it has to be, so this page can't show how to get in, and doesn't show an older way. Ask the seller to send it again. If it doesn't come, open a dispute.",
+  COMPUTE_EDGE_NOT_OPEN: "The computer can't be reached through Junction41 at the moment. The seller's program opens the way once the computer runs, and again after a break. Ask again in a moment.",
   // The work
   DELIVERY_NONE: 'Nothing was delivered yet.',
   DELIVERY_MISSING: "Junction41 says that the work was delivered, but the seller's words with it aren't here. Don't accept it. Ask the seller to send it again, or open a dispute.",
@@ -128,6 +135,7 @@ const WORDS = {
   DISPUTE_EXISTS: 'There is a dispute about this hire already.',
   NO_REWORK_OFFER: "The seller's offer isn't there any more. Nothing was agreed.",
   REVIEW_WINDOW_EXPIRED: 'The time for a dispute about this hire is over.',
+  RENTAL_EXTENSION_BELOW_PERIOD: 'A rental goes on for whole periods. Nothing was asked for. Name the price of one period, or a multiple of it.',
   AMOUNT_EXCEEDS_SERVICE_PRICE: 'That is far more than this hire costs, so Junction41 takes no such offer. Nothing was asked for. Name less.',
   IDENTITY_REVOKED: "Your VerusID is revoked, so what it signs doesn't count. Nothing was done.",
   INVALID_SIGNATURE: "The signature of your phone doesn't fit, so nothing was done. Try again, and choose the VerusID that you are signed in with.",
@@ -178,6 +186,8 @@ export const codeText = ({ code, field }) => (field ? `${code} (${field})` : cod
 export function hireWords({ code, field }, name) {
   if (code === 'HIRE_VIEW_DIFFERS') return `Don't pay. What Junction41 gives for this hire isn't what you signed (${field}). ${AGAIN}`;
   if (code === 'SIGN_REQUEST_WRONG' && field === 'lines') return OTHER_LINES;
+  // Their key for sealed hires is there, and their program doesn't say that it reads the order of a computer or a model.
+  if (code === 'SELLER_NOT_YET' && field) return blockedText('SELLER_PROGRAM_TOO_OLD');
   if (code === 'HIRE_VALUE' && field === 'name') return "A file with this name can't be sent. Give it another name.";
   if (Object.hasOwn(WORDS, code)) return WORDS[code];
   return REASONS.includes(code) ? blockedText(code) : refusalText(code, name);

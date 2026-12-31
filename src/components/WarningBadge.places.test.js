@@ -22,7 +22,6 @@ const WITHOUT = {
     'accountText(row) ×2': 'the answer to a press in the row that has the badge', 'accountText({ id: typed, name: data?.name })': 'what the operator typed a moment ago',
     'accountText(r) ×2': 'the first line of the same row has the badge', 'r.displayName': 'the first line of the same row has the badge',
   },
-  'components/HireModal.jsx': { 'service?.name': THING, 'consentPending.identityName ×2': ME, 'consentPending.verusId ×2': ME },
   'components/IdentityUpdatePhone.jsx': { name: 'the name that has to be typed; the line above names it with the badge', 'u.identity.name': ME, 'u.identity.iAddress': ME },
   'components/InfoTicker.jsx': { 'm.name ×2': THING, 't.name': THING },
   'components/JobAcceptPanel.jsx': { 'job.buyerVerusId': SIGNED },

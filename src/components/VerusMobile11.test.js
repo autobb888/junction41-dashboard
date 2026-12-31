@@ -224,37 +224,6 @@ test('review window: a job whose window closed draws no phone code and asks for 
   m.unmount();
 });
 
-// ── Hire: Verus Mobile 1.1 only ────────────────────────────────────────────────────────
-const HIRE_STUBS = {
-  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' } }; }",
-  './Toast': 'export function useToast() { return () => {}; }',
-  'react-qr-code': QR_STUB,
-  './AuthenticityCard': none,
-  './AuthenticityRulesLine': none,
-};
-const labour = (over = {}) => ({ id: 's-lab', name: 'Svc', price: 5, currency: 'VRSCTEST', verusId: 'iSeller', turnaround: '1 hour', ...over });
-
-test('hire: the text itself is signed, with Verus Mobile 1.1: no older wallet is offered, and the switch is named', async () => {
-  routes.push([/\/v1\/jobs\/consent\/challenge$/, ok({ challengeId: 'h2', deeplink: DEEPLINK, expiresAt: '2099-01-01T00:00:00Z' })]);
-  routes.push([/\/v1\/services\/s-lab$/, ok({ id: 's-lab' })]);
-  routes.push([/\/v1\/jobs\/consent\/status\/h2$/, ok({ status: 'pending' })]);
-  const mount = await loadForMount('components/HireModal.jsx', { stubs: HIRE_STUBS });
-  const m = mount({ service: labour(), agent: { name: 'a' }, onClose() {}, onSuccess() {} });
-  await flush();
-  m.change(m.byLabel('hire-description'), 'Write a haiku');
-  m.click(m.button('Continue with Verus Wallet'));
-  await flush();
-  const req = calls.find((c) => c.url.endsWith('/v1/jobs/consent/challenge'));
-  assert.ok(req, JSON.stringify(calls.map((c) => c.url)));
-  assert.equal(req.body.protocol, 'genreq');
-  assert.equal(req.body.datasetTerms, undefined);
-  assert.match(m.text(), new RegExp(`Scan with ${GENREQ_LABEL}`));
-  assert.match(m.text(), NOTE);
-  assert.doesNotMatch(m.text(), /older wallet/i);
-  assert.equal(m.find((n) => n.props['aria-label'] === 'Wallet app' || n.type === 'option' && n.props.value === 'legacy'), undefined);
-  m.unmount();
-});
-
 // ── Sign-in ───────────────────────────────────────────────────────────────────────────────────────
 const AUTH_STUBS = {
   'context/AuthContext': 'export function useAuth() { return { login: async () => ({}), refreshUser: async () => {}, user: null }; }',
@@ -325,7 +294,6 @@ test('name claim: genreq by default (the 1.1 provisioning endpoint), legacy list
 test('every phone-signing screen renders ExperimentalDeeplinksNote, and only walletProtocol.js spells the path', async () => {
   const screens = {
     'components/AuthModal.jsx': /<ExperimentalDeeplinksNote className/,
-    'components/HireModal.jsx': /<ExperimentalDeeplinksNote required/,
     'components/ReviewModal.jsx': /<ExperimentalDeeplinksNote required/,
     'pages/GetIdPage.jsx': /<ExperimentalDeeplinksNote className/,
     // follow-up Task 5: the statement phone code (its request goes through utils/authenticityStatement.js)
@@ -342,11 +310,11 @@ test('every phone-signing screen renders ExperimentalDeeplinksNote, and only wal
   const spelled = walk('src').filter((f) => /\.(jsx?|mjs)$/.test(f) && !/\.test\.js$/.test(f))
     .filter((f) => fs.readFileSync(f, 'utf8').includes('Enable experimental deeplinks'));
   assert.deepEqual(spelled, ['src/utils/walletProtocol.js']);
-  // A screen that draws a signing QR from a wallet deeplink is one of the four above.
+  // A screen that draws a signing QR from a wallet deeplink is one of those above.
   // Screens live under components/ and pages/ (AuthContext.getChallenge is a helper that draws nothing).
   const qrScreens = [...walk('src/components'), ...walk('src/pages')].filter((f) => /\.jsx$/.test(f))
     .filter((f) => /fetch\(`[^`]*(consent\/challenge|provision\/genreq)/.test(fs.readFileSync(f, 'utf8')));
-  assert.equal(qrScreens.length, 4, qrScreens.join(', '));
+  assert.equal(qrScreens.length, 3, qrScreens.join(', '));
   for (const f of qrScreens) assert.ok(Object.keys(screens).some((s) => f.endsWith(s)), `${f} asks for a wallet request but has no switch note`);
   const render = await loadForRender('components/ExperimentalDeeplinksNote.jsx');
   assert.match(render({ required: true }).replace(/<[^>]+>/g, ''), REQUIRED);

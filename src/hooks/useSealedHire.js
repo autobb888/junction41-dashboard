@@ -30,6 +30,7 @@ function withoutCome(sending, items) {
  *   sending   own words that Junction41 doesn't have yet: { id, text, at, is: 'sending' | 'waits' | 'failed', code }
  *   upload    { name, sent, of } while a file goes; `trouble`: why the last one didn't, an error with a code
  *   look(), say(text), again(id), sendFile(file), openFile(place), sendBack(text), pauseFee(billed)
+ *   access(isPressed), openAccessFile('key' | 'host'): the way into a rented computer (src/hires/access.js)
  *
  * It looks again when `news` counts up, when the job changes, and while something waits. `active` false is a project in a background tab: nothing is asked.
  */
@@ -155,8 +156,10 @@ export function useSealedHire(job, { news = 0, active = true } = {}) {
   }
   const openFile = (place) => askHires('openFile', { jobId, place });
   const pauseFee = (billed) => askHires('pauseFee', { jobId, billed });
+  const access = (isPressed) => askHires('access', { jobId, isPressed });
+  const openAccessFile = (which) => askHires('accessFile', { jobId, which });
 
   if (!isMine) return null;
   const shown = isRemoved ? { is: 'removed', agreed: null } : lacks ? { is: 'failed', agreed: null, problem: { code: lacks } } : hire;
-  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack, end, pauseFee };
+  return { ...shown, sending, upload, trouble, look, say, again, sendFile, openFile, sendBack, end, pauseFee, access, openAccessFile };
 }

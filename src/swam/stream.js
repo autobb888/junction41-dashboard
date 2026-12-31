@@ -3,10 +3,12 @@
 import { parseDate } from '../utils/date.js';
 import { isReworkExtension } from '../utils/reworkInvoice.js';
 import { isSale } from '../utils/saleStage.js';
-import { isSealed } from '../utils/sealedHire.js';
+import { isRental, isSealed } from '../utils/sealedHire.js';
 
 const DISPUTED = ['disputed', 'rework', 'resolved', 'resolved_rejected', 'defaulted', 'attach_failed'];
 const ENDED = ['cancelled', 'failed'];
+/** The time of a rental goes on while there is a complaint about it, and the key for a sealed one is nowhere but in the hire. */
+const RENTAL_OPEN = (job) => ['in_progress', 'delivered', ...(isSealed(job) ? ['disputed', 'rework'] : [])];
 const JAILBOX_OPEN = ['in_progress', 'delivered', 'paused'];
 
 /** The record cards a job has earned, in the order they happen. `at: null` means no time is stored: it goes last. */
@@ -26,7 +28,7 @@ export function recordCards(job, { review = null, extensions = [] } = {}) {
   add(t.accepted, 'accepted', t.accepted);
   add(job.payment?.txid || job.payment?.platformFeeTxid, 'paid', t.accepted);
   add(job.session?.startedAt, 'started', job.session?.startedAt);
-  add(job.serviceType === 'gpu-rental' && ['in_progress', 'delivered'].includes(job.status), 'machine', t.accepted);
+  add(isRental(job) && RENTAL_OPEN(job).includes(job.status), 'machine', t.accepted);
   add(job.serviceType !== 'dataset' && !isSealed(job) && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
   // Only the time it was asked for is stored.
   for (const e of extensions) {

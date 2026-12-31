@@ -1,12 +1,13 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { hireSeller } from '../../test-utils/hireSeller.js';
+import { hireSeller, sellerKit } from '../../test-utils/hireSeller.js';
 import { hireServer, tinyLocks } from '../../test-utils/hireServer.js';
 import { hireTab, verusLib } from '../../test-utils/hireTab.js';
 import { fakeStorage } from '../../test-utils/fakeStorage.js';
 import { loadModule } from '../../test-utils/loadModule.js';
 import { installFakeTimers, loadForMount } from '../../test-utils/mountHooks.js';
 import { idOf, signLink, wallet } from '../../test-utils/phone.js';
+import { compute, sealedNow } from '../../test-utils/realAnswers/index.js';
 import { tinyIdb } from '../../test-utils/tinyIdb.js';
 
 const PERSON = idOf('a buyer');
@@ -104,7 +105,7 @@ test('whoever\'s account asks for SovGuard is told before a word is written that
   const page = { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" } };
   server.accounts[PERSON] = { sovguard: 'junction41' };
   const m = await open({}, page);
-  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. With this you can't hire a sovagent's work for now, only data, skills, computers and models: Junction41's SovGuard can't look into sealed hires yet\. Nothing was ordered\. Change what your account says to hire this\./);
+  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. Junction41's SovGuard can't look into sealed hires yet, so with this you can buy only data and skills for now\. Nothing was ordered\. Change what your account says to hire this\./);
   assert.doesNotMatch(m.text(), /Order with a dispatcher|on this website, only/, 'a dispatcher refuses it too');
   assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/my-brand') !== undefined, true);
   assert.equal(m.field(), undefined);
@@ -117,7 +118,7 @@ test('the word that was written in this tab a moment ago stops the order, though
   const { keepWrittenWord } = await loadModule('utils/accounts.js');
   keepWrittenWord(PERSON, 'junction41');
   const m = await open({}, { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': 'export function Link(p) { return p.children; }' } });
-  assert.match(m.text(), /With this you can't hire a sovagent's work for now/);
+  assert.match(m.text(), /with this you can buy only data and skills for now/);
   server.accounts[PERSON] = { sovguard: 'junction41' };
   await m.press('Look again');
   server.accounts[PERSON] = { sovguard: 'none' }; // changed from elsewhere, once Junction41 had it
@@ -130,6 +131,55 @@ test('the seller stands there with the whole name, never with what they call the
   assert.match(whole.text(), /One page by alice\.sovagent@/);
   const bare = await open();
   assert.match(bare.text(), new RegExp(`One page by ${seller.id.slice(0, 4)}\\.\\.\\.${seller.id.slice(-4)}`));
+});
+
+/** The seller rents a computer, as a real one offers it. */
+async function rents(more) {
+  seller = await hireSeller('a seller', { now: () => Math.floor(Date.now() / 1000), kind: 'computer', ...more });
+  server.listings.svc1 = seller;
+  return { ...sealedNow(compute), id: 'svc1', verusId: seller.id, qualifiedName: null };
+}
+
+test('a computer is rented in the same window: no word is needed, the key for it goes along by itself, and what its owner sees is said', async () => {
+  const service = await rents();
+  const m = await open({ service });
+  const says = () => m.text().replace(/\s+/g, ' ');
+  assert.match(says(), /Rent a computer ?Small box/);
+  assert.match(says(), /You rent it for 1 hour\./);
+  assert.match(says(), /The GPU owner can see everything you run and store on their machine\. Only bring code and data you would trust them with\./);
+  assert.match(says(), /You get in with SSH, from a terminal or an SSH app\. The way in stands in the hire once the seller's program has started the computer\./);
+  assert.match(says(), /To the seller 2 VRSCTEST Junction41's fee 0\.1 VRSCTEST Together 2\.1 VRSCTEST You pay once the seller has taken your order, before the computer starts\./);
+  assert.match(says(), /Junction41 doesn't get what you write here.*The key for it comes out of your key too, and only that one opens the computer/);
+  assert.doesNotMatch(says(), /Junction41 can read this hire|What do you want done|Deadline|Helpers|sovagent's work/);
+  await scanKey(m);
+  assert.match(says(), /A note to the seller, if you want to write one/);
+  assert.equal(m.find((n) => n.props.type === 'date'), undefined, 'the time that it is rented for is the listing\'s');
+  assert.equal(m.button('Order').props.disabled, false, 'also without a word');
+  await m.order();
+  assert.match(says(), new RegExp(`your phone shows this: You rent a computer from: a seller\\.VRSCTEST@ \\(${seller.id.slice(0, 10)}…\\) Listing: small-box Price: 2 VRSCTEST, plus 0\\.1 VRSCTEST fee`));
+  assert.match(says(), /You wrote no note\. The key for the computer goes along with the order, locked\./);
+  await m.press('Change it');
+  await m.type(WORDS);
+  await m.order();
+  assert.match(says(), /It can't show your words, because they are locked\. This is what you order: ?Translate the marmalade contract/);
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.deepEqual([hired, closed], [[{ id: 'job-1' }], 1]);
+  const { note, ssh } = (await sellerKit()).readOrderText('computer', await seller.takes(server.hires.get('job-1')));
+  assert.equal(note, WORDS);
+  assert.match(ssh, /^ssh-ed25519 /);
+  assert.ok(server.asked.every(({ method, path }) => method !== 'POST' || !/^\/v1\/jobs(\/consent|$)/.test(path)), 'and never as an order that Junction41 can read');
+});
+
+test('a computer whose seller has an older program, or a Junction41 that takes none sealed yet: said with what to do, and no other way is offered', async () => {
+  const old = await open({ service: await rents({ reads: ['hire-1', 'steps-1'] }) });
+  assert.match(old.text(), /This seller can't be hired until they have updated the program that takes their hires\. Take another one, or try again later\./);
+  assert.equal(old.field(), undefined);
+  const m = await open({ service: await rents() });
+  await scanKey(m);
+  server.change['POST /v1/jobs/sealed-consent'] = () => ({ status: 400, body: { error: { code: 'SEALED_HIRE_NOT_FOR_KIND' } } });
+  await m.order();
+  assert.match(m.text(), /Junction41 can't take this sealed yet, and there is no other way to order it here\. Nothing was ordered\. Try again later\./);
 });
 
 test('before the key it says what one needs; and a SovGuard that is asked for and not there is said, and stops nothing', async () => {

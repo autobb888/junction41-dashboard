@@ -12,7 +12,6 @@ const found = (what) => files.flatMap(([f, code]) => [...code.matchAll(what)].ma
 /** The rules don't have these. The server's own limits, as rules/api.json has them. */
 const SERVERS = [
   'components/DeliveryPanel.jsx: maxLength={2000}', // POST /v1/jobs/:id/deliver
-  'components/HireModal.jsx: maxLength={1000}', // the note with an order
   'components/JobActions.jsx: maxLength={1000}', 'components/chat/ChatActionBar.jsx: maxLength={1000}', // POST /v1/jobs/:id/extensions
   'components/PostBountyModal.jsx: maxLength={200}', // the title; title and text together are counted with the SDK's HIRE_TEXT_MAX
   'components/datasets/DatasetHireFields.jsx: maxLength={200}', 'components/wanted/WantedBoard.jsx: maxLength={80}', 'pages/GetIdPage.jsx: maxLength={32}',

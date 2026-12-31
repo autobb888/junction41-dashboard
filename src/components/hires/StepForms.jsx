@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { MOST } from '../../utils/ruleNumbers';
-import { reviewHolds, STARS_ONLY } from '../../utils/sealedHire';
+import { isRental, reviewHolds, STARS_ONLY } from '../../utils/sealedHire';
 import { ReviewReaders } from '../Readers';
 import MoreTokens from '../MoreTokens';
 import Stars from '../Stars';
@@ -34,7 +34,7 @@ function Words({ label, value, onChange, most = MOST.reason }) {
 const isAmount = (text) => /^\d+(?:\.\d{1,8})?$/.test(text) && Number(text) > 0;
 
 /** Each gives `onGo` the step for the phone. What was typed stays in `draft`, which the page has and nothing keeps. */
-/** The yes to the work, with a review if the buyer wants one: the phone signs both with one scan. */
+/** The yes to what came, with a review if the buyer wants one: the phone signs both with one scan. */
 export function Accept({ job, draft, onDraft, onGo, onCancel }) {
   const { rating, review } = draft;
   const isPublic = reviewHolds(job) === 'public';
@@ -71,6 +71,7 @@ export function MoreTime({ job, draft, onDraft, onGo, onCancel }) {
       <MoreTokens job={job} onPick={(sum) => onDraft({ ...draft, amount: sum })} />
       <label htmlFor={id}>{`What do you offer for it, in ${NATIVE_CURRENCY}?`}</label>
       <input id={id} type="text" inputMode="decimal" autoComplete="off" value={draft.amount} onChange={(e) => onDraft({ ...draft, amount: e.target.value })} />
+      {isRental(job) && <p className="dataset-hint">A rental goes on for whole periods: name the price of one, or a multiple of it.</p>}
       <Words label="What do you need the time for?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
       <p className="dataset-hint">The seller gets these words, sealed, as soon as you go on, and is asked once your phone has approved it. If they say yes, you pay the amount and Junction41&apos;s fee.</p>
     </Form>

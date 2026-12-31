@@ -1,16 +1,17 @@
 import { useAuth } from '../../context/AuthContext';
 import { useHold } from '../../hooks/useHeldWindow';
+import { upperFirst } from '../../utils/payee';
 import { outageText } from '../../utils/saleKey';
 import { linesShown } from '../../utils/visibleText';
 import WalletRequest from '../WalletRequest';
 import PhoneSays from './PhoneSays';
 
-/** A step that waits for the phone, as useStepRequest has it. The phone shows no words, so the page does, also those of a review, which it shows only within the text to sign. */
-export default function StepRequest({ request, onTakeBack }) {
+/** A step that waits for the phone, as useStepRequest has it. `got`: gotText. The phone shows no words, so the page does, also those of a review, which it shows only within the text to sign. */
+export default function StepRequest({ got, request, onTakeBack }) {
   const { user } = useAuth();
   useHold(request.is === 'asked' && !request.isSaving ? onTakeBack : null);
   if (request.is === 'making') return <p role="status">Preparing it for your phone…</p>;
-  if (request.isSaving) return <p role="status">The work is accepted. Junction41 is still saving your review. Leave this page open for a moment.</p>;
+  if (request.isSaving) return <p role="status">{`${upperFirst(got)} is accepted. Junction41 is still saving your review. Leave this page open for a moment.`}</p>;
   const { deeplink, lines, about, words, review, outage, isAnswered, answerRefused } = request;
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">

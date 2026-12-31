@@ -265,6 +265,16 @@ details + section.seller-promises { margin-top: 10px; }
 .hire-file b { font-weight: 500; color: var(--text-primary); overflow-wrap: anywhere; }
 .hire-file span { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .hire-file p { grid-column: 1 / -1; }
+/* The way into a rented computer. */
+.hire-access { display: flex; flex-direction: column; gap: 8px; max-width: 74ch; }
+.hire-access h3 { font-weight: 500; color: var(--text-primary); }
+.hire-access h3:not(:first-child) { margin-top: 10px; }
+.hire-access .hire-file { width: 100%; }
+.hire-line { display: flex; align-items: flex-start; gap: 10px; }
+.hire-line code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-inset); color: var(--text-primary); overflow-wrap: anywhere; }
+.hire-access dl > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; padding: 3px 0; }
+.hire-access dd { color: var(--text-primary); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .hire-access dl > div { grid-template-columns: minmax(0, 1fr) auto; } .hire-access dt { grid-column: 1 / -1; } }
 .hire-file-row { padding: 4px; border-bottom: 1px solid var(--border-subtle); }
 .hire-file-row small { font-size: var(--text-xs); color: var(--text-tertiary); }
 .sealed-list { font-size: var(--text-sm); max-height: 380px; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: 8px; }

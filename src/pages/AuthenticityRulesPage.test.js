@@ -116,7 +116,7 @@ test('the route serves the page at /rules/authenticity', () => {
   assert.match(fs.readFileSync('src/pages/AuthenticityRulesPage.jsx', 'utf8'), /usePageTitle\('Authenticity rating: the rules'\)/);
 });
 
-test('the review and hire screens carry the one-line link, with no blocking UI', async () => {
+test('the review screen carries the one-line link, with no blocking UI', async () => {
   const line = await loadForRender('components/AuthenticityRulesLine.jsx');
   const html = line({});
   assert.match(html, /href="\/rules\/authenticity"/);
@@ -127,11 +127,6 @@ test('the review and hire screens carry the one-line link, with no blocking UI',
     'context/AuthContext': "export function useAuth() { return { user: { identityName: 'b', verusId: 'iB' } }; }",
     './Toast': 'export function useToast() { return () => {}; }',
   };
-  const hire = await loadForRender('components/HireModal.jsx', { stubs });
-  assert.match(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST' }, agent: { name: 'a' }, onClose() {}, onSuccess() {} }), /href="\/rules\/authenticity"/);
-  const checks = (over) => /SovGuard checks what you and the seller write and send\./
-    .test(strip(hire({ service: { id: 's', name: 'S', price: 1, currency: 'VRSCTEST', ...over }, agent: { name: 'a' }, onClose() {}, onSuccess() {} })));
-  assert.deepEqual([checks({ sovguard: true, sovguardThere: true }), checks({ sovguard: true, sovguardThere: false }), checks({})], [true, false, false]); // it is said where SovGuard is there
   const review = await loadForRender('components/ReviewModal.jsx', { stubs });
   const out = review({ job: { id: 'j', status: 'completed', jobHash: 'h' }, onClose() {}, onSubmitted() {} });
   assert.match(out, /href="\/rules\/authenticity"/);
