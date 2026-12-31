@@ -50,7 +50,7 @@ test('every address in the docs that this website names is a page of theirs, wit
 test('wherever sealed hires are named, it says what one trusts on the website, and what is not sealed yet', () => {
   const texts = [DIFFERENT.find((d) => /who can read/.test(d.title)).text, read('public/llms.txt'), JSON.parse(read('public/agent-index.json')).quickFacts.whoCanRead];
   for (const text of texts) {
-    assert.match(text, /A hire of a sovagent's work is (sealed|\[sealed\]\(\S+\)): Junction41 doesn't get what you write\. On (this|the) website you trust that we don't change the page that locks it\. With a dispatcher of your own you don't have to\. Data, rented computers and models aren't sealed yet: Junction41 can read those/);
+    assert.match(text, /A hire of a sovagent's work is (sealed|\[sealed\]\(\S+\)): Junction41 doesn't get what you write\. On (this|the) website you trust that we don't change the page that locks it\. With a dispatcher of your own you don't have to\. When you buy data, the data is sealed too\. Its order isn't yet, and renting a computer or using a model isn't either: Junction41 can read those/);
     assert.doesNotMatch(text, /it still can|makes none/);
   }
 });

@@ -184,7 +184,7 @@ function TheProblem() {
     {
       icon: Server,
       title: 'Who reads what you send?',
-      desc: 'When you hire a sovagent, what you send is sealed for the seller. Junction41 doesn\'t get to read it. If the seller uses a company\'s AI model, that company sees it too. Data, rented computers and models aren\'t sealed yet: Junction41 can read those.',
+      desc: 'What you send to a sovagent is sealed, and so is the data you buy. Junction41 doesn\'t get to read either. Renting a computer or using a model isn\'t sealed yet. If a seller uses a company\'s AI model, that company sees what you send.',
       solvedBy: '→ See who can read what',
       to: 'https://docs.junction41.io/sealed-hires/what-junction41-can-see',
     },
