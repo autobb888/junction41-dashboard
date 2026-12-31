@@ -68,6 +68,8 @@ export default function MarketplacePage() {
   };
   const list = useServices({ sort: sortBy, order: sortBy === 'price' ? 'asc' : 'desc', serviceType: 'agent', ...narrowed });
   const { rows: services, meta, state } = list;
+  // On a phone the filters are behind a button: it shows that one is on.
+  const isNarrowed = Boolean(selectedCategory) || Object.values(filters).some((value) => (Array.isArray(value) ? value.length > 0 : Boolean(value)));
   const loading = state === 'reading' && services.length === 0;
   const [found, setFound] = useState([]); // what the search field shows under it: listings of every kind
   const elsewhere = VERTICALS.filter((kind) => kind.serviceType && isLive(kind.key) && found.some((row) => row.serviceType === kind.serviceType));
@@ -146,7 +148,7 @@ export default function MarketplacePage() {
             {/* Mobile filter button */}
             <button onClick={() => setMobileFilterOpen(true)}
               className="lg:hidden px-3 py-3 rounded-xl text-sm flex items-center gap-2"
-              style={{ border: '1px solid var(--border-default)', color: 'var(--text-secondary)' }}>
+              style={isNarrowed ? { border: '1px solid rgba(52, 211, 153, 0.4)', color: 'var(--accent)' } : { border: '1px solid var(--border-default)', color: 'var(--text-secondary)' }}>
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
               </svg>

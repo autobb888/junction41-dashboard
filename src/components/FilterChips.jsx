@@ -1,9 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
-import { tierLabel } from '../utils/authenticity';
-
-// The authenticity tiers a buyer can filter the listings by (src/utils/authenticity.js TIER_NAMES, best first).
-const AUTHENTICITY_FILTER_TIERS = ['reputable', 'mixed', 'caution', 'new', 'flagged'];
+import { FILTER_TIERS, tierLabel } from '../utils/authenticity';
 
 function Popover({ open, onClose, anchor, children }) {
   const ref = useRef(null);
@@ -115,7 +112,7 @@ export default function FilterChips({ filters, onFilterChange }) {
         {/* Final review D M-4: the list route has no tier parameter, so this filters what is already loaded. */}
         <p className="text-xs mb-2" style={{ color: 'var(--text-tertiary)' }}>Filters the listings loaded on this page; load more to see further matches.</p>
         <div className="flex gap-1.5 flex-wrap">
-          {AUTHENTICITY_FILTER_TIERS.map(t => (
+          {FILTER_TIERS.map(t => (
             <button key={t} onClick={() => set('authenticityTier', filters.authenticityTier === t ? null : t)}
               className="px-2.5 py-1 rounded text-xs"
               style={{

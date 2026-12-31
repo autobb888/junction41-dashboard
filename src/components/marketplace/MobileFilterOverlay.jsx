@@ -1,4 +1,5 @@
 import { CATEGORIES } from './categories';
+import { FILTER_TIERS, tierLabel } from '../../utils/authenticity';
 
 export default function MobileFilterOverlay({
   isOpen,
@@ -62,6 +63,29 @@ export default function MobileFilterOverlay({
               }}
             >
               &#9733; {r}+
+            </button>
+          ))}
+        </div>
+
+        {/* Authenticity */}
+        <h3 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-tertiary)' }}>
+          Authenticity
+        </h3>
+        <div className="flex flex-wrap gap-2 mb-6">
+          {FILTER_TIERS.map(t => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={filters.authenticityTier === t}
+              onClick={() => onFilterChange({ ...filters, authenticityTier: filters.authenticityTier === t ? null : t })}
+              className="px-4 py-2 rounded-xl text-sm"
+              style={{
+                border: filters.authenticityTier === t ? '1px solid rgba(52, 211, 153, 0.4)' : '1px solid var(--border-default)',
+                color: filters.authenticityTier === t ? 'var(--accent)' : 'var(--text-secondary)',
+                background: filters.authenticityTier === t ? 'rgba(52, 211, 153, 0.1)' : 'transparent',
+              }}
+            >
+              {tierLabel(t)}
             </button>
           ))}
         </div>
