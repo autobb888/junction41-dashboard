@@ -104,8 +104,8 @@ test('whoever\'s account asks for SovGuard is told before a word is written that
   const page = { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" } };
   server.accounts[PERSON] = { sovguard: 'junction41' };
   const m = await open({}, page);
-  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. With this you can't hire a sovagent's work on this website, only data, skills, computers and models\. Nothing was ordered/);
-  assert.doesNotMatch(m.text(), /Order with a dispatcher/);
+  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. With this you can't hire a sovagent's work for now, only data, skills, computers and models: Junction41's SovGuard can't look into sealed hires yet\. Nothing was ordered\. Change what your account says to hire this\./);
+  assert.doesNotMatch(m.text(), /Order with a dispatcher|on this website, only/, 'a dispatcher refuses it too');
   assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/my-brand') !== undefined, true);
   assert.equal(m.field(), undefined);
   server.accounts[PERSON] = { sovguard: 'none' };
@@ -117,7 +117,7 @@ test('the word that was written in this tab a moment ago stops the order, though
   const { keepWrittenWord } = await loadModule('utils/accounts.js');
   keepWrittenWord(PERSON, 'junction41');
   const m = await open({}, { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': 'export function Link(p) { return p.children; }' } });
-  assert.match(m.text(), /With this you can't hire a sovagent's work on this website/);
+  assert.match(m.text(), /With this you can't hire a sovagent's work for now/);
   server.accounts[PERSON] = { sovguard: 'junction41' };
   await m.press('Look again');
   server.accounts[PERSON] = { sovguard: 'none' }; // changed from elsewhere, once Junction41 had it

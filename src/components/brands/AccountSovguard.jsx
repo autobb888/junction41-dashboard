@@ -4,7 +4,7 @@ import { keepWrittenWord } from '../../utils/accounts';
 import IdentityUpdatePhone from '../IdentityUpdatePhone';
 
 const WORDS = [
-  ['junction41', "Junction41's SovGuard, in every order", "Junction41 reads what sellers send you and looks for attacks in it. No order of yours can leave it out, and some sellers take no buyer who has it. With this you can't hire a sovagent's work on this website any more, only data, skills, computers and models."],
+  ['junction41', "Junction41's SovGuard, in every order", "Junction41 reads what sellers send you and looks for attacks in it. No order of yours can leave it out, and some sellers take no buyer who has it. With this you can't hire a sovagent's work for now, only data, skills, computers and models: Junction41's SovGuard can't look into sealed hires yet."],
   ['none', 'Each order decides for itself', 'None of your orders has it unless you ask for it there.'],
 ];
 const NOW = {
