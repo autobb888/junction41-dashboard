@@ -3,6 +3,7 @@ import { NATIVE_CURRENCY } from '../../utils/currency';
 import { MOST } from '../../utils/ruleNumbers';
 import { reviewHolds, STARS_ONLY } from '../../utils/sealedHire';
 import { ReviewReaders } from '../Readers';
+import MoreTokens from '../MoreTokens';
 import Stars from '../Stars';
 
 const GO = 'Go on with your phone';
@@ -62,11 +63,12 @@ export function Complaint({ draft, onDraft, onGo, onCancel }) {
   );
 }
 
-export function MoreTime({ draft, onDraft, onGo, onCancel }) {
+export function MoreTime({ job, draft, onDraft, onGo, onCancel }) {
   const id = useId();
   const [text, amount] = [draft.text.trim(), draft.amount.trim()];
   return (
     <Form canGo={Boolean(text) && isAmount(amount)} onGo={() => onGo({ action: 'more', text, amount })} onCancel={onCancel}>
+      <MoreTokens job={job} onPick={(sum) => onDraft({ ...draft, amount: sum })} />
       <label htmlFor={id}>{`What do you offer for it, in ${NATIVE_CURRENCY}?`}</label>
       <input id={id} type="text" inputMode="decimal" autoComplete="off" value={draft.amount} onChange={(e) => onDraft({ ...draft, amount: e.target.value })} />
       <Words label="What do you need the time for?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />

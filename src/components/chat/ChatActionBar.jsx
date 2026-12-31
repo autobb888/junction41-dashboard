@@ -9,7 +9,7 @@ import { isJobReviewable } from '../../utils/jobReview';
 import { extensionPayable } from '../../utils/extensionFlow';
 import { budgetPaymentFromInvoice } from '../../utils/legPay';
 import { payGateJob } from '../../utils/extensionFlow';
-import { tokenPriceText } from '../../utils/moreTime';
+import MoreTokens from '../MoreTokens';
 import { deliveryWords } from '../../utils/datasetOpen';
 import { isSale } from '../../utils/saleStage';
 import { isSealed, refusalText } from '../../utils/sealedHire';
@@ -157,26 +157,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 8 }}>
             Request additional payment to continue the session.
           </p>
-          {job?.pricing?.adjustedPrice > 0 && (
-            <div style={{ marginBottom: 8, padding: 8, borderRadius: 6, background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
-              <p style={{ fontSize: 11, fontWeight: 600, color: '#a78bfa', marginBottom: 4 }}>
-                Tokens: {tokenPriceText(job.pricing, job.currency)}
-              </p>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {[10000, 50000, 100000].map(tokens => {
-                  const cost = +(job.pricing.adjustedPrice * (tokens / (job.pricing.tokenLimit || 10000))).toFixed(4);
-                  return (
-                    <button key={tokens} type="button"
-                      onClick={() => setExtAmount(String(cost))}
-                      style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: 'var(--bg-secondary)', color: 'var(--text-secondary)', border: '1px solid var(--border-primary)', cursor: 'pointer' }}
-                    >
-                      {(tokens/1000)}k → {cost} {job.currency}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <MoreTokens job={job} onPick={setExtAmount} />
           <div style={{ marginBottom: 8 }}>
             <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
               Additional Amount ({job.currency})

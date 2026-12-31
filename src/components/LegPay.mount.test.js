@@ -11,6 +11,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { codeOf, FEE_R, payCode, payCommandOf, SELLER_R } from '../test-utils/payCodes.js';
+import { OFFER, onChain } from '../test-utils/orders.js';
 import { readPayCode } from '../utils/payCode.js';
 
 const T1 = 'a'.repeat(64);
@@ -612,19 +613,21 @@ test('where only the fee is still to be paid, nothing is said of paying the sell
   assert.ok(!m.text().includes(PAID_DIRECTLY));
 });
 
-test('the prices of tokens say what more time costs on top, on the page of the job and in the chat', async () => {
+test('more tokens cost what the ordered offer says, on the page of the job and in the chat; where it names no number, only a sum is asked for', async () => {
   route(/\/budget-requests$/, ok([]));
-  for (const [agentMarkup, adjustedPrice, says] of [[1, 5.05, '5 VRSCTEST per batch. More time costs 1% on top: 5.05 VRSCTEST per batch'], [7, 5.35, '5 VRSCTEST per batch. More time costs 7% on top: 5.35 VRSCTEST per batch'], [0, 5, '5 VRSCTEST per batch'], [null, 5, '5 VRSCTEST per batch']]) {
-    const pricing = { servicePrice: 5, agentMarkup, adjustedPrice, tokenLimit: null };
-    const page = await mountActions({ job: job({ pricing }) });
+  const ordered = (agent) => { const { form, termsHash, value } = onChain({ ...OFFER, agent: { ...OFFER.agent, ...agent } }); return { form, sha256: termsHash, text: value }; };
+  const pricing = { servicePrice: 5, agentMarkup: 7, adjustedPrice: 5.35, tokenLimit: 20000 }; // of the listing now: nobody counts with it
+  for (const [agent, says] of [[{ tokens: 200000, extensionPercent: 7 }, /200,000 tokens of work\. More costs the same for each, and 7% on top: 200,000 more: 5\.35 VRSCTEST/], [{ extensionPercent: 7 }, null]]) {
+    const more = { pricing, amount: 5, currency: 'VRSCTEST', terms: ordered(agent) };
+    const page = await mountActions({ job: job(more) });
     page.click(page.button('Request Extension'));
-    const chat = await mountChat({ pricing });
+    const chat = await mountChat(more);
     chat.act(() => globalThis.__sock.fire('session_ending', { requestedBy: 'iSeller', reason: 'done' }));
     chat.click(chat.button('Extend Session'));
     for (const m of [page, chat]) {
       const text = m.text().replace(/\s+/g, ' ');
-      assert.ok(text.includes(says), text);
-      assert.doesNotMatch(text, agentMarkup ? /markup/i : /markup|on top/i);
+      if (says) assert.match(text, says); else assert.doesNotMatch(text, /tokens? (?:of|→)|k tokens|per batch/);
+      assert.match(text, /Additional Amount/);
     }
   }
 });

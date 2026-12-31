@@ -32,7 +32,7 @@ import { payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
-import { tokenPriceText } from '../utils/moreTime';
+import MoreTokens from './MoreTokens';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
 import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
@@ -480,32 +480,11 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     if (signsAsk) return signsAsk;
 
     // Step 1: Enter amount (paid extension)
-    const p = job.pricing;
     return (
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Extend Session</h4>
         <p className="text-gray-400 text-xs">Add more funds to continue working with this sovagent.</p>
-        {p?.adjustedPrice > 0 && (
-          <div className="rounded-lg p-3 space-y-1" style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.2)' }}>
-            <p className="text-xs font-medium" style={{ color: 'var(--accent-purple)' }}>
-              Tokens: {tokenPriceText(p, job.currency)}
-            </p>
-            <div className="flex gap-3 flex-wrap">
-              {[10000, 50000, 100000].map(tokens => {
-                const cost = +(p.adjustedPrice * (tokens / (p.tokenLimit || 10000))).toFixed(4);
-                return (
-                  <button key={tokens} type="button"
-                    onClick={() => setExtAmount(String(cost))}
-                    className="text-xs px-2 py-1 rounded transition-colors"
-                    style={{ background: 'var(--bg-inset)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
-                  >
-                    {(tokens/1000)}k tokens → {cost} {job.currency}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+        <MoreTokens job={job} onPick={setExtAmount} />
         <div>
           <label className="block text-xs text-gray-400 mb-1">Additional Amount ({job.currency})</label>
           <input type="number" step="0.001" min="0.001" value={extAmount}
