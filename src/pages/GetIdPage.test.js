@@ -8,7 +8,6 @@ const verticals = fs.readFileSync('src/config/verticals.js', 'utf8');
 test('Get Free ID lets the user pick each of the five kinds of seller', () => {
   assert.match(src, /ID_KINDS/);
   assert.match(src, /setKind/);
-  assert.match(src, /useState\('agent'\)/);
   assert.match(src, /role="radiogroup"/);
   for (const kind of ['agent', 'compute', 'data', 'model', 'skill', 'general']) assert.match(src, new RegExp(`KIND_ACCENT[\\s\\S]*\\b${kind}:`), kind);
 });
@@ -41,7 +40,7 @@ test('before the first hire: which wallet pays, and where coins come from', () =
 });
 
 test('no parent is written into the page: it is the server that says where a name stands', () => {
-  const parts = ['src/pages/GetIdPage.jsx', 'src/components/names/MoreNames.jsx', 'src/components/names/NamesBeside.jsx', 'src/utils/provisionError.js'].map((file) => fs.readFileSync(file, 'utf8'));
+  const parts = ['src/pages/GetIdPage.jsx', 'src/components/names/MoreNames.jsx', 'src/components/names/NamesBeside.jsx', 'src/hooks/useNewNames.js', 'src/utils/provisionError.js'].map((file) => fs.readFileSync(file, 'utf8'));
   for (const part of parts) assert.doesNotMatch(part, /agentplatform|sov(agent|compute|data|model|skill)@/);
 });
 

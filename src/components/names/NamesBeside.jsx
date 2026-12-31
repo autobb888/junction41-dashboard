@@ -1,8 +1,18 @@
 import { Link } from 'react-router-dom';
-import { isOnItsWay, nameSaid } from '../../utils/newName';
+import { isOnItsWay, nameSaid, namesOf } from '../../utils/newName';
+import { KIND_LABEL } from './kindLabel';
 
 const isRefused = (n) => n.status === 'refused' || n.status === 'failed';
-const Line = ({ name, children }) => <li><span className="font-mono break-words text-gray-200">{name.identity ?? name.kind}</span>{children}</li>;
+const Line = ({ name, children }) => <li><span className={`break-words text-gray-200 ${name.identity ? 'font-mono' : ''}`}>{name.identity ?? KIND_LABEL[name.kind] ?? name.kind}</span>{children}</li>;
+const Now = ({ names }) => (
+  <ul className="mt-1 space-y-1 text-sm">
+    {names.map((n) => (
+      <Line key={n.identity ?? n.kind} name={n}>
+        <span className={`text-xs ${isRefused(n) ? 'text-amber-300' : isOnItsWay(n) ? 'text-gray-400' : 'text-green-400'}`}>: {nameSaid(n)}</span>
+      </Line>
+    ))}
+  </ul>
+);
 
 /** What else one approval is for, and what it isn't for. The phone shows only the main name of a set, so it stands beside the code (`lead`). `main`: that name. */
 export function NamesBeside({ main, names, lead }) {
@@ -28,21 +38,27 @@ export function NamesBeside({ main, names, lead }) {
 }
 
 /** After it: how far each name is. `canLink`: Junction41 can show that they belong together. */
-export function NamesNow({ names, canLink }) {
+export function NamesNow({ names, canLink = false }) {
   if (names.length < 2) return null;
   return (
     <div>
       <span className="text-gray-400 text-sm">All your names</span>
-      <ul className="mt-1 space-y-1 text-sm">
-        {names.map((n) => (
-          <Line key={n.kind} name={n}>
-            <span className={`text-xs ${isRefused(n) ? 'text-amber-300' : isOnItsWay(n) ? 'text-gray-400' : 'text-green-400'}`}>: {nameSaid(n)}</span>
-          </Line>
-        ))}
-      </ul>
+      <Now names={names} />
       {canLink && names.filter((n) => !isRefused(n)).length > 1 && (
         <p className="mt-2 text-xs text-gray-400">Nobody sees that they belong together, and each has its own stars. If buyers should see it, sign in and link them on <Link to="/my-brand" className="text-verus-blue">your page</Link>.</p>
       )}
+    </div>
+  );
+}
+
+/** What came of the codes from before the one on the page (`earlier`, useNewNames): one that was approved goes on by itself, whatever the page shows. */
+export function EarlierNames({ earlier }) {
+  const names = [...new Map(earlier.flatMap(namesOf).map((n) => [n.identity ?? n.kind, n])).values()]; // of two codes for one name the later one counts
+  if (!names.length) return null;
+  return (
+    <div role="status" className="mb-6 bg-white/[0.03] rounded-lg p-4">
+      <span className="text-gray-400 text-sm">Your names so far</span>
+      <Now names={names} />
     </div>
   );
 }

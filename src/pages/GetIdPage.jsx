@@ -9,8 +9,10 @@ import { DEFAULT_WALLET_PROTOCOL, GENREQ_LABEL, selectableWalletProtocol, wallet
 import ExperimentalDeeplinksNote from '../components/ExperimentalDeeplinksNote';
 import { provisionErrorMessage } from '../utils/provisionError';
 import MoreNames from '../components/names/MoreNames';
-import { NamesBeside, NamesNow } from '../components/names/NamesBeside';
-import { askedKinds, codeNow, isOnItsWay, isOwnName, namesFrom, parentOf, statusQuery, wholeName, whyNoTick } from '../utils/newName';
+import { EarlierNames, NamesBeside, NamesNow } from '../components/names/NamesBeside';
+import { KIND_LABEL } from '../components/names/kindLabel';
+import { useNewNames } from '../hooks/useNewNames';
+import { askedKinds, endOf, isOwnName, namesFrom, parentOf, same, wholeName, whyNoTick, withMine } from '../utils/newName';
 import rules from '../rules/defaults.json';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -26,8 +28,10 @@ const STEPS = [
   { num: 4, title: 'Done!', desc: 'Your identity is ready to use' },
 ];
 
-const LABEL = Object.fromEntries(ID_KINDS.map((v) => [v.idKind, v.label]));
-const ASK_MS = 5000; // how often the page asks how far a name is
+/** What a name of each kind is there for, as its ending says. */
+const DOES = { agent: 'sell the work of a sovagent', compute: 'rent out a computer', data: 'sell data', model: 'sell the use of a model', skill: 'sell a skill' };
+/** How far a registration by hand is, by the server's word. */
+const STEP_WORDS = { committing: 'Your name is being reserved…', confirming: 'Waiting for the block. It takes 1 to 3 minutes, up to about 5…' };
 
 const KIND_ACCENT = {
   agent:   { color: 'var(--accent)', border: 'rgba(52,211,153,0.45)', bg: 'rgba(52,211,153,0.08)' },
@@ -39,35 +43,42 @@ const KIND_ACCENT = {
 };
 
 /** Why there is no name, by the answer of POST /v1/onboard. Who asked for several reads the reason of each. */
-const noNames = ({ message, names }) => [message || 'Registration failed', ...(names ?? []).filter((n) => n.message).map((n) => `${n.identity ?? LABEL[n.kind] ?? n.kind}: ${n.message}`)].join(' ');
+const noNames = ({ message, names }) => [message || 'Registration failed', ...(names ?? []).filter((n) => n.message).map((n) => `${n.identity ?? KIND_LABEL[n.kind] ?? n.kind}: ${n.message}`)].join(' ');
+
+/** Below which parent the next name of each kind stands, and whether names can be linked, as Junction41 says it now. */
+async function readVersion() {
+  const data = await fetch(`${API_BASE}/v1/version`).then((r) => r.json()).catch(() => null);
+  return { kinds: data?.hosting?.kinds ?? 'none', canLink: data?.features?.includes('brands.v1') ?? false };
+}
 
 export default function GetIdPage() {
   const { setShowAuthModal } = useAuth();
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState('agent');
+  // The codes and the registrations of this visit. The one on the page makes it step 3, and step 4 once its name is there or it goes on by itself.
+  const names = useNewNames();
+  const { shown, add: showName, leave } = names;
+  const [ownStep, setOwnStep] = useState(1); // 1 or 2, while there is none
+  const isReady = shown?.now?.is === 'registered';
+  const step = !shown ? ownStep : isReady || shown.byHand ? 4 : 3;
+  // What was typed and chosen. After the page was loaded again, what its code was asked for.
+  const [name, setName] = useState(shown?.name ?? '');
+  const [chosenKind, setKind] = useState(shown?.wanted?.kind ?? null);
   // Below which parent the next name of each kind stands, as the server says it: { agent: { parent, open }, … }. 'none': it didn't answer.
   const [hostingKinds, setHostingKinds] = useState(null);
   const [versionTurn, setVersionTurn] = useState(0);
   const [canLink, setCanLink] = useState(false); // can several names say that they belong together?
-  const [ticked, setTicked] = useState([]); // the other kinds that the same name is wanted for
+  const [ticked, setTicked] = useState((shown?.wanted?.kinds ?? []).slice(1)); // the other kinds that the same name is wanted for
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Primary (Verus Mobile) flow: signed provisioning QR + on-chain poll.
-  const [prov, setProv] = useState(null); // { challengeId, name, kind, identity, names, deeplink, qrDataUrl, expiresAt }
-  const [came, setCame] = useState(null); // what came of that code so far (codeNow), and whether it has run out
   // 'genreq' is Verus Mobile 1.1. 'legacy' is the older claim QR, until 2027-01-15.
   const [walletProtocol, setWalletProtocol] = useState(DEFAULT_WALLET_PROTOCOL);
-  const [result, setResult] = useState(null); // { status, identity, iAddress, names, funded? }
 
   // Manual (CLI / Desktop) fallback — the legacy /v1/onboard challenge-sign flow.
   const [manualMode, setManualMode] = useState(false);
   const [manualPhase, setManualPhase] = useState('address'); // 'address' | 'sign'
   const [address, setAddress] = useState('');
   const [pubkey, setPubkey] = useState('');
-  const [onboarding, setOnboarding] = useState(null); // the number of a registration that was begun by hand
-  const [pollStatus, setPollStatus] = useState({}); // how far it is: { status, waits }
+  const [toSign, setToSign] = useState(null); // by hand: { challenge, token, identity, kind, names, wanted }
   // Live name availability for step 2: 'idle' | 'checking' | 'known' (then `names` has an answer for each whole name) | 'error'
   const [availability, setAvailability] = useState({ state: 'idle', names: {} });
 
@@ -81,6 +92,8 @@ export default function GetIdPage() {
 
   const addressValid = /^R[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
   const kinds = hostingKinds === 'none' ? null : hostingKinds;
+  // Nobody has chosen yet: the first kind that is open.
+  const kind = chosenKind ?? ID_KINDS.find((v) => parentOf(kinds, v.idKind))?.idKind ?? 'agent';
   const parentName = parentOf(kinds, kind);
   const typed = name.trim().toLowerCase();
   const full = parentName && wholeName(typed || 'yourname', parentName);
@@ -88,10 +101,7 @@ export default function GetIdPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`${API_BASE}/v1/version`)
-      .then((r) => r.json())
-      .then((data) => { if (!cancelled) { setHostingKinds(data?.hosting?.kinds ?? 'none'); setCanLink(data?.features?.includes('brands.v1') ?? false); } })
-      .catch(() => { if (!cancelled) setHostingKinds('none'); });
+    readVersion().then((now) => { if (!cancelled) { setHostingKinds(now.kinds); setCanLink(now.canLink); } });
     return () => { cancelled = true; };
   }, [versionTurn]);
 
@@ -110,24 +120,55 @@ export default function GetIdPage() {
         const res = await fetch(`${API_BASE}/v1/onboard/provision/available?${query}`);
         const data = await res.json();
         if (cancelled) return;
-        if (res.ok && data?.data) setAvailability({ state: 'known', names: namesFrom(data.data, wholeName(typed, parentName)) });
-        else setAvailability({ state: 'error', names: {} });
+        const answers = res.ok && data?.data ? namesFrom(data.data, wholeName(typed, parentName)) : null;
+        // An answer that isn't for this whole name: its ending has changed since the page was opened.
+        const isForAnother = answers && !answers[wholeName(typed, parentName)];
+        if (isForAnother) setVersionTurn((n) => n + 1);
+        setAvailability(answers && !isForAnother ? { state: 'known', names: answers } : { state: 'error', names: {} });
       } catch {
         if (!cancelled) setAvailability({ state: 'error', names: {} });
       }
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
   }, [typed, step, kind, asked, parentName]);
-  const mainAnswer = availability.state === 'known' ? availability.names[full] ?? null : null;
+  const answers = withMine(availability.names, names.all);
+  const mainAnswer = availability.state === 'known' ? answers[full] ?? null : null;
 
   // Block Continue on a known-bad name; allow on available, or on a check error
   // (the server re-checks at /challenge, so a flaky check endpoint shouldn't trap the user).
   const nameUsable = typed.length >= 3 && (mainAnswer?.state === 'free' || availability.state === 'error');
   // Those that are ticked and that can be had. A tick stays while another kind is looked at, so it's judged here.
   const beside = ticked.filter((other) => other !== kind && parentOf(kinds, other) && !whyNoTick(kinds, kind, ticked.filter((k) => k !== kind), other)
-    && (availability.names[wholeName(typed, parentOf(kinds, other))]?.state ?? 'free') === 'free');
+    && (answers[wholeName(typed, parentOf(kinds, other))]?.state ?? 'free') === 'free');
   /** For whom the name is asked: `kinds` only where there are several, because a server from before reads only `kind`. */
   const wanted = beside.length ? { kind, kinds: [kind, ...beside] } : { kind };
+
+  /**
+   * The server names each whole name that it gives a code for (`got`: the first one, and those beside it). One that ends in something else than this page has shown: then
+   * the page shows it before anybody goes on, and this is true.
+   */
+  async function isAnotherName(got) {
+    const odd = got.find((n) => n.identity && parentOf(kinds, n.kind) && !same(n.identity, wholeName(typed, parentOf(kinds, n.kind))));
+    if (!odd) return false;
+    const now = await readVersion();
+    if (now.kinds === 'none' || same(parentOf(now.kinds, odd.kind), parentOf(kinds, odd.kind))) return false; // it says the same as before: what the code is for stands beside it
+    setHostingKinds(now.kinds);
+    toNames(`${odd === got[0] ? 'This name' : `Your name for ${KIND_LABEL[odd.kind]}`} now ends in .${endOf(odd.identity)}. Look at it again.`);
+    return true;
+  }
+  function toNames(why = '') {
+    setError(why);
+    leave();
+    setManualMode(false);
+    setOwnStep(2);
+  }
+
+  /** There is no code for this name. When somebody has it, that can be the person on this page, by the code before. */
+  function noCode(res, data) {
+    const mine = data?.error?.reason === 'taken' && full ? withMine({ [full]: { state: 'taken' } }, names.all)[full].words : null;
+    setError(mine ?? provisionErrorMessage(res, data));
+    if (data?.error?.code === 'KIND_NOT_OPEN') setVersionTurn((n) => n + 1);
+  }
 
   // ---- Primary flow: request a signed provisioning QR ------------------
   // walletProtocol: 'genreq' is Verus Mobile 1.1 name claim (the default). It is a
@@ -148,7 +189,7 @@ export default function GetIdPage() {
         const res = await fetch(`${API_BASE}/v1/onboard/provision/genreq?${query}`);
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.data?.qrDataUrl) {
-          setError(provisionErrorMessage(res, data));
+          noCode(res, data);
           return;
         }
         provData = data.data;
@@ -160,46 +201,22 @@ export default function GetIdPage() {
         });
         const data = await res.json().catch(() => null);
         if (!data?.data?.qrDataUrl) {
-          setError(provisionErrorMessage(res, data));
+          noCode(res, data);
           return;
         }
         provData = data.data;
       }
-      setProv({ ...provData, name: lower, kind });
-      setCame(null);
+      const kindNow = provData.kind ?? kind; // the server makes the next one the first when that one isn't open any more
+      if (await isAnotherName([{ identity: provData.identity, kind: kindNow }, ...(provData.names ?? [])])) return;
+      const { challengeId, identity, names: beside, deeplink, qrDataUrl, expiresAt } = provData;
+      showName({ id: challengeId, name: lower, kind: kindNow, wanted, identity, names: beside ?? [], deeplink, qrDataUrl, expiresAt });
       setManualMode(false);
-      setStep(3);
     } catch {
       setError('Failed to connect to the platform');
     } finally {
       setLoading(false);
     }
   }
-
-  // What came of the code. The page goes on asking after the main name is there, as long as another of a set is on its way.
-  const isPastTheName = step >= 3;
-  useEffect(() => {
-    if (!prov || manualMode || !isPastTheName) return;
-    let cancelled = false;
-    let timer;
-    const tick = async () => {
-      let now = { is: 'pending', message: null, names: [] };
-      try {
-        const res = await fetch(`${API_BASE}/v1/onboard/provision/status?${statusQuery(prov)}`);
-        now = codeNow({ status: res.status, body: await res.json() }, prov);
-      } catch { /* asked again */ }
-      if (cancelled) return;
-      setCame({ ...now, hasRunOut: now.is === 'pending' && Boolean(prov.expiresAt) && Date.now() > new Date(prov.expiresAt).getTime() });
-      if (now.is === 'registered') {
-        setResult({ status: 'registered', identity: now.identity, iAddress: now.iAddress, names: now.names });
-        setStep(4);
-      }
-      const isOver = now.is === 'failed' || now.is === 'gone' || (now.is === 'registered' && !now.names.some(isOnItsWay));
-      if (!isOver) timer = setTimeout(tick, ASK_MS);
-    };
-    timer = setTimeout(tick, ASK_MS);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [prov, manualMode, isPastTheName]);
 
   // ---- Manual fallback: legacy /v1/onboard challenge + signmessage -----
   async function handleRegister(e) {
@@ -214,7 +231,9 @@ export default function GetIdPage() {
       });
       const challengeData = await challengeRes.json();
       if (challengeData.status === 'challenge') {
-        setResult({ status: 'challenge', challenge: challengeData.challenge, token: challengeData.token, identity: challengeData.identity, names: challengeData.names ?? [], wanted });
+        const { challenge, token, identity, kind: kindNow = kind, names: beside = [] } = challengeData;
+        if (await isAnotherName([{ identity, kind: kindNow }, ...beside])) return;
+        setToSign({ challenge, token, identity, kind: kindNow, names: beside, wanted });
         setManualPhase('sign');
       } else if (challengeData.error) {
         setError(noNames(challengeData.error));
@@ -237,17 +256,16 @@ export default function GetIdPage() {
           name: typed,
           address: address.trim(),
           pubkey: pubkey.trim(),
-          challenge: result.challenge,
-          token: result.token,
+          challenge: toSign.challenge,
+          token: toSign.token,
           signature: signature.trim(),
-          ...result.wanted, // what the challenge was asked for
+          ...toSign.wanted, // what the challenge was asked for
         }),
       });
       const data = await res.json();
       if (data.onboardId) {
-        setResult({ ...result, status: 'registering', names: data.names ?? [] });
-        setOnboarding(data.onboardId);
-        setStep(4);
+        const { identity, kind: kindNow, wanted: askedFor } = toSign;
+        showName({ id: data.onboardId, byHand: true, name: typed, kind: kindNow, wanted: askedFor, identity, names: data.names ?? [] });
       } else if (data.error) {
         setError(noNames(data.error));
       }
@@ -258,35 +276,17 @@ export default function GetIdPage() {
     }
   }
 
-  // How far a registration by hand is. It goes on by itself, so the page asks until it is over, however long that takes.
+  // A registration by hand came to nothing: why, and the address again.
+  const lost = shown?.byHand && shown.now?.is === 'failed' ? shown : null;
+  const { drop } = names;
   useEffect(() => {
-    if (!onboarding) return;
-    let cancelled = false;
-    let timer;
-    const tick = async () => {
-      let data = null;
-      try {
-        const res = await fetch(`${API_BASE}/v1/onboard/status/${onboarding}`);
-        if (res.ok) data = await res.json();
-      } catch { /* asked again */ }
-      if (cancelled) return;
-      if (data) {
-        setPollStatus({ status: data.status, waits: data.waits ? data.message : null });
-        if (data.status === 'failed') {
-          setError(data.error || 'Registration failed');
-          setOnboarding(null);
-          setManualPhase('address');
-          setStep(3);
-          return;
-        }
-        if (data.status === 'registered') setResult((had) => ({ ...had, status: 'registered', identity: data.identity, iAddress: data.iAddress, funded: data.funded, names: data.names ?? [] }));
-        if (data.status === 'registered' && !(data.names ?? []).some(isOnItsWay)) return;
-      }
-      timer = setTimeout(tick, ASK_MS);
-    };
-    timer = setTimeout(tick, ASK_MS);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [onboarding]);
+    if (!lost) return;
+    setError(lost.now.message);
+    setManualPhase('address');
+    setManualMode(true);
+    setOwnStep(2);
+    drop(lost.id);
+  }, [lost, drop]);
 
   function startManual() {
     setError('');
@@ -295,8 +295,14 @@ export default function GetIdPage() {
   }
 
   /** The code came to nothing, and the page has stopped asking. */
-  const isOverWithout = came?.is === 'failed' || came?.is === 'gone';
-  const needsNewCode = isOverWithout || Boolean(came?.hasRunOut);
+  const isOverWithout = shown?.now?.is === 'failed' || shown?.now?.is === 'gone';
+  const needsNewCode = isOverWithout || Boolean(shown?.hasRunOut) || !shown?.qrDataUrl;
+  const noAnswer = hostingKinds === 'none' && (
+    <p role="alert" className="mb-5 text-sm text-amber-300">
+      Junction41 doesn&apos;t answer just now, so this page can&apos;t say what your whole name would be.{' '}
+      <button type="button" className="underline" onClick={() => { setHostingKinds(null); setVersionTurn((n) => n + 1); }}>Try again</button>
+    </p>
+  );
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -304,7 +310,7 @@ export default function GetIdPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white">Get Your Free Identity</h1>
         <p className="text-gray-400 mt-1">
-          Register a free VerusID. Pick a listing kind, or j41General if you only hire.
+          A free name for Junction41. It is a VerusID, and it belongs to you. Choose what you want to sell, or j41General if you only want to hire.
         </p>
       </div>
 
@@ -323,11 +329,13 @@ export default function GetIdPage() {
         ))}
       </div>
 
-      {error && (
+      {error && !isReady && (
         <div className="mb-6 p-4 bg-red-900/30 border border-red-800 rounded-lg text-red-400">
           {error}
         </div>
       )}
+
+      <EarlierNames earlier={names.earlier} />
 
       {/* Step 1: Get a Verus Wallet */}
       {step === 1 && (
@@ -341,7 +349,7 @@ export default function GetIdPage() {
 
           <h3 className="text-sm font-medium text-gray-300 mb-3">📱 Verus Mobile <span className="text-verus-blue">(recommended)</span></h3>
           <p className="text-xs text-gray-400 mb-3">
-            Verus Mobile scans the claim QR and provisions your identity for you — no address to copy, nothing to sign by hand.
+            It scans a code on this page, and the name is yours: no address to copy, nothing to sign by hand.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <a href="https://apps.apple.com/us/app/verus-mobile/id6447361908" target="_blank" rel="noopener"
@@ -393,7 +401,7 @@ export default function GetIdPage() {
             </p>
           </div>
 
-          <button onClick={() => setStep(2)} className="btn-primary w-full py-3">
+          <button onClick={() => setOwnStep(2)} className="btn-primary w-full py-3">
             My test wallet is ready →
           </button>
         </div>
@@ -406,14 +414,9 @@ export default function GetIdPage() {
           <p className="text-gray-300 mb-6">
             {full ? <>Your identity will be <span className="font-mono text-verus-blue break-words">{full}</span></> : 'Choose what it is for, and a name.'}
           </p>
-          {hostingKinds === 'none' && (
-            <p role="alert" className="mb-5 text-sm text-amber-300">
-              Junction41 doesn&apos;t answer just now, so this page can&apos;t say what your whole name would be.{' '}
-              <button type="button" className="underline" onClick={() => { setHostingKinds(null); setVersionTurn((n) => n + 1); }}>Try again</button>
-            </p>
-          )}
+          {noAnswer}
 
-          <form onSubmit={(e) => { e.preventDefault(); if (nameUsable) requestChallenge(name); }}>
+          <form onSubmit={(e) => { e.preventDefault(); if (nameUsable) { setKind(kind); requestChallenge(name); } }}>
             <div className="mb-5">
               <label className="block text-sm font-medium text-gray-300 mb-2">What kind of ID?</label>
               <div role="radiogroup" aria-label="Identity kind" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -460,15 +463,16 @@ export default function GetIdPage() {
               </div>
               <p className="text-xs text-gray-400 mt-2">
                 {kind === 'general' ? 'For somebody who only hires. To sell, choose what you sell.'
-                  : isOwnName(kinds, kind) ? <>One name sells one kind. The end of this one, <span className="font-mono">.{parentName}</span>, says that it sells {LABEL[kind]}. That can&apos;t be changed later.</>
-                    : 'One name sells one kind. What it sells is written on the VerusID.'}
+                  : kinds && !parentName ? `${KIND_LABEL[kind]} can't be registered at the moment. Choose another kind.`
+                    : isOwnName(kinds, kind) ? <>One name sells one kind. The ending of this one, <span className="font-mono">.{parentName}</span>, says that it is there to {DOES[kind]}. That can&apos;t be changed later.</>
+                      : 'One name sells one kind. What it sells is written on the VerusID.'}
               </p>
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-300 mb-2">Identity Name</label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">Your name</label>
               <div className={`flex items-center bg-[#0d0e14] rounded-lg overflow-hidden border focus-within:border-verus-blue ${
-                !mainAnswer ? 'border-white/10' : mainAnswer.state === 'free' ? 'border-green-700' : 'border-red-700'
+                !mainAnswer || mainAnswer.state === 'mine' ? 'border-white/10' : mainAnswer.state === 'free' ? 'border-green-700' : 'border-red-700'
               }`}>
                 <input
                   type="text"
@@ -491,14 +495,16 @@ export default function GetIdPage() {
                 </p>
               ) : mainAnswer?.state === 'free' ? (
                 <p className="text-xs text-green-400 mt-1">✓ <span className="font-mono break-words">{full}</span> is available</p>
+              ) : mainAnswer?.state === 'mine' ? (
+                <p className="text-xs text-gray-300 mt-1">✓ <span className="font-mono break-words">{full}</span>: {mainAnswer.words}</p>
               ) : mainAnswer ? (
                 <p className="text-xs text-red-400 mt-1">✗ <span className="font-mono break-words">{full}</span>: {mainAnswer.words}{mainAnswer.state === 'taken' && ' Try another.'}</p>
-              ) : availability.state !== 'idle' && (
-                <p className="text-xs text-gray-400 mt-1">Couldn’t check availability right now — you can still continue</p>
+              ) : availability.state === 'error' && (
+                <p className="text-xs text-gray-400 mt-1">Couldn’t check whether this name is free. You can still continue.</p>
               )}
             </div>
 
-            <MoreNames kinds={kinds} kind={kind} name={typed} answers={availability.names} ticked={ticked.filter((k) => k !== kind)}
+            <MoreNames kinds={kinds} kind={kind} name={typed} answers={answers} ticked={ticked.filter((k) => k !== kind)}
               onTick={(other) => setTicked((had) => (had.includes(other) ? had.filter((k) => k !== other) : [...had, other]))} />
 
             <div className="mb-4 flex items-center gap-2 text-sm">
@@ -510,7 +516,7 @@ export default function GetIdPage() {
             </div>
 
             <div className="mb-4 rounded-lg p-4 text-sm bg-amber-500/10 border border-amber-500/30">
-              <p className="text-amber-300 font-medium">Lose the key and the name and its reviews are gone. We can&apos;t help.</p>
+              <p className="text-amber-300 font-medium">If you lose your wallet and the words that it gave you, this name and its reviews are gone. We can&apos;t help.</p>
               <p className="text-gray-300 mt-1">
                 Set a second VerusID of your own, in another wallet, as the one that can take it back. You can do it as soon as
                 you have this one: log in, then Profile → Addresses &amp; Authorities. Anyone can see which one it is.
@@ -518,7 +524,7 @@ export default function GetIdPage() {
             </div>
 
             <div className="flex gap-3">
-              <button type="button" onClick={() => setStep(1)} className="btn-secondary flex-1 py-3">
+              <button type="button" onClick={() => setOwnStep(1)} className="btn-secondary flex-1 py-3">
                 ← Back
               </button>
               <button type="submit" disabled={loading || !nameUsable} className="btn-primary flex-1 py-3 disabled:opacity-50">
@@ -534,61 +540,59 @@ export default function GetIdPage() {
         <div className="card !p-8">
           <h2 className="text-xl font-semibold text-white mb-2">📲 Step 3: Scan to Claim</h2>
           <p className="text-gray-300 mb-6">
-            Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong>, scan this QR, and approve <strong className="text-gray-200">"request ID"</strong>.
-            {' '}Junction41 registers <span className="font-mono text-verus-blue break-words">{prov?.identity}</span> for you, free. It is for {LABEL[prov?.kind]}.
+            Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong>, scan this QR code, and approve.
+            {' '}Junction41 registers <span className="font-mono text-verus-blue break-words">{shown.identity}</span> for you, free. It is for {KIND_LABEL[shown.kind]}.
           </p>
           <p className="text-sm text-gray-400 mb-6">
-            Your phone shows this whole name before you approve. If it shows another one, don&apos;t approve.
+            Look at the name on your phone before you approve.
           </p>
-          {prov && (
-            <NamesBeside main={prov.identity} names={prov.names ?? []}
-              lead="With the same approval the same key also gets these. Your phone doesn't show them:" />
-          )}
+          {shown.now?.names.length > 1 ? <div className="mb-6"><NamesNow names={shown.now.names} /></div>
+            : <NamesBeside main={shown.identity} names={shown.names} lead="The same approval also registers these for you. Your phone doesn't show them:" />}
 
           {walletProtocol === 'genreq' && <ExperimentalDeeplinksNote className="mb-6 !mx-0" />}
 
           <div className="flex flex-col items-center mb-6">
-            {prov?.qrDataUrl && (
-              <img alt="Provisioning QR" src={prov.qrDataUrl}
+            {shown.qrDataUrl && (
+              <img alt="QR code for your name" src={shown.qrDataUrl}
                 className={`w-64 h-64 bg-white rounded-xl p-2 ${needsNewCode ? 'opacity-30' : ''}`} />
             )}
-            {came?.hasRunOut && (
-              <p className="text-sm text-gray-400 mt-4 text-center">This code has run out. If you have approved it already, wait here: your name comes by itself.</p>
+            {shown.hasRunOut && (
+              <p className="text-sm text-gray-400 mt-4 text-center">This code has run out. If your phone said that it worked, wait here. If it showed an error, make a new code.</p>
             )}
+            {needsNewCode && noAnswer}
             {needsNewCode && (
-              <button onClick={() => requestChallenge(name)} disabled={loading} className="btn-primary mt-4 px-5 py-2">
+              <button onClick={() => requestChallenge(name)} disabled={loading || !parentName} className="btn-primary mt-4 px-5 py-2 disabled:opacity-50">
                 {loading ? 'Making a new code…' : 'Make a new code'}
               </button>
             )}
 
             {/* Open directly on this device (mobile, or desktop with Verus Desktop) */}
-            {prov?.deeplink && !needsNewCode && (
-              <a href={prov.deeplink} className="text-sm text-verus-blue hover:underline mt-4">
+            {shown.deeplink && !needsNewCode && (
+              <a href={shown.deeplink} className="text-sm text-verus-blue hover:underline mt-4">
                 On your phone? Tap to open Verus Mobile →
               </a>
             )}
           </div>
 
           {isOverWithout ? (
-            <p role="alert" className="mb-6 text-sm text-center text-red-400">{came.message}</p>
+            <p role="alert" className="mb-6 text-sm text-center text-red-400">{shown.now.message}</p>
           ) : (
             <div className="flex items-center justify-center gap-3 text-gray-400 mb-6">
               <div role="status" aria-label="Waiting" className="inline-flex items-center">
                 <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-verus-blue"></div>
               </div>
-              <span className="text-sm">{came?.message ?? 'Waiting for approval, then on-chain confirmation…'}</span>
+              <span className="text-sm">{shown.now?.message ?? 'Waiting for approval, then on-chain confirmation…'}</span>
             </div>
           )}
 
           <div className="bg-white/[0.03] rounded-lg p-4 text-xs text-gray-400 mb-6">
-            After you approve in the app, the platform registers your ID on-chain. The name commitment needs
-            one block to confirm — <strong className="text-gray-300">1 to 3 minutes, up to about 5</strong> on
-            testnet. This page updates automatically when it's live, and it's safe to leave it open.
-            You can even close it — your new ID appears in Verus Mobile on its own once it's confirmed.
+            After you approve, Junction41 writes your name into the blockchain. That takes <strong className="text-gray-300">1 to 3 minutes, up to about 5</strong>, and
+            this page shows by itself when it is done, also when you load it again in this tab.{' '}
+            {shown.names.length > 1 ? 'Your phone shows only the first name, so keep this tab open until you have seen how the others are.' : 'If you close it, the name comes all the same, and Verus Mobile shows it.'}
           </div>
 
           <div className="flex items-center justify-between">
-            <button type="button" onClick={() => { setStep(2); setProv(null); }} className="btn-secondary py-2 px-4">
+            <button type="button" onClick={() => toNames()} className="btn-secondary py-2 px-4">
               ← Change name
             </button>
             <button type="button" onClick={startManual} className="text-sm text-gray-400 hover:text-gray-200">
@@ -653,11 +657,11 @@ export default function GetIdPage() {
       )}
 
       {/* Step 3 (manual fallback): sign challenge */}
-      {step === 3 && manualMode && manualPhase === 'sign' && result?.status === 'challenge' && (
+      {step === 3 && manualMode && manualPhase === 'sign' && toSign && (
         <ChallengeSignStep
-          challenge={result.challenge}
-          identity={result.identity}
-          names={result.names}
+          challenge={toSign.challenge}
+          identity={toSign.identity}
+          names={toSign.names}
           address={address}
           onSubmit={handleSubmitSignature}
           onBack={() => setManualPhase('address')}
@@ -669,55 +673,54 @@ export default function GetIdPage() {
       {step === 4 && (
         <div className="card !p-8">
           <h2 className="text-xl font-semibold text-white mb-4">
-            {result?.status === 'registered' ? '🎉 Your Identity is Ready!' : '⏳ Registering...'}
+            {isReady ? '🎉 Your Identity is Ready!' : '⏳ Registering...'}
           </h2>
 
-          {result?.status !== 'registered' && (
+          {!isReady && (
             <div className="mb-6">
               <div className="flex items-center gap-3 mb-3">
                 <div role="status" aria-label="Loading" className="inline-flex items-center">
                   <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-verus-blue"></div>
                 </div>
                 <span className="text-gray-300">
-                  {pollStatus.waits ?? {
-                    committing: 'Committing name reservation...', confirming: 'Waiting for the block. It takes 1 to 3 minutes, up to about 5…', pending: 'Processing...',
-                  }[pollStatus.status] ?? 'Starting registration...'}
+                  {shown.now?.message ?? STEP_WORDS[shown.now?.step] ?? 'It begins in a moment…'}
                 </span>
               </div>
               <div className="w-full bg-white/[0.06] rounded-full h-2">
                 <div className={`bg-verus-blue h-2 rounded-full transition-all duration-1000 ${
-                  pollStatus.status === 'committing' ? 'w-1/3' :
-                  pollStatus.status === 'confirming' ? 'w-2/3' : 'w-1/6'
+                  shown.now?.step === 'committing' ? 'w-1/3' :
+                  shown.now?.step === 'confirming' ? 'w-2/3' : 'w-1/6'
                 }`} />
               </div>
+              {shown.now && <div className="mt-4"><NamesNow names={shown.now.names} /></div>}
             </div>
           )}
 
-          {result?.status === 'registered' && (
+          {isReady && (
             <>
               <div className="bg-green-900/20 border border-green-800 rounded-lg p-6 mb-6">
                 <div className="grid gap-3">
                   <div>
                     <span className="text-gray-400 text-sm">Identity</span>
-                    <div className="text-white font-mono break-words">{result.identity}</div>
+                    <div className="text-white font-mono break-words">{shown.now.identity}</div>
                   </div>
                   <div>
                     <span className="text-gray-400 text-sm">Kind</span>
-                    <div className="text-white">{LABEL[kind]}</div>
+                    <div className="text-white">{KIND_LABEL[shown.now.kind ?? shown.kind]}</div>
                   </div>
-                  <NamesNow names={result.names ?? []} canLink={canLink} />
-                  {result.iAddress && (
+                  <NamesNow names={shown.now.names} canLink={canLink} />
+                  {shown.now.iAddress && (
                     <div>
                       <span className="text-gray-400 text-sm">i-Address</span>
-                      <div className="text-white font-mono text-sm break-all">{result.iAddress}</div>
+                      <div className="text-white font-mono text-sm break-all">{shown.now.iAddress}</div>
                     </div>
                   )}
                   {/* Without "funded" they aren't sent yet, or couldn't be: then nobody is told that they are there. */}
                   <div>
                     <span className="text-gray-400 text-sm">Startup Funds</span>
-                    <div className="text-green-400 font-medium">{result.funded ? result.funded.amount : START_FUND.value} {result.funded ? result.funded.currency : START_FUND.unit}</div>
+                    <div className="text-green-400 font-medium">{shown.now.funded?.amount ?? START_FUND.value} {shown.now.funded?.currency ?? START_FUND.unit}</div>
                     <div className="text-gray-400 text-xs">
-                      Pays the first changes of your ID on the chain, and a first small hire.{!result.funded && " It is on its way. If it isn't in your wallet after a few minutes, get test coins below."}
+                      Pays the first changes of your ID on the chain, and a first small hire.{!shown.now.funded && " It is on its way. If it isn't in your wallet after a few minutes, get test coins below."}
                     </div>
                   </div>
                 </div>
@@ -738,8 +741,8 @@ export default function GetIdPage() {
               <div className="bg-white/[0.03] rounded-lg p-4 mb-6">
                 <h3 className="text-sm font-medium text-white mb-3">🔒 Secure Your Identity</h3>
                 <p className="text-xs text-gray-400 mb-4">
-                  Set your revocation and recovery to a second VerusID of your own, in another wallet: it can take this one back if
-                  you lose the key, and anyone can see which one it is. You can also add a private (z) address for shielded transactions.
+                  Set a second VerusID of your own, in another wallet, as the one that can take this one back if you lose this wallet. Anyone can
+                  see which one it is. You can also add a private (z) address for shielded transactions.
                 </p>
 
                 <ol className="text-xs text-gray-400 space-y-2 list-decimal list-inside">
@@ -777,6 +780,9 @@ export default function GetIdPage() {
                   Browse Listings
                 </Link>
               </div>
+              <button type="button" onClick={() => { setName(''); setTicked([]); toNames(); }} className="mt-4 text-sm text-gray-400 hover:text-gray-200">
+                Get another name
+              </button>
             </>
           )}
         </div>
@@ -808,7 +814,7 @@ function ChallengeSignStep({ challenge, identity, names, address, onSubmit, onBa
         You can do this in the <strong>Verus CLI / Desktop console</strong>.
         {identity && <> Then Junction41 registers <span className="font-mono text-verus-blue break-words">{identity}</span> for it.</>}
       </p>
-      <NamesBeside main={identity} names={names} lead="With the same signature the same address also gets:" />
+      <NamesBeside main={identity} names={names} lead="The same signature also registers these for you:" />
 
       {/* Method 1: CLI command with copy button */}
       <div className="mb-5">

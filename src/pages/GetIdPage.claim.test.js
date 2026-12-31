@@ -5,6 +5,7 @@
 //  - A 'legacy' pick left on the page past the sunset asks for genreq (M-2).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeStorage } from '../test-utils/fakeStorage.js';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { provisionErrorMessage } from '../utils/provisionError.js';
 import { LEGACY_SUNSET_MS } from '../utils/walletProtocol.js';
@@ -28,6 +29,7 @@ beforeEach(() => {
   mounted = [];
   toTop = 0;
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, scrollTo: (x, y) => { if (y === 0) toTop++; } };
+  globalThis.sessionStorage = fakeStorage();
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   globalThis.fetch = async (url) => {
     const u = String(url);
@@ -73,7 +75,7 @@ test('name claim: Continue asks the 1.1 endpoint for JSON and draws the QR it re
   await submit(m);
   assert.equal(genreqCalls().length, 1);
   assert.match(genreqCalls()[0], /\?name=alice&kind=agent&format=json$/);
-  assert.equal(m.find((n) => n.type === 'img' && n.props.alt === 'Provisioning QR')?.props.src, 'data:image/png;base64,QQ');
+  assert.equal(m.find((n) => n.type === 'img' && n.props.alt === 'QR code for your name')?.props.src, 'data:image/png;base64,QQ');
   assert.match(m.text(), /Scan to Claim/);
 });
 
@@ -92,7 +94,7 @@ test('name claim: a paused testnet node is named, with when to try again (503 CH
   await submit(m);
   assert.match(m.text(), /The testnet node is paused or catching up\. Try again in a few minutes\./);
   assert.doesNotMatch(m.text(), /Try a different name/);
-  assert.equal(m.find((n) => n.type === 'img' && n.props.alt === 'Provisioning QR'), undefined);
+  assert.equal(m.find((n) => n.type === 'img' && n.props.alt === 'QR code for your name'), undefined);
 });
 
 test('name claim: a taken name says so (409 NAME_UNAVAILABLE)', async () => {
@@ -127,7 +129,7 @@ test('provisionErrorMessage: by code, then the server message, then a plain fall
 test('before the code for the phone: what a lost key costs, and the second VerusID that can take the name back', async () => {
   routes.push([/provision\/genreq/, reply(200, { data: { challengeId: 'c1', identity: 'alice.agentplatform@', deeplink: 'verus://x', qrDataUrl: 'data:image/png;base64,AAAA' } })]);
   const m = await claim();
-  assert.match(m.text(), /Lose the key and the name and its reviews are gone\. We can't help\./);
+  assert.match(m.text(), /If you lose your wallet and the words that it gave you, this name and its reviews are gone\. We can't help\./);
   assert.match(m.text(), /Set a second VerusID of your own, in another wallet, as the one that can take it back/);
   assert.match(m.text(), /Anyone can see which one it is/);
   assert.equal(m.find((n) => n.type === 'img'), undefined, 'no code is shown yet');
