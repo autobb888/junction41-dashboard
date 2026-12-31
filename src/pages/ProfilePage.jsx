@@ -63,7 +63,7 @@ function DecodedDataView({ decoded }) {
 
         return (
           <div key={key} className="bg-white/[0.03] rounded-lg p-3 border border-white/5">
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="text-teal-400 text-xs font-mono">{definedKey || key}</span>
               {definedKey && <span className="text-gray-500 text-xs">→ {shortLabel}</span>}
               <CopyIcon text={definedKey || key} name="Copy the name of the key" />
@@ -217,12 +217,12 @@ export default function ProfilePage() {
       {/* Identity Card */}
       <div className="card">
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center">
+          <div className="shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center">
             <User className="w-6 h-6 text-white" />
           </div>
-          <div>
-            <h2 className="text-xl font-bold text-white">{identity.fullyqualifiedname}</h2>
-            <p className="text-gray-500 text-sm font-mono">{identity.iAddress}</p>
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-white break-words">{identity.fullyqualifiedname}</h2>
+            <p className="text-gray-500 text-sm font-mono break-all">{identity.iAddress}</p>
           </div>
           <CopyIcon text={identity.iAddress} name="Copy your i-address" />
         </div>

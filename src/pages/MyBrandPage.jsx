@@ -26,9 +26,10 @@ function standing({ state, since, waitsFor, countsFromBlock, endsAtBlock }) {
 
 /** An account on the old key names can't have these beside them, so the form would only fail. */
 const MoveFirst = () => (
-  <div role="status">
-    <p>Your VerusID still has Junction41&apos;s old key names, and this can only stand beside the new ones. Move it first: any change of your VerusID with Verus Mobile does it, for instance who can recover it, on <Link to="/profile">your profile</Link>. With a dispatcher it is <code>j41-dispatcher keys move</code>. There is no way back.</p>
-  </div>
+  <section className="card" aria-label="Your page">
+    <h2>Your page, and SovGuard when you buy</h2>
+    <p role="status">Your VerusID still has Junction41&apos;s old key names, and what you say here can only stand beside the new ones. Move it first: any change of your VerusID with Verus Mobile does it, for instance who can recover it, on <Link to="/profile">your profile</Link>. With a dispatcher it is <code>j41-dispatcher keys move</code>. There is no way back.</p>
+  </section>
 );
 
 /** What the account says about itself: its page, and who checks what comes in when it buys. `sells`: its name says so already. */
@@ -47,8 +48,9 @@ function Says({ me, sells, canHavePage, canHaveWord }) {
   const inside = (form) => {
     if (read.error) return <p role="alert" className="dataset-problem">{read.error.message} <button type="button" className="dataset-again" onClick={() => { setRead({}); setTurn((n) => n + 1); }}>Try again</button></p>;
     if (account === undefined) return <p role="status">Loading…</p>;
-    return isOld ? <MoveFirst /> : form();
+    return form();
   };
+  if (isOld) return <MoveFirst />;
   return (
     <>
       {canHavePage && (

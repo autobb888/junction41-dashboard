@@ -315,7 +315,7 @@ test('name claim: genreq by default (the 1.1 provisioning endpoint), legacy list
   const src = fs.readFileSync('src/pages/GetIdPage.jsx', 'utf8');
   assert.match(src, /const \[walletProtocol, setWalletProtocol\] = useState\(DEFAULT_WALLET_PROTOCOL\);/);
   // The flow itself is mounted in pages/GetIdPage.claim.test.js (fix round 1, M-4).
-  assert.match(src, /if \(proto === 'genreq'\) \{\n\s*const res = await fetch\(`\$\{API_BASE\}\/v1\/onboard\/provision\/genreq\?/);
+  assert.match(src, /if \(proto === 'genreq'\) \{\n\s*const query = [^\n]+\n\s*const res = await fetch\(`\$\{API_BASE\}\/v1\/onboard\/provision\/genreq\?/);
   assert.match(src, /\{walletProtocolOptions\(\)\.map\(\(o\) => <option key=\{o\.value\} value=\{o\.value\}>\{o\.label\}<\/option>\)\}/);
   assert.match(src, /\{walletProtocol === 'genreq' && <ExperimentalDeeplinksNote /);
   assert.doesNotMatch(src, /does not need the experimental deeplink switch/);

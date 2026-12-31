@@ -325,7 +325,7 @@ test('a VerusID on the old key names is told to move first, in place of forms th
   globalThis.__server = { features: ['brands.v1', 'account-page.v1', 'account-sovguard.v1'] };
   routes['GET /v1/me/identity'] = () => ok({ parent: 'iRoot', decoded: { contentmultimap: { 'old::agent.displayname (agent.displayname)': 'Harbour' } } });
   const m = await show();
-  assert.equal(m.text().match(/still has Junction41's old key names/g).length, 2);
+  assert.match(m.text(), /still has Junction41's old key names/);
   assert.match(m.text(), /j41-dispatcher keys move/);
   assert.match(m.text(), /There is no way back/);
   assert.ok(!m.has('Publish it') && !m.has('Write it'));
