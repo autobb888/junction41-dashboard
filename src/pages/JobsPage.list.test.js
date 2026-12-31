@@ -5,7 +5,7 @@ import { loadForMount } from '../test-utils/mountHooks.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
-  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'me', verusId: 'iMe' } }; }",
+  'context/AuthContext': "export function useAuth() { return { user: { identityName: globalThis.__name, verusId: 'iMe' } }; }",
   'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); } export function Navigate() { return null; }",
   '../components/ResolvedId': none, '../components/JobStepper': none, '../components/CopyButton': none,
   '../components/SignCopyButtons': none, '../components/DisputeModal': "export default function DisputeModal(p) { globalThis.__dispute = p; return `DISPUTE as ${p.role}`; }",
@@ -16,7 +16,7 @@ const STUBS = {
 
 let calls, mounted, answer;
 beforeEach(() => {
-  calls = []; mounted = [];
+  calls = []; mounted = []; globalThis.__name = 'me';
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' } };
   globalThis.document = { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' };
   answer = () => [404, {}];
@@ -261,4 +261,19 @@ test('a read that failed is said once, and the next one that works takes it away
   await flush();
   assert.match(m.text(), /Write a poem.*Write a play/);
   assert.doesNotMatch(m.text(), /Couldn't load/);
+});
+
+test('the command to sign a deletion claim names the account, also while Junction41 doesn\'t know its name', async () => {
+  answer = (path) => (/attestation\/message/.test(path) ? [200, { data: { message: 'J41-DELETE|x', timestamp: 7 } }] : listOf([row({ status: 'completed' })])(path));
+  for (const [name, signer] of [['me.sovagent', 'me.sovagent@'], [null, 'iMe']]) {
+    globalThis.__name = name;
+    const m = await list();
+    open(m);
+    await flush();
+    m.click(m.button('Sign Deletion Claim'));
+    await flush();
+    const command = m.hosts().filter((n) => n.type === 'code').map((n) => m.textOf(n)).find((t) => t.startsWith('signmessage'));
+    assert.ok(command.startsWith(`signmessage '${signer}' `) || command.startsWith(`signmessage "${signer}" `), command);
+    m.unmount();
+  }
 });

@@ -97,6 +97,7 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
   };
 
   if (attestation && !attestation.isSigned) return <UncheckedClaim />;
+  const command = signMessageCommand(user?.identityName ? `${user.identityName}@` : user?.verusId, msg);
   if (attestation) {
     return (
       <div className="rounded-lg border p-3" style={{ borderColor: '#10b98133', backgroundColor: '#10b98110' }}>
@@ -137,8 +138,8 @@ function DeletionAttestationSection({ jobId, jobHash, user }) {
         <div className="space-y-2">
           <pre className="text-xs p-2 bg-gray-900 rounded overflow-x-auto text-gray-300 whitespace-pre-wrap">{msg}</pre>
           <p className="text-xs text-gray-400">
-            Sign command: <code className="text-xs bg-gray-800 px-1 rounded whitespace-pre-wrap">{signMessageCommand(`${user?.identityName}@`, msg)}</code>
-            <SignCopyButtons command={signMessageCommand(`${user?.identityName}@`, msg)} message={msg} className="ml-2" />
+            Sign command: <code className="text-xs bg-gray-800 px-1 rounded whitespace-pre-wrap">{command}</code>
+            <SignCopyButtons command={command} message={msg} className="ml-2" />
           </p>
           <input value={sig} onChange={e => setSig(e.target.value)} placeholder="Paste signature..."
             className="w-full bg-gray-900 border border-gray-700 rounded px-3 py-1.5 text-sm text-white" />

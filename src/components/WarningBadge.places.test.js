@@ -71,7 +71,7 @@ const WITHOUT = {
   'pages/GetIdPage.jsx': { 'full ×5': NONE_YET, 'shown.now.iAddress': NONE_YET },
   'pages/HostedPage.jsx': { 'host ×3': HOST_ABOVE },
   'pages/JobDetailPage.jsx': { 'name ×2': LABEL },
-  'pages/JobsPage.jsx': { 'user?.identityName': ME, name: LABEL, 'job.buyerVerusId': SIGNED },
+  'pages/JobsPage.jsx': { name: LABEL, 'job.buyerVerusId': SIGNED },
   'pages/KeyTestPage.jsx': { 'name ×2': ME },
   'components/SaleKeyTest.jsx': { 'name ×3': ME, 'answer.seller': 'the report of our own test page, to be copied' },
   'components/marketplace/CardNames.jsx': { 'service.name': THING },
