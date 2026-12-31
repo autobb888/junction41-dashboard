@@ -978,3 +978,9 @@ test('before the buyer signs it says who gets the money, and who alone can send 
   const said = m.says().indexOf('You pay the seller directly. Junction41 never holds that money, so only the seller can send it back.');
   assert.ok(said > m.says().indexOf('Total:') && said < m.says().indexOf('1. Get your key'), m.says());
 });
+
+test('the window names the seller with the whole name', async () => {
+  const says = (await hireWindow(orchard(), { service: { ...datasetListing(orchard()), qualifiedName: 'tides.sovdata@', agentName: 'Tides' } })).says();
+  assert.match(says, /by tides\.sovdata@/);
+  assert.doesNotMatch(says, /by Tides/);
+});

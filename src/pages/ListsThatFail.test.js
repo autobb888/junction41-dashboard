@@ -17,6 +17,7 @@ const STUBS = {
     export function useParams() { return { id: 'b1' }; }`,
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__me, loading: false, requireAuth() {} }; }',
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
+  '/ResolvedId': "import { createElement } from 'react'; export default function ResolvedId(p) { return createElement('i', null, p.name ?? p.address); }",
   'swam/SwamContext': 'export function useSwam() { return { hired() {} }; }',
   '/Toast': 'export function useToast() { return () => {}; }',
   '/VerticalSwitcher': none, '/AgentAvatar': none, '/AuthenticityBadge': none, '/PostBountyModal': none, '/HireWindow': none, '/UseInChat': none, '/MyWarnings': none, '/MyAuthenticityPanel': none,
@@ -191,4 +192,10 @@ test('the listings are asked for by language once one is chosen, and the filter 
   m.click(m.button(/Language/));
   for (const name of ['Portuguese', 'English']) { m.click(m.button(name)); await flush(); }
   assert.equal(calls.at(-1).params.get('speaks'), 'pt,en');
+});
+
+test('one\'s own sovagents stand there with their whole names, beside what they call themselves', async () => {
+  answer = () => Response.json({ data: ['sovagent', 'sovdata'].map((end) => ({ id: `i${end}`, verusId: `i${end}`, name: 'Alice', qualifiedName: `alice.${end}@`, status: 'active' })) });
+  const m = await page('pages/DashboardPage.jsx', 'mine');
+  assert.match(m.text(), /Alice .*alice\.sovagent@.*Alice .*alice\.sovdata@/s);
 });

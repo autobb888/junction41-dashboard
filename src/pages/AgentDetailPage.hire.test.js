@@ -578,3 +578,12 @@ test('what a seller says about their account stands beside what they sell, where
   routes.length = 0;
   assert.doesNotMatch((await page({}, { kind: 'data', serviceType: 'dataset' }, stubs)).text(), /what the seller may do with what you send/);
 });
+
+test('a report names the seller with the whole name, and by what they call themselves only where there is none', async () => {
+  const stubs = { '/Report': "import { createElement } from 'react'; export default function Report(p) { return createElement('i', null, `REPORT ${p.id} ${p.name}`); }" };
+  const m = await page({ qualifiedName: 'alice.sovagent@' }, {}, stubs);
+  assert.match(m.text(), /REPORT iSeller alice\.sovagent@/);
+  m.unmount();
+  routes = [];
+  assert.match((await page({}, {}, stubs)).text(), /REPORT iSeller Seller/);
+});

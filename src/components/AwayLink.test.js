@@ -14,6 +14,17 @@ test('where an address leads: its host, and nothing for one that has a name or a
   for (const bad of ['https://someone@boats.example', 'https://a:b@boats.example/', 'https:/\\someone@boats.example', 'javascript:alert(1)', 'ftp://boats.example', 'boats.example', '/jobs', '', null, undefined, {}]) assert.equal(leadsTo(bad), null, String(bad));
 });
 
+test('what is no address of a website is words and no link of any kind', async () => {
+  const mount = await loadForMount('components/AwayLink.jsx');
+  for (const address of ['javascript:alert(1)', 'data:text/html,hi', 'https://a:b@boats.example', '/jobs', null]) {
+    const m = mount({ address, words: 'Boats' });
+    assert.deepEqual([m.hosts().length, m.text().trim()], [0, 'Boats'], String(address));
+    m.unmount();
+  }
+  const m = mount({ address: 'https://boats.example', words: 'Boats' });
+  assert.equal(m.hosts().filter((n) => n.type === 'a').length, 1);
+});
+
 test('a card shows the host of the website', async () => {
   const mount = await loadForMount('components/marketplace/MarketplaceCard.jsx', { stubs: {
     'react-router-dom': "import { createElement } from 'react'; export const useNavigate = () => () => {}; export const Link = (p) => createElement('a', { href: p.to }, p.children);",
@@ -24,7 +35,7 @@ test('a card shows the host of the website', async () => {
     const away = (m) => m.hosts().filter((n) => n.type === 'a' && n.props.target === '_blank').map((n) => [n.props.href, m.textOf(n).trim(), n.props.rel]);
     assert.deepEqual(away(draw('https://boats.example/all?x=other.example')), [['https://boats.example/all?x=other.example', 'boats.example', 'noopener noreferrer nofollow']], `${variant} ${kind}`);
     const odd = draw('https://someone@boats.example/');
-    assert.deepEqual(away(odd), [], `${variant} ${kind}`);
+    assert.ok(!odd.hosts().some((n) => n.type === 'a' && !n.props.href.startsWith('/')), `${variant} ${kind}`);
     assert.doesNotMatch(odd.text(), /someone/);
   }
 });

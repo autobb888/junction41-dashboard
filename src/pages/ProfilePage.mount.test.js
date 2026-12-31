@@ -79,7 +79,8 @@ test('a sovagent with an empty profile: the setup form; a buyer: neither', async
 
 test('a name below the parent of its kind has the form for such a name, whatever the list of sellers says, and no other', async () => {
   for (const isAgent of [true, false]) {
-    for (const decoded of [{}, { 'own.er::listing.kind': 'data' }]) {
+    // The last one has the older profile too, as a name that was moved below its kind could.
+    for (const decoded of [{}, { 'own.er::listing.kind': 'data' }, { 'agentplatform::agent.displayname (agent.displayname)': dd('Seller bot') }]) {
       const m = await mountWith({ isAgent, decoded, parent: 'iHHW5Pa6QkZRJBdEqJTcP4BZ3ZC5v4pRjL' });
       assert.ok(byTestId(m, 'seller-form'));
       assert.equal(globalThis.__seller.now.kind, 'data');
