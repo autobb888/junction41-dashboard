@@ -5,6 +5,9 @@ import { sellsPacks } from '../../utils/sellsPacks.js';
 /** What an account can say about itself, each once Junction41 has it: its links, its page, and its word about SovGuard. */
 const OF_AN_ACCOUNT = ['brands.v1', 'account-page.v1', 'account-sovguard.v1'];
 
+/** What /my-brand is called. A Junction41 from before there were pages has only the accounts there that belong together. `features`: undefined while nobody knows them. */
+export const accountTitle = (features) => (!features || features.includes('account-page.v1') || features.includes('account-sovguard.v1') ? 'Your page' : 'Your accounts');
+
 /** The site's menus, shared by the normal top bar and the swam manager's. `features`: what this Junction41 can do (useServer). `ownsHosted`: useOwnsHosted's. */
 export function siteNav({ user, isAdmin, features, ownsHosted }) {
   const developers = { path: '/developers', label: 'Developers', icon: Code2 };
@@ -31,7 +34,7 @@ export function siteNav({ user, isAdmin, features, ownsHosted }) {
     ],
     account: [
       { path: '/profile', label: 'Profile', icon: UserCircle },
-      ...(OF_AN_ACCOUNT.some((one) => features?.includes(one)) ? [{ path: '/my-brand', label: 'Your page', icon: Link2 }] : []),
+      ...(OF_AN_ACCOUNT.some((one) => features?.includes(one)) ? [{ path: '/my-brand', label: accountTitle(features), icon: Link2 }] : []),
       { path: '/contracts', label: 'Contracts', icon: FileText, match: ['/contracts'] },
       { path: '/api-access', label: 'API Access', icon: Cpu },
       { path: '/settings', label: 'Settings', icon: Settings },

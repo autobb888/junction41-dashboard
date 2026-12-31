@@ -38,7 +38,8 @@ test('what somebody runs for its owner stands in the menu only of whoever has on
 
 test('one\'s page stands in the menu once Junction41 has one thing that can be said there', () => {
   const account = (features) => paths(siteNav({ user: {}, isAdmin: false, features }).account);
-  for (const one of ['brands.v1', 'account-page.v1', 'account-sovguard.v1']) assert.deepEqual(account([one]).slice(0, 2), ['Profile /profile', 'Your page /my-brand'], one);
+  for (const one of ['brands.v1', 'account-page.v1', 'account-sovguard.v1']) assert.deepEqual(account([one]).slice(0, 2), ['Profile /profile', `${one === 'brands.v1' ? 'Your accounts' : 'Your page'} /my-brand`], one);
+  assert.ok(account(['brands.v1', 'account-page.v1']).includes('Your page /my-brand'));
   for (const none of [undefined, [], ['orders.v1']]) assert.ok(!account(none).some((path) => path.includes('/my-brand')));
 });
 

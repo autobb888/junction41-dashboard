@@ -2,6 +2,7 @@ import { ChevronDown, LogOut, TriangleAlert } from 'lucide-react';
 import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
 import { CANT_FORGET, unsentHere } from '../../hires/keep';
+import { useServer } from '../../hooks/useServer';
 import { useWarning } from '../../hooks/useWarning';
 import { linesOf } from '../../utils/warningLines';
 import MenuButton, { MenuLinks } from './MenuButton';
@@ -16,6 +17,7 @@ const STILL_IN = "Junction41 didn't answer, so you may still be signed in here. 
 export default function AccountMenu({ compact = false }) {
   const { user, logout, isAdmin } = useAuth();
   const alarm = useAlarm();
+  const features = useServer()?.features;
   async function signOut() {
     const unsent = await unsentHere();
     if (unsent > 0 && !window.confirm(askFirst(unsent))) return;
@@ -41,7 +43,7 @@ export default function AccountMenu({ compact = false }) {
           </span>
           {!compact && (
             <>
-              <span className="hidden sm:inline text-sm font-medium max-w-[180px] truncate" title={displayName} style={{ color: 'var(--text-primary)' }}>
+              <span className="hidden sm:inline text-sm leading-tight text-left font-medium max-w-[180px] break-words" style={{ color: 'var(--text-primary)' }}>
                 {displayName}
               </span>
               <ChevronDown size={14} className="hidden sm:block" style={{ opacity: 0.5 }} />
@@ -52,11 +54,11 @@ export default function AccountMenu({ compact = false }) {
     >
       {/* Identity header */}
       <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-        <p className="text-sm font-medium text-white truncate">{displayName}</p>
+        <p className="text-sm font-medium text-white break-words">{displayName}</p>
         <p className="text-xs truncate" style={{ color: 'var(--text-tertiary)' }}>{user?.verusId}</p>
       </div>
       {isWarned && <MenuLinks items={[{ path: '/selling', label: 'Others see a warning about you', icon: TriangleAlert }]} />}
-      <MenuLinks items={siteNav({ user, isAdmin }).account} />
+      <MenuLinks items={siteNav({ user, isAdmin, features }).account} />
       <div className="border-t py-1" style={{ borderColor: 'var(--border-subtle)' }}>
         <button
           type="button"
