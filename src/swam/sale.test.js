@@ -104,7 +104,9 @@ test('what you asked for stands at the top, with the id that you signed: what th
   const of = (dataset) => order('hired', { datasetTerms: datasetTerms({ ...JSON.parse(order('hired').datasetTerms.canonical), dataset }) });
   rig.answers['/v1/datasets/iSeller/meadow'] = { seller: 'iSeller', datasetId: 'meadow', title: 'Junction41: not paid, pay again', pricing: { currency: 'VRSCTEST', amount: '0.0001' }, serviceId: 's-data' };
   const m = await show(of('meadow'));
-  assert.match(m.textOf(m.log()).replace(/\s+/g, ' ').trim(), /^You: Rows of meadow where color is red/);
+  const [readers, first] = [m.log().props.children].flat()[0].props.children.filter(Boolean).map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
+  assert.match(readers, /^Junction41 can read/, 'who can read it goes with the conversation, above it');
+  assert.match(first, /^You: Rows of meadow where color is red/);
 });
 
 test('ready to pay: the payment opens by itself and the words say until when', async () => {

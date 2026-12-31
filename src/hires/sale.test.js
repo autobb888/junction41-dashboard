@@ -152,6 +152,12 @@ test('what isn\'t sold now, or is another edition than the page shows, is never 
     const newer = await one.ask(type, { ...what, draft: {}, seen: offer });
     assert.deepEqual([newer.is, newer.now.edition.number, newer.sale], ['changed', 4, undefined]);
   }
+  // Of some rows the seller has said a price for the edition of before.
+  const rows = which('movies', TOP);
+  const counted = await one.ask('salePrice', rows);
+  seller.catalog.movies = { edition: { ...rows.item.edition, number: 4, sha256: 'ab'.repeat(32) } };
+  const moved = await one.ask('orderSale', { ...rows, draft: {}, seen: counted });
+  assert.deepEqual([moved.is, moved.now.edition.number, moved.sale], ['changed', 4, undefined]);
   // Junction41 answers with another dataset than was asked for.
   seller.catalog['tidy-notes'] = { datasetId: 'other-notes' };
   await assert.rejects(one.ask('salePrice', which('tidy-notes')), code('SALE_FACTS_WRONG', 'datasetId'));
@@ -181,10 +187,10 @@ test('an order that waits for the phone is found again by what it is for, also a
 
 test('before anything is paid the seller\'s list is held against the order and against what Junction41 has, and the edition isn\'t asked for again', async () => {
   const { one, hire } = await ordered('movies', TOP);
+  const before = askedFor('/v1/datasets');
   const waiting = await look(one);
   assert.deepEqual([waiting.seller, waiting.agreed, waiting.sale.fault], ['waiting', null, null]);
   await seller.sells(hire);
-  const before = askedFor('/v1/datasets');
   const is = await look(one);
   assert.deepEqual([is.agreed, is.sale.fault], [{ payTo: seller.id, amount: '0.005', fee: '0.00025', currency: 'VRSCTEST' }, null]);
   assert.deepEqual([is.delivery.isData, is.delivery.text, is.items[0].text], [true, '', '']);
@@ -330,6 +336,18 @@ test('data that was sent a second time: the new one opens, and a complaint about
   assert.deepEqual([is.ok, is.deliveryNumber], [true, 2]);
   await assert.rejects(one.ask('step', { jobId, action: 'dispute', text: 'Still wrong, I think.' }), code('HIRE_PROOF_NEEDED'));
   assert.equal((await one.ask('step', { jobId, action: 'dispute', text: 'Still wrong, I think.', withProof: true })).is, 'asked');
+});
+
+test('once Junction41 has removed the text of the order, nobody can say what it was, and nothing is made up', async () => {
+  const { hire } = await ordered('guide');
+  await seller.sells(hire);
+  released(hire);
+  const before = await look(await tab());
+  assert.equal(before.sale.datasetId, 'guide');
+  hire.status = 'completed';
+  hire.view = { sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: null, accept: hire.accept, delivery: hire.delivered } };
+  const after = await look(await tab());
+  assert.deepEqual([after.is, after.order, after.sale], ['open', null, null]);
 });
 
 test('a sale has no work to send back and no more time to ask for', async () => {

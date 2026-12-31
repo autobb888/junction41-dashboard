@@ -438,6 +438,7 @@ test('without the key of the hire its work can be accepted, a complaint opened w
   await seller.delivers(hire, 'Here it is.');
   assert.deepEqual(await steps(one), { can: { complete: true, dispute: true, dispute_withdraw: false }, toPay: [], asks: [], mine: [], answer: null, asked: null });
   await assert.rejects(step(one, 'dispute', { text: WHY }), code('HIRE_OTHER_KEY'));
+  await assert.rejects(step(one, 'dispute', { withProof: true }), code('HIRE_OTHER_KEY'), 'a proof that nobody here can make isn\'t left out in silence');
   await assert.rejects(step(one, 'more_yes', { askId: 'x' }), code('HIRE_OTHER_KEY'));
   await signed(one, 'dispute');
   assert.match(hire.log.at(-1).text, /\|Reason:-\|/);

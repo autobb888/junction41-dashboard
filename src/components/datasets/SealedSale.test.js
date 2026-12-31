@@ -291,6 +291,15 @@ test('the price in the catalog changed by the time of the order: the same', asyn
   assert.equal(orders(), 1);
 });
 
+test('not for sale any more by the time of the order: that is said, and the price and the button to order go with it', async () => {
+  const m = await withPrice('guide');
+  seller.catalog.guide = { catalogState: 'pending' };
+  await m.press('Order');
+  assert.match(m.problems(), /The seller doesn't sell this now, or Junction41 is still checking what they changed\. Nothing was ordered\./);
+  assert.deepEqual([orders(), m.offers('Order'), m.offers(CHECK)], [0, false, true]);
+  assert.doesNotMatch(m.says(), /plus 0\.125 fee/);
+});
+
 test('no row fits, the seller is away, or asked too often: said in words, and nothing is ordered', async () => {
   for (const [door, code, words] of [
     [null, 'DATASET_NO_ROWS', /No row fits your question\. Change it, and ask again\./],

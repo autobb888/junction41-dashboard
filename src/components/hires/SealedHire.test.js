@@ -279,6 +279,29 @@ test('"Change it" brings the words back, and what the phone does afterwards orde
   assert.deepEqual([server.hires.size, hired], [0, []]);
 });
 
+test('the phone was faster than "Change it": the hire is there, and the page says so, also if the window is closed already', async () => {
+  const { fetch } = globalThis;
+  for (const isClosed of [false, true]) {
+    const m = isClosed ? await open() : await withKey();
+    await m.type(WORDS);
+    await m.order();
+    await server.phoneSigns('a buyer');
+    globalThis.fetch = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!/sealed-consent\/confirm$/.test(url)) return res;
+      m.click(m.button('Change it')); // the hire is made, and this page doesn't know it yet
+      if (isClosed) m.unmount();
+      await settle();
+      return res;
+    };
+    await later(3000);
+    globalThis.fetch = fetch;
+    assert.deepEqual([server.hires.size, hired.length], [1, 1], String(isClosed));
+    hired.length = 0;
+    server.hires.clear();
+  }
+});
+
 test('while the phone has the order, a press beside the window and Escape do nothing; × takes the order back where one sees it, and the next one closes', async () => {
   const keys = new Set();
   const { addEventListener, removeEventListener } = globalThis.document;
