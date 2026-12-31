@@ -85,6 +85,11 @@ test('a whole dataset and a skill: the price stands in the catalog, one scan ord
   }
 });
 
+test('the price of some rows is the first thing that a page asks for: it works before there is a key, or anything else was opened', async () => {
+  const { ask } = await hireTab({ idb, locks, now: () => now, isNew: true });
+  assert.equal((await ask('salePrice', which('movies', TOP))).is, 'priced');
+});
+
 test('some rows: the seller is asked sealed, the same packet again while it counts, and the order holds what it said', async () => {
   const one = await withKey();
   const what = which('movies', TOP);

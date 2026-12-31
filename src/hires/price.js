@@ -16,10 +16,10 @@ export const shownSale = (sale) => ({ ...Object.fromEntries(SHOWN.map((name) => 
 export const isSamePrice = (seen, sale) => ['rows', 'bytes', 'amount', 'fee', 'currency', 'price', 'edition'].every((name) => seen?.[name] === sale[name]);
 
 /**
- * `read(which)` reads the seller as they are now, { from, says }. `which`: { serviceId, seller, item: { datasetId, isSkill, edition }, question }, where `edition` is
+ * `read(which)` reads the seller as they are now, { from, says }; `library()` as in order.js. `which`: { serviceId, seller, item: { datasetId, isSkill, edition }, question }, where `edition` is
  * the one that the page shows. `question`: { buy: 'whole' }, or one about the rows.
  */
-export function createPrices({ read, now }) {
+export function createPrices({ read, library, now }) {
   /** By what is asked: the sealed question, and the seller's sealed answer once it is there. */
   const asked = new Map();
   const keyOf = ({ serviceId, seller, item: { datasetId, edition }, question }) => JSON.stringify([serviceId, seller, datasetId, edition?.number, edition?.sha256, question]);
@@ -68,6 +68,7 @@ export function createPrices({ read, now }) {
   async function ask(key, which, isAnew) {
     const is = await readNow(which);
     if (is.isMoved) return changed(is);
+    await library();
     return count(key, which, keep(key, { ...is, at: now(), ...await askSale({ from: is.from, item: is.item, question: which.question }) }), isAnew);
   }
 

@@ -9,10 +9,10 @@ let core, library;
 /** The Verus library itself, for the wallet and the seller of a test. */
 export const verusLib = () => (library ??= loadModule('sovdata/library.js').then(({ libraryFrom }) => libraryFrom(async () => WASM)()));
 
-/** `idb` and `locks` are shared by the tabs of a browser. Gives `{ ask, said }`: `ask` is askHires of src/hires/hireWorker.js. */
-export async function hireTab({ idb, locks, now, ...how }) {
+/** `idb` and `locks` are shared by the tabs of a browser. `isNew`: nothing of an earlier tab is in this one's memory, the Verus library neither. Gives `{ ask, said }`: `ask` is askHires of src/hires/hireWorker.js. */
+export async function hireTab({ idb, locks, now, isNew = false, ...how }) {
   core ??= loadModule('hires/core.js');
-  const { createCore } = await core;
+  const { createCore } = await (isNew ? loadModule('hires/core.js') : core);
   const handle = createCore({ loadRaw: async () => WASM, network: 'verustest', enter: (person) => enter(person, { idb, now }), locks, now, ...how });
   const said = [];
   return {

@@ -82,7 +82,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   const look = async (which) => (await readToHire(await me(), which)).says;
   const winner = async (which) => (await readWinner(await me(), which)).says;
 
-  const prices = createPrices({ read: async (which) => read(await me(), which), now });
+  const prices = createPrices({ read: async (which) => read(await me(), which), library, now });
 
   /**
    * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, the price, or this with `changed`): the person has said yes to that and to
