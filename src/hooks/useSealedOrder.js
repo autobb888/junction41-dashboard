@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires } from '../hires/hireWorker.js';
@@ -10,7 +10,7 @@ import { whatChanged } from '../utils/newOrder';
 import { isSameSums } from '../utils/sameSums';
 import useHireKey from './useHireKey';
 import { differences } from './useNewOrder';
-import { usePhonePoll } from './usePhonePoll';
+import usePhoneOrder from './usePhoneOrder';
 
 const costOf = ({ amount, currency }) => `${amount} ${currency}`;
 /** What is different between two looks at the seller. The listing doesn't say whom the money goes to, what a bounty pays, nor whether helpers can be allowed. */
@@ -29,7 +29,7 @@ function rowsBetween(was, is) {
  *   offer     what the listing is now, once the worker has held the seller's key and address against what they signed; null before
  *   rows      it isn't what the person has seen: what is different. goOn() is their yes to it, and before that nothing can be ordered
  *   problem   why it can't be ordered, or why the last step didn't go: an error with a code. lookAgain() starts anew
- *   order     null, or { is: 'making' }, { is: 'asked', deeplink, outage, … }, { is: 'ended', isSure }, { is: 'dropped' }, { is: 'refused' }, { is: 'placed', jobId }
+ *   order     how it stands (usePhoneOrder)
  *   place({ draft, deadline }), takeBack()
  *   hireKey   the key of this month (useHireKey): without it nothing can be ordered
  *
@@ -43,9 +43,6 @@ export default function useSealedOrder({ service, seller, price, coin, onFound, 
   const [offer, setOffer] = useState(null);
   const [rows, setRows] = useState(null);
   const [problem, setProblem] = useState(null);
-  const [order, setOrder] = useState(null);
-  const turn = useRef(0); // what an older turn still brings is dropped
-  const isBusy = useRef(false);
   const which = award ?? { serviceId: service.id, seller };
 
   // The last moment of a month: the key that was here is that of the month before.
@@ -71,69 +68,17 @@ export default function useSealedOrder({ service, seller, price, coin, onFound, 
     }
   }
 
-  function next(is) {
-    if (is.is === 'refused') failed(is);
-    if (is.is === 'placed') onPlaced(is.jobId);
-    setOrder(is.is === 'none' ? null : is);
-  }
+  const { order, make, takeBack } = usePhoneOrder({ find: award ?? { serviceId: service.id }, onFound: award ? null : onFound, onPlaced, onFailed: failed });
 
   async function place({ draft, deadline }) {
-    const mine = ++turn.current;
     setProblem(null);
-    setOrder({ is: 'making' });
-    try {
-      const made = await askHires(award ? 'award' : 'order', { ...which, draft, deadline, seen: offer });
-      if (turn.current !== mine) return;
-      if (made.is !== 'changed') { next(made); return; }
-      setOrder(null);
-      setRows(rowsBetween(offer, made));
-      setOffer(made);
-    } catch (error) {
-      if (turn.current !== mine) return;
-      setOrder(null);
-      failed(error);
-    }
+    const now = await make(award ? 'award' : 'order', { ...which, draft, deadline, seen: offer });
+    if (!now) return;
+    setRows(rowsBetween(offer, now));
+    setOffer(now);
   }
 
-  async function ask() {
-    if (isBusy.current) return;
-    const mine = turn.current;
-    isBusy.current = true;
-    try {
-      const at = await askHires('orderAt', { ref: order.ref });
-      if (turn.current === mine) next(at);
-    } catch (error) {
-      if (turn.current !== mine) return;
-      setOrder(null);
-      failed(error);
-    } finally {
-      isBusy.current = false;
-    }
-  }
-
-  async function takeBack() {
-    const mine = ++turn.current;
-    setOrder(null);
-    try {
-      const at = await askHires('dropOrder', { ref: order.ref });
-      if (turn.current === mine || at.is === 'placed') next(at); // placed: the phone was faster
-    } catch (error) {
-      failed(error);
-    }
-  }
-
-  useEffect(() => {
-    look();
-    const mine = ++turn.current;
-    askHires('orderOf', award ?? { serviceId: service.id }).then(({ draft, ...at }) => {
-      if (turn.current !== mine || at.is === 'none') return;
-      if (!award) onFound(draft);
-      setOrder(at);
-    }, () => {}); // the look says what is wrong
-    return () => { turn.current += 1; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  usePhonePoll(order?.is === 'asked' ? order.ref : null, ask);
+  useEffect(() => { look(); }, []); // eslint-disable-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect -- the first look
 
   return { hireKey, offer, rows, problem, order, place, takeBack, lookAgain: look, goOn: () => setRows(null) };
 }
