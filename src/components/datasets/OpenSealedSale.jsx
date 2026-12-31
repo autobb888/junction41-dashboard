@@ -9,11 +9,13 @@ import { setSavedHere, useSavedHere } from '../../hooks/useSavedHere';
 import { useStep } from '../../hooks/useStep';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
 import { saidOf } from '../../utils/goods';
-import { DisputeWay, Found, Next, Working } from './SaleParts';
+import { DisputeIfItStays, DisputeWay, Found, Next, Working } from './SaleParts';
 
 const START = { phase: 'idle', partsHere: 0 };
 /** Then what the seller stored can't be what was ordered, and the buyer needs no further proof to say so. */
 const IS_THE_SELLERS = ['CANNOT_OPEN', 'HIRE_SALE_LIST'];
+/** Junction41 doesn't have what the seller signed for, or nobody can tell yet: that can pass by itself, and it can stay so until no dispute can be opened any more. */
+const CAN_STAY = ['HIRE_SALE_PARTS', 'HIRE_DELIVERY_CHANGED', 'DELIVERY_UNPROVEN', 'DELIVERY_MISSING', 'SALE_RECORD_GONE'];
 const DOES_NOT_OPEN = "It doesn't open with the key of this order.";
 
 /**
@@ -80,6 +82,7 @@ export default function OpenSealedSale({ job, canOpen, onUpdate, onDispute, onUn
       {problem && !isAlarm(problem) && <p role="alert" className="dataset-problem">{saidOf(sale, hireWords(problem))}</p>}
       {partsHere > 0 && <p>What has come so far stays here until you load this page again: opening it once more goes on from there.</p>}
       {IS_THE_SELLERS.includes(problem?.code) && <DisputeWay job={job} onDispute={onDispute} />}
+      {CAN_STAY.includes(problem?.code) && <DisputeIfItStays job={job} />}
       {(['idle', 'failed'].includes(phase) || (isOld && canOpen)) && <div className="dataset-check"><button type="button" className="btn-primary" onClick={open}>{saidOf(sale, `${isOld ? 'Open the new' : 'Open your'} data`)}</button></div>}
     </div>
   );

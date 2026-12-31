@@ -228,6 +228,25 @@ test('a download that breaks off says so, and opening it again goes on', async (
   assert.deepEqual([1, 2].map((no) => p.server.asked.filter((a) => a.path.endsWith(`/parts/${no}`)).length), [1, 2], 'what was here is not asked for again');
 });
 
+test('trouble that needn\'t be the seller\'s: what to do if it stays, as long as a dispute can be opened', async () => {
+  await here('guide');
+  files();
+  const { parts } = p.hire;
+  p.hire.saleSays = { parts: [] };
+  await press('Open your data');
+  assert.match(text(), /Junction41 doesn't have the files that the seller signed for\. Load the page again\. They may only be late\..*If it stays so, open a dispute before 4 Jan, 13:00\./);
+  assert.ok(!/If it stays so/.test(text().replace(/If it stays so/, '')), 'once');
+  p.hire.status = 'disputed';
+  await news();
+  assert.doesNotMatch(text(), /If it stays so/);
+  p.hire.status = 'delivered';
+  Object.assign(p.hire, { saleSays: undefined, parts });
+  await news();
+  await press('Open your data');
+  assert.match(text(), /Your data is open/);
+  assert.doesNotMatch(text(), /If it stays so/);
+});
+
 test('what doesn\'t open with the key of the order is the seller\'s fault, and the dispute says so', async () => {
   const { address } = (await verusLib()).zGetEncryptionAddress(new Uint8Array(32).fill(7), new Uint8Array(20), new Uint8Array(20), 0);
   await here('guide', undefined, { sealTo: Buffer.from(address).toString('hex') });
@@ -260,7 +279,7 @@ test('without the key of the order nobody can prove what came: that is said besi
   assert.ok(button('Open a dispute without words'));
   p.hire.sale.deliveryNumber = 2;
   await news();
-  assert.match(text(), /The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one\./);
+  assert.match(text(), /The seller has sent this a second time, so a dispute about it goes only with a proof, and only a browser that opens this hire can make one\. Open this hire here with one scan of the wallet that you ordered with\. You can open a dispute until 4 Jan, 13:00\./);
   assert.equal(button('Open a dispute without words'), undefined);
 });
 

@@ -30,6 +30,12 @@ export function DisputeWay({ job, onDispute }) {
   );
 }
 
+/** For trouble that can pass and needn't be the seller's: where to go if it stays. Nothing where no dispute can be opened now. */
+export function DisputeIfItStays({ job }) {
+  return !['disputed', 'rework'].includes(job.status) && saleView(job).choices.includes('dispute')
+    ? <p>{`If it stays so, open a dispute before ${shortTime(job.sale.partsExpireAt)}.`}</p> : null;
+}
+
 /** The links, and whether it is saved. The browser doesn't say that, so a press of a link counts. `now`: what to save it for. */
 function Files({ job, files, saved, isLast, now }) {
   return (
