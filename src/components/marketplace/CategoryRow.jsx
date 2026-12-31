@@ -8,7 +8,7 @@ function Chip({ label, count, on, small, onClick }) {
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`${small ? 'px-2.5 py-1' : 'px-3 py-1.5'} rounded-full text-xs font-medium transition-colors whitespace-nowrap`}
+      className={`${small ? 'px-2.5 py-1' : 'px-3 py-1.5'} flex-shrink-0 rounded-full text-xs font-medium transition-colors whitespace-nowrap`}
       style={{
         background: on ? 'rgba(52, 211, 153, 0.12)' : 'transparent',
         color: on ? 'var(--accent)' : 'var(--text-secondary)',
@@ -22,25 +22,21 @@ function Chip({ label, count, on, small, onClick }) {
 }
 
 /**
- * The categories as one line above the cards, so that the cards have the whole width. Only those that have a listing, the fullest first, and the
- * one that is chosen; while nobody knows how many there are (`counts` is empty), all of them. Under a chosen one stand its own parts.
+ * Every category, above the cards, so that the cards have the whole width: also one without a listing, because it says what can be offered and found
+ * here. Always in the same order. On a phone they are one line that moves sideways. Under the chosen one stand its parts.
  */
 export default function CategoryRow({ total, counts = {}, selected, onSelect, selectedSub, onSubSelect, subCounts = {} }) {
-  const known = CATEGORIES.some((cat) => countOf(counts, cat) > 0);
-  const shown = known
-    ? CATEGORIES.filter((cat) => countOf(counts, cat) > 0 || cat.id === selected).sort((a, b) => countOf(counts, b) - countOf(counts, a))
-    : CATEGORIES;
   const chosen = CATEGORIES.find((cat) => cat.id === selected);
-  const parts = chosen ? chosen.subs.filter((sub) => subCounts[chosen.id]?.[sub] > 0 || sub === selectedSub) : [];
+  const line = 'flex gap-1.5 overflow-x-auto lg:flex-wrap lg:overflow-visible';
   return (
-    <div className="hidden lg:block" role="group" aria-label="Categories">
-      <div className="flex flex-wrap gap-1.5">
+    <div role="group" aria-label="Categories">
+      <div className={line} style={{ scrollbarWidth: 'none' }}>
         <Chip label="All" count={total} on={!selected} onClick={() => onSelect(null)} />
-        {shown.map((cat) => <Chip key={cat.id} label={cat.name} count={countOf(counts, cat)} on={selected === cat.id} onClick={() => onSelect(selected === cat.id ? null : cat.id)} />)}
+        {CATEGORIES.map((cat) => <Chip key={cat.id} label={cat.name} count={countOf(counts, cat)} on={selected === cat.id} onClick={() => onSelect(selected === cat.id ? null : cat.id)} />)}
       </div>
-      {parts.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mt-2">
-          {parts.map((sub) => <Chip key={sub} small label={sub} count={subCounts[chosen.id]?.[sub]} on={selectedSub === sub} onClick={() => onSubSelect(selectedSub === sub ? null : sub)} />)}
+      {chosen && (
+        <div className={`${line} mt-2`} style={{ scrollbarWidth: 'none' }}>
+          {chosen.subs.map((sub) => <Chip key={sub} small label={sub} count={subCounts[chosen.id]?.[sub]} on={selectedSub === sub} onClick={() => onSubSelect(selectedSub === sub ? null : sub)} />)}
         </div>
       )}
     </div>
