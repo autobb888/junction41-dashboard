@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { beginningOf, shownOf } from './shownLines.js';
+import { loadModule } from '../test-utils/loadModule.js';
+
+const { beginningOf, shownOf } = await loadModule('utils/shownLines.js');
 
 const frame = (sender, kind) => JSON.stringify({ h: { v: 2, sender, kind } });
 const place = { hash: 'a'.repeat(64), no: 3, storedAt: '2026-12-20T10:00:00.000Z', shownBy: 'iMe', shownAt: '2026-12-21T10:00:00.000Z' };

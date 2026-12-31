@@ -38,6 +38,7 @@ const WITHOUT = {
   'components/Warnings.jsx': { 'about ×2': IN_FULL },
   'components/brands/BrandCheckAsk.jsx': { 'user.verusId': ME },
   'components/chat/StagedFile.jsx': { 'file.name': THING },
+  'components/datasets/DatasetHire.jsx': { name: ME },
   'components/datasets/DatasetHireFields.jsx': { 'name ×2': THING, 'f.name': THING },
   'components/datasets/PricedByMatches.jsx': { 'service.name': THING },
   'components/datasets/SaleCard.jsx': { name: LABEL },
