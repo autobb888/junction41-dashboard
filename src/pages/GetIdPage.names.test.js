@@ -17,8 +17,8 @@ const SELLERS = ['agent', 'compute', 'data', 'model', 'skill'];
 const OLD = 'agentplatform@';
 const SAME_PARENT = `Names for this kind still stand below ${OLD}, and there this name sells`;
 
-/** `moved`: the kinds with a parent of their own. `isToday`: the server from before, which knows no number of a code and no `kinds`. `taken`: whole name → reason and sentence. */
-function server({ moved = [], isToday = false, taken = {}, closed = [], status = () => ({ status: 'pending' }) } = {}) {
+/** `moved`: the kinds with a parent of their own. `features`: what else it can do. `isToday`: the server from before, which knows no number of a code and no `kinds`. `taken`: whole name → reason and sentence. */
+function server({ moved = [], isToday = false, taken = {}, closed = [], features = [], status = () => ({ status: 'pending' }) } = {}) {
   const parent = (kind) => (moved.includes(kind) ? `sov${kind}@` : OLD);
   const asked = [];
   const answer = (code, body) => ({ ok: code < 400, status: code, json: async () => body, headers: { get: () => null } });
@@ -42,7 +42,7 @@ function server({ moved = [], isToday = false, taken = {}, closed = [], status =
     asked.push({ path: pathname, q, body });
     const kinds = isToday ? undefined : body?.kinds ?? q.kinds?.split(',');
     if (pathname === '/v1/version') {
-      return answer(200, { hosting: { kinds: Object.fromEntries([...SELLERS, 'general'].map((kind) => [kind, { parent: parent(kind), open: !closed.includes(kind) }])) } });
+      return answer(200, { features, hosting: { kinds: Object.fromEntries([...SELLERS, 'general'].map((kind) => [kind, { parent: parent(kind), open: !closed.includes(kind) }])) } });
     }
     if (pathname.endsWith('/provision/available')) {
       const all = (kinds ?? [q.kind]).map((kind) => seen(q.name, kind));
@@ -170,7 +170,7 @@ test('the name on all five: a tick for each, and each whole name has its own ans
 test('beside the code stands what the phone doesn\'t show, and what the approval isn\'t for; after it how far each is', async () => {
   let turn = 0;
   const names = (other) => [{ kind: 'agent', identity: 'alice.sovagent@', status: 'registered', iAddress: 'iA' }, other, { kind: 'data', identity: 'alice.sovdata@', status: 'refused', code: 'NAME_TAKEN', message: 'Somebody was faster.' }];
-  const j41 = server({ moved: SELLERS, status: () => {
+  const j41 = server({ moved: SELLERS, features: ['brands.v1'], status: () => {
     turn++;
     if (turn === 1) return { status: 'pending' };
     return { status: 'registered', iAddress: 'iA', names: names({ kind: 'skill', identity: 'alice.sovskill@', status: turn < 4 ? 'confirming' : 'registered', ...(turn >= 4 && { iAddress: 'iS' }) }) };
@@ -199,6 +199,8 @@ test('beside the code stands what the phone doesn\'t show, and what the approval
   assert.match(m.text(), /All your names alice\.sovagent@ : Yours alice\.sovskill@ : Yours alice\.sovdata@ : Somebody was faster\./);
   const asked = j41.of('/provision/status').length;
   assert.equal(asked, 4, 'asked until the last one was there, and then no more');
+  assert.match(m.text(), /Nobody sees that they belong together, and each has its own stars/);
+  assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/my-brand'));
 });
 
 test('where only some kinds have moved, one of those that share a parent can be ticked, and the page says why not the next', async () => {

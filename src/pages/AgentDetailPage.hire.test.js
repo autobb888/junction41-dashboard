@@ -21,7 +21,7 @@ const STUBS = {
   '/SwamContext': 'export function useSwam() { return { hired: (job) => globalThis.__hired.push(job.id) }; }',
   'context/IdentityContext': 'export function useDisplayName(v) { return v; }',
   'context/AttachContext': 'export function useAttach() { return globalThis.__attach; }',
-  '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none, 
+  '/ResolvedId': none, '/AuthenticityCard': none, '/AuthenticityBadge': none,
   '/DisputeMetrics': none, '/AgentAvatar': none, '/ApiEndpointPanel': none,
   '/StrongLanguage': 'export default function StrongLanguage(p) { return p.children ?? null; }',
   'hooks/usePageTitle': 'export default function usePageTitle() {}',
@@ -560,4 +560,21 @@ test('an address that nobody sells at says so, and claims nothing about the addr
   await flush();
   assert.match(m.text(), /Nobody sells here This VerusID offers nothing on Junction41\. It may be a buyer's, or the address may have a mistake in it\./);
   assert.doesNotMatch(m.text(), /exists|SovAgent profile/);
+});
+
+test('what a seller says about their account stands beside what they sell, where Junction41 has such pages', async () => {
+  const stubs = { 'hooks/useServer': 'export const readsForm = () => false; export function useServer() { return { features: globalThis.__features }; }' };
+  const account = { data: { id: 'iSeller', page: { name: 'Another', tagline: 'Small poems', website: 'https://other.example', links: [{ kind: 'imprint', url: 'https://poems.example/imprint' }, { kind: 'odd', url: 'javascript:alert(1)' }] }, sells: 'agent', sovguard: null } };
+  routes.push([/\/v1\/accounts\/iSeller$/, () => ({ ...json(account)(), clone: json(account) })]);
+  globalThis.__features = ['account-page.v1'];
+  const m = await page({}, {}, stubs);
+  assert.match(m.text(), /About this account.*Small poems.*imprint:/s);
+  assert.doesNotMatch(m.text(), /Another|other\.example|javascript/, 'the name and the website are those of the listing');
+  assert.match(m.text(), /what the seller may do with what you send/, 'and what an order says of the data');
+  globalThis.__features = [];
+  globalThis.__urls = [];
+  assert.doesNotMatch((await page({}, {}, stubs)).text(), /About this account/);
+  assert.ok(!globalThis.__urls.some((url) => url.includes('/v1/accounts/')), 'and it isn\'t asked for');
+  routes.length = 0;
+  assert.doesNotMatch((await page({}, { kind: 'data', serviceType: 'dataset' }, stubs)).text(), /what the seller may do with what you send/);
 });

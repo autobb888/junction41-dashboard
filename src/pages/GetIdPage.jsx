@@ -49,6 +49,7 @@ export default function GetIdPage() {
   // Below which parent the next name of each kind stands, as the server says it: { agent: { parent, open }, … }. 'none': it didn't answer.
   const [hostingKinds, setHostingKinds] = useState(null);
   const [versionTurn, setVersionTurn] = useState(0);
+  const [canLink, setCanLink] = useState(false); // can several names say that they belong together?
   const [ticked, setTicked] = useState([]); // the other kinds that the same name is wanted for
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -89,7 +90,7 @@ export default function GetIdPage() {
     let cancelled = false;
     fetch(`${API_BASE}/v1/version`)
       .then((r) => r.json())
-      .then((data) => { if (!cancelled) setHostingKinds(data?.hosting?.kinds ?? 'none'); })
+      .then((data) => { if (!cancelled) { setHostingKinds(data?.hosting?.kinds ?? 'none'); setCanLink(data?.features?.includes('brands.v1') ?? false); } })
       .catch(() => { if (!cancelled) setHostingKinds('none'); });
     return () => { cancelled = true; };
   }, [versionTurn]);
@@ -704,7 +705,7 @@ export default function GetIdPage() {
                     <span className="text-gray-400 text-sm">Kind</span>
                     <div className="text-white">{LABEL[kind]}</div>
                   </div>
-                  <NamesNow names={result.names ?? []} />
+                  <NamesNow names={result.names ?? []} canLink={canLink} />
                   {result.iAddress && (
                     <div>
                       <span className="text-gray-400 text-sm">i-Address</span>

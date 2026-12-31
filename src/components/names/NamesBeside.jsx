@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { isOnItsWay, nameSaid } from '../../utils/newName';
 
 const isRefused = (n) => n.status === 'refused' || n.status === 'failed';
@@ -26,8 +27,8 @@ export function NamesBeside({ main, names, lead }) {
   );
 }
 
-/** After it: how far each name is. */
-export function NamesNow({ names }) {
+/** After it: how far each name is. `canLink`: Junction41 can show that they belong together. */
+export function NamesNow({ names, canLink }) {
   if (names.length < 2) return null;
   return (
     <div>
@@ -39,6 +40,9 @@ export function NamesNow({ names }) {
           </Line>
         ))}
       </ul>
+      {canLink && names.filter((n) => !isRefused(n)).length > 1 && (
+        <p className="mt-2 text-xs text-gray-400">Nobody sees that they belong together, and each has its own stars. If buyers should see it, sign in and link them on <Link to="/my-brand" className="text-verus-blue">your page</Link>.</p>
+      )}
     </div>
   );
 }

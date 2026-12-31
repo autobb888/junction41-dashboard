@@ -628,7 +628,7 @@ export default function InboxPage() {
                     Go to Job
                   </Link>
                 )}
-                {selectedItem.type === 'brand_link' ? <Link to="/my-brand" className="btn-secondary">Your brand</Link> : (
+                {selectedItem.type === 'brand_link' ? <Link to="/my-brand" className="btn-secondary">Look at it</Link> : (
                   <button
                     onClick={() => rejectItem(selectedItem.id)}
                     className="btn-danger"

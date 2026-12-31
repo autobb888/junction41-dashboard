@@ -212,3 +212,11 @@ test('a notice that has the address of an account shows the mark right after its
   assert.match(pieces('answered your card'), /^A seller answered your card: Tides ▲/);
   assert.doesNotMatch(pieces('was accepted'), /▲/);
 });
+
+test('a notice that something on the VerusID isn\'t right goes to the profile, which says what', async () => {
+  rows = [row(1, { type: 'listing.profile_refused', jobId: null, data: {} })];
+  const m = await bell();
+  m.click(m.byLabel('Notifications, 1 unread'));
+  await flush();
+  assert.equal(m.find((n) => n.type === 'a').props.href, '/profile');
+});

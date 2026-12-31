@@ -1,12 +1,14 @@
-// The page of whoever owns a brand (/my-brand): linking accounts from both sides and ending it, and, where Junction41 has them, the brand's
-// page and the check mark.
+// What everybody reads about one's own account (/my-brand): its page and its word about SovGuard, linking accounts from both sides and ending it, and the check mark.
+// Each part only where Junction41 has it.
 // What the link means is all said before anything is signed. A press goes out as a browser sends it, and the answers are made up.
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadForMount } from '../test-utils/mountHooks.js';
-import { CHECK_SAYS, effect, EFFECT_SAYS, HARBOUR, link, LINK_TEXT, links, noCheck, page, PILOT, TIDES } from '../test-utils/brands.js';
+import { account, CHECK_SAYS, effect, EFFECT_SAYS, HARBOUR, link, LINK_TEXT, links, noCheck, page, PILOT, TIDES } from '../test-utils/brands.js';
+import { loadModule } from '../test-utils/loadModule.js';
 import rules from '../rules/defaults.json' with { type: 'json' };
 
+const { FOR_EVER } = await loadModule('account/index.ts');
 const STUBS = {
   'context/AuthContext': 'export function useAuth() { return { user: globalThis.__user, requireAuth() {} }; }', 'hooks/usePageTitle': 'export default function usePageTitle() {}',
   'hooks/useServer': 'export function useServer() { return globalThis.__server; }',
@@ -24,12 +26,14 @@ const write = (lines) => ok({ requestId: 'r1', deeplink: DEEPLINK, lines, cliCom
 let calls, open, routes, before;
 beforeEach(() => {
   before = { fetch: globalThis.fetch, document: globalThis.document, window: globalThis.window };
-  calls = []; open = []; globalThis.__user = { verusId: HARBOUR, identityName: 'harbour@' }; globalThis.__server = { features: ['brands.v1', 'brand-page.v1'] };
+  calls = []; open = []; globalThis.__user = { verusId: HARBOUR, identityName: 'harbour@' }; globalThis.__server = { features: ['brands.v1', 'account-page.v1'] };
   globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, addEventListener() {}, removeEventListener() {} };
   routes = {
     'GET /v1/me/brand/links': () => ok(links(), { nextCursor: null }), 'GET /v1/me/brand/check': () => ok(noCheck),
-    [`GET /v1/brands/${HARBOUR}`]: () => res(404, { error: { code: 'BRAND_NOT_FOUND', message: 'This VerusID has no brand here.' } }),
+    [`GET /v1/accounts/${HARBOUR}`]: () => res(404, { error: { code: 'NOT_FOUND', message: 'This account says nothing about itself here.' } }),
+    [`GET /v1/agents/${HARBOUR}`]: () => res(404, { error: { code: 'NOT_FOUND', message: 'Agent not found' } }),
+    'GET /v1/me/identity': () => ok({ parent: 'iRoot', decoded: { contentmultimap: {} } }),
     'GET /v1/me/identity/update-request/r1': () => ok({ status: 'pending' }),
   };
   globalThis.fetch = async (url, init = {}) => {
@@ -55,7 +59,7 @@ test('a Junction41 without brands: one sentence, and nothing else that fails', a
     routes['GET /v1/me/brand/links'] = reply;
     const m = await show();
     assert.match(m.text(), /Brands can't be used on Junction41 yet\./);
-    assert.doesNotMatch(m.text(), /Route|agentplatform|Add an account|Your page/);
+    assert.doesNotMatch(m.text(), /Route|agentplatform|Add an account/);
   }
 });
 
@@ -68,8 +72,8 @@ test('a Junction41 that has the links and no page yet: linking is all there is, 
     const m = await show();
     assert.ok(m.has('See what it means'), 'linking');
     assert.deepEqual(m.hosts().filter((n) => n.type === 'h2').map((n) => m.textOf(n)), ['Your accounts']);
-    assert.doesNotMatch(m.text(), /Your page|check mark|Publish|Ask for it|yet\./);
-    assert.deepEqual(calls.filter(([what]) => what.includes('brand')).map(([what]) => what), ['GET /v1/me/brand/links']);
+    assert.doesNotMatch(m.text(), /About it|SovGuard|check mark|Publish|Ask for it|yet\./);
+    assert.deepEqual(calls.map(([what]) => what).filter((what) => !what.includes('warnings')), ['GET /v1/me/brand/links']);
     // Everybody can look at it once a link counts.
     assert.equal(Boolean(m.find((n) => n.type === 'a' && n.props.href === `/brand/${HARBOUR}`)), mine === counting);
     m.unmount();
@@ -194,6 +198,7 @@ test('an account in a brand sees which one, leaves by itself, and reads first wh
   const m = await show();
   assert.match(m.text(), /Your account belongs to the brand of harbour@/);
   assert.ok(!m.has('See what it means'), 'a brand has one level: it links nobody');
+  assert.ok(m.has('Publish it') && !m.has('Ask for it'), 'its own page it keeps, and only the main account is looked at');
   assert.match(m.text(), new RegExp(`${DAYS} days`));
   await m.press('Leave this brand');
   await m.press('Leave the brand');
@@ -214,42 +219,130 @@ test('the main account ends one link, or all of them', async () => {
   assert.deepEqual(sent('POST /v1/me/identity/update-request'), [{ kind: 'brand_ended', members: [PILOT] }, { kind: 'brand_ended', all: true }]);
 });
 
-test('the page of the brand: what is typed is written, what the form doesn\'t show stays, and its size is said', async () => {
-  const logo = { url: 'https://harbour.example/logo.png', sha256: 'ab'.repeat(32) };
-  routes[`GET /v1/brands/${HARBOUR}`] = () => ok(page({ profile: { ...page().profile, logo, featured: [PILOT] } }), { nextCursor: null });
-  routes['POST /v1/me/identity/update-request'] = () => write(['Publish the page of your brand: Harbour']);
+const UPDATE = 'POST /v1/me/identity/update-request';
+test('the page of an account: what is typed is written, what the form doesn\'t show stays, and that it is for ever is said first', async () => {
+  const picture = { url: 'https://harbour.example/logo.png', sha256: 'ab'.repeat(32) };
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { ...page().profile, picture, featured: [PILOT] } }));
+  routes[UPDATE] = () => write(['Publish the page of your account: Harbour']);
   const m = await show();
   assert.equal(m.byLabel('Name').props.value, 'Harbour');
-  assert.match(m.text(), /Everybody can read this/);
+  assert.ok(m.text().includes(FOR_EVER));
   m.type('One line about it', 'Boats');
   assert.match(m.text(), /\d+ of 1,500 bytes/);
   await m.press('Publish it');
   const { links: web, languages, about, contact, website } = page().profile;
-  assert.deepEqual(sent('POST /v1/me/identity/update-request'), [{ kind: 'brand_profile', profile: { name: 'Harbour', tagline: 'Boats', about, logo, website, contact, links: web, languages, featured: [PILOT] } }]);
+  assert.deepEqual(sent(UPDATE), [{ kind: 'account_page', page: { name: 'Harbour', tagline: 'Boats', about, picture, website, contact, links: web, languages, featured: [PILOT] } }]);
+});
+
+test('a seller\'s name and website stand with their listing: not here, and not sent again', async () => {
+  for (const seller of ['the list of sellers says it', 'its name says it']) {
+    routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account());
+    routes[UPDATE] = () => write([]);
+    if (seller === 'its name says it') globalThis.__user = { verusId: HARBOUR, identityName: 'harbour.sovdata' };
+    routes[`GET /v1/agents/${HARBOUR}`] = () => (seller === 'its name says it' ? res(404, { error: { code: 'NOT_FOUND' } }) : ok({ id: HARBOUR }));
+    calls = [];
+    const m = await show();
+    assert.match(m.text(), /Your name and your website stand with your listing/, seller);
+    assert.throws(() => m.byLabel('Name'));
+    assert.ok(m.find((n) => n.type === 'a' && n.props.href === `/sovagent/${HARBOUR}`), 'others see it beside what is sold');
+    m.type('How to reach you', 'me@harbour.example');
+    await m.press('Publish it');
+    const { page: written } = sent(UPDATE)[0];
+    assert.ok(!('name' in written) && !('website' in written));
+    assert.equal(written.contact, 'me@harbour.example');
+    m.unmount();
+  }
 });
 
 test('what no reader would take isn\'t sent, and the form says where it is', async () => {
   const m = await show();
   await m.press('Publish it');
-  assert.match(m.text(), /Give your brand a name/);
-  m.type('Name', 'Harbour');
+  assert.match(m.text(), /Write something first/);
   m.type('Website', 'http://harbour.example');
   await m.press('Publish it');
   assert.match(m.text(), /A website starts with https:\/\//);
   m.type('Website', '');
+  for (const n of [1, 2]) {
+    await m.press('Add a link');
+    m.type(`Link ${n}: what it is`, 'docs');
+    m.type(`Link ${n}: address`, `https://harbour.example/${n}`);
+  }
+  await m.press('Publish it');
+  assert.match(m.text(), /Each word stands there once/);
+  await m.press('×');
+  await m.press('×');
   m.type('About it', 'x'.repeat(1600));
   await m.press('Publish it');
+  assert.match(m.text(), /This text is too long/);
+  m.type('About it', 'é'.repeat(900));
+  await m.press('Publish it');
   assert.match(m.text(), /It is too long: 1,\d+ of 1,500 bytes/);
-  assert.deepEqual(sent('POST /v1/me/identity/update-request'), []);
+  assert.deepEqual(sent(UPDATE), []);
 });
 
-test('the page is taken away again', async () => {
-  routes[`GET /v1/brands/${HARBOUR}`] = () => ok(page(), { nextCursor: null });
-  routes['POST /v1/me/identity/update-request'] = () => write(['Take the page of your brand away']);
+test('the page is taken away by a press, or by emptying it', async () => {
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: { name: 'Harbour', about: 'Boats' } }));
+  routes[UPDATE] = () => write(['Take the page of your account away']);
   const m = await show();
   await m.press('Take the page away');
   await m.press('Take it away');
-  assert.deepEqual(sent('POST /v1/me/identity/update-request'), [{ kind: 'brand_profile', profile: null }]);
+  m.unmount();
+  const other = await show();
+  other.type('Name', '');
+  other.type('About it', ' ');
+  assert.ok(!other.has('Publish it'));
+  await other.press('Take the page away');
+  assert.deepEqual(sent(UPDATE), [{ kind: 'account_page', page: null }, { kind: 'account_page', page: null }]);
+});
+
+test('the word about SovGuard: what it does and that it is for ever stand there, and nothing is chosen for anybody', async () => {
+  globalThis.__server = { features: ['account-sovguard.v1'] };
+  routes[UPDATE] = () => write([]);
+  routes['GET /v1/me/identity/update-request/r1'] = () => ok({ status: 'approved', txid: 'ab' });
+  const m = await show();
+  assert.match(m.text(), /says nothing about it yet/);
+  assert.match(m.text(), /can read what sellers send you\. No order of yours can leave it out/);
+  assert.ok(m.text().includes(FOR_EVER));
+  assert.doesNotMatch(m.text(), /Brands can't be used/, 'nobody asked for them');
+  const radios = () => m.hosts().filter((n) => n.props.type === 'radio');
+  assert.deepEqual(radios().map((n) => n.props.checked), [false, false]);
+  assert.equal(m.button('Write it').props.disabled, true);
+  m.act(() => radios()[0].props.onChange());
+  await m.press('Write it');
+  assert.deepEqual(sent(UPDATE), [{ kind: 'account_sovguard', sovguard: 'junction41' }]);
+  assert.match(m.text(), /It is on your VerusID, and holds for your next order/);
+  assert.equal(m.button('Write it').props.disabled, true, 'it stands there now');
+  m.unmount();
+  for (const [sovguard, words] of [['junction41', /asks for Junction41's SovGuard in every order/], ['none', /leaves it to each order/], ['unreadable', /can't be read, so every order without Junction41's SovGuard is refused/]]) {
+    routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: null, sovguard }));
+    const now = await show();
+    assert.match(now.text(), words);
+    now.unmount();
+  }
+});
+
+test('a VerusID on the old key names is told to move first, in place of forms that would fail', async () => {
+  globalThis.__server = { features: ['brands.v1', 'account-page.v1', 'account-sovguard.v1'] };
+  routes['GET /v1/me/identity'] = () => ok({ parent: 'iRoot', decoded: { contentmultimap: { 'old::agent.displayname (agent.displayname)': 'Harbour' } } });
+  const m = await show();
+  assert.equal(m.text().match(/still has Junction41's old key names/g).length, 2);
+  assert.match(m.text(), /j41-dispatcher keys move/);
+  assert.match(m.text(), /There is no way back/);
+  assert.ok(!m.has('Publish it') && !m.has('Write it'));
+  m.unmount();
+  routes['GET /v1/me/identity'] = () => ok({ parent: 'iRoot', decoded: { contentmultimap: { 'new.vrsctest::listing.displayname (agent.displayname)': 'Harbour' } } });
+  const moved = await show();
+  assert.ok(moved.has('Publish it') && moved.has('Write it'));
+});
+
+test('an account that can\'t be read has no form over what may stand there, and can be tried again', async () => {
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => res(503, { error: { code: 'BUSY', message: 'Later.' } });
+  const m = await show();
+  assert.match(m.text(), /Later\./);
+  assert.ok(!m.has('Publish it'));
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account());
+  await m.press('Try again');
+  assert.equal(m.byLabel('Name').props.value, 'Harbour');
 });
 
 test('the check mark: asked for with a website, and what the website has to say comes from Junction41', async () => {
@@ -293,7 +386,7 @@ test('a no, one that was taken back, and one that nobody wrote in time', async (
 });
 
 test('once it is on the VerusID the page says so and reads again; what was typed stays, and more can be published', async () => {
-  routes[`GET /v1/brands/${HARBOUR}`] = () => ok(page(), { nextCursor: null });
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account());
   routes['GET /v1/me/brand/links'] = () => ok(links({ members: [link(PILOT, 'pilot@')] }), { nextCursor: null });
   routes['POST /v1/me/identity/update-request'] = () => write(['x']);
   routes['GET /v1/me/identity/update-request/r1'] = () => ok({ status: 'approved', txid: 'ab' });
@@ -305,7 +398,7 @@ test('once it is on the VerusID the page says so and reads again; what was typed
   m.type('Name', 'Harbour Three');
   assert.doesNotMatch(m.text(), /Your page is on your VerusID/);
   await m.press('Publish it');
-  assert.equal(sent('POST /v1/me/identity/update-request').at(-1).profile.name, 'Harbour Three');
+  assert.equal(sent('POST /v1/me/identity/update-request').at(-1).page.name, 'Harbour Three');
   const read = sent('GET /v1/me/brand/links').length;
   await m.press('End the link with pilot@');
   await m.press('End this link');

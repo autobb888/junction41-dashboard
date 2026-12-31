@@ -22,6 +22,8 @@ export const page = (over) => ({
   ],
   formerMembers: [{ id: LAMP, name: 'lamp@', from: '2026-12-28T10:00:00.000Z', until: '2027-01-02T10:00:00.000Z' }], ...over,
 });
+/** GET /v1/accounts/:id */
+export const account = (over) => ({ id: HARBOUR, name: 'harbour@', page: page().profile, sells: null, sovguard: null, ...over });
 /** A row of GET /v1/brands/:id/listings. */
 export const listing = (over) => ({ id: 's1', name: 'Haikus', agentName: 'Pilot', qualifiedName: 'pilot.agentplatform@', description: 'Short poems.', price: 5, currency: 'VRSCTEST', verusId: PILOT, status: 'active', hireable: true, serviceType: 'agent', kind: 'agent', warning: null, brand: card(), ...over });
 

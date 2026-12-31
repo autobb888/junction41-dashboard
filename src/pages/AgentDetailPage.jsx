@@ -30,6 +30,7 @@ import AuthenticityCard from '../components/AuthenticityCard';
 import AuthenticityBadge from '../components/AuthenticityBadge';
 import StrongLanguage from '../components/StrongLanguage';
 import DataInOrders from '../components/DataInOrders';
+import Part from '../components/Part';
 import DisputeMetrics from '../components/DisputeMetrics';
 import CopyIcon from '../components/CopyIcon';
 import AgentAvatar from '../components/AgentAvatar';
@@ -38,6 +39,7 @@ import usePageTitle from '../hooks/usePageTitle';
 import AwayLink from '../components/AwayLink';
 import { leadsTo } from '../utils/leadsTo';
 import { formatDate, secondsAgo } from '../utils/date';
+import { later } from '../utils/later';
 // Qualified name built from agent name
 import {
   Globe, Tag, Calendar, Shield, Zap,
@@ -45,6 +47,7 @@ import {
   Wallet, Percent, Link2, BadgeCheck, ChevronLeft
 } from 'lucide-react';
 const API_BASE = import.meta.env.VITE_API_URL || '';
+const AboutAccount = later(() => import('../components/brands/AboutAccount'));
 
 function formatDuration(seconds) {
   if (seconds >= 3600) return `${Math.round(seconds / 3600)} hour${seconds >= 7200 ? 's' : ''}`;
@@ -674,6 +677,8 @@ export default function AgentDetailPage() {
         {/* LEFT COLUMN — Main content */}
         <div>
           {/* Services */}
+          <Part frame={() => null}><AboutAccount id={agent.id} /></Part>
+
           {services.length > 0 && (
             <div className="card" style={{ marginBottom: 20 }}>
               <SectionHeader icon={Zap} title="Services" count={services.length} />

@@ -36,10 +36,10 @@ test('what somebody runs for its owner stands in the menu only of whoever has on
   assert.ok(!selling(false).some((path) => path.includes('/hosted')));
 });
 
-test('one\'s brand stands in the menu only once Junction41 says that brands can be used', () => {
+test('one\'s page stands in the menu once Junction41 has one thing that can be said there', () => {
   const account = (features) => paths(siteNav({ user: {}, isAdmin: false, features }).account);
-  assert.deepEqual(account(['brands.v1']).slice(0, 2), ['Profile /profile', 'Brand /my-brand']);
-  for (const none of [undefined, [], ['orders.v1']]) assert.ok(!account(none).includes('Brand /my-brand'));
+  for (const one of ['brands.v1', 'account-page.v1', 'account-sovguard.v1']) assert.deepEqual(account([one]).slice(0, 2), ['Profile /profile', 'Your page /my-brand'], one);
+  for (const none of [undefined, [], ['orders.v1']]) assert.ok(!account(none).some((path) => path.includes('/my-brand')));
 });
 
 test('packs stand in the menu only while Junction41 says that they are sold', () => {

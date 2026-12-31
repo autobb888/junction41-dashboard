@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AccountPageForm from '../components/brands/AccountPageForm';
+import AccountSovguard from '../components/brands/AccountSovguard';
 import BrandCheckAsk from '../components/brands/BrandCheckAsk';
 import BrandOffer from '../components/brands/BrandOffer';
-import BrandPageForm from '../components/brands/BrandPageForm';
 import EndLink, { AFTER_IT } from '../components/brands/EndLink';
 import LinkAccount from '../components/brands/LinkAccount';
 import { useAuth } from '../context/AuthContext';
 import { usePages } from '../hooks/usePages';
 import usePageTitle from '../hooks/usePageTitle';
 import { useServer } from '../hooks/useServer';
-import { accountText, brandPath, readBrand, readMyLinks } from '../utils/brands';
+import { readAccount, readHasOldNames, readIsSeller } from '../utils/accounts';
+import { accountText, brandPath, readMyLinks } from '../utils/brands';
 import { formatDate, formatDateTime } from '../utils/date';
+import { ownKind } from '../utils/sellerProfile';
 import WarningBadge from '../components/WarningBadge';
 
 /** Where a link stands: it counts, it is still too fresh, or its main account holds it up. */
@@ -21,30 +24,53 @@ function standing({ state, since, waitsFor, countsFromBlock, endsAtBlock }) {
   return countsFromBlock ? `written, counts from block ${countsFromBlock.toLocaleString('en-US')}, about half an hour after it was written` : 'written, and counts soon';
 }
 
-/** The page of the brand as it is now, and the form for it. */
-function OwnPage({ me }) {
+/** An account on the old key names can't have these beside them, so the form would only fail. */
+const MoveFirst = () => (
+  <div role="status">
+    <p>Your VerusID still has Junction41&apos;s old key names, and this can only stand beside the new ones. Move it first: any change of your VerusID with Verus Mobile does it, for instance who can recover it, on <Link to="/profile">your profile</Link>. With a dispatcher it is <code>j41-dispatcher keys move</code>. There is no way back.</p>
+  </div>
+);
+
+/** What the account says about itself: its page, and who checks what comes in when it buys. `sells`: its name says so already. */
+function Says({ me, sells, canHavePage, canHaveWord }) {
   const [turn, setTurn] = useState(0);
   const [read, setRead] = useState({});
   useEffect(() => {
     let left = false;
-    readBrand(me, new URLSearchParams({ limit: '1' })).then(({ data, error }) => { if (!left) setRead({ brand: data ?? null, error: error?.code === 'BRAND_NOT_FOUND' ? null : error }); });
+    Promise.all([readAccount(me), readIsSeller(me), readHasOldNames()]).then(([account, seller, old]) => {
+      // Whether the names are old is only said to spare a try that fails.
+      if (!left) setRead(account.error || seller.error ? { error: account.error ?? seller.error } : { account: account.data, isSeller: sells || seller.data, isOld: old.data ?? false });
+    });
     return () => { left = true; };
-  }, [me, turn]);
-  if (read.error) return <p role="alert" className="dataset-problem">{read.error.message} <button type="button" className="dataset-again" onClick={() => setTurn((n) => n + 1)}>Try again</button></p>;
-  if (read.brand === undefined) return <p role="status">Loading…</p>;
+  }, [me, sells, turn]);
+  const { account, isSeller, isOld } = read;
+  const inside = (form) => {
+    if (read.error) return <p role="alert" className="dataset-problem">{read.error.message} <button type="button" className="dataset-again" onClick={() => { setRead({}); setTurn((n) => n + 1); }}>Try again</button></p>;
+    if (account === undefined) return <p role="status">Loading…</p>;
+    return isOld ? <MoveFirst /> : form();
+  };
   return (
     <>
-      {read.brand && <p><Link to={brandPath(me)}>See how others see it</Link></p>}
-      {read.isGone && <p role="status">Your page is off your VerusID. Here it goes in about a minute.</p>}
-      <BrandPageForm key={String(read.isGone)} profile={read.brand?.profile ?? null} onGone={() => setRead({ brand: null, isGone: true })} />
+      {canHavePage && (
+        <section className="card" aria-label="Your page">
+          <h2>Your page</h2>
+          {inside(() => (
+            <>
+              {account?.page && <p><Link to={isSeller ? `/sovagent/${encodeURIComponent(me)}` : brandPath(me)}>See how others see it</Link></p>}
+              {read.isGone && <p role="status">Your page is off your VerusID. Here it goes in about a minute.</p>}
+              <AccountPageForm key={String(read.isGone)} page={account?.page ?? null} isSeller={isSeller} onGone={() => setRead((r) => ({ ...r, account: r.account && { ...r.account, page: null }, isGone: true }))} />
+            </>
+          ))}
+        </section>
+      )}
+      {canHaveWord && <section className="card" aria-label="SovGuard when you buy"><h2>SovGuard when you buy</h2>{inside(() => <AccountSovguard now={account?.sovguard ?? null} />)}</section>}
     </>
   );
 }
 
-function Mine({ me }) {
+/** The accounts that belong together: the links from both sides, and the check mark. */
+function Linked({ me, canHavePage }) {
   const [hasWritten, setHasWritten] = useState(false);
-  // The key names of the page and the check can come after those of the links.
-  const canHavePage = useServer()?.features.includes('brand-page.v1') ?? false;
   const list = usePages(async (cursor) => {
     const answer = await readMyLinks(new URLSearchParams(cursor ? { cursor } : {}));
     return answer.error ? answer : { data: answer.data.members, nextCursor: answer.nextCursor, links: answer.data };
@@ -80,7 +106,8 @@ function Mine({ me }) {
       {(!brand || list.rows.length > 0) && (
         <section className="card" aria-label="Your accounts">
           <h2>Your accounts</h2>
-          {!canHavePage && list.rows.some((m) => m.state === 'counting') && <p><Link to={brandPath(me)}>See how others see it</Link></p>}
+          {!brand && <p>If you have several accounts, you can link them to one of them, the main account. Buyers then see that they belong together; until then nobody does.</p>}
+          {list.rows.some((m) => m.state === 'counting') && <p><Link to={brandPath(me)}>See them together, as others do</Link></p>}
           <ul className="brand-accounts">
             {list.rows.map((m) => (
               <li key={m.id}>
@@ -96,23 +123,34 @@ function Mine({ me }) {
           {!brand && <><h3>Add an account</h3><LinkAccount onOffered={list.again} /></>}
         </section>
       )}
-      {!brand && canHavePage && <section className="card" aria-label="Your page"><h2>Your page</h2><OwnPage me={me} /></section>}
       {!brand && canHavePage && <BrandCheckAsk />}
     </>
   );
 }
 
-/** One's own brand (/my-brand): who belongs to it, and, where Junction41 has them, its page and the check mark. */
+function Mine({ me, sells }) {
+  const { features } = useServer() ?? { features: [] };
+  // The key names of the page, the word and the check can come after those of the links.
+  const [canHavePage, canHaveWord] = [features.includes('account-page.v1'), features.includes('account-sovguard.v1')];
+  return (
+    <>
+      {(canHavePage || canHaveWord) && <Says me={me} sells={sells} canHavePage={canHavePage} canHaveWord={canHaveWord} />}
+      {(features.includes('brands.v1') || !canHaveWord) && <Linked me={me} canHavePage={canHavePage} />}
+    </>
+  );
+}
+
+/** What everybody reads about one's own account (/my-brand): its page, who checks what it gets, and, where Junction41 has them, who belongs to it and the check mark. */
 export default function MyBrandPage() {
-  usePageTitle('Your brand');
+  usePageTitle('Your page');
   const { user } = useAuth();
   return (
     <div className="wanted-page brand-page">
       <div>
-        <h1>Your brand</h1>
-        <p className="dataset-note">If you have several accounts, you can link them to one of them, the main account. Buyers then see that they belong together. Nobody has to.</p>
+        <h1>Your page</h1>
+        <p className="dataset-note">What everybody can read about your account. Nobody has to write any of it.</p>
       </div>
-      {user && <Mine key={user.verusId} me={user.verusId} />}
+      {user && <Mine key={user.verusId} me={user.verusId} sells={ownKind(user) !== null} />}
     </div>
   );
 }

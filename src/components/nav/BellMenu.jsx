@@ -74,11 +74,12 @@ export default function BellMenu() {
   // Your own hire opens inside the swam manager. Going round by /jobs/:id would close it, and everything open in it.
   const jobLink = (id) => (jobsById[id] ? `/swam/${id}` : `/jobs/${id}`);
 
-  /** Where a notice goes: to the page of the owner of a hosted sovagent, who can't open its hires, to its job, to one's own brand, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
+  /** Where a notice goes: to the page of the owner of a hosted sovagent, who can't open its hires, to its job, to one's own brand, to one's profile where the VerusID isn't right, to the card of wanted data that was answered, or to the dataset that it is about (a new edition). null: nowhere. */
   function noticeLink({ type, jobId, data }) {
     if (type?.startsWith('guest.')) return ONLY_FOR_HOSTS.includes(type) ? null : '/hosted';
     if (jobId) return jobLink(jobId);
     if (type?.startsWith('brand.')) return '/my-brand';
+    if (type === 'listing.profile_refused') return '/profile';
     if (data?.cardId) return `/wanted/${encodeURIComponent(data.cardId)}`;
     if (!data?.sellerVerusId || !data.datasetId) return null;
     return `/sovagent/${encodeURIComponent(data.sellerVerusId)}?dataset=${encodeURIComponent(data.datasetId)}`;

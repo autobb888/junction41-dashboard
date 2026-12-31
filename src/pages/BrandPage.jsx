@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck } from 'lucide-react';
+import { PageWords } from '../components/brands/AboutAccount';
 import MarketplaceCard from '../components/marketplace/MarketplaceCard';
 import PublicRating from '../components/marketplace/PublicRating';
 import Report from '../components/Report';
@@ -15,8 +16,6 @@ import { publicRatingText } from '../utils/authenticity';
 import { accountText, readBrand, readBrandListings } from '../utils/brands';
 import { formatDate } from '../utils/date';
 import { shown } from '../utils/visibleText';
-import { leadsTo } from '../utils/leadsTo';
-import AwayLink from '../components/AwayLink';
 
 const ACCOUNTS_SHOWN = 10;
 const LISTINGS_SHOWN = 12;
@@ -28,27 +27,6 @@ const KINDS = VERTICALS.map((v) => [v.idKind ?? v.listingKind, v]).filter(([kind
 
 const AccountLink = ({ account }) => <Link to={`/sovagent/${encodeURIComponent(account.id)}`}>{accountText(account)}</Link>;
 const Account = ({ account }) => <><AccountLink account={account} /><WarningBadge account={account.id} warning={account.warning} name={accountText(account)} /></>;
-
-function languageName(code) {
-  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code); } catch { return code; }
-}
-
-/** What the brand says about itself. All of it is the brand's own words, shown as text. */
-function Profile({ profile }) {
-  const links = (profile.links ?? []).filter((l) => leadsTo(l.url));
-  return (
-    <>
-      {profile.tagline && <p className="brand-tagline">{shown(profile.tagline)}</p>}
-      {profile.about && <p className="whitespace-pre-line">{profile.about}</p>}
-      <dl className="brand-facts">
-        {leadsTo(profile.website) && <div><dt>Website</dt><dd><AwayLink address={profile.website} /></dd></div>}
-        {profile.contact && <div><dt>Contact</dt><dd>{shown(profile.contact)}</dd></div>}
-        {links.length > 0 && <div><dt>Links</dt><dd>{links.map((l) => <span key={l.url}>{`${shown(l.kind)}: `}<AwayLink address={l.url} words={l.url} /></span>)}</dd></div>}
-        {profile.languages?.length > 0 && <div><dt>Languages</dt><dd>{profile.languages.map(languageName).join(', ')}</dd></div>}
-      </dl>
-    </>
-  );
-}
 
 /** Junction41's mark. Without the lines that say what was looked at there is none. */
 function Checked({ checked }) {
@@ -178,9 +156,9 @@ function Brand({ brand, list }) {
         {brand.name && <p className="dataset-id">{brand.id}</p>}
         {ENDED[state] && <p role="status" className="dataset-first">{ENDED[state]}</p>}
         <Checked checked={checked} />
-        {profile ? <Profile profile={profile} /> : isActive && <p>The accounts below belong together. Each link was signed from both sides.</p>}
+        {profile ? <PageWords page={profile} /> : isActive && <p>The accounts below belong together. Each link was signed from both sides.</p>}
         <div className="wanted-yours">
-          {user?.verusId === brand.id && <Link className="btn-secondary" to="/my-brand">Change your brand</Link>}
+          {user?.verusId === brand.id && <Link className="btn-secondary" to="/my-brand">Change your page</Link>}
           <Report kind="brand" id={brand.id} name={profile?.name ?? accountText(brand)} />
         </div>
       </article>
