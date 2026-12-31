@@ -134,6 +134,31 @@ test('signed out, an open bounty has a button that says what comes next; one tha
   assert.throws(() => over.button('Sign in to apply'));
 });
 
+test('one for a model, from before: it is shown, nobody applies or wins, and its poster can take it back', async () => {
+  const OVER = /There are no bounties for a model any more\. Whoever wants to use one hires it from its seller\./;
+  const deleted = [];
+  answer = (url, { method }) => { if (method === 'DELETE') deleted.push(url); return res(200, { data: method === 'DELETE' ? { status: 'cancelled' } : bounty({ bounty_type: 'api-capability' }) }); };
+  for (const who of [null, { verusId: 'iAda', identityName: 'ada' }, { verusId: 'iEve', identityName: 'eve' }]) {
+    globalThis.__user = who;
+    const m = await open();
+    assert.match(m.text(), /A tide table/);
+    assert.match(m.text(), OVER);
+    assert.throws(() => m.button('Sign in to apply'));
+    assert.throws(() => m.button(/^Appl/));
+    assert.doesNotMatch(m.text(), /Apply for this Bounty|You can take it back/);
+  }
+  globalThis.__user = poster;
+  const m = await open();
+  assert.match(m.text(), /You can take it back\./);
+  assert.equal(m.find((n) => n.props.type === 'checkbox'), undefined, 'nobody can be chosen');
+  m.click(m.button('Cancel Bounty'));
+  m.click(m.button('Click again to confirm cancel'));
+  await flush();
+  assert.deepEqual([deleted, globalThis.__toasts], [['/v1/bounties/b1'], ['Bounty cancelled']]);
+  answer = () => res(200, { data: bounty({ bounty_type: 'job' }) });
+  assert.doesNotMatch((await open()).text(), OVER);
+});
+
 test('a bounty that could not be read says so with "Try again"; one that is shown stays when a later look fails', async () => {
   const clock = installFakeTimers(Date.parse('2026-12-28T12:00:00Z'));
   try {

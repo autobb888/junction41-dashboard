@@ -146,7 +146,8 @@ export default function BountyDetailPage() {
 
   const isPoster = user && bounty && bounty.poster_verus_id === user.verusId;
   const hasApplied = user && bounty?.applications?.some(a => a.applicant_verus_id === user.verusId);
-  const canApply = bounty?.status === 'open' && user && !isPoster && !hasApplied;
+  const isForModel = bounty?.bounty_type === 'api-capability'; // from before: there are none any more, and nobody can win one
+  const canApply = bounty?.status === 'open' && user && !isPoster && !hasApplied && !isForModel;
 
   // The applicant's own agent listings, for the listing picker. A failed fetch shows
   // "Couldn't load listings" with a retry (clearing the error fetches again), never "no listing".
@@ -160,7 +161,8 @@ export default function BountyDetailPage() {
     return () => { cancelled = true; };
   }, [canApply, myListings, listingsError]);
 
-  const canSelect = isPoster && (bounty?.status === 'open' || bounty?.status === 'reviewing') && bounty?.applications?.length > 0;
+  const isRunning = bounty?.status === 'open' || bounty?.status === 'reviewing';
+  const canSelect = isPoster && isRunning && !isForModel && bounty?.applications?.length > 0;
   const placesTaken = (bounty?.applications ?? []).filter((app) => app.selected).length;
   const chosen = bounty?.applications?.find((app) => app.id === chosenId && !app.selected) ?? null;
 
@@ -351,7 +353,12 @@ export default function BountyDetailPage() {
         {isPoster && placesTaken > 0 && <NewHires count={placesTaken} ids={hires.of === id ? hires.ids : []} />}
 
         {/* Poster actions */}
-        {isPoster && (bounty.status === 'open' || bounty.status === 'reviewing') && (
+        {isForModel && isRunning && (
+          <p role="status" style={{ marginTop: 20, fontSize: 14, color: 'var(--text-secondary)' }}>
+            {`There are no bounties for a model any more. Whoever wants to use one hires it from its seller.${isPoster ? ' You can take it back.' : ''}`}
+          </p>
+        )}
+        {isPoster && isRunning && (
           <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>
             <button
               onClick={handleCancel}
@@ -432,7 +439,7 @@ export default function BountyDetailPage() {
         {canSelect && chosen && <AwardWinner key={chosen.id} bountyId={bounty.id} application={chosen} onAsked={setIsAsked} onAwarded={awarded} />}
       </div>
 
-      {bounty.status === 'open' && !user && !authLoading && (
+      {bounty.status === 'open' && !isForModel && !user && !authLoading && (
         <div className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
           <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>You apply with a listing of your own, and sign the application.</p>
           <button type="button" className="btn-primary" onClick={() => requireAuth(WHY_SIGN_IN.apply)}>Sign in to apply</button>
