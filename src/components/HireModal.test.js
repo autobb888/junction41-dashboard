@@ -106,6 +106,7 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url) => {
+    if (/^\/v1\/accounts\//.test(url)) return { ok: false, status: 404, json: async () => ({ error: { code: 'NOT_FOUND' } }), clone() { return this; } }; // it says nothing about itself
     if (!/^\/v1\/(version|services\/s1|agents\/iSeller)$/.test(url)) asked.push(String(url).replace('/v1/', ''));
     if (String(url).endsWith('/consent/challenge')) return challenge();
     if (String(url) === '/v1/services/s1') return { ok: true, status: 200, json: async () => ({ data: { id: 's1' } }) };

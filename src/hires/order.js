@@ -1,5 +1,6 @@
 // The order of a sovagent's work, and the award of a bounty, which is an order too: the seller is read and held against what they signed, the words
 // are sealed for them, and the phone is asked to sign the line (phone.js). Junction41 gets the line and what is sealed.
+import { keepsAccountSovguard } from '../account/form.ts';
 import { failure, fetchWithin, PRESS_LIMIT_MS } from '../utils/fetchWithin.js';
 import { READS_AWARD } from '../utils/reads.js';
 import { isSameSums } from '../utils/sameSums.js';
@@ -26,8 +27,19 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   const seconds = () => Math.floor(now() / 1000);
   const phone = createPhone({ locks, now });
 
-  /** The seller as they are now. What isn't right about them is an error, and then there is nothing to order with. */
-  async function read(store, { serviceId, seller }) {
+  /**
+   * What the buyer's own VerusID says about SovGuard. No page here can have Junction41's SovGuard look at what comes in, and an order that names it would promise that. So
+   * whoever's account asks for it signs nothing here.
+   */
+  async function keepsWord(person) {
+    const account = await get(`/v1/accounts/${inPath(person)}`).catch((e) => { if (e.status === 404) return null; throw e; });
+    const word = account?.sovguard ?? null;
+    if (!keepsAccountSovguard(word, 'none')) throw failure(word === 'unreadable' ? 'ACCOUNT_SOVGUARD_UNREADABLE' : 'ACCOUNT_ASKS_FOR_SOVGUARD');
+  }
+
+  /** The seller as they are now. What isn't right about them is an error, and then there is nothing to order with. Nor is there when the buyer's own account asks for more. */
+  async function read({ store, person }, { serviceId, seller }) {
+    await keepsWord(person);
     const [facts, keys, binding] = await Promise.all([
       get(`/v1/services/${inPath(serviceId)}/order`).catch((e) => { throw e.status === 404 ? failure('LISTING_GONE') : e; }),
       readKeys(seller),
@@ -41,23 +53,23 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   }
 
   /** The one who is awarded a bounty, as they are now. What they are paid and hired for is what the poster signed, and nothing else that Junction41 says of it. */
-  async function readWinner(store, { bountyId, applicantId }, person) {
+  async function readWinner(mine, { bountyId, applicantId }) {
     const path = `/v1/bounties/${inPath(bountyId)}`;
     const [bounty, asked] = await Promise.all([get(path), get(`${path}/orders?applicantIds=${inPath(applicantId)}`, { 'X-J41-Reads': READS_AWARD })]);
     const no = asked.refused?.find((one) => one.applicantId === applicantId);
     if (no) throw failure(codeOf(no.code));
     const application = bounty.applications?.find((one) => one.id === applicantId);
     if (!application?.service_id) throw failure('APPLICANT_NEEDS_LISTING');
-    const { from, says } = await read(store, { serviceId: application.service_id, seller: application.applicant_verus_id });
+    const { from, says } = await read(mine, { serviceId: application.service_id, seller: application.applicant_verus_id });
     if (!from.readsMore) throw failure('SELLER_NO_BOUNTY');
-    const { amount, currency, text } = awardFor(bounty, { from: person, to: from.seller });
+    const { amount, currency, text } = awardFor(bounty, { from: mine.person, to: from.seller });
     if (text.length > HIRE_TEXT_MAX) throw failure('BOUNTY_TOO_LONG');
     return { from, bounty, says: { ...says, helpers: null, amount, currency, fee: hireFee(amount) } }; // an award can't allow any helpers
   }
 
   /** What the page shows before anybody orders, or awards. */
-  const look = async (which) => (await read((await me()).store, which)).says;
-  const winner = async (which) => { const { person, store } = await me(); return (await readWinner(store, which, person)).says; };
+  const look = async (which) => (await read(await me(), which)).says;
+  const winner = async (which) => (await readWinner(await me(), which)).says;
 
   /**
    * One order, sealed and with the phone. `seen`: what the page showed (`look`, `winner`, or this with `changed`): the person has said yes to that and to nothing
@@ -85,7 +97,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     const mine = await me();
     const { store } = mine;
     return make(mine, seen, {
-      readNow: () => read(store, { serviceId, seller }), what: { text: draft.text, deadline }, helpers: draft.helpers,
+      readNow: () => read(mine, { serviceId, seller }), what: { text: draft.text, deadline }, helpers: draft.helpers,
       how: { is: { action: 'order' }, rest: { serviceId, draft: await store.lock(toBytes(draft)) } },
     });
   }
@@ -94,7 +106,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
   async function award({ bountyId, applicantId, seen }) {
     const mine = await me();
     return make(mine, seen, {
-      readNow: () => readWinner(mine.store, { bountyId, applicantId }, mine.person), what: {},
+      readNow: () => readWinner(mine, { bountyId, applicantId }), what: {},
       how: { is: { action: 'award', bountyId, applicantId }, reads: READS_AWARD, page: { applicantId }, rest: { bountyId, applicantId } },
     });
   }

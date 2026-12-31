@@ -9,15 +9,16 @@ import { RUN_BY } from '../test-utils/runBy.js';
 const nothing = 'export default function Stub() { return null; }';
 const stubs = {
   'context/AuthContext': `export function useAuth() { return { user: globalThis.testUser }; }`,
+  'react-router-dom': 'export function Link(p) { return p.children; }',
   './Toast': 'export function useToast() { return (words) => globalThis.testToasts.push(words); }', './AuthenticityCard': nothing, './AuthenticityRulesLine': nothing, 'react-qr-code': nothing,
   'sovdata/saleWorker.js': 'export const browserProblem = () => null; export const startSaleWorker = () => {};',
 };
 const waitAll = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0)); };
 const mount = await loadForMount('components/HireModal.jsx', { stubs });
 
-let warning, order, found, take, asked, posts, open, hired;
+let account, warning, order, found, take, asked, posts, open, hired;
 beforeEach(() => {
-  warning = null; globalThis.testToasts = []; asked = []; posts = []; open = []; hired = [];
+  account = () => answer({ code: 'NOT_FOUND' }, 404); warning = null; globalThis.testToasts = []; asked = []; posts = []; open = []; hired = [];
   found = () => answer(listed(ENTRY));
   order = () => answer(orderFacts());
   take = (body) => answer({ id: 'j1', jobHash: body.line ? texts.hireRef(body.line) : 'aa' });
@@ -26,8 +27,9 @@ beforeEach(() => {
   globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
   globalThis.window = { location: { origin: 'http://x', href: 'http://x/' }, history: { state: null } };
   globalThis.fetch = async (url, init) => {
-    if (url !== '/v1/version' && !/^\/v1\/(agents|warnings)\b/.test(url)) asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (url !== '/v1/version' && !/^\/v1\/(accounts|agents|warnings)\b/.test(url)) asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (String(url).endsWith('/order')) { assert.equal(init?.headers?.['X-J41-Reads'], undefined); return order(); }
+    if (String(url).startsWith('/v1/accounts/')) return account();
     if (url === '/v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
     if (url === '/v1/services/s1') return found();
     if (String(url).startsWith('/v1/agents/')) return answer({ id: url.split('/').at(-1), warning });
@@ -177,6 +179,46 @@ test('the price on the page is an older one: it is said, and only a yes to the n
   const read = texts.readHireV1(m.line());
   assert.deepEqual([read.amount, read.fee, read.termsHash], ['6', '0.3', onChain(now).termsHash]);
   assert.match(m.text(), /Service Price 6 VRSCTEST.*Junction41's fee \(5%\) 0\.3 VRSCTEST.*Total 6\.3 VRSCTEST/);
+});
+
+test('a buyer whose account asks for SovGuard has it in the order, whatever the listing says, by command and by phone', async () => {
+  for (const [sovguard, words] of [['junction41', /so this order has it/], ['unreadable', /can't be read, so this order has Junction41's/]]) {
+    account = () => answer({ id: BUYER, sovguard });
+    const m = await byCommand();
+    assert.deepEqual([texts.readHireV1(m.line()).sovguardToBuyer, texts.readHireV1(m.line()).sovguardToSeller], ['j41', null]);
+    assert.match(m.text(), words);
+    order = () => NO_ROUTE();
+    const older = await byCommand();
+    assert.match(older.line(), /\|SovGuard:yes\|/, 'the older form has one word for both');
+    order = () => answer(orderFacts());
+    m.unmount(); older.unmount();
+  }
+});
+
+test('the account began to ask for it a moment ago: Junction41\'s sentence stands there', async () => {
+  const words = "Your account asks for Junction41's SovGuard on everything that comes in when it buys, and this order leaves it out. Nothing was stored.";
+  take = () => answer({ code: 'ACCOUNT_ASKS_FOR_SOVGUARD', message: words }, 409);
+  const m = await byCommand();
+  await m.send();
+  assert.ok(m.text().includes(words), m.text());
+  assert.equal(hired.length, 0);
+});
+
+test('nothing can be signed while nobody knows what the account says, nor for a seller who takes no such buyer', async () => {
+  account = () => answer({ code: 'BUSY' }, 503);
+  const m = await byCommand();
+  assert.equal(m.command(), null);
+  assert.match(m.text(), /can't say now what your account says about SovGuard, so nothing can be ordered/);
+  account = () => answer({ code: 'NOT_FOUND' }, 404);
+  m.click(m.button('Look again'));
+  await waitAll();
+  assert.ok(m.command());
+  account = () => answer({ id: BUYER, sovguard: 'junction41' });
+  const other = await byCommand({ service: listing({ says: { buyerSovguard: 'not-junction41' } }) });
+  assert.equal(other.command(), null);
+  assert.match(other.text(), /This seller takes no buyer for whom Junction41's SovGuard reads what comes in/);
+  other.click(other.button(/Verus Wallet/));
+  assert.equal(other.button(/Continue with Verus Wallet/).props.disabled, true);
 });
 
 test('an entry changed after the page was loaded: its text, its length and its SovGuard are shown first, and the rest stands beside the text to sign', async () => {

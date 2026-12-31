@@ -30,10 +30,10 @@ const mount = await loadForMount(null, {
 });
 const waitAll = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-let facts, offer, more, take, posts, open, told, sold;
+let facts, offer, more, take, account, posts, open, told, sold;
 beforeEach(() => {
   posts = []; open = []; told = []; sold = { ...dataset, edition: { number: 3, date: '2026-12-01', sha256: 'ab'.repeat(32), rowsRoot: null } };
-  facts = () => answer(orderFacts(ENTRY)); offer = null; more = {};
+  facts = () => answer(orderFacts(ENTRY)); offer = null; more = {}; account = () => answer({ code: 'NOT_FOUND' }, 404);
   take = (body) => answer({ id: 'j1', jobHash: texts.hireRef(body.line) });
   Object.assign(globalThis, {
     testUser: { verusId: BUYER, identityName: 'mia' }, sessionStorage: fakeStorage(), localStorage: fakeStorage(),
@@ -42,6 +42,7 @@ beforeEach(() => {
   globalThis.fetch = async (url, init = {}) => {
     const what = `${init.method ?? 'GET'} ${url}`;
     if (what === 'GET /v1/services/s-data/order') { assert.equal(init.headers?.['X-J41-Reads'], undefined); return facts(); }
+    if (what === `GET /v1/accounts/${BUYER}`) return account();
     if (what === 'GET /v1/version') return { ...answer(), json: async () => ({ version: '1', rules: '0', features: [] }) };
     if (what === 'GET /v1/services/s-data') return answer({ id: 's-data', serviceType: 'dataset', offer, ...more });
     if (what === `GET /v1/datasets/${SELLER}/orchard-2026`) return { ...answer(sold), clone() { return this; } };
@@ -106,12 +107,49 @@ test('the listing changed since this page read it: that is shown first; one that
   assert.match(n.text(), /so nothing is signed here/);
 });
 
-test('SovGuard is off for the buyer until it is switched on', async () => {
+test('SovGuard is off for a buyer whose account doesn\'t ask for it', async () => {
   const m = await byCommand();
   const side = () => texts.readHireV1(m.line()).sovguardToBuyer;
   assert.equal(side(), null);
   const box = (it) => it.find((n) => n.type === 'input' && n.props.type === 'checkbox');
   assert.equal(box(m), undefined, 'there is none, so none is offered');
+});
+
+test('a buyer whose account asks for SovGuard gets it in the order, and so does one whose word can\'t be read', async () => {
+  for (const [sovguard, words] of [['junction41', /so this order has it\. It can't be left out here/], ['unreadable', /can't be read, so this order has Junction41's/]]) {
+    account = () => answer({ id: BUYER, sovguard });
+    const m = await byCommand();
+    assert.equal(texts.readHireV1(m.line()).sovguardToBuyer, 'j41');
+    assert.match(m.text(), words);
+    assert.match(m.text(), /Junction41's SovGuard reads what you get from the seller/);
+  }
+});
+
+test('the account began to ask for it a moment ago: Junction41\'s sentence stands there', async () => {
+  const words = "Your account asks for Junction41's SovGuard on everything that comes in when it buys, and this order leaves it out. Nothing was stored.";
+  take = () => answer({ code: 'ACCOUNT_ASKS_FOR_SOVGUARD', message: words }, 409);
+  const m = await byCommand();
+  await m.send();
+  assert.ok(m.text().includes(words), m.text());
+  assert.deepEqual(told.filter(([what]) => what === 'job'), []);
+});
+
+test('nothing can be ordered while nobody knows what the account says, nor from a seller who takes no such buyer', async () => {
+  account = () => answer({ code: 'BUSY' }, 503);
+  const m = await byCommand();
+  assert.equal(m.command(), null);
+  assert.match(m.text(), /can't say now what your account says about SovGuard, so nothing can be ordered/);
+  account = () => answer({ code: 'NOT_FOUND' }, 404);
+  m.click(m.button('Look again'));
+  await waitAll();
+  assert.ok(m.command());
+  account = () => answer({ id: BUYER, sovguard: 'junction41' });
+  more = { says: { buyerSovguard: 'not-junction41' } };
+  const other = await byCommand();
+  assert.equal(other.command(), null);
+  assert.match(other.text(), /This seller takes no buyer for whom Junction41's SovGuard reads what comes in/);
+  other.click(other.button('Approve it with your phone instead'));
+  assert.equal(other.button('Continue with your wallet').props['aria-disabled'], true);
 });
 
 test('an older Junction41, or a seller whose program does not read it: the phone is the way', async () => {

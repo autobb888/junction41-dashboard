@@ -322,6 +322,22 @@ test('an older key of the seller than this browser has seen isn\'t taken', async
   await assert.rejects((await tab()).ask('seller', { ...LISTING }), code('SELLER_KEY_WRONG', 'epoch_rollback'));
 });
 
+test('the buyer\'s own account asks for SovGuard, or its word can\'t be read: nothing is signed here, before the order and also when it changed since', async () => {
+  const one = await withKey();
+  const seen = await one.ask('seller', { ...LISTING });
+  for (const [sovguard, expected] of [['junction41', 'ACCOUNT_ASKS_FOR_SOVGUARD'], ['unreadable', 'ACCOUNT_SOVGUARD_UNREADABLE']]) {
+    server.accounts[PERSON] = { id: PERSON, sovguard };
+    await assert.rejects(one.ask('seller', { ...LISTING }), code(expected));
+    await assert.rejects(one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen }), code(expected));
+  }
+  assert.deepEqual(posts('/v1/jobs/sealed-consent/challenge'), []);
+  server.change[`GET /v1/accounts/${PERSON}`] = () => ({ status: 503, body: { error: { code: 'BUSY', message: 'later' } } });
+  await assert.rejects(one.ask('seller', { ...LISTING }), code('BUSY'), 'nobody guesses what it says');
+  server.change = {};
+  server.accounts[PERSON] = { id: PERSON, sovguard: 'none' };
+  assert.equal((await one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen })).is, 'asked');
+});
+
 test('an owner whom somebody runs the sovagent for is named, and is paid', async () => {
   seller = await hireSeller('a hosted one', { now: () => Math.floor(now / 1000), owner: 'the owner' });
   server.listings.svc1 = seller;

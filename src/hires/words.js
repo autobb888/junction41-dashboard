@@ -48,6 +48,10 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
+  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy, and this website can't have it look at a hire like this one. Nothing was ordered. Order with a dispatcher, or change what your account says.",
+  ACCOUNT_SOVGUARD_UNREADABLE: "What your account says about SovGuard can't be read, so nobody knows what you want. Nothing was ordered. Write the word again.",
+  SELLER_TAKES_NO_SOVGUARD: "This seller takes no buyer for whom Junction41's SovGuard reads what comes in. Nothing was ordered. Take another one.",
+  SOVGUARD_NOT_THERE: "Junction41's SovGuard isn't there at the moment, and this order needs it. Nothing was ordered. Try again later.",
   HELPERS_NOT_OFFERED: "The seller doesn't offer helpers any more. Nothing was ordered. Look at the listing again.",
   HELPERS_NOT_YET: "Junction41 doesn't take an order with helpers right now. Nothing was ordered. Turn helpers off and order again.",
   // Before an award
@@ -197,6 +201,8 @@ export function waitWords(error) {
 export const passes = ({ code }) => code === 'UNREACHABLE' || code === 'RATE_LIMITED' || /^HTTP_5/.test(code);
 
 /** Who is signed in isn't who this page thinks. */
+/** The buyer's own account stands in the way, and they can change what it says. */
+export const isOfAccount = ({ code }) => ['ACCOUNT_ASKS_FOR_SOVGUARD', 'ACCOUNT_SOVGUARD_UNREADABLE'].includes(code);
 export const isAboutWho = ({ code }) => ['SIGNED_OUT', 'OTHER_PERSON', 'FORGOTTEN', 'UNAUTHORIZED'].includes(code);
 
 /** The number of this month's key, for the words. Which key a hire needs is said by the worker. */

@@ -106,6 +106,7 @@ async function respond(url, method, body) {
   if ((at = is('GET /v1/jobs/(.*)'))) return server.job ? server.job(at[1]) : reply(200, { data: jobOf(at[1], server.sale) });
   if ((at = is('GET /v1/services/([\\w-]+)'))) return server.listing?.() ?? reply(200, { data: { id: at[1], serviceType: 'dataset', offer: null } });
   if (is('GET /v1/agents/iSeller')) return reply(200, { data: { id: 'iSeller', warning: null } });
+  if (is('GET /v1/accounts/[\\w-]+')) return server.account?.() ?? reply(404, { error: { code: 'NOT_FOUND' } });
   if (is('GET /v1/version')) return reply(200, { version: '1', rules: '0', features: [] });
   sent.push([`${method} ${url}`, body]);
   if ((at = is('POST /v1/datasets/iSeller/([\\w-]+)/price'))) {
@@ -208,6 +209,7 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.equal(challenges().length, 0, 'nothing is asked by itself');
   await steps.drawn(m);
   assert.equal(m.qr(), link('hire-1'));
+  assert.ok(!('sovguardEnabled' in challenges()[0]), 'the account asks for nothing');
   assert.match(m.says(), /First open the wallet profile that holds mia@, on testnet\. Then choose mia@ under “Sign With”\./);
   assert.doesNotMatch(m.says(), /approve button stays off|Z seed/, 'that is so for the key, not for the hire');
   assert.match(m.says(), /Waiting for your phone\..*Amount: 0\.214 VRSCTEST Dataset: orchard-2026 Edition: 3 Rows: 214 Price: 0\.001 per row/);
@@ -220,6 +222,17 @@ test('no key before a price, no hire before a key; then the phone, the confirmat
   assert.deepEqual(keptNames(), ['iBuyer/iSeller/1001'], 'only the key, which opens the data later');
   assert.equal(globalThis.__toasts.length, 1);
   assert.doesNotMatch(globalThis.__toasts[0], /already/);
+});
+
+test('a buyer whose own account asks for SovGuard gets it by phone too', async () => {
+  server.account = () => reply(200, { data: { id: 'iBuyer', sovguard: 'unreadable' } });
+  const m = await hireWindow();
+  await steps.priced(m);
+  await steps.asked(m);
+  await steps.keyed(m);
+  assert.match(m.says(), /can't be read, so this order has Junction41's/);
+  await steps.drawn(m);
+  assert.equal(challenges().at(-1).sovguardEnabled, true);
 });
 
 test('a skill is bought as a whole dataset is, and every word says that it is a skill', async () => {

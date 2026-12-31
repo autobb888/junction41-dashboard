@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useAccountSovguard } from '../../hooks/useAccountSovguard';
 import { useStep } from '../../hooks/useStep';
 import { saleLines } from '../../sovdata/shared/index.ts';
 import { saidOf } from '../../utils/goods';
 import { outageText } from '../../utils/saleKey';
+import AccountSovguardNote from '../AccountSovguardNote';
 import SellerPromises from '../SellerPromises';
 import WalletRequest from '../WalletRequest';
 import SaleCommand from './SaleCommand';
@@ -23,6 +25,7 @@ export default function SaleHireStep({ order, hire, promised, dataset }) {
   const { user } = useAuth();
   const { phase, request, says, unpaid, outage, isAnswered, answerRefused, earlier, start, confirm } = hire;
   const step = useStep(phase);
+  const guard = useAccountSovguard(user.verusId, promised?.found?.says);
   const title = useId();
   const [byCommand, setByCommand] = useState(false);
   const [stop, setStop] = useState({ is: null }); // `is`: the page looks whether the offer is still the same; `says` what came of it
@@ -37,7 +40,7 @@ export default function SaleHireStep({ order, hire, promised, dataset }) {
   };
   const name = user.identityName ? `${user.identityName}@` : user.verusId;
   const [label, press] = {
-    idle: ['Continue with your wallet', ifSame(start)], asking: ['Continue with your wallet', null], approved: ['Confirm the hire', ifSame(confirm)], confirming: ['Confirm the hire', null],
+    idle: ['Continue with your wallet', guard.canOrder ? ifSame(() => start({ hasSovguard: guard.hasIt })) : null], asking: ['Continue with your wallet', null], approved: ['Confirm the hire', ifSame(confirm)], confirming: ['Confirm the hire', null],
   }[isCommand ? null : phase] ?? [];
   return (
     <section {...step} aria-labelledby={title} className="dataset-step">
@@ -60,7 +63,8 @@ export default function SaleHireStep({ order, hire, promised, dataset }) {
         </div>
         <WalletRequest deeplink={request.deeplink} note={outage && outageText(outage)} name={name} size={480} isAnswered={isAnswered} answerRefused={answerRefused} />
       </>)}
-      {isCommand && <SaleCommand key={JSON.stringify(order)} order={order} hire={hire} name={name} promised={promised} dataset={dataset} />}
+      {order && phase === 'idle' && <AccountSovguardNote of={guard} isThere={promised?.found?.sovguardThere} />}
+      {isCommand && guard.canOrder && <SaleCommand key={JSON.stringify(order)} order={order} hasSovguard={guard.hasIt} hire={hire} name={name} promised={promised} dataset={dataset} />}
       {(label || isCommand) && (
         <div className="dataset-check">
           {label && <button type="button" className="btn-primary" aria-disabled={!press} onClick={press}>{label}</button>}

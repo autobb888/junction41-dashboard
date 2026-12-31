@@ -122,12 +122,13 @@ export default function useSaleHire({ seller, order, isSkill = false, onBack, on
     return false;
   }
 
-  async function start() {
+  /** `hasSovguard`: the buyer's account asks for Junction41's SovGuard on what comes in, so the order has it. */
+  async function start({ hasSovguard = false } = {}) {
     const mine = nextTurn();
     go({ phase: 'asking' });
     if (!await isStillSold(mine, {})) return;
     try {
-      const made = await fetchWithin('/v1/jobs/consent/challenge', { ...jsonBody(order), method: 'POST', ms: PRESS_LIMIT_MS });
+      const made = await fetchWithin('/v1/jobs/consent/challenge', { ...jsonBody(hasSovguard ? { ...order, sovguardEnabled: true } : order), method: 'POST', ms: PRESS_LIMIT_MS });
       if (mine !== turn.current) return;
       if (made.existing) {
         finish(made.job, true);

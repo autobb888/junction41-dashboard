@@ -3,7 +3,7 @@ import { FOR_EVER } from '../../account/index.ts';
 import IdentityUpdatePhone from '../IdentityUpdatePhone';
 
 const WORDS = [
-  ['junction41', "Junction41's SovGuard, in every order", 'It looks for attacks, and can read what sellers send you. No order of yours can leave it out. Some sellers take no buyer who has it.'],
+  ['junction41', "Junction41's SovGuard, in every order", "It looks for attacks, and can read what sellers send you. No order of yours can leave it out. Some sellers take no buyer who has it. This website can't have it look at the hires of sovagents, so you hire those with a dispatcher then."],
   ['none', 'What each order says', 'None of your orders has it unless you ask for it there.'],
 ];
 const NOW = {

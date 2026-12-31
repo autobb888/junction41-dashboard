@@ -16,11 +16,11 @@ const PAGE = 100;
 /**
  * `person`: who is signed in; `known`: who has signed in at this browser before; `now`: the clock, in ms. Give `fetch` to the worker. `listings`: { [service id]: a seller of hireSeller.js }.
  * `buyer.keys`: what the chain says of the person, once their phone signed something.
- * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `review`: what it says of one that was signed with a yes, in place of storing it.
+ * `change['POST /v1/…']` answers in place of a route, or changes something and gives nothing. `invoice`: what Junction41 says that more time costs. `accounts`: { [i-address]: what the account says of itself }. `review`: what it says of one that was signed with a yes, in place of storing it.
  */
 export function hireServer({ person, now, listings = {}, known = [] }) {
   const server = {
-    known: new Set(known), person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {},
+    known: new Set(known), person, buyer: { keys: null }, listings, bounties: new Map(), asked: [], requests: new Map(), signIns: new Map(), orders: new Map(), hires: new Map(), change: {}, about: {}, invoice: {}, accounts: {},
     /** The wallet's answer to the request `requestId`, or a word about one that didn't count. */
     answer(requestId, sealed) { server.requests.get(requestId).sealed = sealed; },
     /** The phone of `person` approves the last sign-in. `sealed`: the wallet's key, if it gives one. */
@@ -66,6 +66,8 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       const { sealed, lastError, phoneAnswered } = request;
       return { body: { data: { challengeId, status: sealed ? 'answered' : 'pending', expiresAt: request.expiresAt, ...(sealed && { sealed }), ...(lastError && { lastError }), ...(phoneAnswered && !sealed && { phoneAnswered }) } } };
     }
+    const account = /^GET \/v1\/accounts\/(\w+)$/.exec(route)?.[1];
+    if (account) return server.accounts[account] ? { body: { data: server.accounts[account] } } : refusal(404, 'NOT_FOUND');
     const reviewOf = /^GET \/v1\/reviews\/job\/(\w+)$/.exec(route)?.[1];
     if (reviewOf) { const { review } = [...server.hires.values()].find((hire) => hire.ref === reviewOf); return review ? { body: { data: review } } : refusal(404, 'NOT_FOUND'); }
     return await bountyRoutes(route, headers) ?? await orders(route, body, headers) ?? hires(route, body) ?? listing(route) ?? refusal(404, 'NOT_FOUND');

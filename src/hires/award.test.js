@@ -100,6 +100,15 @@ test('an award can allow no helpers, so nothing is said of them, though the winn
   assert.match(challenges().at(-1).line, /\|Helpers:no\|/);
 });
 
+test('the poster\'s own account asks for SovGuard: nobody is awarded here, and no phone is asked', async () => {
+  const one = await tab();
+  const seen = await one.ask('winner', ADA);
+  server.accounts[PERSON] = { sovguard: 'junction41' };
+  await assert.rejects(one.ask('winner', ADA), code('ACCOUNT_ASKS_FOR_SOVGUARD'));
+  await assert.rejects(one.ask('award', { ...ADA, seen }), code('ACCOUNT_ASKS_FOR_SOVGUARD'));
+  assert.deepEqual(challenges(), []);
+});
+
 test('another bounty of the same person in its place is not what they said yes to', async () => {
   const one = await tab();
   const seen = await one.ask('winner', ADA);

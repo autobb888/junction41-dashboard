@@ -20,6 +20,7 @@ const WORDS = {
   SELLER_REVOKED: ['Identity revoked by its owner', "The VerusID of this seller is revoked. Don't pay for this any more, and take another one."],
   SELLER_UPDATE_OPEN: ['Seller is changing it', "The seller is changing what they sell and hasn't finished. Nothing was ordered: try again in a few minutes."],
   SELLER_HISTORY_TOO_LONG: ["Offers can't be read", "The seller's offers go back over too many updates to be read. They have to write them anew before anybody can hire."],
+  SELLER_PROFILE_UNREADABLE: ["Their VerusID isn't right", "Something that every seller has to say on their VerusID isn't there or isn't right. Nothing was ordered: take another one, or try again later."],
   HOST_BROKEN: ['VerusID was changed', "Somebody runs this sovagent for its owner, and its VerusID isn't what the two have signed. Nothing was ordered: take another one, or try again later."],
   HOST_ENDED: ['Nobody runs it now', 'Nobody runs this sovagent any more for its owner. Nothing was ordered: take another one.'],
   HOST_NOT_READY: ['Not ready yet', "The program that runs this sovagent isn't ready for one that belongs to somebody else. Nothing was ordered: try again later."],

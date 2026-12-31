@@ -12,7 +12,7 @@ const NOT_THE_BUYERS = ['HIRE_OTHER_INTAKE_KEY', 'HIRE_FRAME_DONE', 'HIRE_FILE_N
 test('each code that the worker can say has a sentence, plain and with nothing of the code in it', () => {
   const thrown = [
     ...['core.js', 'key.js', 'order.js', 'hire.js', 'files.js', 'keysOf.js', 'phone.js', 'steps.js', '../utils/talkToWorker.js'].flatMap((file) => codesIn(file, /(?:failure|end)\('([A-Z_]+)'|code: '([A-Z_]+)'/g)),
-    ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE',
+    ...['seller.ts', 'order.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /BuyerHireError\('([A-Z_]+)'/g)), 'OFFER_CHANGED', 'SELLER_UNREACHABLE', 'SELLER_PROFILE_UNREADABLE', 'ACCOUNT_ASKS_FOR_SOVGUARD', 'ACCOUNT_SOVGUARD_UNREADABLE', 'SELLER_TAKES_NO_SOVGUARD', 'SOVGUARD_NOT_THERE',
     ...['hire.ts', 'memory.ts'].flatMap((file) => codesIn(`sdk/browser-hire/${file}`, /'([A-Z]+_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     ...['packet', 'open', 'frames', 'files', 'format/lines'].flatMap((file) => codesIn(`sdk/sealed-hire/${file}.ts`, /'(HIRE_[A-Z_]+)'/g)).filter((code) => !NOT_THE_BUYERS.includes(code)),
     // Junction41's own, for messages, files and sending back (server: api/routes/sealed-files.ts, sealed-hires.ts)

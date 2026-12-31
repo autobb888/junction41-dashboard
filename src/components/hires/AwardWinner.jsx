@@ -1,13 +1,14 @@
 import { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useDisplayName } from '../../context/IdentityContext';
-import { awardWords, endedText, isAlarm } from '../../hires/words';
+import { awardWords, endedText, isAlarm, isOfAccount } from '../../hires/words';
 import { useHold } from '../../hooks/useHeldWindow';
 import { usePromises } from '../../hooks/usePromises';
 import useSealedOrder from '../../hooks/useSealedOrder';
 import { listingName, listingSays } from '../../utils/newOrder';
 import { payeeText } from '../../utils/payee';
 import { outageText } from '../../utils/saleKey';
+import { ToYourPage } from '../AccountSovguardNote';
 import ListingChanged from '../ListingChanged';
 import ListingSays from '../ListingSays';
 import PaidDirectly from '../PaidDirectly';
@@ -69,7 +70,7 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
       )}
       {problem && !(isAlarm(problem) && offer) && (
         <div role="alert" className="dataset-problem">
-          <p>{isAlarm(problem) ? 'Nobody can be awarded with what this page got.' : awardWords(problem, name)}</p>
+          <p>{isAlarm(problem) ? 'Nobody can be awarded with what this page got.' : awardWords(problem, name)}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}</p>
           {!offer && <button type="button" className="btn-secondary text-sm" onClick={lookAgain}>Ask again</button>}
         </div>
       )}

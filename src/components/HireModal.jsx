@@ -25,10 +25,12 @@ import { useHeldWindow } from '../hooks/useHeldWindow';
 import { pricedByMatches } from '../utils/listing';
 import ListingBoundary from './ListingBoundary';
 import ListingChanged from './ListingChanged';
+import AccountSovguardNote from './AccountSovguardNote';
 import OfferFacts from './OfferFacts';
 import SellerPromises from './SellerPromises';
 import SignedWords from './SignedWords';
 import RequestGone from './RequestGone';
+import { useAccountSovguard } from '../hooks/useAccountSovguard';
 import { useNewOrder } from '../hooks/useNewOrder';
 import { usePromises } from '../hooks/usePromises';
 import { sellerPicks, SELLER_PICKS } from '../utils/salesMode';
@@ -100,7 +102,8 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const title = TITLE[kind] ?? 'Hire a sovagent';
   // Every job names a listing; the backend refuses a hire without serviceId.
   const hasListing = Boolean(service?.id);
-  const sovguardEnabled = Boolean(service?.sovguard); // what the listing asks for
+  const guard = useAccountSovguard(user?.verusId, service?.says);
+  const sovguardEnabled = Boolean(service?.sovguard) || guard.hasIt; // the listing asks for it, or the buyer's own account
 
   // Signing method: 'wallet' (scan QR in Verus Mobile) | 'cli' (paste a signmessage).
   const [signMethod, setSignMethod] = useState('wallet');
@@ -223,7 +226,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   // The new order has one field for words, so the message is part of what is signed. The older one leaves it out.
   const words = [task, message.trim()].filter(Boolean).join('\n\n');
   const buyer = user?.verusId;
-  const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: null, nonce: order.nonce, ts: order.ts }) : null;
+  const newLine = isNew ? newOrderLine({ facts: order.facts, from: buyer, words: task && words, amount, sovguardToBuyer: guard.hasIt ? 'j41' : null, nonce: order.nonce, ts: order.ts }) : null;
   // Clear signature AND any in-flight wallet consent when a signed field changes —
   // both commit to the exact terms, so a stale one must be discarded.
   useEffect(() => {
@@ -232,7 +235,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
     dropRequest();
     setConsentError('');
     setError(null);
-  }, [description, deadlineDate, deadlineTime, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx]);
+  }, [description, deadlineDate, deadlineTime, dataRetention, allowTraining, allowThirdParty, requireDeletion, timestamp, selectedCurrencyIdx, guard.hasIt]);
 
   // Closed: polling stops, and a step that still waits for an answer goes no further (no request to sign, no hire).
   useEffect(() => () => { termsVersion.current += 1; if (pollRef.current) clearInterval(pollRef.current); }, []);
@@ -244,7 +247,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
   const paymentCommitment = 'I request this job and agree to pay upfront before work begins.';
   const signMessage = `J41-JOB|To:${sellerVerusId}|Desc:${task}|Amt:${agentAmount.toFixed(4)} ${currency}|Fee:${feeAmount} ${currency}|Pay:${paymentTerms}|SovGuard:${sovguardEnabled ? 'yes' : 'no'}|${dataTermsStr}|Deadline:${deadline || 'None'}|Ts:${timestamp}|${paymentCommitment}`;
   const signsOlder = signMethod === 'cli' && !isNew && (!canPayIn(currency) || order.is === 'old' || (order.is === 'new' && order.facts.form !== 'offer'));
-  const toSign = isNew ? newLine?.line ?? '' : signsOlder ? signMessage : '';
+  const toSign = !guard.canOrder ? '' : isNew ? newLine?.line ?? '' : signsOlder ? signMessage : '';
   // A signature is for one text only.
   useEffect(() => { setSignature(''); }, [toSign]);
 
@@ -558,6 +561,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
           <RunBy runBy={runBy} says={false} />
           <Readers kind={kind} runBy={runBy} />
           {service && <OfferFacts service={service} className="text-sm text-gray-400" />}
+          {user && <AccountSovguardNote of={guard} isThere={service?.sovguardThere} />}
 
           {/* Job details */}
           <div className="space-y-4">
@@ -785,7 +789,7 @@ function HireForm({ service, agent, onClose, onSuccess }) {
                       Continue to get a code to scan with <strong>Verus Mobile</strong>. With Verus Desktop, use the command under <strong>Advanced (CLI)</strong>.
                     </p>
                     <button type="button" onClick={requestConsentChallenge}
-                      disabled={consentLoading || !hasListing || !sellerVerusId || !description.trim()} aria-describedby={missing ? 'hire-missing' : undefined}
+                      disabled={consentLoading || !hasListing || !guard.canOrder || !sellerVerusId || !description.trim()} aria-describedby={missing ? 'hire-missing' : undefined}
                       className="w-full py-3 bg-verus-blue hover:bg-verus-blue/80 text-white rounded-lg font-medium transition-colors disabled:opacity-50">
                       {consentLoading ? 'Generating…' : (consentExpired ? 'Request expired — generate a new request' : 'Continue with Verus Wallet')}
                     </button>

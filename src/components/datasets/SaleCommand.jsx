@@ -15,16 +15,16 @@ const hashOf = (text) => Array.from(sha256(new TextEncoder().encode(text)), (b) 
 
 /**
  * The hire of a dataset with a command in place of the phone: the new order, which names the terms of the sale by their hash. `order` is
- * the one that the phone would get, `hire` useSaleHire's, `promised` usePromises' of its listing. A seller whose program doesn't read this order is bought from by phone.
+ * the one that the phone would get, `hasSovguard`: the buyer's account asks for Junction41's SovGuard on what comes in, `hire` useSaleHire's, `promised` usePromises' of its listing. A seller whose program doesn't read this order is bought from by phone.
  */
-export default function SaleCommand({ order, hire, name, promised, dataset }) {
+export default function SaleCommand({ order, hasSovguard, hire, name, promised, dataset }) {
   const { user } = useAuth();
   const [signature, setSignature] = useState('');
   const signing = useNewOrder({ wanted: true, serviceId: order.serviceId, seller: order.sellerVerusId, page: promised.found, price: null, coin: order.currency, shown: promised.offer });
   const { is, facts, nonce, ts } = signing;
   const words = order.description;
   const made = is === 'new' ? newOrderLine({
-    facts, from: user.verusId, words, amount: order.amount, sovguardToBuyer: null, nonce, ts, saleTermsHash: hashOf(canonicalJson(order.datasetTerms)),
+    facts, from: user.verusId, words, amount: order.amount, sovguardToBuyer: hasSovguard ? 'j41' : null, nonce, ts, saleTermsHash: hashOf(canonicalJson(order.datasetTerms)),
   }) : null;
   const isBusy = hire.phase === 'sending';
 

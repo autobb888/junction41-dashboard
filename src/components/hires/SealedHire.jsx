@@ -1,6 +1,6 @@
 import { useEffect, useId } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { endedText, hireWords, isAlarm } from '../../hires/words';
+import { endedText, hireWords, isAlarm, isOfAccount } from '../../hires/words';
 import { useDialog } from '../../hooks/useDialog';
 import { HeldWindow, useHeldWindow, useHold } from '../../hooks/useHeldWindow';
 import useLockedDraft from '../../hooks/useLockedDraft';
@@ -18,6 +18,7 @@ import { SELLER_PICKS } from '../../utils/salesMode';
 import { isSameSums } from '../../utils/sameSums';
 import { listingTurnaroundText, sessionLengthLabel } from '../../utils/sessionLength';
 import { linesShown, shown } from '../../utils/visibleText';
+import { ToYourPage } from '../AccountSovguardNote';
 import AuthenticityCard from '../AuthenticityCard';
 import ListingChanged from '../ListingChanged';
 import PaidDirectly from '../PaidDirectly';
@@ -138,7 +139,7 @@ function HireOf({ user, service, onClose, onSuccess }) {
 
           {problem && !isAlarm(problem) && (
             <div role="alert" className="dataset-problem">
-              <p>{hireWords(problem, name)}</p>
+              <p>{hireWords(problem, name)}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}</p>
               {!offer && <button type="button" className="btn-secondary text-sm" onClick={lookAgain}>Look again</button>}
             </div>
           )}

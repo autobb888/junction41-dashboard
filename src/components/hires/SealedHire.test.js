@@ -99,6 +99,18 @@ test('from the first look to the hire: price first, then the key, then the words
   assert.match([...server.orders.values()].at(-1).text, /\|Data:Retain:none,Train:no,3rdParty:no,DelAttest:yes\|/);
 });
 
+test('whoever\'s account asks for SovGuard is told before a word is written that this page can\'t give it, and where to change that', async () => {
+  const page = { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" } };
+  server.accounts[PERSON] = { sovguard: 'junction41' };
+  const m = await open({}, page);
+  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy, and this website can't have it look at a hire like this one\. Nothing was ordered/);
+  assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/my-brand') !== undefined, true);
+  assert.equal(m.field(), undefined);
+  server.accounts[PERSON] = { sovguard: 'none' };
+  await m.press('Look again');
+  assert.match(m.text(), /To the sovagent 3\.5 VRSCTEST/);
+});
+
 test('the seller stands there with the whole name, never with what they call themselves; without one, with their address', async () => {
   const whole = await open({ service: { ...service(), agentName: 'alice', qualifiedName: 'alice.sovagent@' }, agent: { name: 'alice', id: seller.id } });
   assert.match(whole.text(), /One page by alice\.sovagent@/);
