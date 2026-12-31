@@ -35,6 +35,15 @@ function limitOf({ canonical }) {
   try { return JSON.parse(canonical).limit ?? null; } catch { return null; }
 }
 
+/** What was bought, in one line: all of a dataset, or which rows of it. `limit`: at most this many. */
+export function boughtWords({ datasetId, buy, limit, ...asked }) {
+  if (buy === 'whole') return `All of ${datasetId}`;
+  const question = datasetQuestionText({ ...asked, v: 2 });
+  const where = question === EVERY_ROW ? '' : ` where ${question}`;
+  if (limit) return `At most ${limit} ${limit === 1 ? 'row' : 'rows'} of ${datasetId}${where}`;
+  return where ? `Rows of ${datasetId}${where}` : `Every row of ${datasetId}`;
+}
+
 /**
  * What a hire is for, in one line: the buyer's words, or which rows of which dataset. That has the id that the buyer signed,
  * not a title: the seller can change it after the order, and would speak in the buyer's own line. Once the texts of the job
@@ -45,12 +54,7 @@ export function hireWords(job) {
   if (isSealed(job)) return sealedTitle(job);
   const terms = job.datasetTerms;
   if (terms?.v !== 2) return job.description;
-  if (job.sale?.buy === 'whole') return `All of ${terms.datasetId}`;
-  const asked = datasetQuestionText(terms);
-  const where = asked === EVERY_ROW ? '' : ` where ${asked}`;
-  const limit = limitOf(terms);
-  if (limit) return `At most ${limit} ${limit === 1 ? 'row' : 'rows'} of ${terms.datasetId}${where}`;
-  return where ? `Rows of ${terms.datasetId}${where}` : `Every row of ${terms.datasetId}`;
+  return boughtWords({ ...terms, buy: job.sale?.buy, limit: limitOf(terms) });
 }
 
 /** The seller's count for a hire of the old listing without a catalog, in words. `paid`: its payment has arrived. */

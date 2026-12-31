@@ -10,12 +10,12 @@ import { codeOf } from './codes.js';
 import { editionOf } from './saleItem.js';
 import { sharedVerusLib } from './sdk/crypto/seal-v2/verus-lib.ts';
 import { isPaid } from './sdk/hires/view.ts';
-import { saleLines } from './sdk/sovdata/terms.ts';
+import { saleLines, saleSize } from './sdk/sovdata/terms.ts';
 
 /** What says that the seller's list or what Junction41 has isn't what was ordered, or that nobody can tell. All else is trouble that passes. */
 const isFault = ({ code }) => /^(HIRE_SALE_|DELIVERY_|SALE_RECORD_)/.test(code);
 
-/** `me`, `of` as in hire.js. `at` is an open hire there, with what was read of it; here its `record` and `title` come to it. */
+/** `me`, `of` as in hire.js. `at` is an open hire there, with what was read of it; here its `record` comes to it. */
 export function createSales({ me, of }) {
   /** The parts that have come of a purchase whose download broke off, by the hire. */
   const partsHere = new Map();
@@ -32,8 +32,9 @@ export function createSales({ me, of }) {
     }
     const record = await editionOf(at.hire.facts.to, at.hire.sale);
     if (!record) throw failure('SALE_RECORD_GONE');
-    await store.put(name, await store.lock(toBytes({ record, title: null })));
-    return Object.assign(at, { record, title: null }).record;
+    await store.put(name, await store.lock(toBytes({ record })));
+    at.record = record;
+    return record;
   }
 
   const storedNow = (jobId) => fetchWithin(of(jobId, '/sealed'), { ms: PRESS_LIMIT_MS });
@@ -64,14 +65,14 @@ export function createSales({ me, of }) {
     }
   }
 
-  /** What was bought, in words. `kind` is null where its edition is gone. Null once Junction41 has removed the text of the order. */
+  /** What was bought. `kind` is null where its edition is gone. Null once Junction41 has removed the text of the order. */
   async function shown(at, jobId, fault = null) {
     const { sale } = at.hire;
     if (at.hire.order === null) return null;
-    if (!sale) return { datasetId: null, title: null, kind: null, lines: [], fault };
+    if (!sale) return { datasetId: null, kind: null, lines: [], fault };
     const record = await recordFor(at, jobId).catch((e) => { if (e.code === 'SALE_RECORD_GONE') return null; throw e; });
-    const { dataset: datasetId, edition, buy } = sale;
-    return { datasetId, title: at.title ?? null, kind: record?.kind ?? null, edition, buy, lines: saleLines(sale, record?.kind), fault };
+    const { dataset: datasetId, edition, buy, where, q, limit } = sale;
+    return { datasetId, kind: record?.kind ?? null, edition, buy, where, q, limit, ...(record && saleSize(sale, record)), lines: saleLines(sale, record?.kind), fault };
   }
 
   /** Opens it, and tells this browser from the seller where that can't be. */

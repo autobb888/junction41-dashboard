@@ -29,8 +29,8 @@ export function whyNotPaid(job, hire) {
 /** What was bought, out of the order itself: of a sealed one Junction41 knows only how far it is. `isOpenHere`: this page can open what comes. */
 function saleOf({ sale }, hire) {
   if (!sale || !hire.sale?.datasetId) return null;
-  const { kind, buy, edition } = hire.sale;
-  return { sale: { ...sale, kind, buy, edition, isOpenHere: true } };
+  const { kind, buy, edition, rows = null, bytes = null } = hire.sale;
+  return { sale: { ...sale, kind, buy, edition, rows, bytes, isOpenHere: true } };
 }
 
 /** The job as the page may see it that shows this hire: what to pay, and what was bought, are those of the order. */

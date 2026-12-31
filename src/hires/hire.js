@@ -159,7 +159,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
    *              the hire waits for the money). Null: pay nothing. The page writes its payment codes from this alone
    *   items      what was said and done behind `after`, by its number; `last`: up to there it was read
    *   order      its words. Null once Junction41 has removed them, and for data and skills:
-   *   sale       of those it is { datasetId, title, kind, edition, buy, lines, fault }. `fault`: { code } why it must not be paid
+   *   sale       of those it is { datasetId, kind, edition, buy, where, q, limit, rows, bytes, lines, fault }; `lines` say all of it in words. `fault`: { code } why it must not be paid
    *   unsent     { count, code }: what this browser couldn't send yet, and why
    *   delivery   the work that the seller signed for, or { code }: why it doesn't count
    */

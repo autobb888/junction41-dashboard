@@ -41,11 +41,11 @@ test('while Junction41 says that the address is unknown, nobody is paid, and a h
 
 const SALE = { stage: 'sealed', kind: null, buy: null, edition: null, deliveryNumber: 1 };
 const sold = (over) => job({ serviceType: 'dataset', sale: { ...SALE, ...over } });
-const bought = { datasetId: 'tidy-notes', title: 'Tidy notes', kind: 'package', edition: 3, buy: 'whole', lines: ['Skill: tidy-notes'], fault: null };
+const bought = { datasetId: 'tidy-notes', kind: 'package', edition: 3, buy: 'whole', rows: 0, bytes: 900, lines: ['Skill: tidy-notes'], fault: null };
 
 test('what was bought comes out of the order that is open here, and Junction41 only says how far it is', () => {
   const one = agreedJob(sold(), { ...open, sale: bought });
-  assert.deepEqual(one.sale, { ...SALE, kind: 'package', buy: 'whole', edition: 3, isOpenHere: true });
+  assert.deepEqual(one.sale, { ...SALE, kind: 'package', buy: 'whole', edition: 3, rows: 0, bytes: 900, isOpenHere: true });
   assert.equal(agreedJob(sold(), { ...open, agreed: null, sale: bought }).sale.isOpenHere, true, 'also before there is anything to pay');
   // An order that can't be read, one whose texts are gone, and one that isn't open here say nothing.
   for (const sale of [{ ...bought, datasetId: null }, null, undefined]) assert.equal(agreedJob(sold(), { ...open, sale }).sale.isOpenHere, undefined);

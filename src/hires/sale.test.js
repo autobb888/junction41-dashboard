@@ -80,7 +80,7 @@ test('a whole dataset and a skill: the price stands in the catalog, one scan ord
     assert.ok(server.asked.filter((a) => /^\/v1\/(datasets|skills)/.test(a.path)).every((a) => a.credentials === 'omit'), 'and none says who reads the catalog');
     assert.ok(!holds(idb.all(), id) && !holds(idb.all(), 'marmalade'), 'and nothing that is kept, but locked');
     const is = await look(one);
-    assert.deepEqual([is.order, is.sale.datasetId, is.sale.title, is.sale.lines.slice(-1)], [null, id, `About ${id}`, ['Price: 2.5']]);
+    assert.deepEqual([is.order, is.sale.datasetId, is.sale.bytes, is.sale.lines.slice(-1)], [null, id, CONTENT[id].length, ['Price: 2.5']]);
     assert.doesNotMatch(page(), /sealTo|"job":|editionSha256/, 'no JSON for a person');
   }
 });
@@ -243,7 +243,7 @@ test('in another browser with the same key the edition is read, without saying w
   const one = await scan(await tab(other));
   const from = server.asked.length;
   const is = await look(one);
-  assert.deepEqual([is.agreed.amount, is.sale.title, is.sale.kind, is.sale.lines[0]], ['2.5', null, 'package', 'Skill: tidy-notes']);
+  assert.deepEqual([is.agreed.amount, is.sale.kind, is.sale.lines[0]], ['2.5', 'package', 'Skill: tidy-notes']);
   const read = server.asked.slice(from).filter((a) => a.path.includes('?edition=3'));
   assert.deepEqual(read.map((a) => [a.path, a.credentials]), [[`/v1/datasets/${seller.id}/tidy-notes?edition=3`, 'omit'], [`/v1/skills/${seller.id}/tidy-notes?edition=3`, 'omit']]);
   await look(await tab(other));

@@ -100,7 +100,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     const { ref, line, body } = await makeOrder({ derive, keyNumber: number, buyer: person, from, ...what, helpers: Boolean(helpers), ...(bounty && { bounty }), ...(sale && { sale }), sovguardToBuyer: null, sovguardToSeller: null, now: seconds() });
     const { is, page, rest, ...more } = how;
     // Its record goes with the hire: what the seller sends is held against that, and Junction41 isn't asked for the edition again.
-    const its = sale && { sale: await store.lock(toBytes({ record: sale.record, title: item.title ?? null })) };
+    const its = sale && { sale: await store.lock(toBytes({ record: sale.record })) };
     return phone.ask(store, kept(ref), { ...more, rest: { ...rest, ...its }, body: { ...is, ...body }, kind: from.kind, check: (deeplink, about) => checkOrderRequest(deeplink, line, network, about), page: { ref, ...page } })
       .catch((e) => {
         if (e.status === 404) throw failure('BEING_UPDATED');
