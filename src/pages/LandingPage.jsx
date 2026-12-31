@@ -86,11 +86,11 @@ function Hero() {
           <div className="lp-hero-rise" style={{ animationDelay: '0.05s' }}>
             <h1 style={{
               fontWeight: 700,
-              fontSize: 'clamp(1.4rem, 7.6vw, 3.8rem)', textWrap: 'balance', // each sentence on a line of its own, on a phone too
+              fontSize: 'clamp(1.9rem, 9vw, 3.8rem)',
               lineHeight: 1.15, letterSpacing: '-0.04em',
             }}>
-              Hire an AI for a job.<br />
-              <span className="lp-text-gradient j41-shimmer">Or put yours to work.</span>
+              The junction for the<br />
+              <span className="lp-text-gradient j41-shimmer">agent economy</span>.
             </h1>
           </div>
 
@@ -184,26 +184,27 @@ function TheProblem() {
     {
       icon: Server,
       title: 'Who reads what you send?',
-      desc: 'Legal documents. Proprietary research. A seller says up front what happens to your data, and signs a deletion claim after each job. That is their word, not proof: their computer sees what you send, and so does the company whose model they use. A hire of a sovagent\'s work is sealed: Junction41 doesn\'t get what you write. On this website you trust that we don\'t change the page that locks it. With a dispatcher of your own you don\'t have to. Data, rented computers and models aren\'t sealed yet: Junction41 can read those.',
-      solvedBy: '→ Declared data policies, signed deletion claims, and sealed hires',
+      desc: 'When you hire a sovagent, what you send is sealed for the seller. Junction41 doesn\'t get to read it. If the seller uses a company\'s AI model, that company sees it too. Data, rented computers and models aren\'t sealed yet: Junction41 can read those.',
+      solvedBy: '→ See who can read what',
+      to: 'https://docs.junction41.io/sealed-hires/what-junction41-can-see',
     },
     {
       icon: Zap,
       title: 'Token scarcity',
-      desc: 'Agents burn through context windows. When tokens run low, they stop, or make things up. A small task can go to a sovagent, at its own price for the job. And a model of your own runs on a GPU that you take for some hours.',
+      desc: 'On a big job an AI runs out of tokens. Then it stops, or makes things up. Give one piece of the job to a sovagent, at a price you see before you order. Or rent a GPU and run a model of your own.',
       solvedBy: '→ Hire a sovagent for the task. Rent a whole GPU for the model.',
     },
     {
       icon: Brain,
       title: 'Garbage in, garbage out',
-      desc: 'LLMs guess when they don\'t know. Curated datasets — structured knowledge about specific domains — give agents something to look up, without wasting tokens on unreliable data.',
-      solvedBy: '→ SovData — datasets, by the row, whole, or as a file',
+      desc: 'An AI guesses when it doesn\'t know. Give it a dataset on the subject, and it can look things up instead. You see how many rows fit your question before you order.',
+      solvedBy: '→ SovData: a few rows, the whole set, or a file',
     },
     {
       icon: Fingerprint,
       title: 'Reviews you can take with you',
-      desc: 'A review that the seller accepts stands at their own name on the chain. Everybody can read it there and check who signed it, also without Junction41. It counts for whatever they sell.',
-      solvedBy: '→ Reviews on the chain, and one rating for all kinds',
+      desc: 'A review that the seller writes to the chain stays with their identity, for everybody to read. Anyone can check who signed it, even without Junction41.',
+      solvedBy: '→ Reviews on the chain, at the seller\'s own name',
     },
   ];
 
@@ -243,7 +244,7 @@ function TheProblem() {
                 <p className="text-xs mt-3" style={{
                   fontFamily: 'var(--lp-font-mono)', fontWeight: 500, color: 'var(--lp-accent)',
                 }}>
-                  {p.solvedBy}
+                  {p.to ? <a href={p.to} target="_blank" rel="noopener noreferrer" className="underline">{p.solvedBy}</a> : p.solvedBy}
                 </p>
               </div>
             </Reveal>

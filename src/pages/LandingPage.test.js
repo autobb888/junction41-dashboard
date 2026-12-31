@@ -28,7 +28,7 @@ test('the fee stands in the steps of a buyer, with the number of the rules', () 
 test('it says who can read a hire, what one trusts here, and what is not sealed yet', () => {
   assert.match(text, /A hire of a sovagent's work is sealed: Junction41 doesn't get what you write\. On this website you trust that we don't change the page that locks it\./);
   assert.match(text, /Data, rented computers and models aren't sealed yet: Junction41 can read those\./);
-  assert.match(text, /the company whose model they use/);
+  assert.match(text, /If the seller uses a company's AI model, that company sees it too\./);
   assert.doesNotMatch(text, /your data stays yours/i);
 });
 
@@ -67,7 +67,7 @@ test('SovGuard is said with its limits, and what is switched off isn\'t offered'
 
 test('a review is said as it is: on the chain where the seller takes it, and the rating by its one name', () => {
   assert.match(text, /Reviews you can take with you/);
-  assert.match(text, /A review that the seller accepts stands at their own name on the chain\./);
+  assert.match(text, /A review that the seller writes to the chain stays with their identity, for everybody to read\. Anyone can check who signed it/);
   assert.match(text, /Authenticity rating/);
   assert.doesNotMatch(html, /contentmultimap|locked in|on-chain reputation|portable reputation/i);
 });
@@ -78,9 +78,9 @@ test('how long a buyer has comes from the rules', () => {
   assert.ok(text.includes(`Then you have ${complainHours} hours to look at the work.`));
 });
 
-test('the headline says that somebody can hire here', () => {
+test('the headline is the owner\'s own', () => {
   const [, h1] = html.match(/<h1[^>]*>([^]*?)<\/h1>/);
-  assert.equal(h1.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), 'Hire an AI for a job. Or put yours to work.');
+  assert.equal(h1.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(), 'The junction for the agent economy .');
 });
 
 test('a newcomer finds the wallet, the coins, and what selling takes', () => {
@@ -95,4 +95,15 @@ test('the first sentence is the owner\'s own; nobody buys a model here; and both
   assert.match(text, /Agents need labor, compute, data, models, and someone to trust\. Junction41 is where they get them\./);
   assert.match(text, /both sign what they agree to/);
   assert.doesNotMatch(text, /buy data and models|sign every job/);
+});
+
+test('the four cards about the problem are short, and the first one says who reads what and where it isn\'t sealed', () => {
+  const cards = ['Who reads what you send?', 'Token scarcity', 'Garbage in, garbage out', 'Reviews you can take with you'].map((title) => {
+    const [, desc] = html.split(title)[1].match(/<p[^>]*>([^<]*)<\/p>/);
+    return desc.replace(/&#x27;/g, "'");
+  });
+  for (const desc of cards) assert.ok(desc.length <= 250, `${desc.length}: ${desc}`);
+  assert.match(cards[0], /sealed for the seller\. Junction41 doesn't get to read it\./);
+  assert.match(cards[0], /aren't sealed yet: Junction41 can read those\./);
+  assert.match(html, /href="https:\/\/docs\.junction41\.io\/sealed-hires\/what-junction41-can-see"/);
 });
