@@ -1,6 +1,7 @@
 // The model panel on a seller's page: what it costs, and a command that exists.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { model, sealedNow } from '../test-utils/realAnswers/index.js';
 import { loadForRender } from '../test-utils/renderStatic.js';
 
 const render = await loadForRender('components/ApiEndpointPanel.jsx');
@@ -21,11 +22,25 @@ test('the copied steps are the dispatcher\'s own commands: hire and pay, then ch
   assert.doesNotMatch(text, /--seller/);
 });
 
-test('a listing with no sum to pay first has no command to hire it', () => {
-  const text = words(render({ service: { ...service, price: 0 }, sellerVerusId: 'iSeller' }));
-  assert.doesNotMatch(text, /j41-dispatcher hire/);
-  assert.match(text, /Its seller has set no sum to pay first, so it can('|&#x27;)t be hired yet\./);
-  assert.doesNotMatch(text, /You pay the seller/);
+test('a model that can\'t be hired now: why, in place of the commands', () => {
+  for (const [over, closed, why] of [
+    [{ price: 0 }, null, /This model has no price yet, so it can't be used\. The seller has to set one\./],
+    [sealedNow(model, 'SELLER_PROGRAM_TOO_OLD'), 'SELLER_PROGRAM_TOO_OLD', /This seller can't be hired until they have updated the program that takes their hires\. Take another one, or try again later\./],
+  ]) {
+    const text = words(render({ service: { ...service, ...over }, sellerVerusId: 'iSeller', closed })).replaceAll('&#x27;', "'");
+    assert.match(text, why);
+    assert.doesNotMatch(text, /j41-dispatcher|in your terminal|Copy/);
+  }
+  assert.doesNotMatch(words(render({ service: { ...service, price: 0 }, sellerVerusId: 'iSeller' })), /You pay the seller/);
+});
+
+test('a real listing of a model that is hired sealed: a program hires it, and the calls go straight to the seller', () => {
+  const text = words(render({ service: sealedNow(model), sellerVerusId: model.data.verusId, closed: null })).replaceAll('&#x27;', "'");
+  assert.match(text, /A model is used by a program, so a program hires it: this website can't\./);
+  assert.match(text, new RegExp(`j41-dispatcher hire <your-sovagent> ${model.data.verusId} --service ${model.data.id} --amount 0\\.1 --pay`));
+  assert.match(text, /Your calls go straight to the seller's own address/);
+  assert.match(text, /sees your internet address/);
+  assert.doesNotMatch(text, /Junction41 can read (this|what)/);
 });
 
 test('it says that these are commands, and the button to copy them has a name', () => {

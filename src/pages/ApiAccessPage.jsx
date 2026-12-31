@@ -58,8 +58,8 @@ function StatCard({ label, value, accent }) {
   );
 }
 
+/** `sessions` and `totals`: calls from when they still went through Junction41. */
 function SellerRow({ seller, sessions, onRevoke, revoking, expanded, onToggle, totals }) {
-  const t = totals || {};
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <button
@@ -83,14 +83,16 @@ function SellerRow({ seller, sessions, onRevoke, revoking, expanded, onToggle, t
             {seller.sellerVerusId}
           </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {t.totalInputTokens != null ? `${(t.totalInputTokens + t.totalOutputTokens).toLocaleString()} tok` : '—'}
+        {totals && (
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {`${(totals.totalInputTokens + totals.totalOutputTokens).toLocaleString()} tok`}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
+              {`${Number(totals.totalCostVrsc).toFixed(6)} spent`}
+            </div>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-            {t.totalCostVrsc != null ? `${Number(t.totalCostVrsc).toFixed(6)}` : '0'} spent
-          </div>
-        </div>
+        )}
         <div style={{ marginLeft: 8, color: 'var(--text-tertiary)' }}>
           {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </div>
@@ -107,14 +109,11 @@ function SellerRow({ seller, sessions, onRevoke, revoking, expanded, onToggle, t
               <span style={{ color: 'var(--text-muted)' }}>Expires: </span>
               <span style={{ color: 'var(--text-primary)' }}>{formatExpires(seller.expiresAt)}</span>
             </div>
-            <div>
-              <span style={{ color: 'var(--text-muted)' }}>Sessions: </span>
-              <span style={{ color: 'var(--text-primary)' }}>{sessions?.length || 0}</span>
-            </div>
           </div>
 
           {sessions && sessions.length > 0 ? (
             <div style={{ overflowX: 'auto' }}>
+              <p style={{ fontSize: 12, color: 'var(--text-tertiary)', paddingBottom: 6 }}>These calls went through Junction41, before calls went straight to the seller.</p>
               <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ color: 'var(--text-tertiary)', textTransform: 'uppercase', fontSize: 10, letterSpacing: '0.05em' }}>
@@ -152,7 +151,7 @@ function SellerRow({ seller, sessions, onRevoke, revoking, expanded, onToggle, t
             </div>
           ) : (
             <div style={{ fontSize: 12, color: 'var(--text-tertiary)', padding: '8px 0' }}>
-              No sessions yet for this provider. Sessions appear here after your first proxied request.
+              Junction41 has no list of your calls. The seller&apos;s program counts them.
             </div>
           )}
 
@@ -289,7 +288,7 @@ export default function ApiAccessPage() {
           API Access
         </h1>
         <p className="text-gray-400 mt-1 text-sm">
-          API providers you've requested access to. The dispatcher's credit meter is authoritative — these stats are J41's shadow log for cross-seller visibility.
+          The sellers of models that gave you access. Your calls go straight to the seller, whose program counts them. Junction41 sees that you asked for access, and nothing of the calls.
         </p>
       </div>
 
@@ -304,8 +303,8 @@ export default function ApiAccessPage() {
       {grants.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <StatCard label="Active grants" value={grants.length} accent="#38BDF8" />
-          <StatCard label="Total tokens used" value={totals.tokens.toLocaleString()} />
-          <StatCard label={`Total spent (${NATIVE_CURRENCY})`} value={totals.cost.toFixed(6)} />
+          {totals.sessions > 0 && <StatCard label="Tokens through Junction41, before" value={totals.tokens.toLocaleString()} />}
+          {totals.sessions > 0 && <StatCard label={`Spent on them (${NATIVE_CURRENCY})`} value={totals.cost.toFixed(6)} />}
         </div>
       )}
 

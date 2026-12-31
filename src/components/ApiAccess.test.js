@@ -258,6 +258,24 @@ test('B22: the API access page mounts the request above the grants, prefilled fr
   assert.match(src, /onGranted=\{\(\) => fetchAll\(\{ quiet: true \}\)\}/, 'a grant refreshes the lists without the skeleton that would unmount the answer');
 });
 
+test('the calls to a model go straight to the seller: the page says that Junction41 has no list of them, and shows an older one as what it is', async () => {
+  const grant = { id: 'g1', sellerVerusId: SELLER, sellerName: 'a model@', exchangedAt: '2026-12-01T00:00:00Z', expiresAt: null };
+  const says = async (usage) => {
+    routes.length = 0;
+    routes.push([/\/v1\/me\/api-access$/, ok([grant])], [/\/v1\/me\/usage$/, ok(usage)]);
+    const m = await mount('pages/ApiAccessPage.jsx', {});
+    m.click(m.button(/a model@/));
+    return m.text().replace(/\s+/g, ' ');
+  };
+  const now = await says([]);
+  assert.match(now, /Your calls go straight to the seller, whose program counts them\. Junction41 sees that you asked for access, and nothing of the calls\./);
+  assert.match(now, /Junction41 has no list of your calls\. The seller's program counts them\./);
+  assert.doesNotMatch(now, /shadow log|proxied|spent|tokens used|— ?0/i);
+  const before = await says([{ id: 'session-1', sellerVerusId: SELLER, startedAt: '2026-12-02T00:00:00Z', lastActivityAt: '2026-12-02T01:00:00Z', totalInputTokens: 1000, totalOutputTokens: 200, totalCostVrsc: 0.5, status: 'closed' }]);
+  assert.match(before, /These calls went through Junction41, before calls went straight to the seller\./);
+  assert.match(before, /1,200 tok ?0\.500000 spent/);
+});
+
 test('B22 rules: api_access is a rail action; its refusals have their own words; nothing builds the bytes', () => {
   assert.ok(ACTION_PHONE_ACTIONS.includes('api_access'));
   assert.match(actionPhoneOutcome(409, { error: { code: 'PHONE_ACCESS_UNSUPPORTED' } }, 'api_access').message, /can't check a Verus Mobile signature yet/);

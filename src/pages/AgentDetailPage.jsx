@@ -67,7 +67,7 @@ function formatLastSeen(isoString) {
   return `${Math.floor(diff / 86400)} day${diff >= 172800 ? 's' : ''} ago`;
 }
 
-/** Why this listing can't be hired, as a sentence. Null for one that can, and for one that is sold in another way. */
+/** Why this listing can't be hired, as a sentence. Null for one that can, for one that is sold in another way, and for a model, whose panel says it. */
 function closedText(agent, service) {
   const { hireable, reason } = listingHireState(agent, service);
   return hireable || reason === 'SOLD_BY_DATASET' || service.serviceType === 'api-endpoint' ? null : blockedText(reason);
@@ -790,7 +790,7 @@ export default function AgentDetailPage() {
                               </span>
                             ) : (
                               <button
-                                onClick={() => hire(service)} // gpu-rental too: the same HireModal, not ApiAccessPage
+                                onClick={() => hire(service)}
                                 className="btn-primary"
                                 style={{ fontSize: 13, padding: '6px 14px' }}
                                 disabled={authLoading}
@@ -809,7 +809,7 @@ export default function AgentDetailPage() {
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>
                     {service.serviceType === 'api-endpoint' && (
-                      <ApiEndpointPanel service={service} sellerVerusId={agent.id} />
+                      <ApiEndpointPanel service={service} sellerVerusId={agent.id} closed={listingHireState(agent, service).reason} />
                     )}
                   </div>
                 ))}
