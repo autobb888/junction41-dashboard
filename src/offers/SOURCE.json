@@ -1,7 +1,7 @@
 {
   "from": "j41-sovagent-sdk/src/offers",
   "files": {
-    "add-up.ts": "5cd1b40c2ab220e13ded0a037621ed15d7f7cb48223c9770815392e977cbb686",
+    "add-up.ts": "eb924545cbe46724440bb27f31b900ab8611545f55e4feb002c2326873ec0526",
     "form.ts": "b0415e6d65174358de77ced1b0c969f12d623b57121ce430a3cf055822add0d2",
     "index.ts": "c8519238344185d3f565068b7a4955348b83cfea4f7bc805a34d7ee715f8f77b",
     "terms.ts": "92eccc9708052722afc677a8da59d0ab537b0590dc13121a209c7e880b0d899d",

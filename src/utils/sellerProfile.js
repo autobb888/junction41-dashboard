@@ -11,16 +11,8 @@ export const ownKind = (user) => (user?.identityName ? kindOfParent(user.identit
 
 /** Junction41 asks a seller's program at no other port (https has 443 by itself). The form of the address takes any. */
 const PORTS_ASKED = ['', '80'];
-/** The first of a seller's two addresses that Junction41 can't ask: `program` or `catalog` when no browser can read it either, with `.port` when only its port is in the way. */
-function faultOf(ends) {
-  for (const end of ['program', 'catalog']) {
-    if (!ends?.[end]) continue;
-    let url;
-    try { url = new URL(ends[end]); } catch { return end; }
-    if (!PORTS_ASKED.includes(url.port)) return `${end}.port`;
-  }
-  return null;
-}
+/** The first of a seller's two addresses with another port: `program`, `catalog`, or undefined. The SDK has read them, so every one can be opened. */
+const portFault = (ends) => ['program', 'catalog'].find((end) => ends?.[end] && !PORTS_ASKED.includes(new URL(ends[end]).port));
 
 /**
  * GET /v1/me/identity → what stands there now: `kind`, `before` (each field of the form, '' where nothing stands that can be read), `closed` (the keys because of
@@ -33,9 +25,9 @@ export function sellerNow(identity) {
   const said = identity.decoded?.contentmultimap ? new Set(Object.keys(identity.decoded.contentmultimap).map((label) => label.split(' ')[0].split('::')[1])) : null;
   const now = Object.fromEntries(KEYS.filter((key) => !said || said.has(key)).map((key) => [keyAddress(key, NETWORK), identity.contentmultimap?.[keyAddress(key, NETWORK)]]).filter(([, values]) => values?.length));
   const { says, wrong, closed } = readSellerContent(identity.parent, now, NETWORK);
-  const fault = faultOf(says.endpoints);
-  if (fault) wrong.push({ key: 'listing.endpoints', field: fault });
-  if (fault?.startsWith('program') && isProgramMissing(kind, null)) closed.push('listing.endpoints'); // work and a computer are hired without the program's address
+  const fault = portFault(says.endpoints);
+  if (fault) wrong.push({ key: 'listing.endpoints', field: `${fault}.port` });
+  if (fault === 'program' && isProgramMissing(kind, null)) closed.push('listing.endpoints'); // work and a computer are hired without the program's address
   const isWrong = (key) => wrong.some((w) => w.key === key);
   return {
     kind, wrong, closed, parent: identity.parent,
@@ -74,8 +66,6 @@ export function sellerUpdate(form, { before, parent, kind }) {
   const typed = Object.fromEntries(Object.entries(form).map(([field, text]) => [field, field === 'profile.tags' ? listOf(text) : text.trim()]));
   const isNew = ([field, value]) => value.length > 0 && JSON.stringify(value) !== JSON.stringify(field === 'profile.tags' ? listOf(before[field]) : before[field]);
   const profile = Object.fromEntries(Object.entries(typed).filter(isNew));
-  const fault = faultOf(profile);
-  if (fault) { const [field, isPort] = fault.split('.'); return { field, error: isPort ? "Junction41 doesn't ask this port. Leave it out, or write 443." : HAS_TO_BE[field] }; }
   const whole = (field) => (typed[field].length ? typed[field] : field === 'profile.tags' ? listOf(before[field]) : before[field]) || undefined;
   if (!whole('status')) return { field: 'status', error: HAS_TO_BE.status };
   if (PROGRAM_KINDS.includes(kind) && !whole('program')) return { field: 'program', error: 'Without this address nobody can buy from you: your program hands over what you sell.' };
@@ -88,6 +78,8 @@ export function sellerUpdate(form, { before, parent, kind }) {
     const field = err.key === 'listing.endpoints' ? (err.field === 'catalog' ? 'catalog' : 'program') : FIELD[err.key] ?? 'displayname';
     return { field, error: HAS_TO_BE[field] };
   }
+  const fault = portFault(profile);
+  if (fault) return { field: fault, error: "Junction41 doesn't ask this port. Leave it out, or write 443." };
   return Object.keys(profile).length ? { body: { kind: 'profile', profile } } : { isSame: true };
 }
 
