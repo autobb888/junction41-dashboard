@@ -143,7 +143,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
   return (
     <>
       <div className="swam-notices">
-        <HireReaders job={job} />
+        {!isOrder && <HireReaders job={job} />}
         <AlertBanner jobId={job.id} />
         <SovguardAway job={job} />
         {isOpenHere && hire.problem && <p role="status" data-tone="warn">{hireWords(hire.problem)} {!isAlarm(hire.problem) && 'What you see is how it was before.'}</p>}
@@ -155,6 +155,8 @@ export default function ProjectStream({ session, chat: given, job, project, user
         onScroll={({ currentTarget: el }) => { place.current = { following: shouldFollow(el, place.current), top: el.scrollTop }; }}
       >
         <div className="swam-stream">
+          {/* It says more of an order, which would leave a phone no room for the order itself. So there it goes with the conversation. */}
+          {isOrder && <HireReaders job={job} />}
           {hasEarlier && <button type="button" className="swam-earlier" onClick={earlier}>Earlier messages</button>}
           {foldSteps(items).map((item) => (item.kind === 'card' ? (
             <RecordCard key={item.key} card={item.card} more={item.more} job={job} session={session} node={project.root} onLookInside={onLookInside} onCommand={onCommand} />

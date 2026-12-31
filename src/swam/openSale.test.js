@@ -44,7 +44,9 @@ test('from the order to the yes: what was ordered, both payments by what the ord
   assert.match(text(), /5 rows, 150 B, for 0\.005 VRSCTEST and Junction41's fee of 0\.00025 VRSCTEST/);
   for (const [name, value] of [['Dataset', 'movies'], ['Edition', '3'], ['Rows', '5'], ['Limit', '5']]) assert.match(text(), new RegExp(`${name} ?${value}\\b`), name);
   assert.doesNotMatch(text(), /sealTo|\{"|null|undefined|Accept/);
-  assert.match(text(), /Junction41 doesn't get what you write here/);
+  const inPlace = (name) => p.m.textOf(all((n) => n.props.className === name)[0]).replace(/\s+/g, ' ');
+  assert.match(inPlace('swam-log'), /^\s*Junction41 doesn't get what you write here.*Junction41 sees what was paid and how large the delivery is\. From that, what you bought can often be narrowed down/);
+  assert.doesNotMatch(inPlace('swam-notices'), /Junction41/, 'on a phone these lines would leave no room for the order, so they go with the conversation');
   assert.ok(button('Cancel'));
   assert.deepEqual([codes(), button('Pay')], [[], undefined]);
 

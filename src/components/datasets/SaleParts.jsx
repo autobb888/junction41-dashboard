@@ -1,5 +1,4 @@
 import { setSavedHere } from '../../hooks/useSavedHere';
-import { fileSize } from '../../utils/chatMessage';
 import { formatDateTime, shortTime } from '../../utils/date';
 import { checkedText, isRight, NO_PROOF, wrongTexts } from '../../utils/saleFound';
 import { saleView } from '../../utils/saleStage';

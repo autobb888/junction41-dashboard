@@ -4,7 +4,7 @@ import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
 import { hireProblem } from '../../hires/hireWorker.js';
 import { codeText, endedText, hireWords, isAboutWho, isAlarm, isOfAccount } from '../../hires/words.js';
-import { datasetKey, isReadable, readDataset } from '../../hooks/useDatasets';
+import { isReadable, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
 import { useHeldWindow } from '../../hooks/useHeldWindow';
 import useHireKey from '../../hooks/useHireKey';
