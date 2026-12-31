@@ -73,6 +73,9 @@ test("whose program can't read the hire of a bounty is named before anybody scan
   server.unfit = null;
   server.change['GET /v1/bounties/b1/orders'] = () => ({ body: { data: { line: '', winners: [], refused: [] } } });
   await assert.rejects(one.ask('winner', { bountyId: 'b1', applicantId: 'appOld' }), code('SELLER_NO_BOUNTY'));
+  // Somebody who applied with a computer: no update of any program helps, and an award is for work alone.
+  server.listings.svcOld = await hireSeller('old', { now: () => Math.floor(now / 1000), kind: 'computer' });
+  await assert.rejects(one.ask('winner', { bountyId: 'b1', applicantId: 'appOld' }), code('LISTING_KIND_NOT_BOUNTY'));
   assert.deepEqual(challenges(), []);
 });
 

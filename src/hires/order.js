@@ -72,6 +72,7 @@ export function createOrders({ network, me, derives, library, locks, now }) {
     const application = bounty.applications?.find((one) => one.id === applicantId);
     if (!application?.service_id) throw failure('APPLICANT_NEEDS_LISTING');
     const { from, says } = await read(mine, { serviceId: application.service_id, seller: application.applicant_verus_id });
+    if (from.kind !== 'work') throw failure('LISTING_KIND_NOT_BOUNTY');
     if (!from.readsMore) throw failure('SELLER_NO_BOUNTY');
     const { amount, currency, text } = awardFor(bounty, { from: mine.person, to: from.seller });
     if (text.length > HIRE_TEXT_MAX) throw failure('BOUNTY_TOO_LONG');

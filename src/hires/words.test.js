@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
-import { endedText, faultWords, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
+import { awardWords, endedText, faultWords, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
 
 const { PRICE_ANSWERS } = await loadModule('hires/sdk/sealed-hire/price-question.ts');
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -38,6 +38,11 @@ test('each code that the worker can say has a sentence, plain and with nothing o
   }
   assert.match(hireWords({ code: 'constructor' }, 'mia@'), /constructor/);
   assert.equal(hireWords({ code: 'SESSION_NOT_FRESH' }), 'You were away for a while. Scan once to go on.');
+});
+
+test('whoever applied for a bounty with something that is no work: no update helps, and the sentence promises none', () => {
+  assert.equal(awardWords({ code: 'LISTING_KIND_NOT_BOUNTY' }), "This listing isn't for work, so nobody can be awarded with it. Choose somebody else.");
+  assert.match(awardWords({ code: 'SELLER_NO_BOUNTY' }), /until they update/);
 });
 
 test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {
