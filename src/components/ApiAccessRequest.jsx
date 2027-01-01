@@ -26,7 +26,7 @@ function Code({ children, testId }) {
   );
 }
 
-export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
+export default function ApiAccessRequest({ initialSeller = '', buyer = null, onGranted }) {
   const [seller, setSeller] = useState(initialSeller);
   const [key, setKey] = useState('');
   const [locked, setLocked] = useState(false);
@@ -165,7 +165,7 @@ export default function ApiAccessRequest({ initialSeller = '', onGranted }) {
 
       <details>
         <summary className="text-xs text-gray-300 cursor-pointer">Or request it with the SDK and your own key (no phone)</summary>
-        <Code testId="api-access-sdk-snippet">{accessSdkSnippet({ seller, platformSigner, network })}</Code>
+        <Code testId="api-access-sdk-snippet">{accessSdkSnippet({ seller, platformSigner, network, buyer })}</Code>
       </details>
     </section>
   );

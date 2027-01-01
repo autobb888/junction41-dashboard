@@ -67,6 +67,7 @@ if (process.env.HARNESS_MODE === 'keys') {
       return Response.json({ data: { ...data, platformSignature: signMessage(H.platformWif, canonicalize(data), H.network) } });
     }
     if ((init.method || 'GET') === 'POST' && u.pathname === '/v1/proxy/access/' + encodeURIComponent(H.sellerId)) {
+      writeFileSync('asked.json', init.body);
       return Response.json({ data: mintAccessEnvelope(JSON.parse(init.body), H.sellerWif, payload(), H.network) });
     }
     throw new Error('unexpected request ' + u.href);
@@ -136,6 +137,17 @@ test('the SDK snippet: request, then open, with no login; prints the endpoint an
   assert.doesNotMatch(r.err, /PLATFORM_SIGNER_REQUIRED|Could not resolve seller primary R-addresses/);
   assert.equal(r.code, 0, r.err);
   assert.equal(r.out, 'https://seller.example/j41/proxy/v1 sk-test-123');
+});
+
+test('whoever is signed in asks as their VerusID, by which the seller finds the hire that pays for the calls', { skip }, async () => {
+  const buyer = 'iBfPu8MpFUCwtxPrQHvkLWGbfE6eQaMKdg';
+  const asked = async (more) => {
+    const r = await runSnippet('sdk-access-as', snippets.accessSdkSnippet({ seller: SELLER, platformSigner: keys.platformR, network: NET, ...more }), { J41_WIF: keys.buyerWif });
+    assert.equal(r.code, 0, r.err);
+    return JSON.parse(fs.readFileSync(path.join(dir, 'asked.json'), 'utf8')).buyerVerusId;
+  };
+  assert.equal(await asked({ buyer }), buyer);
+  for (const none of [undefined, null, "i'); process.exit(3); ('"]) assert.match(await asked({ buyer: none }), /^R/);
 });
 
 test('without a published signer the snippets stop before the SDK, naming /v1/config', { skip }, async () => {

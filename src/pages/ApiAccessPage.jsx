@@ -298,7 +298,7 @@ export default function ApiAccessPage() {
         </div>
       )}
 
-      <ApiAccessRequest initialSeller={sellerFromUrl()} onGranted={() => fetchAll({ quiet: true })} />
+      <ApiAccessRequest initialSeller={sellerFromUrl()} buyer={user?.verusId} onGranted={() => fetchAll({ quiet: true })} />
 
       {grants.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

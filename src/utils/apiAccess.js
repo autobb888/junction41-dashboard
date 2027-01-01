@@ -64,8 +64,12 @@ const grant = await openAccessEnvelope(envelope, Buffer.from(privateKey, 'hex'),
 console.log(grant.endpointUrl, grant.apiKey); // OpenAI-compatible; the seller's terms set how calls are paid`;
 }
 
-/** The whole request with the SDK and the buyer's own key (no phone, no login: the request is signed). */
-export function accessSdkSnippet({ seller, platformSigner, network = SDK_NETWORK }) {
+/**
+ * The whole request with the SDK and the buyer's own key (no phone, no login: the request is signed). `buyer`: the i-address of whoever is
+ * signed in. A hire names its buyer by it, so a request by the key's address alone finds no hire that pays for the calls.
+ */
+export function accessSdkSnippet({ seller, platformSigner, network = SDK_NETWORK, buyer = null }) {
+  const as = /^i[1-9A-HJ-NP-Za-km-z]{33}$/.test(buyer ?? '') ? `, '${buyer}'` : '';
   const s = typeof seller === 'string' && /^[^'\\\n]{1,80}$/.test(seller.trim()) ? seller.trim() : 'seller@';
   return `// request-access.mjs: J41_WIF is your identity's primary key, from your own wallet (never paste it into a page).
 import { J41Client, buildAccessRequest, openAccessEnvelope, generateEphemeralKeypair } from '@junction41/sovagent-sdk';
@@ -74,7 +78,7 @@ const wif = process.env.J41_WIF;
 const seller = '${s}';
 const client = new J41Client({ apiUrl: '${API_URL_FOR_SNIPPETS}' });
 const eph = generateEphemeralKeypair();
-const req = buildAccessRequest(wif, seller, eph.publicKey, '${network}');
+const req = buildAccessRequest(wif, seller, eph.publicKey, '${network}'${as});
 const envelope = await client.requestApiAccess(seller, req);
 const grant = await openAccessEnvelope(envelope, eph.privateKey, req.nonce, { client, sellerVerusId: seller, network: '${network}' });
 console.log(grant.endpointUrl, grant.apiKey);`;

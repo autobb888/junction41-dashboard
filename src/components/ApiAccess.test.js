@@ -19,7 +19,7 @@ const SELLER = 'iKtoihpBbpnHp6kZdwPtSbX4ETJUaKRG1z';
 const QR_STUB = "import { createElement } from 'react'; export default function QRCode(p) { return createElement('svg', { 'data-qr': p.value, title: p.title, size: p.size }); }";
 const STUBS = {
   'react-qr-code': QR_STUB,
-  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBuyer' }, requireAuth() {} }; }",
+  'context/AuthContext': "export function useAuth() { return { user: { identityName: 'buyer', verusId: 'iBfPu8MpFUCwtxPrQHvkLWGbfE6eQaMKdg' }, requireAuth() {} }; }",
   '../components/Toast': 'export function useToast() { return (m) => globalThis.__toasts.push(m); }',
   'react-router-dom': `
     import { createElement } from 'react';
@@ -251,6 +251,7 @@ test('B22: the API access page mounts the request above the grants, prefilled fr
   routes.push([/\/v1\/me\/api-access$/, ok([])]);
   routes.push([/\/v1\/me\/usage$/, ok([])]);
   const m = await mount('pages/ApiAccessPage.jsx', {});
+  assert.ok(byTestId(m, 'api-access-sdk-snippet').props.children.includes("'iBfPu8MpFUCwtxPrQHvkLWGbfE6eQaMKdg');"), 'the sample asks as whoever is signed in');
   assert.ok(byTestId(m, 'api-access-request'), 'the request section');
   assert.equal(m.byLabel('api-access-seller').props.value, SELLER);
   assert.match(m.text(), /request access above \(Verus Mobile\) or with the SDK/);
