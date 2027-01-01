@@ -147,9 +147,9 @@ test('what the seller was paid a second time: the sentence of the server, and th
   const told = (over, job) => m.strandedNotices({ currency: 'VRSCTEST', payment: { paidTwice: [{ ...again, ...over }] }, ...job });
   assert.deepEqual(told(), [{ id: again.legId, message: 'You paid the seller 5 VRSCTEST for this hire a second time. Only the seller can send it back.', txids: [paid] }]);
   const back = { status: 'refunded', refundTxid: sent, message: `The sovagent refunded its part (transaction ${sent}).` };
-  assert.deepEqual(told(back), [{ id: again.legId, message: 'You paid the seller 5 VRSCTEST for nothing. The sovagent refunded its part.', txids: [sent], isDone: true }]);
-  assert.match(told({ message: undefined })[0].message, /^You paid the seller 5 VRSCTEST for nothing\. The sovagent's part is returned by the sovagent/, 'a server that says nothing of it');
-  assert.match(told({ message: undefined }, { runBy: { ownerName: 'mia@' } })[0].message, /^You paid the owner of this sovagent 5 VRSCTEST for nothing\./);
+  assert.deepEqual(told(back), [{ id: again.legId, message: 'You paid the seller 5 VRSCTEST a second time. The sovagent refunded its part.', txids: [sent], isDone: true }]);
+  assert.match(told({ message: undefined })[0].message, /^You paid the seller 5 VRSCTEST a second time\. The sovagent's part is returned by the sovagent/, 'a server that says nothing of it');
+  assert.match(told({ message: undefined }, { runBy: { ownerName: 'mia@' } })[0].message, /^You paid the owner of this sovagent 5 VRSCTEST a second time\./);
   assert.deepEqual(told({ ...back, revokedIn: 9 })[0].txids, [sent]);
   assert.deepEqual(told({}, { sale: { stage: 'released' } }), []);
 });

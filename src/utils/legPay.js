@@ -198,7 +198,7 @@ function cameForNothing(job, p) {
   const sum = `${amountText(p.amount)} ${job.currency ?? ''}`;
   // A sentence that names the payment says what came; one about the refund alone doesn't.
   const came = p.revokedIn ? wentToRevoked(p, job.currency, job.runBy) : isTxid(p.txid) && words.includes(p.txid) ? ''
-    : p.part === 'fee' ? `${sum} came for nothing.` : `You paid ${payeeUnnamed(job.runBy, 'the seller')} ${sum} for nothing.`;
+    : p.part === 'fee' ? `${sum} came for nothing.` : `You paid ${payeeUnnamed(job.runBy, 'the seller')} ${sum} a second time.`;
   return {
     id: p.part === 'fee' ? `${p.legId ?? 'fee'} ${p.txid}` : p.legId ?? p.txid,
     message: `${came} ${words ? unnumbered(words, p.txid, p.refundTxid) : strandedReturn(job.runBy)}`.trim(),
