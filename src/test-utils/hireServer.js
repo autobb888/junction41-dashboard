@@ -256,6 +256,8 @@ export function hireServer({ person, now, listings = {}, known = [] }) {
       deadline: field('Deadline') === '-' ? null : new Date(Number(field('Deadline')) * 1000).toISOString(),
       terms: hire.terms, hire: { text: line, signature: hire.signature, form: 'signdata' }, signatures: { completion: hire.yes ?? null }, timestamps: { created: hire.times.requested, requested: hire.times.requested, accepted: hire.times.accepted ?? null, delivered: hire.status === 'delivered' ? hire.times.delivered : null },
       ...(hire.sale && { sale: { kind: null, sale: null, sealTo: null, edition: null, editionSha256: null, buy: null, rows: null, bytes: null, price: null, hire: null, ...hire.sale } }),
+      // A rented computer runs until its time to complain is over.
+      ...(hire.seller.serviceType === 'gpu-rental' && hire.status === 'delivered' && { reviewWindowExpiresAt: new Date(Date.parse(hire.times.delivered) + 24 * 3_600_000).toISOString() }),
       payment: { address: hire.accept ? field('PayTo') : null, feeAmount: Number(field('Fee').split(' ')[0]), platformFeeAddress: FEE_R, verified: Boolean(hire.isPaid), status: hire.isPaid ? 'confirmed' : null, ...payment },
       sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, last: hire.log.length, order: { packet, wrap, buyerJobKey, buyerSigKey }, accept: hire.accept ?? null, delivery: hire.delivered ?? null }, ...more,
     });

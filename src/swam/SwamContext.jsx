@@ -2,11 +2,12 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import { readSoon } from '../utils/said';
-import { projectFromJob } from './project';
+import { projectFromJob, runsUntil } from './project';
 import { browserStorage, closeTab, loadTabs, nextActive, openTab, saveTabs, syncTabs } from './tabs';
 
 const SwamContext = createContext(null);
 const REFRESH_GAP_MS = 10_000;
+const LONGEST_WAIT_MS = 2 ** 31 - 1; // a timer of a browser goes off at once for anything longer
 
 const blank = (me) => ({
   me, status: 'idle', jobs: [], listReads: 0, extras: {}, activeId: null, pendingOpen: null,
@@ -20,6 +21,19 @@ const withText = (row, jobs) => {
   return known?.text && row.terms && row.terms.text === undefined && row.terms.sha256 === known.sha256 ? { ...row, terms: known } : row;
 };
 const withJob = (jobs, job) => (jobs.some((j) => j.id === job.id) ? jobs.map((j) => (j.id === job.id ? job : j)) : [job, ...jobs]);
+
+/** Counts up when the next of the rented computers in `jobs` has run out: what its hire waits on changes then, and nobody has to read it again for that. */
+function useRunOut(jobs) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(...jobs.map(runsUntil).filter((end) => end > now));
+    if (next === Infinity) return undefined;
+    const timer = setTimeout(() => setCount((n) => n + 1), Math.min(next - now, LONGEST_WAIT_MS));
+    return () => clearTimeout(timer);
+  }, [jobs, count]);
+  return count;
+}
 
 /** The state with `id` opened as a tab, or waiting for you to close one when there are ten. */
 function opened(s, id) {
@@ -181,9 +195,10 @@ export function SwamProvider({ children }) {
   }, [refresh]);
 
   const { jobs, extras } = state;
+  const ranOut = useRunOut(jobs);
   const projects = useMemo(
     () => jobs.map((j) => projectFromJob(j, extras[j.id])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
-    [jobs, extras],
+    [jobs, extras, ranOut], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const jobsById = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, j])), [jobs]);
   const sync = useMemo(() => syncTabs(projects, state.tabs), [projects, state.tabs]);

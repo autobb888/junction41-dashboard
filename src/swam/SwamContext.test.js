@@ -340,3 +340,24 @@ test('a server that never answers: the list, a project and the look for a review
     assert.deepEqual(await results, ['error', false]);
   } finally { globalThis.setTimeout = later; }
 });
+
+test('a rented computer whose time runs out while the page is open: that it waits for a word comes by itself, and no read is needed for it', async () => {
+  const rental = (id, left) => job(id, { status: 'delivered', serviceType: 'gpu-rental', reviewWindowExpiresAt: new Date(now + left).toISOString() });
+  const DAY = 24 * 3_600_000;
+  list = [rental('soon', 20), rental('later', 40 * DAY), job('c')];
+  const waits = [];
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...more) => { waits.push(ms ?? 0); return real(fn, ms, ...more); };
+  try {
+    await open();
+    const needs = (id) => swam().projects.find((p) => p.id === id).needs?.label ?? null;
+    assert.deepEqual([needs('soon'), needs('later')], [null, null]);
+    const reads = urls.length;
+    now += 21;
+    for (let i = 0; i < 50 && !needs('soon'); i++) await new Promise((r) => real(r, 10));
+    assert.deepEqual([needs('soon'), needs('later')], ['Confirm or dispute the delivery', null]);
+    assert.equal(urls.length, reads);
+    // A clock of a browser counts no further than 2^31 - 1 ms, and takes more for nothing at all.
+    assert.ok(waits.some((ms) => ms > DAY) && waits.every((ms) => ms <= 2_147_483_647), waits.join());
+  } finally { globalThis.setTimeout = real; }
+});

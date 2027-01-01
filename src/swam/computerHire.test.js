@@ -168,6 +168,25 @@ test('the yes to a rented computer is never one press: that it ends the rental i
   assert.match(text(), YES_ENDS);
 });
 
+test('while a computer runs nothing waits for its yes: the box is folded and the tab says nothing, until its time is over', async () => {
+  const CONFIRM = 'Confirm or dispute the delivery';
+  const needs = () => globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs;
+  const head = () => p.all((n) => n.type === 'button' && n.props['aria-controls'] === `actions-${p.hire.id}`)[0];
+  const says = () => [p.m.textOf(head()).trim(), head().props['aria-expanded']];
+  await rented('');
+  const before = says();
+  await p.seller.delivers(p.hire, await access());
+  await news();
+  assert.deepEqual([needs(), says()], [null, ['Actions', false]]);
+  assert.deepEqual(before, ['Actions', false], 'as it is with work in progress');
+  assert.match(text(), /Host ?box\.example\.org/);
+  p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() };
+  await news();
+  assert.equal(needs(), null);
+  await later(61_000);
+  assert.deepEqual([needs()?.label, says()], [CONFIRM, [CONFIRM, true]]);
+});
+
 test('more time for a computer that runs: the way to it stands on its page, by the button and by /time', async () => {
   await rented('');
   await p.seller.delivers(p.hire, await access());

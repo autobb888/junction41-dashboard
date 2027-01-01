@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RUN_BY } from '../test-utils/runBy.js';
-import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel } from './project.js';
+import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel, waitsOnYou } from './project.js';
 import { isDone } from './tabs.js';
 
 const job = (over = {}) => ({
@@ -56,13 +56,34 @@ test('needsYou: a failed payment can be paid once more, unless the retry is alre
   assert.equal(label({ ...failed, payment: { ...unpaid, awaitingConfirmation: true } }), null);
 });
 
-test('needsYou: delivery, rework, pause and half-paid time', () => {
-  assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
-  // A rented computer is delivered for all of its time, so what waits meanwhile isn't hidden behind that.
-  const runs = { status: 'delivered', serviceType: 'gpu-rental' };
+test('needsYou: a rented computer is delivered for as long as it runs, so its yes waits for nobody until its time is over', () => {
+  const rental = (left, over) => ({ status: 'delivered', serviceType: 'gpu-rental', reviewWindowExpiresAt: new Date(Date.now() + left).toISOString(), ...over });
+  const [runs, isOver] = [rental(60_000), rental(-1_000)];
+  assert.equal(label(runs), null);
+  assert.equal(projectFromJob(job(runs)).state, 'working');
+  assert.equal(waitsOnYou(projectFromJob(job(runs))), null);
+  // What does wait keeps its heading.
   assert.equal(label(runs, { extensionsToPay: 1 }), 'Pay for more time');
   assert.equal(label(runs, { extensionRequests: 1 }), 'Answer a request for more time');
-  assert.equal(label(runs), 'Confirm or dispute the delivery');
+  assert.equal(label({ ...runs, extensionsAwaitingConfirmation: [{ extensionId: 'e', legsRecorded: { agent: true, fee: false } }] }), 'Finish paying for more time');
+  assert.equal(label({ ...runs, status: 'paused', lifecycle: {} }), 'Resume the session');
+  assert.equal(label({ ...runs, status: 'disputed' }, { disputeAction: 'rework' }), 'Answer the rework offer');
+  assert.equal(projectFromJob(job({ ...runs, status: 'disputed' })).state, 'disputed');
+  // Its time is over: as with everything else.
+  for (const extra of [{}, { extensionRequests: 1 }]) assert.equal(label(isOver, extra), 'Confirm or dispute the delivery');
+  assert.equal(projectFromJob(job(isOver)).state, 'needs-you');
+  // Nothing says until when it runs.
+  for (const reviewWindowExpiresAt of [null, undefined, 'soon']) assert.equal(label({ ...runs, reviewWindowExpiresAt }), 'Confirm or dispute the delivery');
+  // While SovGuard is away the times of a hire stand still, and this one moves once it is back.
+  const away = (since) => ({ v: 2, sovguard: { toBuyer: 'j41', toSeller: null }, sovguardAway: { since, last: null, movedSeconds: 0 } });
+  assert.equal(label({ ...isOver, sealed: away(new Date(Date.now() - 60_000).toISOString()) }), null);
+  assert.equal(label({ ...isOver, sealed: away(null) }), 'Confirm or dispute the delivery');
+  // Nothing else has such a time.
+  assert.equal(label({ ...runs, serviceType: 'agent' }), 'Confirm or dispute the delivery');
+});
+
+test('needsYou: delivery, rework, pause and half-paid time', () => {
+  assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
   assert.equal(label({ status: 'delivered' }, { extensionsToPay: 1 }), 'Confirm or dispute the delivery');
   const rows = (datasetAnswer) => label({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' } }, { datasetAnswer });
   assert.equal(rows({ kind: 'counted' }), 'Open the rows, then confirm or dispute');

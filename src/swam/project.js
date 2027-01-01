@@ -8,10 +8,11 @@ import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
 import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
+import { parseDate } from '../utils/date.js';
 import { isSkill, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
-import { isRental, isSealed, readersOf } from '../utils/sealedHire.js';
+import { awayLine, isRental, isSealed, readersOf } from '../utils/sealedHire.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -38,6 +39,15 @@ function unpaidLeg(job) {
 }
 
 /**
+ * Until when a rented computer runs, in milliseconds, or null where nothing says it. It is delivered for all of its time, and its time to complain
+ * is that time. While Junction41's SovGuard is away it stands still.
+ */
+export function runsUntil(job) {
+  if (job.status !== 'delivered' || !isRental(job)) return null;
+  return awayLine(job)?.isNow ? Infinity : parseDate(job.reviewWindowExpiresAt)?.getTime() ?? null;
+}
+
+/**
  * What this job is waiting on the buyer for, or null. `extra` carries what the job itself does not say: requests that
  * arrive over the chat (in a sealed hire `isPriceAsked`), time asked for or agreed (JobActions reads those), the dispute's current step, whether promised work
  * is late (`isLate`), and the seller's count for a dataset hire.
@@ -53,8 +63,8 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
   if (leg === 'fee') return "Pay Junction41's fee";
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
-  const delivered = job.status === 'delivered' ? deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery' : null;
-  if (delivered && !isRental(job)) return delivered; // a rental is delivered for all of its time, so what waits meanwhile comes first
+  // A computer that runs waits for no yes: that would end it.
+  if (job.status === 'delivered' && !(runsUntil(job) > Date.now())) return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
@@ -65,7 +75,7 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';
   if (job.status === 'rework' && isLate) return 'Promised work is late'; // the buyer can complain again
-  return delivered;
+  return null;
 }
 
 /** Is it over without a result? An order for a dataset that wasn't paid in time reads `cancelled`, and can still be completed. */
