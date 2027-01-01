@@ -7,6 +7,7 @@ import { historyGroups, kindsIn } from './history';
 import { KIND_LABELS, projectFromJob, stateLabel, waitsOnYou } from './project';
 import { useSwam } from './SwamContext';
 import { isDone } from './tabs';
+import { useSold } from './useSold';
 import { useSellerName } from './useSellerName';
 import WarningBadge from '../components/WarningBadge';
 
@@ -40,12 +41,13 @@ export default function HistoryPage() {
   const [reading, setReading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState(null); // null: every kind
+  const sold = useSold(older);
 
   const all = useMemo(() => {
     const known = new Set(projects.map((p) => p.id));
-    return [...projects, ...older.filter((j) => !known.has(j.id)).map((j) => projectFromJob(j))]
+    return [...projects, ...older.filter((j) => !known.has(j.id)).map((j) => projectFromJob(j, { sold: sold[j.id] }))]
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  }, [projects, older]);
+  }, [projects, older, sold]);
 
   const kinds = kindsIn(all);
 

@@ -146,6 +146,23 @@ test('a skill is called one, and its files are looked at', async () => {
   assert.ok(all((n) => n.type === 'a' && n.props.download === 'tidy-notes.zip')[0]);
 });
 
+test('the tab and the map call a skill a skill, in the browser that ordered it and in one that opened it', async () => {
+  const kind = () => globalThis.__swam.projects[0].root.kind;
+  await bought('tidy-notes');
+  assert.equal(kind(), 'skill');
+  p.m.unmount();
+  const other = tinyIdb();
+  await p.page(other);
+  assert.equal(kind(), 'goods');
+  await press('Get your key');
+  await p.scan();
+  await p.later(3000);
+  assert.equal(kind(), 'skill');
+  p.m.unmount();
+  await p.page(other);
+  assert.equal(kind(), 'skill', 'and it is kept');
+});
+
 test('it isn\'t what was ordered: a dispute, and Junction41 gets to see the sale only if the person ticks that', async () => {
   const wrong = { content: new TextEncoder().encode('# Another\n') };
   await here('guide', undefined, wrong);

@@ -58,6 +58,9 @@ export default function ProjectSession({ projectId, visible, covered = false, pa
   const canWriteHere = isWritable(hire);
   useEffect(() => { if (isMineSealed) setExtra(projectId, { isWritable: canWriteHere }); }, [projectId, isMineSealed, canWriteHere, setExtra]);
 
+  const sold = hire?.sale?.kind;
+  useEffect(() => { if (sold) setExtra(projectId, { sold }); }, [projectId, sold, setExtra]);
+
   // A link that asks to pay (?action=pay). The panel itself waits for a fresh read of the job.
   const { openPayment } = session;
   useEffect(() => {

@@ -41,6 +41,7 @@ async function scan(one) {
   assert.equal((await one.ask('key')).is, 'here');
   return one;
 }
+const sold = (one) => one.ask('sold', { jobIds: [jobId, 'job-9'] });
 const withKey = async () => scan(await tab());
 const item = (datasetId) => ({ datasetId, isSkill: datasetId === 'tidy-notes', edition: seller.page(datasetId)?.edition });
 const which = (datasetId, question = WHOLE) => ({ serviceId: 'svc1', seller: seller.id, item: item(datasetId), question });
@@ -373,4 +374,20 @@ test('a sale has no work to send back and no more time to ask for', async () => 
   const { can } = await one.ask('steps', { jobId });
   assert.deepEqual([can.complete, can.dispute, can.time], [true, true, false]);
   await assert.rejects(one.ask('sendBack', { jobId, text: 'no' }), code('HIRE_NOT_NOW'));
+});
+
+test('what was bought is known in the browser that ordered it, and in another one from when it was opened there; Junction41 is asked nothing for it', async () => {
+  for (const [datasetId, kind] of [['tidy-notes', 'package'], ['movies', 'rows']]) {
+    await sells();
+    idb = tinyIdb();
+    const { one } = await ordered(datasetId);
+    const before = server.asked.length;
+    assert.deepEqual(await sold(one), { [jobId]: kind });
+    assert.equal(server.asked.length, before);
+    const other = await tab(tinyIdb());
+    assert.deepEqual(await sold(other), {});
+    await scan(other);
+    await other.ask('hire', { jobId, after: 0 });
+    assert.deepEqual(await sold(other), { [jobId]: kind });
+  }
 });

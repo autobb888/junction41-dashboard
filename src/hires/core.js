@@ -55,6 +55,7 @@ export function createCore({ loadRaw, network, enter = enterStore, locks = globa
     access: hires.access.look,
     accessFile: hires.access.openFile,
     openSale: hires.openSale,
+    sold: hires.sold,
     sendBack: hires.sendBack,
     end: hires.end,
     steps: hires.steps.look,

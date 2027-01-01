@@ -9,7 +9,7 @@ import { deliveryWords } from '../utils/datasetOpen.js';
 import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
 import { parseDate } from '../utils/date.js';
-import { isSkill, saidOf } from '../utils/goods.js';
+import { isSkill, isUntold, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 import { awayLine, isRental, isSealed, readersOf } from '../utils/sealedHire.js';
@@ -112,10 +112,15 @@ function nodeDataset(job) {
   return { id: terms.datasetId ?? null, asked: sale?.buy === 'whole' ? saidOf(sale, 'the whole dataset') : datasetQuestionText(terms), rows: sale?.rows || null };
 }
 
-export function projectFromJob(job, extra = {}) {
+/** Does a sealed order not say what it is for? Junction41 doesn't know whether that is data or a skill, and the browser in which it was ordered or opened does (useSold). */
+export const isUntoldSale = (job) => isSealed(job) && isSale(job) && isUntold(job.sale);
+
+/** `extra`: what the job itself doesn't say, as for needsYou, and `sold`, the kind of a sealed order for data or a skill where it is known here. */
+export function projectFromJob(given, extra = {}) {
+  const job = extra.sold && isUntoldSale(given) ? { ...given, sale: { ...given.sale, kind: extra.sold } } : given;
   const needs = needsYou(job, extra);
   const cost = { amount: job.amount, currency: job.currency };
-  const kind = isSkill(job.sale) ? 'skill' : nodeKind(job.serviceType);
+  const kind = isSkill(job.sale) ? 'skill' : isUntoldSale(job) ? 'goods' : nodeKind(job.serviceType);
   const stateName = isSale(job) ? saleView(job).title : owesRefund(job) ? 'Refund owed' : isDeclined(job) ? 'Declined' : null;
   const named = stateName && { stateName };
   return {
@@ -168,7 +173,7 @@ export function allNodes(project) {
   return [project.root, ...project.root.children];
 }
 
-export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', skill: 'Skill', compute: 'SovCompute', model: 'SovModel' };
+export const KIND_LABELS = { agent: 'SovAgent', data: 'SovData', skill: 'Skill', goods: 'SovData or skill', compute: 'SovCompute', model: 'SovModel' };
 const STATE_LABELS = { working: 'Working', 'needs-you': 'Waiting on you', disputed: 'Disputed', finished: 'Finished', cancelled: 'Cancelled', failed: 'Ended' };
 /** The state of a project or a node, in a word or two. An order for a dataset has the name of its stage. */
 export const stateLabel = ({ state, stateName }) => stateName ?? STATE_LABELS[state];

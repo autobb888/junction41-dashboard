@@ -133,3 +133,28 @@ test('with one kind there is nothing to choose; looking at one kind still offers
   await flush();
   assert.deepEqual(rows(m).map((r) => r.href), ['/swam/p0', '/swam/late']);
 });
+
+test('a skill that was ordered sealed is called one, in the list and among the kinds: this browser knows it, and Junction41 doesn\'t', async () => {
+  const asked = [];
+  globalThis.__askHires = async (type, { jobIds }) => { asked.push([type, [...jobIds].sort()]); return Object.fromEntries(Object.entries({ a: 'package', b: 'rows', old: 'package' }).filter(([id]) => jobIds.includes(id))); };
+  const sale = (id, n) => saleJob('released', { id, timestamps: { created: day(n), requested: day(n) }, sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null }, delivery: null }, sale: { kind: null, stage: 'released', deliveryNumber: 1 } });
+  const m = await history([sale('a', 0), sale('b', 1), sale('c', 2), ...Array.from({ length: 97 }, (_, i) => made(`p${i}`, 3 + i, { status: 'completed' })), sale('old', 200)]);
+  const said = () => Object.fromEntries(rows(m).filter(({ href }) => !/\/p\d/.test(href)).map(({ href, text }) => [href.slice(6), /(SovData or skill|SovData|Skill) from/.exec(text)?.[1]]));
+  assert.deepEqual(said(), { a: 'Skill', b: 'SovData', c: 'SovData or skill' });
+  const kinds = () => m.hosts().filter((n) => n.type === 'button' && n.props['aria-pressed'] !== undefined).map((n) => m.textOf(n));
+  assert.deepEqual(kinds(), ['All', 'SovAgent', 'SovData', 'Skill', 'SovData or skill']);
+  m.click(m.button('Skill'));
+  assert.deepEqual(rows(m).map((r) => r.href), ['/swam/a']);
+  m.click(m.button('All'));
+  m.click(m.button('Older'));
+  await flush();
+  assert.equal(said().old, 'Skill');
+  assert.deepEqual(asked, [['sold', ['a', 'b', 'c']], ['sold', ['old']]], 'each is asked for once');
+});
+
+test('without such an order this browser\'s worker is asked nothing', async () => {
+  let count = 0;
+  globalThis.__askHires = async () => { count += 1; return {}; };
+  await history([made('a', 0), saleJob('hired', { id: 'b' })]);
+  assert.equal(count, 0);
+});

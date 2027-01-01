@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { RUN_BY } from '../test-utils/runBy.js';
-import { allNodes, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel, waitsOnYou } from './project.js';
+import { allNodes, KIND_LABELS, needsYou, nodeKind, projectFromJob, projectTitle, stateLabel, waitsOnYou } from './project.js';
 import { isDone } from './tabs.js';
 
 const job = (over = {}) => ({
@@ -202,4 +202,14 @@ test('a hire whose refund is owed is not at work, and stays open until the money
     assert.equal(isDone(p), false, status);
   }
   assert.equal(stateLabel(projectFromJob(job({ status: 'resolved' }))), 'Finished');
+});
+
+test('a sealed order for data or a skill: Junction41 doesn\'t know which it is, and the browser in which it was ordered or opened does', () => {
+  const sealed = { serviceType: 'dataset', sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null } }, sale: { stage: 'hired', kind: null } };
+  const is = (extra, over = {}) => { const { root, readers } = projectFromJob(job({ ...sealed, ...over }), extra); return [root.kind, KIND_LABELS[root.kind], readers.kind]; };
+  assert.deepEqual(is({ sold: 'package' }), ['skill', 'Skill', 'sealed-skill']);
+  for (const sold of ['rows', 'file']) assert.deepEqual(is({ sold }), ['data', 'SovData', 'sealed-data'], sold);
+  assert.deepEqual(is(undefined).slice(0, 2), ['goods', 'SovData or skill'], 'not called one of the two by a guess');
+  assert.deepEqual(is({ sold: 'package' }, { sale: { stage: 'hired', kind: 'rows' } })[0], 'data', 'what Junction41 knows counts');
+  assert.equal(projectFromJob(job({ serviceType: 'dataset', sale: { stage: 'hired', kind: null } })).root.kind, 'data', 'of one that isn\'t sealed it would say a skill');
 });

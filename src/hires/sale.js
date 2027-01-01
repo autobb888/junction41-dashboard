@@ -118,5 +118,15 @@ export function createSales({ me, of }) {
     return { ...whatCame(content, { record, terms: is.at.hire.sale, check }), record, edition: record.edition, deliveryNumber };
   }
 
-  return { dueOf, shown, open };
+  /** What these hires are of data and skills, `{ [jobId]: 'rows' | 'file' | 'package' }`, as far as this browser knows: those that were ordered or opened in it. Nobody else is asked. */
+  async function sold({ jobIds }) {
+    const { store } = await me();
+    const known = await Promise.all(jobIds.map(async (jobId) => {
+      const saved = await store.get(`sale/${jobId}`);
+      return [jobId, saved && await store.unlock(saved).then((bytes) => fromBytes(bytes).record.kind, () => null)];
+    }));
+    return Object.fromEntries(known.filter(([, kind]) => kind));
+  }
+
+  return { dueOf, shown, open, sold };
 }

@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
 import { readSoon } from '../utils/said';
 import { projectFromJob, runsUntil } from './project';
+import { useSold } from './useSold';
 import { browserStorage, closeTab, loadTabs, nextActive, openTab, saveTabs, syncTabs } from './tabs';
 
 const SwamContext = createContext(null);
@@ -196,9 +197,10 @@ export function SwamProvider({ children }) {
 
   const { jobs, extras } = state;
   const ranOut = useRunOut(jobs);
+  const sold = useSold(jobs);
   const projects = useMemo(
-    () => jobs.map((j) => projectFromJob(j, extras[j.id])).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
-    [jobs, extras, ranOut], // eslint-disable-line react-hooks/exhaustive-deps
+    () => jobs.map((j) => projectFromJob(j, { sold: sold[j.id], ...extras[j.id] })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+    [jobs, extras, ranOut, sold], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const jobsById = useMemo(() => Object.fromEntries(jobs.map((j) => [j.id, j])), [jobs]);
   const sync = useMemo(() => syncTabs(projects, state.tabs), [projects, state.tabs]);

@@ -4,7 +4,7 @@
 export const isSkill = (of) => of?.kind === 'package';
 
 /** A sealed order doesn't tell Junction41 which it is, and then `kind` is null. Where the order is open here, agreedJob (hires/agreed.js) puts it there. */
-const isUntold = (of) => of?.kind === null;
+export const isUntold = (of) => of?.kind === null;
 
 const WORD = /(?<![\w@./-])([Dd])ata(?:set)?(?: or skill)?(?![\w@/-]|\.\w)/g;
 
