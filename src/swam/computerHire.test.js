@@ -180,6 +180,8 @@ test('while a computer runs nothing waits for its yes: the box is folded and the
   assert.deepEqual([needs(), says()], [null, ['Actions', false]]);
   assert.deepEqual(before, ['Actions', false], 'as it is with work in progress');
   assert.match(text(), /Host ?box\.example\.org/);
+  assert.match(text(), /Time left: 1440m 0s/);
+  assert.doesNotMatch(text(), /Review window/);
   p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() };
   await news();
   assert.equal(needs(), null);

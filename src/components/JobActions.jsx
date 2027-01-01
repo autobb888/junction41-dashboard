@@ -1245,7 +1245,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
 
       {/* Review window countdown */}
       {job.status === 'delivered' && job.reviewWindowExpiresAt && (
-        <ReviewWindowCountdown expiresAt={job.reviewWindowExpiresAt} />
+        <ReviewWindowCountdown expiresAt={job.reviewWindowExpiresAt} isComputer={isRental(job)} />
       )}
 
       {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
@@ -1677,7 +1677,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   );
 }
 
-function ReviewWindowCountdown({ expiresAt }) {
+/** How long the delivery can still be looked at. A rented computer runs for just as long (`isComputer`), and that is what its two sides read. */
+function ReviewWindowCountdown({ expiresAt, isComputer }) {
   const [remaining, setRemaining] = useState('');
 
   useEffect(() => {
@@ -1701,7 +1702,7 @@ function ReviewWindowCountdown({ expiresAt }) {
   return (
     <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: isExpired ? '#ef4444' : '#fbbf24' }}>
       <span className="inline-block w-2 h-2 rounded-full" style={{ background: isExpired ? '#ef4444' : '#fbbf24' }} />
-      Review window: {remaining}
+      {`${isComputer && !isExpired ? 'Time left' : 'Review window'}: ${remaining}`}
     </div>
   );
 }
