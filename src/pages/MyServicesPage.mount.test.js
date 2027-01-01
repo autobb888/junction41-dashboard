@@ -235,6 +235,15 @@ test('what the seller\'s dispatcher lacks is said on the page, in Junction41\'s 
   assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Retire'], 'the listings are as ever');
 });
 
+test('what keeps buyers from ordering stands out; anything else that the seller has to know is said plainly', async () => {
+  const say = (code, message = `About ${code}.`) => ({ code, version: null, needs: null, message });
+  const stops = ['DISPATCHER_TOO_OLD', 'DISPATCHER_VERSION_UNKNOWN', 'ORDERS_NOT_TAKEN', 'SEALED_KEY_MISSING'];
+  meta = { notices: [say('COMPLAINTS_UNANSWERED'), ...stops.map((code) => say(code)), say('DISPATCHER_TOO_OLD', 'And for data.'), say('toString')] };
+  const m = await mountPage();
+  const all = m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => [m.textOf(n), /amber/.test(n.props.className)]);
+  assert.deepEqual(all, [['About COMPLAINTS_UNANSWERED.', false], ...stops.map((code) => [`About ${code}.`, true]), ['And for data.', true], ['About toString.', false]]);
+});
+
 test('a listing whose datasets are sold as orders: the rule for bad data, and no word of an hour', async () => {
   const set = { id: 's-data', name: 'Datasets', price: 1, currency: 'VRSCTEST', status: 'active', serviceType: 'dataset', turnaround: null, source: 'chain', chainRemoved: false };
   listings = [...LISTINGS, set, { ...set, id: 's-old', name: 'Seller', status: 'inactive' }];

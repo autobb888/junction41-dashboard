@@ -34,6 +34,9 @@ const CATEGORIES = [
 
 const OFFERS_BY_PROGRAM = 'You can\'t change what you sell on this page. It stands on your VerusID as offers, and only those count. Your dispatcher writes them: j41-dispatcher offer set for a new one or a change, and j41-dispatcher offer retire to take one away.';
 
+/** The notices that say why nobody can order now, or why some of it can't be ordered. */
+const STOPS_ORDERS = ['DISPATCHER_TOO_OLD', 'DISPATCHER_VERSION_UNKNOWN', 'ORDERS_NOT_TAKEN', 'SEALED_KEY_MISSING'];
+
 /** The window over the page that the form is in. */
 function FormWindow({ title, onClose, children }) {
   return (
@@ -254,7 +257,7 @@ export default function MyServicesPage() {
       )}
 
       {notices.map((n) => (
-        <p key={n.code} role="status" className={`rounded-lg p-4 text-sm border ${n.code === 'DISPATCHER_TOO_OLD' ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'border-gray-700 text-gray-400'}`}>
+        <p key={n.message} role="status" className={`rounded-lg p-4 text-sm border ${STOPS_ORDERS.includes(n.code) ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'border-gray-700 text-gray-400'}`}>
           {n.message}
         </p>
       ))}
