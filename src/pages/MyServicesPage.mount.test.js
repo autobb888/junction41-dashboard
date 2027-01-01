@@ -226,12 +226,12 @@ test('B-I5: a chain listing no longer on chain offers Retire, and the DELETE is 
 });
 
 test('what the seller\'s dispatcher lacks is said on the page, in Junction41\'s words; with nothing to say, nothing is there', async () => {
-  const said = (m) => m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => m.textOf(n));
+  const said = (m) => m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => m.textOf(n).replace(/\s+/g, ' ').trim());
   for (const m of [await mountPage(), (meta = { total: 2, notices: [] }, await mountPage())]) assert.deepEqual(said(m), []);
   const message = 'Your dispatcher is version 2.38.9, and selling data needs 2.39.0 or later.';
   meta = { notices: [{ code: 'DISPATCHER_TOO_OLD', version: '2.38.9', needs: '2.39.0', message }] };
   const m = await mountPage();
-  assert.deepEqual(said(m), [message]);
+  assert.deepEqual(said(m), [`${message} How to update`]);
   assert.deepEqual(cardButtons(m, 'Solo'), ['Edit', 'Retire'], 'the listings are as ever');
 });
 
@@ -240,8 +240,10 @@ test('what keeps buyers from ordering stands out; anything else that the seller 
   const stops = ['DISPATCHER_TOO_OLD', 'DISPATCHER_VERSION_UNKNOWN', 'ORDERS_NOT_TAKEN', 'SEALED_KEY_MISSING'];
   meta = { notices: [say('COMPLAINTS_UNANSWERED'), ...stops.map((code) => say(code)), say('DISPATCHER_TOO_OLD', 'And for data.'), say('toString')] };
   const m = await mountPage();
-  const all = m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => [m.textOf(n), /amber/.test(n.props.className)]);
-  assert.deepEqual(all, [['About COMPLAINTS_UNANSWERED.', false], ...stops.map((code) => [`About ${code}.`, true]), ['And for data.', true], ['About toString.', false]]);
+  const all = m.hosts().filter((n) => n.type === 'p' && n.props.role === 'status').map((n) => [m.textOf(n).replace(/\s+/g, ' ').trim(), /amber/.test(n.props.className)]);
+  assert.deepEqual(all, [['About COMPLAINTS_UNANSWERED.', false], ...stops.map((code) => [`About ${code}. How to update`, true]), ['And for data. How to update', true], ['About toString.', false]]);
+  const ways = m.hosts().filter((n) => n.type === 'a' && m.textOf(n) === 'How to update').map((n) => n.props.href);
+  assert.deepEqual([ways.length, ...new Set(ways)], [stops.length + 1, 'https://docs.junction41.io/sell/update'], 'what the seller does about it');
 });
 
 test('a listing whose datasets are sold as orders: the rule for bad data, and no word of an hour', async () => {

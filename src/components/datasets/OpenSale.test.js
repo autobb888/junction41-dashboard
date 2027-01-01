@@ -734,6 +734,11 @@ test('a skill: the record is asked for as a skill, and the zip can be saved with
   assert.doesNotMatch(m.text(), /acts by itself|didn't say|withdrawn/);
 });
 
+test('a skill of one file is said as one', async () => {
+  const m = await openedSkill({ files: 1 });
+  assert.match(m.text(), /Its one file is the one on the seller's list\. Junction41 hasn't looked inside/);
+});
+
 test('what acts by itself stands in red, and what the seller did not say under it; a withdrawn one says so first', async () => {
   const acts = [{ code: 'RIGHTS', file: 'SKILL.md', line: 3, lastLine: 3, text: 'allowed-tools: Bash', programs: ['Claude Code'], message: 'The skill allows itself these tools. Known from Claude Code.' }];
   const m = await openedSkill({ acts, notSaid: ["Not in the seller's list: the website a.example, in get.py, line 2."], more: true }, { withdrawn: { reason: 'harmful', day: '2026-12-24', says: 'It was reported as harmful.' } });

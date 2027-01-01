@@ -23,7 +23,7 @@ export default function SkillFound({ found: { files, notSaid, acts, more }, with
   return (
     <div className="skill-found">
       {withdrawn && <p role="alert" className="dataset-problem">{`This skill was withdrawn on ${withdrawn.day}. ${withdrawn.says}`}</p>}
-      <p>{`${files === 1 ? 'Its one file is' : `Its ${files} files are`} the ones on the seller's list. ${SAYS.notLookedAt}`}</p>
+      <p>{`${files === 1 ? 'Its one file is the one' : `Its ${files} files are the ones`} on the seller's list. ${SAYS.notLookedAt}`}</p>
       {acts.length > 0 && (
         <section aria-label="What acts by itself" className="skill-acts">
           <h4>This acts by itself</h4>

@@ -259,6 +259,7 @@ export default function MyServicesPage() {
       {notices.map((n) => (
         <p key={n.message} role="status" className={`rounded-lg p-4 text-sm border ${STOPS_ORDERS.includes(n.code) ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'border-gray-700 text-gray-400'}`}>
           {n.message}
+          {STOPS_ORDERS.includes(n.code) && <>{' '}<a href="https://docs.junction41.io/sell/update" target="_blank" rel="noopener noreferrer" className="underline">How to update</a></>}
         </p>
       ))}
 
