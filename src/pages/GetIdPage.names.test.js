@@ -142,6 +142,9 @@ test('where the kind has a parent of its own the whole name says so before the c
   globalThis.setTimeout = realTimeout; // the page doesn't ask yet
   await go(m);
   assert.match(m.text(), /Junction41 registers alice\.sovdata@ for you, free\. It is for SovData/);
+  // Verus Mobile offers the VerusIDs it has beside the new one, and doesn't fill the name in.
+  assert.match(m.text(), /tap Request VerusID ?\. Don't choose a VerusID you already have/);
+  assert.match(m.text(), /leaves the name empty\. Type alice there, exactly like this/);
   assert.match(m.text(), /Look at the name on your phone before you approve\./);
   assert.doesNotMatch(m.text(), /Your phone shows|don't approve/, 'nothing is claimed about what stands on the phone');
 });

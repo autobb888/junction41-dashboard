@@ -540,12 +540,15 @@ export default function GetIdPage() {
         <div className="card !p-8">
           <h2 className="text-xl font-semibold text-white mb-2">📲 Step 3: Scan to Claim</h2>
           <p className="text-gray-300 mb-6">
-            Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong>, scan this QR code, and approve.
+            Open <strong>{walletProtocol === 'genreq' ? GENREQ_LABEL : 'an older wallet'}</strong> and scan this QR code.
             {' '}Junction41 registers <span className="font-mono text-verus-blue break-words">{shown.identity}</span> for you, free. It is for {KIND_LABEL[shown.kind]}.
           </p>
-          <p className="text-sm text-gray-400 mb-6">
-            Look at the name on your phone before you approve.
-          </p>
+          {/* Verus Mobile 1.1.1: AuthenticationRequestInfo.js (the button) and ProvisionIdentityForm.js (its name field starts empty). */}
+          <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-300 mb-6">
+            <li>On your phone, tap <strong>Request VerusID</strong>. Don&apos;t choose a VerusID you already have: that gives you no new name.</li>
+            <li>The phone leaves the name empty. Type <strong className="font-mono text-verus-blue break-words">{shown.identity.split('.')[0]}</strong> there, exactly like this.</li>
+            <li>Look at the name on your phone before you approve.</li>
+          </ol>
           {shown.now?.names.length > 1 ? <div className="mb-6"><NamesNow names={shown.now.names} /></div>
             : <NamesBeside main={shown.identity} names={shown.names} lead="The same approval also registers these for you. Your phone doesn't show them:" />}
 
