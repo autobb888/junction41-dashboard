@@ -1531,7 +1531,7 @@ button.swam-fold:hover { color: var(--text-primary); }
 .swam-notices { flex-shrink: 0; }
 .swam-notices:empty { display: none; }
 /* What scrolls goes away under a line, and not under the last words. */
-.swam-notices:not(:empty) { padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
+.swam-notices:has(> :not(:empty)) { padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
 .swam-notices > * { width: 100%; max-width: 840px; margin: 0 auto; }
 .swam-notices > p { padding: 8px 20px; font: 400 13px/1.6 var(--font-mono); color: var(--status-warning); }
 .swam-notices > p[data-tone='error'] { color: var(--status-error); }
