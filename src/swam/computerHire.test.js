@@ -180,13 +180,30 @@ test('while a computer runs nothing waits for its yes: the box is folded and the
   assert.deepEqual([needs(), says()], [null, ['Actions', false]]);
   assert.deepEqual(before, ['Actions', false], 'as it is with work in progress');
   assert.match(text(), /Host ?box\.example\.org/);
-  assert.match(text(), /Time left: 1440m 0s/);
+  assert.match(text(), /Time left: 1 day The seller/);
   assert.doesNotMatch(text(), /Review window/);
   p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() };
   await news();
   assert.equal(needs(), null);
   await later(61_000);
   assert.deepEqual([needs()?.label, says()], [CONFIRM, [CONFIRM, true]]);
+  assert.match(text(), /Review window: Expired/);
+});
+
+test('while SovGuard is away the time of a computer stands still: the page says that once, and counts nothing down', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  const { sealed } = await p.view();
+  const since = new Date(Date.now() - 60_000).toISOString();
+  p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 90_000).toISOString(), sealed: { ...sealed, sovguardAway: { since, last: null, movedSeconds: 0 } } };
+  await news();
+  const still = () => [text().match(/times of this hire stand still/g)?.length, /Time left|Review window/.test(text())];
+  assert.deepEqual(still(), [1, false]);
+  await later(91_000);
+  assert.deepEqual(still(), [1, false], 'nothing of it has expired');
+  p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 90_000).toISOString(), sealed: { ...sealed, sovguardAway: { since: null, last: { from: since, to: new Date(Date.now()).toISOString(), movedSeconds: 151 }, movedSeconds: 151 } } };
+  await news();
+  assert.match(text(), /Time left: 1 min 30 s/, 'it goes on once SovGuard is back');
 });
 
 test('more time for a computer that runs: the way to it stands on its page, by the button and by /time', async () => {

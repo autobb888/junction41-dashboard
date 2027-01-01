@@ -70,16 +70,21 @@ async function mountActions(props) {
 
 test('under a delivery stands how long is left: of the time to look at it, and of a rented computer how long it still runs', async () => {
   const left = (ms) => new Date(Date.now() + ms).toISOString();
-  const line = async (over) => (await mountActions({ job: job(over), onUpdate() {} })).text().match(/(?:Review window|Time left): (?:\d+m|Expired)/g);
+  const line = async (over) => (await mountActions({ job: job(over), onUpdate() {} })).text().match(/(?:Review window|Time left): (?:Expired|\d+ \w+(?: \d+ (?:h|min|s)\b)*)/g);
   const [runs, isOver] = [{ reviewWindowExpiresAt: left(90.5 * 60_000) }, { reviewWindowExpiresAt: left(-1_000) }];
-  assert.deepEqual(await line({ serviceType: 'gpu-rental', ...runs }), ['Time left: 90m']);
-  assert.deepEqual(await line({ serviceType: 'gpu-rental', sellerVerusId: 'iBuyer', buyerVerusId: 'iOther', ...runs }), ['Time left: 90m'], 'its seller too');
+  assert.deepEqual(await line({ serviceType: 'gpu-rental', ...runs }), ['Time left: 1 h 30 min']);
+  // A month in days, and seconds only in the last hour.
+  assert.deepEqual(await line({ serviceType: 'gpu-rental', reviewWindowExpiresAt: left((30 * 24 + 5) * 3_600_000 + 30_000) }), ['Time left: 30 days 5 h']);
+  assert.match((await line({ reviewWindowExpiresAt: left(10.5 * 60_000) }))[0], /^Review window: 10 min \d+ s$/);
+  assert.deepEqual(await line({ serviceType: 'gpu-rental', sellerVerusId: 'iBuyer', buyerVerusId: 'iOther', ...runs }), ['Time left: 1 h 30 min'], 'its seller too');
   // Once it is over there is no time left to speak of, and everything else has its time to look at it.
   assert.deepEqual(await line({ serviceType: 'gpu-rental', ...isOver }), ['Review window: Expired']);
   for (const serviceType of ['agent', 'api-endpoint', 'dataset', undefined]) {
-    assert.deepEqual(await line({ serviceType, ...runs }), ['Review window: 90m'], serviceType);
+    assert.deepEqual(await line({ serviceType, ...runs }), ['Review window: 1 h 30 min'], serviceType);
     assert.deepEqual(await line({ serviceType, ...isOver }), ['Review window: Expired'], serviceType);
   }
+  // No time that can be read: no line.
+  for (const reviewWindowExpiresAt of ['soon', null]) assert.equal((await mountActions({ job: job({ reviewWindowExpiresAt }), onUpdate() {} })).text().match(/Review window|NaN/), null);
 });
 
 test('delivered and in progress: the buyer sees "Confirm with Verus Mobile"; the seller and other statuses do not', async () => {

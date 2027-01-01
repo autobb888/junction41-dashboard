@@ -308,6 +308,12 @@ test('while SovGuard was away', async () => {
   assert.match(said(m), /SovGuard was away from .* to .*\. The times of this hire moved by 20 min\./);
   const now = await open(sealedJob({}, { sovguardAway: { since: at(0), last: null, movedSeconds: 0 } }));
   assert.match(said(now), /went away on .*stand still/);
+  // What was delivered is looked at for just as long, and no clock runs meanwhile.
+  const over = { status: 'delivered', reviewWindowExpiresAt: at(50) };
+  const delivered = said(await open(sealedJob(over, { sovguardAway: { since: at(0), last: null, movedSeconds: 0 } })));
+  assert.equal(count(delivered, 'stand still'), 1);
+  assert.doesNotMatch(delivered, /Review window/);
+  assert.match(said(await open(sealedJob(over))), /Review window: 20 min/);
 });
 
 test('once the texts are removed the page says that, and asks for nothing', async () => {

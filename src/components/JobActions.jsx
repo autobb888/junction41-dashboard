@@ -38,7 +38,8 @@ import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearN
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
-import { isRental, isSealed, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { parseDate } from '../utils/date';
+import { awayLine, isRental, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
@@ -635,6 +636,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const note = isOpenHere ? openNote(job, hire) : bySteps ? null : sealedNote(job, isBuyer);
   const canReject = job.status === 'delivered' && (!sealed || (isWritable(hire) && Boolean(hire.delivery) && !hire.delivery.code));
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
+  // While SovGuard is away the times of the hire stand still. The page says that already (SovguardAway), so nothing is counted down.
+  const lookUntil = job.status === 'delivered' && !awayLine(job)?.isNow ? parseDate(job.reviewWindowExpiresAt) : null;
   const reworkPay = isMineSealed ? null : reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
   const pausedPanel = pausedSessionPanel(job);
@@ -1243,10 +1246,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         </button>
       )}
 
-      {/* Review window countdown */}
-      {job.status === 'delivered' && job.reviewWindowExpiresAt && (
-        <ReviewWindowCountdown expiresAt={job.reviewWindowExpiresAt} isComputer={isRental(job)} />
-      )}
+      {lookUntil && <TimeLeft until={lookUntil} isComputer={isRental(job)} />}
 
       {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
       {isSeller && owesRefund(job) && <RefundPayPanel job={job} onRecorded={() => onUpdate?.()} />}
@@ -1678,31 +1678,18 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
 }
 
 /** How long the delivery can still be looked at. A rented computer runs for just as long (`isComputer`), and that is what its two sides read. */
-function ReviewWindowCountdown({ expiresAt, isComputer }) {
-  const [remaining, setRemaining] = useState('');
-
+function TimeLeft({ until, isComputer }) {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    function tick() {
-      const diff = new Date(expiresAt).getTime() - Date.now();
-      if (diff <= 0) {
-        setRemaining('Expired');
-        return;
-      }
-      const mins = Math.floor(diff / 60000);
-      const secs = Math.floor((diff % 60000) / 1000);
-      setRemaining(`${mins}m ${secs}s`);
-    }
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [expiresAt]);
-
-  const isExpired = remaining === 'Expired';
-
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = until.getTime() - now;
+  const isOver = left <= 0;
   return (
-    <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: isExpired ? '#ef4444' : '#fbbf24' }}>
-      <span className="inline-block w-2 h-2 rounded-full" style={{ background: isExpired ? '#ef4444' : '#fbbf24' }} />
-      {`${isComputer && !isExpired ? 'Time left' : 'Review window'}: ${remaining}`}
+    <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: isOver ? '#ef4444' : '#fbbf24' }}>
+      <span className="inline-block w-2 h-2 rounded-full" style={{ background: isOver ? '#ef4444' : '#fbbf24' }} />
+      {isOver ? 'Review window: Expired' : `${isComputer ? 'Time left' : 'Review window'}: ${lengthOf(Math.floor(left / 1000))}`}
     </div>
   );
 }

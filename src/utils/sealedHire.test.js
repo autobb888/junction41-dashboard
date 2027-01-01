@@ -40,7 +40,7 @@ test('a sealed hire is named by its listing, in words of ours', () => {
 });
 
 test('a length of time', () => {
-  for (const [s, words] of [[0, '0 s'], [59, '59 s'], [95, '1 min 35 s'], [120, '2 min'], [3600, '1 h'], [7260, '2 h 1 min'], [90061, '25 h 1 min']]) assert.equal(lengthOf(s), words);
+  for (const [s, words] of [[0, '0 s'], [59, '59 s'], [95, '1 min 35 s'], [120, '2 min'], [3600, '1 h'], [3599, '59 min 59 s'], [3661, '1 h 1 min'], [7260, '2 h 1 min'], [86_399, '23 h 59 min'], [86_400, '1 day'], [90_061, '1 day 1 h 1 min'], [30 * 86_400 + 120, '30 days 2 min']]) assert.equal(lengthOf(s), words);
   for (const bad of [null, undefined, NaN, -1, '5', Infinity]) assert.equal(lengthOf(bad), '');
 });
 

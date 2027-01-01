@@ -71,12 +71,13 @@ export function sealedTitle(job) {
   return listing ? `${TITLE}: ${listing}` : TITLE;
 }
 
+/** In days, hours and minutes: "1 day 2 h 5 min". Seconds only below an hour. '' for what is no length. */
 export function lengthOf(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '';
   const s = Math.round(seconds);
-  if (s < 3600) return [s >= 60 && `${Math.floor(s / 60)} min`, (s % 60 || s < 60) && `${s % 60} s`].filter(Boolean).join(' ');
-  const minutes = Math.floor((s % 3600) / 60);
-  return `${Math.floor(s / 3600)} h${minutes ? ` ${minutes} min` : ''}`;
+  const [days, hours, minutes] = [Math.floor(s / 86_400), Math.floor((s % 86_400) / 3600), Math.floor((s % 3600) / 60)];
+  const parts = [days && `${days} ${days === 1 ? 'day' : 'days'}`, hours && `${hours} h`, minutes && `${minutes} min`, s < 3600 && s % 60 && `${s % 60} s`];
+  return parts.filter(Boolean).join(' ') || '0 s';
 }
 
 /** While Junction41's SovGuard is away, and after it: { text, isNow }, or null. */
