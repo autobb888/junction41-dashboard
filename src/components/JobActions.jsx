@@ -645,6 +645,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const owes = { agent: !job.payment?.txid && !seen.agent, fee: !job.payment?.platformFeeTxid && !seen.fee };
   /** Parts of that payment which stand in place of a panel for them: nobody is asked for what is on its way. */
   const seenIn = { txid: [seen.agent], 'fee-txid': [seen.fee], 'combined-txid': [seen.agent, seen.fee] }[signPanel?.type]?.find(Boolean);
+  /** The same for what is on record: once it counts, it isn't among the seen ones any more. */
+  const isRecorded = Boolean({ txid: [job.payment?.txid], 'fee-txid': [job.payment?.platformFeeTxid], 'combined-txid': [job.payment?.txid, job.payment?.platformFeeTxid] }[signPanel?.type]?.some(Boolean));
   const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
@@ -742,6 +744,14 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     setSignPanel(null);
     setSignatureInput('');
   }, [job.status, payAgain, signPanel?.type]);
+
+  // Recorded while its panel stood open: after the seller's part comes the fee, and that panel knows itself what is on its way or on record.
+  useEffect(() => {
+    if (!isRecorded) return;
+    setSignPanel(signPanel.type === 'txid' ? { action: 'platform-fee', type: 'fee-txid' } : null);
+    setSignatureInput('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecorded, signPanel?.type]);
 
   // Auto-open payment panel when autoOpenPayment is set
   useEffect(() => {
@@ -1294,7 +1304,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         />
       )}
 
-      {seenIn && (
+      {seenIn && !isRecorded && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <p role="status" className="text-amber-400 text-xs">{seenText(seenIn)}</p>
           <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Close</button>
@@ -1302,7 +1312,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Agent Payment Panel */}
-      {signPanel && signPanel.type === 'txid' && !seenIn && (
+      {signPanel && signPanel.type === 'txid' && !seenIn && !isRecorded && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
             <h4 className="text-white font-medium text-sm">Step 1: Pay {payee}</h4>
@@ -1360,7 +1370,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Platform Fee Panel */}
-      {signPanel && signPanel.type === 'fee-txid' && !seenIn && (
+      {signPanel && signPanel.type === 'fee-txid' && !seenIn && !isRecorded && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
             <h4 className="text-white font-medium text-sm">Step 2: Pay Junction41's fee</h4>
@@ -1445,7 +1455,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Combined Payment Panel (single TX for both agent + fee) */}
-      {signPanel && signPanel.type === 'combined-txid' && !seenIn && (
+      {signPanel && signPanel.type === 'combined-txid' && !seenIn && !isRecorded && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Pay in One Transaction (desktop / CLI)</h4>
           <p className="text-gray-400 text-xs">

@@ -545,6 +545,45 @@ test('the hire itself: one part seen, and only the other one is asked for, also 
   }
 });
 
+test('the hire itself, a panel that stands open while its part is recorded: it asks for that part no more, and only for the other one if that is owed', async () => {
+  route(/\/payment-qr\?/, QR);
+  const at = (payment, over) => job({ status: 'accepted', payment: { verified: false, ...payment }, ...over });
+  const fields = (m) => m.hosts().filter((n) => n.type === 'input');
+  const open = async (name, payment) => {
+    const m = await mountActions({ job: at(payment) });
+    if (name === 'by hand') m.click(m.button('Scan QR to Pay'));
+    m.click(m.button({ 'by hand': /Enter txids manually/, command: 'Pay All in One TX', fee: /^\s*Pay Junction41's fee/ }[name]));
+    await flush();
+    return m;
+  };
+  const then = async (m, ...jobs) => { for (const one of jobs) { calls = []; m.rerender({ job: one, onUpdate() {} }); await flush(); } };
+
+  for (const [what, ...between] of [['seen first', at({}, seenOn('hire:j1', 'labour'))], ['never seen']]) {
+    const m = await open('by hand');
+    m.change(fields(m)[0], T1);
+    await then(m, ...between, at({ txid: T1 }));
+    assert.deepEqual([codesOn(m), qrCalls().filter((c) => !c.startsWith('type=fee'))], [1, []], what);
+    assert.match(m.text(), /Step 2: Pay Junction41's fee/, what);
+    assert.equal(fields(m)[0].props.value, '', `${what}: the number of the first payment doesn't stand in the field for the second`);
+  }
+
+  const none = await open('by hand');
+  await then(none, at({ txid: T1 }, seenOn('hire:j1', 'fee')));
+  assert.deepEqual([codesOn(none), fields(none).length], [0, 0], 'the fee is on its way');
+
+  const fee = await open('fee', { txid: T1 });
+  await then(fee, at({ txid: T1 }, seenOn('hire:j1', 'fee')), at({ txid: T1, platformFeeTxid: T2 }));
+  assert.deepEqual([codesOn(fee), fields(fee).length], [0, 0], 'both are on record');
+
+  for (const [payment, rest] of [[{ txid: T1 }, /^\s*Pay Junction41's fee/], [{ platformFeeTxid: T2 }, /^\s*Pay the sovagent/]]) {
+    const m = await open('command');
+    assert.ok(fields(m).length > 0, 'the panel is open');
+    await then(m, at(payment));
+    assert.deepEqual([codesOn(m), fields(m).length, /sendcurrency/.test(m.text())], [0, 0, false], String(rest));
+    assert.ok(m.button(rest), String(rest));
+  }
+});
+
 test('a part that was seen and then counted never shows its code in between, whichever answer comes first', async () => {
   const clock = globalThis.setInterval;
   const ticks = [];
