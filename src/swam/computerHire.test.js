@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { sellerKit } from '../test-utils/hireSeller.js';
 import { hirePage } from '../test-utils/hirePage.js';
+import { agree } from '../test-utils/hireSteps.js';
 import { tinyIdb } from '../test-utils/tinyIdb.js';
 
 const p = hirePage();
@@ -153,6 +154,7 @@ test('the yes to a rented computer is never one press: that it ends the rental i
   await press('Accept what you got');
   assert.match(text(), YES_ENDS);
   assert.doesNotMatch(text(), /stars/, 'within one brand there is no review');
+  assert.deepEqual(p.all((n) => /\bstars?$/.test(n.props['aria-label'] ?? '')), []);
   assert.deepEqual(p.server.asked.filter((a) => a.path.endsWith('/challenge') && JSON.parse(a.body).action === 'complete'), []);
   await press('Go on with your phone');
   assert.match(text(), /You accept what you got\./);
@@ -179,6 +181,10 @@ test('more time for a computer that runs: the way to it stands on its page, by t
   await later(5_000);
   assert.match(text(), /You asked for more time, for 2 VRSCTEST\. The seller hasn't answered yet\./);
   assert.match(text(), /Host ?box\.example\.org/, 'and the way in stays');
+  agree(p.hire, 'time', p.hire.extensions[0].id);
+  await later(10_000);
+  assert.match(text(), /More time was agreed\. It counts once you pay 2 VRSCTEST/);
+  assert.equal(globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs.label, 'Pay for more time', 'the time runs out while it isn\'t paid');
 });
 
 test('a computer that a program rented: its way in is with that program, and no page here will ever open it', async () => {

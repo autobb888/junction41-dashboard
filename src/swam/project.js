@@ -11,7 +11,7 @@ import { owesRefund } from '../utils/disputeNext.js';
 import { isSkill, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
-import { isSealed, readersOf } from '../utils/sealedHire.js';
+import { isRental, isSealed, readersOf } from '../utils/sealedHire.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -53,7 +53,8 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
   if (leg === 'fee') return "Pay Junction41's fee";
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
-  if (job.status === 'delivered') return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
+  const delivered = job.status === 'delivered' ? deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery' : null;
+  if (delivered && !isRental(job)) return delivered; // a rental is delivered for all of its time, so what waits meanwhile comes first
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
@@ -64,7 +65,7 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';
   if (job.status === 'rework' && isLate) return 'Promised work is late'; // the buyer can complain again
-  return null;
+  return delivered;
 }
 
 /** Is it over without a result? An order for a dataset that wasn't paid in time reads `cancelled`, and can still be completed. */

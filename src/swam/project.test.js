@@ -58,6 +58,12 @@ test('needsYou: a failed payment can be paid once more, unless the retry is alre
 
 test('needsYou: delivery, rework, pause and half-paid time', () => {
   assert.equal(label({ status: 'delivered' }), 'Confirm or dispute the delivery');
+  // A rented computer is delivered for all of its time, so what waits meanwhile isn't hidden behind that.
+  const runs = { status: 'delivered', serviceType: 'gpu-rental' };
+  assert.equal(label(runs, { extensionsToPay: 1 }), 'Pay for more time');
+  assert.equal(label(runs, { extensionRequests: 1 }), 'Answer a request for more time');
+  assert.equal(label(runs), 'Confirm or dispute the delivery');
+  assert.equal(label({ status: 'delivered' }, { extensionsToPay: 1 }), 'Confirm or dispute the delivery');
   const rows = (datasetAnswer) => label({ status: 'delivered', serviceType: 'dataset', datasetTerms: { v: 1, q: 'red' } }, { datasetAnswer });
   assert.equal(rows({ kind: 'counted' }), 'Open the rows, then confirm or dispute');
   assert.equal(rows({ kind: 'none' }), 'Confirm or dispute the delivery');
