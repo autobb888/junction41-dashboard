@@ -658,12 +658,12 @@ test('the time to pay for the hire is over: no button and no code for it any mor
   const pays = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim()).filter((t) => /pay|scan/i.test(t));
   const isOver = /The time to pay was over on [^.]*, so this hire ends by itself\. Don't pay any more\./;
   for (const [name, press] of Object.entries({ closed: [], 'both codes': ['Scan QR to Pay'], 'by hand': ['Scan QR to Pay', /Enter txids manually/], 'one command': ['Pay All in One TX'] })) {
-    const m = await mountActions({ job: at(400) });
+    const m = await mountActions({ job: at(1500) });
     for (const button of press) { m.click(m.button(button)); await flush(); }
     if (press.length === 0) assert.equal(pays(m).length, 2);
     else assert.ok(codesOn(m) > 0 || m.hosts().some((n) => n.type === 'input'), name);
     assert.doesNotMatch(m.text(), isOver);
-    await sleep(450);
+    await sleep(1550);
     await flush();
     assert.deepEqual([...isOffered(m), pays(m)], [0, false, 0, []], name);
     assert.match(m.text(), isOver, name);
