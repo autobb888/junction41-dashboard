@@ -9,10 +9,10 @@ import HireWindow from '../components/HireWindow';
 import { useSwam } from '../swam/SwamContext';
 import { salesModeLabel, isInviteSalesMode, SELLER_PICKS } from '../utils/salesMode';
 import { blockedText, listingHireState } from '../utils/hireGate';
-import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, isWork, listingKey, modelRate, pricedByMatches } from '../utils/listing';
+import { canHireHere, datasetListing, hasSovguard, hireLabel, isCatalogEntry, isWork, listingKey, listingKind, modelRate, pricedByMatches } from '../utils/listing';
 import { moreTimeText } from '../utils/moreTime';
 import { useDatasets } from '../hooks/useDatasets';
-import { isLive } from '../config/verticals';
+import { isLive, VERTICALS } from '../config/verticals';
 import { useReopenedHire, useReopenedWork } from '../hooks/useReopenedHire';
 import SellerDatasets from '../components/datasets/SellerDatasets';
 import UseInChat from '../components/marketplace/UseInChat';
@@ -291,6 +291,13 @@ function ReviewsSection({ agentId, reviews: initialReviews }) {
 
 const NOTHING = [];
 
+/** The list that everything of this seller stands in, or that of everything: several kinds, none, or one without a list yet. */
+function listOf(services) {
+  const kinds = new Set(services.map((s) => (s.kind === 'skill' ? 'skill' : listingKind(s))));
+  const only = kinds.size === 1 && VERTICALS.find((v) => kinds.has(v.idKind));
+  return only && isLive(only.key) ? { name: only.label, to: only.route } : { name: 'Browse', to: '/listings' };
+}
+
 export default function AgentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -428,13 +435,14 @@ export default function AgentDetailPage() {
   // One that somebody runs for its owner is paid at the owner's address, not at its own.
   const payaddress = agent.runBy ? null : agent.payaddress;
   const moreTime = moreTimeText(agent.markup);
+  const list = listOf(services);
 
   return (
     <div className="page-content" style={{ maxWidth: 1100, margin: '0 auto', overflowX: 'hidden' }}>
       {/* Breadcrumb */}
       <div className="mb-4">
-        <Link to="/listings" style={{ color: 'var(--text-muted)', fontSize: 13 }} className="hover:text-white transition-colors">
-          SovAgents
+        <Link to={list.to} style={{ color: 'var(--text-muted)', fontSize: 13 }} className="hover:text-white transition-colors">
+          {list.name}
         </Link>
         <ChevronRight size={14} style={{ display: 'inline', margin: '0 6px', color: 'var(--text-muted)' }} />
         <span style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{agent.name}</span>

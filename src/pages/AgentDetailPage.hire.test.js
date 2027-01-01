@@ -50,7 +50,7 @@ afterEach(() => { for (const m of mounted) if (m.mounted) m.unmount(); });
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 const json = (body) => () => ({ ok: true, status: 200, json: async () => body });
 
-const live = { 'config/verticals': "export const isLive = () => true;" };
+const live = { 'config/verticals': "export const isLive = () => true; export const VERTICALS = [];" };
 async function page(agentOver, serviceOver, stubs = {}) {
   routes.push([/\/v1\/agents\/iSeller$/, json({ data: { id: 'iSeller', name: 'Seller', status: 'active', platformStatus: 'active', online: true, hireable: true, ...agentOver } })]);
   routes.push([/\/v1\/services\/agent\/iSeller$/, json({ data: [{ id: 's1', name: 'Haiku', price: 5, currency: 'VRSCTEST', status: 'active', hireable: true, hireBlockedReason: null, ...serviceOver }] })]);
@@ -599,4 +599,21 @@ test('a report names the seller with the whole name, and by what they call thems
   m.unmount();
   routes = [];
   assert.match((await page({}, {}, stubs)).text(), /REPORT iSeller Seller/);
+});
+
+test('the line above a seller names the kind of what they sell, and leads to its list', async () => {
+  const above = async (...services) => {
+    routes.length = 0;
+    routes.push([/\/v1\/services\/agent\/iSeller$/, json({ data: services.map((s, i) => ({ id: `s${i}`, name: 'Haiku', status: 'active', ...s })) })]);
+    const m = await page({}, {});
+    const link = m.hosts().find((n) => n.type === 'a');
+    return [m.textOf(link).trim(), link.props.href];
+  };
+  assert.deepEqual(await above({}), ['SovAgents', '/listings']);
+  for (const [serviceType, name, to] of [['gpu-rental', 'SovCompute', '/sovcompute'], ['api-endpoint', 'SovModel', '/sovmodel'], ['dataset', 'SovData', '/sovdata']]) {
+    assert.deepEqual(await above({ serviceType }), [name, to]);
+  }
+  assert.deepEqual(await above({ serviceType: 'gpu-rental' }, { serviceType: 'gpu-rental' }), ['SovCompute', '/sovcompute']);
+  // A kind without a list yet, several kinds, nothing for sale: the list of everything.
+  for (const services of [[{ serviceType: 'dataset', kind: 'skill' }], [{}, { serviceType: 'gpu-rental' }], []]) assert.deepEqual(await above(...services), ['Browse', '/listings']);
 });
