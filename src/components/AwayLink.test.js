@@ -58,7 +58,7 @@ test('a seller of data: where the website is their program its address stands in
 const OWN = {
   'components/AwayLink.jsx': 'the link itself',
   'components/skills/FreeSkill.jsx': 'a button that leads to a file on the seller\'s computer; the host stands beside it',
-  'components/datasets/OpenSale.jsx': 'files that the browser made itself, to be saved',
+  'components/datasets/SaleParts.jsx': 'files that the browser made itself, to be saved',
   'components/packs/SoldPacks.jsx': 'the host is its whole text',
 };
 test('no page draws the link of somebody else in its own way', () => {
