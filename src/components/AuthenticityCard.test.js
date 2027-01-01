@@ -111,6 +111,8 @@ test('a scored snapshot: score, tier, tier copy from the figures, evidence, sign
   assert.match(text, /72 \/ 100/);
   assert.match(text, /Mixed/);
   assert.ok(text.includes(`A score of ${f.tiers.mixedMinScore} to ${f.tiers.mixedMaxScore}.`));
+  const high = await card({ state: 'ok', view: view({ seller: snap({ score: f.tiers.reputableMinScore, tier: 'mixed' }) }) });
+  assert.ok(high.text.includes(`A high score, but fewer than ${f.tiers.reputableMinPaidJobs} paid jobs so far.`), high.text);
   assert.match(text, /Paid jobs 12/);
   assert.doesNotMatch(text, /older reviews not shown/, 'truncated false says nothing');
   assert.doesNotMatch(text, /Partial:/);

@@ -201,6 +201,7 @@ test('the rented time is over: the page says so by itself, the way in is gone, a
   const commands = () => { p.type('/', p.all((n) => n.type === 'textarea')[0]); return text(); };
   assert.deepEqual(offered(), ['Ask for more time', 'Open a dispute', 'End the rental now'], 'what ends it stands last');
   assert.match(text(), /If something is wrong with it, write to the seller in the chat/);
+  assert.match(commands(), /confirm ?end the rental now/);
   await later(61_000);
   assert.deepEqual(offered(), ['Accept what you got']);
   assert.match(text(), /Your machine.*The rented time is over\. The computer is gone\./);
@@ -395,6 +396,7 @@ test('without the key it is said before the buttons, and for a command that goes
   p.m.unmount();
   await p.page();
   assert.match(text(), CLOSES);
+  assert.ok(button('End the rental now') && !button('Accept what you got'));
   await press('Open a dispute without words');
   assert.match(text(), CLOSES);
   await approve();
