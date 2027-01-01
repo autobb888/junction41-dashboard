@@ -2,6 +2,7 @@ import { useContext, useEffect, useState } from 'react';
 import { HireContext } from '../../context/HireContext';
 import { endedText, hireWords, isAlarm } from '../../hires/words';
 import { useTimeOver } from '../../hooks/useTimeOver';
+import { stillToPay, yesEndsRental } from '../../utils/rentalTime';
 import { useSealedSteps } from '../../hooks/useSealedSteps';
 import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
@@ -141,8 +142,9 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const isLocked = hire?.is === 'locked';
   const reasons = isOpen ? hire.items.filter(({ type, kind }) => type === 'step' || /_reason$|_response$/.test(kind)).length : 0;
   const isOver = useTimeOver(job);
-  const { can: byStatus, asked, asks, mine, answer, toPay, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
+  const { can: byStatus, asked, asks, mine, answer, toPay: agreed, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
   const can = isOver ? { complete: byStatus.complete } : byStatus;
+  const toPay = stillToPay(job, agreed);
   const [payingId, setPayingId] = useState(null);
   const [form, setForm] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
@@ -228,7 +230,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
       {request ? <StepRequest got={got} request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
-          : Form ? <Form job={job} takesReview={takesReview} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
+          : Form ? <Form job={job} endsRental={yesEndsRental(job, extensions)} takesReview={takesReview} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
             : isLocked ? <WithoutKey job={job} got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />
               : (
                 <>

@@ -6,12 +6,13 @@ import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
 import PaidDirectly from '../PaidDirectly';
 import { apiFetch } from '../../utils/api';
-import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice, legFee, legTotal } from '../../utils/legPay';
+import { extensionLegState, missingLeg, missingLegText, openFromRecorded, budgetPaymentFromInvoice, legFee, legTotal } from '../../utils/legPay';
 import { amountText, NATIVE_CURRENCY } from '../../utils/currency';
 import { payTo, WRONG_CODE } from '../../utils/payCode';
 import { payCommand } from '../../utils/payCommand';
 import { payeeOf } from '../../utils/payee';
 import { apiErrorMessage } from '../../utils/paymentState';
+import { halfPaidNow } from '../../utils/rentalTime';
 import { payGateJob } from '../../utils/extensionFlow';
 import { isSealed } from '../../utils/sealedHire';
 import { signMessageCommand } from '../../utils/shellQuote';
@@ -133,7 +134,7 @@ function Cards({ chat, job, user, onJobStatusChanged }) {
         </div>
       ))}
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens here on the leg still owed (no new request). */}
-      {isBuyer && !budgetPayment && halfPaidExtensions(job).map((e) => (
+      {isBuyer && !budgetPayment && halfPaidNow(job).map((e) => (
         <div key={e.extensionId} style={{ padding: '10px 12px', margin: '4px 0', borderRadius: 4, border: '1px solid var(--chat-line, #1a1a2e)', background: 'var(--chat-bar, #0f0f14)', fontFamily: 'inherit' }}>
           <div style={{ fontSize: 12, color: '#fbbf24', marginBottom: 6 }}>top-up of {e.amount} {job?.currency}: {missingLegText(e.legsRecorded, payee)}</div>
           {unknown ? <AddressUnknown className="text-xs text-amber-400" /> : <button

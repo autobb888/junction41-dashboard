@@ -34,19 +34,20 @@ import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import MoreTokens from './MoreTokens';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
+import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { parseDate } from '../utils/date';
 import { NOT_SENT_BACK } from '../utils/stepRefusals';
-import { awayLine, isRental, isRented, isSealed, lengthOf, overText, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { awayLine, isRental, isRented, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
 import { signer, useAskForTime } from '../hooks/useAskForTime';
 import { usePaidParts } from '../hooks/usePaidParts';
 import { useTimeOver } from '../hooks/useTimeOver';
+import { endText, halfPaidNow, lastNotAdded, stillToPay, yesEndsRental } from '../utils/rentalTime';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -667,7 +668,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // in-progress paid extension isn't stuck waiting on the dispatcher to approve.
   const pendingExts = !isMineSealed && ['in_progress', 'paused'].includes(job.status) ? extensions.filter((e) => e.status === 'pending' && e.requester !== user?.verusId) : [];
   // Agreed, and the buyer's to pay. `payingExtensionId` is one whose payment is already open in the chat's own card.
-  const agreedExts = isBuyer && !isMineSealed ? agreedExtensions(job, extensions).filter((e) => e.id !== payingExtensionId) : [];
+  const agreedExts = isBuyer && !isMineSealed ? stillToPay(job, agreedExtensions(job, extensions)).filter((e) => e.id !== payingExtensionId) : [];
+
+  const notAdded = isBuyer ? lastNotAdded(job, extensions) : null;
 
   // The swam manager keeps this mounted while a panel is open, and marks the tab while something waits for an answer.
   const panelOpen = Boolean(signPanel) || showDisputeModal || steps.panelOpen;
@@ -1022,7 +1025,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
         {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
-        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && isRental(job) && !isOver && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
+        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && yesEndsRental(job, extensions) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
         {isBuyer && !bySteps && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button
@@ -1090,7 +1093,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       </div>
 
       {/* Fix round 1 (I4): a half-paid extension or top-up reopens on the leg still owed (no new request). */}
-      {isBuyer && !isMineSealed && !signPanel && halfPaidExtensions(job).map((e) => (
+      {isBuyer && !isMineSealed && !signPanel && halfPaidNow(job).map((e) => (
         <div key={e.extensionId} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
           <p className="text-amber-400 text-xs mb-2">Extension of {e.amount} {job.currency}: {missingLegText(e.legsRecorded, payee)}</p>
           <button
@@ -1132,6 +1135,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           backend's message says how each part comes back (the sovagent's part from the sovagent, through its owner's
           approval; the platform fee from the platform). */}
       {isBuyer && strandedNotices(job).map((n) => <StrandedNotice key={n.id} notice={n} />)}
+      {notAdded && <p role="status" className="text-amber-400 text-xs mb-3">{`${notAdded.amount} ${job.currency} for more time: ${notAdded.text}`}</p>}
 
       {/* Fix round 1 (M2): a second payment for a part already paid (the same QR scanned twice). Not applied. */}
       {isBuyer && extraPaymentNotice(job) && (
@@ -1213,7 +1217,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
 
       {isBuyer && !isRented(job) && job.status === 'in_progress' && <CallSovagent jobId={job.id} />}
 
-      {isOver ? <p role="status" className="mt-3 text-xs text-amber-400">{overText(isBuyer)}</p> : lookUntil && <TimeLeft until={lookUntil} isComputer={isRental(job)} />}
+      {isOver ? <p role="status" className="mt-3 text-xs text-amber-400">{endText(job, isBuyer, extensions)}</p> : lookUntil && <TimeLeft until={lookUntil} isComputer={isRental(job)} />}
 
       {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
       {isSeller && owesRefund(job) && <RefundPayPanel job={job} onRecorded={() => onUpdate?.()} />}

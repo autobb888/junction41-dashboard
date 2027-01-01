@@ -4,7 +4,7 @@ import { toBuyer } from '../../utils/goods';
 import { MOST } from '../../utils/ruleNumbers';
 import { keyIsNeeded } from '../../utils/saleCheck';
 import { isSale } from '../../utils/saleStage';
-import { isRental, reviewHolds, STARS_ONLY, timeIsOver, YES_ENDS_RENTAL } from '../../utils/sealedHire';
+import { isRental, reviewHolds, STARS_ONLY, YES_ENDS_RENTAL } from '../../utils/sealedHire';
 import { ReviewReaders } from '../Readers';
 import SaleProof from '../datasets/SaleProof';
 import MoreTokens from '../MoreTokens';
@@ -39,14 +39,14 @@ const isAmount = (text) => /^\d+(?:\.\d{1,8})?$/.test(text) && Number(text) > 0;
 
 /** Each gives `onGo` the step for the phone. What was typed stays in `draft`, which the page has and nothing keeps. */
 /** The yes to what came, with a review if the buyer wants one and Junction41 takes one: the phone signs both with one scan. */
-export function Accept({ job, takesReview, draft, onDraft, onGo, onCancel }) {
+export function Accept({ job, endsRental, takesReview, draft, onDraft, onGo, onCancel }) {
   const { review } = draft;
   const rating = takesReview ? draft.rating : 0;
   const isPublic = reviewHolds(job) === 'public';
   const words = isPublic ? review.trim() : '';
   return (
     <Form canGo onGo={() => onGo({ action: 'complete', ...(rating > 0 && { review: { rating, words } }) })} onCancel={onCancel}>
-      {isRental(job) && !timeIsOver(job) && <p>{YES_ENDS_RENTAL}</p>}
+      {endsRental && <p>{YES_ENDS_RENTAL}</p>}
       <p>{`You can't take your yes back.${takesReview ? ' If you choose stars, one scan signs your yes and your review. Leave them empty to accept without one: you can still write it afterwards.' : ''}`}</p>
       {takesReview && <Stars value={rating} onChange={(n) => onDraft({ ...draft, rating: n })} />}
       {rating > 0 && (isPublic ? (

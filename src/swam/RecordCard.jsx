@@ -22,6 +22,7 @@ import { acceptText } from '../utils/acceptText';
 import { isSale, saleView } from '../utils/saleStage';
 import { isRental, isSealed } from '../utils/sealedHire';
 import { useTimeOver } from '../hooks/useTimeOver';
+import { requestText, TIME_COMING } from '../utils/rentalTime';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { linesShown } from '../utils/visibleText';
@@ -74,9 +75,9 @@ function endWords(job) {
 }
 
 /** A rented computer. The login of a sealed one is in the hire; Junction41 has only those of hires from before. */
-function Machine({ job, hire }) {
+function Machine({ job, hire, isTimeComing }) {
   const isOver = useTimeOver(job);
-  if (isOver) return <Result>The rented time is over. The computer is gone.</Result>;
+  if (isOver) return <Result>{isTimeComing ? TIME_COMING : 'The rented time is over. The computer is gone.'}</Result>;
   if (!isSealed(job)) return <GpuRentalAccess jobId={job.id} />;
   if (hire?.is === 'open') return <ComputerAccess job={job} hire={hire} />;
   return <Result>{hire?.byProgram ? 'The program that made this hire has the way in.' : 'The way in is sealed. It stands here once this hire is open in this browser.'}</Result>;
@@ -118,9 +119,9 @@ const STEPS = {
     what: e.reason,
     num: `${e.amount} ${job.currency}`,
     tone: e.status === 'paid' ? undefined : 'wait',
-    body: <Result>{e.status === 'paid' ? 'Paid' : e.agentTxid && e.feeTxid ? 'Paid. Waiting for the payment to confirm.' : 'Not paid yet'}</Result>,
+    body: <Result>{requestText(job, e)}</Result>,
   }),
-  machine: ({ job, hire }) => ({ verb: 'Your machine', body: <Machine job={job} hire={hire} /> }),
+  machine: ({ job, hire, card }) => ({ verb: 'Your machine', body: <Machine job={job} hire={hire} isTimeComing={card.isTimeComing} /> }),
   jailbox: ({ job }) => ({ verb: 'JailBox', what: 'work on files on your own computer', body: <WorkspacePanel job={job} /> }),
   delivered: ({ job, session, hire }) => ({
     verb: 'Delivered',

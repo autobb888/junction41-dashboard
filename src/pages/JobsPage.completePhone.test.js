@@ -137,4 +137,10 @@ test('the time to complain is over: the list offers the yes and no dispute, and 
       m.unmount();
     }
   }
+  routes = [];
+  const coming = await mountList('delivered', { serviceType: 'gpu-rental', reviewWindowExpiresAt: new Date(Date.now() - 60_000).toISOString(), extensionsAwaitingConfirmation: [{ extensionId: 'e', status: 'approved', legsRecorded: { agent: true, fee: true } }] });
+  assert.match(coming.text(), /Your payment for more time is on its way\. The rental goes on once it is confirmed\./);
+  assert.match(coming.text(), /Your yes ends the rental now/);
+  assert.doesNotMatch(coming.text(), /time is over\. If you do nothing/);
+  assert.ok(!buttons(coming).includes('Dispute'));
 });

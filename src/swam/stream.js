@@ -1,6 +1,7 @@
 // One project's conversation in time order: the messages, and the record cards between them (spec 2026-12-15 §9.2).
 // The order comes from stored times, never from the order the page happened to load.
 import { parseDate } from '../utils/date.js';
+import { isNotAdded, isTimeComing } from '../utils/rentalTime.js';
 import { isReworkExtension } from '../utils/reworkInvoice.js';
 import { isSale } from '../utils/saleStage.js';
 import { isRental, isSealed } from '../utils/sealedHire.js';
@@ -15,7 +16,7 @@ const JAILBOX_OPEN = ['in_progress', 'delivered', 'paused'];
 export function recordCards(job, { review = null, extensions = [] } = {}) {
   const t = job.timestamps || {};
   const cards = [];
-  const add = (when, type, at) => { if (when) cards.push({ id: type, type, at: at ?? null }); };
+  const add = (when, type, at, more) => { if (when) cards.push({ id: type, type, at: at ?? null, ...more }); };
   add(true, 'hired', t.requested ?? t.created);
   const reviewedAt = review?.createdAt ?? review?.created_at;
   if (isSale(job)) {
@@ -28,11 +29,11 @@ export function recordCards(job, { review = null, extensions = [] } = {}) {
   add(t.accepted, 'accepted', t.accepted);
   add(job.payment?.txid || job.payment?.platformFeeTxid, 'paid', t.accepted);
   add(job.session?.startedAt, 'started', job.session?.startedAt);
-  add(isRental(job) && RENTAL_OPEN(job).includes(job.status), 'machine', t.accepted);
+  add(isRental(job) && RENTAL_OPEN(job).includes(job.status), 'machine', t.accepted, isTimeComing(job, extensions) && { isTimeComing: true });
   add(job.serviceType !== 'dataset' && !isSealed(job) && job.seller?.workspaceCapable && JAILBOX_OPEN.includes(job.status), 'jailbox', t.accepted);
   // Only the time it was asked for is stored.
   for (const e of extensions) {
-    if (['approved', 'paid'].includes(e.status) && !isReworkExtension(e)) cards.push({ id: `more-time-${e.id}`, type: 'more-time', at: e.createdAt ?? null, extension: e });
+    if (isNotAdded(job, e) || (['approved', 'paid'].includes(e.status) && !isReworkExtension(e))) cards.push({ id: `more-time-${e.id}`, type: 'more-time', at: e.createdAt ?? null, extension: e });
   }
   add(t.delivered, 'delivered', t.delivered);
   add(job.serviceType === 'dataset', 'dataset', t.delivered);

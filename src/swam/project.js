@@ -11,6 +11,7 @@ import { owesRefund } from '../utils/disputeNext.js';
 import { parseDate } from '../utils/date.js';
 import { isSkill, isUntold, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
+import { isTimeComing } from '../utils/rentalTime.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 import { awayLine, gotText, isRental, isSealed, readersOf, timeIsOver } from '../utils/sealedHire.js';
 
@@ -65,6 +66,7 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
   // A computer that runs waits for no yes: that would end it.
   if (job.status === 'delivered' && !(runsUntil(job) > Date.now())) {
+    if (timeIsOver(job) && isTimeComing(job)) return null;
     return deliveryWords(job, datasetAnswer)?.label ?? (timeIsOver(job) ? `Accept ${gotText(job)}` : 'Confirm or dispute the delivery');
   }
   const rework = reworkPayment(job, true);

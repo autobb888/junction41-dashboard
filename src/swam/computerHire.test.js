@@ -269,6 +269,42 @@ test('more time for a computer that runs: the way to it stands on its page, by t
   assert.doesNotMatch(text(), /Waiting for|once you pay/, 'it was answered and paid');
 });
 
+test('more time was paid before the end and waits for its block: the page says that and not that the time is over, asks for no money, and goes on once it counts', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  const end = Date.now() + 60_000;
+  p.hire.view = { reviewWindowExpiresAt: new Date(end).toISOString() };
+  const more = p.hire.wants('time', p.hire.buyer, { amount: 2 });
+  agree(p.hire, 'time', more.id);
+  await news();
+  assert.match(text(), /Not paid yet/);
+  await later(61_000);
+  assert.match(text(), /Your machine.*Your payment for more time is on its way\. The rental goes on once it is confirmed\./);
+  assert.match(text(), /More time.*Paid\. Waiting for the payment to confirm\./);
+  assert.doesNotMatch(text(), /time is over|computer is gone|once you pay|Not paid yet/);
+  assert.ok(!p.all((n) => n.type === 'button').some((n) => /^Pay /.test(p.m.textOf(n).trim())), 'nobody is asked for money');
+  await press('Accept what you got');
+  assert.match(text(), YES_ENDS, 'there is time left that a yes would end');
+  await press('Cancel');
+  Object.assign(more, { status: 'paid', agentTxid: 'ab'.repeat(32), feeTxid: 'cd'.repeat(32) });
+  p.hire.view = { reviewWindowExpiresAt: new Date(end + 86_400_000).toISOString() };
+  await later(21_000); // no message says that a payment counts now
+  assert.match(text(), /Host ?box\.example\.org/);
+  assert.match(text(), /Time left/);
+  assert.doesNotMatch(text(), /on its way/);
+});
+
+test('no time came of it: the page says so, and that the money comes back', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() - 1_000).toISOString() };
+  p.hire.wants('time', p.hire.buyer, { amount: 2, status: 'expired', agentTxid: 'ab'.repeat(32) });
+  await news();
+  assert.match(text(), /More time.*No time was added\. What you paid for it comes back from the seller\./);
+  assert.match(text(), /The rented time is over\. The computer is gone\./);
+  assert.match(text(), /2 VRSCTEST for more time: No time was added\./, 'beside the buttons too, as on the page of the job');
+});
+
 test('a computer that a program rented: its way in is with that program, and no page here will ever open it', async () => {
   await rented('');
   await p.seller.delivers(p.hire, await access());

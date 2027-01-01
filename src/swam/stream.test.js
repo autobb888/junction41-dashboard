@@ -96,6 +96,9 @@ test('more time: at the time it was asked for, once it was agreed', () => {
   assert.deepEqual(cards(ext(), ext({ id: 'e2', status: 'paid' })).map((c) => c.id), ['more-time-e1', 'more-time-e2']);
   for (const status of ['pending', 'rejected', 'expired']) assert.deepEqual(cards(ext({ status })), [], status);
   assert.deepEqual(cards(ext({ kind: 'rework' })), []);
+  // Of a computer: what it says when no time came of it.
+  const ofComputer = (status) => recordCards(job({ serviceType: 'gpu-rental' }), { extensions: [ext({ status })] }).filter((c) => c.type === 'more-time').length;
+  assert.deepEqual(['expired', 'stranded', 'closed', 'pending', 'rejected'].map(ofComputer), [1, 1, 1, 0, 0]);
   assert.deepEqual(types(job()).includes('more-time'), false);
 });
 

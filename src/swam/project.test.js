@@ -80,6 +80,9 @@ test('needsYou: a rented computer is delivered for as long as it runs, so its ye
   // Its time is over: nobody can complain any more.
   for (const extra of [{}, { extensionRequests: 1 }]) assert.equal(label(isOver, extra), 'Accept what you got');
   assert.equal(label({ ...isOver, serviceType: 'agent' }), 'Accept the work');
+  const coming = { extensionsAwaitingConfirmation: [{ extensionId: 'e', status: 'approved', legsRecorded: { agent: true, fee: false } }] };
+  assert.equal(label({ ...isOver, ...coming }), null, 'more time is on its way: nobody is told to end it, or to pay');
+  assert.equal(label({ ...isOver, ...coming, serviceType: 'agent' }), 'Accept the work');
   assert.equal(projectFromJob(job(isOver)).state, 'needs-you');
   // Nothing says until when it runs.
   for (const reviewWindowExpiresAt of [null, undefined, 'soon']) assert.equal(label({ ...runs, reviewWindowExpiresAt }), 'Confirm or dispute the delivery');
