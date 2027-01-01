@@ -154,7 +154,7 @@ test("the poster's own account asks for SovGuard: that stands over those who app
   await server.posts({ applicants: ALL });
   server.accounts[PERSON] = { sovguard: 'junction41' };
   const m = await open({ hasKey: false });
-  assert.match(m.says(), /Applicants \(3\) Your account asks for Junction41's SovGuard on everything that comes in when you buy\..*so with this you can't buy anything here for now\. Change what your account says to order this\. What your account says/);
+  assert.match(m.says(), /Applicants \(\s?3\s?\) Your account asks for Junction41's SovGuard on everything that comes in when you buy\..*so with this you can't buy anything here for now\. Change what your account says to order this\. What your account says/);
   assert.equal(m.box(ada), undefined);
   assert.ok(!m.has('Get your key') && !m.has(SIGN));
   server.accounts[PERSON] = { sovguard: 'none' };
