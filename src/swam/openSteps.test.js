@@ -77,6 +77,19 @@ test('a payment for more time that waits for its first block: its code is gone w
   assert.match(text(), /Both payments are on their way\. This goes on by itself once they are confirmed\. Don't send them again\./);
 });
 
+test('a part that the hire has on record already, and the list of the requests not yet, is not asked for again', async () => {
+  await running();
+  const row = await p.seller.asks(p.hire, { amount: 1.5 });
+  agree(p.hire, 'time', row.id);
+  await news();
+  const has = (agent, fee) => { p.hire.view = { extensionsAwaitingConfirmation: [{ extensionId: row.id, amount: 1.5, status: 'approved', legsRecorded: { agent, fee } }] }; return news(); };
+  await has(true, false);
+  assert.ok(button("Pay Junction41's fee") && !button('Pay 1.5 VRSCTEST'));
+  await has(true, true);
+  assert.match(text(), /Both payments are on their way\./);
+  assert.ok(!button("Pay Junction41's fee"));
+});
+
 test('another amount than the seller wrote is not to be paid, and a second row for the same words is an alarm that stays', async () => {
   await running();
   const row = await p.seller.asks(p.hire, { amount: 1.5 });
@@ -114,6 +127,10 @@ test('work again for a price is paid by what the seller signed, and not by the b
   assert.deepEqual(codes(), await codesFor(150000000, 7500000));
   assert.deepEqual([asked('payment-qr'), asked('extension-invoice')], [[], []]);
   assert.doesNotMatch(text(), /\b9 VRSCTEST/);
+  await press('Close');
+  p.hire.view.reworkInvoice.legsRecorded = { agent: true, fee: false };
+  await news();
+  assert.match(text(), /We see your payment\. The work begins once you have paid 0\.075 VRSCTEST to Junction41 too\./, 'the hire knows it before the list of the requests');
 });
 
 test('a request that waits and a payment that is half there are not shown as Junction41 tells them', async () => {

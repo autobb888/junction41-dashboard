@@ -1,4 +1,4 @@
-import { legKey, seenForLeg } from './legPay.js';
+import { legKey, recordedOf, seenForLeg } from './legPay.js';
 import { isPaymentHeld } from './paymentState.js';
 import { isReworkExtension } from './reworkInvoice.js';
 
@@ -26,7 +26,8 @@ export const takesExtensionPay = (job) => CAN_PAY_EXTENSION.includes(job?.status
 export function agreedExtensions(job, extensions) {
   if (!job || !takesExtensionPay(job) || isPaymentHeld(job)) return [];
   return extensions.filter((e) => {
-    if (!extensionPayable(e.status) || isReworkExtension(e) || e.agentTxid || e.feeTxid) return false;
+    const recorded = recordedOf(job, e.id);
+    if (!extensionPayable(e.status) || isReworkExtension(e) || e.agentTxid || e.feeTxid || recorded.agent || recorded.fee) return false;
     const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));
     return !(seen.agent && seen.fee);
   });

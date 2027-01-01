@@ -274,8 +274,8 @@ export function seenForLeg(job, key) {
 /** Is this part on its way? `part`: one of seenForLeg. A payment that fits another order as well may be for that one. */
 export const isComing = (part) => Boolean(part) && !part.isUnclear;
 
-/** What the hire itself has on record of this request for more time, { agent, fee }: it is often read again before the list of the requests is. */
-export const recordedOf = (job, id) => (Array.isArray(job?.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : []).find((e) => e?.extensionId === id)?.legsRecorded ?? {};
+/** What the hire itself has on record of this request for more time, or of work done again, { agent, fee }: it is often read again before the list of the requests is. */
+export const recordedOf = (job, id) => [...(Array.isArray(job?.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : []), job?.reworkInvoice].find((e) => e && e.extensionId === id)?.legsRecorded ?? {};
 
 /** What stands in the place of its code. */
 export function seenText({ confirmations, required, isUnclear }) {

@@ -745,6 +745,15 @@ test('a tab that comes to the front again looks at once: what was paid in anothe
   assert.equal(listeners.size, 0);
 });
 
+test('the hire says that one part of more time is on record, and the list of the requests doesn\'t yet: only the other part is offered, once', async () => {
+  route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', amount: 2, status: 'approved', agentTxid: null, feeTxid: null }]), 'GET');
+  const m = await mountActions({ job: job(seenOn('ext:e1', 'labour')) });
+  assert.match(m.text(), /It counts once you have paid Junction41's fee too\./);
+  m.rerender({ job: job({ extensionsAwaitingConfirmation: [{ extensionId: 'e1', amount: 2, status: 'approved', legsRecorded: { agent: true, fee: false } }] }), onUpdate() {} });
+  await flush();
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim()).filter((t) => /^Pay/.test(t)), ["Pay Junction41's fee"]);
+});
+
 test('the first look of a panel reads what is on record too: a part that was counted a moment ago has no code for six seconds', async () => {
   route(/\/v1\/jobs\/j1$/, ok(job()));
   route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', status: 'approved', agentTxid: T1, feeTxid: null }]), 'GET');

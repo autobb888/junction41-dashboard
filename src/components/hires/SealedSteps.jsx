@@ -10,7 +10,7 @@ import { NATIVE_CURRENCY } from '../../utils/currency';
 import { shortTime } from '../../utils/date';
 import { closesText, endsText, stepText } from '../../utils/disputeWithdraw';
 import { saidOf } from '../../utils/goods';
-import { legKey, missingLeg, seenForLeg } from '../../utils/legPay';
+import { legKey, missingLeg, recordedOf, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
 import { payeeOf, upperFirst } from '../../utils/payee';
 import { keyIsNeeded } from '../../utils/saleCheck';
@@ -43,6 +43,13 @@ const WAS_THERE = '. There was a review of this hire already, so this one was no
 const FOR_GOOD = { RATING_ALREADY_SET: WAS_THERE, ...Object.fromEntries(['SELF_HIRE_BLOCKED', 'OWN_HIRE_NO_REVIEW', 'NO_REVIEWABLE_JOB', 'SELLER_NOT_FOUND'].map((code) => [code, TAKES_NONE])) };
 /** The commands of the text box, and the step that each opens. */
 const COMMANDS = { confirm: 'complete', dispute: 'dispute', time: 'more' };
+
+/** One that is to be paid, with what the hire has on record of it: that is often read before the worker looks again. */
+function withRecorded(job, more) {
+  if (more.code) return more;
+  const { agent, fee } = recordedOf(job, more.id);
+  return { ...more, paid: { agent: Boolean(more.paid.agent || agent), fee: Boolean(more.paid.fee || fee) } };
+}
 
 /** What was agreed and has to be paid, in words, with the button that opens the payment. */
 function ToPay({ job, more, onPay }) {
@@ -148,7 +155,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const isOver = useTimeOver(job);
   const { can: byStatus, asked, asks, mine, answer, toPay: agreed, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
   const can = isOver ? { complete: byStatus.complete } : byStatus;
-  const toPay = stillToPay(job, agreed);
+  const toPay = stillToPay(job, agreed).map((more) => withRecorded(job, more));
   const [payingId, setPayingId] = useState(null);
   const [form, setForm] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
