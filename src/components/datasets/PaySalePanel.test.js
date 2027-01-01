@@ -9,6 +9,8 @@ import { at, BOUGHT_WHOLE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen } from '..
 import { codeOf, FEE_R, payCode, SELLER_R, testId } from '../../test-utils/payCodes.js';
 import { RUN_BY } from '../../test-utils/runBy.js';
 import { shortTime } from '../../utils/date.js';
+import { makePayCodes } from '../../utils/makePayCode.js';
+import { lastBlockOf } from '../../utils/payCode.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -18,15 +20,16 @@ const STUBS = {
   './CopyButton': none, './DeliveryPanel': none, './ExtensionPayGate': none, './SignCopyButtons': none, '/DisputeModal': none, '/CompletePhoneSign': none, './PaymentQR': none,
 };
 const SWAM = `
-  import { createElement, Fragment } from 'react';
+  import { createElement } from 'react';
+  import { HireContext } from './context/HireContext';
   import { PausedContext } from './context/PausedContext';
   import { useJobSession } from './hooks/useJobSession';
   import JobActions from './components/JobActions';
   import SaleCard from './components/datasets/SaleCard';
-  export default function Swam({ active = true }) {
+  export default function Swam({ active = true, isOwn = false }) {
     const s = useJobSession('j-sale', { user: globalThis.__viewer, active });
     if (!s.job) return 'loading';
-    return createElement(PausedContext.Provider, { value: !active }, createElement(Fragment, null,
+    return createElement(PausedContext.Provider, { value: !active }, createElement(HireContext.Provider, { value: { hire: isOwn ? {} : null, why: null, isOwn } },
       createElement(SaleCard, { job: s.job, onUpdate: s.refresh, away: s.away }),
       createElement(JobActions, { job: s.job, onUpdate: s.refresh, away: s.away, autoOpenPayment: s.autoOpenPayment, onAutoOpenConsumed: s.paymentOpened })));
   }`;
@@ -824,6 +827,89 @@ test('how many confirmations, and how long that takes', async () => {
   shop.instead = (path) => (path.includes('tiers') ? [503, {}] : null);
   const m = await page({}, await loadForMount(null, { source: SWAM, stubs: STUBS }));
   assert.match(says(m), /Waiting until they are confirmed\./);
+});
+// ── Junction41's part with an amount of its own ─────────────────────────────
+const LAST = 1400090;
+/** Junction41's answer to pay-number, for the fee of 0.00107 with the number 42. */
+const numbered = (over) => [200, { data: { address: FEE_R, currency: 'VRSCTEST', amount: 0.00107042, number: 42, reason: null, payUntil: at(60), lastBlock: LAST, ...over } }];
+const ownCode = (lastBlock = LAST) => makePayCodes({ address: FEE_R, amountSats: 107_042, lastBlock }, 'VRSCTEST');
+const isNumber = (path) => path.endsWith('/pay-number');
+const numbersAsked = () => shop.posts.filter(([path]) => isNumber(path));
+const first = ({ genericRequestDeeplink, deeplink }) => genericRequestDeeplink ?? deeplink;
+
+test("Junction41's part of an order asks for an amount of its own, sealed or not: in the link, both codes and the words", async () => {
+  for (const isOwn of [false, true]) {
+    shop = open(saleJob('sealed'));
+    shop.instead = (path) => (isNumber(path) ? numbered() : null);
+    const m = await page({ isOwn });
+    assert.deepEqual([codes(m), wallet(m)], [[first(ownCode())], first(ownCode())], `sealed: ${isOwn}`);
+    assert.ok(says(m).includes('The code asks for 0.00107042 VRSCTEST'), says(m));
+    assert.ok(says(m).includes(FEE_R));
+    assert.match(says(m), /Junction41's part can come from any wallet, also from an exchange or a private address\./);
+    assert.match(says(m), /Exactly this amount has to arrive, in a payment of its own\. The last digits show that it's yours\./);
+    assert.doesNotMatch(says(m), /wallet that approved this order/);
+    assert.match(says(m), /Pay both parts before /, 'the hour to pay stays');
+    m.click(m.button('Other wallet?'));
+    assert.deepEqual(codes(m), [ownCode().deeplink], 'the other wallet pays the same amount');
+    assert.deepEqual(numbersAsked(), [['/v1/jobs/j-sale/pay-number', {}]]);
+
+    shop.set('sealed', { paymentsSeen: [seen('fee')] });
+    await later(5);
+    assert.match(says(m), SELLER);
+    assert.match(says(m), /The code asks for 0\.0214 VRSCTEST.*Pay with the wallet that approved this order, and only once\./);
+    await later(11 * 60);
+    assert.equal(numbersAsked().length, 1, "the seller's part has no number");
+    m.unmount();
+  }
+});
+
+test('the code with the own amount ends at the earlier of the two last blocks', async () => {
+  for (const [number, invoice, ends] of [[LAST, LAST - 30, LAST - 30], [LAST - 30, LAST, LAST - 30], [LAST, null, LAST]]) for (const isOwn of [false, true]) {
+    shop = open(saleJob('sealed'));
+    shop.instead = (path) => (isNumber(path) ? numbered({ lastBlock: number })
+      : path.includes('payment-qr') ? [200, { data: { type: 'fee', ...payCode(FEE_R, 0.00107, { lastBlock: invoice }) } }] : null);
+    const m = await page({ isOwn });
+    assert.equal(lastBlockOf({ genericRequestDeeplink: codes(m)[0] }), ends, `${number} ${invoice} ${isOwn}`);
+    m.unmount();
+  }
+});
+
+test('while the own amount is on its way no code is shown; where there is none it is the plain one', async () => {
+  for (const nothing of [[404, {}], [503, {}], numbered({ amount: 0.00107, number: null, lastBlock: null }), numbered({ amount: 0.5 })]) {
+    shop = open(saleJob('sealed'));
+    let answer;
+    const waits = new Promise((done) => { answer = done; });
+    shop.instead = (path) => (isNumber(path) ? waits : null);
+    const m = await page();
+    assert.deepEqual([codes(m), wallet(m), alert(m)], [[], undefined, undefined]);
+    assert.match(says(m), /Getting the code…/);
+    assert.doesNotMatch(says(m), /The code asks for/);
+    answer(nothing);
+    await flush();
+    shows(m, 'fee');
+    assert.match(says(m), /The code asks for 0\.00107 VRSCTEST.*Pay with the wallet that approved this order, and only once\./);
+    m.unmount();
+  }
+});
+
+test('an own amount that is refused: the words of Junction41 once, and no code', async () => {
+  const refusal = [409, { error: { code: 'SOMETHING_NEW', message: 'This order takes no payment now.' } }];
+  for (const both of [false, true]) {
+    shop = open(saleJob('sealed'));
+    shop.instead = (path) => (isNumber(path) || (both && path.includes('payment-qr')) ? refusal : null);
+    const m = await page();
+    shows(m, null);
+    assert.equal(says(m).split('This order takes no payment now.').length, 2, says(m));
+    assert.doesNotMatch(says(m), /Getting the code|can't be shown|The code asks for/);
+    m.unmount();
+  }
+});
+
+test('without an invoice, or when the order is over, no code with an own amount stands there either', async () => {
+  shop.instead = (path) => (isNumber(path) ? numbered() : path.includes('payment-qr') ? [409, { error: { code: 'SALE_NOT_SEALED', message: 'This order is over.' } }] : null);
+  const m = await page();
+  shows(m, null);
+  assert.match(says(m), /This order is over\./);
 });
 
 // ── On the page ─────────────────────────────────────────────────────────────

@@ -287,3 +287,7 @@ export function seenText({ confirmations, required, isUnclear }) {
   if (!(confirmations > 0)) return 'We see your payment. It waits for its first block.';
   return `We see your payment. ${required > confirmations ? `It has ${confirmations} of the ${required} confirmations that it needs.` : 'It is confirmed, and this page goes on in a moment.'}`;
 }
+
+/** Said at a code for Junction41's part that has an amount of its own (hooks/usePayNumber.js). `before`: a time, where the page doesn't say one already. */
+export const ANY_WALLET = "Only Junction41's part can come from any wallet, also from an exchange or a private address. The seller's part counts only from the VerusID you're signed in with: if your coins are somewhere else, send them to it first, then pay from it.";
+export const exactly = (before) => `Exactly this amount has to arrive, in a payment of its own${before ? `, before ${before}` : ''}. The last digits show that it's yours. Money that has to go back goes to your VerusID, whoever paid.`;

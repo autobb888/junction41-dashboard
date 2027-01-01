@@ -4,15 +4,18 @@ import { useConfirmations } from '../../hooks/useConfirmations';
 import { useInvoice } from '../../hooks/useInvoice';
 import { usePayLink } from '../../hooks/usePayLink';
 import { setPaymentMark, usePaymentMark } from '../../hooks/usePaymentMark';
+import { usePayNumber } from '../../hooks/usePayNumber';
 import { useStep } from '../../hooks/useStep';
 import { amountText } from '../../utils/currency';
 import { hasPassed, shortTime } from '../../utils/date';
+import { ANY_WALLET, exactly } from '../../utils/legPay';
 import { makePayCodes } from '../../utils/makePayCode';
 import { lastBlockOf, payTo, toSats, WRONG_CODE } from '../../utils/payCode';
 import { payeeText } from '../../utils/payee';
 import { payBefore, saleView } from '../../utils/saleStage';
 import AddressUnknown from '../AddressUnknown';
 import AwayNote from '../AwayNote';
+import CopyButton from '../CopyButton';
 import OtherWallet from '../OtherWallet';
 import PaidDirectly from '../PaidDirectly';
 import WalletRequest from '../WalletRequest';
@@ -45,10 +48,18 @@ function PayPart({ job, view: { part, parts, state, died, waits }, away, onUpdat
   const order = { address: payTo(job)[part], amount: fee ? job.payment.feeAmount : job.amount };
   const payee = payeeText(job.runBy, 'the seller');
   const unknown = order.address === null; // nobody can be paid at the moment, and the server gives no invoice either
-  // Of a sealed order the page writes the code itself, from what it held against the order. Junction41's answer says that it can be paid, and until when.
-  const { isOwn } = useContext(HireContext);
-  const paid = { address: order.address, amountSats: toSats(order.amount), lastBlock: isOwn ? lastBlockOf(invoice) : null };
-  const { link: deeplink, other: otherCode, wrong } = usePayLink(over ? null : isOwn && invoice ? makePayCodes(paid, job.currency) : invoice, paid);
+  // Junction41's part has an amount of its own, by which it is told from that of another order at the same price. Without one it is the plain amount.
+  const plainSats = toSats(order.amount);
+  const given = usePayNumber(job.id, null, fee && !unknown ? { address: order.address, amountSats: plainSats, currency: job.currency } : null);
+  const isNumbered = Boolean(given?.amountSats);
+  const refused = refusal ? null : given?.refused;
+  const isReady = invoice && given !== undefined && !given?.refused;
+  // Of a sealed order, and with an amount of its own, the page writes the code itself, from what it held against the order. Junction41's answer
+  // says that it can be paid, and until when: of two last blocks the earlier one counts.
+  const isOwn = useContext(HireContext).isOwn || isNumbered;
+  const ends = [isNumbered ? given.lastBlock : null, isOwn ? lastBlockOf(invoice) : null].filter(Boolean);
+  const paid = { address: order.address, amountSats: isNumbered ? given.amountSats : plainSats, lastBlock: ends.length > 0 ? Math.min(...ends) : null };
+  const { link: deeplink, other: otherCode, wrong } = usePayLink(over || !isReady ? null : isOwn ? makePayCodes(paid, job.currency) : invoice, paid);
   useEffect(() => {
     if (!deeplink) return undefined;
     const look = () => { if (document.visibilityState === 'hidden') goes(); };
@@ -59,7 +70,7 @@ function PayPart({ job, view: { part, parts, state, died, waits }, away, onUpdat
   const other = fee ? 'agent' : 'fee';
   const coins = (amount) => `${amountText(amount)} ${job.currency}`;
   const news = refusal?.kind === 'news'; // Junction41 knows more of the payments than this page, which reads the order again
-  return (<Frame state={invoice ? 'code' : refusal ? 'refused' : 'asking'} onClose={onClose}>
+  return (<Frame state={isReady ? 'code' : refusal || refused ? 'refused' : 'asking'} onClose={onClose}>
     <div role="status">
       <h3>{fee ? `1 of 2: Junction41's fee, ${coins(order.amount)}` : `2 of 2: ${payee}, ${coins(order.amount)}`}</h3>
       {parts[other] && !news && <p>{HERE[other](payee)}</p>}
@@ -73,14 +84,18 @@ function PayPart({ job, view: { part, parts, state, died, waits }, away, onUpdat
     {!late && !over && !waits.agent && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
     {unknown && <AddressUnknown className="sale-warning" />}
     {refusal && !((away || unknown) && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
-    {!invoice && !refusal && !unknown && <p role="status">Getting the code…</p>}
+    {refused && !over && <p role="alert" className="sale-warning">{refused}</p>}
+    {!isReady && !refusal && !refused && !(invoice && over) && !unknown && <p role="status">Getting the code…</p>}
     {invoice && over && <p role="status">The time to pay is probably over, so the code is gone. It comes back if Junction41 still takes a payment.</p>}
-    {invoice && !over && !deeplink && !unknown && <p role="alert">{wrong ? WRONG_CODE : "This code can't be shown. Reload the page."}</p>}
+    {isReady && !over && !deeplink && !unknown && <p role="alert">{wrong ? WRONG_CODE : "This code can't be shown. Reload the page."}</p>}
     {deeplink && (<>
       <WalletRequest deeplink={deeplink} advice={false} onOpen={goes} />
       <OtherWallet other={otherCode} />
       {!went && !away && <p>{WAIT}</p>}
-      <p>{`The code asks for ${coins(order.amount)}, to `}<code>{order.address}</code>. Pay with the wallet that approved this order, and only once.</p>
+      {isNumbered ? (<>
+        <p>{`The code asks for ${coins(paid.amountSats / 1e8)} `}<CopyButton text={amountText(paid.amountSats / 1e8)} label="Copy" name="Copy the amount" />{', to '}<code>{order.address}</code>{' '}<CopyButton text={order.address} label="Copy" name="Copy the address" />{`. ${exactly()} Pay only once.`}</p>
+        <p>{ANY_WALLET}</p>
+      </>) : <p>{`The code asks for ${coins(order.amount)}, to `}<code>{order.address}</code>. Pay with the wallet that approved this order, and only once.</p>}
     </>)}
   </Frame>);
 }
