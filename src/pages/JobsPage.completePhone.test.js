@@ -115,13 +115,24 @@ test('a delivered dataset hire in the list: open the rows before you confirm; th
   assert.doesNotMatch((await mountList('delivered')).text(), /any rows/);
 });
 
-test('a rented computer in the list: what the yes does stands there first, and it has no first colour', async () => {
-  const m = await mountList('delivered', { serviceType: 'gpu-rental' });
-  assert.match(m.text(), /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./);
-  assert.match(m.button('Confirm Complete').props.className, /btn-secondary/);
+test('something rented that runs, in the list: what the yes does stands there first, its buttons say it, and they don\'t come first', async () => {
+  for (const [serviceType, ends, now, phone, scan] of [
+    ['gpu-rental', /If you end the rental now, what is left of the time isn't paid back/, 'End the rental now', 'End it with Verus Mobile', /One scan ends the rental\./],
+    ['api-endpoint', /If you stop using the model, this hire ends/, 'Stop using the model', 'Stop with Verus Mobile', /One scan ends your use of the model\./],
+  ]) {
+    routes = [];
+    const m = await mountList('delivered', { serviceType });
+    assert.match(m.text(), ends);
+    assert.match(m.button(now).props.className, /btn-secondary/);
+    const names = m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim());
+    assert.ok(names.indexOf('Dispute') < names.indexOf(now) && !names.includes('Confirm Complete'), names.join());
+    m.click(m.button(phone));
+    assert.match(m.text(), scan);
+    m.unmount();
+  }
   routes = [];
   const work = await mountList('delivered');
-  assert.doesNotMatch(work.text(), /rental/);
+  assert.doesNotMatch(work.text(), /rental|stop using/);
 });
 
 test('the time to complain is over: the list offers the yes and no dispute, and says so', async () => {
@@ -131,16 +142,16 @@ test('the time to complain is over: the list offers the yes and no dispute, and 
       routes = [];
       const m = await mountList('delivered', { serviceType, reviewWindowExpiresAt: new Date(Date.now() + left).toISOString() });
       assert.equal(buttons(m).includes('Dispute'), !isOver, `${serviceType} ${left}`);
-      assert.ok(buttons(m).includes('Confirm Complete'));
+      assert.ok(buttons(m).includes(serviceType === 'gpu-rental' && !isOver ? 'End the rental now' : 'Confirm Complete'));
       assert.equal(/The time is over\. If you do nothing, this hire ends by itself\./.test(m.text()), isOver);
-      if (isOver) assert.doesNotMatch(m.text(), /Your yes ends the rental/);
+      if (isOver) assert.doesNotMatch(m.text(), /If you end the rental/);
       m.unmount();
     }
   }
   routes = [];
   const coming = await mountList('delivered', { serviceType: 'gpu-rental', reviewWindowExpiresAt: new Date(Date.now() - 60_000).toISOString(), extensionsAwaitingConfirmation: [{ extensionId: 'e', status: 'approved', legsRecorded: { agent: true, fee: true } }] });
   assert.match(coming.text(), /Your payment for more time is on its way\. The rental goes on once it is confirmed\./);
-  assert.match(coming.text(), /Your yes ends the rental now/);
+  assert.match(coming.text(), /If you end the rental now/);
   assert.doesNotMatch(coming.text(), /time is over\. If you do nothing/);
   assert.ok(!buttons(coming).includes('Dispute'));
 });

@@ -116,7 +116,7 @@ test('nothing of a sealed hire asks for words, and what works without them stays
   for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Call the sovagent', 'Dispute']) assert.match(all, new RegExp(stays), stays);
   assert.ok(!m.find((n) => n.type === 'textarea'));
   assert.doesNotMatch(said(m), /JAILBOX|JailBox/);
-  assert.match(said(m), /More time and sending a delivery back need words, so they aren't done here/);
+  assert.match(said(m), /To ask for more time or to send a delivery back, use the program that made this hire\./);
   assert.equal(calls.filter((c) => c.path.endsWith('/held-messages')).length, 0);
   const before = await open(readable({ seller }));
   assert.match(said(before), /JAILBOX/);

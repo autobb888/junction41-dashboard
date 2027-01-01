@@ -140,8 +140,9 @@ test('who somebody is, for the one who looks', () => {
 test('the line on what needs words: nothing rented is sent back, and nothing is asked for once the time is over', () => {
   const left = (ms) => new Date(Date.now() + ms).toISOString();
   const note = (over) => sealedNote(sealedJob({ status: 'delivered', reviewWindowExpiresAt: left(60_000), ...over }), true);
-  assert.match(note(), /^More time and sending a delivery back need words/);
-  for (const serviceType of ['gpu-rental', 'api-endpoint']) assert.match(note({ serviceType }), /^More time needs words, so it isn't asked for here\. Use the program/);
+  assert.match(note(), /^To ask for more time or to send a delivery back, use the program that made this hire\.$/);
+  assert.match(note({ serviceType: 'gpu-rental' }), /^To ask for more time, use the program that made this hire\.$/);
+  assert.equal(note({ serviceType: 'api-endpoint' }), null, 'a model has calls, and no time');
   assert.equal(note({ serviceType: 'gpu-rental', reviewWindowExpiresAt: left(-1) }), null);
-  assert.match(note({ reviewWindowExpiresAt: left(-1) }), /^Sending a delivery back needs words/, 'work can still be sent back then');
+  assert.match(note({ reviewWindowExpiresAt: left(-1) }), /^To send a delivery back, use the program that made this hire\.$/, 'work can still be sent back then');
 });

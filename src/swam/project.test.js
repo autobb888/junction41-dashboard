@@ -85,7 +85,10 @@ test('needsYou: a rented computer is delivered for as long as it runs, so its ye
   assert.equal(label({ ...isOver, ...coming, serviceType: 'agent' }), 'Accept the work');
   assert.equal(projectFromJob(job(isOver)).state, 'needs-you');
   // Nothing says until when it runs.
-  for (const reviewWindowExpiresAt of [null, undefined, 'soon']) assert.equal(label({ ...runs, reviewWindowExpiresAt }), 'Confirm or dispute the delivery');
+  for (const reviewWindowExpiresAt of [null, undefined, 'soon']) assert.equal(label({ ...runs, reviewWindowExpiresAt }), null, 'nobody is told to end it');
+  // Nor does a model that runs wait for a yes: that would end it.
+  const model = { ...runs, serviceType: 'api-endpoint' };
+  assert.deepEqual([label(model), label({ ...isOver, serviceType: 'api-endpoint' })], [null, 'Accept what you got']);
   // While SovGuard is away the times of a hire stand still, and this one moves once it is back.
   const away = (since) => ({ v: 2, sovguard: { toBuyer: 'j41', toSeller: null }, sovguardAway: { since, last: null, movedSeconds: 0 } });
   assert.equal(label({ ...isOver, sealed: away(new Date(Date.now() - 60_000).toISOString()) }), null);

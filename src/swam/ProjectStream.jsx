@@ -19,7 +19,8 @@ import { isDatasetHire } from '../utils/datasetOpen';
 import { areAllowed } from '../utils/helpers';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
-import { isRental, isRented, isSealed } from '../utils/sealedHire';
+import { yesWords } from '../utils/rentalTime';
+import { isRental, isRented, isSealed, kindOfService } from '../utils/sealedHire';
 import { workIsLate } from '../utils/disputeNext';
 import { settling } from '../utils/settling';
 import { commandsFor } from './commands';
@@ -179,7 +180,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
         {!closed && (!sealed || canWriteHere) && <Working name={seller} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
           chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, seller, attached, sale, !sale && !isRented(job))}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute), isRental: isRental(job), isOver })} onCommand={onCommand}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute), isRental: isRental(job), isModel: kindOfService(job.serviceType) === 'model', ends: yesWords(job, job.extensionsAwaitingConfirmation), isOver })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

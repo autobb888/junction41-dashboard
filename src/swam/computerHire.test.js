@@ -29,7 +29,7 @@ async function saves(names) {
   return [saved, await Promise.all(blobs.map((blob) => blob.text()))];
 }
 
-const YES_ENDS = /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./;
+const YES_ENDS = /If you end the rental now, what is left of the time isn't paid back\. You don't have to: it ends by itself when the time is over\./;
 const hostFiles = () => [...new Set(text().match(/j41-[0-9a-f]{8}-[0-9a-f]{8}\.known_hosts/g))];
 
 test('the way into a rented computer: it comes by itself, two files on a click, the command, and what somebody with only a phone types and compares', async () => {
@@ -137,15 +137,17 @@ test('a rented computer is no work: nothing on its page calls it that', async ()
   assert.doesNotMatch(text(), /\bwork\b/i, text());
   await p.seller.delivers(p.hire, await access());
   await news();
-  assert.ok(button('Accept what you got') && button('Open a dispute'));
+  assert.ok(button('End the rental now') && button('Open a dispute'));
   assert.equal(button('Reject Delivery'), undefined);
   assert.match(text(), /What is rented can't be sent back\. If something is wrong with it, write to the seller in the chat\. If that doesn't help, open a dispute\./);
   assert.doesNotMatch(text(), /\bwork\b/i, text());
-  assert.match(button('Accept what you got').props.className, /btn-secondary/, 'nobody has to press it to get into the computer');
-  await press('Accept what you got');
+  assert.match(button('End the rental now').props.className, /btn-secondary/, 'nobody has to press it to get into the computer');
+  await press('End the rental now');
   assert.match(text(), YES_ENDS);
+  assert.match(text(), /You can't undo that\./);
   await press('Go on with your phone');
   assert.match(text(), /You accept what you got\./);
+  assert.match(text(), YES_ENDS, 'beside the code too');
 });
 
 test('the yes to a rented computer is never one press: that it ends the rental is said first, also where no review goes along or no key is here', async () => {
@@ -153,7 +155,7 @@ test('the yes to a rented computer is never one press: that it ends the rental i
   await p.seller.delivers(p.hire, await access());
   p.hire.view = { withinBrand: true };
   await news();
-  await press('Accept what you got');
+  await press('End the rental now');
   assert.match(text(), YES_ENDS);
   assert.doesNotMatch(text(), /stars/, 'within one brand there is no review');
   assert.deepEqual(p.all((n) => /\bstars?$/.test(n.props['aria-label'] ?? '')), []);
@@ -166,7 +168,7 @@ test('the yes to a rented computer is never one press: that it ends the rental i
   await p.seller.delivers(p.hire, await access());
   p.m.unmount();
   await p.page(tinyIdb());
-  await press('Accept what you got');
+  await press('End the rental now');
   assert.match(text(), YES_ENDS);
 });
 
@@ -195,9 +197,9 @@ test('the rented time is over: the page says so by itself, the way in is gone, a
   await p.seller.delivers(p.hire, await access());
   p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() };
   await news();
-  const offered = () => p.all((n) => n.type === 'button' && !n.props['aria-controls']).map((n) => p.m.textOf(n).trim()).filter((t) => /^(Accept|Ask for|Open a dispute|Reject|Call)/.test(t));
+  const offered = () => p.all((n) => n.type === 'button' && !n.props['aria-controls']).map((n) => p.m.textOf(n).trim()).filter((t) => /^(Accept|End the|Ask for|Open a dispute|Reject|Call)/.test(t));
   const commands = () => { p.type('/', p.all((n) => n.type === 'textarea')[0]); return text(); };
-  assert.deepEqual(offered(), ['Accept what you got', 'Ask for more time', 'Open a dispute']);
+  assert.deepEqual(offered(), ['Ask for more time', 'Open a dispute', 'End the rental now'], 'what ends it stands last');
   assert.match(text(), /If something is wrong with it, write to the seller in the chat/);
   await later(61_000);
   assert.deepEqual(offered(), ['Accept what you got']);
@@ -283,7 +285,7 @@ test('more time was paid before the end and waits for its block: the page says t
   assert.match(text(), /More time.*Paid\. Waiting for the payment to confirm\./);
   assert.doesNotMatch(text(), /time is over|computer is gone|once you pay|Not paid yet/);
   assert.ok(!p.all((n) => n.type === 'button').some((n) => /^Pay /.test(p.m.textOf(n).trim())), 'nobody is asked for money');
-  await press('Accept what you got');
+  await press('End the rental now');
   assert.match(text(), YES_ENDS, 'there is time left that a yes would end');
   await press('Cancel');
   Object.assign(more, { status: 'paid', agentTxid: 'ab'.repeat(32), feeTxid: 'cd'.repeat(32) });
@@ -317,7 +319,8 @@ test('a computer that a program rented: its way in is with that program, and no 
   assert.match(text(), /The program that made this hire has the way in\./);
   assert.doesNotMatch(text(), /once this hire is open in this browser/);
   assert.match(text(), YES_ENDS, 'the yes stands here too');
-  assert.match(button('Confirm Complete').props.className, /btn-secondary/);
+  assert.match(button('End the rental now').props.className, /btn-secondary/);
+  assert.ok(button('End it with Verus Mobile') && !button('Confirm Complete'));
 });
 
 test('the seller is away for longer: the page says so and names what can be done, and goes on asking', async () => {

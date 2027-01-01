@@ -10,8 +10,8 @@ import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
 import { parseDate } from '../utils/date.js';
 import { isSkill, isUntold, saidOf } from '../utils/goods.js';
-import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
-import { isTimeComing } from '../utils/rentalTime.js';
+import { ambiguityNotice } from '../utils/legPay.js';
+import { halfPaidNow, isTimeComing, yesEndsRental } from '../utils/rentalTime.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 import { awayLine, gotText, isRental, isSealed, readersOf, timeIsOver } from '../utils/sealedHire.js';
 
@@ -64,15 +64,15 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (leg === 'agent') return `Pay ${payeeUnnamedOf(job)}`;
   if (leg === 'fee') return "Pay Junction41's fee";
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
-  // A computer that runs waits for no yes: that would end it.
-  if (job.status === 'delivered' && !(runsUntil(job) > Date.now())) {
-    if (timeIsOver(job) && isTimeComing(job)) return null;
+  // A computer or a model that runs waits for no yes: that would end it.
+  if (job.status === 'delivered' && timeIsOver(job) && isTimeComing(job)) return null;
+  if (job.status === 'delivered' && !yesEndsRental(job)) {
     return deliveryWords(job, datasetAnswer)?.label ?? (timeIsOver(job) ? `Accept ${gotText(job)}` : 'Confirm or dispute the delivery');
   }
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
-  if (halfPaidExtensions(job).length > 0) return 'Finish paying for more time';
+  if (halfPaidNow(job).length > 0) return 'Finish paying for more time';
   if (extensionsToPay > 0) return 'Pay for more time';
   if (ambiguityNotice(job)) return 'Tell us which payment this was';
   if (isPriceAsked || budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';

@@ -31,6 +31,15 @@ test('once the time to complain is over, neither a dispute nor more time is offe
   for (const isRental of [true, false]) assert.deepEqual(['confirm', 'time', 'dispute'].filter((name) => names({ ...over, isRental }).includes(name)), ['confirm']);
 });
 
+test('the yes says what it does to something rented that runs, and a dispute about a model is about no work', () => {
+  const says = (over) => Object.fromEntries(commandsFor({ status: 'delivered', ...over }).map(({ name, says: words }) => [name, words]));
+  assert.equal(says({ isRental: true, ends: { command: 'end the rental now' } }).confirm, 'end the rental now');
+  assert.equal(says({ isRental: true }).confirm, 'accept what you got');
+  assert.match(says({ isModel: true }).dispute, /wrong with the model$/);
+  assert.equal(says({ isModel: true }).confirm, 'accept what you got');
+  assert.equal(says({}).confirm, 'accept the work');
+});
+
 test('pay is there while a payment waits, whichever payment it is', () => {
   for (const label of ['Pay the sovagent', "Pay Junction41's fee", 'Pay again', 'Pay for more time', 'Pay for the rework', 'Finish paying for more time']) {
     assert.equal(names({ status: 'accepted', needs: { label } })[0], 'pay', label);

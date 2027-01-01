@@ -20,14 +20,14 @@ import { SkeletonList, EmptyState } from '../components/Skeleton';
 import usePageTitle from '../hooks/usePageTitle';
 import { isNegativeJobOutcome, offersReview } from '../utils/jobReview';
 import { hireWords } from '../utils/datasetAnswer';
-import { isRental, isSealed, refusalText, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { isRental, isSealed, refusalText, sealedNote, stepBody } from '../utils/sealedHire';
 import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { useTimeOver } from '../hooks/useTimeOver';
 import { payByText } from '../utils/payBy';
-import { endText, yesEndsRental } from '../utils/rentalTime';
+import { endText, yesWords } from '../utils/rentalTime';
 import { asSeller } from '../utils/sellerReads';
 import { useServer } from '../hooks/useServer';
 import { isDeclined, shownStatus } from '../utils/declined';
@@ -389,6 +389,34 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
     }
   }
 
+  const ends = yesWords(job); // then it stands last, with what it does beside it
+  const yes = isBuyer && job.status === 'delivered' && !signPanel && (
+    <>
+      <button
+        onClick={() => {
+          const ts = Math.floor(Date.now() / 1000);
+          const msg = `J41-COMPLETE|Job:${job.jobHash}|Ts:${ts}|I confirm the work has been delivered satisfactorily.`;
+          const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
+          const cmd = signMessageCommand(idName, msg);
+          setSignPanel({ action: 'complete', message: msg, command: cmd, timestamp: ts });
+          setSignatureInput('');
+        }}
+        disabled={loading}
+        className={`${ends || isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
+      >
+        {ends?.button ?? 'Confirm Complete'}
+      </button>
+      {/* Task 7 fix round 1 (m-6, audit B5): the same confirmation from the phone alone, as on the job page. */}
+      <button
+        onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
+        disabled={loading}
+        className="btn-secondary text-sm"
+      >
+        {ends?.phone ?? 'Confirm with Verus Mobile'}
+      </button>
+    </>
+  );
+
   return (
     <div className="card">
       <div
@@ -575,34 +603,8 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
             {/* Buyer actions */}
             {/* The list does not read the seller's count. */}
             {isBuyer && job.status === 'delivered' && deliveryWords(job)?.before && <p className="dataset-first">{deliveryWords(job).before} Its page says if there are any, and how to open them.</p>}
-            {isBuyer && job.status === 'delivered' && yesEndsRental(job) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
             {isBuyer && isOver && <p className="dataset-first">{endText(job, true)}</p>}
-            {isBuyer && job.status === 'delivered' && !signPanel && (
-              <button
-                onClick={() => {
-                  const ts = Math.floor(Date.now() / 1000);
-                  const msg = `J41-COMPLETE|Job:${job.jobHash}|Ts:${ts}|I confirm the work has been delivered satisfactorily.`;
-                  const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-                  const cmd = signMessageCommand(idName, msg);
-                  setSignPanel({ action: 'complete', message: msg, command: cmd, timestamp: ts });
-                  setSignatureInput('');
-                }}
-                disabled={loading}
-                className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
-              >
-                Confirm Complete
-              </button>
-            )}
-            {/* Task 7 fix round 1 (m-6, audit B5): the same confirmation from the phone alone, as on the job page. */}
-            {isBuyer && job.status === 'delivered' && !signPanel && (
-              <button
-                onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
-                disabled={loading}
-                className="btn-secondary text-sm"
-              >
-                Confirm with Verus Mobile
-              </button>
-            )}
+            {!ends && yes}
 
             {isBuyer && job.status === 'requested' && (
               <button
@@ -624,6 +626,8 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
                 Dispute
               </button>
             )}
+            {isBuyer && job.status === 'delivered' && ends && <p className="dataset-first">{ends.warns}</p>}
+            {ends && yes}
 
             <Link
               to={`/jobs/${job.id}`}
@@ -649,6 +653,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
           {signPanel && signPanel.type === 'complete-phone' && (
             <CompletePhoneSign
               job={job}
+              ends={ends}
               onCancel={() => setSignPanel(null)}
               onDone={() => { setSignPanel(null); onUpdate(); }}
             />

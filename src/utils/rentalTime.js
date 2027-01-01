@@ -2,7 +2,7 @@
 import { parseDate } from './date.js';
 import { halfPaidExtensions, legKey, seenForLeg, strandedNotices } from './legPay.js';
 import { isReworkExtension } from './reworkInvoice.js';
-import { isRental, overText, timeIsOver } from './sealedHire.js';
+import { isRental, isRented, kindOfService, overText, timeIsOver } from './sealedHire.js';
 
 /** It was agreed to, and there is no time for it. What was paid for it goes back. */
 const NOT_ADDED = ['expired', 'stranded', 'closed'];
@@ -19,8 +19,20 @@ const COMING = 'for more time is on its way. The rental goes on once it is confi
 export const TIME_COMING = `Your payment ${COMING}`;
 /** What stands where the buttons are, once the time is over (timeIsOver). */
 export const endText = (job, isBuyer, extensions) => (!isTimeComing(job, extensions) ? overText(isBuyer) : isBuyer ? TIME_COMING : `The buyer's payment ${COMING}`);
-/** Would a yes to what came end a rental that has time left, or gets some? */
-export const yesEndsRental = (job, extensions) => isRental(job) && (!timeIsOver(job) || isTimeComing(job, extensions));
+/** Would a yes to what came end something rented that still runs, or that gets more time? */
+export const yesEndsRental = (job, extensions) => isRented(job) && (!timeIsOver(job) || isTimeComing(job, extensions));
+const YES = {
+  computer: {
+    warns: "If you end the rental now, what is left of the time isn't paid back. You don't have to: it ends by itself when the time is over.",
+    button: 'End the rental now', phone: 'End it with Verus Mobile', title: 'End the rental', scan: 'One scan ends the rental.', command: 'end the rental now',
+  },
+  model: {
+    warns: "If you stop using the model, this hire ends: it takes no more of your calls, and what is left of what you paid isn't paid back.",
+    button: 'Stop using the model', phone: 'Stop with Verus Mobile', title: 'Stop using the model', scan: 'One scan ends your use of the model.', command: 'stop using the model',
+  },
+};
+/** What the yes is called then, and what has to stand beside it. Null where it ends nothing that runs. */
+export const yesWords = (job, extensions) => (yesEndsRental(job, extensions) ? YES[kindOfService(job.serviceType)] : null);
 
 const isLate = (job) => isRental(job) && timeIsOver(job);
 /** Agreed, and it can still be paid: for a computer whose time has ended nobody is asked for money any more. */

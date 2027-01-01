@@ -19,7 +19,8 @@ import { ReviewReaders } from './Readers';
 import Stars from './Stars';
 import { MOST } from '../utils/ruleNumbers';
 
-export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }) {
+/** `ends`: yesWords, where this ends something rented that runs. */
+export default function CompletePhoneSign({ job, ends = null, onDone, onCancel, onCompleted }) {
   const [rating, setRating] = useState(0);
   const [note, setNote] = useState('');
   const [prosePublic, setProsePublic] = useState(true); // the review window's default (shielded hires only)
@@ -55,9 +56,9 @@ export default function CompletePhoneSign({ job, onDone, onCancel, onCompleted }
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700" data-testid="complete-phone">
-      <h4 className="text-white font-medium text-sm">Confirm complete with {GENREQ_LABEL}</h4>
+      <h4 className="text-white font-medium text-sm">{ends?.title ?? 'Confirm complete'} with {GENREQ_LABEL}</h4>
       <p className="text-gray-400 text-xs">
-        One scan confirms the work was delivered.{takesReview && ' Pick stars first if you also want to leave your review in the same scan; leave them empty to confirm only.'}
+        {ends?.scan ?? 'One scan confirms the work was delivered.'}{takesReview && ` Pick stars first if you also want to leave your review in the same scan; leave them empty to ${ends ? 'end it' : 'confirm'} only.`}
       </p>
 
       {takesReview && (

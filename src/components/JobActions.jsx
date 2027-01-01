@@ -40,7 +40,7 @@ import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { parseDate } from '../utils/date';
 import { NOT_SENT_BACK } from '../utils/stepRefusals';
-import { awayLine, isRental, isRented, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { awayLine, isRental, isRented, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
@@ -48,7 +48,7 @@ import { signer, useAskForTime } from '../hooks/useAskForTime';
 import { usePaidParts } from '../hooks/usePaidParts';
 import { useTimeOver } from '../hooks/useTimeOver';
 import { payByText } from '../utils/payBy';
-import { endText, halfPaidNow, lastNotAdded, stillToPay, yesEndsRental } from '../utils/rentalTime';
+import { endText, halfPaidNow, lastNotAdded, stillToPay, yesWords } from '../utils/rentalTime';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -864,6 +864,37 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone' && !steps.isReviewGoing)) return strandedOnly;
   if (job.status === 'failed' && !payAgain) return strandedOnly;
 
+  // Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
+  // complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only.
+  const takesYes = isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status);
+  const ends = yesWords(job, extensions); // then it stands last, with what it does beside it
+  const yes = takesYes && !signPanel && (
+    <>
+      <button
+        onClick={() => {
+          const ts = Math.floor(Date.now() / 1000);
+          const msg = `J41-COMPLETE|Job:${job.jobHash}|Ts:${ts}|I confirm the work has been delivered satisfactorily.`;
+          const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
+          const cmd = buildSignCmd(idName, msg);
+          setSignPanel({ action: 'complete', message: msg, command: cmd, timestamp: ts });
+          setSignatureInput('');
+        }}
+        disabled={loading}
+        className={`${ends || isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
+      >
+        {ends?.button ?? 'Confirm Complete'}
+      </button>
+      {/* Follow-up Task 7: the same confirmation from the phone alone, with the review in the same scan. */}
+      <button
+        onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
+        disabled={loading}
+        className="btn-secondary text-sm"
+      >
+        {ends?.phone ?? 'Confirm with Verus Mobile'}
+      </button>
+    </>
+  );
+
   return (
     <div className="space-y-3">
       {error && <div className="text-red-400 text-sm">{error}</div>}
@@ -1024,36 +1055,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Buyer: Complete or Reject Delivery */}
-        {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
-            complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
         {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
-        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && yesEndsRental(job, extensions) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
-        {isBuyer && !bySteps && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
-          <>
-            <button
-              onClick={() => {
-                const ts = Math.floor(Date.now() / 1000);
-                const msg = `J41-COMPLETE|Job:${job.jobHash}|Ts:${ts}|I confirm the work has been delivered satisfactorily.`;
-                const idName = user?.identityName ? `${user.identityName}@` : 'yourID@';
-                const cmd = buildSignCmd(idName, msg);
-                setSignPanel({ action: 'complete', message: msg, command: cmd, timestamp: ts });
-                setSignatureInput('');
-              }}
-              disabled={loading}
-              className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`}
-            >
-              Confirm Complete
-            </button>
-            {/* Follow-up Task 7: the same confirmation from the phone alone, with the review in the same scan. */}
-            <button
-              onClick={() => { setSignPanel({ action: 'complete', type: 'complete-phone' }); setSignatureInput(''); }}
-              disabled={loading}
-              className="btn-secondary text-sm"
-            >
-              Confirm with Verus Mobile
-            </button>
-          </>
-        )}
+        {!ends && yes}
         {isBuyer && canReject && isRented(job) && !isOver && !signPanel && !steps.panelOpen && <p className="dataset-hint w-full">{NOT_SENT_BACK}</p>}
         {isBuyer && canReject && !isRented(job) && !signPanel && !steps.panelOpen && (
           <button
@@ -1078,6 +1081,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             Dispute
           </button>
         )}
+        {takesYes && ends && <p className="dataset-first">{ends.warns}</p>}
+        {ends && yes}
 
         {/* Respond to dispute, or do what was agreed: agent side */}
         {isSeller && job.status === 'disputed' && (
@@ -1253,6 +1258,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {signPanel && signPanel.type === 'complete-phone' && (
         <CompletePhoneSign
           job={job}
+          ends={ends}
           onCancel={() => setSignPanel(null)}
           // Fix round 1 (I-2): the job page refreshes as soon as the job is complete; the panel stays mounted on the
           // completed job (see the status gate below) while it has something to say about the review.

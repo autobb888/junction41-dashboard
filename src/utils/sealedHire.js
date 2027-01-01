@@ -37,8 +37,6 @@ export { kindOfService };
 export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
 /** That, or the use of a model: what can't be sent back or done again. */
 export const isRented = (job) => kindOfService(job?.serviceType) !== 'hire';
-/** What stands beside every yes to a rental: after it there is no way into the computer any more, and its owner may take it for a receipt. */
-export const YES_ENDS_RENTAL = 'Your yes ends the rental now, also if time is left. Without it the rental ends by itself when the time is over.';
 /** What the buyer gets and says yes to, in the middle of a sentence: the phone calls it the same. */
 export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' && !isSale(job) ? 'the work' : 'what you got');
 
@@ -207,10 +205,8 @@ export function sealedNote(job, isBuyer) {
   if (!isSealed(job)) return null;
   if (isBuyer) {
     if (!['in_progress', 'delivered', 'paused'].includes(job.status)) return null;
-    const [hasTime, hasWork] = [!timeIsOver(job), !isRented(job)]; // what is rented isn't sent back
-    const says = hasTime && hasWork ? "More time and sending a delivery back need words, so they aren't done here."
-      : hasTime ? "More time needs words, so it isn't asked for here." : hasWork ? "Sending a delivery back needs words, so it isn't done here." : null;
-    return says && `${says} Use the program that made this hire.`;
+    const needsWords = [!timeIsOver(job) && kindOfService(job.serviceType) !== 'model' && 'to ask for more time', !isRented(job) && 'to send a delivery back'].filter(Boolean).join(' or ');
+    return needsWords ? `${needsWords[0].toUpperCase()}${needsWords.slice(1)}, use the program that made this hire.` : null;
   }
   return {
     requested: 'Your dispatcher takes a sealed order by itself, once it has read it.',

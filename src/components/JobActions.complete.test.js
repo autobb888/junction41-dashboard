@@ -77,7 +77,7 @@ test('a rented computer and the use of a model can\'t be sent back: no button fo
     const m = await mountActions({ job: job({ status: 'delivered', serviceType }), onUpdate() {} });
     assert.doesNotMatch(m.text(), /Reject/, serviceType);
     assert.match(m.text(), NOT_BACK, serviceType);
-    assert.match(m.text(), /Confirm Complete[\s\S]*Dispute/, serviceType);
+    assert.match(m.text(), /Dispute[\s\S]*(End the rental now|Stop using the model)/, serviceType);
     const running = await mountActions({ job: job({ serviceType }), onUpdate() {} });
     assert.doesNotMatch(running.text(), NOT_BACK, 'nothing came yet');
     const seller = await mountActions({ job: job({ status: 'delivered', serviceType, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });

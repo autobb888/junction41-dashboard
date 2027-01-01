@@ -415,16 +415,33 @@ test('the panel is a phone-signing screen: it names the switch, and its requests
   assert.match(fs.readFileSync('src/hooks/useCompletePhone.js', 'utf8'), /from '\.\.\/utils\/completePhone'/);
 });
 
-test('the yes to a rented computer ends the rental, and that stands beside both ways to it before anybody presses one', async () => {
-  const ENDS = /Your yes ends the rental now, also if time is left\. Without it the rental ends by itself when the time is over\./;
-  const m = await mountActions({ job: job({ serviceType: 'gpu-rental' }), onUpdate() {} });
-  assert.match(m.text(), ENDS);
-  assert.match(m.button('Confirm Complete').props.className, /btn-secondary/);
-  m.click(m.button('Confirm with Verus Mobile'));
-  assert.match(m.text(), ENDS);
+test('the yes to something rented that runs ends it: that stands beside both buttons before one is pressed, they say what they do, and they come last', async () => {
+  const buttons = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim());
+  for (const [serviceType, ends, [now, phone], scan] of [
+    ['gpu-rental', /If you end the rental now, what is left of the time isn't paid back\. You don't have to: it ends by itself when the time is over\./, ['End the rental now', 'End it with Verus Mobile'], /End the rental with Verus Mobile.*One scan ends the rental\./s],
+    ['api-endpoint', /If you stop using the model, this hire ends: it takes no more of your calls, and what is left of what you paid isn't paid back\./, ['Stop using the model', 'Stop with Verus Mobile'], /Stop using the model with Verus Mobile.*One scan ends your use of the model\./s],
+  ]) {
+    for (const status of ['in_progress', 'delivered']) {
+      const m = await mountActions({ job: job({ serviceType, status }), onUpdate() {} });
+      assert.match(m.text(), ends);
+      assert.deepEqual(buttons(m).filter((name) => /^(Dispute|Confirm|End|Stop)/.test(name)), ['Dispute', now, phone], `${serviceType} ${status}`);
+      assert.match(m.button(now).props.className, /btn-secondary/);
+      m.click(m.button(phone));
+      assert.match(m.text(), ends);
+      assert.match(m.text(), scan);
+      assert.doesNotMatch(m.text(), /confirms the work|Confirm complete|confirm only/);
+      m.unmount();
+    }
+    const seller = await mountActions({ job: job({ serviceType, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });
+    assert.doesNotMatch(seller.text(), ends);
+    const over = await mountActions({ job: job({ serviceType, status: 'delivered', reviewWindowExpiresAt: new Date(Date.now() - 60_000).toISOString() }), onUpdate() {} });
+    assert.ok(over.button('Confirm Complete'), 'nothing is left that it would end');
+    assert.doesNotMatch(over.text(), ends);
+  }
   const work = await mountActions({ job: job(), onUpdate() {} });
-  assert.doesNotMatch(work.text(), /rental/);
+  assert.doesNotMatch(work.text(), /rental|the model,/);
   assert.match(work.button('Confirm Complete').props.className, /btn-primary/);
-  const seller = await mountActions({ job: job({ serviceType: 'gpu-rental', buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });
-  assert.doesNotMatch(seller.text(), ENDS);
+  assert.ok(buttons(work).indexOf('Confirm Complete') < buttons(work).indexOf('Dispute'));
+  work.click(work.button('Confirm with Verus Mobile'));
+  assert.match(work.text(), /One scan confirms the work was delivered\./);
 });
