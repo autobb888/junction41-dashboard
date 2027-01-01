@@ -580,6 +580,9 @@ test('job page: money for Junction41\'s part that counts for nothing is told unt
   const owed = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [gone] } }) });
   assert.equal(role(owed, 'Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while.'), 'alert');
   assert.match(owed.text(), new RegExp(T1));
+  const named = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, message: `0.05000123 VRSCTEST came for Junction41's part with payment ${T1}, and that part was paid already.` }] } }) });
+  assert.match(named.text(), /came for Junction41's part, and that part was paid already\./);
+  assert.equal(named.text().split(T1).length, 2, 'its number stands once, below the sentence');
   const back = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, status: 'refunded', message: 'Junction41 returned this fee (transaction x).' }] } }) });
   assert.equal(role(back, '0.05000123 VRSCTEST came for nothing. Junction41 returned this fee (transaction x).'), 'status');
 });

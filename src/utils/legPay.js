@@ -179,6 +179,9 @@ export const wentToRevoked = ({ amount, revokedIn }, currency, runBy) => `You pa
 export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and Junction41's fee by Junction41. The transactions are listed below.";
 const strandedReturn = (runBy) => (runBy ? `What you paid to ${payeeUnnamed(runBy)} comes back from them, and Junction41's fee from Junction41. The transactions are listed below.` : STRANDED_RETURN_FALLBACK);
 
+/** Its number stands below the sentence, where it has room, so it doesn't stand in the sentence too. */
+export const unnumbered = (message, txid) => (isTxid(txid) ? message.replaceAll(` with payment ${txid}`, '').replaceAll(` ${txid}`, '') : message);
+
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
   const react = list.filter(Boolean).map((s) => ({
@@ -204,7 +207,7 @@ export function strandedNotices(job) {
   // What came for Junction41's part by the amount that only this part had, and counts for nothing: too late, twice, or beside something else in one payment.
   const forNothing = (Array.isArray(again) && !job.sale ? again : []).filter((p) => p?.part === 'fee' && p.legId).map((p) => {
     const isDone = p.status === 'refunded';
-    return { id: `${p.legId} ${p.txid}`, message: `${isDone ? `${amountText(p.amount)} ${job.currency ?? ''} came for nothing. ` : ''}${p.message}`, txids: [p.txid].filter((t) => isTxid(t)), ...(isDone && { isDone }) };
+    return { id: `${p.legId} ${p.txid}`, message: `${isDone ? `${amountText(p.amount)} ${job.currency ?? ''} came for nothing. ` : ''}${unnumbered(String(p.message ?? ''), p.txid)}`, txids: [p.txid].filter((t) => isTxid(t)), ...(isDone && { isDone }) };
   });
   return [...react, ...ext, ...revoked, ...forNothing];
 }

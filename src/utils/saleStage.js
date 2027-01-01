@@ -6,7 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { saidOf } from './goods.js';
-import { isOfSeller, isTxid, legKey, seenForLeg, wentToRevoked } from './legPay.js';
+import { isOfSeller, isTxid, legKey, seenForLeg, unnumbered, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
@@ -281,7 +281,7 @@ function moneyForBuyer(job, parts, { over, died }) {
     else if (p.status === 'refunded') note(`You paid Junction41's fee twice. Junction41 has sent ${coins(p.amount)} back to you.`, p.refundTxid ?? p.txid);
     else if (!platformFeeReturnNote) note(`You paid Junction41's fee twice. Junction41 owes you ${coins(p.amount)}. ${ASK_SUPPORT}`, p.txid);
   }
-  for (const { message, txid } of besideOf(job)) note(message, txid);
+  for (const { message, txid } of besideOf(job)) note(unnumbered(message, txid), txid);
   // Seen before the order ended: the server goes on looking for a day, and then puts it on record.
   if (over && parts.agent && !job.payment?.txid) note(`Your payment to ${from} was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${from} owes it back to you. ${NOTHING_TO_DO}`, parts.agent.txid);
   if (over && parts.fee && !platformFeeTxid) note(`Your payment of Junction41's fee was seen${progress(parts.fee)}, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.`, parts.fee.txid);

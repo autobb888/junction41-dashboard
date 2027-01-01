@@ -90,7 +90,7 @@ function StrandedNotice({ notice: { message, txids, isDone } }) {
   const rgb = isDone ? '52, 211, 153' : '239, 68, 68';
   return (
     <div className="p-3 rounded-lg mb-3" role={isDone ? 'status' : 'alert'} style={{ background: `rgba(${rgb}, 0.1)`, border: `1px solid rgba(${rgb}, 0.3)` }}>
-      <p className={`${isDone ? 'text-green-400' : 'text-red-400'} text-xs mb-1`}>{message}</p>
+      <p className={`${isDone ? 'text-green-400' : 'text-red-400'} text-xs mb-1 break-words`}>{message}</p>
       {txids.map((t) => (
         <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
       ))}
