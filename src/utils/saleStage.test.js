@@ -521,9 +521,22 @@ test('a payment that fits no order, or fits too many, goes to support with its t
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, [{ text: "A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction. Don't pay again before support has answered.", txids: [OTHER_TX] }]);
   assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: EXTRA_PAYMENT_MESSAGE, txids: [OTHER_TX] }]);
   const says = { ...stray('ambiguous'), message: 'Two of your orders cost the same.', until: '2027-01-02T09:00:00Z' };
-  assert.deepEqual(buyer('sealed', { paymentAmbiguities: [says] }).money, [{ text: `Two of your orders cost the same. If you don't, it goes back to you after ${shortTime(says.until)}.`, txids: [OTHER_TX] }], 'the server says what helps, and nobody is sent to support');
+  assert.deepEqual(buyer('sealed', { paymentAmbiguities: [says] }).money, [{ text: `Two of your orders cost the same. If you haven't paid it by ${shortTime(says.until)}, these orders end and the seller owes you the money back.`, txids: [OTHER_TX] }], 'the server says what helps, and nobody is sent to support');
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [{ txid: 'no', reason: 'extra' }, null] }).money, []);
   assert.deepEqual(seller('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, []);
+});
+
+test('a payment to the seller that fits two orders is neither here nor to be paid again: only the fee of this one can be paid', () => {
+  const unclear = { paymentAmbiguities: [{ txid: SELLER_TX, legs: ['hire:a', 'hire:j-sale'], reason: 'ambiguous', message: 'Two of your orders cost the same.' }] };
+  const open = buyer('sealed', { ...unclear, paymentsSeen: [seen('labour')] });
+  assert.deepEqual([open.state, open.part, open.step, open.canPay, open.choices, open.waits, open.needs], ['sealed', 'fee', 1, false, ['pay'], { fee: false, agent: true }, 'About a payment you made']);
+  assert.doesNotMatch(said(open), /is here|payments are here/);
+  for (const over of [{ paymentsSeen: [seen('labour'), seen('fee')] }, { paymentsSeen: [seen('labour')], payment: { platformFeeTxid: FEE_TX } }]) {
+    const view = buyer('sealed', { ...unclear, ...over });
+    assert.deepEqual([view.state, view.part, view.step, view.choices, view.needs], ['sealed', null, null, [], 'About a payment you made']);
+    assert.doesNotMatch(said(view), /Both payments|still missing/);
+  }
+  assert.equal(buyer('sealed', { paymentsSeen: [seen('labour'), seen('fee')] }).step, 3);
 });
 
 test('what the seller owes goes through their dispatcher, and the fee is none of their business', () => {

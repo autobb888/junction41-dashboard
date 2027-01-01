@@ -10,7 +10,7 @@ import { NATIVE_CURRENCY } from '../../utils/currency';
 import { shortTime } from '../../utils/date';
 import { closesText, endsText, stepText } from '../../utils/disputeWithdraw';
 import { saidOf } from '../../utils/goods';
-import { legKey, missingLeg, recordedOf, seenForLeg } from '../../utils/legPay';
+import { IF_MEANT, isComing, legKey, MEANT_THIS, missingLeg, recordedOf, seenForLeg, seenText } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
 import { payeeOf, upperFirst } from '../../utils/payee';
 import { keyIsNeeded } from '../../utils/saleCheck';
@@ -57,13 +57,15 @@ function ToPay({ job, more, onPay }) {
   if (code) return <p role="alert" className="dataset-problem">{hireWords(more)}</p>;
   const payee = payeeOf(job);
   const seen = seenForLeg(job, legKey(job.id, { kind: what === 'rework' ? 'rework' : 'extension', id }));
-  if ((paid.agent || seen.agent) && (paid.fee || seen.fee)) return <p role="status">{SENT}</p>;
+  const unclear = [!paid.agent && seen.agent, !paid.fee && seen.fee].find((part) => part && !isComing(part));
+  if ((paid.agent || seen.agent) && (paid.fee || seen.fee)) return <p role="status">{unclear ? seenText(unclear) : SENT}</p>;
   const missing = missingLeg({ agent: paid.agent || seen.agent, fee: paid.fee || seen.fee });
+  const isMeant = unclear && missing === 'fee';
   const rest = missing === 'fee' ? `${fee} ${currency} to Junction41` : `${amount} ${currency} to ${payee}`;
   return (
     <div className="step-box">
-      <p>{missing ? `We see your payment. ${NEXT[what]} once you have paid ${rest} too.` : `${AGREED[what]} once you pay ${amount} ${currency}, and ${fee} ${currency} to Junction41.`}</p>
-      <button type="button" className="btn-primary text-sm" onClick={onPay}>{missing ? (missing === 'fee' ? "Pay Junction41's fee" : `Pay ${payee}`) : `Pay ${amount} ${currency}`}</button>
+      <p>{isMeant ? `${IF_MEANT}.` : unclear ? `${NEXT[what]} once you have paid ${rest} too.` : missing ? `We see your payment. ${NEXT[what]} once you have paid ${rest} too.` : `${AGREED[what]} once you pay ${amount} ${currency}, and ${fee} ${currency} to Junction41.`}</p>
+      <button type="button" className="btn-primary text-sm" onClick={onPay}>{isMeant ? MEANT_THIS : missing ? (missing === 'fee' ? "Pay Junction41's fee" : `Pay ${payee}`) : `Pay ${amount} ${currency}`}</button>
     </div>
   );
 }

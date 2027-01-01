@@ -555,9 +555,10 @@ test('the hire itself, a payment to the seller that fits two orders: it says wha
   const waits = { ...seenOn('hire:j1', 'labour'), paymentAmbiguities: [{ txid: '1'.repeat(64), legs: ['hire:j0', 'hire:j1'], reason: 'ambiguous', message: says, until: '2027-01-02T09:00:00Z' }] };
   const at = (over) => job({ status: 'accepted', payment: { verified: false }, ...over });
   const m = await mountActions({ job: at(waits) });
-  assert.match(m.text(), /Pay Junction41's part of the one that you meant, and it counts for that one\. If you don't, it goes back to you after 2 Jan/);
+  assert.match(m.text(), /Pay Junction41's part of the one that you meant, and it counts for that one\. If you haven't paid it by 2 Jan, \d\d:00, these orders end and the seller owes you the money back\./);
+  assert.doesNotMatch(m.text(), /We see your payment|is left/, 'it may be for the other one');
   calls = [];
-  m.click(m.button(/^\s*Pay Junction41's fee/));
+  m.click(m.button(/^\s*This was the one I meant: pay Junction41's fee/));
   await flush();
   assert.deepEqual([codesOn(m), qrCalls().filter((c) => !c.startsWith('type=fee'))], [1, []]);
 
@@ -570,7 +571,46 @@ test('the hire itself, a payment to the seller that fits two orders: it says wha
   await flush();
   assert.equal(codesOn(open), 1);
   assert.match(open.text(), /We see a payment that fits more than one of your orders, so it waits\./);
+  assert.match(open.text(), /If you meant this one: pay Junction41's fee/);
   assert.doesNotMatch(open.text(), /first block|goes on in a moment/);
+});
+
+test('a payment to the seller that fits two orders, and Junction41\'s part is paid or seen already: no code for it, and nothing says that all is paid', async () => {
+  route(/\/payment-qr\?/, QR);
+  const unclear = (leg) => ({ paymentAmbiguities: [{ txid: '1'.repeat(64), legs: ['hire:j0', leg], reason: 'ambiguous', message: 'Two of your orders cost that.' }] });
+  const ALL = /on their way|nothing left to pay|✓ Both|^\s*Paid\b/;
+  const at = (payment, over) => job({ status: 'accepted', payment: { verified: false, payBy: new Date(Date.now() + 60_000).toISOString(), ...payment }, ...over });
+  for (const hire of [at({ platformFeeTxid: T2 }, { ...seenOn('hire:j1', 'labour'), ...unclear('hire:j1') }), at({}, { ...seenOn('hire:j1', 'labour', 'fee'), ...unclear('hire:j1') })]) {
+    const closed = await mountActions({ job: hire });
+    assert.doesNotMatch(closed.text(), ALL);
+    assert.match(closed.text(), /You can pay until .*Two of your orders cost that\./s);
+    const open = await mountActions({ job: { ...hire, paymentsSeen: hire.paymentsSeen.filter(({ side }) => side === 'fee'), paymentAmbiguities: [] } });
+    open.click(open.button(/^\s*Pay the sovagent/));
+    await flush();
+    assert.equal(codesOn(open), 1);
+    route(/\/v1\/jobs\/j1$/, ok(hire));
+    open.rerender({ job: hire, onUpdate() {} });
+    await flush();
+    assert.equal(codesOn(open), 0);
+    assert.doesNotMatch(open.text(), ALL);
+    assert.ok(!open.hosts().some((n) => n.type === 'h4' && open.textOf(n).trim() === 'Paid'));
+    routes = [[/\/payment-qr\?/, QR]];
+  }
+  // More time, in its open panel and closed.
+  const list = [{ id: 'e1', amount: 2, status: 'approved', agentTxid: null, feeTxid: null }];
+  route(/\/v1\/jobs\/j1\/extensions$/, ok(list), 'GET');
+  for (const [sides, codes] of [[['labour'], 1], [['labour', 'fee'], 0]]) {
+    const hire = job({ ...seenOn('ext:e1', ...sides), ...unclear('ext:e1') });
+    route(/\/v1\/jobs\/j1$/, ok(hire));
+    const closed = await mountActions({ job: hire });
+    assert.doesNotMatch(closed.text(), /We see your payment|on their way/);
+    assert.equal(closed.hosts().some((n) => n.type === 'button' && /This was the one I meant: pay Junction41's fee/.test(closed.textOf(n))), codes === 1);
+    const open = await openExtension();
+    assert.equal(codesOn(open), codes);
+    assert.doesNotMatch(open.text(), ALL);
+    assert.equal(/If you meant this one: pay Junction41's fee/.test(open.text()), codes === 1);
+    routes = [[/\/v1\/jobs\/j1\/extensions$/, Object.assign(ok(list), { method: 'GET' })], [/\/payment-qr\?/, QR]];
+  }
 });
 
 test('the hire itself, a panel that stands open while its part is recorded: it asks for that part no more, and only for the other one if that is owed', async () => {

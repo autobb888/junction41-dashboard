@@ -6,7 +6,7 @@ import { opResultCommand } from '../utils/shellQuote';
 import { usePaidParts } from '../hooks/usePaidParts';
 import { useTimeOver } from '../hooks/useTimeOver';
 import { takesExtensionPay } from '../utils/extensionFlow';
-import { COMES_BACK, legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
+import { COMES_BACK, IF_MEANT, legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
 import { HireContext } from '../context/HireContext';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
@@ -59,7 +59,7 @@ const IN_DISPUTE = "There is a dispute, so this can't be paid now. Don't send an
 export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amount), payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel, above }) {
   const first = { agent: open?.agent ?? true, fee: open?.fee ?? true };
   // A part that was seen has no code, no command and no field any more, so that nobody pays it twice.
-  const { recorded, seen, left, isGone, setRecorded, finish } = usePaidParts({ job, jobId: job.id, leg, recorded: { agent: !first.agent, fee: !first.fee }, readRecorded: readState, onDone });
+  const { recorded, seen, left, unclear, isGone, setRecorded, finish } = usePaidParts({ job, jobId: job.id, leg, recorded: { agent: !first.agent, fee: !first.fee }, readRecorded: readState, onDone });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
   const [feeTxid, setFeeTxid] = useState('');
@@ -85,7 +85,7 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
     setRecorded(now);
     if (closeWhenRecorded && now.agent && now.fee) finish();
   };
-  const stillNeeded = missingLegText({ agent: !left.agent, fee: !left.fee }, payee);
+  const stillNeeded = unclear.agent && left.fee ? `${IF_MEANT}.` : missingLegText({ agent: !left.agent, fee: !left.fee }, payee);
   const { isOwn } = useContext(HireContext);
   const command = isOwn ? ownPayCommand({ buyer, payTo, amount, fee }, currency) : payCommand(cliCommand, { buyer, payTo, amount });
   const hasCommand = isOwn ? Boolean(buyer) : cliCommand !== undefined;
@@ -125,7 +125,7 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
       <PartToPay title={`2. Junction41's fee — ${fee} ${currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
         {leg && !unknown && !ended && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
       </PartToPay>
-      {legCount === 0 && <p className="text-gray-400 text-xs" role="status">{NOTHING_LEFT}</p>}
+      {legCount === 0 && !unclear.agent && !unclear.fee && <p className="text-gray-400 text-xs" role="status">{NOTHING_LEFT}</p>}
 
       {bothOpen && hasCommand && !unknown && !ended && (command ? (
         <div>

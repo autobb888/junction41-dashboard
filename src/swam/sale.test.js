@@ -328,7 +328,7 @@ test('a session that an older server still sends is not shown, and a payment tha
   assert.doesNotMatch(says(m), /session|ends (at|in)/i);
   m.unmount();
   m = await show(order('closed', { paymentAmbiguities: [{ txid: 'c1'.repeat(32), legs: ['hire:a'], reason: 'extra' }], strandedExtensionPayments: [{ id: 'x', message: 'm' }] }));
-  assert.match(says(m), /A payment arrived for something that was paid already\. Ask support/);
+  assert.match(says(m), /A payment came a second time, for a part that was paid already\. It counts for nothing\./);
   assert.equal(m.byLabel('Actions').props.hidden, true);
 });
 

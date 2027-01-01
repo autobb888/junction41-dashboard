@@ -90,6 +90,19 @@ test('a part that the hire has on record already, and the list of the requests n
   assert.ok(!button("Pay Junction41's fee"));
 });
 
+test('a payment for more time that fits another order too: the sealed steps don\'t call it on its way, and say what paying the fee means', async () => {
+  await running();
+  const row = await p.seller.asks(p.hire, { amount: 1.5 });
+  agree(p.hire, 'time', row.id);
+  const sees = (...sides) => { p.hire.view = { paymentsSeen: sides.map((side, i) => ({ txid: String(i + 1).repeat(64), leg: `ext:${row.id}`, side, confirmations: 0, required: 1 })), paymentAmbiguities: [{ txid: '1'.repeat(64), legs: ['hire:j0', `ext:${row.id}`], reason: 'ambiguous', message: 'Two of your orders cost that.' }] }; return news(); };
+  await sees('labour');
+  assert.ok(button("This was the one I meant: pay Junction41's fee"));
+  assert.doesNotMatch(text(), /We see your payment/);
+  await sees('labour', 'fee');
+  assert.match(text(), /We see a payment that fits more than one of your orders, so it waits\./);
+  assert.doesNotMatch(text(), /on their way|nothing left to pay/);
+});
+
 test('another amount than the seller wrote is not to be paid, and a second row for the same words is an alarm that stays', async () => {
   await running();
   const row = await p.seller.asks(p.hire, { amount: 1.5 });

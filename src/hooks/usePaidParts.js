@@ -7,9 +7,10 @@ const LOOK_MS = 6000;
 const either = (now, was) => ({ agent: now.agent ?? was.agent, fee: now.fee ?? was.fee });
 
 /**
- * What became of the two parts of a payment that is open here, looked at every few seconds and when the tab comes to the front: { recorded, seen, left, isGone,
- * setRecorded, finish }, the first three { agent, fee }.
+ * What became of the two parts of a payment that is open here, looked at every few seconds and when the tab comes to the front: { recorded, seen, left, unclear, isGone,
+ * setRecorded, finish }, the first four { agent, fee }.
  * `seen` is { txid, confirmations, required } of a part that waits for its confirmations, or null. `left`: what is still to be paid, and only that has a code.
+ * `unclear`: a payment for it fits another order as well, so it has no code either, and isn't paid.
  *
  * `job`: as the page has it. It reads it again when the chat says that a payment was seen, and then the code goes at once, before the next look here.
  * `leg`: what is paid, as for legKey, with { kind: 'hire' } for the hire itself. Without one nothing is looked at. `readRecorded(job)` gives { agent, fee, done, isGone } as Junction41 has it on record, or null.
@@ -59,6 +60,7 @@ export function usePaidParts({ job, jobId, leg, recorded: first, readRecorded, o
   const { recorded, seen, isGone } = is;
   return {
     recorded, seen, isGone, left: { agent: !recorded.agent && !seen.agent, fee: !recorded.fee && !seen.fee },
+    unclear: { agent: !recorded.agent && Boolean(seen.agent?.isUnclear), fee: !recorded.fee && Boolean(seen.fee?.isUnclear) },
     setRecorded: (next) => setIs((was) => ({ ...was, recorded: next })),
     /** Says once that it is paid. */
     finish() { if (!isDone.current) { isDone.current = true; onDone?.(); } },

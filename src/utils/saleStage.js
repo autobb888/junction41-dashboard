@@ -6,7 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { saidOf } from './goods.js';
-import { EXTRA_PAYMENT_MESSAGE, isOfSeller, isTxid, legKey, seenForLeg, unclearText, unnumbered, wentToRevoked } from './legPay.js';
+import { EXTRA_PAYMENT_MESSAGE, isComing, isOfSeller, isTxid, legKey, seenForLeg, unclearText, unnumbered, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
@@ -84,11 +84,17 @@ const confirmationsText = (n) => `${n} confirmation${n === 1 ? '' : 's'}`;
 /** ", with 2 of 6 confirmations", for a part that was seen. Nothing for one on record: whoever recorded it counted them. */
 const progress = (part) => (part.required ? `, with ${Math.min(part.confirmations, part.required)} of ${confirmationsText(part.required)}` : '');
 
-/** The two parts of the payment: null, or what is known of it. One on record has no confirmations here. */
+/** The two parts of the payment: null, or what is known of it. One on record has no confirmations here. One that fits another order too isn't here: it `waits`. */
 function partsOf(job) {
   const { txid, platformFeeTxid } = job.payment ?? {};
   const seen = seenForLeg(job, legKey(job.id));
-  return { agent: txid ? { txid } : seen.agent, fee: platformFeeTxid ? { txid: platformFeeTxid } : seen.fee };
+  const part = (onRecord, one) => (onRecord ? { txid: onRecord } : isComing(one) ? one : null);
+  return { agent: part(txid, seen.agent), fee: part(platformFeeTxid, seen.fee) };
+}
+function waitsOf(job) {
+  const { txid, platformFeeTxid } = job.payment ?? {};
+  const seen = seenForLeg(job, legKey(job.id));
+  return { agent: !txid && Boolean(seen.agent?.isUnclear), fee: !platformFeeTxid && Boolean(seen.fee?.isUnclear) };
 }
 
 /** An order that is disputed or confirmed keeps on record what was paid, also if that died. Support puts it right. */
@@ -334,8 +340,8 @@ function moneyForSeller(job, parts, { over, died }) {
 }
 
 /** What the order asks of its buyer now, in the words of the swam manager. "Pay…" also offers its /pay command. */
-function needsOf(state, job, part, parts, hold) {
-  if (part && hold) return 'Ask support about a payment';
+function needsOf(state, job, part, parts, hold, waits) {
+  if (hold && (part || waits.agent || waits.fee)) return straysOf(job, false).some((a) => a.message) ? 'About a payment you made' : 'Ask support about a payment';
   if (part) return !parts.agent && !parts.fee ? 'Pay for your data' : part === 'fee' ? "Pay Junction41's fee" : `Pay ${payeeUnnamed(job.runBy, 'the seller')}`;
   return state === 'released' && job.status === 'delivered' ? 'Open your data, then confirm or dispute' : null;
 }
@@ -359,6 +365,8 @@ function choicesOf(state, job, part, seller) {
  *   died              the parts whose payment failed, and that aren't paid again: ['fee'], ['agent'], both or none
  *   part, canPay      the part that comes next ('fee' before 'agent'), and whether the buyer is asked to pay it: not beside a
  *                     payment that the server couldn't match. Support may still tell them to, so it stays a choice
+ *   waits             { fee, agent }: whether a payment of it was seen that fits another order as well. It has no code, and isn't here
+ *   isMeant           Junction41 says that paying the fee names this order as the one that such a payment was for
  *   step              for the buyer: 1 the fee, 2 the seller, 3 both are here and wait for their confirmations. Else null
  *   choices           what can be done with it now (see choicesOf)
  *   canOpen, openedWith, command   'phone' opens it here; a 'dispatcher' opens it with this command, where it was bought. A sealed one says neither, and opens
@@ -382,7 +390,9 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
   const unpaid = !parts.agent && !parts.fee && strays.length === 0;
   const payable = Boolean(sale.payUntil) && (state === 'sealed' || state === 'expired' || (state === 'failed' && !keepsTheDead(job)));
   const facts = { job, parts, payable, hold, confirmations, unpaid, died, dispatcher: openedWith === 'dispatcher' };
-  const next = !payable ? null : parts.fee ? 'agent' : 'fee';
+  const waits = waitsOf(job);
+  const following = parts.fee ? 'agent' : 'fee';
+  const next = payable && !waits[following] ? following : null;
   const step = next ? { fee: 1, agent: 2 }[next] : state === 'paying' ? 3 : null;
   const opens = !seller && sale.stage === 'released' && !sale.partsDeletedAt;
   const money = (seller ? moneyForSeller : moneyForBuyer)(job, parts, { over, died });
@@ -393,14 +403,15 @@ export function saleView(job, { seller = false, confirmations = null } = {}) {
     title: saidOf(sale, (!seller && next && hold && 'Payment unclear') || (state === 'released' && AFTER_RELEASE[job.status]) || TITLES[state === 'sealed' && !payable ? 'expired' : state][seller ? 1 : 0]),
     words: [...(seller ? wordsForSeller : wordsForBuyer)(state, facts).filter(Boolean).map((text) => saidOf(sale, text)), ...checkWords(job, seller)],
     note: (state === 'declined' && sale.declineNote) || null,
-    parts, died,
+    parts, died, waits,
+    isMeant: next === 'fee' && waits.agent && strays.some((a) => a.message),
     part: seller ? null : next,
     step: seller ? null : step,
     canPay: !seller && next !== null && !hold,
     choices: choicesOf(state, job, seller ? null : next, seller),
     canOpen: opens && (openedWith === 'phone' || sale.isOpenHere === true),
     command: opens && openedWith === 'dispatcher' ? openCommand(job.id) : null,
-    needs: seller ? null : saidOf(sale, needsOf(state, job, next, parts, hold)),
+    needs: seller ? null : saidOf(sale, needsOf(state, job, next, parts, hold, waits)),
     askAgain: !seller && (over || Boolean(sale.partsDeletedAt)),
     every: ['sealed', 'paying', 'expired'].includes(state) || payable ? OFTEN : running || moneyMoves ? NOW_AND_THEN : 0,
   };

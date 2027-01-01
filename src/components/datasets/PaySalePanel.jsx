@@ -32,7 +32,7 @@ function Frame({ state, onClose, children }) {
 }
 
 /** Steps 1 and 2: the code of the part that comes next. */
-function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onClose }) {
+function PayPart({ job, view: { part, parts, state, died, waits }, away, onUpdate, onClose }) {
   const { invoice, refusal } = useInvoice({ jobId: job.id, part, stage: job.sale.stage, onRefused: onUpdate });
   const gone = usePaymentMark('had', job.id, part);
   const went = usePaymentMark('went', job.id, part);
@@ -70,7 +70,7 @@ function PayPart({ job, view: { part, parts, state, died }, away, onUpdate, onCl
     <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} className="" />
     {away && <AwayNote />}
     {late && !over && <p className="sale-warning">{`${late.message} Pay before ${shortTime(job.sale.payUntil)}.`}</p>}
-    {!late && !over && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
+    {!late && !over && !waits.agent && state === 'sealed' && refusal?.kind !== 'final' && <p>{`Pay both parts before ${payBefore(job.sale)}.`}</p>}
     {unknown && <AddressUnknown className="sale-warning" />}
     {refusal && !((away || unknown) && refusal.kind === 'trouble') && <p role={refusal.kind === 'final' ? 'alert' : 'status'} className="sale-warning">{refusal.text}</p>}
     {!invoice && !refusal && !unknown && <p role="status">Getting the code…</p>}

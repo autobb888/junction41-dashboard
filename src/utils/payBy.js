@@ -1,5 +1,5 @@
 import { hasPassed, parseDate, shortTime } from './date.js';
-import { legKey, seenForLeg } from './legPay.js';
+import { isComing, legKey, seenForLeg } from './legPay.js';
 import { isSale } from './saleStage.js';
 
 /**
@@ -19,7 +19,7 @@ export function payByText(job, isBuyer) {
   const by = payByOf(job);
   if (by === null) return null;
   const seen = seenForLeg(job, legKey(job.id));
-  if ((job.payment.txid || seen.agent) && (job.payment.platformFeeTxid || seen.fee)) return null;
+  if ((job.payment.txid || isComing(seen.agent)) && (job.payment.platformFeeTxid || isComing(seen.fee))) return null;
   const time = shortTime(by);
   if (hasPassed(by)) return `${isBuyer ? `The time to pay was over on ${time}` : `The place was held for the buyer until ${time}`}, so this hire ends by itself.${isBuyer ? " Don't pay any more." : ''}`;
   return `${isBuyer ? `You can pay until ${time}` : `The place is held for the buyer until ${time}`}. If it isn't paid by then, this hire ends by itself.`;

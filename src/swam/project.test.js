@@ -58,6 +58,12 @@ test('needsYou: once the time to pay is over nobody is told to pay', () => {
   assert.deepEqual([label(by(60_000)), label(by(-60_000))], ['Pay the sovagent', null]);
 });
 
+test('needsYou: a payment to the seller that fits two orders: the heading is that payment, and not the fee of this order', () => {
+  const txid = '1'.repeat(64);
+  const unclear = { status: 'accepted', payment: unpaid, paymentsSeen: [{ txid, leg: 'hire:j1', side: 'labour' }], paymentAmbiguities: [{ txid, legs: ['hire:j0', 'hire:j1'], reason: 'ambiguous', message: 'Two of your orders cost that.' }] };
+  assert.equal(label({ id: 'j1', ...unclear }), 'About a payment you made');
+});
+
 test('needsYou: a free hire asks for no payment', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid, amount: 0 }), null);
 });

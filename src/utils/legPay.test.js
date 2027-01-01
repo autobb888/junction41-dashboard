@@ -59,7 +59,7 @@ test('a payment that fits two orders: the sentence of the server, until when it 
   const { shortTime } = await import('./date.js');
   const until = '2027-01-02T09:00:00Z';
   const wait = (txid, over) => ({ txid, legs: ['hire:j1', 'hire:j2'], reason: 'ambiguous', message: 'We see a payment of 2 VRSC. Pay the part of the one that you meant.', until, ...over });
-  const back = `If you don't, it goes back to you after ${shortTime(until)}.`;
+  const back = `If you haven't paid it by ${shortTime(until)}, these orders end and the seller owes you the money back.`;
   assert.deepEqual(ambiguityNotice({ paymentAmbiguities: [wait(A), wait(B)] }), { message: `We see a payment of 2 VRSC. Pay the part of the one that you meant. ${back}`, txids: [A, B] }, 'said once for both');
   assert.equal(ambiguityNotice({ paymentAmbiguities: [wait(A, { until: null })] }).message, 'We see a payment of 2 VRSC. Pay the part of the one that you meant.');
   assert.equal(ambiguityNotice({ paymentAmbiguities: [wait(A, { message: undefined })] }).message, AMBIGUOUS_PAYMENT_MESSAGE, 'a server that says nothing of it');
@@ -127,7 +127,7 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   assert.deepEqual(m.strandedNotices(job), [{ id: 'r1', message: `You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. It was not applied. ${m.STRANDED_RETURN_FALLBACK}`, txids: ['c'.repeat(64)] }]);
   // Final fix wave (T5): the fallbacks never say "contact support"; the backend's own message wins when it sends one.
   const ext = m.strandedNotices({ currency: 'VRSCTEST', strandedExtensionPayments: [{ id: 'e1', paid: 3, agentTxid: 'd'.repeat(64), feeTxid: null }, { id: 'e2', paid: 1, agentTxid: null, feeTxid: null, message: 'From the backend.' }] });
-  assert.equal(ext[0].message, `You paid 3 VRSCTEST toward a top-up that can no longer be finished because the job moved on. It was not applied. ${m.STRANDED_RETURN_FALLBACK}`);
+  assert.equal(ext[0].message, `You paid 3 VRSCTEST for more time, or for a higher price, in this hire, but it can't count any more. ${m.STRANDED_RETURN_FALLBACK}`);
   assert.equal(ext[1].message, 'From the backend.');
   assert.match(m.STRANDED_RETURN_FALLBACK, /returned by the sovagent and Junction41's fee by Junction41/);
   assert.doesNotMatch(`${ext[0].message} ${m.strandedNotices(job)[0].message}`, /contact support/i);
@@ -171,13 +171,13 @@ test('what the seller was paid a second time: the sentence of the server, and th
   assert.deepEqual(told({}, { sale: { stage: 'released' } }), []);
 });
 
-test('a payment that came a second time, until it is confirmed enough: it counts for nothing and goes back, and nobody has to ask support', async () => {
+test('a payment that came a second time, until it is confirmed enough: it counts for nothing, and nobody has to ask support', async () => {
   const m = await import('./legPay.js');
   const txid = 'a'.repeat(64);
   const job = { paymentAmbiguities: [{ txid, legs: ['hire:j1'], reason: 'extra' }] };
   const { message, txids } = m.extraPaymentNotice(job);
   assert.deepEqual(txids, [txid]);
-  assert.match(message, /a second time.*counts for nothing.*goes back to you once it is confirmed enough/);
+  assert.match(message, /a second time.*It counts for nothing\. Once it is confirmed enough, this page says who owes it back to you\.$/);
   assert.doesNotMatch(message, /support/i);
   assert.equal(m.extraPaymentNotice({ ...job, payment: { paidTwice: [{ txid, part: 'seller' }] } }), null, 'it stands with what goes back by now');
 });

@@ -10,7 +10,7 @@ import { isDeclined } from '../utils/declined.js';
 import { owesRefund } from '../utils/disputeNext.js';
 import { parseDate } from '../utils/date.js';
 import { isSkill, isUntold, saidOf } from '../utils/goods.js';
-import { ambiguityNotice } from '../utils/legPay.js';
+import { ambiguityNotice, legKey, seenForLeg } from '../utils/legPay.js';
 import { payTimeIsOver } from '../utils/payBy.js';
 import { halfPaidNow, isTimeComing, yesEndsRental } from '../utils/rentalTime.js';
 import { isSale, saleView } from '../utils/saleStage.js';
@@ -63,7 +63,7 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
   if (leg === 'agent') return `Pay ${payeeUnnamedOf(job)}`;
-  if (leg === 'fee') return "Pay Junction41's fee";
+  if (leg === 'fee' && !seenForLeg(job, legKey(job.id)).agent?.isUnclear) return "Pay Junction41's fee"; // else the fee says which order was meant
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
   // A computer or a model that runs waits for no yes: that would end it.
   if (job.status === 'delivered' && timeIsOver(job) && isTimeComing(job)) return null;

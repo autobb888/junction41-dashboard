@@ -38,4 +38,6 @@ test('once both parts are on record or seen nobody is told to pay by a time, and
   assert.equal(text({}, see('labour', 'fee')), null);
   assert.match(text({ txid: A }), /^You can pay until/);
   assert.match(text({}, see('labour')), /^You can pay until/);
+  const held2 = { ...held(SOON, { id: 'j1', paymentsSeen: see('labour', 'fee'), paymentAmbiguities: [{ txid: A, legs: ['hire:j0', 'hire:j1'], reason: 'ambiguous' }] }) };
+  assert.match(payByText(held2, true), /^You can pay until/, 'one that fits another order too isn\'t this one\'s yet');
 });

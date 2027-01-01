@@ -1025,6 +1025,20 @@ test('a payment that cannot be matched: the code goes, and comes back only for s
   assert.match(says(await page()), /Both payments are here/, 'with both here there is nothing to pay twice');
 });
 
+test('a payment to the seller that fits two orders: the button says what paying the fee means, and the seller has no code', async () => {
+  const unclear = { paymentAmbiguities: [{ txid: seen('labour').txid, legs: ['hire:a', 'hire:j-sale'], reason: 'ambiguous', message: 'Two of your orders cost the same.' }] };
+  shop.set('sealed', { ...unclear, paymentsSeen: [seen('labour')] });
+  const m = await page();
+  m.click(m.button("This was the one I meant: pay Junction41's fee"));
+  await flush();
+  shows(m, 'fee');
+  assert.doesNotMatch(says(m), /Pay both parts/);
+  shop.set('sealed', { ...unclear, paymentsSeen: [seen('labour'), seen('fee')] });
+  await later(5);
+  assert.equal(panel(m), undefined);
+  assert.doesNotMatch(m.text(), /Both payments are here|nothing left to pay/);
+});
+
 test('a payment that failed while its confirmations were awaited: that part once more, and no word about the wallet', async () => {
   shop.set('sealed', { paymentsSeen: [seen('fee'), seen('labour')] });
   const m = await page();

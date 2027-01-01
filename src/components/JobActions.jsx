@@ -34,7 +34,7 @@ import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import MoreTokens from './MoreTokens';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { extensionLegState, isComing, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
+import { extensionLegState, isComing, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, missingLeg, missingLegText, openFromRecorded, IF_MEANT, LEG_COPY, legFee, legTotal, legKey, MEANT_THIS, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
@@ -109,19 +109,19 @@ const ON_THEIR_WAY = 'Both payments are on their way. This page goes on by itsel
 
 /** The payment of the hire itself: a code for each part that is still to be paid, in any order. What was seen has none any more. */
 function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
-  const { recorded, seen, left } = usePaidParts({
+  const { recorded, seen, left, unclear } = usePaidParts({
     job, jobId: job.id, leg: { kind: 'hire' }, recorded: hireRecorded(job), onDone: onUpdate,
     readRecorded: async (now) => { const is = hireRecorded(now); return { ...is, done: now?.status === 'in_progress' || (is.agent && is.fee) }; },
   });
   const feeAmount = job.payment?.feeAmount ?? legFee(job.amount);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
   const payee = payeeOf(job);
-  const isPaid = !left.agent && !left.fee;
+  const isPaid = !left.agent && !left.fee && !unclear.agent && !unclear.fee;
   const isStarting = recorded.agent && recorded.fee;
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4 border border-gray-700">
-      <h4 className="text-white font-medium text-sm">{isPaid ? 'Paid' : left.agent && left.fee ? 'Pay both parts' : left.agent ? `Pay ${payee}` : "Pay Junction41's fee"}</h4>
+      <h4 className="text-white font-medium text-sm">{isPaid ? 'Paid' : left.agent && left.fee ? 'Pay both parts' : left.agent ? `Pay ${payee}` : !left.fee ? "One payment isn't clear yet" : unclear.agent ? IF_MEANT : "Pay Junction41's fee"}</h4>
       {left.agent && left.fee && !unknown && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
       {left.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
       {unknown && !isPaid && <AddressUnknown />}
@@ -1014,7 +1014,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             disabled={loading}
             className="btn-primary text-sm"
           >
-            Pay Junction41's fee ({coinsText(job.payment?.feeAmount ?? legFee(job.amount))} {job.currency})
+            {seen.agent?.isUnclear ? MEANT_THIS : `Pay Junction41's fee (${coinsText(job.payment?.feeAmount ?? legFee(job.amount))} ${job.currency})`}
           </button>
         )}
 
@@ -1155,19 +1155,19 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
       {!signPanel && agreedExts.map((e) => {
         const part = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));
-        if (part.agent && part.fee) return <p key={e.id} role="status" className="text-amber-400 text-xs mb-3">{ON_THEIR_WAY}</p>;
+        const isMeant = Boolean(part.agent?.isUnclear);
         const left = part.agent ? "Junction41's fee" : part.fee ? payee : null;
         return (
           <div key={e.id} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
             <p className="text-amber-400 text-xs mb-2">
-              {`More time was agreed${e.reason ? `: ${e.reason}` : ''}. ${left ? `We see your payment. It counts once you have paid ${left} too.` : `It counts once you pay ${e.amount} ${job.currency} and Junction41's fee of 5%.`}`}
+              {`More time was agreed${e.reason ? `: ${e.reason}` : ''}. ${isMeant ? `${IF_MEANT}.` : left ? `${part.fee?.isUnclear ? '' : 'We see your payment. '}It counts once you have paid ${left} too.` : `It counts once you pay ${e.amount} ${job.currency} and Junction41's fee of 5%.`}`}
             </p>
             <button
               onClick={() => { setSignPanel({ type: 'extension-resume', resume: { extensionId: e.id, amount: e.amount, legsRecorded: {} } }); setSignatureInput(''); }}
               disabled={loading}
               className="btn-primary text-sm"
             >
-              {`Pay ${left ?? `${e.amount} ${job.currency}`}`}
+              {isMeant ? MEANT_THIS : `Pay ${left ?? `${e.amount} ${job.currency}`}`}
             </button>
           </div>
         );

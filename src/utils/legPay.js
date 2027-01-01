@@ -25,7 +25,7 @@ export const LEG_COPY = {
 };
 
 /** Fix round 1 (M2): the backend saw a second payment for a part that was already paid (the same QR scanned twice). Once it is deep enough in the chain it stands in paidTwice. */
-export const EXTRA_PAYMENT_MESSAGE = 'A payment came a second time, for a part that was paid already. It counts for nothing, and it goes back to you once it is confirmed enough. Then this page says who sends it.';
+export const EXTRA_PAYMENT_MESSAGE = 'A payment came a second time, for a part that was paid already. It counts for nothing. Once it is confirmed enough, this page says who owes it back to you.';
 
 /** The platform fee of a leg, as the server's code asks for it (backend: wallet-requests/hire-invoice.ts). Other answers round it their own way. */
 export const legFee = (amount) => +(Number(amount) * FEE_RATE).toFixed(8);
@@ -99,7 +99,7 @@ const unclearOf = (job, seller) => (Array.isArray(job?.paymentAmbiguities) ? job
   .filter((a) => a && isTxid(a.txid) && a.reason !== 'extra' && isOfSeller(a) === seller);
 
 /** What one of them waits for, in the words of the server, and until when. Null from a server that says nothing of it. */
-export const unclearText = ({ message, until }) => (message ? `${message}${shortTime(until) && ` If you don't, it goes back to you after ${shortTime(until)}.`}` : null);
+export const unclearText = ({ message, until }) => (message ? `${message}${shortTime(until) && ` If you haven't paid it by ${shortTime(until)}, these orders end and the seller owes you the money back.`}` : null);
 
 /** The notice for those of the buyer, or null. It names each, and what the buyer does about it. */
 export function ambiguityNotice(job) {
@@ -225,7 +225,7 @@ export function strandedNotices(job) {
   const exts = Array.isArray(job?.strandedExtensionPayments) ? job.strandedExtensionPayments : [];
   const ext = exts.filter(Boolean).map((s) => ({
     id: s.id,
-    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${strandedReturn(job.runBy)}`,
+    message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} for more time, or for a higher price, in this hire, but it can't count any more. ${strandedReturn(job.runBy)}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
   const forNothing = job?.sale ? [] : paidTwiceOf(job).map((p) => cameForNothing(job, p)); // an order for data says it in its own card (saleStage.js)
@@ -276,6 +276,10 @@ export const isComing = (part) => Boolean(part) && !part.isUnclear;
 
 /** What the hire itself has on record of this request for more time, or of work done again, { agent, fee }: it is often read again before the list of the requests is. */
 export const recordedOf = (job, id) => [...(Array.isArray(job?.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : []), job?.reworkInvoice].find((e) => e && e.extensionId === id)?.legsRecorded ?? {};
+
+/** Beside such a payment to the seller Junction41's part says which order was meant, so whatever offers that part says it too. */
+export const MEANT_THIS = "This was the one I meant: pay Junction41's fee";
+export const IF_MEANT = "If you meant this one: pay Junction41's fee";
 
 /** What stands in the place of its code. */
 export function seenText({ confirmations, required, isUnclear }) {

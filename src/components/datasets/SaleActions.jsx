@@ -7,6 +7,7 @@ import { jsonBody } from '../../utils/fetchWithin';
 import { saidOf } from '../../utils/goods';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { DISPUTE_UNREAD, fetchDispute } from '../../utils/readDispute';
+import { MEANT_THIS } from '../../utils/legPay';
 import { saleView } from '../../utils/saleStage';
 import { isSealed, stepBody } from '../../utils/sealedHire';
 import { signMessageCommand } from '../../utils/shellQuote';
@@ -131,7 +132,7 @@ export default function SaleActions({ job, away, onUpdate, autoOpenPayment, onAu
       {canConfirm && <p id={ends} className="dataset-first">{saidOf(job.sale, "Confirm once you have opened and checked your data. After you confirm, a dispute is no longer possible. The data stays here until it's deleted.")}</p>}
       <div className="job-choices flex gap-2 flex-wrap">
         {canPay && !open && <button type="button" className="btn-primary text-sm" onClick={() => setPanel({ type: 'pay' })}>{!view.parts.agent && !view.parts.fee ? 'Pay' : view.needs}</button>}
-        {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>Pay, if support says so</button>}
+        {choices.includes('pay') && !canPay && !open && <button type="button" className="btn-secondary text-sm" onClick={() => setPanel({ type: 'pay', anyway: true })}>{view.isMeant ? MEANT_THIS : 'Pay, if support says so'}</button>}
         {choices.includes('cancel') && <button type="button" className="btn-danger text-sm" disabled={busy} onClick={cancel}>Cancel</button>}
         {canConfirm && !open && (view.openedWith === 'phone' ? CONFIRM : [...CONFIRM].reverse()).map(({ by, label }, i) => (
           <button key={by} type="button" className={`${i === 0 ? 'btn-primary' : 'btn-secondary'} text-sm`} disabled={busy} aria-describedby={ends} onClick={by === 'phone' ? () => setPanel({ type: 'phone' }) : signToConfirm}>{label}</button>
