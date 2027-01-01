@@ -1498,7 +1498,7 @@ time.swam-step-end { font-size: var(--text-xs); }
 .swam-step-body { display: flex; flex-direction: column; gap: 6px; }
 .swam-step-body:empty { display: none; }
 .swam-result { position: relative; display: block; padding-left: 20px; text-align: left; color: var(--text-secondary); }
-.swam-result::before { content: '⎿' / ''; position: absolute; left: 0; color: var(--text-tertiary); }
+.swam-result::before { content: ''; position: absolute; left: 4px; top: 0; width: 7px; height: 0.9em; border: solid var(--text-tertiary); border-width: 0 0 1px 1px; }
 .swam-result a { color: var(--accent); }
 .swam-result a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button.swam-fold::after { content: ' +' / ''; color: var(--text-tertiary); }
@@ -1555,6 +1555,8 @@ button.swam-fold:hover { color: var(--text-primary); }
 .swam-line::before { content: '›' / ''; align-self: flex-start; padding: 11px 0 0 14px; font-weight: 500; color: var(--accent); }
 .swam-line textarea { flex: 1; min-width: 0; min-height: 43px; max-height: min(34vh, 260px); padding: 11px 10px; resize: none; border: none; outline: none; background: none; font: inherit; color: var(--text-primary); }
 .swam-line textarea::placeholder { color: var(--text-tertiary); }
+/* What is written breaks into lines. What stands there before doesn't: one line, and … where it ends. */
+.swam-line textarea:placeholder-shown, .swam-line textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .swam-line textarea:disabled { opacity: 0.5; }
 .swam-note { padding: 11px 14px; color: var(--text-tertiary); }
 .swam-send { flex-shrink: 0; width: 34px; height: 31px; margin: 6px; border-radius: 7px; font-size: 15px; color: var(--bg-base); background: var(--accent); }
