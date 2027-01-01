@@ -65,7 +65,7 @@ test('a Junction41 without brands: one sentence, and nothing else that fails', a
   }
 });
 
-test('a Junction41 that has the links and no page yet: linking is all there is, and nothing hints at more or asks for it', async () => {
+test('a Junction41 that has the links and no page yet, and an account that says nothing: linking is all there is, and nothing hints at more', async () => {
   const counting = links({ members: [link(PILOT, 'pilot@')] });
   for (const [server, mine] of [[{ features: ['brands.v1'] }, counting], [{ features: ['brands.v1'] }, links()], [null, counting]]) {
     globalThis.__server = server;
@@ -75,7 +75,7 @@ test('a Junction41 that has the links and no page yet: linking is all there is, 
     assert.ok(m.has('See what it means'), 'linking');
     assert.deepEqual(m.hosts().filter((n) => n.type === 'h2').map((n) => m.textOf(n)), ['Your accounts']);
     assert.doesNotMatch(m.text(), /About it|SovGuard|check mark|Publish|Ask for it|yet\./);
-    assert.deepEqual(calls.map(([what]) => what).filter((what) => !what.includes('warnings')), ['GET /v1/me/brand/links']);
+    assert.deepEqual(calls.map(([what]) => what).filter((what) => !what.includes('warnings')).sort(), [...(server ? [`GET /v1/accounts/${HARBOUR}`] : []), 'GET /v1/me/brand/links']);
     // Everybody can look at it once a link counts.
     assert.equal(Boolean(m.find((n) => n.type === 'a' && n.props.href === `/brand/${HARBOUR}`)), mine === counting);
     m.unmount();
@@ -324,6 +324,33 @@ test('the word about SovGuard: what it does and that it is for ever stand there,
     assert.match(now.text(), words);
     now.unmount();
   }
+});
+
+test('a Junction41 on which the word can\'t be changed: what the account says stands there as it is, and which program of theirs changes it', async () => {
+  globalThis.__server = { features: ['brands.v1'] };
+  const says = (m) => m.textOf(m.find((n) => n.props['aria-label'] === 'SovGuard when you buy')).replace(/\s+/g, ' ').trim();
+  for (const [sovguard, words] of [
+    ['junction41', /Your VerusID asks for Junction41's SovGuard in every order\. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now\./],
+    ['unreadable', /What stands there can't be read, so every order without Junction41's SovGuard is refused\./],
+  ]) {
+    routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: null, sovguard }));
+    const m = await show();
+    assert.match(says(m), words);
+    assert.match(says(m), /You can't change it on this page yet, but the program of yours that wrote it can: j41-dispatcher account sovguard <account> none ?, with the name that the account has there\./);
+    assert.ok(!m.has('Write it') && m.find((n) => n.props.type === 'radio') === undefined, 'nothing that fails');
+    assert.doesNotMatch(says(m), /Write it again/);
+    m.unmount();
+  }
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: null, sovguard: 'none' }));
+  const none = await show();
+  assert.match(says(none), /^SovGuard when you buy ?Your VerusID leaves it to each order\.$/);
+  none.unmount();
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => res(503, { error: { code: 'BUSY', message: 'Later.' } });
+  const m = await show();
+  assert.match(says(m), /Later\./);
+  routes[`GET /v1/accounts/${HARBOUR}`] = () => ok(account({ page: null, sovguard: 'junction41' }));
+  await m.press('Try again');
+  assert.match(says(m), /asks for Junction41's SovGuard/);
 });
 
 test('a VerusID on the old key names is told to move first, in place of forms that would fail', async () => {

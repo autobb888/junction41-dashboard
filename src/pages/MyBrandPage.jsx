@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AccountPageForm from '../components/brands/AccountPageForm';
-import AccountSovguard from '../components/brands/AccountSovguard';
+import AccountSovguard, { AccountSovguardAsItIs } from '../components/brands/AccountSovguard';
 import BrandCheckAsk from '../components/brands/BrandCheckAsk';
 import BrandOffer from '../components/brands/BrandOffer';
 import EndLink, { AFTER_IT } from '../components/brands/EndLink';
@@ -74,6 +74,25 @@ function Says({ me, sells, canHavePage, canHaveWord }) {
   );
 }
 
+/** What the account says about SovGuard where Junction41 has no form for it yet: an order is held to it all the same. Nothing where it says nothing. */
+function WordAsItIs({ me }) {
+  const [turn, setTurn] = useState(0);
+  const [read, setRead] = useState(null);
+  useEffect(() => {
+    let left = false;
+    readAccount(me).then((answer) => { if (!left) setRead(answer); });
+    return () => { left = true; };
+  }, [me, turn]);
+  const word = read?.data?.sovguard ?? null;
+  if (!read?.error && !word) return null;
+  return (
+    <section className="card" aria-label="SovGuard when you buy">
+      <h2>SovGuard when you buy</h2>
+      {read.error ? <p role="alert" className="dataset-problem">{read.error.message} <button type="button" className="dataset-again" onClick={() => setTurn((n) => n + 1)}>Try again</button></p> : <AccountSovguardAsItIs now={word} />}
+    </section>
+  );
+}
+
 /** The accounts that belong together: the links from both sides, and the check mark. */
 function Linked({ me, canHavePage }) {
   const [hasWritten, setHasWritten] = useState(false);
@@ -135,12 +154,14 @@ function Linked({ me, canHavePage }) {
 }
 
 function Mine({ me, sells }) {
-  const { features } = useServer() ?? { features: [] };
+  const server = useServer();
+  const features = server?.features ?? [];
   // The key names of the page, the word and the check can come after those of the links.
   const [canHavePage, canHaveWord] = [features.includes('account-page.v1'), features.includes('account-sovguard.v1')];
   return (
     <>
       {(canHavePage || canHaveWord) && <Says me={me} sells={sells} canHavePage={canHavePage} canHaveWord={canHaveWord} />}
+      {server && !canHaveWord && <WordAsItIs me={me} />}
       {(features.includes('brands.v1') || !canHaveWord) && <Linked me={me} canHavePage={canHavePage} />}
     </>
   );
