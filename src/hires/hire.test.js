@@ -255,6 +255,16 @@ test('sending back that failed half way says its words once', async () => {
   assert.equal(hire.status, 'in_progress');
 });
 
+test('what is rented isn\'t sent back: not a word of it goes to the seller, and nothing to Junction41', async () => {
+  server.listings.svc1 = seller = await hireSeller('a seller', { now: () => Math.floor(now / 1000), kind: 'computer' });
+  const { one, hire } = await running();
+  const kit = await sellerKit();
+  await seller.delivers(hire, await kit.accessText({ at: { host: 'box.example.org', port: 2222 }, hostKey: kit.sshLine(new Uint8Array(32).fill(7)), user: 'renter' }));
+  const before = server.asked.filter((a) => a.method === 'POST').length;
+  await assert.rejects(one.ask('sendBack', { jobId, text: 'It is slow.' }), code('SEND_BACK_RENTED'));
+  assert.deepEqual([await seller.hears(hire), server.asked.filter((a) => a.method === 'POST').length, hire.status], [[], before, 'delivered']);
+});
+
 test('ending the session is written to the seller first, sealed, and then said to Junction41: once in each round, and nothing is said where the line didn\'t go', async () => {
   const { one, hire } = await running();
   const END = `/v1/jobs/${jobId}/end-session`;

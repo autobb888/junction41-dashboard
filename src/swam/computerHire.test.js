@@ -138,6 +138,8 @@ test('a rented computer is no work: nothing on its page calls it that', async ()
   await p.seller.delivers(p.hire, await access());
   await news();
   assert.ok(button('Accept what you got') && button('Open a dispute'));
+  assert.equal(button('Reject Delivery'), undefined);
+  assert.match(text(), /What is rented can't be sent back\. If something is wrong with it, write to the seller in the chat\. If that doesn't help, open a dispute\./);
   assert.doesNotMatch(text(), /\bwork\b/i, text());
   assert.match(button('Accept what you got').props.className, /btn-secondary/, 'nobody has to press it to get into the computer');
   await press('Accept what you got');

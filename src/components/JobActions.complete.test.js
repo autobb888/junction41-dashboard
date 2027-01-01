@@ -71,6 +71,32 @@ test('buyer, delivered: Confirm Complete and Reject Delivery both stay', async (
   assert.match(m.text(), /Reject Delivery/);
 });
 
+const NOT_BACK = /What is rented can't be sent back\. If something is wrong with it, write to the seller in the chat\. If that doesn't help, open a dispute\./;
+test('a rented computer and the use of a model can\'t be sent back: no button for it, and what there is instead', async () => {
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    const m = await mountActions({ job: job({ status: 'delivered', serviceType }), onUpdate() {} });
+    assert.doesNotMatch(m.text(), /Reject/, serviceType);
+    assert.match(m.text(), NOT_BACK, serviceType);
+    assert.match(m.text(), /Confirm Complete[\s\S]*Dispute/, serviceType);
+    const running = await mountActions({ job: job({ serviceType }), onUpdate() {} });
+    assert.doesNotMatch(running.text(), NOT_BACK, 'nothing came yet');
+    const seller = await mountActions({ job: job({ status: 'delivered', serviceType, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });
+    assert.doesNotMatch(seller.text(), NOT_BACK, 'that is for the buyer');
+  }
+  assert.doesNotMatch((await mountActions({ job: job({ status: 'delivered' }), onUpdate() {} })).text(), NOT_BACK);
+});
+
+test('if Junction41 refuses to send it back all the same, that is said in the words of a page', async () => {
+  const m = await mountActions({ job: job({ status: 'delivered' }), onUpdate() {} });
+  globalThis.fetch = async () => ({ ok: false, status: 409, json: async () => ({ error: { code: 'SEND_BACK_RENTED', message: "A rented computer can't be sent back, so nothing has changed. Open a dispute with POST /v1/jobs/:id/dispute." } }) });
+  m.click(m.button('Reject Delivery'));
+  m.change(m.find((n) => n.type === 'textarea'), 'It is slow.');
+  m.click(m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Reject Delivery').at(-1));
+  await flush();
+  assert.match(m.text(), NOT_BACK);
+  assert.doesNotMatch(m.text(), /POST/);
+});
+
 test('no Confirm Complete for the seller, or before the work starts', async () => {
   const seller = await mountActions({ job: job({ buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }), onUpdate() {} });
   assert.doesNotMatch(seller.text(), /Confirm Complete/);

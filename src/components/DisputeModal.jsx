@@ -23,7 +23,7 @@ import { saidOf } from '../utils/goods';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
-import { isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
+import { isRented, isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
 import { answerStep, isSignedOffer, reworkYes, signsSteps } from '../utils/signedSteps';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
@@ -104,13 +104,13 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
     if (key && !signed.current) setTs(Math.floor(Date.now() / 1000)); // the scan took a while, and a text to sign is good for ten minutes
   }, []);
 
-  const canRework = !isSale(job); // what is sold of a dataset is one fixed edition: it can't be made again
+  const canRework = !isSale(job) && !isRented(job); // what is sold of a dataset is one fixed edition, and there is no work in what is rented
   const isFilingPhase = !dispute;
   // A text that was removed comes as '', one that was never written as null.
   const words = (text, hidden = sealed) => (job.textsRemovedAt && (hidden || text === '') ? TEXTS_REMOVED : hidden ? SEALED_WORDS : text);
   const reasonWords = dispute && words(dispute.reason, sealed && !byJunction41(dispute));
   const isRespondPhase = dispute?.action === 'pending' && role === 'seller';
-  const isReworkAcceptPhase = canRework && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
+  const isReworkAcceptPhase = !isSale(job) && dispute?.action === 'rework' && dispute?.rework_accepted == null && role === 'buyer';
   const isTheirOffer = isReworkAcceptPhase && isOwnOffer(job, dispute); // on a complaint of the seller's own: the buyer hasn't said a thing yet
   const isRejectedPhase = dispute?.action === 'rejected';
   const isDeclinedReworkPhase = dispute?.action === 'rework' && dispute?.rework_accepted === false;
@@ -433,7 +433,8 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
 
             {next && <p className="text-sm text-gray-300 mb-3">{next}</p>}
             {checkWords(job, true).map((text) => <p key={text} className="text-sm text-gray-300 mb-3">{text}</p>)}
-            {isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`This complaint is ${owner ? "the sovagent's" : 'your'} own, so you can't say no to it. Pay back ${owner ? 'at least what the hire promises' : least === 100 ? 'the whole amount' : `${least}% or more`}, or offer the work again.`}</p>}
+            {isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`This complaint is ${owner ? "the sovagent's" : 'your'} own, so you can't say no to it. Pay back ${owner ? 'at least what the hire promises' : least === 100 ? 'the whole amount' : `${least}% or more`}${canRework ? ', or offer the work again' : isRented(job) ? ": what is rented can't be done again" : ''}.`}</p>}
+            {isRented(job) && !isOwn && !isWholeOnly && <p className="text-sm text-gray-300 mb-3">{`What is rented can't be done again. You can pay money back, or reject the ${owner ? 'complaint' : 'dispute'}.`}</p>}
             {isWholeOnly && <p className="text-sm text-emerald-400 mb-4">{`${amountText(job.amount)} ${job.currency} back to the buyer`}</p>}
 
             {/* Action selector */}

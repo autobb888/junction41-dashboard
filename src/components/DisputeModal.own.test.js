@@ -57,6 +57,33 @@ test('where the hire promises nothing back, that is the whole amount', async () 
   assert.ok(m.has('Offer Rework'), 'the work again is still an answer');
 });
 
+test('a rented computer and the use of a model can\'t be made again: money back or a no, and of a complaint of their own only the money', async () => {
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    const m = shown('seller', { job: { serviceType }, dispute: { raised_by: BUYER } });
+    assert.deepEqual(['Refund', 'Rework', 'Reject'].map(m.has), [true, false, true], serviceType);
+    assert.match(m.text(), /What is rented can't be done again\. You can pay money back, or reject the dispute\./);
+    const own = shown('seller', { job: { serviceType, terms: { refundPercent: 33 } } });
+    assert.deepEqual(['Refund', 'Rework', 'Reject'].map(own.has), [true, false, false], serviceType);
+    assert.match(own.text(), /This complaint is your own, so you can't say no to it\. Pay back 33% or more: what is rented can't be done again\./);
+    assert.doesNotMatch(own.text(), /offer the work/);
+    const waits = shown('buyer', { job: { serviceType }, dispute: { raised_by: BUYER } });
+    assert.match(waits.text(), /can respond with a refund or a rejection\./);
+  }
+  const offered = shown('buyer', { job: { serviceType: 'gpu-rental' }, dispute: { raised_by: BUYER, action: 'rework', rework_accepted: null, rework_cost: 0, response: 'Once more.' } });
+  assert.ok(offered.has('Accept Rework') && offered.has('Decline'), 'an offer from before is still answered');
+});
+
+test('a refusal of the seller\'s answer is said as Junction41 says it', async () => {
+  const m = shown('seller', { dispute: { raised_by: BUYER } });
+  m.click(m.button('Rework'));
+  m.change(m.byLabel('Response to dispute'), 'I do it again');
+  m.change(m.byLabel('Paste signature'), 'AbCd=');
+  globalThis.fetch = async () => ({ ok: false, status: 409, headers: { get: () => null }, json: async () => ({ error: { code: 'REWORK_RENTED', message: 'A rented computer can\'t be done again. Pay money back instead.' } }) });
+  m.click(m.button('Offer Rework'));
+  await wait();
+  assert.match(m.text(), /A rented computer can't be done again\. Pay money back instead\./);
+});
+
 test('a complaint of the buyer is answered as before', () => {
   const m = shown('seller', { job: { terms: { refundPercent: 80 } }, dispute: { raised_by: BUYER } });
   assert.deepEqual(['Refund', 'Rework', 'Reject'].map(m.has), [true, true, true]);

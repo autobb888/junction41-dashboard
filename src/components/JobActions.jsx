@@ -39,7 +39,8 @@ import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from 
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { parseDate } from '../utils/date';
-import { awayLine, isRental, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { NOT_SENT_BACK } from '../utils/stepRefusals';
+import { awayLine, isRental, isRented, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
@@ -1056,7 +1057,8 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             </button>
           </>
         )}
-        {isBuyer && canReject && !signPanel && !steps.panelOpen && (
+        {isBuyer && canReject && isRented(job) && !signPanel && !steps.panelOpen && <p className="dataset-hint w-full">{NOT_SENT_BACK}</p>}
+        {isBuyer && canReject && !isRented(job) && !signPanel && !steps.panelOpen && (
           <button
             onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
             disabled={loading}
@@ -1647,7 +1649,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Reject Delivery</h4>
           <p className="text-gray-400 text-xs">
-            {isRental(job) ? 'Tell the seller that this isn\'t what you rented.' : 'Send the work back to the sovagent.'} Say why, so they know what needs to be fixed.
+            Send the work back to the sovagent. Say why, so they know what needs to be fixed.
           </p>
           <div>
             <label className="block text-xs text-gray-400 mb-1">Reason</label>

@@ -214,6 +214,7 @@ export function createHires({ network, me, derives, library, locks, now }) {
   /** Sends the work back, with the reason. If that failed half way, the same words aren't said twice. */
   const sendBack = ({ jobId, text }) => alone(jobId, async () => {
     const { at, job, keys } = await opened(jobId);
+    if (at.hire.kind === 'computer' || at.hire.kind === 'model') throw failure('SEND_BACK_RENTED'); // Junction41 would say so too, but only after the seller has the words
     if (!at.hire.can('send_back', job)) throw failure('HIRE_NOT_NOW');
     const { hash } = at.hire.delivery(job, keys);
     const isSaid = at.items.some((m) => m.isMine && m.kind === 'rejection_reason' && m.about.delivery === hash && m.text === text);
@@ -239,5 +240,5 @@ export function createHires({ network, me, derives, library, locks, now }) {
 
   const steps = createSteps({ network, me, locks, now, of, alone, fresh, taken, send });
 
-  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, access, openSale, sendBack, end, steps };
+  return { look: (which) => alone(which.jobId, () => shown(which)), numberOf, say, putFile, openFile, access, openSale, sold: sales.sold, sendBack, end, steps };
 }

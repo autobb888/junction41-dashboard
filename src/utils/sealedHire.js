@@ -35,6 +35,8 @@ export const kindOfService = (serviceType) => own({ 'gpu-rental': 'computer', 'a
 
 /** A computer that is rented. */
 export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
+/** That, or the use of a model: what can't be sent back or done again. */
+export const isRented = (job) => kindOfService(job?.serviceType) !== 'hire';
 /** What stands beside every yes to a rental: after it there is no way into the computer any more, and its owner may take it for a receipt. */
 export const YES_ENDS_RENTAL = 'Your yes ends the rental now, also if time is left. Without it the rental ends by itself when the time is over.';
 /** What the buyer gets and says yes to, in the middle of a sentence: the phone calls it the same. */
