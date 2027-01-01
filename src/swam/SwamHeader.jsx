@@ -28,7 +28,18 @@ function ProjectTab({ project, active, unread, onClose }) {
   const badge = active ? null : badgeText(project, unread);
   const ref = useRef(null);
   const warning = useWarning(project.root.verusId);
-  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, warning]); // the mark makes it wider
+  useEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return undefined;
+    const show = () => el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    show();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    // A phone that is turned gives the strip another width, and what stands at its end covers more or less of it.
+    const strip = el.parentElement;
+    const observer = new ResizeObserver(show);
+    for (const part of [strip, strip.lastElementChild]) observer.observe(part);
+    return () => observer.disconnect();
+  }, [active, warning]); // the mark makes it wider
   return (
     <div ref={ref} className="swam-tab-wrap" data-active={active || undefined}>
       <Link to={`/swam/${project.id}`} className="swam-tab" aria-current={active ? 'page' : undefined} title={`${seller}: ${project.title}`}>

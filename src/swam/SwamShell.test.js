@@ -1,6 +1,7 @@
 // The swam manager's frame: project tabs in the top bar and the open project's nodes under it (spec 2026-12-15 §9.1).
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { loadForMount } from '../test-utils/mountHooks.js';
 import { answer } from '../test-utils/orders.js';
 import { testId } from '../test-utils/payCodes.js';
@@ -102,6 +103,33 @@ test('the open project\'s tab is brought into view when there are more tabs than
   assert.deepEqual(shown, ['b']);
 });
 
+test('and again when the strip gets another width, as on a phone that is turned, or less of it is free', async () => {
+  const seen = [];
+  globalThis.ResizeObserver = class { constructor(tell) { this.tell = tell; this.on = []; seen.push(this); } observe(el) { this.on.push(el); } disconnect() { this.over = true; } };
+  try {
+    setSwam([projectFromJob(job('a')), projectFromJob(job('b'))]);
+    const m = await shell();
+    const shown = [];
+    const end = {};
+    const wraps = m.hosts().filter((n) => n.props.className === 'swam-tab-wrap');
+    const strip = { lastElementChild: end };
+    wraps.forEach((n, i) => { n.props.ref.current = { parentElement: strip, scrollIntoView: () => shown.push('ab'[i]) }; });
+    globalThis.__nav.path = '/swam/b';
+    m.rerender({});
+    const now = () => seen.filter((one) => !one.over && one.on.includes(strip));
+    assert.deepEqual([now().length, now()[0].on], [1, [strip, end]]);
+    shown.length = 0;
+    now()[0].tell();
+    assert.deepEqual(shown, ['b']);
+    globalThis.__nav.path = '/swam/a';
+    m.rerender({});
+    assert.equal(now().length, 1, 'only for the open one');
+    shown.length = 0;
+    now()[0].tell();
+    assert.deepEqual(shown, ['a']);
+  } finally { delete globalThis.ResizeObserver; }
+});
+
 test('closing a tab: the open one goes to its neighbour, another stays where you are', async () => {
   setSwam([projectFromJob(job('a')), projectFromJob(job('b'))]);
   const m = await shell();
@@ -145,6 +173,13 @@ test('the map opens over the project, and a node in it opens Look inside', async
   assert.deepEqual(dialogs, ['sovagent-a.agentplatform@']);
   m.click(m.byLabel('Close sovagent-a.agentplatform@'));
   assert.equal(m.find((n) => n.props.role === 'dialog'), undefined);
+});
+
+test('the pages of the site have no margin of their own, so Browse gives them the one that they have outside', () => {
+  const [layout, css] = ['../components/Layout.jsx', '../index.css'].map((file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8'));
+  assert.match(layout, /mx-auto px-4 sm:px-6 py-4 page-content/, '16 pixels beside it, and 24 where there is room');
+  const [narrow, wide] = [...css.matchAll(/\.swam-panel\[data-size='large'\] \.swam-panel-body \{ padding: ([^;]+); \}/g)].map(([, padding]) => padding);
+  assert.deepEqual([narrow, wide], ['16px', '16px 24px']);
 });
 
 test('pressing a name in the second row goes to its card; a machine goes to its access card, data and a skill to the order', async () => {

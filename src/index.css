@@ -1674,7 +1674,7 @@ button.swam-actions-toggle:hover { color: var(--text-primary); }
 .swam-actions .job-choices > button::before { content: '›' / ''; margin-right: 10px; font-weight: 500; color: var(--text-muted, var(--text-tertiary)); }
 .swam-actions .job-choices > button:hover:not(:disabled), .swam-actions .job-choices > button:focus-visible { transform: none; color: var(--text-primary); background: var(--bg-elevated); }
 .swam-actions .job-choices > button:hover:not(:disabled)::before, .swam-actions .job-choices > button:focus-visible::before { color: var(--accent); }
-.swam-actions .job-choices > .dataset-first { padding: 0 10px 4px; }
+.swam-actions .job-choices > :is(.dataset-first, .dataset-hint) { padding: 0 10px 4px; }
 .swam-actions .job-choices > .btn-primary { color: var(--text-primary); }
 .swam-actions .job-choices > .btn-danger { color: var(--status-error); }
 /* On a phone the conversation keeps two fifths of the screen. */
@@ -1688,7 +1688,8 @@ button.swam-actions-toggle:hover { color: var(--text-primary); }
 }
 
 /* The site's own pages, inside Browse */
-.swam-panel[data-size='large'] .swam-panel-body { padding: 0; }
+.swam-panel[data-size='large'] .swam-panel-body { padding: 16px; } /* the pages have no margin of their own: this is the one that Layout gives them */
+@media (min-width: 640px) { .swam-panel[data-size='large'] .swam-panel-body { padding: 16px 24px; } }
 .swam-panel .min-h-screen { min-height: 0; }
 .swam-panel .fixed.inset-0.pointer-events-none { display: none; }
 
