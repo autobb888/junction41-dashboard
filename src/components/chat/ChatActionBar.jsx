@@ -12,7 +12,7 @@ import { payGateJob } from '../../utils/extensionFlow';
 import MoreTokens from '../MoreTokens';
 import { deliveryWords } from '../../utils/datasetOpen';
 import { isSale } from '../../utils/saleStage';
-import { isRental, isSealed, refusalText } from '../../utils/sealedHire';
+import { isRented, isSealed, kindOfService, refusalText } from '../../utils/sealedHire';
 import { HireReaders } from '../Readers';
 import { signsSteps } from '../../utils/signedSteps';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../../utils/sessionLength';
@@ -241,7 +241,7 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
       // Final fix wave (lane C I1): the session clock closed this hire at its listed length; the
       // seller may have delivered nothing, so it is not called "Work delivered".
       const endedByClock = clockClosed(payGateJob(job, jobStatus));
-      const rows = hire ? { ready: `${isRental(job) ? 'The seller has delivered' : 'Work delivered'}. What you can do now stands above.`, endedAbove: 'What you can do now stands above.' } : deliveryWords(job, datasetAnswer);
+      const rows = hire || isRented(job) ? { ready: `${isRented(job) ? 'The seller has delivered' : 'Work delivered'}. What you can do now stands above.`, endedAbove: 'What you can do now stands above.' } : deliveryWords(job, datasetAnswer);
       if (isBuyer) {
         // Payment release stays in Job Actions. The review is the window on
         // this page, not a second form and not a trip to the jobs list.
@@ -332,8 +332,8 @@ export default function ChatActionBar({ chat, job, user, datasetAnswer, onJobSta
       );
     }
 
-    // In-progress — show end session button
-    if (jobStatus === 'in_progress') {
+    // In-progress — show end session button. The use of a model has calls and no time: its buyer stops it with their yes.
+    if (jobStatus === 'in_progress' && !(isBuyer && kindOfService(job.serviceType) === 'model')) {
       return (
         <div style={{
           padding: '8px 16px', borderTop: '1px solid var(--border-primary)',

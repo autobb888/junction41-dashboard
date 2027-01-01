@@ -85,6 +85,18 @@ test('end early', async () => {
   assert.equal(rig.sent('/v1/jobs/a/end-session').length, 1);
 });
 
+test('the use of a model has calls and no time: nobody ends a session of it, and once it is ready nothing calls it work', async () => {
+  reviewed();
+  const m = await rig.show([job('a', { serviceType: 'api-endpoint' })]);
+  m.click(toggle(m));
+  assert.equal(has(m, 'End Session Early'), false);
+  assert.ok(has(m, 'Stop using the model'));
+  m.unmount();
+  const ready = await rig.show([job('a', { serviceType: 'api-endpoint', status: 'delivered' })]);
+  assert.match(ready.text(), /The seller has delivered\. What you can do now stands above\./);
+  assert.doesNotMatch(ready.text(), /Work delivered|Confirm completion/);
+});
+
 test('ending early is still there after Junction41 saw one part of a payment on top: that news has no status in it', async () => {
   const m = await rig.show([job('a', { session: { minutes: 600, startedAt: T(3), endsAt: T(13) } })]);
   m.click(toggle(m));
