@@ -764,7 +764,6 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     if (!isRecorded) return;
     setSignPanel(signPanel.type === 'txid' ? { action: 'platform-fee', type: 'fee-txid' } : null);
     setSignatureInput('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecorded, signPanel?.type]);
 
   // Auto-open payment panel when autoOpenPayment is set
