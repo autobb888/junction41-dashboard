@@ -546,7 +546,7 @@ export default function GetIdPage() {
           {/* Verus Mobile 1.1.1: AuthenticationRequestInfo.js (the button) and ProvisionIdentityForm.js (its name field starts empty). */}
           <ol className="list-decimal pl-5 space-y-1 text-sm text-gray-300 mb-6">
             <li>On your phone, tap <strong>Request VerusID</strong>. Don&apos;t choose a VerusID you already have: that gives you no new name.</li>
-            <li>The phone leaves the name empty. Type <strong className="font-mono text-verus-blue break-words">{shown.identity.split('.')[0]}</strong> there, exactly like this.</li>
+            <li>The phone leaves the name empty. Type <strong className="font-mono text-verus-blue break-words">{shown.name}</strong> there, exactly like this.</li>
             <li>Look at the name on your phone before you approve.</li>
           </ol>
           {shown.now?.names.length > 1 ? <div className="mb-6"><NamesNow names={shown.now.names} /></div>
