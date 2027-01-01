@@ -42,8 +42,9 @@ export const halfPaidNow = (job) => stillToPay(job, halfPaidExtensions(job));
 /** What became of one request that was agreed to, for its buyer. */
 export function requestText(job, e) {
   if (e.status === 'paid') return 'Paid';
-  if (isNotAdded(job, e)) {
-    return e.agentTxid || e.feeTxid || e.status === 'stranded' ? 'No time was added. What you paid for it comes back from the seller.'
+  const goesBack = isMore(job, e) && (job.strandedExtensionPayments ?? []).some((s) => s?.id === e.id); // the hire can know it before the list of the requests is read again
+  if (isNotAdded(job, e) || goesBack) {
+    return e.agentTxid || e.feeTxid || e.status === 'stranded' || goesBack ? 'No time was added. What you paid for it comes back from the seller.'
       : "No time was added, because it wasn't paid in time. If you did pay, that comes back from the seller.";
   }
   const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));

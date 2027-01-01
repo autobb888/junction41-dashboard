@@ -36,6 +36,9 @@ test('what became of a request, in words', () => {
   assert.equal(requestText(rental(), ext({ status: 'closed', feeTxid: TX })), back);
   assert.equal(requestText(rental(), ext({ status: 'stranded' })), back);
   assert.equal(requestText(rental(), ext({ status: 'expired' })), "No time was added, because it wasn't paid in time. If you did pay, that comes back from the seller.");
+  const over = { status: 'completed', strandedExtensionPayments: [{ id: 'e1', paid: 2, agentTxid: TX }] };
+  assert.equal(requestText(runs(over), ext()), back, 'the hire says it already, and the list of the requests was read before that');
+  assert.equal(requestText(runs({ ...over, strandedExtensionPayments: [{ id: 'e0' }] }), ext()), 'Not paid yet', 'that is another one');
   const seen = ['labour', 'fee'].map((side) => ({ leg: 'ext:e1', side, txid: TX }));
   assert.equal(requestText(runs({ paymentsSeen: seen }), ext()), 'Paid. Waiting for the payment to confirm.', 'seen, and not on record yet');
 });
