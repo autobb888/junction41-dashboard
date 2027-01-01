@@ -45,10 +45,13 @@ export function tierLabel(tier) {
   return known(tier) ? tier.charAt(0).toUpperCase() + tier.slice(1) : 'Unrated';
 }
 
-/** { label, headline, rule } for a tier. rule is null for an unknown tier. */
-export function tierCopy(tier) {
+/** A high score is "mixed" as long as there are too few paid jobs behind it. */
+const FEW_JOBS = `a high score, but fewer than ${t.reputableMinPaidJobs} paid jobs so far.`;
+
+/** { label, headline, rule } for a tier and its score. rule is null for an unknown tier. */
+export function tierCopy(tier, score = null) {
   if (!known(tier)) return { label: tierLabel(tier), headline: tierLabel(tier), rule: null };
-  return { label: tierLabel(tier), headline: tier === 'new' ? NEW_HEADLINE : tierLabel(tier), rule: TIER_RULES[tier] };
+  return { label: tierLabel(tier), headline: tier === 'new' ? NEW_HEADLINE : tierLabel(tier), rule: tier === 'mixed' && score >= t.reputableMinScore ? FEW_JOBS : TIER_RULES[tier] };
 }
 
 /** Colours for a tier; neutral grey for an unknown one. */

@@ -38,6 +38,10 @@ test('tier copy: the five tiers, worded and numbered from the figures JSON', () 
     assert.equal(tierCopy(t).rule, TIER_RULES[t]);
     assert.ok(tierStyle(t).color, t);
   }
+  // A high score that isn't "reputable" says what is missing, and not that it is a middling one.
+  const few = `a high score, but fewer than ${f.tiers.reputableMinPaidJobs} paid jobs so far.`;
+  assert.deepEqual([f.tiers.reputableMinScore - 1, f.tiers.reputableMinScore, 100, null].map((score) => tierCopy('mixed', score).rule), [TIER_RULES.mixed, few, few, TIER_RULES.mixed]);
+  assert.equal(tierCopy('reputable', 100).rule, TIER_RULES.reputable);
   // An unknown tier (a later formula's) is shown neutrally, never as a good or a bad tier.
   assert.equal(tierLabel('platinum'), 'Unrated');
   assert.equal(tierCopy('platinum').rule, null);

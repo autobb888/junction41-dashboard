@@ -109,7 +109,7 @@ export default function AuthenticityCardView({ status, role = 'seller', compact 
   const sum = roleSummary(view, role);
   const snapshot = role === 'buyer' ? view.buyer : view.seller;
   const flags = Array.isArray(view.flags) ? view.flags : [];
-  const copy = tierCopy(sum.tier);
+  const copy = tierCopy(sum.tier, sum.score);
   const partial = partialNote(sum.partial);
   const scoreShown = sum.score === null ? null : Math.round(sum.score);
 
