@@ -263,6 +263,16 @@ test('the buyer isn\'t asked to pay before the seller\'s yes, also not by a link
   }
 });
 
+test('until when an accepted hire is held for its payment stands on its page and in the list, for both, and nothing where Junction41 names no time', async () => {
+  const [ours, theirs] = [{ sellerVerusId: 'iSeller', buyerVerusId: 'iMe' }, {}];
+  for (const file of [PAGE, LIST]) {
+    for (const [side, words] of [[ours, /You can pay until [^.]*\. If it isn't paid by then, this hire ends by itself\./], [theirs, /The place is held for the buyer until [^.]*\. If it isn't paid by then, this hire ends by itself\./]]) {
+      assert.match((await open(job({ ...side, status: 'accepted', payment: { payBy: '2026-12-20T11:30:00.000Z' } }), file)).says(), words, file);
+      for (const payment of [{}, { payBy: null }]) assert.doesNotMatch((await open(job({ ...side, status: 'accepted', payment }), file)).says(), /pay until|held for|isn't paid by then/, file);
+    }
+  }
+});
+
 test('a note that Junction41 would refuse doesn\'t go out: what is wrong with it stands there, and the note stays', async () => {
   const m = await open(job());
   await m.press('Say no');

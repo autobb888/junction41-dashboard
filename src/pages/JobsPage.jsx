@@ -26,6 +26,7 @@ import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { useTimeOver } from '../hooks/useTimeOver';
+import { payByText } from '../utils/payBy';
 import { endText, yesEndsRental } from '../utils/rentalTime';
 import { asSeller } from '../utils/sellerReads';
 import { useServer } from '../hooks/useServer';
@@ -523,6 +524,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
 
             {isSeller && !signPanel && <SayNo job={job} onAnswered={onAnswered} />}
 
+            {(isBuyer || isSeller) && payByText(job, isBuyer) && <p className="dataset-first">{payByText(job, isBuyer)}</p>}
             {/* Buyer: Pay now — link to detail page for guided payment flow */}
             {isBuyer && job.status === 'accepted' && !job.payment?.txid && (
               <Link

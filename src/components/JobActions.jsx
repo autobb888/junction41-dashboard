@@ -47,6 +47,7 @@ import { signsSteps, yesToAsk } from '../utils/signedSteps';
 import { signer, useAskForTime } from '../hooks/useAskForTime';
 import { usePaidParts } from '../hooks/usePaidParts';
 import { useTimeOver } from '../hooks/useTimeOver';
+import { payByText } from '../utils/payBy';
 import { endText, halfPaidNow, lastNotAdded, stillToPay, yesEndsRental } from '../utils/rentalTime';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -888,6 +889,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
 
       {note && <p className="text-gray-400 text-sm">{note}</p>}
       {job.status === 'accepted' && why && <AddressUnknown />}
+      {(isBuyer || isSeller) && payByText(job, isBuyer) && <p role="status" className="text-gray-400 text-sm">{payByText(job, isBuyer)}</p>}
 
       {/* Action Buttons */}
       <div className="job-choices flex gap-2 flex-wrap">
