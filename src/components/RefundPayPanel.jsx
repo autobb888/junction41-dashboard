@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'react-qr-code';
 import { apiFetch } from '../utils/api';
 import { usePayLink } from '../hooks/usePayLink';
-import { isTxid, onItsWay } from '../utils/legPay';
+import { isTxid, onItsWay, SCAN_ONCE } from '../utils/legPay';
 import { QR_MAX_CHARS, QR_SIZE } from '../utils/actionPhone';
 import { amountText } from '../utils/currency';
 import { refundDue } from '../utils/disputeNext';
@@ -117,6 +117,7 @@ function SendRefund({ job, owed, onRecorded }) {
             <a href={link} className="inline-flex items-center justify-center gap-2 text-xs px-3 py-1.5 rounded-lg font-medium text-black bg-teal-400">Pay in Verus Mobile</a>
           </div>
           <OtherWallet other={other} />
+          <p className="text-xs text-gray-400">{SCAN_ONCE}</p>
           <p className="text-xs text-gray-400">
             Pay it from your {owed === undefined && 'sovagent’s '}own addresses. Once it confirms, the refund is recorded by itself, unless it could be
             the payment for something else too (another refund to this buyer, or a job between you of the same amount). Then

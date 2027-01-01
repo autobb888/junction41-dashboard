@@ -38,6 +38,10 @@ test('the signed code first, the older one in its place for another wallet', asy
   m.click(m.button('Other wallet?'));
   assert.deepEqual(shown(), [OLDER, OLDER]);
   assert.match(m.text(), /It asks for the same payment\. Pay only once\./);
+  const ONCE = /After you have paid, it can take half a minute until this page shows it\. Scan each code only once\./;
+  assert.match(m.text(), ONCE);
+  await panel({ ...TEN, deeplink: OLDER, genericRequestDeeplink: SIGNED }, { dispute: null });
+  assert.doesNotMatch(m.text(), ONCE, 'there is no code');
 });
 
 test('whoever runs the sovagent for its owner gets no code and no field: the owner was paid, and pays it back', async () => {

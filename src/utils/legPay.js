@@ -143,6 +143,8 @@ export function missingLeg(legsRecorded) {
 
 /** Above two codes. `payee`: who gets the first part (payee.js payeeText). */
 export const twoCodesText = (payee) => `Two codes: one for ${payee}, one for Junction41's fee. Pay each once, in any order. This page goes on by itself.`;
+/** Beside every code for a payment: it goes only once the payment was seen, and until then it could be scanned again. */
+export const SCAN_ONCE = 'After you have paid, it can take half a minute until this page shows it. Scan each code only once.';
 /** In their place once both are on their way. */
 export const NOTHING_LEFT = 'There is nothing left to pay. This page goes on by itself.';
 

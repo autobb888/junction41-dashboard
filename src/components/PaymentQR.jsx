@@ -10,7 +10,7 @@ import { usePayNumber } from '../hooks/usePayNumber';
 import { coinsText } from '../utils/currency';
 import { formatDateTime, hasPassed } from '../utils/date';
 import { keepAsking } from '../utils/keepAsking';
-import { legQrQuery } from '../utils/legPay';
+import { legQrQuery, SCAN_ONCE } from '../utils/legPay';
 import { makePayCodes } from '../utils/makePayCode';
 import { codeEnds, NO_RIGHT_CODE, toSats, WRONG_CODE } from '../utils/payCode';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
@@ -210,6 +210,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the code with Verus Mobile to pay <span className="text-white font-medium">{asked}</span>.
       </p>
+      {link && <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>{SCAN_ONCE}</p>}
       {isNumbered && (
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
           If your wallet doesn&apos;t take the code, or to pay from another one, send <span className="text-white font-medium">{asked}</span>{' '}
