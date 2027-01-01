@@ -152,7 +152,7 @@ test('the list goes on over pages, and only what belongs to this hire is shown',
   answers[`${LIST}&after=hire%3Aj0`] = list(leg(), leg({ legId: `hire:j1:again:${TX}`, why: 'paid_twice', amount: 0.5 }));
   await show();
   assert.doesNotMatch(says(), /7 VRSCTEST/);
-  assert.match(says(), /0\.5 VRSCTEST back to the buyer\. They paid the same thing twice\./);
+  assert.match(says(), /0\.5 VRSCTEST back to the buyer\. They paid twice by mistake, so this is no fault of yours\./);
   const buttons = () => m.hosts().filter((n) => n.type === 'button' && m.textOf(n).trim() === 'Pay it back');
   assert.equal(buttons().length, 2);
   m.click(buttons()[1]);
