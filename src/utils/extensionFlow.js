@@ -15,6 +15,8 @@ export function extensionPayable(status) {
 
 // The backend takes an extension payment in these states (budget-limits.ts BUDGET_APPROVABLE_STATUSES).
 const CAN_PAY_EXTENSION = ['in_progress', 'paused', 'rework', 'delivered'];
+/** Does Junction41 take a payment for more time, or for a higher price, in this state of the hire? Not in a dispute, and not once it is over. */
+export const takesExtensionPay = (job) => CAN_PAY_EXTENSION.includes(job?.status);
 
 /**
  * The extensions both sides agreed to and the buyer has not started paying (rows of GET /v1/jobs/:id/extensions). The
@@ -22,7 +24,7 @@ const CAN_PAY_EXTENSION = ['in_progress', 'paused', 'rework', 'delivered'];
  * reopens on its missing part (legPay.halfPaidExtensions). Nor is a rework invoice, or anything on a payment hold.
  */
 export function agreedExtensions(job, extensions) {
-  if (!job || !CAN_PAY_EXTENSION.includes(job.status) || isPaymentHeld(job)) return [];
+  if (!job || !takesExtensionPay(job) || isPaymentHeld(job)) return [];
   return extensions.filter((e) => {
     if (!extensionPayable(e.status) || isReworkExtension(e) || e.agentTxid || e.feeTxid) return false;
     const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));

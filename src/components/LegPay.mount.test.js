@@ -630,6 +630,125 @@ test('a part that was seen and then counted never shows its code in between, whi
   } finally { globalThis.setInterval = clock; }
 });
 
+/** The looks of an open panel, run by hand. `run` gets `tick`. */
+async function withLooks(run) {
+  const clock = globalThis.setInterval;
+  const ticks = [];
+  globalThis.setInterval = (look, ms) => { ticks.push({ look, ms }); return ticks.length; };
+  try {
+    await run({ tick: (m) => { for (const t of ticks.filter((one) => one.ms === 6000)) m.act(() => { t.look(); }); return flush(); } });
+  } finally { globalThis.setInterval = clock; }
+}
+const isOffered = (m) => [codesOn(m), m.text().includes('sendcurrency'), m.hosts().filter((n) => n.type === 'input').length];
+
+test('a dispute opens while more time is being paid: that panel closes, and nothing of it can be paid', async () => {
+  for (const status of ['disputed', 'completed', 'cancelled']) {
+    const m = await openExtension();
+    assert.deepEqual(isOffered(m).slice(0, 2), [2, true]);
+    m.rerender({ job: job({ status }), onUpdate() {} });
+    await flush();
+    assert.deepEqual(isOffered(m), [0, false, 0], status);
+    assert.doesNotMatch(m.text(), /Request an Extension|Extension of/, `${status}: the panel is closed`);
+    routes = [];
+  }
+  route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', amount: 2, status: 'approved' }]), 'GET');
+  route(/\/extension-invoice\?amount=2/, ok(INVOICE));
+  route(/\/payment-qr\?/, QR);
+  const agreed = await mountActions({ job: job() });
+  agreed.click(agreed.button('Pay 2 VRSCTEST'));
+  await flush();
+  assert.equal(codesOn(agreed), 2);
+  agreed.rerender({ job: job({ status: 'delivered' }), onUpdate() {} });
+  await flush();
+  assert.equal(codesOn(agreed), 2, 'more time can be paid for what is delivered');
+  agreed.rerender({ job: job({ status: 'disputed' }), onUpdate() {} });
+  await flush();
+  assert.deepEqual(isOffered(agreed), [0, false, 0]);
+
+  const told = [];
+  const paused = await mountActions({ job: job({ status: 'paused', lifecycle: { reactivationFee: 2 } }), onStateChange: (state) => told.push(state.panelOpen) });
+  paused.click(paused.button('Extend Session'));
+  assert.equal(told.at(-1), true);
+  paused.rerender({ job: job({ status: 'disputed' }), onUpdate() {}, onStateChange: (state) => told.push(state.panelOpen) });
+  await flush();
+  assert.equal(told.at(-1), false, 'the one of a pause as well');
+});
+
+test('a request that ended while it is being paid: its codes, the command and the field go, and the panel says so', async () => {
+  for (const [status, codes] of [['approved', 2], ['stranded', 0], ['expired', 0], ['rejected', 0], ['closed', 0], ['unpaid', 0]]) {
+    await withLooks(async ({ tick }) => {
+      let is = 'approved';
+      route(/\/v1\/jobs\/j1$/, ok(job()));
+      route(/\/v1\/jobs\/j1\/extensions$/, () => res(200, { data: [{ id: 'e1', status: is, agentTxid: null, feeTxid: null }] }), 'GET');
+      const m = await openExtension();
+      is = status;
+      await tick(m);
+      assert.deepEqual(isOffered(m).slice(0, 2), [codes, codes > 0], status);
+      assert.equal(isOffered(m)[2] > 0, codes > 0, `${status}: a field`);
+      assert.equal(/This can't be paid any more\. If you have paid one part of it already, it comes back to you: the seller's part from the seller, Junction41's fee from Junction41\./.test(m.text()), codes === 0, status);
+      assert.equal(/Two codes/.test(m.text()), codes > 0, status);
+    });
+    routes = [];
+  }
+  // The chat and the sealed steps keep a panel of their own open.
+  const Panel = await loadForMount('components/LegPay.jsx', { stubs: JOB_STUBS });
+  const own = (status, kind = 'extension') => { const m = Panel({ job: job({ status }), leg: { kind, id: 'e1' }, amount: 2, payTo: { agent: SELLER_R, fee: FEE_R }, currency: 'VRSCTEST', cliCommand: INVOICE.cliCommand, buyer: { identityName: 'buyer', verusId: 'iBuyer' } }); mounted.push(m); return m; };
+  route(/\/payment-qr\?/, QR);
+  for (const [status, codes, kind] of [['in_progress', 2], ['rework', 2], ['disputed', 0], ['completed', 0], ['rework', 2, 'rework'], ['paused', 2, 'reactivation']]) {
+    const m = own(status, kind);
+    await flush();
+    assert.deepEqual(isOffered(m).slice(0, 2), [codes, codes > 0], `${status} ${kind}`);
+  }
+  assert.match(own('disputed').text(), /There is a dispute, so this can't be paid now\. Don't send anything for it\./);
+});
+
+test('an answer that comes after the one to a later look is dropped: no code comes back', async () => {
+  await withLooks(async ({ tick }) => {
+    const waiting = [];
+    let now = () => res(200, { data: job() });
+    route(/\/v1\/jobs\/j1$/, () => now());
+    route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', status: 'approved', agentTxid: null, feeTxid: null }]), 'GET');
+    const m = await openExtension();
+    assert.equal(codesOn(m), 2);
+    now = () => new Promise((answer) => waiting.push(answer));
+    await tick(m);
+    now = () => res(200, { data: job(seenOn('ext:e1', 'labour', 'fee')) });
+    await tick(m);
+    assert.equal(codesOn(m), 0);
+    waiting.forEach((answer) => m.act(() => answer(res(200, { data: job() }))));
+    await flush();
+    assert.equal(codesOn(m), 0, 'the answer of before');
+    now = () => res(200, { data: job() });
+    await tick(m);
+    assert.equal(codesOn(m), 2, 'a payment that is gone again: the next look counts');
+  });
+});
+
+test('a tab that comes to the front again looks at once: what was paid in another one has no code any more', async () => {
+  const listeners = new Set();
+  globalThis.document = { visibilityState: 'visible', addEventListener: (what, run) => { if (what === 'visibilitychange') listeners.add(run); }, removeEventListener: (_what, run) => { listeners.delete(run); } };
+  let seen = {};
+  route(/\/v1\/jobs\/j1$/, () => res(200, { data: job(seen) }));
+  const m = await openExtension();
+  assert.equal(codesOn(m), 2);
+  seen = seenOn('ext:e1', 'labour', 'fee');
+  const turn = async (to) => { globalThis.document.visibilityState = to; calls = []; for (const run of [...listeners]) m.act(() => { run(); }); await flush(); return calls.filter(({ url }) => /\/v1\/jobs\/j1$/.test(url)).length; };
+  assert.equal(await turn('hidden'), 0, 'nobody looks');
+  assert.equal(codesOn(m), 2);
+  assert.ok(await turn('visible') > 0);
+  assert.equal(codesOn(m), 0);
+  m.unmount();
+  assert.equal(listeners.size, 0);
+});
+
+test('the first look of a panel reads what is on record too: a part that was counted a moment ago has no code for six seconds', async () => {
+  route(/\/v1\/jobs\/j1$/, ok(job()));
+  route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', status: 'approved', agentTxid: T1, feeTxid: null }]), 'GET');
+  const m = await openExtension();
+  assert.equal(codesOn(m), 1);
+  assert.match(m.text(), /✓ received/);
+});
+
 test('A-I2 job page: a part-paid top-up whose job moved on is shown to the buyer with its txid, not to the seller', async () => {
   const j = job({ status: 'completed', strandedExtensionPayments: [{ id: 'e9', paid: 2, agentTxid: T1, feeTxid: null, message: 'You paid 2 VRSCTEST toward a top-up that can no longer be finished because the job moved on. It was not applied. Contact support to get it back.' }] });
   const m = await mountActions({ job: j });
@@ -680,7 +799,7 @@ test('the time of a rented computer runs out while more of it is being paid: its
   m.rerender({ job: rented(-1_000), onUpdate() {} });
   await flush();
   assert.equal(m.hosts().filter((n) => n.props['data-qr']).length, 0);
-  assert.match(m.text(), /The time of this rental is over, so no more time can be paid for\. If you have paid one part of it already, that goes back to you\./);
+  assert.match(m.text(), /The time of this rental is over, so no more time can be paid for\. If you have paid one part of it already, it comes back to you: the seller's part from the seller, Junction41's fee from Junction41\./);
   assert.ok(m.find((n) => n.type === 'input'), 'one from before the end can be named');
 
   // Nothing of it is paid yet: both codes and the command for both go. Work that is done over has no such end.

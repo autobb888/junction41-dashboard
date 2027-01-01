@@ -76,10 +76,10 @@ export function legPayBody(entry, open) {
   return { body };
 }
 
-/** The legs of an extension row from GET /v1/jobs/:id/extensions (agentTxid / feeTxid / status). */
+/** The legs of an extension row from GET /v1/jobs/:id/extensions (agentTxid / feeTxid / status). `isGone`: it isn't agreed any more, so nothing can be paid for it. */
 export function extensionLegState(ext) {
   if (!ext) return { agent: false, fee: false, done: false };
-  return { agent: !!ext.agentTxid, fee: !!ext.feeTxid, done: ext.status === 'paid' };
+  return { agent: !!ext.agentTxid, fee: !!ext.feeTxid, done: ext.status === 'paid', isGone: !['approved', 'paid'].includes(ext.status) };
 }
 
 /** The legs of the job's open reactivation invoice (the job view's reactivationInvoice); done once it resumed. */
@@ -145,6 +145,8 @@ export function missingLeg(legsRecorded) {
   return null;
 }
 
+/** What was paid for something that came to nothing, and who owes it: nobody sends both parts. */
+export const COMES_BACK = "comes back to you: the seller's part from the seller, Junction41's fee from Junction41.";
 /** Above two codes. `payee`: who gets the first part (payee.js payeeText). */
 export const twoCodesText = (payee) => `Two codes: one for ${payee}, one for Junction41's fee. Pay each once, in any order. This page goes on by itself.`;
 /** Beside every code for a payment: it goes only once the payment was seen, and until then it could be scanned again. */

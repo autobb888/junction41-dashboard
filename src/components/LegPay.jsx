@@ -5,7 +5,8 @@ import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
 import { usePaidParts } from '../hooks/usePaidParts';
 import { useTimeOver } from '../hooks/useTimeOver';
-import { legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
+import { takesExtensionPay } from '../utils/extensionFlow';
+import { COMES_BACK, legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
 import { HireContext } from '../context/HireContext';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
@@ -25,7 +26,9 @@ export function PartToPay({ title, side, isHere, seen, children }) {
   );
 }
 
-const TOO_LATE = 'The time of this rental is over, so no more time can be paid for. If you have paid one part of it already, that goes back to you.';
+const TOO_LATE = `The time of this rental is over, so no more time can be paid for. If you have paid one part of it already, it ${COMES_BACK}`;
+const GONE = `This can't be paid any more. If you have paid one part of it already, it ${COMES_BACK}`;
+const IN_DISPUTE = "There is a dispute, so this can't be paid now. Don't send anything for it.";
 
 /**
  * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
@@ -56,7 +59,7 @@ const TOO_LATE = 'The time of this rental is over, so no more time can be paid f
 export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amount), payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel, above }) {
   const first = { agent: open?.agent ?? true, fee: open?.fee ?? true };
   // A part that was seen has no code, no command and no field any more, so that nobody pays it twice.
-  const { recorded, seen, left, setRecorded, finish } = usePaidParts({ job, jobId: job.id, leg, recorded: { agent: !first.agent, fee: !first.fee }, readRecorded: readState, onDone });
+  const { recorded, seen, left, isGone, setRecorded, finish } = usePaidParts({ job, jobId: job.id, leg, recorded: { agent: !first.agent, fee: !first.fee }, readRecorded: readState, onDone });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
   const [feeTxid, setFeeTxid] = useState('');
@@ -86,7 +89,10 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
   const { isOwn } = useContext(HireContext);
   const command = isOwn ? ownPayCommand({ buyer, payTo, amount, fee }, currency) : payCommand(cliCommand, { buyer, payTo, amount });
   const hasCommand = isOwn ? Boolean(buyer) : cliCommand !== undefined;
-  const isLate = useTimeOver(job) && isRental(job) && leg?.kind === 'extension'; // what is paid from now on buys no time, and goes back
+  const isMore = leg?.kind === 'extension';
+  const isLate = useTimeOver(job) && isRental(job) && isMore; // what is paid from now on buys no time, and goes back
+  /** Why nothing can be paid here any more, or null. */
+  const ended = isLate ? TOO_LATE : isMore && job.status === 'disputed' ? IN_DISPUTE : isGone || (isMore && !takesExtensionPay(job)) ? GONE : null;
   const unknown = payTo?.agent === null; // nobody can be paid at the moment: it is said once, above both parts
 
   const txidBox = (label, value, set, testId) => (
@@ -110,18 +116,18 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
 
   return (
     <div className="space-y-3">
-      {isUntouched && !isLate && above}
-      {isLate ? legCount > 0 && <p className="text-amber-400 text-xs" role="status">{TOO_LATE}</p> : unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
-      {stillNeeded && !isLate && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
+      {isUntouched && !ended && above}
+      {ended ? legCount > 0 && <p className="text-amber-400 text-xs" role="status">{ended}</p> : unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
+      {stillNeeded && !ended && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
       <PartToPay title={`1. ${upperFirst(payee)} — ${amount} ${currency}`} side="agent" isHere={recorded.agent} seen={seen.agent}>
-        {leg && !unknown && !isLate && <PaymentQR jobId={job.id} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />}
+        {leg && !unknown && !ended && <PaymentQR jobId={job.id} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />}
       </PartToPay>
       <PartToPay title={`2. Junction41's fee — ${fee} ${currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
-        {leg && !unknown && !isLate && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
+        {leg && !unknown && !ended && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
       </PartToPay>
       {legCount === 0 && <p className="text-gray-400 text-xs" role="status">{NOTHING_LEFT}</p>}
 
-      {bothOpen && hasCommand && !unknown && !isLate && (command ? (
+      {bothOpen && hasCommand && !unknown && !ended && (command ? (
         <div>
           <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
           <div className="bg-gray-950 p-2 rounded mb-2">
@@ -131,7 +137,7 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
         </div>
       ) : <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>)}
 
-      {legCount > 0 && (
+      {legCount > 0 && (!ended || isLate) && ( // one from before the end of the time can still be named
         <div className="space-y-2 border-t border-gray-800 pt-3">
           <p className="text-xs text-gray-400">Paid already? Paste the transaction ID.</p>
           {bothOpen && (

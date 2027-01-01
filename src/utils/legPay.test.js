@@ -40,9 +40,10 @@ test('refusals: nothing pasted, or a malformed txid', () => {
 });
 
 test('leg state from the extension row and from the job\'s reactivation invoice', () => {
-  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: null, status: 'approved' }), { agent: true, fee: false, done: false });
-  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: B, status: 'paid' }), { agent: true, fee: true, done: true });
+  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: null, status: 'approved' }), { agent: true, fee: false, done: false, isGone: false });
+  assert.deepEqual(extensionLegState({ agentTxid: A, feeTxid: B, status: 'paid' }), { agent: true, fee: true, done: true, isGone: false });
   assert.deepEqual(extensionLegState(undefined), { agent: false, fee: false, done: false });
+  for (const status of ['expired', 'stranded', 'closed', 'rejected', 'unpaid', 'pending']) assert.equal(extensionLegState({ agentTxid: null, feeTxid: null, status }).isGone, true, status);
   assert.deepEqual(reactivationLegState({ status: 'paused', reactivationInvoice: { legsRecorded: { agent: true, fee: false } } }), { agent: true, fee: false, done: false });
   assert.deepEqual(reactivationLegState({ status: 'in_progress', reactivationInvoice: null }), { agent: false, fee: false, done: true });
 });

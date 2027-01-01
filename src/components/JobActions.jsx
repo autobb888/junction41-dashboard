@@ -2,7 +2,7 @@ import { useContext, useState, useEffect, useRef } from 'react';
 import { apiErrorMessage, canPayAgain, deadLegs, isPaymentHeld, pausedSessionPanel } from '../utils/paymentState';
 import { isWritable } from '../hires/talk';
 import { parseRetryAfter } from '../utils/authenticity';
-import { agreedExtensions, extensionPayable } from '../utils/extensionFlow';
+import { agreedExtensions, extensionPayable, takesExtensionPay } from '../utils/extensionFlow';
 import { deliveryWords } from '../utils/datasetOpen';
 import { useAuth } from '../context/AuthContext';
 import { HireContext } from '../context/HireContext';
@@ -603,6 +603,7 @@ export default function JobActions(props) {
 const AGAIN_MS = 10_000;
 const NO_STEPS = { panelOpen: false, extensionRequests: 0, budgetRequests: 0, extensionsToPay: 0 };
 const PAYING = ['pay-both', 'txid', 'fee-txid', 'combined-txid']; // the panels that pay for a job
+const PAYING_MORE = ['extension', 'extension-resume', 'extend-paused']; // and those for more time
 
 function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed, onJobStarted, onReviewRequested, reviewWithStep, onStateChange, extensionsVersion = 0, payingExtensionId = null, ask = null, datasetAnswer, dispute = null }) {
   const { user } = useAuth();
@@ -744,6 +745,16 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     setSignPanel(null);
     setSignatureInput('');
   }, [job.status, payAgain, signPanel?.type]);
+
+  // The same for more time once a dispute is open or the hire is over: what is paid for it then buys nothing.
+  useEffect(() => {
+    if (takesExtensionPay(job) || !PAYING_MORE.includes(signPanel?.type)) return;
+    setSignPanel(null);
+    setSignatureInput('');
+    setExtensionAmount('');
+    setExtensionInvoice(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job.status, signPanel?.type]);
 
   // Recorded while its panel stood open: after the seller's part comes the fee, and that panel knows itself what is on its way or on record.
   useEffect(() => {
