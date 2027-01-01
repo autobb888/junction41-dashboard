@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AlertTriangle, RefreshCw, X, DollarSign } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from '../utils/disputeWithdraw';
+import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, closesText, withdrawText } from '../utils/disputeWithdraw';
 import { submitReworkAccept, reworkRefusalNote } from '../utils/reworkAccept';
 import { signMessageCommand } from '../utils/shellQuote';
 import SignCopyButtons from './SignCopyButtons';
@@ -24,7 +24,7 @@ import { saidOf, toBuyer } from '../utils/goods';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
-import { isRented, isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
+import { gotText, isRented, isSealed, refusalText, respondCommand, sealedDispute, SEALED_WORDS } from '../utils/sealedHire';
 import { answerStep, isSignedOffer, reworkYes, signsSteps } from '../utils/signedSteps';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import DispatcherCommand from './DispatcherCommand';
@@ -380,6 +380,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
 
         {/* Filing phase — buyer */}
         {isFilingPhase && isLate && <p className="text-sm text-gray-300 mb-3">The work that the seller promised isn&apos;t here in time. If you complain now, they get new time to answer. They can still deliver.</p>}
+        {isFilingPhase && role === 'buyer' && closesText(job) && <p className="text-sm text-amber-400 mb-3">{closesText(job)}</p>}
         {isFilingPhase && sealed && mayAskForKey && <SaleKeyConsent job={job} />}
         {isFilingPhase && sealed && !isFiledElsewhere && (fileMsg ? (
           <>
@@ -390,7 +391,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
         ) : <p className="text-sm text-gray-400">This page can&apos;t file a dispute of this hire. File it with the program that made this hire.</p>)}
         {isFilingPhase && !sealed && (
           <>
-            {!isLate && <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? saidOf(job.sale, 'the data') : 'the delivered work'}.</p>}
+            {!isLate && <p className="text-sm text-gray-400 mb-3">Describe the issue with {isSale(job) ? saidOf(job.sale, 'the data') : isRented(job) ? gotText(job) : 'the delivered work'}.</p>}
             <textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
@@ -747,7 +748,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               withdrawing ? (
                 <div className="mt-4">
                   <p className="text-sm text-white font-medium">Withdraw this dispute</p>
-                  <p className="text-xs text-amber-400 mt-1">{DISPUTE_WITHDRAW_WARNING}</p>
+                  <p className="text-xs text-amber-400 mt-1">{withdrawText(job)}</p>
                   {!phoneFirst && signatureSection(withdrawMsg)}
                   {phoneToggle({ first: phoneFirst })}
                   {phoneOpen && (

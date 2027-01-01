@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canWithdrawDispute, disputeWithdrawMessage, withdrawDisputeBody, DISPUTE_WITHDRAW_WARNING } from './disputeWithdraw.js';
+import { canWithdrawDispute, closesText, disputeWithdrawMessage, withdrawDisputeBody, withdrawText } from './disputeWithdraw.js';
 
 // J41 WS5 review round 2 (#8): a buyer "Withdraw dispute" action.
 
@@ -37,5 +37,17 @@ test('DisputeModal wires it: shown via canWithdrawDispute, signs disputeWithdraw
   assert.match(src, /signatureSection\(withdrawMsg\)/);
   assert.match(src, /fetch\(`\$\{API_BASE\}\/v1\/jobs\/\$\{job\.id\}\/dispute\/withdraw`, \{/);
   assert.match(src, /body: JSON\.stringify\(withdrawDisputeBody\(ts, sig\)\),/);
-  assert.match(src, /\{DISPUTE_WITHDRAW_WARNING\}/);
+  assert.match(src, /\{withdrawText\(job\)\}/);
+});
+
+test('a dispute closes what is rented, and withdrawing it ends the hire: work and data say what they said', () => {
+  const [computer, model] = ['gpu-rental', 'api-endpoint'].map((serviceType) => ({ serviceType }));
+  assert.match(closesText(computer), /way into the computer closes at once.*doesn't open again/);
+  assert.match(closesText(model), /model takes no more of your calls.*this hire ends/);
+  assert.match(withdrawText(computer), /this hire ends.*what is left of the time isn't paid back.*can't open another dispute/);
+  assert.match(withdrawText(model), /this hire ends.*what is left of the tokens isn't paid back.*can't open another dispute/);
+  for (const serviceType of ['agent', 'dataset', undefined]) {
+    assert.equal(closesText({ serviceType }), null);
+    assert.equal(withdrawText({ serviceType }), "After you withdraw this dispute you can't file another one for this job.");
+  }
 });

@@ -6,8 +6,8 @@ import { linesShown } from '../../utils/visibleText';
 import WalletRequest from '../WalletRequest';
 import PhoneSays from './PhoneSays';
 
-/** A step that waits for the phone, as useStepRequest has it. `got`: gotText. The phone shows no words, so the page does, also those of a review, which it shows only within the text to sign. */
-export default function StepRequest({ got, request, onTakeBack }) {
+/** A step that waits for the phone, as useStepRequest has it. `got`: gotText. `warning`: what the buyer has to know before they sign, or null. The phone shows no words, so the page does, also those of a review, which it shows only within the text to sign. */
+export default function StepRequest({ got, warning, request, onTakeBack }) {
   const { user } = useAuth();
   useHold(request.is === 'asked' && !request.isSaving ? onTakeBack : null);
   if (request.is === 'making') return <p role="status">Preparing it for your phone…</p>;
@@ -15,6 +15,7 @@ export default function StepRequest({ got, request, onTakeBack }) {
   const { deeplink, lines, about, words, review, outage, isAnswered, answerRefused } = request;
   return (
     <section className="sealed-order-request" aria-label="Approve it on your phone">
+      {warning && <p>{warning}</p>}
       <PhoneSays lines={lines} about={about} />
       {words && (
         <>

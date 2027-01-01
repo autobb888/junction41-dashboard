@@ -89,6 +89,37 @@ test('something rented was offered again before that was over: the buyer can onl
   }
 });
 
+test('what a dispute about something rented closes, and what withdrawing it ends, is said before there is anything to sign', () => {
+  const before = (m, words) => {
+    const text = m.text();
+    const [at, signs] = [text.search(words), Math.min(...[/Sign with Verus Mobile/, /signmessage/].map((re) => text.search(re)).filter((i) => i >= 0))];
+    assert.ok(at >= 0 && at < signs, text);
+  };
+  const filing = (serviceType, role = 'buyer') => {
+    globalThis.testMe = role === 'buyer' ? BUYER : SELLER;
+    const m = mount({ job: { ...JOB, serviceType, status: 'delivered' }, dispute: null, role, onClose() {}, onAction() {} });
+    open.push(m);
+    m.change(m.byLabel('Dispute reason'), 'It is another computer than the one on the list.');
+    return m;
+  };
+  for (const [serviceType, closes, ends] of [
+    ['gpu-rental', /The way into the computer closes at once\. If you take the dispute back later, it doesn't open again/, /what is left of the time isn't paid back/],
+    ['api-endpoint', /The model takes no more of your calls/, /what is left of the tokens isn't paid back/],
+  ]) {
+    before(filing(serviceType), closes);
+    assert.doesNotMatch(filing(serviceType, 'seller').text(), closes, 'for the buyer, who signs');
+    const m = shown('buyer', { job: { serviceType }, dispute: { raised_by: BUYER } });
+    assert.doesNotMatch(m.text(), ends);
+    m.click(m.button('Withdraw dispute'));
+    before(m, ends);
+  }
+  assert.doesNotMatch(filing('agent').text(), /closes at once|no more of your calls/);
+  const work = shown('buyer', { dispute: { raised_by: BUYER } });
+  work.click(work.button('Withdraw dispute'));
+  assert.match(work.text(), /After you withdraw this dispute you can't file another one for this job\./);
+  assert.doesNotMatch(work.text(), /isn't paid back/);
+});
+
 test('a refusal of the seller\'s answer stands on the page', async () => {
   const m = shown('seller', { dispute: { raised_by: BUYER } });
   m.click(m.button('Rework'));

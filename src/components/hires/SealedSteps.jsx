@@ -8,6 +8,7 @@ import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { shortTime } from '../../utils/date';
+import { closesText, endsText, stepText } from '../../utils/disputeWithdraw';
 import { saidOf } from '../../utils/goods';
 import { legKey, missingLeg, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
@@ -113,6 +114,8 @@ function WithoutKey({ job, got, can, isOpen, onStep }) {
       <summary>You can&apos;t open this hire any more?</summary>
       <div className="step-form">
         <p>First try the wallet that you ordered with. Without the key you can still do this, without words:</p>
+        {canDispute && closesText(job) && <p>{closesText(job)}</p>}
+        {can.dispute_withdraw && endsText(job) && <p>{endsText(job)}</p>}
         <div className="step-buttons">
           {can.complete && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('complete')}>{`Accept ${got}`}</button>}
           {canDispute && <button type="button" className="btn-secondary text-sm" onClick={() => onStep('dispute')}>Open a dispute without words</button>}
@@ -228,7 +231,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
       {end?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was done.</RequestGone>}
       {problem && !isAlarm(problem) && <p role="status" className="dataset-problem">{hireWords(problem)}</p>}
       {isTold && <p role="status">The seller knows now that you can&apos;t read this hire any more.</p>}
-      {request ? <StepRequest got={got} request={request} onTakeBack={step.takeBack} />
+      {request ? <StepRequest got={got} warning={stepText(job, request.action)} request={request} onTakeBack={step.takeBack} />
         : paying ? <PayMore key={paying.id} job={job} more={paying} onDone={() => { setPayingId(null); changed(); }} onClose={() => setPayingId(null)} />
           : Form ? <Form job={job} endsRental={yesEndsRental(job, extensions)} takesReview={takesReview} draft={draft} onDraft={setDraft} onGo={step.ask} onCancel={cancel} />
             : isLocked ? <WithoutKey job={job} got={got} can={can} isOpen={command === 'dispute' || command === 'confirm'} onStep={start} />

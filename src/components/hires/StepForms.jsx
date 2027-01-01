@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { NATIVE_CURRENCY } from '../../utils/currency';
+import { closesText, endsText } from '../../utils/disputeWithdraw';
 import { toBuyer } from '../../utils/goods';
 import { MOST } from '../../utils/ruleNumbers';
 import { keyIsNeeded } from '../../utils/saleCheck';
@@ -66,6 +67,7 @@ export function Complaint({ job, draft, onDraft, onGo, onCancel }) {
   const withProof = isSold && (draft.withProof === true || keyIsNeeded(job));
   return (
     <Form canGo={Boolean(text)} onGo={() => onGo({ action: 'dispute', text, ...(withProof && { withProof }) })} onCancel={onCancel}>
+      {closesText(job) && <p>{closesText(job)}</p>}
       <Words label="What is wrong?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
       {isSold && <SaleProof job={job} on={withProof} onChange={(is) => onDraft({ ...draft, withProof: is })} />}
       {isSold && job.sale.ifBad && <p className="dataset-hint">{toBuyer(job.sale, job.sale.ifBad.text)}</p>}
@@ -89,10 +91,10 @@ export function MoreTime({ job, draft, onDraft, onGo, onCancel }) {
   );
 }
 
-export function TakeBack({ onGo, onCancel }) {
+export function TakeBack({ job, onGo, onCancel }) {
   return (
     <Form canGo onGo={() => onGo({ action: 'dispute_withdraw' })} onCancel={onCancel}>
-      <p>If you take it back, this hire ends, nothing goes back to you, and you can&apos;t open another dispute.</p>
+      <p>{endsText(job) ?? "If you take it back, this hire ends, nothing goes back to you, and you can't open another dispute."}</p>
     </Form>
   );
 }

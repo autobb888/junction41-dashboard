@@ -361,6 +361,46 @@ test('the computer was offered again before that was over: no yes to it, and the
   assert.equal(p.hire.dispute.action, 'pending');
 });
 
+const approve = async () => { await p.server.phoneSigns('a buyer'); await later(3000); };
+const CLOSES = /The way into the computer closes at once\. If you take the dispute back later, it doesn't open again/;
+const ENDS = /If you take it back, this hire ends: the way into the computer doesn't open again, what is left of the time isn't paid back, and you can't open another dispute\./;
+test('before a dispute about a computer it says that the way in closes, before it is taken back that the hire ends, and both again beside the code', async () => {
+  await rented();
+  await p.seller.delivers(p.hire, await access());
+  await news();
+  assert.doesNotMatch(text(), CLOSES);
+  await press('Open a dispute');
+  assert.match(text(), CLOSES);
+  await p.type('It is another one.', p.m.byLabel('What is wrong?'));
+  await press('Go on with your phone');
+  assert.match(text(), /You open a dispute\./);
+  assert.match(text(), CLOSES);
+  await approve();
+  assert.equal(p.hire.status, 'disputed');
+  await news();
+  await press('Take your dispute back');
+  assert.match(text(), ENDS);
+  assert.doesNotMatch(text(), /nothing goes back to you/);
+  await press('Go on with your phone');
+  assert.match(text(), ENDS);
+});
+
+test('without the key it is said before the buttons, and for a command that goes to the phone at once it is beside the code', async () => {
+  await rented();
+  await p.seller.delivers(p.hire, await access());
+  p.idb = tinyIdb();
+  p.m.unmount();
+  await p.page();
+  assert.match(text(), CLOSES);
+  await press('Open a dispute without words');
+  assert.match(text(), CLOSES);
+  await approve();
+  await news();
+  assert.match(text(), ENDS);
+  await press('Take your dispute back');
+  assert.match(text(), ENDS);
+});
+
 test('in a dispute the way in stays, and through the relay it says why there is none', async () => {
   await rented();
   await p.seller.delivers(p.hire, await access());
