@@ -7,7 +7,7 @@ import { answer, BUYER, SELLER, steps, texts } from '../test-utils/orders.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
-  'context/AuthContext': 'export function useAuth() { return { user: globalThis.testUser }; }', 'react-qr-code': none, '/Toast': 'export const useToast = () => (says) => globalThis.testToast(says);', './LegPay': none, '../LegPay': none, './PaymentQR': none,
+  'context/AuthContext': 'export function useAuth() { return { user: globalThis.testUser }; }', 'react-qr-code': none, '/Toast': 'export const useToast = () => (says) => globalThis.testToast(says);', './LegPay': 'export default function Stub({ above }) { return above ?? null; } export const PartToPay = Stub;', '../LegPay': none, './PaymentQR': none,
   'react-router-dom': 'export function Link(p) { return null; } export function useNavigate() { return () => {}; }',
 };
 const [actions, dispute, cards, delivery, bar, composer] = await Promise.all(['JobActions', 'DisputeModal', 'chat/BudgetCards', 'DeliveryPanel', 'chat/ChatActionBar', 'chat/ChatComposer'].map((name) => loadForMount(`components/${name}.jsx`, { stubs: STUBS })));

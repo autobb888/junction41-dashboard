@@ -61,6 +61,7 @@ const WITHOUT = {
   'components/wanted/WantedBoard.jsx': { name: THING },
   'pages/AdminDashboard.jsx': { 'p.name': THING },
   'pages/AgentDetailPage.jsx': {
+    'list.name': THING,
     'agent.name': 'the way to this page, above its card; the card begins with the name and the badge', qualifiedName: 'the second line of the card that begins with the name and the badge',
     'service.name': THING, 'cap.name': THING,
   },

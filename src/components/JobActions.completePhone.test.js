@@ -77,11 +77,14 @@ test('under a delivery stands how long is left: of the time to look at it, and o
   assert.deepEqual(await line({ serviceType: 'gpu-rental', reviewWindowExpiresAt: left((30 * 24 + 5) * 3_600_000 + 30_000) }), ['Time left: 30 days 5 h']);
   assert.match((await line({ reviewWindowExpiresAt: left(10.5 * 60_000) }))[0], /^Review window: 10 min \d+ s$/);
   assert.deepEqual(await line({ serviceType: 'gpu-rental', sellerVerusId: 'iBuyer', buyerVerusId: 'iOther', ...runs }), ['Time left: 1 h 30 min'], 'its seller too');
-  // Once it is over there is no time left to speak of, and everything else has its time to look at it.
-  assert.deepEqual(await line({ serviceType: 'gpu-rental', ...isOver }), ['Review window: Expired']);
+  // Everything else has its time to look at it. Once that is over, a sentence says so in place of a count.
   for (const serviceType of ['agent', 'api-endpoint', 'dataset', undefined]) {
     assert.deepEqual(await line({ serviceType, ...runs }), ['Review window: 1 h 30 min'], serviceType);
-    assert.deepEqual(await line({ serviceType, ...isOver }), ['Review window: Expired'], serviceType);
+  }
+  for (const serviceType of ['gpu-rental', 'agent', 'api-endpoint', 'dataset', undefined]) {
+    const m = await mountActions({ job: job({ serviceType, ...isOver }), onUpdate() {} });
+    assert.match(m.text(), /The time is over\. If you do nothing, this hire ends by itself\./, serviceType);
+    assert.doesNotMatch(m.text(), /Review window|Time left|Expired/, serviceType);
   }
   // No time that can be read: no line.
   for (const reviewWindowExpiresAt of ['soon', null]) assert.equal((await mountActions({ job: job({ reviewWindowExpiresAt }), onUpdate() {} })).text().match(/Review window|NaN/), null);
