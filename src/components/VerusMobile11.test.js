@@ -104,12 +104,14 @@ test('review window: no star is chosen for the buyer, and nothing is asked for u
   assert.equal(qrOf(m), undefined);
   assert.equal(m.hosts().filter((n) => n.type === 'button' && m.textOf(n) === '★').length, 0, 'no star is filled');
   assert.doesNotMatch(m.text(), /Five stars is selected/);
-  assert.doesNotMatch(m.text(), /Show phone code/, 'the phone button waits for a rating');
+  assert.equal(m.button('Show phone code').props.disabled, true, 'it is there from the start, and waits for a rating');
+  assert.match(m.text(), /Choose your stars first/);
   m.click(m.byLabel('4 stars'));
   await sleep(350);
   await flush();
   assert.equal(challenges().length, 0, 'choosing stars issues no challenge either');
-  assert.match(m.text(), /Show phone code/);
+  assert.equal(Boolean(m.button('Show phone code').props.disabled), false);
+  assert.doesNotMatch(m.text(), /Choose your stars first/);
 });
 
 test('review window: one explicit ask draws the code; edits hide it and say why; a second ask is the second challenge', async () => {

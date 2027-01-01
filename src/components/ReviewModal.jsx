@@ -366,7 +366,7 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                 </div>
               </div>
 
-              {canSubmit && rating >= 1 && (
+              {canSubmit && (
                 <div className="text-center space-y-3">
                   <p className="text-gray-300 text-sm">Sign with {GENREQ_LABEL}: choose your stars and note first, then show the code and approve the review on the phone.</p>
                   <ExperimentalDeeplinksNote required />
@@ -408,11 +408,12 @@ export default function ReviewModal({ job, onClose, onSubmitted, canSubmit = tru
                       <button
                         type="button"
                         onClick={requestPhone}
-                        disabled={phoneBusy}
+                        disabled={phoneBusy || rating < 1}
                         className="w-full bg-teal-600 hover:bg-teal-500 disabled:bg-gray-700 disabled:text-gray-500 text-white font-medium py-3 rounded-lg transition-colors"
                       >
                         {phoneBusy ? 'Preparing the phone code…' : 'Show phone code'}
                       </button>
+                      {rating < 1 && <p className="text-gray-400 text-xs">Choose your stars first.</p>}
                     </>
                   )}
                 </div>
