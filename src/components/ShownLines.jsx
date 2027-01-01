@@ -39,8 +39,8 @@ function Shown({ line: { words, storedAt, shownBy, shownAt }, job, me }) {
 }
 
 /** Who can read what wasn't shown. Junction41's SovGuard is named where it reads along. */
-function readersSay(job) {
-  const { who, short } = readersWords(job);
+function readersSay(job, me) {
+  const { who, short } = readersWords(job, me);
   if (who === 'nobody') return 'Only the buyer and the seller can read this hire.';
   return who === 'sovguard' ? `Only the buyer and the seller have the keys of this hire. ${short}.` : `${short}.`;
 }
@@ -57,7 +57,7 @@ export default function ShownLines({ shown, job, me, isOpen }) {
     <section className="shown-lines" aria-label="Lines shown in this dispute">
       {lines.length > 0 && <ol>{lines.map((line) => <Shown key={line.key} line={line} job={job} me={me} />)}</ol>}
       <p>
-        {readersSay(job)} {lines.length > 0 ? 'Showing these lines made nothing else of it readable.' : 'Neither of them has shown a line of it in this dispute.'}
+        {readersSay(job, me)} {lines.length > 0 ? 'Showing these lines made nothing else of it readable.' : 'Neither of them has shown a line of it in this dispute.'}
         {isOpen && ' To show single lines, with the proof of who wrote them, run this beside your dispatcher. Junction41 and the other side can read those from then on, for good.'}
         {!isOpen && lines.length > 0 && ' To check the proofs with your own keys, run this beside your dispatcher:'}
       </p>

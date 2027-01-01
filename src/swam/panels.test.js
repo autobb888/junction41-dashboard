@@ -11,6 +11,7 @@ const STUBS = {
   '/ResolvedId': 'export default function ResolvedId(p) { return p.address; }',
   'context/IdentityContext': "export function useDisplayName(v) { return v === 'iSeller' ? 'sovagent-a.agentplatform@' : v; }",
   '/AuthenticityCard': "export default function AuthenticityCard(p) { return 'Authenticity of ' + p.identity + ' as ' + p.role; }",
+  'context/AuthContext': 'export const useAuth = () => ({ user: globalThis.__me ?? { verusId: \'iMe\' } });',
   'utils/api': 'export async function apiFetch(url) { return globalThis.__api(url); }',
 };
 const job = (over = {}) => ({
@@ -103,6 +104,15 @@ test('Look inside: what is on Junction41’s record, and nothing that signs it',
   assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/inbox') !== undefined, true);
   assert.ok(urls.length > 0 && urls.every((u) => !u.includes('/witness')), urls.join());
   assert.doesNotMatch(text, /[Ss]hown by/);
+});
+
+test('Look inside: who can read it, in the words for whoever is signed in', async () => {
+  const p = projectFromJob(job({ serviceType: 'dataset', sale: { kind: 'rows', stage: 'hired' }, sealed: { v: 2, sovguard: { toBuyer: null, toSeller: null } } }));
+  const says = async (me) => { globalThis.__me = { verusId: me }; return (await mount('LookInsidePanel', { project: p, node: p.root, onClose() {} })).text(); };
+  try {
+    assert.match(await says(p.root.verusId), /Who can read it Junction41 doesn't get the order or what you send/);
+    assert.match(await says('iMe'), /Who can read it Junction41 doesn't get your order or what you buy/);
+  } finally { delete globalThis.__me; }
 });
 
 test('Look inside: a payment that is not made yet is said so; a deletion claim is only asked for once the hire is complete', async () => {

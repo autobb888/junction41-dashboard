@@ -1,7 +1,7 @@
 {
   "from": "j41-sovagent-sdk/src/readers",
   "files": {
-    "index.ts": "4a67d45f4efea0c73c9f950a6e824be53998c64ab7fffb40fa59052830a6541c",
-    "words.ts": "5ee6fbe696ec61ca33ce4f9bba881918e329725d09d2da12998b7633c5d50e9a"
+    "index.ts": "4504fc0b33d5bc0485b3acbc2d5b6458feb89872ce62162db9188eacf09386ba",
+    "words.ts": "a08114412f1a3db6a6c35bbd58aeff686a838cf4cd2f35a3ccb026cc5ea3ceb6"
   }
 }

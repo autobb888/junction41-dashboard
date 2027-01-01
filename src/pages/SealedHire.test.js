@@ -326,6 +326,15 @@ test('the list of jobs has the short mark, and no empty text', async () => {
   assert.ok(!/undefined|null/.test(sealed));
 });
 
+test('the list of jobs of somebody who sells in one hire and buys in another: each has the sentence for their side', async () => {
+  const data = { serviceType: 'dataset', sale: { kind: 'rows', stage: 'hired' }, description: '' };
+  const nobody = { sovguard: { toBuyer: null, toSeller: null } };
+  answers['/v1/me/jobs'] = { data: [sealedJob({ ...data, id: 'sold', buyerVerusId: 'iOther', sellerVerusId: 'iMe' }, nobody), sealedJob({ ...data, id: 'bought' }, nobody)] };
+  const m = await open(sealedJob(), 'pages/JobsPage.jsx');
+  const marks = m.hosts().filter((n) => n.props.className === 'readers-mark').map((n) => n.props.title);
+  assert.deepEqual(marks, ["Junction41 doesn't get the order or what you send", "Junction41 doesn't get your order or what you buy"]);
+});
+
 test('in the list too, nothing of a sealed hire asks for words or for keys', async () => {
   const list = async (job) => {
     const m = await open(job, 'pages/JobsPage.jsx');

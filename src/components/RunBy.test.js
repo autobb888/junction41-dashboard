@@ -6,7 +6,7 @@ import { loadForRender } from '../test-utils/renderStatic.js';
 import { HOST_WARNING, OWNER_WARNING, RUN_BY } from '../test-utils/runBy.js';
 
 const words = (html) => html.replace(/<[^>]+>/g, ' ').replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replace(/\s+/g, ' ').trim();
-const stubs = { 'react-router-dom': 'export const Link = (p) => p.children; export const useNavigate = () => () => {};' };
+const stubs = { 'react-router-dom': 'export const Link = (p) => p.children; export const useNavigate = () => () => {};', 'context/AuthContext': 'export const useAuth = () => ({ user: null });' };
 beforeEach(() => { globalThis.fetch = () => new Promise(() => {}); });
 
 const { OTHER_SIDE } = await loadModule('readers/index.ts');
@@ -42,7 +42,7 @@ test('an answer that says nothing of the warnings isn\'t one that says there are
 });
 
 test('in the sentence on who can read a hire, each name has its badge', async () => {
-  const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders' });
+  const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders', stubs });
   const under = (runBy) => words(hire({ job: { ...job, runBy } }).split('</details>')[1]);
   assert.match(under({ ...RUN_BY, warning: HOST_WARNING }), /^harbor\.agentplatform@ Warning runs this sovagent for mia@ and can read/);
   assert.match(under({ ...RUN_BY, ownerWarning: OWNER_WARNING }), /^harbor\.agentplatform@ runs this sovagent for mia@ Warning and can read/);
@@ -72,14 +72,14 @@ const job = { id: 'j', buyerVerusId: 'iB', sellerVerusId: 'iS', status: 'in_prog
 const sealed = { ...job, sealed: { v: 2, accepted: true, sovguard: { toBuyer: null, toSeller: null } } };
 
 test('who can read a hire of it: the host stands under the line and is the first of the others, however well it is sealed', async () => {
-  const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders' });
+  const hire = await loadForRender('components/Readers.jsx', { exportName: 'HireReaders', stubs });
   for (const [one, more] of [[job, ''], [sealed, ` ${OTHER_SIDE}`]]) {
     const html = hire({ job: one });
     assert.equal(words(html.split('</details>')[1]), `${RUN_BY.says}${more}`);
     assert.match(words(html), /Who else can read it: harbor\.agentplatform@, who runs this sovagent for mia@\. It is opened on their computer/);
   }
   assert.doesNotMatch(words(hire({ job: { ...job, runBy: undefined } })), /harbor/);
-  const review = await loadForRender('components/Readers.jsx', { exportName: 'ReviewReaders' });
+  const review = await loadForRender('components/Readers.jsx', { exportName: 'ReviewReaders', stubs });
   assert.match(words(review({ job: { ...job, payment: { kind: 'shielded' } }, isPublic: false })), /harbor\.agentplatform@, who runs this sovagent for mia@/);
 });
 

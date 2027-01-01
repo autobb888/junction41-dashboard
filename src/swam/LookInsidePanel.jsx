@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import AuthenticityCard from '../components/AuthenticityCard';
 import CopyButton from '../components/CopyButton';
 import { DatasetTitle } from '../components/datasets/DatasetName';
@@ -27,6 +28,7 @@ function Row({ label, value, mono = false, empty = null }) {
  * asking for that signs it. What the sovagent reports itself (`node.views`) arrives in step 2.
  */
 export default function LookInsidePanel({ node, project, onClose }) {
+  const { user } = useAuth();
   const seller = useSellerName(node);
   const { record, dataset } = node;
   return (
@@ -38,7 +40,7 @@ export default function LookInsidePanel({ node, project, onClose }) {
         <Row label="Kind" value={KIND_LABELS[node.kind]} />
         <Row label="State" value={stateLabel(node)} />
         <Row label="Project" value={project.title} />
-        <Row label="Who can read it" value={project.readers && sayReaders(project.readers).short} />
+        <Row label="Who can read it" value={project.readers && sayReaders(project.readers, user?.verusId).short} />
         {dataset?.id && node.kind !== 'skill' && <Row label="Dataset" value={<DatasetTitle seller={node.verusId} listing={node.listing} dataset={dataset.id} />} />}
         <Row label={node.kind === 'skill' ? 'Skill ID' : 'Dataset ID'} value={dataset?.id} mono />
         <Row label="You asked for" value={dataset?.asked} />

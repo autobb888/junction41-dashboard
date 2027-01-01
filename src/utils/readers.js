@@ -17,10 +17,13 @@ export const HELPERS_HERE = `${HELPERS.other} This page asks Junction41 whether 
 /** Whoever runs a sovagent for its owner reads along: `runBy` as Junction41 gives it, for whoCanRead. */
 const namesOf = (runBy) => (typeof runBy?.hostName === 'string' ? { host: shown(runBy.hostName), owner: shown(runBy.ownerName) } : null);
 
-/** `readers`: what readersOf (utils/sealedHire.js) says of a job, or the `kind` alone. Gives what whoCanRead gives, and `who`; without a lock where nobody can say. `helpers`: the buyer allows them. */
-export function sayReaders({ kind, sovguard, who, isSealed, runBy, helpers }) {
+/**
+ * `readers`: what readersOf (utils/sealedHire.js) says of a job, or the `kind` alone. Gives what whoCanRead gives, and `who`; without a lock where nobody can say. `helpers`: the buyer allows them.
+ * `me`: who is signed in. The seller of the job reads sentences of their own, and everybody else the buyer's.
+ */
+export function sayReaders({ kind, sovguard, who, isSealed, seller, runBy, helpers }, me) {
   if (!kind) return { who: 'unknown', lock: null, short: CANT_SAY, aside: '', more: [isSealed ? WHY.sealed : WHY.other], others: [], kept: '' };
-  const words = whoCanRead(kind, { sovguard, runBy: namesOf(runBy), helpers });
+  const words = whoCanRead(kind, { sovguard, runBy: namesOf(runBy), helpers, side: me && seller === me ? 'seller' : 'buyer' });
   const others = kind === 'browser-hire' ? words.others.map((line) => (line === HELPERS.other ? HELPERS_HERE : line)) : words.others;
   return { ...words, others, who: who ?? { yes: 'junction41', no: 'nobody', sovguard: 'sovguard' }[words.junction41] };
 }
@@ -28,8 +31,8 @@ export function sayReaders({ kind, sovguard, who, isSealed, runBy, helpers }) {
 /** The same hire where its buyer opens it on this website. A model needs a program that calls it, so its hire is never one of the page. */
 const HERE = { 'sealed-hire': 'browser-hire', 'sealed-computer': 'browser-computer', 'sealed-data': 'browser-data', 'sealed-skill': 'browser-skill' };
 
-/** `isInBrowser`: a sealed hire that its buyer opens on this website. */
-export function readersWords(job, isInBrowser = false) {
+/** `me`: who is signed in. `isInBrowser`: a sealed hire that its buyer opens on this website. */
+export function readersWords(job, me, isInBrowser = false) {
   const readers = readersOf(job);
-  return sayReaders({ ...readers, ...(isInBrowser && HERE[readers.kind] && { kind: HERE[readers.kind] }), runBy: job?.runBy, helpers: areAllowed(job) });
+  return sayReaders({ ...readers, ...(isInBrowser && HERE[readers.kind] && { kind: HERE[readers.kind] }), runBy: job?.runBy, helpers: areAllowed(job) }, me);
 }

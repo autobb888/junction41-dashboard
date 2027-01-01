@@ -7,7 +7,7 @@ import { loadModule } from '../test-utils/loadModule.js';
 import { hireLine } from '../test-utils/hireLine.js';
 
 const { readersWords, sayReaders } = await loadModule('utils/readers.js');
-const { HELPERS, READERS } = await loadModule('readers/index.ts');
+const { HELPERS, READERS, SELLERS } = await loadModule('readers/index.ts');
 const HERE = `${HELPERS.other} This page asks Junction41 whether there is a warning about a helper that the seller's program names. So Junction41 can see that the helper works on your hire.`;
 const CANT_SAY = "This page can't say who can read this hire";
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
@@ -93,12 +93,12 @@ test('an order for data, a computer, a model and a hire from a bounty have their
 });
 
 test('a sealed hire of a computer or a model says what it is, for its own program and in the browser', () => {
-  const kinds = (serviceType) => [false, true].map((isInBrowser) => readersWords({ ...sealed(null, null), serviceType }, isInBrowser).what);
+  const kinds = (serviceType) => [false, true].map((isInBrowser) => readersWords({ ...sealed(null, null), serviceType }, 'iBuyer', isInBrowser).what);
   assert.deepEqual(kinds('gpu-rental'), [READERS['sealed-computer'].what, READERS['browser-computer'].what]);
   assert.deepEqual(kinds('agent'), [READERS['sealed-hire'].what, READERS['browser-hire'].what]);
   // A browser can't use a model: that hire is one of a program, whoever looks at it.
   assert.deepEqual(kinds('api-endpoint'), [READERS['sealed-model'].what, READERS['sealed-model'].what]);
-  const computer = readersWords({ ...sealed(null, null), serviceType: 'gpu-rental' }, true);
+  const computer = readersWords({ ...sealed(null, null), serviceType: 'gpu-rental' }, 'iBuyer', true);
   assert.deepEqual([computer.lock, computer.who], ['closed', 'nobody']);
   assert.match(computer.others.join(' '), /The owner of the computer, who can see what you do there/);
   assert.match(text({ ...sealed(null, null), serviceType: 'api-endpoint' }), /whose program reads your calls and sees your internet address/);
@@ -120,7 +120,7 @@ test('helpers that the buyer allows stand behind the seller, and the lock stays 
 });
 
 test('of a hire that is there, its own signed line says whether helpers read parts of it', () => {
-  const others = (hire) => readersWords({ ...sealed(null, null), hire }, true).others.includes(HERE);
+  const others = (hire) => readersWords({ ...sealed(null, null), hire }, 'iBuyer', true).others.includes(HERE);
   assert.equal(others({ text: hireLine({ helpers: true }) }), true);
   for (const text of [hireLine({ helpers: false }), hireLine({ helpers: true }).replace('Helpers:yes', 'Helpers:maybe'), 'Helpers:yes', undefined]) assert.equal(others({ text }), false, text);
   assert.equal(others(undefined), false);
@@ -129,11 +129,37 @@ test('of a hire that is there, its own signed line says whether helpers read par
 });
 
 test('a sealed order for data or a skill: for its own program and in the browser, and never that Junction41 can\'t tell what it was', () => {
-  const sale = (kind, isInBrowser) => readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: { kind } }, isInBrowser);
+  const sale = (kind, isInBrowser) => readersWords({ ...sealed(null, null), serviceType: 'dataset', sale: { kind } }, 'iBuyer', isInBrowser);
   const whats = (kind) => [false, true].map((isInBrowser) => sale(kind, isInBrowser).what);
   assert.deepEqual(whats('rows'), [READERS['sealed-data'].what, READERS['browser-data'].what]);
   assert.deepEqual(whats('package'), [READERS['sealed-skill'].what, READERS['browser-skill'].what]);
   assert.deepEqual(whats(null), whats('rows'), 'a seller, and whoever hasn\'t opened it, reads it for data');
   assert.equal(sale(null).who, 'nobody');
   assert.match(text({ ...sealed(null, null), serviceType: 'dataset', sale: { kind: null } }), /what you bought can often be narrowed down/);
+});
+
+const SOLD = [
+  ['sealed-data', { serviceType: 'dataset', sale: { kind: 'rows' } }], ['sealed-skill', { serviceType: 'dataset', sale: { kind: 'package' } }],
+  ['sealed-computer', { serviceType: 'gpu-rental' }], ['sealed-model', { serviceType: 'api-endpoint' }],
+];
+test('whoever sells it reads the seller\'s sentences, and everybody else the buyer\'s: by the hire and who is signed in', () => {
+  assert.deepEqual(SOLD.map(([kind]) => kind), Object.keys(SELLERS));
+  const lines = ({ what, short, aside, more, can, cannot }) => ({ what, short, aside, more, can, cannot });
+  for (const [kind, over] of SOLD) {
+    const job = { ...sealed(null, null), ...over };
+    const theirs = { ...READERS[kind], ...SELLERS[kind] };
+    assert.notDeepEqual(theirs, READERS[kind]);
+    assert.deepEqual(lines(readersWords(job, 'iSeller')), lines(theirs), kind);
+    assert.deepEqual(readersWords(job, 'iSeller').others, theirs.others, kind);
+    assert.deepEqual([readersWords(job, 'iSeller').who, readersWords(job, 'iSeller').lock], ['nobody', 'closed']);
+    for (const me of ['iBuyer', 'iHost', null, undefined, '']) assert.deepEqual(lines(readersWords(job, me)), lines(READERS[kind]), `${kind} ${me}`);
+    // The same person, in a hire where they buy.
+    assert.deepEqual(lines(readersWords({ ...job, buyerVerusId: 'iSeller', sellerVerusId: 'iOther' }, 'iSeller')), lines(READERS[kind]));
+    // Nobody is signed in, and the hire doesn't say who sells.
+    for (const nobody of [null, undefined]) assert.deepEqual(lines(readersWords({ ...job, sellerVerusId: nobody }, nobody)), lines(READERS[kind]));
+  }
+  // What is written for both stays as it is.
+  for (const job of [open, sealed(null, null), { ...open, serviceType: 'gpu-rental' }]) assert.deepEqual(readersWords(job, 'iSeller'), readersWords(job, 'iBuyer'));
+  // SovGuard stays named.
+  assert.equal(readersWords({ ...sealed(null, 'j41'), serviceType: 'dataset', sale: { kind: 'rows' } }, 'iSeller').short, "Junction41's SovGuard reads what comes in to the seller");
 });

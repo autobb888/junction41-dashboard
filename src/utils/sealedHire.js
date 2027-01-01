@@ -43,14 +43,14 @@ export const gotText = (job) => (kindOfService(job?.serviceType) === 'hire' && !
 /** What is bought, for the sentences on who reads it. */
 const soldAs = (job) => (isSkill(job.sale) ? 'skill' : 'data');
 
-/** Who can read this hire, by its own data: { who, mark, kind, sovguard }. Without a `kind` this page can't say it. Never a guess. */
+/** Who can read this hire, by its own data: { who, mark, kind, sovguard, seller }. Without a `kind` this page can't say it. Never a guess. */
 export function readersOf(job) {
   const side = isSealed(job) ? guarded(job) : null;
-  if (side) return { ...GUARDED[side], kind: `sealed-${isSale(job) ? soldAs(job) : kindOfService(job.serviceType)}`, sovguard: side };
+  if (side) return { ...GUARDED[side], kind: `sealed-${isSale(job) ? soldAs(job) : kindOfService(job.serviceType)}`, sovguard: side, seller: job.sellerVerusId };
   // Somebody who isn't in the hire gets it without the buyer, and without a word on whether it is sealed.
   if (isSealed(job) || !isThing(job) || !job.buyerVerusId) return { who: 'unknown', mark: 'Readers not known', kind: null, isSealed: isSealed(job) };
   const kind = isSale(job) ? soldAs(job) : kindOfService(job.serviceType);
-  return { who: 'junction41', mark: 'Junction41 can read', kind: kind === 'hire' && job.bountyId ? 'bounty-hire' : kind };
+  return { who: 'junction41', mark: 'Junction41 can read', kind: kind === 'hire' && job.bountyId ? 'bounty-hire' : kind, seller: job.sellerVerusId };
 }
 
 /** The listing's name, out of the line that the buyer signed. '' when it can't be read. */

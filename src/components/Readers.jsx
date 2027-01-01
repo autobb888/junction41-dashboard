@@ -1,5 +1,6 @@
 import { useContext } from 'react';
 import { Lock, LockOpen } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { HireContext } from '../context/HireContext';
 import { readersOf, reviewHolds } from '../utils/sealedHire';
 import { readersWords, sayReaders } from '../utils/readers';
@@ -28,11 +29,12 @@ export default function Readers({ kind, runBy, helpers, words = sayReaders({ kin
   );
 }
 
-/** Of a hire that is there. For a buyer who opens a sealed one in this browser it also says what such a page can't promise. */
+/** Of a hire that is there, for its side that is signed in. For a buyer who opens a sealed one in this browser it also says what such a page can't promise. */
 export function HireReaders({ job, className }) {
+  const { user } = useAuth();
   const { hire } = useContext(HireContext);
   const isInBrowser = hire !== null && (hire.is === 'open' || job.hire?.form === 'signdata');
-  return <Readers words={readersWords(job, isInBrowser)} runBy={job?.runBy} className={className} />;
+  return <Readers words={readersWords(job, user?.verusId, isInBrowser)} runBy={job?.runBy} className={className} />;
 }
 
 /** Beside the words of a review. Those of a hire that was paid from a private address can stay between the seller and Junction41. */
@@ -45,6 +47,7 @@ export function ReviewReaders({ job, isPublic }) {
 
 /** The same in a list, in a few words. `readers`: what readersOf says of the job. */
 export function ReadersMark({ job, readers = readersOf(job) }) {
-  const { short } = sayReaders(readers);
+  const { user } = useAuth();
+  const { short } = sayReaders(readers, user?.verusId);
   return <span className="readers-mark" data-readers={readers.who} title={short}><span aria-hidden="true">{readers.mark}</span><span className="sr-only">{short}</span></span>;
 }
