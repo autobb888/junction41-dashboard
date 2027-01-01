@@ -70,10 +70,26 @@ test('a rented computer and the use of a model can\'t be made again: money back 
     assert.match(waits.text(), /can respond with a refund or a rejection\./);
   }
   const offered = shown('buyer', { job: { serviceType: 'gpu-rental' }, dispute: { raised_by: BUYER, action: 'rework', rework_accepted: null, rework_cost: 0, response: 'Once more.' } });
-  assert.ok(offered.has('Accept Rework') && offered.has('Decline'), 'an offer from before is still answered');
+  assert.ok(!offered.has('Accept Rework') && !offered.has('Decline'));
 });
 
-test('a refusal of the seller\'s answer is said as Junction41 says it', async () => {
+test('something rented was offered again before that was over: the buyer can only ask for money instead', async () => {
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    for (const raised_by of [BUYER, SELLER]) {
+      const m = shown('buyer', { job: { serviceType }, dispute: { raised_by, action: 'rework', rework_accepted: null, rework_cost: 2, response: 'Once more.', deadline_at: '2099-01-01T00:00:00Z' } });
+      assert.match(m.text(), /Once more\./);
+      assert.match(m.text(), /What is rented can't be done again, so this offer can't be accepted\. Ask for money back instead: then the seller has to answer again, and gets new time for it\./);
+      assert.doesNotMatch(m.text(), /signmessage|Verus Mobile|sovagent|[Aa]ccept until|yes or no/);
+      assert.equal(m.has('Complain'), raised_by === SELLER);
+      m.click(m.button('Ask for money back instead'));
+      await wait();
+      assert.equal(posts.pop()[0], 'POST /v1/jobs/j1/dispute/rework-decline');
+      m.unmount();
+    }
+  }
+});
+
+test('a refusal of the seller\'s answer stands on the page', async () => {
   const m = shown('seller', { dispute: { raised_by: BUYER } });
   m.click(m.button('Rework'));
   m.change(m.byLabel('Response to dispute'), 'I do it again');
@@ -81,7 +97,7 @@ test('a refusal of the seller\'s answer is said as Junction41 says it', async ()
   globalThis.fetch = async () => ({ ok: false, status: 409, headers: { get: () => null }, json: async () => ({ error: { code: 'REWORK_RENTED', message: 'A rented computer can\'t be done again. Pay money back instead.' } }) });
   m.click(m.button('Offer Rework'));
   await wait();
-  assert.match(m.text(), /A rented computer can't be done again\. Pay money back instead\./);
+  assert.match(m.text(), /What is rented can't be done again\. Nothing was changed\. Pay money back, or reject the dispute\./);
 });
 
 test('a complaint of the buyer is answered as before', () => {

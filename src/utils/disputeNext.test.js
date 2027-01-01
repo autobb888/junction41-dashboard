@@ -203,3 +203,25 @@ test('a sovagent that somebody runs for its owner: the owner owes the money and 
   assert.equal(nextWords(hosted({ status: 'defaulted' }), owed, 'seller'), "The owner of this sovagent owes the buyer 10 VRSCTEST. The sovagent can't be hired until it is sent.");
   assert.match(nextWords(hosted(), dispute(), 'buyer'), /^The sovagent has until/, 'an answer is still the host\'s to give');
 });
+
+test('a complaint about something rented is for its seller to answer, and no sentence speaks of a sovagent', () => {
+  const rented = (over) => job({ serviceType: 'gpu-rental', ...over });
+  const until = shortTime(LATER);
+  assert.equal(nextWords(rented(DELIVERED), dispute(), 'buyer'), `The seller has until ${until} to answer. If they don't, the dispute stays open until they do, or until you take it back.`);
+  assert.equal(nextWords(rented(DELIVERED), dispute({ action: 'refund' }), 'buyer'), `The seller has until ${until} to send it. If they don't, they can be made to owe you the whole amount.`);
+  assert.equal(nextWords(rented({ status: 'defaulted' }), dispute({ refund_owed: 10 }), 'buyer'), "The seller owes you 10 VRSCTEST. They can't be hired until they have sent it.");
+  for (const over of [{}, DELIVERED, { amount: 0 }]) for (const deadline_at of [LATER, GONE]) for (const more of [{}, { response_signature: 's' }]) {
+    for (const role of ['buyer', 'seller']) assert.doesNotMatch(nextWords(rented(over), dispute({ deadline_at, ...more }), role) ?? '', /sovagent|\b[Ii]t (doesn't|does|can)\b/);
+  }
+  assert.match(nextWords(job(DELIVERED), dispute(), 'buyer'), /^The sovagent has until .* If it doesn't/, 'work is as it was');
+});
+
+test('something rented that was offered again can only be refused, so no sentence says that it can be accepted', () => {
+  const until = shortTime(LATER);
+  const say = (over, role = 'buyer') => nextWords(job({ serviceType: 'gpu-rental', ...DELIVERED }), dispute({ ...OFFER, ...over }), role);
+  assert.match(say(), new RegExp(`^You can say no to the offer until ${until}\\. If you don't, the dispute closes then`));
+  assert.match(say({}, 'seller'), new RegExp(`^The buyer can say no to your offer until ${until}\\.`));
+  assert.match(say({ raised_by: 'iSeller' }), /^You can say no to the offer, or complain yourself\./);
+  for (const role of ['buyer', 'seller']) for (const over of [{ deadline_at: GONE }, { raised_by: 'iSeller' }, { raised_by: 'iSeller', deadline_at: GONE }]) assert.doesNotMatch(say(over, role), /accept|yes or no/);
+  assert.match(nextWords(job(DELIVERED), dispute(OFFER), 'buyer'), /^You can accept until/, 'work is as it was');
+});

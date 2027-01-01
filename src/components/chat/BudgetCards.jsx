@@ -10,7 +10,7 @@ import { extensionLegState, halfPaidExtensions, missingLeg, missingLegText, open
 import { amountText, NATIVE_CURRENCY } from '../../utils/currency';
 import { payTo, WRONG_CODE } from '../../utils/payCode';
 import { payCommand } from '../../utils/payCommand';
-import { payeeText } from '../../utils/payee';
+import { payeeOf } from '../../utils/payee';
 import { apiErrorMessage } from '../../utils/paymentState';
 import { payGateJob } from '../../utils/extensionFlow';
 import { isSealed } from '../../utils/sealedHire';
@@ -47,7 +47,7 @@ function Cards({ chat, job, user, onJobStatusChanged }) {
   const { amount: toPay, cliCommand } = budgetPayment ?? {};
   const command = payCommand(cliCommand, { buyer: user, payTo: payTo(job), amount: toPay });
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
-  const payee = payeeText(job?.runBy);
+  const payee = payeeOf(job);
 
   /** Approve or decline. The card says so once the server did; else the request stays, with the reason. */
   async function answer(req, yes, signature = null) {
@@ -70,6 +70,25 @@ function Cards({ chat, job, user, onJobStatusChanged }) {
       onJobStatusChanged?.();
     } catch { setFailed({ id: req.id, text: NOT_SENT }); } finally { setBusy(false); }
   }
+  /** What to pay, and the command that pays both parts at once: LegPayPanel takes them away as soon as one of the two is on its way. */
+  const above = !budgetPayment ? null : missingLeg(budgetPayment?.legsRecorded) ? (
+    // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
+    <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
+      {missingLegText(budgetPayment.legsRecorded, payee)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (Junction41's fee)` : `${amountText(toPay)} (${payee})`} {job?.currency}
+    </div>
+  ) : (
+    <>
+      <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
+        Send {amountText(legTotal(toPay))} {job?.currency} ({amountText(toPay)} + {amountText(legFee(toPay))} fee)
+      </div>
+      {unknown ? null : command ? <div style={{ position: 'relative', marginBottom: 8 }}>
+        <pre style={{ background: 'var(--chat-bg, #0a0a0a)', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid var(--chat-line, #1a1a2e)' }}>
+          {command}
+        </pre>
+        <SignCopyButtons command={command} className="absolute top-1 right-1" />
+      </div> : <div role="alert" style={{ fontSize: 12, color: '#ef4444', marginBottom: 8 }}>{WRONG_CODE}</div>}
+    </>
+  );
   return (
     <>
       {/* Budget request action cards */}
@@ -142,28 +161,11 @@ function Cards({ chat, job, user, onJobStatusChanged }) {
           {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
           <ExtensionPayGate job={payGateJob(job, jobStatus)} onCancel={() => { setBudgetPayment(null); setBudgetPayError(null); }}>
             {missingLeg(budgetPayment.legsRecorded) !== 'fee' && <PaidDirectly seller={job?.sellerVerusId} runBy={job?.runBy} className="text-xs text-gray-300 mb-2" />}
-            {missingLeg(budgetPayment.legsRecorded) ? (
-              // Fix round 1 (I4): one leg is paid; the command for both outputs would pay it again, so it is not shown.
-              <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                {missingLegText(budgetPayment.legsRecorded, payee)} Still to pay: {missingLeg(budgetPayment.legsRecorded) === 'fee' ? `${amountText(legFee(toPay))} (Junction41's fee)` : `${amountText(toPay)} (${payee})`} {job?.currency}
-              </div>
-            ) : (
-              <>
-                <div style={{ fontSize: 12, color: 'var(--chat-text, #d1d5db)', marginBottom: 8 }}>
-                  Send {amountText(legTotal(toPay))} {job?.currency} ({amountText(toPay)} + {amountText(legFee(toPay))} fee)
-                </div>
-                {unknown ? null : command ? <div style={{ position: 'relative', marginBottom: 8 }}>
-                  <pre style={{ background: 'var(--chat-bg, #0a0a0a)', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#34d399', overflowX: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-all', border: '1px solid var(--chat-line, #1a1a2e)' }}>
-                    {command}
-                  </pre>
-                  <SignCopyButtons command={command} className="absolute top-1 right-1" />
-                </div> : <div role="alert" style={{ fontSize: 12, color: '#ef4444', marginBottom: 8 }}>{WRONG_CODE}</div>}
-              </>
-            )}
             {/* Follow-up Task 8: a budget top-up is an extension; Verus Mobile pays it in two one-output scans, and a
                 pasted txid says which leg it paid (one txid as both legs is only the CLI's combined transaction). */}
             <LegPayPanel
-              jobId={jobId}
+              job={job}
+              above={above}
               leg={budgetPayment.extensionId ? { kind: 'extension', id: budgetPayment.extensionId } : undefined}
               amount={toPay}
               payTo={payTo(job)}

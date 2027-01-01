@@ -7,7 +7,6 @@ import SignCopyButtons from './SignCopyButtons';
 import { HireContext } from '../context/HireContext';
 import { usePayLink } from '../hooks/usePayLink';
 import { usePayNumber } from '../hooks/usePayNumber';
-import { payConversionText } from '../utils/paymentQrCopy';
 import { coinsText } from '../utils/currency';
 import { formatDateTime, hasPassed } from '../utils/date';
 import { keepAsking } from '../utils/keepAsking';
@@ -210,8 +209,6 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
       </div>
       <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>
         Scan the code with Verus Mobile to pay <span className="text-white font-medium">{asked}</span>.
-        {' '}{payConversionText(qrData, currency)} Labour and the 5% fee are two scans.
-        It works with the experimental deeplink switch left off.
       </p>
       {isNumbered && (
         <p className="text-xs text-center" style={{ color: 'var(--text-tertiary)' }}>

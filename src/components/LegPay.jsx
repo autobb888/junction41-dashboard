@@ -1,16 +1,27 @@
-import { useContext, useState, useEffect, useRef } from 'react';
+import { useContext, useState } from 'react';
 import AddressUnknown from './AddressUnknown';
 import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
-import { legFee, legPayBody, LEG_COPY, missingLegText, scansText, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { usePaidParts } from '../hooks/usePaidParts';
+import { legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
 import { HireContext } from '../context/HireContext';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
-import { usePausedRef } from '../context/PausedContext';
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
+/** One of the two parts: its code (`children`), or what became of it. `seen`: it was seen and waits for its confirmations. */
+export function PartToPay({ title, side, isHere, seen, children }) {
+  return (
+    <div className="rounded-lg border p-3" style={{ borderColor: isHere ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-sm font-medium text-white">{title}</span>
+        {isHere ? <span className="text-xs text-green-400">✓ received</span> : !seen && <span className="text-xs text-gray-400">waiting…</span>}
+      </div>
+      {!isHere && (seen ? <p className="text-xs text-amber-400" role="status" data-testid={`seen-${side}`}>{seenText(seen)}</p> : children)}
+    </div>
+  );
+}
 
 /**
  * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
@@ -21,11 +32,13 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  * combined transaction stays (`cliCommand`), and a txid can be pasted by hand, saying which leg it paid.
  *
  * Props:
- *   jobId, leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
+ *   job                        as the page has it now (hooks/usePaidParts.js)
+ *   leg { kind: 'extension' | 'rework' | 'reactivation', id }, currency
  *   amount, payTo              what the buyer agreed to pay, and to whom (utils/payCode.js payTo): the codes are held against both
  *   fee                        Junction41's part; without it, 5% of the amount
  *   payee                      the same person in words (utils/payee.js)
  *   open { agent, fee }        the legs unpaid when the panel opened (a recorded leg gets no scan and no box)
+ *   above                      what says how to pay in another way. It stands above the codes, until one of the two is on its way
  *   cliCommand, buyer          the server's sendcurrency command for both outputs (shown only while both are open, and only if
  *                              it is the one for this amount and payTo), and who is signed in (utils/payCommand.js). For a sealed
  *                              hire that is open here the page writes the command itself, and the server's counts for nothing
@@ -36,77 +49,36 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  *                              one-leg paste keeps the panel open on the other leg (fix round 1, I4).
  *   submitting, submitLabel
  */
-export default function LegPayPanel({ jobId, leg, amount, payTo, fee = legFee(amount), payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel }) {
-  const [legs, setLegs] = useState({ agent: !(open?.agent ?? true), fee: !(open?.fee ?? true) });
+export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amount), payee = payeeText(), currency, open, cliCommand, buyer, readState, onSubmit, onDone, closeWhenRecorded, submitting, submitLabel, above }) {
+  const first = { agent: open?.agent ?? true, fee: open?.fee ?? true };
+  // A part that was seen has no code, no command and no field any more, so that nobody pays it twice.
+  const { recorded, seen, left, setRecorded, finish } = usePaidParts({ job, jobId: job.id, leg, recorded: { agent: !first.agent, fee: !first.fee }, readRecorded: readState, onDone });
   const [mode, setMode] = useState('separate');
   const [agentTxid, setAgentTxid] = useState('');
   const [feeTxid, setFeeTxid] = useState('');
   const [txid, setTxid] = useState('');
   const [entryError, setEntryError] = useState(null);
-  const doneRef = useRef(false);
-  // Final fix wave (lane A I-4): a payment the watcher has seen for this leg that is still waiting for confirmations
-  // (the job view's paymentsSeen). While a part is seen its QR is taken down, so it is not scanned and paid twice.
-  const [seen, setSeen] = useState({ agent: null, fee: null });
-  const paused = usePausedRef();
 
-  useEffect(() => {
-    if (!leg) return undefined;
-    let cancelled = false;
-    const read = async () => {
-      try {
-        const r = await fetch(`${API_BASE}/v1/jobs/${jobId}`, { credentials: 'include' });
-        if (!r.ok) return;
-        const d = await r.json();
-        if (!cancelled) setSeen(seenForLeg(d.data, legKey(jobId, leg)));
-      } catch { /* keep polling */ }
-    };
-    read();
-    const id = setInterval(() => { if (!paused.current) read(); }, 6000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [jobId, leg?.kind, leg?.id]);
-
-  useEffect(() => {
-    if (!readState) return undefined;
-    let cancelled = false;
-    const id = setInterval(async () => {
-      if (paused.current) return;
-      try {
-        const st = await readState();
-        if (cancelled || !st) return;
-        setLegs({ agent: !!st.agent, fee: !!st.fee });
-        if (!doneRef.current && st.done) {
-          doneRef.current = true;
-          clearInterval(id);
-          onDone?.();
-        }
-      } catch { /* keep polling */ }
-    }, 6000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [jobId, leg?.kind, leg?.id]);
-
-  const openNow = { agent: !legs.agent, fee: !legs.fee };
-  const bothOpen = openNow.agent && openNow.fee;
-  const legCount = (openNow.agent ? 1 : 0) + (openNow.fee ? 1 : 0);
+  const bothOpen = left.agent && left.fee;
+  const legCount = (left.agent ? 1 : 0) + (left.fee ? 1 : 0);
+  const isUntouched = left.agent === first.agent && left.fee === first.fee;
 
   const submit = async () => {
     setEntryError(null);
-    const r = legPayBody({ mode: bothOpen ? mode : 'separate', agentTxid, feeTxid, txid }, openNow);
+    const r = legPayBody({ mode: bothOpen ? mode : 'separate', agentTxid, feeTxid, txid }, left);
     if (r.error) { setEntryError(r.error); return; }
     const taken = await onSubmit?.(r.body);
     if (!taken) return;
     setAgentTxid(''); setFeeTxid(''); setTxid('');
     // Fix round 1 (I4): what was just taken is recorded; the panel stays on whatever is still owed.
     const now = {
-      agent: legs.agent || 'agentTxid' in r.body || 'txid' in r.body,
-      fee: legs.fee || 'feeTxid' in r.body || 'txid' in r.body,
+      agent: recorded.agent || 'agentTxid' in r.body || 'txid' in r.body,
+      fee: recorded.fee || 'feeTxid' in r.body || 'txid' in r.body,
     };
-    setLegs(now);
-    if (closeWhenRecorded && now.agent && now.fee && !doneRef.current) {
-      doneRef.current = true;
-      onDone?.();
-    }
+    setRecorded(now);
+    if (closeWhenRecorded && now.agent && now.fee) finish();
   };
-  const stillNeeded = missingLegText(legs, payee);
+  const stillNeeded = missingLegText({ agent: !left.agent, fee: !left.fee }, payee);
   const { isOwn } = useContext(HireContext);
   const command = isOwn ? ownPayCommand({ buyer, payTo, amount, fee }, currency) : payCommand(cliCommand, { buyer, payTo, amount });
   const hasCommand = isOwn ? Boolean(buyer) : cliCommand !== undefined;
@@ -133,26 +105,16 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, fee = legFee(am
 
   return (
     <div className="space-y-3">
-      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{scansText(payee)}</p>}
+      {isUntouched && above}
+      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
       {stillNeeded && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
-      <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">1. {upperFirst(payee)} — {amount} {currency}</span>
-          {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
-        </div>
-        {leg && openNow.agent && (seen.agent
-          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : !unknown && <PaymentQR jobId={jobId} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />)}
-      </div>
-      <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">2. Junction41's fee — {fee} {currency}</span>
-          {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
-        </div>
-        {leg && openNow.fee && (seen.fee
-          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : !unknown && <PaymentQR jobId={jobId} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />)}
-      </div>
+      <PartToPay title={`1. ${upperFirst(payee)} — ${amount} ${currency}`} side="agent" isHere={recorded.agent} seen={seen.agent}>
+        {leg && !unknown && <PaymentQR jobId={job.id} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />}
+      </PartToPay>
+      <PartToPay title={`2. Junction41's fee — ${fee} ${currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
+        {leg && !unknown && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
+      </PartToPay>
+      {legCount === 0 && <p className="text-gray-400 text-xs" role="status">{NOTHING_LEFT}</p>}
 
       {bothOpen && hasCommand && !unknown && (command ? (
         <div>
@@ -183,8 +145,8 @@ export default function LegPayPanel({ jobId, leg, amount, payTo, fee = legFee(am
             ? txidBox('Transaction ID (paid both)', txid, setTxid, 'txid-both')
             : (
               <>
-                {openNow.agent && txidBox(`Txid of the payment to ${payee}`, agentTxid, setAgentTxid, 'txid-agent')}
-                {openNow.fee && txidBox("Junction41's fee txid", feeTxid, setFeeTxid, 'txid-fee')}
+                {left.agent && txidBox(`Txid of the payment to ${payee}`, agentTxid, setAgentTxid, 'txid-agent')}
+                {left.fee && txidBox("Junction41's fee txid", feeTxid, setFeeTxid, 'txid-fee')}
               </>
             )}
           {entryError && <p className="text-xs text-red-400" role="alert">{entryError}</p>}

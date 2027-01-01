@@ -4,7 +4,7 @@ import { apiFetch } from '../../utils/api';
 import { jsonBody } from '../../utils/fetchWithin';
 import { extensionLegState } from '../../utils/legPay';
 import { payTo } from '../../utils/payCode';
-import { payeeText } from '../../utils/payee';
+import { payeeOf } from '../../utils/payee';
 import { apiErrorMessage } from '../../utils/paymentState';
 import ExtensionPayGate from '../ExtensionPayGate';
 import LegPayPanel from '../LegPay';
@@ -39,7 +39,7 @@ export default function PayMore({ job, more: { id, what, amount, fee, currency, 
       <div className="step-form">
         {!paid.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
         <LegPayPanel
-          jobId={job.id} leg={{ kind: what === 'rework' ? 'rework' : 'extension', id }} payTo={{ agent: address, fee: payTo(job).fee }} payee={payeeText(job.runBy)} amount={Number(amount)} fee={Number(fee)}
+          job={job} leg={{ kind: what === 'rework' ? 'rework' : 'extension', id }} payTo={{ agent: address, fee: payTo(job).fee }} payee={payeeOf(job)} amount={Number(amount)} fee={Number(fee)}
           currency={currency} buyer={user} open={{ agent: !paid.agent, fee: !paid.fee }} closeWhenRecorded submitting={isSending}
           readState={async () => {
             const res = await apiFetch(`/v1/jobs/${job.id}/extensions`);

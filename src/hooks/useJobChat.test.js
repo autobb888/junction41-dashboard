@@ -273,6 +273,17 @@ test('one part of a payment on top was seen: the event has no status, so the hir
   assert.equal(globalThis.__chats.j1.jobStatus, 'paused');
 });
 
+// Word for word what the server sends while a payment waits for its first block (its src/worker/payment-watcher.ts).
+test('a payment that was seen, or that fits two things, is no change of the hire: the page reads it again', async () => {
+  const m = await open();
+  await fire(m, sockets[0], 'connect');
+  await fire(m, sockets[0], 'payment_seen', { jobId: 'j1', txid: 'a'.repeat(64), leg: 'hire:j1', side: 'labour', confirmations: 0, required: 1 });
+  assert.deepEqual(globalThis.__events, ['status:j1']);
+  await fire(m, sockets[0], 'payment_ambiguous', { jobId: 'j1', txid: 'a'.repeat(64), reason: 'ambiguous', legs: ['hire:j1', 'ext:e1'] });
+  assert.deepEqual(globalThis.__events, ['status:j1', 'status:j1']);
+  assert.equal(globalThis.__chats.j1.jobStatus, 'in_progress');
+});
+
 // As routes/files.ts sends it for a hire whose texts are sealed the old way: such a file has no line in the chat, so `messageId` is null.
 test('two files without a message of their own are two lines, each with its own name', async () => {
   const m = await open({ visible: false });

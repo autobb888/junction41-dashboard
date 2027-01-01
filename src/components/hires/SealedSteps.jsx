@@ -1,18 +1,20 @@
 import { useContext, useEffect, useState } from 'react';
 import { HireContext } from '../../context/HireContext';
 import { endedText, hireWords, isAlarm } from '../../hires/words';
+import { useTimeOver } from '../../hooks/useTimeOver';
 import { useSealedSteps } from '../../hooks/useSealedSteps';
 import { useStepRequest } from '../../hooks/useStepRequest';
 import { apiFetch } from '../../utils/api';
 import { NATIVE_CURRENCY } from '../../utils/currency';
 import { shortTime } from '../../utils/date';
 import { saidOf } from '../../utils/goods';
-import { legKey, missingLeg, missingLegText, seenForLeg } from '../../utils/legPay';
+import { legKey, missingLeg, seenForLeg } from '../../utils/legPay';
 import { canLeaveReview } from '../../utils/jobReview';
-import { payeeText, upperFirst } from '../../utils/payee';
+import { payeeOf, upperFirst } from '../../utils/payee';
 import { keyIsNeeded } from '../../utils/saleCheck';
 import { isSale } from '../../utils/saleStage';
-import { gotText, isRental, refusalText } from '../../utils/sealedHire';
+import { gotText, isRental, isRented, refusalText } from '../../utils/sealedHire';
+import { NOT_DONE_AGAIN } from '../../utils/stepRefusals';
 import { linesShown } from '../../utils/visibleText';
 import RequestGone from '../RequestGone';
 import { useToast } from '../Toast';
@@ -25,6 +27,8 @@ const AGREED = {
   budget: 'A higher price was agreed. It counts',
   rework: 'You said yes to the work again. It begins',
 };
+/** The same once one of its two parts is paid or on its way. */
+const NEXT = { time: 'It counts', budget: 'It counts', rework: 'The work begins' };
 const SENT = "Both payments are on their way. This goes on by itself once they are confirmed. Don't send them again.";
 /** `text` goes to the seller, sealed. `review` is for everybody, so it is never the same. */
 const EMPTY = { text: '', amount: '', rating: 0, review: '' };
@@ -42,13 +46,14 @@ const COMMANDS = { confirm: 'complete', dispute: 'dispute', time: 'more' };
 function ToPay({ job, more, onPay }) {
   const { what, amount, fee, currency, paid, id, code } = more;
   if (code) return <p role="alert" className="dataset-problem">{hireWords(more)}</p>;
-  const payee = payeeText(job.runBy);
+  const payee = payeeOf(job);
   const seen = seenForLeg(job, legKey(job.id, { kind: what === 'rework' ? 'rework' : 'extension', id }));
   if ((paid.agent || seen.agent) && (paid.fee || seen.fee)) return <p role="status">{SENT}</p>;
-  const missing = missingLeg(paid);
+  const missing = missingLeg({ agent: paid.agent || seen.agent, fee: paid.fee || seen.fee });
+  const rest = missing === 'fee' ? `${fee} ${currency} to Junction41` : `${amount} ${currency} to ${payee}`;
   return (
     <div className="step-box">
-      <p>{`${AGREED[what]} once you pay ${amount} ${currency}, and ${fee} ${currency} to Junction41.`} {missing && missingLegText(paid, payee)}</p>
+      <p>{missing ? `We see your payment. ${NEXT[what]} once you have paid ${rest} too.` : `${AGREED[what]} once you pay ${amount} ${currency}, and ${fee} ${currency} to Junction41.`}</p>
       <button type="button" className="btn-primary text-sm" onClick={onPay}>{missing ? (missing === 'fee' ? "Pay Junction41's fee" : `Pay ${payee}`) : `Pay ${amount} ${currency}`}</button>
     </div>
   );
@@ -79,8 +84,16 @@ function Ask({ ask, isBusy, onYes, onNo }) {
 }
 
 /** The seller offers to do the work again, after a dispute. */
-function Offer({ answer, isBusy, onYes, onNo }) {
+function Offer({ job, answer, isBusy, onYes, onNo }) {
   const { reworkCost, fee, currency, code } = answer;
+  if (isRented(job)) {
+    return (
+      <div className="step-box">
+        <p>{`The seller offered to do it again. ${NOT_DONE_AGAIN}`}</p>
+        <div className="step-buttons"><button type="button" className="btn-primary text-sm" disabled={isBusy} onClick={onNo}>Ask for money back instead</button></div>
+      </div>
+    );
+  }
   return (
     <YesOrNo isBusy={isBusy} onYes={code ? null : onYes} onNo={onNo}>
       {code ? <p role="alert" className="dataset-problem">{hireWords(answer)}</p>
@@ -127,7 +140,9 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
   const isOpen = hire?.is === 'open' && hire.seller === 'taken';
   const isLocked = hire?.is === 'locked';
   const reasons = isOpen ? hire.items.filter(({ type, kind }) => type === 'step' || /_reason$|_response$/.test(kind)).length : 0;
-  const { can, asked, asks, mine, answer, toPay, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
+  const isOver = useTimeOver(job);
+  const { can: byStatus, asked, asks, mine, answer, toPay, extensions, problem, look } = useSealedSteps(job.id, { isKnown: isOpen || isLocked, changed: `${job.status} ${reasons} ${news}` });
+  const can = isOver ? { complete: byStatus.complete } : byStatus;
   const [payingId, setPayingId] = useState(null);
   const [form, setForm] = useState(null);
   const [draft, setDraft] = useState(EMPTY);
@@ -219,7 +234,7 @@ export default function SealedSteps({ job, news, command, onUpdate, onState, rev
                 <>
                   {toPay.map((more) => <ToPay key={more.id} job={job} more={more} onPay={() => setPayingId(more.id)} />)}
                   {asks.map((ask) => <Ask key={ask.id} ask={ask} isBusy={isBusy} onYes={() => step.ask({ action: 'more_yes', askId: ask.id })} onNo={() => sayNo(ask.what === 'time' ? `/extensions/${ask.id}/reject` : `/budget-request/${ask.id}/decline`)} />)}
-                  {offer && <Offer answer={offer} isBusy={isBusy} onYes={() => step.ask({ action: 'rework_accept' })} onNo={() => sayNo('/dispute/rework-decline')} />}
+                  {offer && <Offer job={job} answer={offer} isBusy={isBusy} onYes={() => step.ask({ action: 'rework_accept' })} onNo={() => sayNo('/dispute/rework-decline')} />}
                   {mine.map(({ id, what, amount }) => <p key={id} role="status">{`You asked for ${what === 'time' ? 'more time' : 'a higher price'}, for ${amount} ${NATIVE_CURRENCY}. The seller hasn't answered yet.`}</p>)}
                   <div className="step-buttons">
                     {can.complete && <button type="button" className={`${isRental(job) ? 'btn-secondary' : 'btn-primary'} text-sm`} onClick={() => start('complete')}>{`Accept ${got}`}</button>}

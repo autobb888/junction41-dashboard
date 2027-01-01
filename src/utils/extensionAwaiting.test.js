@@ -100,4 +100,7 @@ test('a half-paid extension names the missing leg (buyer and seller)', async () 
   assert.deepEqual(banner(row(true, false).job, false), { tone: 'warn', text: C.sellerFeeNeeded });
   assert.deepEqual(banner(row(false, true).job, false), { tone: 'warn', text: C.sellerAgentNeeded });
   assert.deepEqual(banner(row(true, true).job), { tone: 'info', text: C.awaiting });
+  const seen = { paymentsSeen: [{ txid: 'a'.repeat(64), leg: 'ext:e1', side: 'fee', confirmations: 0, required: 1 }] };
+  assert.deepEqual(banner({ id: 'j1', ...row(true, false).job, ...seen }), { tone: 'info', text: C.awaiting }, 'the other one is on its way');
+  assert.deepEqual(banner({ id: 'j1', ...row(false, true).job, ...seen }), { tone: 'warn', text: C.agentNeeded });
 });

@@ -114,7 +114,8 @@ const links = () => m.hosts().filter((n) => n.type === 'a').map((n) => n.props.h
 test('the signed code comes first, and the older one takes its place for another wallet: one code for one payment', async () => {
   await code(res(200, { data: { ...INVOICE, genericRequestDeeplink: SIGNED } }));
   assert.deepEqual([drawn(), links()], [[SIGNED], [SIGNED]]);
-  assert.match(m.text(), /It works with the experimental deeplink switch left off\./);
+  assert.match(m.text(), /Scan the code with Verus Mobile to pay 0\.1000 VRSCTEST \./);
+  assert.doesNotMatch(m.text(), /deeplink|convert|two scans|mempool/i, 'nothing that only programmers know');
   assert.doesNotMatch(m.text(), /not checked/);
   m.click(m.button('Other wallet?'));
   assert.deepEqual([drawn(), links()], [[OLDER], [OLDER]]);

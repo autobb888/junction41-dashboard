@@ -502,12 +502,12 @@ test('approving the time the sovagent asked for goes on to its payment', async (
 });
 
 test('agreed time is not asked for twice, nor when it cannot be paid', async () => {
-  const pays = async (ext, over) => { rig.answers['/v1/jobs/a/extensions'] = [AGREED(ext)]; const m = await rig.show([job('a', over)]); return has(m, 'Pay 2 VRSC'); };
+  const pays = async (ext, over, what = 'Pay 2 VRSC') => { rig.answers['/v1/jobs/a/extensions'] = [AGREED(ext)]; const m = await rig.show([job('a', over)]); return has(m, what); };
   assert.equal(await pays({}), true);
   assert.equal(await pays({}, { status: 'delivered' }), true, 'the session ended first: paying reopens it');
   assert.equal(await pays({ status: 'paid' }), false);
   const seen = (...sides) => ({ paymentsSeen: sides.map((side) => ({ leg: 'ext:e1', side, txid: 'f'.repeat(64), confirmations: 0, required: 6 })) });
-  assert.equal(await pays({}, seen('labour')), true, 'the fee is still to pay');
+  assert.deepEqual([await pays({}, seen('labour')), await pays({}, seen('labour'), "Pay Junction41's fee")], [false, true], 'only the fee is still to pay');
   assert.equal(await pays({}, seen('labour', 'fee')), false, 'both are on the chain already');
   assert.equal(await pays({ agentTxid: 'f'.repeat(64) }), false, 'part-paid has its own button');
   assert.equal(await pays({ kind: 'rework' }), false, 'a rework has its own button');

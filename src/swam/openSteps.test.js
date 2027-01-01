@@ -55,6 +55,28 @@ test('with one of the two parts paid, only the other is asked for, and a pasted 
   assert.doesNotMatch(text(), /A higher price was agreed/);
 });
 
+test('a payment for more time that waits for its first block: its code is gone with the news of it, and nothing asks for it again', async () => {
+  await running();
+  const row = await p.seller.asks(p.hire, { amount: 1.5 });
+  agree(p.hire, 'time', row.id);
+  await news();
+  await press('Pay 1.5 VRSCTEST');
+  const seen = (...sides) => { p.hire.view = { paymentsSeen: sides.map((side, i) => ({ txid: String(i + 1).repeat(64), leg: `ext:${row.id}`, side, confirmations: 0, required: 1 })) }; return news(); };
+  await seen('labour');
+  assert.deepEqual(codes(), (await codesFor(150000000, 7500000)).slice(1));
+  assert.match(text(), /We see your payment\. It waits for its first block\./);
+  assert.doesNotMatch(text(), /sendcurrency/);
+  await press('Close');
+  assert.match(text(), /We see your payment\. It counts once you have paid 0\.075 VRSCTEST to Junction41 too\./);
+  assert.ok(button("Pay Junction41's fee") && !button('Pay 1.5 VRSCTEST'));
+  await press("Pay Junction41's fee");
+  await seen('labour', 'fee');
+  assert.deepEqual(codes(), []);
+  assert.match(text(), /There is nothing left to pay\./);
+  await press('Close');
+  assert.match(text(), /Both payments are on their way\. This goes on by itself once they are confirmed\. Don't send them again\./);
+});
+
 test('another amount than the seller wrote is not to be paid, and a second row for the same words is an alarm that stays', async () => {
   await running();
   const row = await p.seller.asks(p.hire, { amount: 1.5 });

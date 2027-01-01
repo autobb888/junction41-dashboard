@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import { NATIVE_CURRENCY } from '../../utils/currency';
-import { saidOf } from '../../utils/goods';
+import { toBuyer } from '../../utils/goods';
 import { MOST } from '../../utils/ruleNumbers';
 import { keyIsNeeded } from '../../utils/saleCheck';
 import { isSale } from '../../utils/saleStage';
-import { isRental, reviewHolds, STARS_ONLY, YES_ENDS_RENTAL } from '../../utils/sealedHire';
+import { isRental, reviewHolds, STARS_ONLY, timeIsOver, YES_ENDS_RENTAL } from '../../utils/sealedHire';
 import { ReviewReaders } from '../Readers';
 import SaleProof from '../datasets/SaleProof';
 import MoreTokens from '../MoreTokens';
@@ -46,7 +46,7 @@ export function Accept({ job, takesReview, draft, onDraft, onGo, onCancel }) {
   const words = isPublic ? review.trim() : '';
   return (
     <Form canGo onGo={() => onGo({ action: 'complete', ...(rating > 0 && { review: { rating, words } }) })} onCancel={onCancel}>
-      {isRental(job) && <p>{YES_ENDS_RENTAL}</p>}
+      {isRental(job) && !timeIsOver(job) && <p>{YES_ENDS_RENTAL}</p>}
       <p>{`You can't take your yes back.${takesReview ? ' If you choose stars, one scan signs your yes and your review. Leave them empty to accept without one: you can still write it afterwards.' : ''}`}</p>
       {takesReview && <Stars value={rating} onChange={(n) => onDraft({ ...draft, rating: n })} />}
       {rating > 0 && (isPublic ? (
@@ -68,7 +68,7 @@ export function Complaint({ job, draft, onDraft, onGo, onCancel }) {
     <Form canGo={Boolean(text)} onGo={() => onGo({ action: 'dispute', text, ...(withProof && { withProof }) })} onCancel={onCancel}>
       <Words label="What is wrong?" value={draft.text} onChange={(words) => onDraft({ ...draft, text: words })} />
       {isSold && <SaleProof job={job} on={withProof} onChange={(is) => onDraft({ ...draft, withProof: is })} />}
-      {isSold && job.sale.ifBad && <p className="dataset-hint">{saidOf(job.sale, job.sale.ifBad.text)}</p>}
+      {isSold && job.sale.ifBad && <p className="dataset-hint">{toBuyer(job.sale, job.sale.ifBad.text)}</p>}
       <p className="dataset-hint">The seller gets these words, sealed, as soon as you go on. The dispute is open once your phone has approved it.</p>
     </Form>
   );

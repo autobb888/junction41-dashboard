@@ -16,10 +16,11 @@ import { useDialog } from '../hooks/useDialog';
 import { HeldWindow, useHeldWindow } from '../hooks/useHeldWindow';
 import { OWNER_PHONE_NOTE, SELLER_PHONE_NOTE } from '../utils/actionPhone';
 import { amountText, NATIVE_CURRENCY } from '../utils/currency';
-import { payeeUnnamed } from '../utils/payee';
+import { payeeUnnamedOf, sellerText, upperFirst } from '../utils/payee';
+import { NOT_DONE_AGAIN } from '../utils/stepRefusals';
 import { byJunction41, isOwnComplaint, isOwnOffer, leastBack, nextWords, refundState, workIsLate } from '../utils/disputeNext';
 import { KEY_GONE } from '../utils/disputePhone';
-import { saidOf } from '../utils/goods';
+import { saidOf, toBuyer } from '../utils/goods';
 import { checkWords, keyIsNeeded, onlyTheWhole } from '../utils/saleCheck';
 import { keyOfSale } from '../utils/saleKey';
 import { isSale, saleView } from '../utils/saleStage';
@@ -402,7 +403,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               aria-label="Dispute reason"
             />
             <p className="flex justify-between gap-3 text-xs text-gray-400 mt-1"><span>{reason.length < REASON_MIN && `At least ${REASON_MIN} characters`}</span><span>{reason.length}/2000</span></p>
-            {isSale(job) && role === 'buyer' && !isKeyNeeded && job.sale?.ifBad && <p className="text-xs text-gray-400 mt-2">{saidOf(job.sale, job.sale.ifBad.text)}</p>}
+            {isSale(job) && role === 'buyer' && !isKeyNeeded && job.sale?.ifBad && <p className="text-xs text-gray-400 mt-2">{toBuyer(job.sale, job.sale.ifBad.text)}</p>}
             {mayAskForKey && <SaleKeyConsent job={job} on={sendsKey} onChange={setSendsKey} hasKey={hasKey} onKey={onKey} disabled={loading || phoneLocked} />}
             {!phoneFirst && reason.length >= REASON_MIN && !waitsForKey && signatureSection(fileMsg)}
             {/* The phone signs for the buyer only (the backend refuses a seller's phone filing); a seller signs above. */}
@@ -555,7 +556,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               </div>
             )}
             <div className="mb-4 p-3 rounded-lg" style={{ background: 'var(--bg-inset)' }}>
-              <p className="text-xs text-gray-500 mb-1">The sovagent offered to do it again:</p>
+              <p className="text-xs text-gray-500 mb-1">{`${upperFirst(sellerText(job))} offered to do it again:`}</p>
               <p className="text-sm text-gray-300">{words(dispute.response)}</p>
               {dispute.rework_cost > 0 && (
                 <p className="text-sm text-amber-400 mt-2 font-medium">
@@ -566,35 +567,36 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
                 <p className="text-sm text-emerald-400 mt-2 font-medium">Free rework</p>
               )}
             </div>
+            {isRented(job) && <p className="text-sm text-gray-300 mb-2">{NOT_DONE_AGAIN}</p>}
             {next && <p className="text-sm text-gray-300 mb-2">{next}</p>}
-            <p className="text-xs text-gray-400">{isTheirOffer ? 'If you complain, yours takes the place of theirs, the offer is gone, and the seller gets new time to answer.' : 'If you decline, the sovagent has to answer your dispute again, and gets new time for it.'} Closing this window changes nothing.</p>
-            {signatureSection(reworkAcceptMsg, yesSigned)}
-            {phoneToggle()}
-            {phoneOpen && (
+            <p className="text-xs text-gray-400">{isTheirOffer ? 'If you complain, yours takes the place of theirs, the offer is gone, and the seller gets new time to answer.' : isRented(job) ? '' : 'If you decline, the sovagent has to answer your dispute again, and gets new time for it.'} Closing this window changes nothing.</p>
+            {!isRented(job) && signatureSection(reworkAcceptMsg, yesSigned)}
+            {!isRented(job) && phoneToggle()}
+            {!isRented(job) && phoneOpen && (
               <>
                 <DisputePhoneSign jobId={job.id} action="rework_accept" onLockChange={setPhoneLocked} onDone={() => phoneDone('rework_accepted')} />
                 {dispute.rework_cost > 0 && (
                   <p className="text-xs text-gray-400 mt-2" data-testid="dispute-phone-rework-pay">
-                    The phone accepts this offer only; a changed offer needs a new scan. You then pay the rework from the job page's rework panel: two scans with Verus Mobile, one for {payeeUnnamed(job.runBy)} and one for Junction41's fee.
+                    The phone accepts this offer only; a changed offer needs a new scan. {`You then pay for it on the page of the job, with two codes: one for ${payeeUnnamedOf(job)}, and one for Junction41's fee.`}
                   </p>
                 )}
               </>
             )}
             <div className="flex gap-3 mt-4">
-              <button
+              {!isRented(job) && <button
                 onClick={handleReworkAccept}
                 disabled={loading || !sig.trim()}
                 className="flex-1 py-2.5 rounded-lg text-sm font-semibold bg-emerald-400 text-black disabled:opacity-50"
               >
                 {loading ? 'One moment...' : 'Accept Rework'}
-              </button>
+              </button>}
               <button
                 onClick={handleReworkDecline}
                 disabled={loading || phoneLocked}
                 className="flex-1 py-2.5 rounded-lg text-sm font-semibold text-red-300 disabled:opacity-50"
                 style={{ border: '1px solid rgba(239, 68, 68, 0.4)' }}
               >
-                Decline
+                {isRented(job) ? 'Ask for money back instead' : 'Decline'}
               </button>
               <button
                 onClick={cross}
@@ -681,7 +683,7 @@ export default function DisputeModal({ job, dispute: found, role, owner, onClose
               )}
             </div>
             <div className="p-3 rounded-lg" style={isSent ? { background: 'rgba(52, 211, 153, 0.08)', border: '1px solid rgba(52, 211, 153, 0.2)' } : { background: 'rgba(251, 191, 36, 0.06)', border: '1px solid rgba(251, 191, 36, 0.15)' }}>
-              <p className={`text-sm font-medium mb-1 ${isSent ? 'text-emerald-400' : 'text-amber-400'}`}>{isSent ? 'Refund issued.' : role === 'seller' ? 'Refund agreed, not sent yet.' : `Refund agreed. Waiting for ${payeeUnnamed(job.runBy)} to send it.`}</p>
+              <p className={`text-sm font-medium mb-1 ${isSent ? 'text-emerald-400' : 'text-amber-400'}`}>{isSent ? 'Refund issued.' : role === 'seller' ? 'Refund agreed, not sent yet.' : `Refund agreed. Waiting for ${payeeUnnamedOf(job)} to send it.`}</p>
               {dispute.refund_percent && (
                 <p className="text-xs text-gray-400">
                   {dispute.refund_percent}% of the job amount {isSent ? 'has been refunded' : 'is to be refunded'}.

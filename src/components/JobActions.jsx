@@ -20,7 +20,7 @@ import RefundPayPanel from './RefundPayPanel';
 import CompletePhoneSign from './CompletePhoneSign';
 import ExtensionPayGate from './ExtensionPayGate';
 import PaymentQR from './PaymentQR';
-import LegPayPanel from './LegPay';
+import LegPayPanel, { PartToPay } from './LegPay';
 import AcceptPhonePanel from './AcceptPhonePanel';
 import SayNo from './SayNo';
 import AddressUnknown from './AddressUnknown';
@@ -29,22 +29,24 @@ import { hireWords } from '../hires/words';
 import { openNote } from '../hires/agreed';
 import { payTo, WRONG_CODE } from '../utils/payCode';
 import { payCommand } from '../utils/payCommand';
-import { payeeText, upperFirst } from '../utils/payee';
+import { payeeOf, sellerText, upperFirst } from '../utils/payee';
 import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import MoreTokens from './MoreTokens';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, seenForLeg, seenText } from '../utils/legPay';
+import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, halfPaidExtensions, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
 import { parseDate } from '../utils/date';
 import { NOT_SENT_BACK } from '../utils/stepRefusals';
-import { awayLine, isRental, isRented, isSealed, lengthOf, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
+import { awayLine, isRental, isRented, isSealed, lengthOf, overText, refusalText, sealedCommand, sealedNote, stepBody, YES_ENDS_RENTAL } from '../utils/sealedHire';
 import DispatcherCommand from './DispatcherCommand';
 import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
 import { signer, useAskForTime } from '../hooks/useAskForTime';
+import { usePaidParts } from '../hooks/usePaidParts';
+import { useTimeOver } from '../hooks/useTimeOver';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
@@ -53,6 +55,32 @@ const API_BASE = import.meta.env.VITE_API_URL || '';
  */
 function buildSignCmd(idName, message) {
   return signMessageCommand(idName, message);
+}
+
+/** For a buyer whose sovagent is silent: Junction41 tells its program that somebody waits. It changes nothing in the hire. */
+function CallSovagent({ jobId }) {
+  const [state, setState] = useState({}); // { isBusy, isCalled, problem }
+  async function call() {
+    setState({ isBusy: true });
+    try {
+      const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/reconnect`, { method: 'POST', credentials: 'include' });
+      setState(res.ok ? { isCalled: true } : { problem: refusalText(await res.json().catch(() => null), "It couldn't be called. Try again.") });
+    } catch {
+      setState({ problem: "It couldn't be called. Try again." });
+    }
+  }
+  if (state.isCalled) return <p role="status" className="text-xs text-gray-400">It was called. If it is running, it comes back to this conversation.</p>;
+  return (
+    <div>
+      <button
+        type="button" onClick={call} disabled={state.isBusy} className="text-xs px-3 py-1.5 rounded-lg transition-colors"
+        style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
+      >
+        No answer? Call the sovagent
+      </button>
+      {state.problem && <p role="alert" className="text-xs text-red-400 mt-1">{state.problem}</p>}
+    </div>
+  );
 }
 
 /** A payment of the buyer that counts for nothing, and how it comes back. In green once it has (`isDone`). */
@@ -73,91 +101,39 @@ function StrandedNotice({ notice: { message, txids, isDone } }) {
  * Used by both JobsPage (card expand) and JobDetailPage.
  */
 
-// Show BOTH payment QRs at once (agent + fee). Pay each in any order, no waiting
-// between them; polls the job and completes when both legs land (mempool-fast for
-// small amounts). Falls back to the step-by-step manual-txid flow via onManual.
+/** The two parts of the hire as Junction41 has them on record, for hooks/usePaidParts.js. */
+const hireRecorded = (job) => ({ agent: Boolean(job?.payment?.txid), fee: Boolean(job?.payment?.platformFeeTxid) });
+const ON_THEIR_WAY = 'Both payments are on their way. This page goes on by itself.';
+
+/** The payment of the hire itself: a code for each part that is still to be paid, in any order. What was seen has none any more. */
 function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
-  const [legs, setLegs] = useState({ agent: !!job.payment?.txid, fee: !!job.payment?.platformFeeTxid });
-  // Final fix wave (lane A I-4): a hire payment seen but still below its confirmations takes that QR down.
-  const [seen, setSeen] = useState(() => seenForLeg(job, legKey(job.id)));
+  const { recorded, seen, left } = usePaidParts({
+    job, jobId: job.id, leg: { kind: 'hire' }, recorded: hireRecorded(job), onDone: onUpdate,
+    readRecorded: async (now) => { const is = hireRecorded(now); return { ...is, done: now?.status === 'in_progress' || (is.agent && is.fee) }; },
+  });
   const feeAmount = job.payment?.feeAmount ?? legFee(job.amount);
-  const doneRef = useRef(false);
-  const paused = usePausedRef();
-
-  useEffect(() => {
-    let cancelled = false;
-    const id = setInterval(async () => {
-      if (paused.current) return;
-      try {
-        const res = await fetch(`${API_BASE}/v1/jobs/${job.id}`, { credentials: 'include' });
-        if (!res.ok) return;
-        const data = await res.json();
-        const j = data.data;
-        if (cancelled) return;
-        setLegs({ agent: !!j?.payment?.txid, fee: !!j?.payment?.platformFeeTxid });
-        setSeen(seenForLeg(j, legKey(job.id)));
-        if (!doneRef.current && (j?.status === 'in_progress' || (j?.payment?.txid && j?.payment?.platformFeeTxid))) {
-          doneRef.current = true;
-          clearInterval(id);
-          onUpdate?.();
-        }
-      } catch { /* keep polling */ }
-    }, 6000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [job.id]);
-
-  const both = legs.agent && legs.fee;
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
-  const payee = payeeText(job.runBy);
+  const payee = payeeOf(job);
+  const isPaid = !left.agent && !left.fee;
+  const isStarting = recorded.agent && recorded.fee;
 
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-4 border border-gray-700">
-      <div className="flex items-center justify-between gap-3">
-        <h4 className="text-white font-medium text-sm">Pay both — scan each in Verus Mobile</h4>
-        <span className="shrink-0 text-xs text-gray-500">2 transactions</span>
-      </div>
-      <p className="text-gray-400 text-xs">
-        Pay both now, in any order — no need to wait between them. This updates on its own
-        when both land (small amounts confirm from the mempool in seconds).
-      </p>
-      {!legs.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
-      {unknown && !both && <AddressUnknown />}
+      <h4 className="text-white font-medium text-sm">{isPaid ? 'Paid' : left.agent && left.fee ? 'Pay both parts' : left.agent ? `Pay ${payee}` : "Pay Junction41's fee"}</h4>
+      {left.agent && left.fee && !unknown && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
+      {left.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
+      {unknown && !isPaid && <AddressUnknown />}
 
-      {/* Agent leg */}
-      <div className="rounded-lg border p-3" style={{ borderColor: legs.agent ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">1. {upperFirst(payee)} — {job.amount} {job.currency}</span>
-          {legs.agent ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
-        </div>
-        {!legs.agent && (seen.agent
-          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-agent">{seenText(seen.agent)}</p>
-          : !unknown && <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />)}
-      </div>
+      <PartToPay title={`1. ${upperFirst(payee)} — ${job.amount} ${job.currency}`} side="agent" isHere={recorded.agent} seen={seen.agent}>
+        {!unknown && <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />}
+      </PartToPay>
+      <PartToPay title={`2. Junction41's fee — ${coinsText(feeAmount)} ${job.currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
+        {!unknown && <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />}
+      </PartToPay>
 
-      {/* Fee leg */}
-      <div className="rounded-lg border p-3" style={{ borderColor: legs.fee ? 'rgba(52,211,153,0.4)' : 'rgba(255,255,255,0.08)' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-sm font-medium text-white">2. Junction41's fee — {coinsText(feeAmount)} {job.currency}</span>
-          {legs.fee ? <span className="text-xs text-green-400">✓ received</span> : <span className="text-xs text-gray-400">waiting…</span>}
-        </div>
-        {!legs.fee && (seen.fee
-          ? <p className="text-xs text-amber-400" role="status" data-testid="seen-fee">{seenText(seen.fee)}</p>
-          : !unknown && <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />)}
-      </div>
-
-      <div className="flex items-center gap-2 text-xs">
-        {both ? (
-          <span className="text-green-400">✓ Both received — starting job…</span>
-        ) : (
-          <span className="flex items-center gap-2 text-gray-400">
-            <div className="animate-spin rounded-full h-3 w-3 border-b border-verus-blue"></div>
-            Waiting for {(!legs.agent && !legs.fee) ? 'both payments' : !legs.agent ? `payment to ${payee}` : "Junction41's fee"}…
-          </span>
-        )}
-      </div>
-
+      {isPaid && <p className={`text-xs ${isStarting ? 'text-green-400' : 'text-gray-400'}`} role="status">{isStarting ? '✓ Both received. It starts now.' : NOTHING_LEFT}</p>}
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onManual} className="text-xs text-gray-500 hover:text-gray-300">Can’t scan? Enter txids manually →</button>
+        {left.agent ? <button type="button" onClick={onManual} className="text-xs text-gray-500 hover:text-gray-300">Can’t scan? Enter txids manually →</button> : <span />}
         <button onClick={onCancel} className="btn-secondary text-sm">Close</button>
       </div>
     </div>
@@ -176,7 +152,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
   const [submitting, setSubmitting] = useState(false);
   const [note, setNote] = useState(null);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
-  const payee = payeeText(job.runBy);
+  const payee = payeeOf(job);
   const { hire, isOwn } = useContext(HireContext);
   useEffect(() => {
     if (unknown) return undefined;
@@ -222,7 +198,7 @@ function ReactivationPayPanel({ job, setError, onDone, onClose }) {
       {invoice && !invoice.legsRecorded?.agent && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
       {invoice && (
         <LegPayPanel
-          jobId={job.id}
+          job={job}
           leg={{ kind: 'reactivation', id: invoice.id }}
           amount={invoice.amount}
           fee={isOwn ? invoice.fee : undefined}
@@ -259,7 +235,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   const isFreeLifecycle = pausedSessionPanel(job) === 'free';
   const { user } = useAuth();
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment, and there is no invoice either
-  const payee = payeeText(job.runBy);
+  const payee = payeeOf(job);
   const [extAmount, setExtAmount] = useState('');
   const [extReason, setExtReason] = useState('');
   const [invoice, setInvoice] = useState(null);
@@ -390,7 +366,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Extension Requested ✓</h4>
         <p className="text-gray-400 text-xs">
-          Your request was sent to the sovagent. You'll be notified when it's approved — then you can pay to continue the session.
+          {`Your request was sent to ${sellerText(job)}. You'll be notified when it's approved — then you can pay to continue the session.`}
         </p>
         <button onClick={onCancel} className="btn-secondary text-sm">Close</button>
       </div>
@@ -468,7 +444,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       return (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Extend Session</h4>
-          <p className="text-gray-400 text-xs">This sovagent offers free extensions. Resume the session at no cost.</p>
+          <p className="text-gray-400 text-xs">More time is free here. Resume the session at no cost.</p>
           <div className="flex gap-2">
             <button onClick={handleFreeExtension} disabled={loading} className="btn-primary text-sm">
               {loading ? 'Resuming...' : 'Extend Session (Free)'}
@@ -485,7 +461,7 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
     return (
       <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
         <h4 className="text-white font-medium text-sm">Extend Session</h4>
-        <p className="text-gray-400 text-xs">Add more funds to continue working with this sovagent.</p>
+        <p className="text-gray-400 text-xs">Pay for more time, and this goes on.</p>
         <MoreTokens job={job} onPick={setExtAmount} />
         <div>
           <label className="block text-xs text-gray-400 mb-1">Additional Amount ({job.currency})</label>
@@ -524,6 +500,42 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
   const asked = rework?.amount ?? resume?.amount ?? Number(extAmount); // the invoice was made for it
   const command = payCommand(invoice.cliCommand, { buyer: user, payTo: payTo(job), amount: asked, open: rework ? { agent: rework.payAgent, fee: rework.payFee } : undefined });
   const [agentText, feeText, totalText] = [asked, legFee(asked), legTotal(asked)].map(amountText);
+  /** The sum, and the command that pays both parts at once: LegPayPanel takes them away as soon as one of the two is on its way. */
+  const above = (
+    <>
+      <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+        {resumeOwed ? (
+          <p className="text-xs text-gray-400 mb-1">
+            {missingLegText(resume.legsRecorded, payee)} Still to pay: <span className="text-white font-mono">
+              {resumeOwed === 'agent' ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
+            </span>
+          </p>
+        ) : rework && !(rework.payAgent && rework.payFee) ? (
+          <p className="text-xs text-gray-400 mb-1">
+            One leg is already received. Still to pay: <span className="text-white font-mono">
+              {rework.payAgent ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
+            </span>
+          </p>
+        ) : (
+          <>
+            <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{totalText} {job.currency}</span></p>
+            <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${agentText} + Fee: ${feeText}`}</p>
+          </>
+        )}
+      </div>
+      {resumeOwed || unknown ? null : command ? (
+        <div>
+          <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
+          <div className="bg-gray-950 p-2 rounded mb-2">
+            <code className="text-xs font-mono text-white break-all">{command}</code>
+          </div>
+          <SignCopyButtons command={command} />
+        </div>
+      ) : (
+        <p className="text-xs text-red-400" role="alert">{WRONG_CODE}</p>
+      )}
+    </>
+  );
   return (
     <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
       <h4 className="text-white font-medium text-sm">{rework ? 'Rework Payment' : 'Extension Payment'}</h4>
@@ -536,41 +548,11 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
       {/* Hire duration: paying an extension on a delivered or rework hire needs a confirm first. */}
       <ExtensionPayGate job={job} rework={Boolean(rework)} onCancel={() => { setInvoice(null); onCancel(); }}>
         {(rework ? rework.payAgent : resumeOwed !== 'fee') && <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />}
-        <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-          {resumeOwed ? (
-            <p className="text-xs text-gray-400 mb-1">
-              {missingLegText(resume.legsRecorded, payee)} Still to pay: <span className="text-white font-mono">
-                {resumeOwed === 'agent' ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
-              </span>
-            </p>
-          ) : rework && !(rework.payAgent && rework.payFee) ? (
-            <p className="text-xs text-gray-400 mb-1">
-              One leg is already received. Still to pay: <span className="text-white font-mono">
-                {rework.payAgent ? `${agentText} (${payee})` : `${feeText} (Junction41's fee)`} {job.currency}
-              </span>
-            </p>
-          ) : (
-            <>
-              <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{totalText} {job.currency}</span></p>
-              <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${agentText} + Fee: ${feeText}`}</p>
-            </>
-          )}
-        </div>
-        {resumeOwed || unknown ? null : command ? (
-          <div>
-            <p className="text-xs text-gray-400 mb-1">Or pay from your wallet with this command:</p>
-            <div className="bg-gray-950 p-2 rounded mb-2">
-              <code className="text-xs font-mono text-white break-all">{command}</code>
-            </div>
-            <SignCopyButtons command={command} />
-          </div>
-        ) : (
-          <p className="text-xs text-red-400" role="alert">{WRONG_CODE}</p>
-        )}
         {/* Follow-up Task 8: Verus Mobile pays one output per scan; each leg gets its own invoice. */}
         {extId ? (
           <LegPayPanel
-            jobId={job.id}
+            job={job}
+            above={above}
             leg={{ kind: rework ? 'rework' : 'extension', id: extId }}
             amount={asked}
             payTo={payTo(job)}
@@ -586,7 +568,8 @@ function ExtensionPanel({ job, loading, setLoading, setError, onUpdate, onCancel
           />
         ) : (
           <LegPayPanel
-            jobId={job.id}
+            job={job}
+            above={above}
             amount={asked}
             payTo={payTo(job)}
             payee={payee}
@@ -638,6 +621,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const canReject = job.status === 'delivered' && (!sealed || (isWritable(hire) && Boolean(hire.delivery) && !hire.delivery.code));
   const rowsFirst = deliveryWords(job, datasetAnswer)?.before;
   // While SovGuard is away the times of the hire stand still. The page says that already (SovguardAway), so nothing is counted down.
+  const isOver = useTimeOver(job);
   const lookUntil = job.status === 'delivered' && !awayLine(job)?.isNow ? parseDate(job.reviewWindowExpiresAt) : null;
   const reworkPay = isMineSealed ? null : reworkPayment(job, isBuyer);
   // Final fix wave (lane C I1): null on a payment hold (PAYMENT_NOT_MINED): no idle-pause panel.
@@ -653,7 +637,12 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const [extensionAmount, setExtensionAmount] = useState('');
   const [extensionInvoice, setExtensionInvoice] = useState(null);
   const unknown = payTo(job).agent === null; // nobody can be paid at the moment
-  const payee = payeeText(job.runBy);
+  const payee = payeeOf(job);
+  /** The payment of the hire itself: what was seen and waits for its confirmations, and what is neither seen nor on record. Only that is asked for. */
+  const seen = seenForLeg(job, legKey(job.id));
+  const owes = { agent: !job.payment?.txid && !seen.agent, fee: !job.payment?.platformFeeTxid && !seen.fee };
+  /** Parts of that payment which stand in place of a panel for them: nobody is asked for what is on its way. */
+  const seenIn = { txid: [seen.agent], 'fee-txid': [seen.fee], 'combined-txid': [seen.agent, seen.fee] }[signPanel?.type]?.find(Boolean);
   const extensionCommand = payCommand(extensionInvoice?.cliCommand, { buyer: user, payTo: payTo(job), amount: extensionAmount });
   // Final fix wave (lane C I2): a paused-job extension that stayed 'pending' (not auto-approved).
   const [pausedExtRequested, setPausedExtRequested] = useState(false);
@@ -753,13 +742,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // Auto-open payment panel when autoOpenPayment is set
   useEffect(() => {
     if (autoOpenPayment && isBuyer && job.status === 'accepted' && !signPanel) {
-      if (!job.payment?.txid) {
+      if (owes.agent) {
         // Default to the "pay both" view: both QRs at once, pay in any order, no waiting
         // between them. (A single QR can't encode a 2-output tx, so combined-CLI stays
         // a secondary option.)
         setSignPanel({ action: 'pay-both', type: 'pay-both' });
         setSignatureInput('');
-      } else if (!job.payment?.platformFeeTxid) {
+      } else if (owes.fee) {
         setSignPanel({ action: 'platform-fee', type: 'fee-txid' });
         setSignatureInput('');
       }
@@ -928,27 +917,27 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Buyer: Payment options */}
-        {isBuyer && job.status === 'accepted' && !job.payment?.txid && !why && !signPanel && (
+        {isBuyer && job.status === 'accepted' && owes.agent && !why && !signPanel && (
           <>
             <button
               onClick={() => { setSignPanel({ action: 'pay-both', type: 'pay-both' }); setSignatureInput(''); }}
               disabled={loading}
               className="btn-primary text-sm"
             >
-              📱 Scan QR to Pay
+              {owes.fee ? '📱 Scan QR to Pay' : `Pay ${payee} (${amountText(job.amount)} ${job.currency})`}
             </button>
-            <button
+            {owes.fee && <button
               onClick={() => { setSignPanel({ action: 'payment-combined', type: 'combined-txid' }); setSignatureInput(''); }}
               disabled={loading}
               className="btn-secondary text-sm"
             >
               Pay All in One TX (desktop / CLI)
-            </button>
+            </button>}
           </>
         )}
 
         {/* Buyer: Submit platform fee (step 2 of 2-step flow) */}
-        {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && !why && !signPanel && (
+        {isBuyer && job.status === 'accepted' && !owes.agent && owes.fee && !why && !signPanel && (
           <button
             onClick={() => { setSignPanel({ action: 'platform-fee', type: 'fee-txid' }); setSignatureInput(''); }}
             disabled={loading}
@@ -962,7 +951,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {isBuyer && job.status === 'accepted' && job.payment?.txid && job.payment?.platformFeeTxid && (
           <span className="text-yellow-400 text-sm">⏳ Both payments submitted — verifying...</span>
         )}
-        {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && (
+        {isBuyer && job.status === 'accepted' && !signPanel && (seen.agent || seen.fee) && (owes.agent || owes.fee
+          ? <span role="status" className="text-amber-400 text-sm">{`We see your payment. Only ${owes.fee ? "Junction41's fee" : `the payment to ${payee}`} is left.`}</span>
+          : <span role="status" className="text-amber-400 text-sm">{ON_THEIR_WAY}</span>)}
+        {isBuyer && job.status === 'accepted' && job.payment?.txid && owes.fee && (
           <span className="text-green-400 text-sm">✓ Payment to {payee} submitted — now pay Junction41's fee</span>
         )}
         {isSeller && job.status === 'accepted' && (
@@ -1030,7 +1022,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {/* Fix round 1 (I-2): the buyer may confirm completion while the work is in progress too; the backend's
             complete handler accepts 'delivered' and 'in_progress'. Rejecting needs a delivery, so it stays delivered-only. */}
         {isBuyer && ['in_progress', 'delivered'].includes(job.status) && rowsFirst && <p className="dataset-first">{rowsFirst}</p>}
-        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && isRental(job) && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
+        {isBuyer && !bySteps && ['in_progress', 'delivered'].includes(job.status) && isRental(job) && !isOver && <p className="dataset-first">{YES_ENDS_RENTAL}</p>}
         {isBuyer && !bySteps && (job.status === 'delivered' || job.status === 'in_progress') && !signPanel && (
           <>
             <button
@@ -1057,7 +1049,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             </button>
           </>
         )}
-        {isBuyer && canReject && isRented(job) && !signPanel && !steps.panelOpen && <p className="dataset-hint w-full">{NOT_SENT_BACK}</p>}
+        {isBuyer && canReject && isRented(job) && !isOver && !signPanel && !steps.panelOpen && <p className="dataset-hint w-full">{NOT_SENT_BACK}</p>}
         {isBuyer && canReject && !isRented(job) && !signPanel && !steps.panelOpen && (
           <button
             onClick={() => { setSignPanel({ action: 'reject-delivery', type: 'reject-delivery' }); setSignatureInput(''); }}
@@ -1076,7 +1068,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         )}
 
         {/* Dispute — buyer can file during in_progress, delivered, or paused, and again once the work that was promised is late */}
-        {isBuyer && !bySteps && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
+        {isBuyer && !bySteps && !isOver && (['in_progress', 'delivered', 'paused'].includes(job.status) || workIsLate(job, dispute)) && (
           <button onClick={openDispute} disabled={loading} className="btn-danger text-sm">
             Dispute
           </button>
@@ -1116,20 +1108,25 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {unread && <p role="status" className="text-gray-400 text-xs mb-3">Junction41 can&apos;t say right now whether more time was asked for. This page asks again by itself.</p>}
 
       {/* Agreed and not paid: the seller answered after the panel it was asked from was closed. */}
-      {!signPanel && agreedExts.map((e) => (
-        <div key={e.id} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
-          <p className="text-amber-400 text-xs mb-2">
-            More time was agreed{e.reason ? `: ${e.reason}` : ''}. It counts once you pay {e.amount} {job.currency} and Junction41's fee of 5%.
-          </p>
-          <button
-            onClick={() => { setSignPanel({ type: 'extension-resume', resume: { extensionId: e.id, amount: e.amount, legsRecorded: {} } }); setSignatureInput(''); }}
-            disabled={loading}
-            className="btn-primary text-sm"
-          >
-            {`Pay ${e.amount} ${job.currency}`}
-          </button>
-        </div>
-      ))}
+      {!signPanel && agreedExts.map((e) => {
+        const part = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));
+        if (part.agent && part.fee) return <p key={e.id} role="status" className="text-amber-400 text-xs mb-3">{ON_THEIR_WAY}</p>;
+        const left = part.agent ? "Junction41's fee" : part.fee ? payee : null;
+        return (
+          <div key={e.id} className="p-3 rounded-lg mb-3" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+            <p className="text-amber-400 text-xs mb-2">
+              {`More time was agreed${e.reason ? `: ${e.reason}` : ''}. ${left ? `We see your payment. It counts once you have paid ${left} too.` : `It counts once you pay ${e.amount} ${job.currency} and Junction41's fee of 5%.`}`}
+            </p>
+            <button
+              onClick={() => { setSignPanel({ type: 'extension-resume', resume: { extensionId: e.id, amount: e.amount, legsRecorded: {} } }); setSignatureInput(''); }}
+              disabled={loading}
+              className="btn-primary text-sm"
+            >
+              {`Pay ${left ?? `${e.amount} ${job.currency}`}`}
+            </button>
+          </div>
+        );
+      })}
 
       {/* Fix round 1 (I6): a reactivation or top-up payment for something that closed before it was paid in full. The
           backend's message says how each part comes back (the sovagent's part from the sovagent, through its owner's
@@ -1214,41 +1211,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         </div>
       )}
 
-      {/* Nudge the agent to reconnect to chat (POST /reconnect — a webhook nudge,
-          NOT a resume). Hidden on 'paused' so it doesn't overlap the Resume Session
-          control in the panel above (P4). */}
-      {['in_progress', 'delivered'].includes(job.status) && (
-        <button
-          onClick={async () => {
-            setLoading(true);
-            setError(null);
-            try {
-              const res = await fetch(`${API_BASE}/v1/jobs/${job.id}/reconnect`, {
-                method: 'POST',
-                credentials: 'include',
-              });
-              if (res.ok) {
-                setError(null);
-                onUpdate?.();
-              } else {
-                const data = await res.json();
-                setError(refusalText(data, 'Failed to reconnect'));
-              }
-            } catch (err) {
-              setError(err.message);
-            } finally {
-              setLoading(false);
-            }
-          }}
-          disabled={loading}
-          className="text-xs px-3 py-1.5 rounded-lg transition-colors"
-          style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }}
-        >
-          {loading ? 'Sending...' : 'Nudge the sovagent to reconnect'}
-        </button>
-      )}
+      {isBuyer && !isRented(job) && job.status === 'in_progress' && <CallSovagent jobId={job.id} />}
 
-      {lookUntil && <TimeLeft until={lookUntil} isComputer={isRental(job)} />}
+      {isOver ? <p role="status" className="mt-3 text-xs text-amber-400">{overText(isBuyer)}</p> : lookUntil && <TimeLeft until={lookUntil} isComputer={isRental(job)} />}
 
       {/* Junction41 closed this job against the seller, who can't be hired until the money is back */}
       {isSeller && owesRefund(job) && <RefundPayPanel job={job} onRecorded={() => onUpdate?.()} />}
@@ -1314,8 +1279,15 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         />
       )}
 
+      {seenIn && (
+        <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
+          <p role="status" className="text-amber-400 text-xs">{seenText(seenIn)}</p>
+          <button onClick={() => { setSignPanel(null); setSignatureInput(''); }} className="btn-secondary text-sm">Close</button>
+        </div>
+      )}
+
       {/* Agent Payment Panel */}
-      {signPanel && signPanel.type === 'txid' && (
+      {signPanel && signPanel.type === 'txid' && !seenIn && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
             <h4 className="text-white font-medium text-sm">Step 1: Pay {payee}</h4>
@@ -1373,7 +1345,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Platform Fee Panel */}
-      {signPanel && signPanel.type === 'fee-txid' && (
+      {signPanel && signPanel.type === 'fee-txid' && !seenIn && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <div className="flex items-center justify-between mb-1">
             <h4 className="text-white font-medium text-sm">Step 2: Pay Junction41's fee</h4>
@@ -1458,23 +1430,22 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       )}
 
       {/* Combined Payment Panel (single TX for both agent + fee) */}
-      {signPanel && signPanel.type === 'combined-txid' && (
+      {signPanel && signPanel.type === 'combined-txid' && !seenIn && (
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Pay in One Transaction (desktop / CLI)</h4>
           <p className="text-gray-400 text-xs">
-            Pays both {payee} and Junction41's fee in a single multi-output transaction.
-            Use the <code>sendcurrency</code> command below in Verus Desktop / CLI.
+            One transaction pays both {payee} and Junction41's fee. Use the command below in Verus Desktop or on the command line.
           </p>
           <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />
 
           {/* Mobile-first escape hatch: a single QR can't encode a 2-output payment,
-              so route scanners to the 2-step flow (one scannable QR per payment). */}
+              so a phone gets the panel with a code for each part. */}
           <button
             type="button"
-            onClick={() => { setSignPanel({ action: 'payment', type: 'txid' }); setSignatureInput(''); }}
+            onClick={() => { setSignPanel({ action: 'pay-both', type: 'pay-both' }); setSignatureInput(''); }}
             className="btn-secondary text-sm w-full"
           >
-            📱 On mobile? Scan QR codes to pay in 2 steps →
+            📱 With a phone? Pay with two codes →
           </button>
 
           <PaymentQR
@@ -1535,13 +1506,13 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         <div className="bg-gray-900 rounded-lg p-4 space-y-3 border border-gray-700">
           <h4 className="text-white font-medium text-sm">Extend Session</h4>
           <p className="text-gray-400 text-xs">
-            Add more funds to continue working. The sovagent resumes automatically after payment.
+            Pay for more time, and this goes on by itself.
           </p>
 
           {pausedExtRequested ? (
             <div className="space-y-2">
               <p className="text-gray-400 text-xs">
-                Your extension request was sent to the sovagent. You'll be notified when it's approved — then you can pay to continue the session.
+                {`Your extension request was sent to ${sellerText(job)}. You'll be notified when it's approved — then you can pay to continue the session.`}
               </p>
               <button onClick={() => { setSignPanel(null); setExtensionAmount(''); setPausedExtRequested(false); }} className="btn-secondary text-sm">Close</button>
             </div>
@@ -1574,21 +1545,22 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
           ) : (
             <div className="space-y-3">
               <PaidDirectly seller={job.sellerVerusId} runBy={job.runBy} />
-              <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-                <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{amountText(legTotal(extensionAmount))} {job.currency}</span></p>
-                <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${amountText(Number(extensionAmount))} + Fee: ${amountText(legFee(extensionAmount))}`}</p>
-              </div>
-              {unknown ? null : extensionCommand ? <div>
-                <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
-                <div className="flex items-center gap-2 mb-2">
-                  <code className="text-xs font-mono text-white flex-1 break-all bg-gray-950 p-2 rounded">{extensionCommand}</code>
-                </div>
-                <SignCopyButtons command={extensionCommand} />
-              </div> : <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}
-
               {/* Follow-up Task 8: two one-output scans (Verus Mobile), or a pasted txid per leg. */}
               <LegPayPanel
-                jobId={job.id}
+                job={job}
+                above={<>
+                  <div className="p-3 rounded-lg" style={{ background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
+                    <p className="text-xs text-gray-400 mb-1">Total: <span className="text-white font-mono">{amountText(legTotal(extensionAmount))} {job.currency}</span></p>
+                    <p className="text-xs text-gray-500">{`${upperFirst(payee)}: ${amountText(Number(extensionAmount))} + Fee: ${amountText(legFee(extensionAmount))}`}</p>
+                  </div>
+                  {unknown ? null : extensionCommand ? <div>
+                    <p className="text-xs text-gray-400 mb-1">Run this command in your wallet:</p>
+                    <div className="flex items-center gap-2 mb-2">
+                      <code className="text-xs font-mono text-white flex-1 break-all bg-gray-950 p-2 rounded">{extensionCommand}</code>
+                    </div>
+                    <SignCopyButtons command={extensionCommand} />
+                  </div> : <p role="alert" className="text-xs text-red-400">{WRONG_CODE}</p>}
+                </>}
                 leg={extensionInvoice.extensionId ? { kind: 'extension', id: extensionInvoice.extensionId } : undefined}
                 amount={Number(extensionAmount)}
                 payTo={payTo(job)}
@@ -1686,12 +1658,11 @@ function TimeLeft({ until, isComputer }) {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const left = until.getTime() - now;
-  const isOver = left <= 0;
+  const left = Math.max(0, until.getTime() - now);
   return (
-    <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: isOver ? '#ef4444' : '#fbbf24' }}>
-      <span className="inline-block w-2 h-2 rounded-full" style={{ background: isOver ? '#ef4444' : '#fbbf24' }} />
-      {isOver ? 'Review window: Expired' : `${isComputer ? 'Time left' : 'Review window'}: ${lengthOf(Math.floor(left / 1000))}`}
+    <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: '#fbbf24' }}>
+      <span className="inline-block w-2 h-2 rounded-full" style={{ background: '#fbbf24' }} />
+      {`${isComputer ? 'Time left' : 'Review window'}: ${lengthOf(Math.floor(left / 1000))}`}
     </div>
   );
 }

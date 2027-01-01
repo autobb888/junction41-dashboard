@@ -115,6 +115,7 @@ export const unclearFor = (list, leg) => (Array.isArray(list) ? list : []).filte
 
 /** The payment for this refund that was seen and waits for its confirmations, or null. `list`: refundsSeen of a job, or paymentsSeen of a refund. */
 export const onItsWay = (list, leg) => (Array.isArray(list) ? list : []).find((p) => p && isTxid(p.txid) && p.leg === leg) ?? null;
+
 /** That in words, for whoever sent it. */
 export const wayText = ({ confirmations, required }) => `${confirmations > 0 ? `Your payment is in the chain, with ${confirmations} of the ${required} confirmations that it needs.` : 'Your payment is on its way, waiting for a block.'} Don't pay again.`;
 
@@ -137,8 +138,10 @@ export function missingLeg(legsRecorded) {
   return null;
 }
 
-/** `payee`: who gets the first part (payee.js payeeText). */
-export const scansText = (payee) => `Pay with Verus Mobile: two scans, ${payee} first, then Junction41's fee of 5%. Either order works.`;
+/** Above two codes. `payee`: who gets the first part (payee.js payeeText). */
+export const twoCodesText = (payee) => `Two codes: one for ${payee}, one for Junction41's fee. Pay each once, in any order. This page goes on by itself.`;
+/** In their place once both are on their way. */
+export const NOTHING_LEFT = 'There is nothing left to pay. This page goes on by itself.';
 
 /** Fix round 1 (I4): "Fee payment still needed." / "Payment to the sovagent still needed.", or null. */
 export function missingLegText(legsRecorded, payee = payeeText()) {
@@ -148,11 +151,14 @@ export function missingLegText(legsRecorded, payee = payeeText()) {
 
 /**
  * Fix round 1 (I4): the job's extensions and top-ups with one leg paid and the other still owed (the job view's
- * extensionsAwaitingConfirmation). Each reopens on its missing leg; no new extension request.
+ * extensionsAwaitingConfirmation). Each reopens on its missing leg; no new extension request. Not one whose missing leg was seen: it is on its way.
  */
 export function halfPaidExtensions(job) {
   const list = Array.isArray(job?.extensionsAwaitingConfirmation) ? job.extensionsAwaitingConfirmation : [];
-  return list.filter((e) => e && e.extensionId && missingLeg(e.legsRecorded));
+  return list.filter((e) => {
+    const missing = e && e.extensionId && missingLeg(e.legsRecorded);
+    return missing && !seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.extensionId }))[missing];
+  });
 }
 
 /** Fix round 1 (I4): the legs still open, from what the backend recorded. */
@@ -241,10 +247,8 @@ export function seenForLeg(job, key) {
   return out;
 }
 
-/** "Payment seen — waiting for 6 confirmations (2 so far)." */
-export function seenText(seen) {
-  if (!seen) return null;
-  const n = seen.required;
-  if (!n) return 'Payment seen — waiting for it to confirm.';
-  return `Payment seen — waiting for ${n} confirmation${n === 1 ? '' : 's'} (${Math.min(seen.confirmations, n)} so far). Do not pay again.`;
+/** What stands in the place of its code. */
+export function seenText({ confirmations, required }) {
+  if (!(confirmations > 0)) return 'We see your payment. It waits for its first block.';
+  return `We see your payment. ${required > confirmations ? `It has ${confirmations} of the ${required} confirmations that it needs.` : 'It is confirmed, and this page goes on in a moment.'}`;
 }

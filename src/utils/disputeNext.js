@@ -3,7 +3,7 @@
 // also depends on what it agreed to on chain, so that is "can". An order for a dataset has its own words (saleCheck.js).
 import { amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
-import { payeeUnnamed, upperFirst } from './payee.js';
+import { payeeUnnamed, sellerText, upperFirst } from './payee.js';
 import { isSale } from './saleStage.js';
 import { awayLine } from './sealedHire.js';
 
@@ -142,8 +142,19 @@ function ownWords(what, dispute, role, until) {
 
 const STANDS_STILL = "Junction41's SovGuard is away, so the times of this hire stand still. They go on once it is back.";
 
+/** The sentences here are about a sovagent and its work. What is rented has a seller, who is a person, and it isn't done again: an offer of that from before can only be refused. */
+const aboutSeller = (text) => text.replaceAll("If it doesn't, it can", "If they don't, they can").replaceAll("If it doesn't", "If they don't").replaceAll('until it does', 'until they do')
+  .replaceAll("It can't be hired until it has", "They can't be hired until they have").replaceAll('he sovagent', 'he seller')
+  .replace('You can accept until', 'You can say no to the offer until').replace('The buyer can accept until', 'The buyer can say no to your offer until')
+  .replaceAll('say yes or no to', 'say no to').replaceAll('says yes or no to', 'says no to').replace('The time to accept ended', 'The time for a no ended').replace('you can still accept.', 'you can still say no.');
+
 /** Who has until when to do what in this dispute, and what follows if they don't. Null when nobody has to do anything. */
 export function nextWords(job, dispute, role) {
+  const words = wordsOf(job, dispute, role);
+  return words && sellerText(job) === 'the seller' ? aboutSeller(words) : words;
+}
+
+function wordsOf(job, dispute, role) {
   if (!job || !dispute || job.sale) return null;
   // Somebody runs the sovagent for its owner: the owner was paid, and sends it back.
   const owner = job.runBy ? upperFirst(payeeUnnamed(job.runBy)) : null;

@@ -1,4 +1,7 @@
-// What somebody buys by dataset: its rows, a file, or a skill.
+// What somebody buys: work, a computer for a time, the use of a model, or by dataset: its rows, a file, or a skill.
+
+const RENTED = { 'gpu-rental': 'computer', 'api-endpoint': 'model' };
+export const kindOfService = (serviceType) => (typeof serviceType === 'string' && Object.hasOwn(RENTED, serviceType) ? RENTED[serviceType] : 'hire');
 
 /** A skill is a dataset of a kind of its own: one package, sold whole or free (GET /v1/skills). `of`: a dataset, or `job.sale`, where an older Junction41 doesn't say it. */
 export const isSkill = (of) => of?.kind === 'package';
@@ -16,3 +19,6 @@ export function saidOf(of, text) {
   if (!text || of?.kind === undefined) return text;
   return text.replace(WORD, (word, d) => (isSkill(of) ? `${d === 'D' ? 'S' : 's'}kill` : `${word.replace(' or skill', '')}${isUntold(of) ? ' or skill' : ''}`));
 }
+
+/** Junction41 says once for both sides what follows if data is bad. This is that for the one who buys it. */
+export const toBuyer = (of, text) => saidOf(of, text)?.replace(/\bthe buyer disputes\b/g, 'you dispute').replace(/\bthe buyer\b(?!')/g, 'you');

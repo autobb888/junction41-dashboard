@@ -4,6 +4,9 @@ const again = 'Nothing was changed.';
 /** A computer that is rented and the use of a model: there is no work in them that could be done again. What the buyer can do instead. */
 export const NOT_SENT_BACK = "What is rented can't be sent back. If something is wrong with it, write to the seller in the chat. If that doesn't help, open a dispute.";
 
+/** Junction41 takes no such offer any more. Of one from before its buyer can only say no, and then the seller answers again. */
+export const NOT_DONE_AGAIN = "What is rented can't be done again, so this offer can't be accepted. Ask for money back instead: then the seller has to answer again, and gets new time for it.";
+
 const WORDS = {
   FORM_NOT_READ: "The seller's program doesn't read this kind of order yet. Nothing was ordered. Sign the older one that is shown now.",
   FORM_OVER: ({ page }) => `This kind of order has ended, so nothing was ordered. Load the page again. A deadline has no field in the new order: write the day into what you want done.${/^https:\/\/docs\.junction41\.io\//.test(page) ? ` More: ${page}` : ''}`,
@@ -15,6 +18,7 @@ const WORDS = {
   BOUNTY_NOT_HERE: "A bounty isn't awarded this way. Award it on its own page.",
   DELIVERY_HASH_FORM: 'What was delivered is named by its SHA-256: 64 digits from 0 to 9 and a to f. Leave the field empty if there is no file, and sign again.',
   SEND_BACK_RENTED: NOT_SENT_BACK,
+  REWORK_RENTED: `What is rented can't be done again. ${again} Pay money back, or reject the dispute.`,
   STEP_NOT_SIGNED: `In this hire both sides sign what moves money. ${again} Load the page again and sign the text that it shows.`,
   NO_SIGNED_STEPS: `This hire began in the older form, so this isn't signed in it. ${again} Load the page again and do it there.`,
   STEP_OTHER_HIRE: `The signature is for another hire. ${again} Sign the text that is shown here.`,

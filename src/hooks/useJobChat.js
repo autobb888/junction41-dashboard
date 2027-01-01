@@ -297,6 +297,9 @@ export function useJobChat({ jobId, job, user, live = true, visible = true, onJo
         }
       });
 
+      // Neither is a change of the hire. But the code of a payment that waits for its first block has to go, and one that fits two things has to be asked about.
+      for (const news of ['payment_seen', 'payment_ambiguous']) socket.on(news, () => nowRef.current.onJobStatusChanged?.());
+
       // Budget request events
       socket.on('budget_request', (data) => {
         const myRole = nowRef.current.job?.buyerVerusId === user?.verusId ? 'buyer' : 'agent';

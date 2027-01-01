@@ -7,7 +7,7 @@ import { apiErrorMessage } from './paymentState.js';
 // Every code that came with the signed order and the signed steps (the server's src/hire-v1 and src/sealed-hire).
 const CODES = ['FORM_NOT_READ', 'FORM_OVER', 'OFFER_NEEDED', 'HIRE_WORDS_CHANGED', 'SOVGUARD_NOT_SAID', 'SOVGUARD_REQUIRED', 'SALE_TERMS_DIFFER', 'BOUNTY_NOT_HERE', 'DELIVERY_HASH_FORM',
   'STEP_NOT_SIGNED', 'NO_SIGNED_STEPS', 'STEP_OTHER_HIRE', 'STEP_OTHER_KIND', 'MINUTES_DIFFER', 'REQUEST_CHANGED', 'WORDS_FRAME_MISSING', 'REFUND_DIFFERS', 'DISPUTE_CHANGED',
-  'HIRE_ACCEPT_OTHER_HIRE', 'INVALID_TIMESTAMP'];
+  'HIRE_ACCEPT_OTHER_HIRE', 'INVALID_TIMESTAMP', 'SEND_BACK_RENTED', 'REWORK_RENTED'];
 
 test('every new refusal says what to do, in our words and not in those for a program', () => {
   for (const code of CODES) {

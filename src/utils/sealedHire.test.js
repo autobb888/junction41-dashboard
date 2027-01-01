@@ -1,9 +1,10 @@
 // What this website may say about a hire that Junction41 can't read. Who can read a hire, in words, is in readers.test.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { awayLine, entryWords, inOrder, isSealed, lengthOf, readersOf, refusalText, sealedCommand, sealedDispute, sealedTitle, showLinesCommand, stepBody, whoIs } from './sealedHire.js';
+import { awayLine, entryWords, inOrder, isSealed, lengthOf, readersOf, refusalText, sealedCommand, sealedDispute, sealedNote, sealedTitle, showLinesCommand, stepBody, whoIs } from './sealedHire.js';
 import { hireWords } from './datasetAnswer.js';
 import { shortTime } from './date.js';
+import { sealedJob } from '../test-utils/sealedJobs.js';
 
 const open = { id: 'j', buyerVerusId: 'iBuyer', sellerVerusId: 'iSeller', description: 'Work' };
 const sealed = (toBuyer, toSeller, over = {}) => ({ ...open, description: '', sealed: { v: 2, accepted: true, sovguard: { toBuyer, toSeller }, sovguardAway: null, last: 0, ...over } });
@@ -134,4 +135,13 @@ test('who somebody is, for the one who looks', () => {
   assert.equal(whoIs('iSeller', open, 'iBuyer'), 'The seller');
   assert.equal(whoIs('junction41', open, 'iBuyer'), 'Junction41');
   for (const other of ['iOther', 'constructor', '', null, undefined, 7]) assert.equal(whoIs(other, open, 'iBuyer'), 'Somebody else', String(other));
+});
+
+test('the line on what needs words: nothing rented is sent back, and nothing is asked for once the time is over', () => {
+  const left = (ms) => new Date(Date.now() + ms).toISOString();
+  const note = (over) => sealedNote(sealedJob({ status: 'delivered', reviewWindowExpiresAt: left(60_000), ...over }), true);
+  assert.match(note(), /^More time and sending a delivery back need words/);
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) assert.match(note({ serviceType }), /^More time needs words, so it isn't asked for here\. Use the program/);
+  assert.equal(note({ serviceType: 'gpu-rental', reviewWindowExpiresAt: left(-1) }), null);
+  assert.match(note({ reviewWindowExpiresAt: left(-1) }), /^Sending a delivery back needs words/, 'work can still be sent back then');
 });

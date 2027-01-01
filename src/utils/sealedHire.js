@@ -1,7 +1,7 @@
 // Who can read a hire, and what this website may say about one that Junction41 can't. Everything here comes from the job's
 // own data: `sealed` is there for a sealed hire and for no other. The website has no key and opens nothing.
-import { parseDate, shortTime } from './date.js';
-import { isSkill } from './goods.js';
+import { hasPassed, parseDate, shortTime } from './date.js';
+import { isSkill, kindOfService } from './goods.js';
 import { isSale } from './saleStage.js';
 import { wordsFor } from './stepRefusals.js';
 import { shown } from './visibleText.js';
@@ -31,7 +31,7 @@ const GUARDED = {
   both: { who: 'sovguard', mark: 'SovGuard: both ways' },
 };
 /** What is hired, as the sentences call it. A dataset without a catalog is a hire like any other (isSale). */
-export const kindOfService = (serviceType) => own({ 'gpu-rental': 'computer', 'api-endpoint': 'model' }, serviceType) ?? 'hire';
+export { kindOfService };
 
 /** A computer that is rented. */
 export const isRental = (job) => kindOfService(job?.serviceType) === 'computer';
@@ -95,6 +95,14 @@ export function awayLine(job) {
   const inAll = away.movedSeconds > movedSeconds ? `, and by ${lengthOf(away.movedSeconds)} in all` : '';
   return { isNow: false, text: `Junction41's SovGuard was away from ${shortTime(from)} to ${shortTime(to)}. The times of this hire moved by ${moved}${inAll}.` };
 }
+
+/**
+ * Is the time over in which the buyer can complain, which for a computer is the time it is rented for? Junction41 takes no dispute and no more time then, and a
+ * little later it ends the hire by itself. Not while that time stands still. An order for data or a skill has times of its own (saleStage.js).
+ */
+export const timeIsOver = (job) => job?.status === 'delivered' && !isSale(job) && !awayLine(job)?.isNow && hasPassed(job.reviewWindowExpiresAt);
+/** What a buyer and a seller read then, where the buttons are. */
+export const overText = (isBuyer) => `The time is over. ${isBuyer ? 'If you do nothing, this' : 'This'} hire ends by itself.`;
 
 const KINDS = {
   chat: 'Message',
@@ -198,8 +206,11 @@ export function stepBody(job, { timestamp, ...fields } = {}) {
 export function sealedNote(job, isBuyer) {
   if (!isSealed(job)) return null;
   if (isBuyer) {
-    return ['in_progress', 'delivered', 'paused'].includes(job.status)
-      ? "More time and sending a delivery back need words, so they aren't done here. Use the program that made this hire." : null;
+    if (!['in_progress', 'delivered', 'paused'].includes(job.status)) return null;
+    const [hasTime, hasWork] = [!timeIsOver(job), !isRented(job)]; // what is rented isn't sent back
+    const says = hasTime && hasWork ? "More time and sending a delivery back need words, so they aren't done here."
+      : hasTime ? "More time needs words, so it isn't asked for here." : hasWork ? "Sending a delivery back needs words, so it isn't done here." : null;
+    return says && `${says} Use the program that made this hire.`;
   }
   return {
     requested: 'Your dispatcher takes a sealed order by itself, once it has read it.',

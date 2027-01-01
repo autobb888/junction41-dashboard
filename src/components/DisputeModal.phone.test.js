@@ -188,7 +188,7 @@ test('rework accept: the challenge names the action only; a priced offer points 
   assert.match(m.text(), /Copy for CLI \/ GUI/);
   m.click(m.button('Sign with Verus Mobile'));
   assert.match(m.text(), NOTE);
-  assert.match(m.text(), /pay the rework from the job page's rework panel: two scans with Verus Mobile/);
+  assert.match(m.text(), /You then pay for it on the page of the job, with two codes: one for the sovagent, and one for Junction41's fee\./);
   m.click(m.button('Show phone code'));
   await flush();
   assert.deepEqual(challenges()[0].body, { jobId: 'j1', action: 'rework_accept' });

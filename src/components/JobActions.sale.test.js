@@ -78,9 +78,9 @@ const GONE = [
   ['requested', SELLER, /Accept Job|Accept with Verus Mobile/],
   ['accepted', BUYER, /Scan QR to Pay|Pay All in One TX/],
   ['accepted', SELLER, /Waiting for buyer payment/],
-  ['in_progress', BUYER, /Request Extension|Nudge Agent/],
-  ['in_progress', SELLER, /Mark Delivered|Nudge Agent/],
-  ['delivered', BUYER, /Reject Delivery|Nudge Agent|Review window/],
+  ['in_progress', BUYER, /Call the sovagent/],
+  ['in_progress', SELLER, /Mark Delivered/],
+  ['delivered', BUYER, /Reject Delivery/],
   ['paused', BUYER, /Session Paused|Resume Session/],
 ];
 const STAGE_OF = { requested: 'hired', accepted: 'sealed', delivered: 'released' };

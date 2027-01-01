@@ -1,4 +1,5 @@
 // Payment-integrity display helpers (WS3 task 3.7). Pure functions so they can be tested.
+import { halfPaidExtensions } from './legPay.js';
 import { isSale } from './saleStage.js';
 import { wordsFor } from './stepRefusals.js';
 
@@ -161,7 +162,7 @@ export function extensionAwaitingBanner(job, isBuyer = true) {
     return { tone: 'warn', text: isBuyer ? EXTENSION_COPY.late : EXTENSION_COPY.sellerLate };
   }
   // Fix round 1 (I4): a half-paid extension names its missing leg.
-  const half = open.find((e) => e && !!e.legsRecorded?.agent !== !!e.legsRecorded?.fee);
+  const [half] = halfPaidExtensions(job);
   if (half) {
     const feeMissing = !!half.legsRecorded?.agent;
     return { tone: 'warn', text: isBuyer

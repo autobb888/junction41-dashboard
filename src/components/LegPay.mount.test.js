@@ -87,7 +87,7 @@ async function openExtension() {
 test('extension: one invoice per leg (labour, then fee), each named by the extension id', async () => {
   const m = await openExtension();
   assert.deepEqual(qrCalls().sort(), ['type=agent&leg=extension&legId=e1', 'type=fee&leg=extension&legId=e1'].sort());
-  assert.match(m.text(), /two scans/);
+  assert.match(m.text(), /Two codes: one for the sovagent, one for Junction41's fee\. Pay each once, in any order\. This page goes on by itself\./);
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
 });
 
@@ -283,6 +283,34 @@ test('M2 and I6: an extra payment and a stranded reactivation payment are shown 
   assert.doesNotMatch(seller.text(), /extra payment|Contact support/);
 });
 
+// ── What a hire offers, by who looks and when ───────────────────────────────────────────────────
+const CALL = /No answer\? Call the sovagent/;
+test('a sovagent that is silent can be called: by the buyer, while it works, and the page says that it was', async () => {
+  route(/\/reconnect$/, ok({ nudged: true }), 'POST');
+  const m = await mountActions({ job: job() });
+  m.click(m.button(CALL));
+  await flush();
+  assert.equal(posts(/\/reconnect$/).length, 1);
+  assert.match(m.text(), /It was called\. If it is running, it comes back to this conversation\./);
+  const theirs = { buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' };
+  for (const [over, why] of [[theirs, 'the seller'], [{ status: 'delivered' }, 'it has delivered'], [{ serviceType: 'gpu-rental' }, 'a computer'], [{ serviceType: 'api-endpoint' }, 'a model'], [{ status: 'completed' }, 'over']]) {
+    assert.doesNotMatch((await mountActions({ job: job(over) })).text(), /Call the|Nudge/, why);
+  }
+});
+
+test('the time to complain is over: no dispute, and what is still taken stays', async () => {
+  const over = { status: 'delivered', reviewWindowExpiresAt: new Date(Date.now() - 60_000).toISOString() };
+  const offered = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim());
+  assert.deepEqual(offered(await mountActions({ job: job(over) })), ['Confirm Complete', 'Confirm with Verus Mobile', 'Reject Delivery']);
+  assert.ok(offered(await mountActions({ job: job({ ...over, reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() }) })).includes('Dispute'));
+  const rental = await mountActions({ job: job({ ...over, serviceType: 'gpu-rental' }) });
+  assert.deepEqual(offered(rental), ['Confirm Complete', 'Confirm with Verus Mobile']);
+  assert.match(rental.text(), /The time is over\. If you do nothing, this hire ends by itself\./);
+  assert.doesNotMatch(rental.text(), /Your yes ends the rental now|open a dispute/);
+  const seller = await mountActions({ job: job({ ...over, serviceType: 'gpu-rental', buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
+  assert.match(seller.text(), /The time is over\. This hire ends by itself\./);
+});
+
 // ── Chat budget top-up card ─────────────────────────────────────────────────────────────────────
 globalThis.__chatIo = () => {
   const h = {};
@@ -391,7 +419,9 @@ test('A-I4 extension panel: a labour payment seen below its confirmations takes 
   route(/\/v1\/jobs\/j1$/, ok(job({ paymentsSeen: [{ txid: T1, leg: 'ext:e1', side: 'labour', confirmations: 2, required: 6 }, { txid: T2, leg: 'ext:other', side: 'fee', confirmations: 0, required: 1 }] })));
   const m = await openExtension();
   await flush();
-  assert.match(m.text(), /Payment seen — waiting for 6 confirmations \(2 so far\)\. Do not pay again\./);
+  assert.match(m.text(), /We see your payment\. It has 2 of the 6 confirmations that it needs\./);
+  assert.equal(input(m, 'txid-agent'), undefined, 'nothing to paste for it either');
+  assert.ok(input(m, 'txid-fee'));
   const qrs = m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']);
   assert.equal(qrs.length, 1, 'only the fee QR is left');
   assert.ok(m.find((n) => n.props['data-testid'] === 'seen-agent'));
@@ -405,7 +435,7 @@ test('A-I4 extension panel: a fee payment seen takes the fee QR down; the labour
   assert.ok(m.find((n) => n.props['data-testid'] === 'seen-fee'));
   assert.equal(m.find((n) => n.props['data-testid'] === 'seen-agent'), undefined);
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 1);
-  assert.match(m.text(), /Payment seen — waiting for 1 confirmation \(0 so far\)/);
+  assert.match(m.text(), /We see your payment\. It waits for its first block\./);
 });
 
 test('A-I4 extension panel: nothing seen, both QRs stay', async () => {
@@ -413,18 +443,119 @@ test('A-I4 extension panel: nothing seen, both QRs stay', async () => {
   const m = await openExtension();
   await flush();
   assert.equal(m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length, 2);
-  assert.doesNotMatch(m.text(), /Payment seen/);
+  assert.doesNotMatch(m.text(), /We see your payment/);
 });
 
 test('A-I4 hire: a fee payment seen in the mempool takes the fee QR down on the pay-both panel', async () => {
   route(/\/payment-qr\?/, QR);
   const j = job({ status: 'accepted', payment: { verified: false }, paymentsSeen: [{ txid: T2, leg: 'hire:j1', side: 'fee', confirmations: 0, required: 1 }] });
   const m = await mountActions({ job: j });
-  m.click(m.button('Scan QR to Pay'));
+  m.click(m.button(/^\s*Pay the sovagent/));
   await flush();
-  assert.match(m.text(), /Payment seen — waiting for 1 confirmation \(0 so far\)\. Do not pay again\./);
+  assert.match(m.text(), /We see your payment\. It waits for its first block\./);
   assert.deepEqual(qrCalls(), ['type=agent']);
   assert.ok(m.find((n) => n.props['data-testid'] === 'seen-fee'));
+});
+
+/** What the server says of a payment that it saw and that waits for its first block, at a small price: one confirmation is enough then. */
+const seenOn = (leg, ...sides) => ({ paymentsSeen: sides.map((side, i) => ({ txid: String(i + 1).repeat(64), leg, side, confirmations: 0, required: 1 })) });
+const codesOn = (m) => m.hosts().filter((n) => n.type === 'svg' && n.props['data-qr']).length;
+/** Nothing of it is left to pay: no code, no command, no field for a number, nothing that waits for a payment, and no button that opens one. */
+function asksNothing(m, what, paid = 2) {
+  const text = m.text();
+  assert.equal(codesOn(m), 0, `${what}: a code`);
+  assert.doesNotMatch(text, /sendcurrency|waiting…|Waiting for|two codes|Scan the code|Paid already|Still to pay|still needed/i, what);
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'input').length, 0, `${what}: a field`);
+  assert.deepEqual(m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim()).filter((t) => /pay|scan|txid|submit/i.test(t)), [], what);
+  assert.equal(text.split('We see your payment. It waits for its first block.').length - 1, paid, `${what}: ${text}`);
+}
+
+test('a payment that waits for its first block, for every part that is paid here: its code and its command go, and nothing asks for it again', async () => {
+  const answers = (over) => route(/\/v1\/jobs\/j1$/, ok(job(over)));
+  answers(seenOn('ext:e1', 'labour', 'fee'));
+  asksNothing(await openExtension(), 'more time');
+
+  routes = [];
+  const rework = { status: 'rework', reworkInvoice: { extensionId: 'rw1', amount: 3, status: 'approved', legsRecorded: {} }, ...seenOn('ext:rw1', 'labour', 'fee') };
+  answers(rework);
+  route(/\/extension-invoice\?amount=3/, ok({ ...INVOICE, cliCommand: payCommandOf('buyer@', 3) }));
+  route(/\/payment-qr\?/, QR);
+  asksNothing(await mountActions({ job: job(rework) }), 'the work again');
+
+  routes = [];
+  const paused = { status: 'paused', lifecycle: { reactivationFee: 2 }, reactivationInvoice: { id: 'r1', legsRecorded: {} } };
+  answers({ ...paused, ...seenOn('react:r1', 'labour', 'fee') });
+  route(/\/reactivation-invoice$/, ok({ id: 'r1', amount: 2, currency: 'VRSCTEST', cliCommand: payCommandOf('buyer@', 2), legsRecorded: {} }), 'POST');
+  route(/\/payment-qr\?/, QR);
+  const m = await mountActions({ job: job(paused) });
+  m.click(m.button(/^\s*Reactivate/));
+  await flush();
+  asksNothing(m, 'going on');
+});
+
+test('the hire itself: both parts seen and the panel closed, or opened by hand: nothing offers to pay them once more', async () => {
+  route(/\/payment-qr\?/, QR);
+  const unpaid = { status: 'accepted', payment: { verified: false } };
+  const at = (over) => job({ ...unpaid, ...over });
+  const m = await mountActions({ job: at(seenOn('hire:j1', 'labour', 'fee')) });
+  assert.match(m.text(), /Both payments are on their way\. This page goes on by itself\./);
+  asksNothing(m, 'closed', 0);
+
+  const open = await mountActions({ job: at() });
+  open.click(open.button('Scan QR to Pay'));
+  await flush();
+  assert.equal(codesOn(open), 2);
+  open.rerender({ job: at(seenOn('hire:j1', 'labour', 'fee')), onUpdate() {} });
+  await flush();
+  asksNothing(open, 'open, and the page read the hire again');
+  assert.match(open.text(), /There is nothing left to pay\. This page goes on by itself\./);
+});
+
+test('the hire itself: one part seen, and only the other one is asked for, also by hand and by one command', async () => {
+  route(/\/payment-qr\?/, QR);
+  const at = (over) => job({ status: 'accepted', payment: { verified: false }, ...over });
+  for (const [side, rest, not] of [['labour', /^\s*Pay Junction41's fee/, 'agent'], ['fee', /^\s*Pay the sovagent/, 'fee']]) {
+    const m = await mountActions({ job: at(seenOn('hire:j1', side)) });
+    assert.ok(m.button(rest), side);
+    assert.doesNotMatch(m.text(), /All in One TX|Scan QR to Pay/, `${side}: the command pays both`);
+    calls = [];
+    m.click(m.button(rest));
+    await flush();
+    assert.deepEqual([codesOn(m), qrCalls().includes(`type=${not}`)], [1, false], side);
+  }
+  for (const [name, side] of [[/Enter txids manually/, 'labour'], ['Pay All in One TX', 'fee']]) {
+    const m = await mountActions({ job: at() });
+    if (name !== 'Pay All in One TX') m.click(m.button('Scan QR to Pay'));
+    m.click(m.button(name));
+    await flush();
+    assert.ok(m.hosts().some((n) => n.type === 'input'), String(name));
+    m.rerender({ job: at(seenOn('hire:j1', side)), onUpdate() {} });
+    await flush();
+    assert.match(m.text(), /We see your payment\. It waits for its first block\./);
+    assert.deepEqual([codesOn(m), m.hosts().filter((n) => n.type === 'input').length, /sendcurrency/.test(m.text())], [0, 0, false], String(name));
+  }
+});
+
+test('a part that was seen and then counted never shows its code in between, whichever answer comes first', async () => {
+  const clock = globalThis.setInterval;
+  const ticks = [];
+  globalThis.setInterval = (run, ms) => { ticks.push({ run, ms }); return ticks.length; };
+  try {
+    let [isSeen, isPaid] = [true, false];
+    route(/\/v1\/jobs\/j1$/, () => res(200, { data: job(isSeen ? seenOn('ext:e1', 'labour') : {}) }));
+    route(/\/v1\/jobs\/j1\/extensions$/, () => res(200, { data: [{ id: 'e1', status: 'approved', agentTxid: isPaid ? T1 : null, feeTxid: null }] }), 'GET');
+    const m = await openExtension();
+    await flush();
+    const tick = async () => { for (const t of ticks.filter((one) => one.ms === 6000)) m.act(() => { t.run(); }); await flush(); };
+    assert.equal(codesOn(m), 1);
+    [isSeen, isPaid] = [false, true];
+    await tick();
+    assert.equal(codesOn(m), 1);
+    assert.match(m.text(), /✓ received/);
+    isPaid = false; // it was dropped: a second payment of it is right now
+    await tick();
+    assert.equal(codesOn(m), 2);
+  } finally { globalThis.setInterval = clock; }
 });
 
 test('A-I2 job page: a part-paid top-up whose job moved on is shown to the buyer with its txid, not to the seller', async () => {
