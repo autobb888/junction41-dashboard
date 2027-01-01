@@ -618,7 +618,28 @@ test('the time of a rented computer runs out while more of it is being paid: its
   await flush();
   assert.equal(m.hosts().filter((n) => n.props['data-qr']).length, 0);
   assert.match(m.text(), /The time of this rental is over, so no more time can be paid for\. If you have paid one part of it already, that goes back to you\./);
-  assert.ok(input(m, 'leg-fee-txid') ?? m.find((n) => n.type === 'input'), 'one from before the end can be named');
+  assert.ok(m.find((n) => n.type === 'input'), 'one from before the end can be named');
+
+  // Nothing of it is paid yet: both codes and the command for both go. Work that is done over has no such end.
+  route(/\/v1\/jobs\/j1\/extensions$/, ok([{ id: 'e1', amount: 2, status: 'approved', createdAt: new Date().toISOString() }]), 'GET');
+  for (const [serviceType, codes] of [['gpu-rental', 0], ['agent', 2]]) {
+    const whole = (left) => rented(left, { serviceType, extensionsAwaitingConfirmation: [] });
+    const panel = await mountActions({ job: whole(60_000) });
+    panel.click(panel.button('Pay 2 VRSCTEST'));
+    await flush();
+    const open = () => [panel.hosts().filter((n) => n.props['data-qr']).length, panel.text().includes('sendcurrency')];
+    assert.deepEqual(open(), [2, true], serviceType);
+    panel.rerender({ job: whole(-1_000), onUpdate() {} });
+    await flush();
+    assert.deepEqual(open(), [codes, codes > 0], serviceType);
+  }
+  const Panel = await loadForMount('components/LegPay.jsx', { stubs: JOB_STUBS });
+  for (const [left, has] of [[60_000, true], [-1_000, false]]) {
+    const own = Panel({ job: rented(left), leg: { kind: 'extension', id: 'e1' }, amount: 2, payTo: { agent: SELLER_R, fee: FEE_R }, currency: 'VRSCTEST', cliCommand: INVOICE.cliCommand, buyer: { identityName: 'buyer', verusId: 'iBuyer' } });
+    mounted.push(own);
+    await flush();
+    assert.equal(own.text().includes('sendcurrency'), has, 'the command that the panel has itself');
+  }
 });
 
 test('A-I3 chat: an extension approved from the session-ending bar shows the invoice amounts too, never "undefined"', async () => {
