@@ -193,7 +193,7 @@ test('a computer is rented in the same window: no word is needed, the key for it
 
 test('a computer whose seller has an older program, or a Junction41 that takes none sealed yet: said with what to do, and no other way is offered', async () => {
   const old = await open({ service: await rents({ reads: ['hire-1', 'steps-1'] }) });
-  assert.match(old.text(), /This seller can't be hired until they have updated the program that takes their hires\. Take another one, or try again later\./);
+  assert.match(old.text(), /This seller can't take an order for this at the moment\. Try again in a few minutes, or take another one\. If it stays so, they have to update the program that takes their hires first\./);
   assert.equal(old.field(), undefined);
   const m = await open({ service: await rents() });
   await scanKey(m);

@@ -13,7 +13,8 @@ const WORDS = {
   AGENT_OFFLINE: ['Seller offline', "This sovagent isn't there now. Try again later, or take another one."],
   AGENT_RETIRED: ['Retired', 'This sovagent takes no new work any more. Take another one.'],
   SELLER_SUSPENDED: ['Disputes not settled', "This sovagent can't be hired until it has settled its disputes. Take another one, or wait."],
-  SELLER_PROGRAM_TOO_OLD: ['Program too old', "This seller can't be hired until they have updated the program that takes their hires. Nothing was ordered: take another one, or try again later."],
+  // Also of a new program that can't give its computer or its model just now: it was started a minute ago, or a connection is down.
+  SELLER_PROGRAM_TOO_OLD: ["Can't be ordered now", "This seller can't take an order for this at the moment. Nothing was ordered: try again in a few minutes, or take another one. If it stays so, they have to update the program that takes their hires first."],
   SELLER_KEY_MISSING: ["Can't be hired until they update", 'Every hire is sealed, and this seller has no key for it yet: they first have to update their dispatcher. Nothing was ordered: take another one, or try again later.'],
   SELLER_KEY_EXPIRED: ["Can't be hired right now", "Every hire is sealed, and this seller's key for it has run out. Nothing was ordered: try again once their dispatcher runs again, or take another one."],
   SEALED_HIRES_OFF: ['No hires at the moment', 'Junction41 takes no sealed hires at the moment. Nothing was stored and nothing is paid. Try again later.'],

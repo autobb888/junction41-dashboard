@@ -25,7 +25,7 @@ test('the copied steps are the dispatcher\'s own commands: hire and pay, then ch
 test('a model that can\'t be hired now: why, in place of the commands', () => {
   for (const [over, closed, why] of [
     [{ price: 0 }, null, /This model has no price yet, so it can't be used\. The seller has to set one\./],
-    [sealedNow(model, 'SELLER_PROGRAM_TOO_OLD'), 'SELLER_PROGRAM_TOO_OLD', /This seller can't be hired until they have updated the program that takes their hires\. Take another one, or try again later\./],
+    [sealedNow(model, 'SELLER_PROGRAM_TOO_OLD'), 'SELLER_PROGRAM_TOO_OLD', /This seller can't take an order for this at the moment\. Try again in a few minutes, or take another one\. If it stays so, they have to update the program that takes their hires first\./],
   ]) {
     const text = words(render({ service: { ...service, ...over }, sellerVerusId: 'iSeller', closed })).replaceAll('&#x27;', "'");
     assert.match(text, why);
