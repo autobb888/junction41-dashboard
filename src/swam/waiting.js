@@ -6,6 +6,8 @@ import { parseDate } from '../utils/date.js';
 const timeOf = (value) => parseDate(value)?.getTime() ?? null;
 // A machine or a dataset has steps of its own; only a sovagent is expected to speak first.
 const SILENT = ['gpu-rental', 'dataset'];
+// The words of a request (hires/talk.js): a yes or a no ends it and not a message, and until then hires/SealedSteps.jsx says that there is no answer yet.
+const REQUESTS = ['extension_reason', 'budget_reason'];
 
 /**
  * `{ since, seen }` while an answer is awaited, else null. `read` is whether the messages were read yet, `receipts` the
@@ -14,7 +16,7 @@ const SILENT = ['gpu-rental', 'dataset'];
  */
 export function waitingOn({ messages, read, receipts, me, job, status, needs }) {
   if (!read || needs || status === 'requested' || !canWrite(status)) return null;
-  const said = messages.filter((m) => !m.system);
+  const said = messages.filter((m) => !m.system && !(m.senderVerusId === me && REQUESTS.includes(m.item?.kind)));
   const delivered = timeOf(job.timestamps?.delivered);
   if (said.length === 0) {
     if (status !== 'in_progress' || SILENT.includes(job.serviceType)) return null;

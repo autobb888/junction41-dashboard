@@ -22,6 +22,16 @@ test('you write again before it answered: the wait goes on from your first messa
   assert.equal(on({ messages: [theirs(2), mine(5), mine(8)], receipts: { iSeller: at(6) } }).seen, false, 'read is said of your newest message');
 });
 
+test('the words of a request for more time or a higher price start no clock: the yes or no to it is no message', () => {
+  const asks = (min, kind) => mine(min, { content: '', item: { type: 'message', kind } });
+  for (const kind of ['extension_reason', 'budget_reason']) {
+    assert.equal(on({ messages: [theirs(2), asks(5, kind)] }), null, kind);
+    assert.deepEqual(on({ messages: [theirs(2), mine(3), asks(5, kind)] }), { since: ms(3), seen: false }, 'what you said before still waits');
+  }
+  assert.equal(on({ messages: [asks(5, 'extension_reason')], job: job({ serviceType: 'gpu-rental', status: 'delivered' }), status: 'delivered' }), null);
+  assert.deepEqual(on({ messages: [theirs(2), asks(5, 'dispute_reason')] }), { since: ms(5), seen: false });
+});
+
 test('a delivery after your message is its answer', () => {
   const delivered = (min) => job({ status: 'disputed', timestamps: { accepted: at(0), delivered: at(min) } });
   assert.equal(on({ messages: [mine(5)], job: delivered(7), status: 'disputed' }), null);
