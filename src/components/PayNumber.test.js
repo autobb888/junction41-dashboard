@@ -109,6 +109,13 @@ test('without a number, and on a server that knows none: the plain part, from th
   assert.deepEqual(drawn(), [payCode(FEE_R, 0.175).genericRequestDeeplink]);
 });
 
+test('more time for a rental that is over by now: no code, and our own words for it', async () => {
+  const text = await code(refusal(409, 'RENTAL_ENDED', 'The words of the server.'), { leg: { kind: 'extension', id: 'e1' } });
+  assert.deepEqual(drawn(), []);
+  assert.match(text, /The time of this rental is over\. No time can be added to it any more/);
+  assert.doesNotMatch(text, /The words of the server/);
+});
+
 test('a number that is none, or not for this payment, is not added', async () => {
   for (const wrong of [
     { number: 0, amount: 0.175 }, { number: 10_000, amount: 0.1751 }, { number: -5, amount: 0.17499995 }, { number: 1.5 }, { number: '1234' },

@@ -2,7 +2,7 @@
 import { AWAY_WORDS } from '../utils/away.js';
 import { blockedText, REASONS } from '../utils/hireGate.js';
 import { refusalText, troubleText } from '../utils/saleKey.js';
-import { NOT_SENT_BACK } from '../utils/stepRefusals.js';
+import { NOT_SENT_BACK, RENTAL_OVER } from '../utils/stepRefusals.js';
 import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
 import { afterRefused } from '../utils/phoneAnswer.js';
 
@@ -224,6 +224,7 @@ const GROUPS = [
 for (const [text, codes] of GROUPS) for (const code of codes) WORDS[code] = text;
 WORDS.HIRE_FILE_TOO_LARGE = WORDS.FILE_TOO_LARGE;
 WORDS.INVALID_TIMESTAMP = WORDS.STEP_TEXT_WRONG;
+WORDS.RENTAL_ENDED = RENTAL_OVER;
 WORDS.SALE_NOT_RELEASED = WORDS.SALE_NOT_THERE;
 WORDS.SELLER_NO_BOUNTY = WORDS.FORM_NOT_READ;
 

@@ -4,6 +4,7 @@ import { parseDate } from '../utils/date';
 import { fetchWithin, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { keepAsking } from '../utils/keepAsking';
 import { toSats } from '../utils/payCode';
+import { wordsFor } from '../utils/stepRefusals';
 
 const MOST = 9_999;
 
@@ -33,7 +34,7 @@ export function usePayNumber(jobId, leg, order) {
   useEffect(() => {
     if (!isWanted) return undefined;
     const ask = () => fetchWithin(`/v1/jobs/${jobId}/pay-number`, { ...jsonBody(kind ? { leg: kind, legId: id } : {}), ms: PRESS_LIMIT_MS, method: 'POST' })
-      .then((data) => ({ data }), ({ status, says }) => ({ status, says }));
+      .then((data) => ({ data }), ({ code, status, says }) => ({ status, says: wordsFor({ error: { code } }) ?? says }));
     const take = ({ data, status, says }) => {
       if (data) {
         const given = numbered(data, { address, amountSats, currency });

@@ -4,11 +4,13 @@ import PaymentQR from './PaymentQR';
 import SignCopyButtons from './SignCopyButtons';
 import { opResultCommand } from '../utils/shellQuote';
 import { usePaidParts } from '../hooks/usePaidParts';
+import { useTimeOver } from '../hooks/useTimeOver';
 import { legFee, legPayBody, LEG_COPY, missingLegText, NOTHING_LEFT, seenText, twoCodesText } from '../utils/legPay';
 import { WRONG_CODE } from '../utils/payCode';
 import { HireContext } from '../context/HireContext';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
+import { isRental } from '../utils/sealedHire';
 
 /** One of the two parts: its code (`children`), or what became of it. `seen`: it was seen and waits for its confirmations. */
 export function PartToPay({ title, side, isHere, seen, children }) {
@@ -22,6 +24,8 @@ export function PartToPay({ title, side, isHere, seen, children }) {
     </div>
   );
 }
+
+const TOO_LATE = 'The time of this rental is over, so no more time can be paid for. If you have paid one part of it already, that goes back to you.';
 
 /**
  * Follow-up Task 8: pay an extension, budget top-up, rework or paid reactivation from Verus Mobile.
@@ -82,6 +86,7 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
   const { isOwn } = useContext(HireContext);
   const command = isOwn ? ownPayCommand({ buyer, payTo, amount, fee }, currency) : payCommand(cliCommand, { buyer, payTo, amount });
   const hasCommand = isOwn ? Boolean(buyer) : cliCommand !== undefined;
+  const isLate = useTimeOver(job) && isRental(job) && leg?.kind === 'extension'; // what is paid from now on buys no time, and goes back
   const unknown = payTo?.agent === null; // nobody can be paid at the moment: it is said once, above both parts
 
   const txidBox = (label, value, set, testId) => (
@@ -105,18 +110,18 @@ export default function LegPayPanel({ job, leg, amount, payTo, fee = legFee(amou
 
   return (
     <div className="space-y-3">
-      {isUntouched && above}
-      {unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
-      {stillNeeded && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
+      {isUntouched && !isLate && above}
+      {isLate ? legCount > 0 && <p className="text-amber-400 text-xs" role="status">{TOO_LATE}</p> : unknown ? legCount > 0 && <AddressUnknown /> : leg && legCount > 1 && <p className="text-gray-400 text-xs">{twoCodesText(payee)}</p>}
+      {stillNeeded && !isLate && <p className="text-amber-400 text-xs" role="status">{stillNeeded}</p>}
       <PartToPay title={`1. ${upperFirst(payee)} — ${amount} ${currency}`} side="agent" isHere={recorded.agent} seen={seen.agent}>
-        {leg && !unknown && <PaymentQR jobId={job.id} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />}
+        {leg && !unknown && !isLate && <PaymentQR jobId={job.id} type="agent" address={payTo?.agent} amount={amount} currency={currency} leg={leg} />}
       </PartToPay>
       <PartToPay title={`2. Junction41's fee — ${fee} ${currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
-        {leg && !unknown && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
+        {leg && !unknown && !isLate && <PaymentQR jobId={job.id} type="fee" address={payTo?.fee} amount={fee} currency={currency} leg={leg} />}
       </PartToPay>
       {legCount === 0 && <p className="text-gray-400 text-xs" role="status">{NOTHING_LEFT}</p>}
 
-      {bothOpen && hasCommand && !unknown && (command ? (
+      {bothOpen && hasCommand && !unknown && !isLate && (command ? (
         <div>
           <p className="text-xs text-gray-400 mb-1">Or send both in one transaction from your wallet:</p>
           <div className="bg-gray-950 p-2 rounded mb-2">
