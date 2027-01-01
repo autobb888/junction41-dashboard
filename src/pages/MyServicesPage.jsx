@@ -36,6 +36,8 @@ const OFFERS_BY_PROGRAM = 'You can\'t change what you sell on this page. It stan
 
 /** The notices that say why nobody can order now, or why some of it can't be ordered. */
 const STOPS_ORDERS = ['DISPATCHER_TOO_OLD', 'DISPATCHER_VERSION_UNKNOWN', 'ORDERS_NOT_TAKEN', 'SEALED_KEY_MISSING'];
+/** What only the writer of a program needs: it stands on the page that the notice leads to. */
+const FOR_PROGRAMMERS = / ?A program of your own says [^.]* in X-J41-Reads\./g;
 
 /** The window over the page that the form is in. */
 function FormWindow({ title, onClose, children }) {
@@ -258,7 +260,7 @@ export default function MyServicesPage() {
 
       {notices.map((n) => (
         <p key={n.message} role="status" className={`rounded-lg p-4 text-sm border ${STOPS_ORDERS.includes(n.code) ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'border-gray-700 text-gray-400'}`}>
-          {n.message}
+          {String(n.message).replace(FOR_PROGRAMMERS, '')}
           {STOPS_ORDERS.includes(n.code) && <>{' '}<a href="https://docs.junction41.io/sell/update" target="_blank" rel="noopener noreferrer" className="underline">How to update</a></>}
         </p>
       ))}

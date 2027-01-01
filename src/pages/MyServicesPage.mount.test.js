@@ -246,6 +246,14 @@ test('what keeps buyers from ordering stands out; anything else that the seller 
   assert.deepEqual([ways.length, ...new Set(ways)], [stops.length + 1, 'https://docs.junction41.io/sell/update'], 'what the seller does about it');
 });
 
+test('what only the writer of a program needs stands on the page that the notice leads to, and not in the notice', async () => {
+  const message = "Nobody can order your computers and models: the program that takes yours hasn't said that it can open those. If it is the Junction41 dispatcher, update it to 3.2.0 or later. A program of your own says computer-1 and model-1 in X-J41-Reads. Orders you already have go on.";
+  meta = { notices: [{ code: 'DISPATCHER_VERSION_UNKNOWN', version: null, needs: '3.2.0', message }] };
+  const text = (await mountPage()).text().replace(/\s+/g, ' ');
+  assert.match(text, /update it to 3\.2\.0 or later\. Orders you already have go on\. How to update/);
+  assert.doesNotMatch(text, /X-J41|computer-1|program of your own/);
+});
+
 test('a listing whose datasets are sold as orders: the rule for bad data, and no word of an hour', async () => {
   const set = { id: 's-data', name: 'Datasets', price: 1, currency: 'VRSCTEST', status: 'active', serviceType: 'dataset', turnaround: null, source: 'chain', chainRemoved: false };
   listings = [...LISTINGS, set, { ...set, id: 's-old', name: 'Seller', status: 'inactive' }];
