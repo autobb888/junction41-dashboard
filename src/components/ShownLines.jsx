@@ -53,16 +53,18 @@ export default function ShownLines({ shown, job, me, isOpen }) {
   if (!Array.isArray(shown)) return null;
   const lines = shownOf(shown, job);
   const command = showLinesCommand(job.id);
+  const isByPhone = job.hire?.form === 'signdata' && me === job.buyerVerusId; // their keys are in a browser, and no dispatcher has them
   return (
     <section className="shown-lines" aria-label="Lines shown in this dispute">
       {lines.length > 0 && <ol>{lines.map((line) => <Shown key={line.key} line={line} job={job} me={me} />)}</ol>}
       <p>
         {readersSay(job, me)} {lines.length > 0 ? 'Showing these lines made nothing else of it readable.' : 'Neither of them has shown a line of it in this dispute.'}
-        {isOpen && ' To show single lines, with the proof of who wrote them, run this beside your dispatcher. Junction41 and the other side can read those from then on, for good.'}
-        {!isOpen && lines.length > 0 && ' To check the proofs with your own keys, run this beside your dispatcher:'}
+        {isOpen && isByPhone && " You can't show single lines from this page yet. Ask the seller in the conversation to show the ones that matter: their program can show every line of this hire, also yours. Junction41 can read those from then on, for good."}
+        {isOpen && !isByPhone && ' To show single lines, with the proof of who wrote them, run this beside your dispatcher. Junction41 and the other side can read those from then on, for good.'}
+        {!isOpen && !isByPhone && lines.length > 0 && ' To check the proofs with your own keys, run this beside your dispatcher:'}
       </p>
-      {(isOpen || lines.length > 0) && <DispatcherCommand command={command} />}
-      {isOpen && lines.length > 0 && <p>That command also checks each proof with your own keys. This page only says what Junction41 says.</p>}
+      {!isByPhone && (isOpen || lines.length > 0) && <DispatcherCommand command={command} />}
+      {!isByPhone && isOpen && lines.length > 0 && <p>That command also checks each proof with your own keys. This page only says what Junction41 says.</p>}
     </section>
   );
 }

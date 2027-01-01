@@ -41,6 +41,20 @@ test('nothing was shown: who can read the hire, and how to show a line', async (
   assert.doesNotMatch(over, /dispute show/);
 });
 
+test('a buyer who ordered with a phone has no dispatcher: no command, and what they can do instead', async () => {
+  const hire = { text: 'J41-JOB|v:3|x', signature: 's', form: 'signdata' };
+  for (const shown of [[], [ORDER]]) {
+    answer.shown = shown;
+    globalThis.__me = 'iMe';
+    const said = text(await open(sealedJob({ status: 'disputed', hire })));
+    assert.match(said, /You can't show single lines from this page yet\. Ask the seller in the conversation to show the ones that matter: their program can show every line of this hire, also yours\. Junction41 can read those from then on, for good\./);
+    assert.doesNotMatch(said, /j41-dispatcher|your dispatcher|That command/);
+    assert.doesNotMatch(text(await open(sealedJob({ status: 'resolved', hire }))), /j41-dispatcher|your dispatcher|yet/);
+    globalThis.__me = 'iSeller';
+    assert.match(text(await open(sealedJob({ status: 'disputed', hire }))), /j41-dispatcher dispute show j1/, 'the seller has one');
+  }
+});
+
 test('where SovGuard reads along, or the data doesn\'t fit together, it doesn\'t say that only the two can read', async () => {
   const guarded = text(await open(sealedJob({ status: 'disputed' }, { sovguard: { toBuyer: 'j41', toSeller: null } })));
   assert.match(guarded, /Only the buyer and the seller have the keys of this hire\. Junction41's SovGuard reads what comes in to the buyer\. Neither/);
