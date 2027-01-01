@@ -1,7 +1,7 @@
 import { useEffect, useId } from 'react';
 import { VERTICALS } from '../../config/verticals';
 import { useAuth } from '../../context/AuthContext';
-import { endedText, hireWords, isAlarm, isOfAccount } from '../../hires/words';
+import { endedText, isAlarm, isOfAccount, isToOrderAgain, orderWords } from '../../hires/words';
 import { useDialog } from '../../hooks/useDialog';
 import { HeldWindow, useHeldWindow, useHold } from '../../hooks/useHeldWindow';
 import useLockedDraft from '../../hooks/useLockedDraft';
@@ -169,12 +169,12 @@ function HireOf({ user, service, onClose, onSuccess }) {
 
           {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} helpers={helpers} deadline={deadline} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
-            <Words says={says} draft={draft} change={change} sums={offer.helpers} isMaking={order?.is === 'making'} isAgain={order?.is === 'ended'} onOrder={send} />
+            <Words says={says} draft={draft} change={change} sums={offer.helpers} isMaking={order?.is === 'making'} isAgain={isToOrderAgain({ order, problem })} onOrder={send} />
           )}
 
           {problem && !isBarred && !isAlarm(problem) && (
             <div role="alert" className="dataset-problem">
-              <p>{hireWords(problem, name)}</p>
+              <p>{orderWords(problem, name)}</p>
               {!offer && <button type="button" className="btn-secondary text-sm" onClick={lookAgain}>Look again</button>}
             </div>
           )}

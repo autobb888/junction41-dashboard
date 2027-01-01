@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadModule } from '../test-utils/loadModule.js';
-import { awardWords, endedText, faultWords, hireWords, isAlarm, monthNow, monthOf, waitWords } from './words.js';
+import { awardWords, endedText, faultWords, hireWords, isAlarm, monthNow, monthOf, orderWords, waitWords } from './words.js';
 
 const { PRICE_ANSWERS } = await loadModule('hires/sdk/sealed-hire/price-question.ts');
 const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -43,6 +43,16 @@ test('each code that the worker can say has a sentence, plain and with nothing o
 test('whoever applied for a bounty with something that is no work: no update helps, and the sentence promises none', () => {
   assert.equal(awardWords({ code: 'LISTING_KIND_NOT_BOUNTY' }), "This listing isn't for work, so nobody can be awarded with it. Choose somebody else.");
   assert.match(awardWords({ code: 'SELLER_NO_BOUNTY' }), /until they update/);
+});
+
+test('an order for a key that the seller no longer has: said with what to do, and that it takes one more signature where the phone had signed', () => {
+  const code = 'SELLER_KEY_CHANGED';
+  const says = 'The seller has a new key since this page was opened, so nothing was ordered and nothing was paid. Order again.';
+  assert.equal(orderWords({ code }), says);
+  assert.equal(orderWords({ is: 'refused', code }), `${says} It takes one more signature on your phone: what you signed was locked for the old key.`);
+  assert.equal(awardWords({ is: 'refused', code }), 'The winner has a new key since this page was opened, so nobody was awarded and nothing was paid. Sign again. It takes one more signature on your phone: what you signed was locked for the old key.');
+  assert.match(hireWords({ code }), /Check the price again\.$/, 'of a question it is said as before');
+  assert.equal(orderWords({ code: 'LISTING_GONE' }, 'mia@'), hireWords({ code: 'LISTING_GONE' }, 'mia@'));
 });
 
 test('a request that is not there any more: that nothing was hired or paid is said only where it is certain, and else to look first', () => {

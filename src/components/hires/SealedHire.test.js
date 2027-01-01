@@ -264,6 +264,33 @@ test('nobody approved it in time: nothing is ordered, the words are there, and i
   assert.doesNotMatch(m.text(), /ran out/);
 });
 
+test('the seller has a new key by then: nothing was ordered, the words are there, and the next press orders for the new key; after a signature it says that it takes one more', async () => {
+  const m = await withKey();
+  await m.type(WORDS);
+  const changed = () => ({ status: 409, body: { error: { code: 'SELLER_KEY_CHANGED' } } });
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = changed;
+  await m.order();
+  assert.match(m.text(), /The seller has a new key since this page was opened, so nothing was ordered and nothing was paid\. Order again\./);
+  assert.doesNotMatch(m.text(), /one more signature|Check the price/);
+  assert.deepEqual([m.field().props.value, m.offers('Order again')], [WORDS, true]);
+
+  server.change = { 'POST /v1/jobs/sealed-consent/confirm': changed };
+  await m.order();
+  assert.doesNotMatch(m.text(), /new key since/);
+  await seller.newKey();
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.match(m.text(), /nothing was paid\. Order again\. It takes one more signature on your phone: what you signed was locked for the old key\./);
+  assert.deepEqual([m.field().props.value, m.offers('Order again'), m.link(), hired], [WORDS, true, undefined, []]);
+
+  server.change = {};
+  await m.order();
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.equal(hired.length, 1);
+  assert.equal(await seller.takes(server.hires.get(hired[0].id)), WORDS);
+});
+
 test('why the request is not there any more stands at the top of the window: what loads below it can\'t push it out of view', async () => {
   const m = await withKey();
   const isFirst = (words) => { const text = m.text(); assert.ok(text.indexOf(words) > 0 && text.indexOf(words) < text.indexOf('Session length'), text.slice(0, 400)); };

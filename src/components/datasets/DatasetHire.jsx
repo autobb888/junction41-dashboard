@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAlarm } from '../../context/AlarmContext';
 import { useAuth } from '../../context/AuthContext';
 import { hireProblem } from '../../hires/hireWorker.js';
-import { codeText, endedText, hireWords, isAboutWho, isAlarm, isOfAccount } from '../../hires/words.js';
+import { codeText, endedText, hireWords, isAboutWho, isAlarm, isOfAccount, isToOrderAgain, orderWords } from '../../hires/words.js';
 import { isReadable, readDataset } from '../../hooks/useDatasets';
 import { useDialog } from '../../hooks/useDialog';
 import { useHeldWindow } from '../../hooks/useHeldWindow';
@@ -45,8 +45,8 @@ const READ_AGAIN = {
 const UNREAD = 'The dataset could not be read. Try again.';
 const CHANGED = 'The seller has changed this dataset. Check the price again.';
 const NOTHING_ASKED = { asked: null };
-/** A price that was refused with one of these is none any more. Whatever else goes wrong with an order leaves it. */
-const isOfPrice = ({ code }) => /^(SALE|DATASET)_/.test(code) || ['SELLER_PRICE', 'SELLER_KEY_CHANGED', 'LISTING_GONE'].includes(code);
+/** An order that was refused with one of these takes the price with it. Whatever else goes wrong with one leaves it, also a new key of the seller. */
+const isOfPrice = ({ code }) => /^(SALE|DATASET)_/.test(code) || ['SELLER_PRICE', 'LISTING_GONE'].includes(code);
 
 /** Why this dataset cannot be bought here at all, or null. */
 function cannotHire({ kind, rows, edition, pricing, wholePrice, free }) {
@@ -352,13 +352,13 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
                 {hireKey.is !== 'here' && <p className="dataset-hint">Buying here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">buy with a dispatcher</a>.</p>}
                 {problem && (
                   <p role="alert" className="dataset-problem">
-                    {saidOf(dataset, hireWords(problem, name))}
+                    {saidOf(dataset, orderWords(problem, name))}
                     {problem.code === 'TOO_MANY_UNPAID_SALES' && <>{' '}<Link to="/swam" className="dataset-again">Go to your open jobs</Link></>}
                   </p>
                 )}
                 {hireKey.is === 'here' && (
                   <div className="dataset-check">
-                    <button type="button" className="btn-primary" aria-disabled={isMaking} onClick={send}>{isMaking ? 'Locking your order…' : order?.is === 'ended' ? 'Order again' : 'Order'}</button>
+                    <button type="button" className="btn-primary" aria-disabled={isMaking} onClick={send}>{isMaking ? 'Locking your order…' : isToOrderAgain({ order, problem }) ? 'Order again' : 'Order'}</button>
                   </div>
                 )}
               </>)}

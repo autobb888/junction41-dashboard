@@ -52,7 +52,8 @@ export async function hireSeller(name, { now, price = 3.5, owner = null, helpers
   const k = await sellerKit();
   const me = person(name, k);
   const boss = owner && person(owner, k);
-  const intake = await k.generateSealKeys(sha256(utf8ToBytes(`intake of ${name}`)), { fromIAddr: me.id, toIAddr: me.id, index: 1 });
+  const keyOf = (words) => k.generateSealKeys(sha256(utf8ToBytes(words)), { fromIAddr: me.id, toIAddr: me.id, index: 1 });
+  let [intake, number] = [await keyOf(`intake of ${name}`), 5];
   const seller = {
     ...me, owner: boss, reads, kind, intake, serviceType: OFFERS[kind]?.[0] ?? 'agent',
     entry: { name: 'Translation', description: 'One page', pricing: [{ currency: 'VRSCTEST', price }], status: 'active' },
@@ -63,7 +64,9 @@ export async function hireSeller(name, { now, price = 3.5, owner = null, helpers
       const value = k.writeOffer(seller.offer);
       return { service: seller.offer.id, form: 'offer', termsHash: k.offerHash(value), value };
     },
-    binding({ caps = 'seal-v2,hires-v2,sovguard-off', epoch = 5, exp = now() + 6 * 86_400 } = {}) {
+    /** Their program got another key, and opens nothing any more that is sealed for the one before. */
+    async newKey() { [intake, number] = [await keyOf(`key ${number + 1} of ${name}`), number + 1]; seller.intake = intake; },
+    binding({ caps = 'seal-v2,hires-v2,sovguard-off', epoch = number, exp = now() + 6 * 86_400 } = {}) {
       const { pub } = intake;
       const binding = `J41-KEY-V2|intake|j41-seal-v2|${me.id}|-|${epoch}|${bytesToHex(pub.verusAddress)}|${bytesToHex(sha256(pub.ek))}|${caps}|${exp}|${now() - 7200}`;
       const fresh = `J41-FRESH|${me.id}|${hashText(binding)}|${epoch}|${now() - 3600}`;

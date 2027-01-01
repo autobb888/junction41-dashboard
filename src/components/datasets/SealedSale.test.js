@@ -328,6 +328,28 @@ test('an order that Junction41 refuses: a buyer with too many open ones is told 
   assert.ok(m.link());
 });
 
+test('the seller has a new key by the time of the order: nothing was ordered, the question and its price stay, and the next press orders for the new key', async () => {
+  const m = await withPrice('movies');
+  const changed = () => ({ status: 409, body: { error: { code: 'SELLER_KEY_CHANGED' } } });
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = changed;
+  await m.press('Order');
+  assert.match(m.problems(), /^The seller has a new key since this page was opened, so nothing was ordered and nothing was paid\. Order again\.$/);
+  assert.match(m.says(), /11 rows, 328 B: 0\.011 VRSCTEST/);
+  server.change = { 'POST /v1/jobs/sealed-consent/confirm': changed };
+  await m.press('Order again');
+  await seller.newKey();
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.match(m.problems(), /Order again\. It takes one more signature on your phone: what you signed was locked for the old key\.$/);
+  assert.equal(m.byLabel(FIND).props.value, 'Film 1');
+  server.change = {};
+  await m.press('Order again');
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  const terms = await seller.sells(server.hires.get(bought[0].id));
+  assert.deepEqual([terms.dataset, terms.rows], ['movies', 11]);
+});
+
 test('whoever\'s account asks for SovGuard is told so at the top, for data and for a skill, and there is no form under it', async () => {
   server.accounts[PERSON] = { sovguard: 'junction41' };
   for (const id of ['movies', 'tidy-notes']) {

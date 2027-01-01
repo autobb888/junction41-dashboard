@@ -245,6 +245,27 @@ test('refused at the end, by the confirm or in between: the page gets the code, 
   }
 });
 
+test('the seller has a new key by then: the next press reads it, with the same words and the same price, and their program opens that order', async () => {
+  const one = await withKey();
+  const seen = await one.ask('seller', { ...LISTING });
+  const again = () => one.ask('order', { ...LISTING, draft: DRAFT, deadline: DEADLINE, seen });
+  const changed = () => ({ status: 409, body: { error: { code: 'SELLER_KEY_CHANGED' } } });
+  server.change['POST /v1/jobs/sealed-consent/challenge'] = changed;
+  await assert.rejects(again(), code('SELLER_KEY_CHANGED'));
+  assert.deepEqual(await one.ask('orderOf', { serviceId: 'svc1' }), { is: 'none' });
+  server.change = { 'POST /v1/jobs/sealed-consent/confirm': changed };
+  const { ref } = await again();
+  await seller.newKey();
+  await server.phoneSigns('a buyer');
+  assert.deepEqual(await one.ask('orderAt', { ref }), { is: 'refused', code: 'SELLER_KEY_CHANGED' });
+  server.change = {};
+  const next = await again();
+  assert.equal(next.is, 'asked');
+  await server.phoneSigns('a buyer');
+  const { jobId } = await one.ask('orderAt', { ref: next.ref });
+  assert.equal(await seller.takes(server.hires.get(jobId)), WORDS);
+});
+
 test('a hire that isn\'t the signed order is no hire of this person: an alarm', async () => {
   const one = await withKey();
   const { ref } = await order(one);

@@ -251,8 +251,17 @@ export function faultWords({ code }) {
   return `Don't pay. ${FAULTS[code] ?? `Something is wrong with what the seller has ready (${code}).`} An order that isn't paid ends by itself.`;
 }
 
+/** An order that was locked for a key which the seller no longer has. The next press reads the new one. `is`: the phone had signed it already (phone.js). */
+const isOfOldKey = ({ code }) => code === 'SELLER_KEY_CHANGED';
+const oldKeyWords = ({ is }, who, nothing, again) => `The ${who} has a new key since this page was opened, so ${nothing} and nothing was paid. ${again} again.${is === 'refused' ? ' It takes one more signature on your phone: what you signed was locked for the old key.' : ''}`;
+
+/** Why an order didn't go. */
+export const orderWords = (error, name) => (isOfOldKey(error) ? oldKeyWords(error, 'seller', 'nothing was ordered', 'Order') : hireWords(error, name));
 /** The same where a bounty is awarded. */
-export const awardWords = (error, name) => (Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
+export const awardWords = (error, name) => (isOfOldKey(error) ? oldKeyWords(error, 'winner', 'nobody was awarded', 'Sign')
+  : Object.hasOwn(AT_AWARD, error.code) ? AT_AWARD[error.code] : hireWords(error, name));
+/** Nothing stands in the way of the same order once more. */
+export const isToOrderAgain = ({ order, problem }) => order?.is === 'ended' || Boolean(problem && isOfOldKey(problem));
 
 /** A request to the phone that isn't there any more (phone.js). Without `isSure` something can have come of it. `answerRefused`: why an answer to it didn't count. */
 export const endedText = ({ isSure, answerRefused }) => afterRefused(answerRefused, isSure

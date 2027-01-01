@@ -261,7 +261,17 @@ test('nobody approved it in time, or Junction41 refused it: nobody was awarded, 
   server.change['POST /v1/jobs/sealed-consent/confirm'] = () => ({ status: 400, body: { error: { code: 'INSUFFICIENT_BALANCE' } } });
   await later(3000);
   assert.match(m.says(), /You have less than this winner and Junction41's fee need, or your other open bounties need it\. Nobody was awarded\./);
+  server.change['POST /v1/jobs/sealed-consent/confirm'] = () => ({ status: 409, body: { error: { code: 'SELLER_KEY_CHANGED' } } });
+  await m.press(SIGN);
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.match(m.says(), /The winner has a new key since this page was opened, so nobody was awarded and nothing was paid\. Sign again\. It takes one more signature on your phone/);
   assert.equal(server.hires.size, 0);
+  server.change = {};
+  await m.press(SIGN);
+  await server.phoneSigns('a buyer');
+  await later(3000);
+  assert.equal(server.hires.size, 1);
 });
 
 test('who wants no more winners closes the bounty: whoever has won keeps their hire, and the page says that', async () => {
