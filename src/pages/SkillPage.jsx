@@ -19,6 +19,7 @@ import { useReopenedHire } from '../hooks/useReopenedHire';
 import { useSeller } from '../hooks/useSeller';
 import { useSwam } from '../swam/SwamContext';
 import { canHireHere, contentsText, datasetListing, editionText, listingPrice } from '../utils/listing';
+import { toBuyer } from '../utils/goods';
 import { shown } from '../utils/visibleText';
 import WarningBadge from '../components/WarningBadge';
 
@@ -52,7 +53,7 @@ function Skill({ skill, onSaid }) {
         {skill.free ? <FreeSkill skill={skill} /> : (
           <>
             <p className="dataset-hint">You buy the zip as it is described here. Your browser holds it against this page before you can save it.</p>
-            {skill.ifBad && <p className="dataset-hint">{skill.ifBad.text}</p>}
+            {skill.ifBad && <p className="dataset-hint">{toBuyer(skill, skill.ifBad.text)}</p>}
             <ListingPromises listing={service} />
           </>
         )}

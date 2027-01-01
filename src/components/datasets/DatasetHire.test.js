@@ -87,9 +87,9 @@ const ORDER = 'Order (optional)';
 const MOST = 'At most this many rows (optional)';
 const PRICED = /214 rows, 61\.0 KB: 0\.214 VRSCTEST, plus 0\.0107 fee/;
 
-test('what happens if the data is bad is said before the price, in the words of the server', async () => {
-  const text = 'If the data is bad, the seller sends it again, or owes the price back.';
-  assert.ok((await hireWindow(orchard({ ifBad: { sendAgainHours: 24, refundPercent: 100, text } }))).says().includes(text));
+test('what happens if the data is bad is said before the price, in the words of the server, to the buyer', async () => {
+  const text = 'If the buyer disputes the order, the seller owes the buyer the whole price back.';
+  assert.ok((await hireWindow(orchard({ ifBad: { sendAgainHours: 24, refundPercent: 100, text } }))).says().includes('If you dispute the order, the seller owes you the whole price back.'));
   assert.ok(!(await hireWindow()).says().includes('undefined'));
 });
 

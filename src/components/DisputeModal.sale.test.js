@@ -1,5 +1,6 @@
 // The dispute of an order for a dataset. The buyer may let the key of this one sale go along, and then Junction41 checks the
 // data; the seller sees only what they can answer. Driven as a person does it, and read by what goes to the server.
+import { toBuyer } from '../utils/goods.js';
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeStorage } from '../test-utils/fakeStorage.js';
@@ -118,12 +119,14 @@ test('it is taken back with the phone too, and a command is there for who wants 
 
 test('the window says what follows, and how much it wants to read', async () => {
   const m = await open();
-  assert.ok(m.text().includes(saleJob('released').sale.ifBad.text));
+  const words = toBuyer(null, saleJob('released').sale.ifBad.text);
+  assert.match(words, /owes you/);
+  assert.ok(m.text().includes(words));
   assert.match(m.text(), /At least 10 characters/);
   m.change(m.byLabel('Dispute reason'), REASON);
   assert.doesNotMatch(m.text(), /At least 10 characters/);
   const again = await open(saleJob('released', { sale: { deliveryNumber: 2 } }));
-  assert.ok(!again.text().includes(saleJob('released').sale.ifBad.text), 'nothing is sent a third time');
+  assert.ok(!again.text().includes(words), 'nothing is sent a third time');
 });
 
 test('the box is off, and says what it means before anything is sent', async () => {

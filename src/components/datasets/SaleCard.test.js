@@ -1,4 +1,5 @@
 // The card of an order for a dataset: the words of its stage, the money, what was ordered, and the button that goes on.
+import { toBuyer } from '../../utils/goods.js';
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,22 +53,23 @@ test('the words of the stage, to the buyer and to the seller', async () => {
   assert.match((await card(saleJob('hired'))).text(), /Your dispatcher checks this order .* There's nothing to press\./);
 });
 
-test('what happens if the data is bad: the server\'s words, to both, until it is released', async () => {
+test('what happens if the data is bad: the server\'s words, to both, until it is released, and "you" to the buyer', async () => {
   const mount = await load();
   for (const viewer of ['iMe', 'iSeller']) {
     globalThis.__viewer = { verusId: viewer };
+    const words = viewer === 'iMe' ? toBuyer(null, IF_BAD.text) : IF_BAD.text;
     for (const [stage, says] of [['hired', true], ['sealed', true], ['expired', true], ['released', false], ['closed', false]]) {
-      assert.equal((await card(saleJob(stage), {}, mount)).text().includes(IF_BAD.text), says, `${viewer} ${stage}`);
+      assert.equal((await card(saleJob(stage), {}, mount)).text().includes(words), says, `${viewer} ${stage}`);
     }
     assert.ok((await card(saleJob('sealed', { sale: { ifBad: undefined } }), {}, mount)).text(), 'a server that does not say it');
-    for (const stage of ['sealed', 'expired']) assert.ok(!(await card(saleJob(stage, { sale: { payUntil: null } }), {}, mount)).text().includes(IF_BAD.text), 'no data comes any more');
+    for (const stage of ['sealed', 'expired']) assert.ok(!(await card(saleJob(stage, { sale: { payUntil: null } }), {}, mount)).text().includes(words), 'no data comes any more');
   }
 });
 
 test('the card of a skill says "skill": its words, what was ordered, and the lines that the wallet showed', async () => {
   const text = (await card(saleJob('sealed', A_SKILL))).text().replace(/\s+/g, ' ');
   assert.match(text, /Your skill is ready and stored\..*A skill of 3\.0 MB for 0\.5 VRSCTEST.*Skill orchard-2026 Edition 3 Buy this edition Price 0\.5/);
-  assert.match(text, /If the check shows that the skill is bad/, 'also where the server says "data" of it');
+  assert.match(text, /you dispute the order, the seller has 24 hours to send the right skill/, 'also where the server says "data" of it');
   assert.doesNotMatch(text, /\bdata(set)?\b/i);
 });
 

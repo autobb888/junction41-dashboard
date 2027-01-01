@@ -1,7 +1,7 @@
 // What is bought is called what it is: rows and files are data, and a package is a skill.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSkill, saidOf } from './goods.js';
+import { isSkill, saidOf, toBuyer } from './goods.js';
 
 test('an order or a dataset is a skill only where Junction41 says so', () => {
   assert.equal(isSkill({ kind: 'package' }), true);
@@ -27,4 +27,13 @@ test('of a sealed order Junction41 doesn\'t know which of the two it is, and the
   assert.equal(say('If the data or skill is bad', 'rows'), 'If the data is bad');
   assert.equal(say('data@ and data.py'), 'data@ and data.py');
   assert.equal(saidOf({}, 'Your data is ready.'), 'Your data is ready.'); // an older Junction41 doesn't say it
+});
+
+test("Junction41's words for both sides say 'you' to the buyer, and nothing else in them changes", () => {
+  const both = "If the buyer disputes the order and Junction41's check shows that the data isn't what was sold, the seller has 24 hours to send the right data, once. If it doesn't come, or is wrong again, the seller owes the buyer the whole price back, and can't sell until it is returned.";
+  const you = "If you dispute the order and Junction41's check shows that the data isn't what was sold, the seller has 24 hours to send the right data, once. If it doesn't come, or is wrong again, the seller owes you the whole price back, and can't sell until it is returned.";
+  assert.equal(toBuyer({ kind: 'rows' }, both), you);
+  assert.equal(toBuyer({ kind: 'package' }, both), you.replaceAll('data', 'skill'));
+  assert.equal(toBuyer({ kind: null }, both), you.replaceAll('data', 'data or skill'));
+  for (const text of ["the buyer's words", 'Bad data is sent again.', undefined]) assert.equal(toBuyer({}, text), text);
 });

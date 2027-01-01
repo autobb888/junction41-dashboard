@@ -19,7 +19,7 @@ import { addAmounts, canPayIn, NATIVE_CURRENCY } from '../../utils/currency';
 import { payeeText } from '../../utils/payee';
 import { askedBefore, carryForm, datasetChanges, emptyForm, isFilled, keptQuestion, readDatasetForm, takenOut } from '../../utils/datasetForm';
 import { fileSize, isMuchForPhone } from '../../utils/chatMessage';
-import { isSkill, saidOf } from '../../utils/goods';
+import { isSkill, saidOf, toBuyer } from '../../utils/goods';
 import { contentsText, datasetListing, editionText, listingPrice, rowsText } from '../../utils/listing';
 import { rowsBetween } from '../../utils/orderChanged';
 import { forgetKey, remember } from '../../utils/saleKey';
@@ -319,7 +319,7 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
             )}
-            {dataset.ifBad && <p className="dataset-hint">{dataset.ifBad.text}</p>}
+            {dataset.ifBad && <p className="dataset-hint">{toBuyer(dataset, dataset.ifBad.text)}</p>}
             <div ref={answerRef} className="dataset-price">
               {stopped && (
                 <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">

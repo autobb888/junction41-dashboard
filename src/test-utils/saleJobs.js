@@ -19,7 +19,7 @@ export const BOUGHT_WHOLE = { amount: 0.5, datasetTerms: datasetTerms(WHOLE), sa
 export const A_SKILL = { ...BOUGHT_WHOLE, sale: { ...BOUGHT_WHOLE.sale, kind: 'package', rows: 0 } };
 
 /** What happens if the data turns out to be bad: the server's words. */
-export const IF_BAD = { sendAgainHours: 24, refundPercent: 100, text: 'If the check shows that the data is bad, the seller sends it again, or owes the price back.' };
+export const IF_BAD = { sendAgainHours: 24, refundPercent: 100, text: "If the buyer disputes the order, the seller has 24 hours to send the right data, once. If it doesn't come, the seller owes the buyer the whole price back." };
 
 export const SELLER_TX = 'a1'.repeat(32);
 export const FEE_TX = 'f1'.repeat(32);
