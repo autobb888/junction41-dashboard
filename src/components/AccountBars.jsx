@@ -6,7 +6,7 @@ export default function AccountBars({ problem, onAgain, ref }) {
   return (
     <div ref={ref} tabIndex={-1} role="alert" className="dataset-problem">
       <p>{hireWords(problem)}{' '}<Link to="/my-brand" className="underline">What your account says</Link></p>
-      <button type="button" className="btn-secondary text-sm" onClick={onAgain}>Look again</button>
+      <button type="button" className="btn-secondary text-sm mt-3" onClick={onAgain}>Look again</button>
     </div>
   );
 }

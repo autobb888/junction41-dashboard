@@ -279,7 +279,7 @@ test('where the order isn\'t open: both words, nothing to pay, and where it open
   p.m.unmount();
   await p.page(tinyIdb());
   assert.match(text(), /Your data or skill is ready and stored/);
-  assert.match(text(), /Open this hire first\. This page shows what to pay once it has held the price and the address against what you signed\./);
+  assert.match(text(), /Open this hire first\. This page shows what to pay once it has checked the price and the address against what you signed\./);
   assert.deepEqual([codes(), button('Pay')], [[], undefined]);
   assert.doesNotMatch(text(), /guide|null|undefined/);
   released(p.hire);

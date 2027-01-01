@@ -46,7 +46,7 @@ export const VERTICALS = [
     contract: 'Pay per job. You log in over SSH while it runs.',
     // The jail keeps the host safe from the renter, not the renter's data safe
     // from the host. Say so where buyers choose (consumer GPUs have no enclave).
-    hostVisibility: 'The GPU owner can see everything you run and store on their machine. Only bring code and data you would trust them with.',
+    hostVisibility: "The computer's owner can see everything you run and store on it. Only bring code and data you would trust them with.",
     docs: 'https://docs.junction41.io/platform/sovcompute',
     idKind: 'compute',
   },

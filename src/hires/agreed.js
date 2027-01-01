@@ -3,17 +3,17 @@
 import { faultWords, hireWords } from './words.js';
 
 const HOLDING = 'Holding the price and the address against what you signed…';
-const OPEN_FIRST = 'Open this hire first. This page shows what to pay once it has held the price and the address against what you signed.';
+const OPEN_FIRST = 'Open this hire first. This page shows what to pay once it has checked the price and the address against what you signed.';
 const NOT_TAKEN = "The seller hasn't taken your order yet, so there is nothing to pay.";
 const NOT_READY = 'The seller is getting it ready, so there is nothing to pay yet.';
 
 /** Its keys are in the program that made it, and no wallet has them. */
-const BY_PROGRAM = "The program that made this hire pays for it. It can hold the price and the address against what was signed, and this page can't.";
+const BY_PROGRAM = "The program that made this hire pays for it. It can check the price and the address against what was signed, and this page can't.";
 
 /** What stands over the actions of a hire that is open here, or null. */
 export function openNote(job, { seller, agreed }) {
   if (job.status === 'requested') return "Your order is sent. Don't pay yet: the seller's program looks at it first.";
-  if (job.status === 'accepted' && seller === 'taken' && agreed) return 'The seller took your order. This page held their answer, the price and the address against what you signed.';
+  if (job.status === 'accepted' && seller === 'taken' && agreed) return 'The seller took your order. This page checked their answer, the price and the address against what you signed.';
   return null;
 }
 

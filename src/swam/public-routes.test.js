@@ -73,7 +73,7 @@ const PAGES = [
   ['/sovagents', '/listings', /Plain-words copy|Harbour/],
   ['/marketplace', '/listings', /Plain-words copy|Harbour/],
   ['/sovdata', '/sovdata', /Ask for exactly the data you need, instead of searching through websites/],
-  ['/sovcompute', '/sovcompute', /GPU owner can see everything/],
+  ['/sovcompute', '/sovcompute', /computer's owner can see everything/],
   ['/sovmodel', '/sovmodel', /Pay a sum first, and your calls use it up/],
   ['/sovbounties', '/sovbounties', /A tide table for my harbour/],
   ['/bounties/b1', '/bounties/b1', /A tide table for my harbour/],

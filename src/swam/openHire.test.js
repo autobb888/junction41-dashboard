@@ -27,7 +27,7 @@ test('a whole hire on its page: the order, the answer, both payments, words, fil
 
   await p.seller.takes(p.hire);
   await news();
-  assert.match(text(), /The seller took your order\. This page held their answer, the price and the address against what you signed\./);
+  assert.match(text(), /The seller took your order\. This page checked their answer, the price and the address against what you signed\./);
   await press('📱 Scan QR to Pay');
   const { address, fee } = { address: p.seller.id, fee: (await view()).payment.platformFeeAddress };
   assert.deepEqual(codes(), [[address, 350000000], [fee, 17500000]].map(([to, amountSats]) => makePayCodes({ address: to, amountSats }, 'VRSCTEST').genericRequestDeeplink));

@@ -166,7 +166,7 @@ test('a computer is rented in the same window: no word is needed, the key for it
   const says = () => m.text().replace(/\s+/g, ' ');
   assert.match(says(), /Rent a computer ?Small box/);
   assert.match(says(), /You rent it for 1 hour\./);
-  assert.match(says(), /The GPU owner can see everything you run and store on their machine\. Only bring code and data you would trust them with\./);
+  assert.match(says(), /The computer's owner can see everything you run and store on it\. Only bring code and data you would trust them with\./);
   assert.match(says(), /You get in with SSH, from a terminal or an SSH app\. The way in stands in the hire once the seller's program has started the computer\./);
   assert.match(says(), /To the seller 2 VRSCTEST Junction41's fee 0\.1 VRSCTEST Together 2\.1 VRSCTEST You pay once the seller has taken your order, before the computer starts\./);
   assert.match(says(), /Junction41 doesn't get what you write here.*The key for it comes out of your key too, and only that one opens the computer/);

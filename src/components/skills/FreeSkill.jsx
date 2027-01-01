@@ -46,7 +46,7 @@ export default function FreeSkill({ skill }) {
         <li>
           <label className="btn-secondary" htmlFor="skill-zip">Check the zip here</label>
           <input id="skill-zip" type="file" accept=".zip,application/zip" className="sr-only" disabled={phase === 'looking'} onChange={look} />
-          <p className="dataset-hint">Your browser holds it against the seller&apos;s list. The file stays on this computer.</p>
+          <p className="dataset-hint">Your browser checks it against the seller&apos;s list. The file stays on this computer.</p>
         </li>
       </ol>
       <div role="status">

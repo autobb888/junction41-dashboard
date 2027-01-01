@@ -82,7 +82,7 @@ const WORDS = {
   SELLER_ANSWER_INVALID: "The seller's program gave an answer that can't be right, so there is no price. Try again, and then ask the seller.",
   TOO_MANY_QUESTIONS: 'You asked this seller for many prices in a short time. Wait a few minutes and try again.',
   // Data and skills that were ordered
-  SALE_UNCHECKED: "What the seller has ready wasn't held against your order yet, so you can't pay yet. Load the page again.",
+  SALE_UNCHECKED: "What the seller has ready wasn't checked against your order yet, so you can't pay yet. Load the page again.",
   SALE_NOT_SEALED: "The seller doesn't have it ready yet.",
   SALE_NOT_THERE: "It can't be opened yet: Junction41 hands it out once your payment is confirmed.",
   SALE_PARTS_DELETED: "Junction41 doesn't have it any more: it keeps what was sold only for a time.",
@@ -158,7 +158,7 @@ const WORDS = {
   HIRE_ASK_UNPROVEN: "Junction41 says that the seller asked for this, but the signature under it isn't theirs. Don't agree to it.",
   HIRE_AMOUNT_DIFFERS: "What Junction41 shows of this request isn't what the seller wrote to you. Don't agree to it.",
   PAUSE_FEE_OTHER: "What Junction41 asks for going on isn't the one in the listing that you signed for, so there is nothing to pay here. Tell us.",
-  PAUSE_FEE_UNKNOWN: "The seller has changed the listing since you ordered, so this page can't hold the fee for going on against what you signed, and there is nothing to pay here. Ask the seller to go on.",
+  PAUSE_FEE_UNKNOWN: "The seller has changed the listing since you ordered, so this page can't check the fee for going on against what you signed, and there is nothing to pay here. Ask the seller to go on.",
   HIRE_ANSWER_NONE: "The seller hasn't offered to do the work again.",
   HIRE_ANSWER_UNPROVEN: "Junction41 says that the seller answered, but the seller's signature for that isn't here. Don't agree to it.",
   HIRE_ANSWER_WORDLESS: "The seller's answer came without words. Its numbers are only what Junction41 says.",
