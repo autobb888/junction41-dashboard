@@ -74,7 +74,7 @@ function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, exte
   if (pausedSessionPanel(job)) return 'Resume the session';
   if (halfPaidNow(job).length > 0) return 'Finish paying for more time';
   if (extensionsToPay > 0) return 'Pay for more time';
-  if (ambiguityNotice(job)) return 'Tell us which payment this was';
+  if (ambiguityNotice(job)) return job.paymentAmbiguities.some((a) => a?.message) ? 'About a payment you made' : 'Tell us which payment this was';
   if (isPriceAsked || budgetRequests.some((r) => r.status === 'pending' && r.requester !== 'buyer')) return 'Answer a budget request';
   if (extensionRequests > 0) return 'Answer a request for more time';
   if (job.status === 'disputed' && disputeAction === 'rework') return 'Answer the rework offer';

@@ -111,6 +111,7 @@ test('needsYou: delivery, rework, pause and half-paid time', () => {
   assert.equal(label({ status: 'paused', pauseReason: 'PAYMENT_NOT_MINED' }), null, 'held for an unmined payment: only waiting helps');
   assert.equal(label({ extensionsAwaitingConfirmation: [{ extensionId: 'e', legsRecorded: { agent: true, fee: false } }] }), 'Finish paying for more time');
   assert.equal(label({ paymentAmbiguities: [{ txid: 'a'.repeat(64) }] }), 'Tell us which payment this was');
+  assert.equal(label({ paymentAmbiguities: [{ txid: 'a'.repeat(64), message: 'Pay the part of the one that you meant.' }] }), 'About a payment you made', 'then there is nothing to tell: the other part says it');
 });
 
 test('needsYou: what the seller asked, and not what the buyer asked', () => {

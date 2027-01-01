@@ -520,6 +520,8 @@ test('a payment that fits no order, or fits too many, goes to support with its t
   const stray = (reason) => ({ txid: OTHER_TX, legs: ['hire:j-sale'], reason });
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, [{ text: "A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction. Don't pay again before support has answered.", txids: [OTHER_TX] }]);
   assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: EXTRA_PAYMENT_MESSAGE, txids: [OTHER_TX] }]);
+  const says = { ...stray('ambiguous'), message: 'Two of your orders cost the same.', until: '2027-01-02T09:00:00Z' };
+  assert.deepEqual(buyer('sealed', { paymentAmbiguities: [says] }).money, [{ text: `Two of your orders cost the same. If you don't, it goes back to you after ${shortTime(says.until)}.`, txids: [OTHER_TX] }], 'the server says what helps, and nobody is sent to support');
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [{ txid: 'no', reason: 'extra' }, null] }).money, []);
   assert.deepEqual(seller('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, []);
 });

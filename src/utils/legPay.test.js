@@ -53,6 +53,22 @@ test('the ambiguity notice lists the txids the watcher would not guess', () => {
   assert.deepEqual(ambiguityNotice({ paymentAmbiguities: [{ txid: A, legs: ['ext:1', 'ext:2'] }, { txid: 'bad' }] }), { message: AMBIGUOUS_PAYMENT_MESSAGE, txids: [A] });
 });
 
+test('a payment that fits two orders: the sentence of the server, until when it waits, and nobody is told that a block is missing', async () => {
+  const { seenForLeg, seenText } = await import('./legPay.js');
+  const { shortTime } = await import('./date.js');
+  const until = '2027-01-02T09:00:00Z';
+  const wait = (txid, over) => ({ txid, legs: ['hire:j1', 'hire:j2'], reason: 'ambiguous', message: 'We see a payment of 2 VRSC. Pay the part of the one that you meant.', until, ...over });
+  const back = `If you don't, it goes back to you after ${shortTime(until)}.`;
+  assert.deepEqual(ambiguityNotice({ paymentAmbiguities: [wait(A), wait(B)] }), { message: `We see a payment of 2 VRSC. Pay the part of the one that you meant. ${back}`, txids: [A, B] }, 'said once for both');
+  assert.equal(ambiguityNotice({ paymentAmbiguities: [wait(A, { until: null })] }).message, 'We see a payment of 2 VRSC. Pay the part of the one that you meant.');
+  assert.equal(ambiguityNotice({ paymentAmbiguities: [wait(A, { message: undefined })] }).message, AMBIGUOUS_PAYMENT_MESSAGE, 'a server that says nothing of it');
+
+  const paymentsSeen = [{ txid: A, leg: 'hire:j1', side: 'labour', confirmations: 3, required: 1 }];
+  const of = (...list) => seenText(seenForLeg({ paymentsSeen, paymentAmbiguities: list }, 'hire:j1').agent);
+  assert.equal(of(wait(A)), 'We see a payment that fits more than one of your orders, so it waits.');
+  for (const other of [[], [wait(B)], [wait(A, { reason: 'extra' })], [wait(A, { legs: ['hire:j2'] })]]) assert.equal(of(...other), 'We see your payment. It is confirmed, and this page goes on in a moment.');
+});
+
 test('an unclear payment is named by whoever sent it, and the other side only reads that it came', async () => {
   const { theirUnclearNotice } = await import('./legPay.js');
   const mixed = { paymentAmbiguities: [{ txid: A, legs: ['hire:j1', 'ext:1'], reason: 'ambiguous' }, { txid: B, legs: ['refund:j1'], reason: 'ambiguous' }] };

@@ -6,7 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { saidOf } from './goods.js';
-import { EXTRA_PAYMENT_MESSAGE, isOfSeller, isTxid, legKey, seenForLeg, unnumbered, wentToRevoked } from './legPay.js';
+import { EXTRA_PAYMENT_MESSAGE, isOfSeller, isTxid, legKey, seenForLeg, unclearText, unnumbered, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
@@ -286,9 +286,9 @@ function moneyForBuyer(job, parts, { over, died }) {
   if (over && parts.agent && !job.payment?.txid) note(`Your payment to ${from} was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${from} owes it back to you. ${NOTHING_TO_DO}`, parts.agent.txid);
   if (over && parts.fee && !platformFeeTxid) note(`Your payment of Junction41's fee was seen${progress(parts.fee)}, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.`, parts.fee.txid);
   const missing = !over && !(parts.agent && parts.fee);
-  for (const { txid, reason } of straysOf(job, false)) {
-    note(reason === 'extra' ? EXTRA_PAYMENT_MESSAGE
-      : `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.${missing ? " Don't pay again before support has answered." : ''}`, txid);
+  for (const { txid, reason, ...stray } of straysOf(job, false)) {
+    note(reason === 'extra' ? EXTRA_PAYMENT_MESSAGE : unclearText(stray)
+      ?? `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.${missing ? " Don't pay again before support has answered." : ''}`, txid);
   }
   return notes;
 }

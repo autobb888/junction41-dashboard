@@ -545,6 +545,30 @@ test('the hire itself: one part seen, and only the other one is asked for, also 
   }
 });
 
+test('the hire itself, a payment to the seller that fits two orders: it says what tells them apart, and only the code for the other part is there', async () => {
+  route(/\/payment-qr\?/, QR);
+  const says = 'We see a payment of 5 VRSCTEST, and two of your orders cost that. Pay Junction41\'s part of the one that you meant, and it counts for that one.';
+  const waits = { ...seenOn('hire:j1', 'labour'), paymentAmbiguities: [{ txid: '1'.repeat(64), legs: ['hire:j0', 'hire:j1'], reason: 'ambiguous', message: says, until: '2027-01-02T09:00:00Z' }] };
+  const at = (over) => job({ status: 'accepted', payment: { verified: false }, ...over });
+  const m = await mountActions({ job: at(waits) });
+  assert.match(m.text(), /Pay Junction41's part of the one that you meant, and it counts for that one\. If you don't, it goes back to you after 2 Jan/);
+  calls = [];
+  m.click(m.button(/^\s*Pay Junction41's fee/));
+  await flush();
+  assert.deepEqual([codesOn(m), qrCalls().filter((c) => !c.startsWith('type=fee'))], [1, []]);
+
+  const open = await mountActions({ job: at() });
+  open.click(open.button('Scan QR to Pay'));
+  await flush();
+  assert.equal(codesOn(open), 2);
+  route(/\/v1\/jobs\/j1$/, ok(at(waits)));
+  open.rerender({ job: at(waits), onUpdate() {} });
+  await flush();
+  assert.equal(codesOn(open), 1);
+  assert.match(open.text(), /We see a payment that fits more than one of your orders, so it waits\./);
+  assert.doesNotMatch(open.text(), /first block|goes on in a moment/);
+});
+
 test('the hire itself, a panel that stands open while its part is recorded: it asks for that part no more, and only for the other one if that is owed', async () => {
   route(/\/payment-qr\?/, QR);
   const at = (payment, over) => job({ status: 'accepted', payment: { verified: false, ...payment }, ...over });

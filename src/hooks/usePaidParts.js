@@ -19,11 +19,11 @@ export function usePaidParts({ job, jobId, leg, recorded: first, readRecorded, o
   const isDone = useRef(false);
   const paused = usePausedRef();
 
-  const news = job?.paymentsSeen; // of the last reading of the hire, whatever is made of that on the way here
+  const { paymentsSeen: news, paymentAmbiguities: unclear } = job ?? {}; // of the last reading of the hire, whatever is made of that on the way here
   useEffect(() => {
-    const now = seenForLeg({ paymentsSeen: news }, key);
+    const now = seenForLeg({ paymentsSeen: news, paymentAmbiguities: unclear }, key);
     if (now.agent || now.fee) setIs((was) => ({ ...was, seen: either(now, was.seen) }));
-  }, [news, key]);
+  }, [news, unclear, key]);
 
   useEffect(() => {
     if (!key) return undefined;

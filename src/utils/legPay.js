@@ -8,6 +8,7 @@
 // that combined transaction.
 
 import { amountText } from './currency.js';
+import { shortTime } from './date.js';
 import { payeeText, payeeUnnamed, upperFirst } from './payee.js';
 import { FEE_RATE } from './ruleNumbers.js';
 
@@ -93,19 +94,22 @@ export function reactivationLegState(job) {
 export const isOfSeller = (a) => (a.legs ?? []).some((leg) => /^s?refund:/.test(leg));
 const paidTwiceOf = (job) => (Array.isArray(job?.payment?.paidTwice) ? job.payment.paidTwice : []).filter(Boolean);
 
-/** The transactions that the watcher could not bind (the job view's paymentAmbiguities): those that the seller sent, or the buyer's. */
+/** The payments that the watcher could not bind (the job view's paymentAmbiguities): those that the seller sent, or the buyer's. */
 const unclearOf = (job, seller) => (Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities : [])
-  .filter((a) => a && isTxid(a.txid) && a.reason !== 'extra' && isOfSeller(a) === seller).map((a) => a.txid);
+  .filter((a) => a && isTxid(a.txid) && a.reason !== 'extra' && isOfSeller(a) === seller);
 
-/** The notice for those of the buyer, or null. It names each; the buyer pastes it into the payment it was for. */
+/** What one of them waits for, in the words of the server, and until when. Null from a server that says nothing of it. */
+export const unclearText = ({ message, until }) => (message ? `${message}${shortTime(until) && ` If you don't, it goes back to you after ${shortTime(until)}.`}` : null);
+
+/** The notice for those of the buyer, or null. It names each, and what the buyer does about it. */
 export function ambiguityNotice(job) {
-  const txids = unclearOf(job, false);
-  return txids.length === 0 ? null : { message: AMBIGUOUS_PAYMENT_MESSAGE, txids };
+  const list = unclearOf(job, false);
+  return list.length === 0 ? null : { message: [...new Set(list.map((a) => unclearText(a) ?? AMBIGUOUS_PAYMENT_MESSAGE))].join(' '), txids: list.map((a) => a.txid) };
 }
 
 /** The same for whoever didn't send it, `isBuyer` or the seller: that it came, and who names it. Only the one who paid can say what it was for. */
 export function theirUnclearNotice(job, isBuyer) {
-  const txids = unclearOf(job, isBuyer);
+  const txids = unclearOf(job, isBuyer).map((a) => a.txid);
   if (txids.length === 0) return null;
   return { txids, message: isBuyer
     ? `A payment came that may be your refund, and it isn't clear yet. ${upperFirst(payeeUnnamed(job.runBy, 'the seller'))} says what it was for, so there is nothing for you to do.`
@@ -250,7 +254,7 @@ export function legKey(jobId, leg) {
 /**
  * Final fix wave (lane A I-4): payments the watcher has seen for this leg that are still waiting for confirmations
  * (the job view's paymentsSeen). Returns { agent, fee }, each null or { txid, confirmations, required }. While a part
- * is seen its QR comes down, so the buyer does not scan (and pay) it again.
+ * is seen its QR comes down, so the buyer does not scan (and pay) it again. `isUnclear`: it fits another order of theirs as well.
  */
 export function seenForLeg(job, key) {
   const out = { agent: null, fee: null };
@@ -259,13 +263,15 @@ export function seenForLeg(job, key) {
     if (!s || s.leg !== key || !isTxid(s.txid)) continue;
     const side = s.side === 'fee' ? 'fee' : s.side === 'labour' ? 'agent' : null;
     if (!side || out[side]) continue;
-    out[side] = { txid: s.txid, confirmations: Number(s.confirmations) || 0, required: Number(s.required) || 0 };
+    const isUnclear = unclearOf(job, false).some((a) => a.txid === s.txid && a.legs?.includes(key));
+    out[side] = { txid: s.txid, confirmations: Number(s.confirmations) || 0, required: Number(s.required) || 0, ...(isUnclear && { isUnclear }) };
   }
   return out;
 }
 
 /** What stands in the place of its code. */
-export function seenText({ confirmations, required }) {
+export function seenText({ confirmations, required, isUnclear }) {
+  if (isUnclear) return 'We see a payment that fits more than one of your orders, so it waits.';
   if (!(confirmations > 0)) return 'We see your payment. It waits for its first block.';
   return `We see your payment. ${required > confirmations ? `It has ${confirmations} of the ${required} confirmations that it needs.` : 'It is confirmed, and this page goes on in a moment.'}`;
 }
