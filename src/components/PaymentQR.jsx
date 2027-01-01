@@ -12,7 +12,7 @@ import { formatDateTime, hasPassed } from '../utils/date';
 import { keepAsking } from '../utils/keepAsking';
 import { legQrQuery, SCAN_ONCE } from '../utils/legPay';
 import { makePayCodes } from '../utils/makePayCode';
-import { codeEnds, NO_RIGHT_CODE, toSats, WRONG_CODE } from '../utils/payCode';
+import { codeEnds, lastBlockOf, NO_RIGHT_CODE, toSats, WRONG_CODE } from '../utils/payCode';
 import { ownPayCommand, payCommand } from '../utils/payCommand';
 import { payeeText, upperFirst } from '../utils/payee';
 import { apiErrorMessage } from '../utils/paymentState';
@@ -36,10 +36,11 @@ const NO_CODE_YET = 'There is no code for this payment at the moment. This page 
  * the next one is there.
  * One transaction for both parts (type "combined") has no code but a wallet command, held against the same, the
  * `fee` { address, amount } and the `buyer` who is signed in (utils/payCommand.js).
- * For a sealed hire that is open here (HireContext, `isOwn`) this page writes code and command itself, and asks Junction41 for neither.
+ * For a sealed hire that is open here (HireContext, `isOwn`) this page writes code and command itself, and asks Junction41 for neither. Only where the hire is held
+ * for its payment until a time (`payBy`, for the seller's part) it asks for that code too, and takes from it the block in which it ends, and nothing else.
  * So it does for Junction41's own part (type "fee") of every hire, when that has a number (hooks/usePayNumber.js): then any wallet can pay it.
  */
-export default function PaymentQR({ jobId, type, address, payee = payeeText(), amount, fee, buyer, currency, onTxDetected, leg, watch = true }) {
+export default function PaymentQR({ jobId, type, address, payee = payeeText(), amount, fee, buyer, currency, onTxDetected, leg, payBy = null, watch = true }) {
   const [answer, setAnswer] = useState(null);
   const [polling, setPolling] = useState(true);
   const [detectedTxid, setDetectedTxid] = useState(null);
@@ -54,14 +55,17 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
   const isNumbered = Boolean(given?.amountSats);
   const { amountSats, lastBlock } = isNumbered ? given : { amountSats: plainSats, lastBlock: null };
   const isOwn = useContext(HireContext).isOwn || isNumbered;
+  const needsEnd = isOwn && !isNumbered && Boolean(payBy);
   const isWaiting = given === undefined || Boolean(given?.refused);
+  const answered = answer?.of === of ? answer : {};
+  const order = { address, amountSats, lastBlock: needsEnd ? lastBlockOf(answered.qrData) : lastBlock };
   const { qrData = null, qrError = null, isAskedAgain = false, notRight = false } = isWaiting ? { qrError: given?.refused }
-    : isOwn ? { qrData: makePayCodes({ address, amountSats, lastBlock }, currency) ?? {} } : answer?.of === of ? answer : {};
-  const { link, other, wrong } = usePayLink(qrData, { address, amountSats, lastBlock });
+    : isOwn && (!needsEnd || answered.qrData) ? { qrData: makePayCodes(order, currency) ?? {} } : answered;
+  const { link, other, wrong } = usePayLink(qrData, order);
 
   // Fetch VerusPay invoice from server
   useEffect(() => {
-    if (address === null || isOwn || isWaiting) return undefined;
+    if (address === null || (isOwn && !needsEnd) || isWaiting) return undefined;
     const ask = async () => {
       const res = await fetch(`${API_BASE}/v1/jobs/${jobId}/payment-qr?${query}`, { credentials: 'include' }).catch(() => null);
       return { res, data: await res?.json().catch(() => null) };
@@ -75,7 +79,7 @@ export default function PaymentQR({ jobId, type, address, payee = payeeText(), a
       setAnswer(res.ok && data ? { of, qrData: data.data } : { of, qrError: apiErrorMessage(data, 'Failed to generate payment QR') });
       return codeEnds(data?.data) && 'later';
     }, paused);
-  }, [jobId, query, of, address, paused, isOwn, isWaiting]);
+  }, [jobId, query, of, address, paused, isOwn, needsEnd, isWaiting]);
 
   useEffect(() => {
     if (leg || !watch) return undefined;

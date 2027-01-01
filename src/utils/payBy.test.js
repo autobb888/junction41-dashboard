@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { shortTime } from './date.js';
-import { payByText } from './payBy.js';
+import { payByText, payTimeIsOver } from './payBy.js';
 
 const [SOON, GONE] = [60_000, -60_000].map((ms) => new Date(Date.now() + ms).toISOString());
 const held = (payBy, over) => ({ status: 'accepted', serviceType: 'agent', payment: { payBy }, ...over });
@@ -9,8 +9,16 @@ const held = (payBy, over) => ({ status: 'accepted', serviceType: 'agent', payme
 test('until when an accepted hire is held for its payment, for each of the two', () => {
   assert.equal(payByText(held(SOON), true), `You can pay until ${shortTime(SOON)}. If it isn't paid by then, this hire ends by itself.`);
   assert.equal(payByText(held(SOON), false), `The place is held for the buyer until ${shortTime(SOON)}. If it isn't paid by then, this hire ends by itself.`);
-  assert.equal(payByText(held(GONE), true), `The time to pay was over on ${shortTime(GONE)}, so this hire ends by itself.`);
+  assert.equal(payByText(held(GONE), true), `The time to pay was over on ${shortTime(GONE)}, so this hire ends by itself. Don't pay any more.`);
   assert.equal(payByText(held(GONE), false), `The place was held for the buyer until ${shortTime(GONE)}, so this hire ends by itself.`);
+});
+
+test('the time to pay is over once it has passed, for a hire that waits for its payment and for nothing else', () => {
+  assert.deepEqual([payTimeIsOver(held(GONE)), payTimeIsOver(held(SOON))], [true, false]);
+  for (const payBy of [undefined, null, '', 'soon', 5]) assert.equal(payTimeIsOver(held(payBy)), false, String(payBy));
+  for (const status of ['requested', 'in_progress', 'failed']) assert.equal(payTimeIsOver(held(GONE, { status })), false, status);
+  assert.equal(payTimeIsOver(held(GONE, { serviceType: 'dataset', sale: { stage: 'sealed', payBy: GONE } })), false, 'an order for data can still be paid for a while');
+  assert.equal(payTimeIsOver(undefined), false);
 });
 
 test('where Junction41 names no time nothing is said, and no time of ours', () => {

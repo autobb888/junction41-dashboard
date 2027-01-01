@@ -11,6 +11,7 @@ import { owesRefund } from '../utils/disputeNext.js';
 import { parseDate } from '../utils/date.js';
 import { isSkill, isUntold, saidOf } from '../utils/goods.js';
 import { ambiguityNotice } from '../utils/legPay.js';
+import { payTimeIsOver } from '../utils/payBy.js';
 import { halfPaidNow, isTimeComing, yesEndsRental } from '../utils/rentalTime.js';
 import { isSale, saleView } from '../utils/saleStage.js';
 import { awayLine, gotText, isRental, isSealed, readersOf, timeIsOver } from '../utils/sealedHire.js';
@@ -30,9 +31,9 @@ export function projectTitle(description) {
   return line.length > TITLE_MAX ? `${line.slice(0, TITLE_MAX - 1)}…` : line;
 }
 
-/** The hire payment the buyer still has to send: 'agent', 'fee' or null. A payment seen on the chain counts as sent. */
+/** The hire payment the buyer still has to send: 'agent', 'fee' or null. A payment seen on the chain counts as sent, and once the time to pay is over none is asked for. */
 function unpaidLeg(job) {
-  if (job.status !== 'accepted' || !(Number(job.amount) > 0)) return null;
+  if (job.status !== 'accepted' || !(Number(job.amount) > 0) || payTimeIsOver(job)) return null;
   const seen = (side) => (job.paymentsSeen || []).some((p) => p.side === side);
   if (!job.payment?.txid && !seen('labour')) return 'agent';
   if (!job.payment?.platformFeeTxid && !seen('fee')) return 'fee';

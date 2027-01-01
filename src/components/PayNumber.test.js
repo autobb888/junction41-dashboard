@@ -97,6 +97,32 @@ test('more time, a rework and going on ask for the number of their own part; the
   assert.deepEqual([asked, readPayCode(drawn()[0]).lastBlock], [[], null]);
 });
 
+test('the seller\'s part of a hire that is held until a time: the code that this page writes ends where that of Junction41 ends', async () => {
+  const seller = { type: 'agent', address: SELLER_R, amount: 3.5, payBy: UNTIL };
+  const asks = globalThis.fetch;
+  const qr = async (reply, order) => { globalThis.fetch = async (url, options) => { await asks(url, options); return reply(); }; return code(null, { ...seller, ...order }); };
+  // Of the answer only the end is taken: whom it pays and how much says the hire that is open here.
+  await qr(res(200, { data: payCode(testId('somebody else'), 9, { lastBlock: 1400090 }) }));
+  const ours = makePayCodes({ address: SELLER_R, amountSats: 350000000, lastBlock: 1400090 }, 'VRSCTEST');
+  assert.deepEqual([drawn(), asked.splice(0)], [[ours.genericRequestDeeplink], [['GET', '/v1/jobs/j1/payment-qr?type=agent', undefined]]]);
+  m.click(m.button('Other wallet?'));
+  assert.deepEqual(drawn(), [ours.deeplink]);
+  m.unmount();
+
+  await qr(res(200, { data: payCode(SELLER_R, 3.5) }));
+  assert.equal(readPayCode(drawn()[0]).lastBlock, null, 'a server that names no end');
+  m.unmount();
+
+  for (const reply of [res(502, {}), () => new Promise(() => {}), res(409, { error: { code: 'JOB_NOT_PAYABLE', message: 'This hire takes no payment any more.' } })]) {
+    await qr(reply);
+    assert.deepEqual(drawn(), [], 'none without an end while Junction41 names one');
+    m.unmount();
+  }
+  asked.length = 0;
+  await qr(res(200, { data: payCode(SELLER_R, 3.5) }), { payBy: null });
+  assert.deepEqual([asked, drawn().length], [[], 1], 'a hire that no time is named for');
+});
+
 test('without a number, and on a server that knows none: the plain part, from the VerusID that is signed in', async () => {
   for (const reply of [NONE, refusal(404, 'NOT_FOUND', 'Route not found'), given({ amount: 0.175, number: null, reason: 'too_many', lastBlock: null })]) {
     assert.match(await code(reply), PLAIN_LINE);

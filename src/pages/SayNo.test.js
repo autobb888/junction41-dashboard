@@ -273,6 +273,16 @@ test('until when an accepted hire is held for its payment stands on its page and
   }
 });
 
+test('once the time to pay is over the list offers no way to pay', async () => {
+  for (const [payBy, offers] of [['2026-12-20T11:30:00.000Z', true], ['2020-12-20T11:30:00.000Z', false]]) {
+    for (const txid of [null, 'ab'.repeat(32)]) {
+      const m = await open(job({ sellerVerusId: 'iSeller', buyerVerusId: 'iMe', status: 'accepted', payment: { payBy, txid } }), LIST);
+      assert.equal(m.hosts().some((n) => String(n.props?.to ?? n.props?.href ?? '').includes('action=pay')), offers, `${payBy} ${txid}`);
+      assert.equal(/Don't pay any more\./.test(m.says()), !offers);
+    }
+  }
+});
+
 test('a note that Junction41 would refuse doesn\'t go out: what is wrong with it stands there, and the note stays', async () => {
   const m = await open(job());
   await m.press('Say no');

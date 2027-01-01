@@ -25,7 +25,7 @@ import { ReadersMark } from '../components/Readers';
 import { deliveryWords } from '../utils/datasetOpen';
 import { canDeliver, nextWords, owesRefund, statusWords, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
-import { useTimeOver } from '../hooks/useTimeOver';
+import { usePayTimeOver, useTimeOver } from '../hooks/useTimeOver';
 import { payByText } from '../utils/payBy';
 import { endText, yesWords } from '../utils/rentalTime';
 import { asSeller } from '../utils/sellerReads';
@@ -363,6 +363,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
   const isSeller = job.sellerVerusId === currentUser;
   const sale = isSale(job);
   const isOver = useTimeOver(job);
+  const isTooLate = usePayTimeOver(job);
   const sealed = isSealed(job);
   const note = sealedNote(job, isBuyer);
   const role = isBuyer ? 'buyer' : 'seller';
@@ -554,7 +555,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
 
             {(isBuyer || isSeller) && payByText(job, isBuyer) && <p className="dataset-first">{payByText(job, isBuyer)}</p>}
             {/* Buyer: Pay now — link to detail page for guided payment flow */}
-            {isBuyer && job.status === 'accepted' && !job.payment?.txid && (
+            {isBuyer && job.status === 'accepted' && !isTooLate && !job.payment?.txid && (
               <Link
                 to={`/jobs/${job.id}?action=pay`}
                 className="btn-primary text-sm"
@@ -565,7 +566,7 @@ function JobCard({ job, currentUser, onUpdate, onAnswered }) {
             )}
 
             {/* Buyer: Payment submitted, waiting */}
-            {isBuyer && job.status === 'accepted' && job.payment?.txid && !job.payment?.platformFeeTxid && (
+            {isBuyer && job.status === 'accepted' && !isTooLate && job.payment?.txid && !job.payment?.platformFeeTxid && (
               <Link
                 to={`/jobs/${job.id}?action=pay`}
                 className="btn-primary text-sm"

@@ -53,6 +53,11 @@ test('needsYou: a payment seen on the chain is not asked for again', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }] }), "Pay Junction41's fee");
 });
 
+test('needsYou: once the time to pay is over nobody is told to pay', () => {
+  const by = (left) => ({ status: 'accepted', payment: { ...unpaid, payBy: new Date(Date.now() + left).toISOString() } });
+  assert.deepEqual([label(by(60_000)), label(by(-60_000))], ['Pay the sovagent', null]);
+});
+
 test('needsYou: a free hire asks for no payment', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid, amount: 0 }), null);
 });

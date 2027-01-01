@@ -612,6 +612,34 @@ test('the hire itself, a panel that stands open while its part is recorded: it a
   }
 });
 
+test('the time to pay for the hire is over: no button and no code for it any more, and the page says so by itself', async () => {
+  route(/\/payment-qr\?/, QR);
+  const at = (left, over) => job({ status: 'accepted', payment: { verified: false, payBy: new Date(Date.now() + left).toISOString() }, ...over });
+  const pays = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim()).filter((t) => /pay|scan/i.test(t));
+  const isOver = /The time to pay was over on [^.]*, so this hire ends by itself\. Don't pay any more\./;
+  for (const [name, press] of Object.entries({ closed: [], 'both codes': ['Scan QR to Pay'], 'by hand': ['Scan QR to Pay', /Enter txids manually/], 'one command': ['Pay All in One TX'] })) {
+    const m = await mountActions({ job: at(400) });
+    for (const button of press) { m.click(m.button(button)); await flush(); }
+    if (press.length === 0) assert.equal(pays(m).length, 2);
+    else assert.ok(codesOn(m) > 0 || m.hosts().some((n) => n.type === 'input'), name);
+    assert.doesNotMatch(m.text(), isOver);
+    await sleep(450);
+    await flush();
+    assert.deepEqual([...isOffered(m), pays(m)], [0, false, 0, []], name);
+    assert.match(m.text(), isOver, name);
+  }
+  for (const over of [seenOn('hire:j1', 'labour'), seenOn('hire:j1', 'fee')]) {
+    const m = await mountActions({ job: at(-1000, over) });
+    assert.deepEqual(pays(m), []);
+    assert.doesNotMatch(m.text(), /is left|now pay/, 'nobody is told to pay the other part');
+  }
+  const both = await mountActions({ job: at(-1000, seenOn('hire:j1', 'labour', 'fee')) });
+  assert.match(both.text(), /Both payments are on their way/);
+  assert.doesNotMatch(both.text(), isOver);
+  const opened = await mountActions({ job: at(-1000), autoOpenPayment: true });
+  assert.equal(codesOn(opened), 0, 'nor does it open by itself');
+});
+
 test('a part that was seen and then counted never shows its code in between, whichever answer comes first', async () => {
   const clock = globalThis.setInterval;
   const ticks = [];

@@ -34,7 +34,7 @@ import { amountText, coinsText } from '../utils/currency';
 import { MOST } from '../utils/ruleNumbers';
 import MoreTokens from './MoreTokens';
 import { reworkPayment, isReworkExtension, reworkStatusText, REWORK_COPY } from '../utils/reworkInvoice';
-import { extensionLegState, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
+import { extensionLegState, isComing, reactivationLegState, ambiguityNotice, theirUnclearNotice, extraPaymentNotice, strandedNotices, missingLeg, missingLegText, openFromRecorded, LEG_COPY, legFee, legTotal, legKey, NOTHING_LEFT, seenForLeg, seenText, twoCodesText } from '../utils/legPay';
 import { canDeliver, isOwnComplaint, owesRefund, refundState, workIsLate } from '../utils/disputeNext';
 import { DISPUTE_UNREAD, fetchDispute } from '../utils/readDispute';
 import { isSale } from '../utils/saleStage';
@@ -46,8 +46,8 @@ import { signMessageCommand, opResultCommand } from '../utils/shellQuote';
 import { signsSteps, yesToAsk } from '../utils/signedSteps';
 import { signer, useAskForTime } from '../hooks/useAskForTime';
 import { usePaidParts } from '../hooks/usePaidParts';
-import { useTimeOver } from '../hooks/useTimeOver';
-import { payByText } from '../utils/payBy';
+import { usePayTimeOver, useTimeOver } from '../hooks/useTimeOver';
+import { payByOf, payByText } from '../utils/payBy';
 import { endText, halfPaidNow, lastNotAdded, stillToPay, yesWords } from '../utils/rentalTime';
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -127,7 +127,7 @@ function PayBothPanel({ job, onUpdate, onCancel, onManual }) {
       {unknown && !isPaid && <AddressUnknown />}
 
       <PartToPay title={`1. ${upperFirst(payee)} — ${job.amount} ${job.currency}`} side="agent" isHere={recorded.agent} seen={seen.agent}>
-        {!unknown && <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} watch={false} />}
+        {!unknown && <PaymentQR jobId={job.id} type="agent" address={payTo(job).agent} amount={job.amount} currency={job.currency} payBy={payByOf(job)} watch={false} />}
       </PartToPay>
       <PartToPay title={`2. Junction41's fee — ${coinsText(feeAmount)} ${job.currency}`} side="fee" isHere={recorded.fee} seen={seen.fee}>
         {!unknown && <PaymentQR jobId={job.id} type="fee" address={payTo(job).fee} amount={feeAmount} currency={job.currency} watch={false} />}
@@ -643,7 +643,10 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   const payee = payeeOf(job);
   /** The payment of the hire itself: what was seen and waits for its confirmations, and what is neither seen nor on record. Only that is asked for. */
   const seen = seenForLeg(job, legKey(job.id));
-  const owes = { agent: !job.payment?.txid && !seen.agent, fee: !job.payment?.platformFeeTxid && !seen.fee };
+  const isTooLate = usePayTimeOver(job); // to pay for it: nothing more is asked for
+  const owes = { agent: !isTooLate && !job.payment?.txid && !seen.agent, fee: !isTooLate && !job.payment?.platformFeeTxid && !seen.fee };
+  const comes = { agent: isComing(seen.agent), fee: isComing(seen.fee) };
+  const areBothHere = Boolean((job.payment?.txid || comes.agent) && (job.payment?.platformFeeTxid || comes.fee));
   /** Parts of that payment which stand in place of a panel for them: nobody is asked for what is on its way. */
   const seenIn = { txid: [seen.agent], 'fee-txid': [seen.fee], 'combined-txid': [seen.agent, seen.fee] }[signPanel?.type]?.find(Boolean);
   /** The same for what is on record: once it counts, it isn't among the seen ones any more. */
@@ -739,12 +742,12 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
     }
   }
 
-  // Paid, and the work has started: a panel that asked for the payment would ask again, and it stands where the next step belongs.
+  // Paid, and the work has started: a panel that asked for the payment would ask again, and it stands where the next step belongs. Or the time to pay is over.
   useEffect(() => {
-    if (job.status === 'accepted' || payAgain || !PAYING.includes(signPanel?.type)) return;
+    if ((job.status === 'accepted' && !isTooLate) || payAgain || !PAYING.includes(signPanel?.type)) return;
     setSignPanel(null);
     setSignatureInput('');
-  }, [job.status, payAgain, signPanel?.type]);
+  }, [job.status, isTooLate, payAgain, signPanel?.type]);
 
   // The same for more time once a dispute is open or the hire is over: what is paid for it then buys nothing.
   useEffect(() => {
@@ -1019,9 +1022,9 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
         {isBuyer && job.status === 'accepted' && job.payment?.txid && job.payment?.platformFeeTxid && (
           <span className="text-yellow-400 text-sm">⏳ Both payments submitted — verifying...</span>
         )}
-        {isBuyer && job.status === 'accepted' && !signPanel && (seen.agent || seen.fee) && (owes.agent || owes.fee
-          ? <span role="status" className="text-amber-400 text-sm">{`We see your payment. Only ${owes.fee ? "Junction41's fee" : `the payment to ${payee}`} is left.`}</span>
-          : <span role="status" className="text-amber-400 text-sm">{ON_THEIR_WAY}</span>)}
+        {isBuyer && job.status === 'accepted' && !signPanel && (comes.agent || comes.fee) && (areBothHere || owes.agent || owes.fee) && (
+          <span role="status" className="text-amber-400 text-sm">{areBothHere ? ON_THEIR_WAY : `We see your payment. Only ${owes.fee ? "Junction41's fee" : `the payment to ${payee}`} is left.`}</span>
+        )}
         {isBuyer && job.status === 'accepted' && job.payment?.txid && owes.fee && (
           <span className="text-green-400 text-sm">✓ Payment to {payee} submitted — now pay Junction41's fee</span>
         )}
@@ -1343,6 +1346,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
             address={payTo(job).agent}
             amount={job.amount}
             currency={job.currency}
+            payBy={payByOf(job)}
             onTxDetected={(txid, t) => {
               if (t === 'agent') setSignatureInput(txid);
             }}
