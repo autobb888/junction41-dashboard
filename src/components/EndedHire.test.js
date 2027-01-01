@@ -203,6 +203,19 @@ test('declined, and a payment came all the same: it is owed back, and nobody is 
   assert.doesNotMatch(m.text(), /Don't pay|too late/);
 });
 
+test('of a computer and of a model there is a seller, and no sovagent that is paid', async () => {
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    answers[BOTH] = refuse(400, 'INVALID_PAYMENT');
+    answers[PAY] = refuse(400, 'INVALID_PAYMENT');
+    await show(unpaid({ serviceType }));
+    assert.match(m.text(), /The seller accepted this hire.*owed back to you by the seller/);
+    await send();
+    assert.match(m.text(), /doesn't pay the seller for this hire/);
+    assert.doesNotMatch(m.text(), /sovagent/);
+    m.unmount();
+  }
+});
+
 test('declined: the seller sees what the buyer reads, their own note, and a payment that is to go back', async () => {
   await show(declined(), false);
   assert.match(m.text(), /^\s*You said no to this hire\. There is nothing left for you to do\. The buyer reads: The seller has no time for this now\. Try again later, or look for another seller\. You wrote: Back on Monday, don't wait/);

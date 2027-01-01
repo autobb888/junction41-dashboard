@@ -123,3 +123,18 @@ test('a rented computer in the list: what the yes does stands there first, and i
   const work = await mountList('delivered');
   assert.doesNotMatch(work.text(), /rental/);
 });
+
+test('the time to complain is over: the list offers the yes and no dispute, and says so', async () => {
+  const buttons = (m) => m.hosts().filter((n) => n.type === 'button').map((n) => m.textOf(n).trim());
+  for (const serviceType of ['gpu-rental', 'agent']) {
+    for (const [left, isOver] of [[-60_000, true], [60_000, false]]) {
+      routes = [];
+      const m = await mountList('delivered', { serviceType, reviewWindowExpiresAt: new Date(Date.now() + left).toISOString() });
+      assert.equal(buttons(m).includes('Dispute'), !isOver, `${serviceType} ${left}`);
+      assert.ok(buttons(m).includes('Confirm Complete'));
+      assert.equal(/The time is over\. If you do nothing, this hire ends by itself\./.test(m.text()), isOver);
+      if (isOver) assert.doesNotMatch(m.text(), /Your yes ends the rental/);
+      m.unmount();
+    }
+  }
+});

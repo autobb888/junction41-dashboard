@@ -26,6 +26,11 @@ test('more time is offered for a sealed rental that runs, and it is delivered fo
   assert.ok(!names({ ...here, status: 'delivered' }).includes('time'));
 });
 
+test('once the time to complain is over, neither a dispute nor more time is offered, and the yes still is', () => {
+  const over = { sealed: true, isWritable: true, status: 'delivered', isOver: true };
+  for (const isRental of [true, false]) assert.deepEqual(['confirm', 'time', 'dispute'].filter((name) => names({ ...over, isRental }).includes(name)), ['confirm']);
+});
+
 test('pay is there while a payment waits, whichever payment it is', () => {
   for (const label of ['Pay the sovagent', "Pay Junction41's fee", 'Pay again', 'Pay for more time', 'Pay for the rework', 'Finish paying for more time']) {
     assert.equal(names({ status: 'accepted', needs: { label } })[0], 'pay', label);

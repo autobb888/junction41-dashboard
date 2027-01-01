@@ -13,12 +13,13 @@ import { PausedContext } from '../context/PausedContext';
 import { hireWords, isAlarm, waitWords } from '../hires/words';
 import { isWritable, talkOf, whyNotWritable } from '../hires/talk';
 import { useMessageFiles } from '../hooks/useMessageFiles';
+import { useTimeOver } from '../hooks/useTimeOver';
 import { canWrite, chatIsLive } from '../utils/chatReconnect';
 import { isDatasetHire } from '../utils/datasetOpen';
 import { areAllowed } from '../utils/helpers';
 import { extensionAwaitingBanner, paymentBanner } from '../utils/paymentState';
 import { isSale, saleView } from '../utils/saleStage';
-import { isRental, isSealed } from '../utils/sealedHire';
+import { isRental, isRented, isSealed } from '../utils/sealedHire';
 import { workIsLate } from '../utils/disputeNext';
 import { settling } from '../utils/settling';
 import { commandsFor } from './commands';
@@ -33,10 +34,11 @@ import { useSellerName } from './useSellerName';
 import { waitingOn } from './waiting';
 import Working from './Working';
 
-function composerHint(status, name, attached, sale) {
-  if (attached > 0 && canWrite(status)) return `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?`;
+/** `isWork`: nobody is told what to do who sells data, a computer or the use of a model. */
+function composerHint(status, name, attached, sale, isWork) {
+  if (attached > 0 && canWrite(status)) return isWork ? `What should ${name} do with ${attached > 1 ? 'these' : 'this'}?` : `Write to ${name} about ${attached > 1 ? 'these' : 'this'}`;
   if (status === 'paused') return 'Paused. Resume it to write again.';
-  if (chatIsLive(status)) return sale ? `Write to ${name}` : `Tell ${name} what to do`;
+  if (chatIsLive(status)) return isWork ? `Tell ${name} what to do` : `Write to ${name}`;
   return sale && !sale.over ? 'No messages now.' : 'This hire has ended.';
 }
 
@@ -105,6 +107,7 @@ export default function ProjectStream({ session, chat: given, job, project, user
   const canWriteHere = isWritable(hire);
   const hasHelpers = isOpenHere && areAllowed(job);
   const sale = isOrder ? saleView(job) : null;
+  const isOver = useTimeOver(job);
   const settles = settling(job, user?.verusId, session.dispute);
   const needs = project.needs ?? (chat.budgetPayment ? { label: 'Pay for the extra budget' } : null);
   const waiting = waitingOn({ messages, read: chat.messagesRead, receipts: readReceipts, me: user?.verusId, job, status, needs });
@@ -175,8 +178,8 @@ export default function ProjectStream({ session, chat: given, job, project, user
         {hire && <FileOnItsWay {...hire} />}
         {!closed && (!sealed || canWriteHere) && <Working name={seller} connected={chat.connected} writing={Boolean(typingUser)} waiting={waiting} />}
         <Prompt
-          chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, seller, attached, sale)}
-          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute), isRental: isRental(job) })} onCommand={onCommand}
+          chat={chat} disabled={closed || (sealed && !canWriteHere)} note={sealed && !closed ? whyNotWritable(hire) : null} draft={draft} onDraft={onDraft} placeholder={composerHint(status, seller, attached, sale, !sale && !isRented(job))}
+          commands={commandsFor({ status, needs, canReview, dataset: isDatasetHire(job), choices: sale?.choices, sale: job.sale, sealed, isWritable: !sealed || canWriteHere, isLate: workIsLate(job, session.dispute), isRental: isRental(job), isOver })} onCommand={onCommand}
         >
           <Cost project={project} />
           {!sale && <JobSessionLine job={job} onRefresh={unseen ? undefined : session.refresh} />}

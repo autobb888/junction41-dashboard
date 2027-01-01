@@ -4,7 +4,7 @@ import { fetchBody, jsonBody, PRESS_LIMIT_MS } from '../utils/fetchWithin';
 import { isTxid } from '../utils/legPay';
 import { owedParts } from '../utils/moneyBack';
 import { endedUnpaid, takesLatePayment } from '../utils/paymentState';
-import { payeeUnnamed, upperFirst } from '../utils/payee';
+import { payeeUnnamedOf, sellerText, upperFirst } from '../utils/payee';
 import { shown } from '../utils/visibleText';
 import MoneyBack from './MoneyBack';
 import PriceBack from './PriceBack';
@@ -18,8 +18,8 @@ function refusal({ code, status, says }, job) {
     case 'SENDER_MISMATCH': return "This payment wasn't sent by the identity that made this hire, so it doesn't count for it.";
     case 'TX_PREDATES_JOB': return "This payment is older than this hire, so it can't be for it.";
     case 'TXID_ALREADY_USED': return 'This payment is on record for something else already, and a payment counts only once.';
-    case 'INVALID_PAYMENT': return `This payment doesn't pay ${payeeUnnamed(job.runBy)} for this hire. If it paid only Junction41's fee, contact support to get it back.`;
-    case 'INSUFFICIENT_PAYMENT': return `This payment is less than the price of ${job.amount} ${job.currency}, so it isn't put on record. Ask ${payeeUnnamed(job.runBy)} to send the money back.`;
+    case 'INVALID_PAYMENT': return `This payment doesn't pay ${payeeUnnamedOf(job)} for this hire. If it paid only Junction41's fee, contact support to get it back.`;
+    case 'INSUFFICIENT_PAYMENT': return `This payment is less than the price of ${job.amount} ${job.currency}, so it isn't put on record. Ask ${payeeUnnamedOf(job)} to send the money back.`;
     case 'JOB_NOT_PAYABLE':
     case 'PAYMENT_ALREADY_RECORDED': return 'Junction41 takes no payment for this hire any more. It may have one on record already.';
     default:
@@ -70,7 +70,7 @@ function ReportLate({ job, onTaken, onUpdate }) {
 
   return (
     <form onSubmit={send}>
-      <p>{`Report the payment here, so that it is owed back to you by ${payeeUnnamed(job.runBy)}.`}</p>
+      <p>{`Report the payment here, so that it is owed back to you by ${payeeUnnamedOf(job)}.`}</p>
       <label htmlFor={id}>Transaction number</label>
       <input id={id} className="dataset-field" value={txid} onChange={(e) => setTxid(e.target.value)} placeholder="From your wallet" autoComplete="off" autoCapitalize="off" spellCheck={false} />
       <button type="submit" className="btn-secondary text-sm" aria-disabled={answer?.busy || undefined}>Report the payment</button>
@@ -94,7 +94,7 @@ function whyBack(job, payment, unpaid) {
   if (unpaid) return 'It came too late for this hire. ';
   if (!isDeclined(job) || payment.sellerRefund?.status !== 'owed') return '';
   const hours = job.terms?.refundHours;
-  return `The seller said no to this hire, so ${job.runBy ? `${payeeUnnamed(job.runBy)} owes` : 'they owe'} you the whole price back${hours ? `, within ${hours} hours once your payment is confirmed` : ''}. `;
+  return `The seller said no to this hire, so ${job.runBy ? `${payeeUnnamedOf(job)} owes` : 'they owe'} you the whole price back${hours ? `, within ${hours} hours once your payment is confirmed` : ''}. `;
 }
 
 function ForBuyer({ job, unpaid, onUpdate }) {
@@ -108,7 +108,7 @@ function ForBuyer({ job, unpaid, onUpdate }) {
     <>
       {declined && <WhyDeclined declined={declined} buyer />}
       {declined && !payment?.txid && <p>Don&apos;t pay for it any more, also not with a code that you still have.</p>}
-      {unpaid && <p>The sovagent accepted this hire, but no confirmed payment for it came in time. So it has ended. Don&apos;t pay for it any more, also not with a code that you still have.</p>}
+      {unpaid && <p>{`${upperFirst(sellerText(job))} accepted this hire, but no confirmed payment for it came in time. So it has ended. Don't pay for it any more, also not with a code that you still have.`}</p>}
       {(back || payment?.txid) && <p role="status">{`${payment.txid ? `Junction41 has your payment on record. ${whyBack(job, payment, unpaid)}` : ''}${back ?? ''}`.trim()}</p>}
       {payment?.txid && !payment.platformFeeTxid && !hasFeeBack && <p>Did you also pay Junction41&apos;s fee, in a payment of its own? Contact support to get it back.</p>}
       {!payment?.txid && takesLatePayment(job) && (unpaid
@@ -129,7 +129,7 @@ function whyEnded(job, unpaid) {
 function ForSeller({ job, unpaid, onUpdate }) {
   const why = whyEnded(job, unpaid);
   const refund = job.payment?.sellerRefund;
-  const then = refund?.status === 'refunded' ? `${job.runBy ? `${upperFirst(payeeUnnamed(job.runBy))} has` : 'You have'} returned the payment that came for it.`
+  const then = refund?.status === 'refunded' ? `${job.runBy ? `${upperFirst(payeeUnnamedOf(job))} has` : 'You have'} returned the payment that came for it.`
     : why && !job.payment?.txid ? 'There is nothing left for you to do.' : null;
   return (
     <>

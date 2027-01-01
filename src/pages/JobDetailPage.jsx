@@ -18,6 +18,7 @@ import { accountText, brandPath } from '../utils/brands';
 import { canLeaveReview, isNegativeJobOutcome, offersReview } from '../utils/jobReview';
 import { datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
 import { shownStatus } from '../utils/declined';
+import { acceptText } from '../utils/acceptText';
 import { statusWords } from '../utils/disputeNext';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { owedParts } from '../utils/moneyBack';
@@ -34,7 +35,7 @@ import JobSessionLine from '../components/JobSessionLine';
 import AuthenticityCard from '../components/AuthenticityCard';
 import StrongLanguage from '../components/StrongLanguage';
 import { isSale, saleTimes } from '../utils/saleStage';
-import { isSealed } from '../utils/sealedHire';
+import { isRental, isSealed } from '../utils/sealedHire';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import WarningBadge from '../components/WarningBadge';
 
@@ -196,7 +197,8 @@ export default function JobDetailPage({ buyerInSwam = false }) {
       )}
 
       {/* Waiting for agent — shown when buyer is waiting for acceptance */}
-      {isBuyer && !sale && job.status === 'requested' && (() => {
+      {isBuyer && isRental(job) && job.status === 'requested' && <p className="card text-sm" style={{ padding: '20px 24px' }}>{acceptText(job)}</p>}
+      {isBuyer && !sale && !isRental(job) && job.status === 'requested' && (() => {
         const lastSeen = job.seller?.lastSeenAt;
         const seenAgo = secondsAgo(lastSeen);
         const isOnline = seenAgo !== null && seenAgo < 60;

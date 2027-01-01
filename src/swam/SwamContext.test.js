@@ -355,7 +355,7 @@ test('a rented computer whose time runs out while the page is open: that it wait
     const reads = urls.length;
     now += 21;
     for (let i = 0; i < 50 && !needs('soon'); i++) await new Promise((r) => real(r, 10));
-    assert.deepEqual([needs('soon'), needs('later')], ['Confirm or dispute the delivery', null]);
+    assert.deepEqual([needs('soon'), needs('later')], ['Accept what you got', null]);
     assert.equal(urls.length, reads);
     // A clock of a browser counts no further than 2^31 - 1 ms, and takes more for nothing at all.
     assert.ok(waits.some((ms) => ms > DAY) && waits.every((ms) => ms <= 2_147_483_647), waits.join());

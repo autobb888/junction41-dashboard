@@ -2,7 +2,7 @@
 // the backend returns the same shape with children, and the screen does not change.
 import { shouldAutoOpenReview } from '../utils/jobReview.js';
 import { canPayAgain, pausedSessionPanel } from '../utils/paymentState.js';
-import { payeeUnnamed } from '../utils/payee.js';
+import { payeeUnnamedOf } from '../utils/payee.js';
 import { reworkPayment } from '../utils/reworkInvoice.js';
 import { datasetQuestionText, hireWords } from '../utils/datasetAnswer.js';
 import { deliveryWords } from '../utils/datasetOpen.js';
@@ -12,7 +12,7 @@ import { parseDate } from '../utils/date.js';
 import { isSkill, isUntold, saidOf } from '../utils/goods.js';
 import { ambiguityNotice, halfPaidExtensions } from '../utils/legPay.js';
 import { isSale, saleView } from '../utils/saleStage.js';
-import { awayLine, isRental, isSealed, readersOf } from '../utils/sealedHire.js';
+import { awayLine, gotText, isRental, isSealed, readersOf, timeIsOver } from '../utils/sealedHire.js';
 
 const KINDS = { dataset: 'data', 'gpu-rental': 'compute', 'api-endpoint': 'model' };
 const FINISHED = ['completed', 'resolved', 'resolved_rejected'];
@@ -60,11 +60,13 @@ export function needsYou(job, { budgetRequests = [], isPriceAsked = false, exten
 function needsLabel(job, { budgetRequests, isPriceAsked, extensionRequests, extensionsToPay, disputeAction, isLate, datasetAnswer }) {
   if (isSale(job)) return saleView(job).needs;
   const leg = unpaidLeg(job);
-  if (leg === 'agent') return `Pay ${payeeUnnamed(job.runBy)}`;
+  if (leg === 'agent') return `Pay ${payeeUnnamedOf(job)}`;
   if (leg === 'fee') return "Pay Junction41's fee";
   if (canPayAgain(job) && !job.payment?.awaitingConfirmation) return 'Pay again';
   // A computer that runs waits for no yes: that would end it.
-  if (job.status === 'delivered' && !(runsUntil(job) > Date.now())) return deliveryWords(job, datasetAnswer)?.label ?? 'Confirm or dispute the delivery';
+  if (job.status === 'delivered' && !(runsUntil(job) > Date.now())) {
+    return deliveryWords(job, datasetAnswer)?.label ?? (timeIsOver(job) ? `Accept ${gotText(job)}` : 'Confirm or dispute the delivery');
+  }
   const rework = reworkPayment(job, true);
   if (rework && (rework.payAgent || rework.payFee)) return 'Pay for the rework';
   if (pausedSessionPanel(job)) return 'Resume the session';
@@ -151,7 +153,7 @@ export function projectFromJob(given, extra = {}) {
       record: {
         jobId: job.id,
         jobHash: job.jobHash ?? null,
-        payee: payeeUnnamed(job.runBy),
+        payee: payeeUnnamedOf(job),
         agentTxid: job.payment?.txid ?? null,
         feeTxid: job.payment?.platformFeeTxid ?? null,
       },

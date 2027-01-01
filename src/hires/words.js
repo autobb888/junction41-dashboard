@@ -144,6 +144,7 @@ const WORDS = {
   // A rented computer
   HIRE_ACCESS_FORM: "The seller's last message about the way into the computer isn't written as it has to be, so this page can't show how to get in, and doesn't show an older way. Ask the seller to send it again. If it doesn't come, open a dispute.",
   COMPUTE_EDGE_NOT_OPEN: "The computer can't be reached through Junction41 at the moment. The seller's program opens the way once the computer runs, and again after a break. Ask again in a moment.",
+  COMPUTE_EDGE_SELLER_AWAY: "The seller's computer hasn't answered for some minutes. This page goes on asking by itself. Write to the seller in the chat. If it stays like this, open a dispute while the rented time runs.",
   // The work
   DELIVERY_NONE: 'Nothing was delivered yet.',
   DELIVERY_MISSING: "Junction41 says that the work was delivered, but the seller's words with it aren't here. Don't accept it. Ask the seller to send it again, or open a dispute.",

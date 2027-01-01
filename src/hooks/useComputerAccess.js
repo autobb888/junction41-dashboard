@@ -4,7 +4,8 @@ import { useHireFailed } from './useHireFailed';
 
 const AGAIN_MS = 10_000;
 const LOOKING = { is: 'looking' };
-const NOT_OPEN = 'COMPUTE_EDGE_NOT_OPEN';
+/** No way there now, and none for so long that the seller's program must be away: both end by themselves once it is back. */
+const NO_WAY = ['COMPUTE_EDGE_NOT_OPEN', 'COMPUTE_EDGE_SELLER_AWAY'];
 
 /**
  * The way into a rented computer, out of the seller's sealed messages (src/hires/access.js). `hire`: what useSealedHire gives of one that is open.
@@ -36,8 +37,9 @@ export function useComputerAccess(job, hire) {
   }, [job.id, sent, isTaken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const code = state.problem?.code;
-  const isDisputed = code === NOT_OPEN && !['in_progress', 'delivered'].includes(job.status);
-  const isWaiting = code === NOT_OPEN && !isDisputed;
+  const hasNoWay = NO_WAY.includes(code);
+  const isDisputed = hasNoWay && !['in_progress', 'delivered'].includes(job.status);
+  const isWaiting = hasNoWay && !isDisputed;
   useEffect(() => {
     if (!isWaiting) return undefined;
     const timer = setInterval(() => { if (document.visibilityState === 'visible') look(false); }, AGAIN_MS);

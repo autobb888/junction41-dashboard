@@ -113,7 +113,7 @@ test('nothing of a sealed hire asks for words, and what works without them stays
   const m = await open(sealedJob({ seller }));
   const all = buttons(m);
   for (const gone of ['Request Extension', 'Send', 'Mark Delivered', 'Reject Delivery', 'attach']) assert.doesNotMatch(all, new RegExp(gone), gone);
-  for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Nudge the sovagent', 'Dispute']) assert.match(all, new RegExp(stays), stays);
+  for (const stays of ['Confirm Complete', 'Confirm with Verus Mobile', 'End Session Early', 'Call the sovagent', 'Dispute']) assert.match(all, new RegExp(stays), stays);
   assert.ok(!m.find((n) => n.type === 'textarea'));
   assert.doesNotMatch(said(m), /JAILBOX|JailBox/);
   assert.match(said(m), /More time and sending a delivery back need words, so they aren't done here/);
@@ -379,4 +379,12 @@ test('both sides read that helpers were allowed, and for how much; where they we
     assert.match(lost, /Helpers allowed: yes/);
     assert.doesNotMatch(lost, /undefined|null|at most/);
   }
+});
+
+test('ordered and not accepted yet: of a computer it may be rented out, and the order can be taken back', async () => {
+  const waits = async (over) => said(await open(sealedJob({ status: 'requested', seller: { lastSeenAt: new Date(Date.now() - 5_000).toISOString() }, payment: { txid: null }, ...over })));
+  const computer = await waits({ serviceType: 'gpu-rental' });
+  assert.match(computer, /Waiting for the seller to accept\. If all of their computers are rented out, your order waits until one is free\. Nothing is paid yet, and you can cancel the order\./);
+  assert.doesNotMatch(computer, /should answer shortly|sovagent is online/);
+  assert.match(await waits({}), /it should answer shortly/);
 });

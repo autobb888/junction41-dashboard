@@ -1,6 +1,7 @@
 import { useContext, useState, useEffect } from 'react';
 import { AlertTriangle, MessageSquare, RefreshCw, DollarSign, X, CheckCircle, Clock } from 'lucide-react';
 import ResolvedId from './ResolvedId';
+import { sellerText } from '../utils/payee';
 import ShownLines from './ShownLines';
 import { useAuth } from '../context/AuthContext';
 import { HireContext } from '../context/HireContext';
@@ -64,7 +65,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
   const isPending = dispute.action === 'pending';
   const isRework = dispute.action === 'rework' && !sale;
   const isSeller = Boolean(user?.verusId) && job?.sellerVerusId === user.verusId;
-  const step = sale ? disputeStep(job, dispute, isSeller) : { waiting: isSeller ? 'Waiting for your answer…' : 'Waiting for the sovagent to answer…' };
+  const step = sale ? disputeStep(job, dispute, isSeller) : { waiting: isSeller ? 'Waiting for your answer…' : `Waiting for ${sellerText(job)} to answer…` };
   const money = refundState(job, dispute);
   const isUnsent = money === 'agreed' || money === 'owed';
   const isResolved = dispute.resolved_at && !isUnsent;
@@ -101,7 +102,7 @@ export default function DisputeTimeline({ titled = true, jobId, job, onLoaded, v
                 <span className="text-[10px] text-gray-500">by</span>
                 {byJunction41(dispute) ? <span className="text-[10px] text-gray-300">Junction41</span> : <ResolvedId address={dispute.raised_by} size="xs" />}
               </div>
-              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? 'This job was paid, and the sovagent never started on it.' : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) && !byJunction41(dispute) ? sealedWords : dispute.reason}</p>
+              <p className="text-gray-300 text-xs leading-relaxed">{neverStarted ? `This job was paid, and ${sellerText(job)} never started on it.` : job?.textsRemovedAt ? TEXTS_REMOVED : isSealed(job) && !byJunction41(dispute) ? sealedWords : dispute.reason}</p>
             </div>
           </div>
         </div>

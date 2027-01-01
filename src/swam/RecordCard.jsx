@@ -13,13 +13,15 @@ import WorkspacePanel from '../components/WorkspacePanel';
 import { HireContext } from '../context/HireContext';
 import { hireWords as problemWords } from '../hires/words';
 import { boughtWords, datasetAnswerText, datasetQuestionText, hireWords } from '../utils/datasetAnswer';
-import { secondsAgo, shortTime } from '../utils/date';
+import { shortTime } from '../utils/date';
 import { deliveryWords } from '../utils/datasetOpen';
 import { isDeclined } from '../utils/declined';
 import { endedUnpaid } from '../utils/paymentState';
-import { payeeUnnamed } from '../utils/payee';
+import { payeeUnnamedOf } from '../utils/payee';
+import { acceptText } from '../utils/acceptText';
 import { isSale, saleView } from '../utils/saleStage';
 import { isRental, isSealed } from '../utils/sealedHire';
+import { useTimeOver } from '../hooks/useTimeOver';
 import { clockClosed, SESSION_ENDED_MESSAGE } from '../utils/sessionLength';
 import { TEXTS_REMOVED } from '../utils/textsRemoved';
 import { linesShown } from '../utils/visibleText';
@@ -28,23 +30,15 @@ import { Typed } from './Turn';
 import { useSellerName } from './useSellerName';
 import WarningBadge from '../components/WarningBadge';
 
-/** Is the sovagent there to accept the hire? */
-function acceptText(lastSeenAt) {
-  const ago = secondsAgo(lastSeenAt);
-  if (ago === null) return 'Waiting for it to accept. It has not been online yet.';
-  if (ago < 60) return 'Waiting for it to accept. It is online.';
-  const span = ago < 3600 ? `${Math.floor(ago / 60)} min` : ago < 86400 ? `${Math.floor(ago / 3600)} h` : `${Math.floor(ago / 86400)} days`;
-  return `Waiting for it to accept. Last seen ${span} ago.`;
-}
-
 function SellerName({ node, onLookInside }) {
   const seller = useSellerName(node);
   return <><button type="button" className="swam-name" onClick={() => onLookInside?.(node.id)}>{seller}</button><WarningBadge account={node.verusId} name={seller} /></>;
 }
 
-function paidText({ payment: { txid, platformFeeTxid }, runBy }) {
+function paidText(job) {
+  const { txid, platformFeeTxid } = job.payment;
   if (txid && platformFeeTxid) return '';
-  return txid ? `${payeeUnnamed(runBy)} but not Junction41's fee` : `Junction41's fee but not ${payeeUnnamed(runBy)}`;
+  return txid ? `${payeeUnnamedOf(job)} but not Junction41's fee` : `Junction41's fee but not ${payeeUnnamedOf(job)}`;
 }
 
 /** The small steps of a hire: what each says in a fold, and its rows when the fold is open. */
@@ -52,7 +46,7 @@ const SMALL = {
   accepted: { said: () => 'accepted', rows: (job, at) => [['Accepted', shortTime(at)]] },
   paid: {
     said: (job) => `paid ${paidText(job)}`.trim(),
-    rows: ({ payment: { txid, platformFeeTxid }, runBy }) => [txid && [`Paid ${payeeUnnamed(runBy)}`, txid], platformFeeTxid && ["Paid Junction41's fee", platformFeeTxid]].filter(Boolean),
+    rows: (job) => [job.payment.txid && [`Paid ${payeeUnnamedOf(job)}`, job.payment.txid], job.payment.platformFeeTxid && ["Paid Junction41's fee", job.payment.platformFeeTxid]].filter(Boolean),
   },
   started: { said: () => 'started', rows: (job, at) => [['Started', shortTime(at)]] },
 };
@@ -81,6 +75,8 @@ function endWords(job) {
 
 /** A rented computer. The login of a sealed one is in the hire; Junction41 has only those of hires from before. */
 function Machine({ job, hire }) {
+  const isOver = useTimeOver(job);
+  if (isOver) return <Result>The rented time is over. The computer is gone.</Result>;
   if (!isSealed(job)) return <GpuRentalAccess jobId={job.id} />;
   if (hire?.is === 'open') return <ComputerAccess job={job} hire={hire} />;
   return <Result>{hire?.byProgram ? 'The program that made this hire has the way in.' : 'The way in is sealed. It stands here once this hire is open in this browser.'}</Result>;
@@ -110,12 +106,12 @@ const STEPS = {
         {job.textsRemovedAt && <Result>What you asked for and the conversation: {TEXTS_REMOVED}</Result>}
         {job.bountyId && <Result><Link to={`/bounties/${job.bountyId}`}>From bounty</Link></Result>}
         <HelpersAllowed job={job} className="swam-result" />
-        {job.status === 'requested' && !isSale(job) && <Result role="status">{acceptText(job.seller?.lastSeenAt)}</Result>}
+        {job.status === 'requested' && !isSale(job) && <Result role="status">{acceptText(job)}</Result>}
       </>
     ),
   }),
   accepted: ({ node, onLookInside }) => ({ verb: 'Accepted', what: <>by <SellerName node={node} onLookInside={onLookInside} /></> }),
-  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamed(job.runBy)} and Junction41's fee` }),
+  paid: ({ job }) => ({ verb: 'Paid', what: paidText(job) || `${payeeUnnamedOf(job)} and Junction41's fee` }),
   started: ({ job }) => ({ verb: 'Started', what: isRental(job) ? 'the computer' : 'the work' }),
   'more-time': ({ job, card: { extension: e } }) => ({
     verb: 'More time',

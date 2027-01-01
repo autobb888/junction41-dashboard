@@ -184,3 +184,12 @@ test('it is read again when the job moves on, and when something was done on thi
   assert.equal(reads, 3);
   assert.match(m.text(), /Resolved/);
 });
+
+test('a complaint about a rented computer waits for its seller', async () => {
+  const rented = { id: 'j1', status: 'disputed', serviceType: 'gpu-rental', buyerVerusId: 'iMe', sellerVerusId: 'iSeller', amount: 2, currency: 'VRSCTEST', delivery: null };
+  const say = async (over) => { dispute = over; return (await shown(rented)).text(); };
+  const words = await say(FILED);
+  assert.match(words, /Waiting for the seller to answer/);
+  assert.doesNotMatch(words, /sovagent/);
+  assert.doesNotMatch(await say({ ...FILED, reason_signature: 'system:attach-failed' }), /sovagent/);
+});

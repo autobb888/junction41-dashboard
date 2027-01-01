@@ -171,7 +171,6 @@ test('the yes to a rented computer is never one press: that it ends the rental i
 });
 
 test('while a computer runs nothing waits for its yes: the box is folded and the tab says nothing, until its time is over', async () => {
-  const CONFIRM = 'Confirm or dispute the delivery';
   const needs = () => globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs;
   const head = () => p.all((n) => n.type === 'button' && n.props['aria-controls'] === `actions-${p.hire.id}`)[0];
   const says = () => [p.m.textOf(head()).trim(), head().props['aria-expanded']];
@@ -188,8 +187,47 @@ test('while a computer runs nothing waits for its yes: the box is folded and the
   await news();
   assert.equal(needs(), null);
   await later(61_000);
-  assert.deepEqual([needs()?.label, says()], [CONFIRM, [CONFIRM, true]]);
-  assert.match(text(), /Review window: Expired/);
+  assert.deepEqual([needs()?.label, says()], ['Accept what you got', ['Accept what you got', true]]);
+});
+
+test('the rented time is over: the page says so by itself, the way in is gone, and only what Junction41 still takes is offered', async () => {
+  await rented('');
+  await p.seller.delivers(p.hire, await access());
+  p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() + 60_000).toISOString() };
+  await news();
+  const offered = () => p.all((n) => n.type === 'button' && !n.props['aria-controls']).map((n) => p.m.textOf(n).trim()).filter((t) => /^(Accept|Ask for|Open a dispute|Reject|Call)/.test(t));
+  const commands = () => { p.type('/', p.all((n) => n.type === 'textarea')[0]); return text(); };
+  assert.deepEqual(offered(), ['Accept what you got', 'Ask for more time', 'Open a dispute']);
+  assert.match(text(), /If something is wrong with it, write to the seller in the chat/);
+  await later(61_000);
+  assert.deepEqual(offered(), ['Accept what you got']);
+  assert.match(text(), /Your machine.*The rented time is over\. The computer is gone\./);
+  assert.match(text(), /The time is over\. If you do nothing, this hire ends by itself\./);
+  assert.doesNotMatch(text(), /box\.example\.org|Expired|Time left|Review window|open a dispute|The rented time is over.*The rented time is over/);
+  assert.doesNotMatch(commands(), /ask for more time|something is wrong/);
+  await press('Accept what you got');
+  assert.doesNotMatch(text(), YES_ENDS, 'there is no time left that it could end');
+});
+
+test('what somebody reads on a rental: it has a seller, and nobody is told what to do', async () => {
+  await rented('');
+  const words = () => `${text()} ${p.all((n) => n.type === 'textarea').map((n) => n.props.placeholder ?? '').join(' ')}`;
+  assert.match(words(), /Write to /);
+  assert.doesNotMatch(words(), /Tell .* what to do|[Pp]ay(ment to)? the sovagent|[Ll]abour|[Nn]udge|Call the/);
+  p.hire.view = { status: 'accepted', payment: { ...(await p.view()).payment, txid: null, platformFeeTxid: null, verified: false } };
+  await news();
+  assert.equal(globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs.label, 'Pay the seller');
+  assert.doesNotMatch(words(), /the sovagent/);
+});
+
+test('ordered and not accepted yet: if all of the computers are rented out, the order waits, and the page says so', async () => {
+  await p.ordered({ kind: 'computer', text: '' });
+  const at = async (seconds) => { p.hire.view = { seller: { lastSeenAt: seconds === null ? null : new Date(Date.now() - seconds * 1000).toISOString() } }; await news(); return text(); };
+  const WAITS = "If all of their computers are rented out, your order waits until one is free\\. Nothing is paid yet, and you can cancel the order\\.";
+  assert.match(await at(10), new RegExp(`Waiting for the seller to accept\\. ${WAITS}`));
+  assert.match(await at(600), new RegExp(`Waiting for the seller to accept\\. Last seen 10 min ago\\. ${WAITS}`));
+  assert.doesNotMatch(text(), /It is online|Waiting for it/);
+  assert.ok(button('Cancel'));
 });
 
 test('while SovGuard is away the time of a computer stands still: the page says that once, and counts nothing down', async () => {
@@ -220,11 +258,15 @@ test('more time for a computer that runs: the way to it stands on its page, by t
   await p.server.phoneSigns('a buyer');
   await later(5_000);
   assert.match(text(), /You asked for more time, for 2 VRSCTEST\. The seller hasn't answered yet\./);
+  assert.doesNotMatch(text(), /Waiting for/, 'that is said already, and no message ends this wait');
   assert.match(text(), /Host ?box\.example\.org/, 'and the way in stays');
   agree(p.hire, 'time', p.hire.extensions[0].id);
   await later(10_000);
   assert.match(text(), /More time was agreed\. It counts once you pay 2 VRSCTEST/);
   assert.equal(globalThis.__swam.projects.find((one) => one.id === p.hire.id).needs.label, 'Pay for more time', 'the time runs out while it isn\'t paid');
+  Object.assign(p.hire.extensions[0], { status: 'paid', agentTxid: 'ab'.repeat(32), feeTxid: 'cd'.repeat(32) });
+  await later(10_000);
+  assert.doesNotMatch(text(), /Waiting for|once you pay/, 'it was answered and paid');
 });
 
 test('a computer that a program rented: its way in is with that program, and no page here will ever open it', async () => {
@@ -240,6 +282,47 @@ test('a computer that a program rented: its way in is with that program, and no 
   assert.doesNotMatch(text(), /once this hire is open in this browser/);
   assert.match(text(), YES_ENDS, 'the yes stands here too');
   assert.match(button('Confirm Complete').props.className, /btn-secondary/);
+});
+
+test('the seller is away for longer: the page says so and names what can be done, and goes on asking', async () => {
+  await rented();
+  await p.seller.delivers(p.hire, await access({ at: 'relay' }));
+  const attach = `POST /v1/jobs/${p.hire.id}/compute-edge/attach`;
+  p.server.change[attach] = () => ({ status: 409, body: { error: { code: 'COMPUTE_EDGE_SELLER_AWAY', message: 'x' } } });
+  await news();
+  const AWAY = /The seller's computer hasn't answered for some minutes\. This page goes on asking by itself\. Write to the seller in the chat\. If it stays like this, open a dispute while the rented time runs\./;
+  assert.match(text(), AWAY);
+  const before = attached();
+  await later(20_000);
+  assert.equal(attached(), before + 2);
+  assert.match(text(), AWAY);
+  p.server.change = {};
+  p.hire.relay = { token: 'ab'.repeat(32), host: 'relay.example.org', port: 40001, dial: 'tcp://relay.example.org:40001' };
+  await later(10_000);
+  assert.match(text(), /Host ?relay\.example\.org/);
+  assert.doesNotMatch(text(), AWAY);
+  p.server.change[attach] = () => ({ status: 409, body: { error: { code: 'COMPUTE_EDGE_SELLER_AWAY', message: 'x' } } });
+  p.hire.view = { status: 'disputed' };
+  await news();
+  await press('Look again');
+  assert.match(text(), /While a dispute is open, Junction41 gives no way to this computer\./);
+});
+
+test('the computer was offered again before that was over: no yes to it, and the no asks for money', async () => {
+  await rented();
+  await p.seller.delivers(p.hire, await access());
+  await news();
+  await press('Open a dispute');
+  await p.type('It stopped.', p.field('What is wrong?'));
+  await press('Go on with your phone');
+  await p.server.phoneSigns('a buyer');
+  await later(5_000);
+  await p.seller.answers(p.hire, { action: 'rework' });
+  await news();
+  assert.match(text(), /The seller offered to do it again\. What is rented can't be done again, so this offer can't be accepted\./);
+  assert.ok(!button('Say yes') && !button('Say no'));
+  await press('Ask for money back instead');
+  assert.equal(p.hire.dispute.action, 'pending');
 });
 
 test('in a dispute the way in stays, and through the relay it says why there is none', async () => {

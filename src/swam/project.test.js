@@ -40,6 +40,14 @@ test('needsYou: of a sovagent that somebody runs for its owner, the owner is pai
   assert.equal(projectFromJob(job()).root.record.payee, 'the sovagent');
 });
 
+test('needsYou: what is rented or bought has a seller, and only work has a sovagent', () => {
+  for (const serviceType of ['gpu-rental', 'api-endpoint']) {
+    assert.equal(label({ status: 'accepted', payment: unpaid, serviceType }), 'Pay the seller');
+    assert.equal(projectFromJob(job({ serviceType })).root.record.payee, 'the seller');
+  }
+  assert.equal(label({ status: 'accepted', payment: unpaid, serviceType: 'gpu-rental', runBy: RUN_BY }), 'Pay the owner of this sovagent');
+});
+
 test('needsYou: a payment seen on the chain is not asked for again', () => {
   assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }, { side: 'fee' }] }), null);
   assert.equal(label({ status: 'accepted', payment: unpaid, paymentsSeen: [{ side: 'labour' }] }), "Pay Junction41's fee");
@@ -69,15 +77,16 @@ test('needsYou: a rented computer is delivered for as long as it runs, so its ye
   assert.equal(label({ ...runs, status: 'paused', lifecycle: {} }), 'Resume the session');
   assert.equal(label({ ...runs, status: 'disputed' }, { disputeAction: 'rework' }), 'Answer the rework offer');
   assert.equal(projectFromJob(job({ ...runs, status: 'disputed' })).state, 'disputed');
-  // Its time is over: as with everything else.
-  for (const extra of [{}, { extensionRequests: 1 }]) assert.equal(label(isOver, extra), 'Confirm or dispute the delivery');
+  // Its time is over: nobody can complain any more.
+  for (const extra of [{}, { extensionRequests: 1 }]) assert.equal(label(isOver, extra), 'Accept what you got');
+  assert.equal(label({ ...isOver, serviceType: 'agent' }), 'Accept the work');
   assert.equal(projectFromJob(job(isOver)).state, 'needs-you');
   // Nothing says until when it runs.
   for (const reviewWindowExpiresAt of [null, undefined, 'soon']) assert.equal(label({ ...runs, reviewWindowExpiresAt }), 'Confirm or dispute the delivery');
   // While SovGuard is away the times of a hire stand still, and this one moves once it is back.
   const away = (since) => ({ v: 2, sovguard: { toBuyer: 'j41', toSeller: null }, sovguardAway: { since, last: null, movedSeconds: 0 } });
   assert.equal(label({ ...isOver, sealed: away(new Date(Date.now() - 60_000).toISOString()) }), null);
-  assert.equal(label({ ...isOver, sealed: away(null) }), 'Confirm or dispute the delivery');
+  assert.equal(label({ ...isOver, sealed: away(null) }), 'Accept what you got');
   // Nothing else has such a time.
   assert.equal(label({ ...runs, serviceType: 'agent' }), 'Confirm or dispute the delivery');
 });
@@ -138,7 +147,7 @@ test('a job is a project of one, hired by you', () => {
   assert.equal(p.createdAt, '2026-12-01T10:00:00Z');
   assert.deepEqual(p.root, {
     id: 'j1', kind: 'compute', verusId: 'iSeller', name: null, listing: 's1', dataset: null, talkable: false, state: 'working',
-    cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', payee: 'the sovagent', agentTxid: 't', feeTxid: 'f' },
+    cost: { amount: 2, currency: 'VRSC' }, record: { jobId: 'j1', jobHash: 'h1', payee: 'the seller', agentTxid: 't', feeTxid: 'f' },
     hiredBy: 'you', askedBy: 'you', views: [], children: [],
   });
   assert.equal(projectFromJob(job()).root.talkable, true);
