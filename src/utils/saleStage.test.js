@@ -8,6 +8,7 @@ import { installFakeTimers } from '../test-utils/mountHooks.js';
 import { RUN_BY } from '../test-utils/runBy.js';
 import { A_SKILL, at, BOUGHT_WHOLE, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { shortTime } from './date.js';
+import { EXTRA_PAYMENT_MESSAGE } from './legPay.js';
 import { confirmationsFor, isSale, SALE_WORDS, saleTimes, saleView, SKILL_WORDS } from './saleStage.js';
 
 let clock;
@@ -518,7 +519,7 @@ test('a payment seen while the order runs counts, so nothing of it comes back', 
 test('a payment that fits no order, or fits too many, goes to support with its transaction', () => {
   const stray = (reason) => ({ txid: OTHER_TX, legs: ['hire:j-sale'], reason });
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, [{ text: "A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction. Don't pay again before support has answered.", txids: [OTHER_TX] }]);
-  assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: 'A payment arrived for something that was paid already. Ask support to get it back, with this transaction.', txids: [OTHER_TX] }]);
+  assert.deepEqual(buyer('released', { paymentAmbiguities: [stray('extra')] }).money, [{ text: EXTRA_PAYMENT_MESSAGE, txids: [OTHER_TX] }]);
   assert.deepEqual(buyer('sealed', { paymentAmbiguities: [{ txid: 'no', reason: 'extra' }, null] }).money, []);
   assert.deepEqual(seller('sealed', { paymentAmbiguities: [stray('ambiguous')] }).money, []);
 });
@@ -530,7 +531,7 @@ test('what the seller owes goes through their dispatcher, and the fee is none of
   assert.equal(money(owed({ paymentConfirmed: false })), `The buyer paid 0.0214 VRSCTEST for this order, which is over. Once that is confirmed, ${RETURN}`);
   assert.deepEqual(owed({ status: 'refunded', refundTxid: OTHER_TX }).money, [{ text: 'You have sent 0.0214 VRSCTEST back to the buyer.', txids: [OTHER_TX] }]);
   const again = { txid: OTHER_TX, amount: 0.0214, status: 'owed', refundTxid: null, paymentConfirmed: true, message: 'm' };
-  assert.deepEqual(seller('released', { payment: { paidTwice: [{ ...again, part: 'seller' }, { ...again, part: 'fee' }] } }).money, [{ text: `The buyer paid you twice. You owe the buyer the second payment of 0.0214 VRSCTEST: ${RETURN}`, txids: [] }]);
+  assert.deepEqual(seller('released', { payment: { paidTwice: [{ ...again, part: 'seller' }, { ...again, part: 'fee' }] } }).money, [{ text: `The buyer paid you twice by mistake. You owe the buyer the second payment of 0.0214 VRSCTEST: ${RETURN}`, txids: [] }]);
   assert.deepEqual(seller('declined', { paymentsSeen: [seen('labour', 0, 1), seen('fee', 0, 1)] }).money, [{ text: `A payment to you was seen, with 0 of 1 confirmation, but the order is over. Once it's confirmed, ${RETURN}`, txids: [SELLER_TX] }]);
 });
 

@@ -6,7 +6,7 @@
 import { addAmounts, amountText } from './currency.js';
 import { hasPassed, shortTime } from './date.js';
 import { saidOf } from './goods.js';
-import { isOfSeller, isTxid, legKey, seenForLeg, unnumbered, wentToRevoked } from './legPay.js';
+import { EXTRA_PAYMENT_MESSAGE, isOfSeller, isTxid, legKey, seenForLeg, unnumbered, wentToRevoked } from './legPay.js';
 import { payeeUnnamed, upperFirst } from './payee.js';
 import { checkWords } from './saleCheck.js';
 
@@ -287,7 +287,7 @@ function moneyForBuyer(job, parts, { over, died }) {
   if (over && parts.fee && !platformFeeTxid) note(`Your payment of Junction41's fee was seen${progress(parts.fee)}, but the order is over. Once it's confirmed, Junction41 owes it back to you: ask support for it then, with this transaction.`, parts.fee.txid);
   const missing = !over && !(parts.agent && parts.fee);
   for (const { txid, reason } of straysOf(job, false)) {
-    note(reason === 'extra' ? 'A payment arrived for something that was paid already. Ask support to get it back, with this transaction.'
+    note(reason === 'extra' ? EXTRA_PAYMENT_MESSAGE
       : `A payment arrived, and Junction41 can't tell which order it was for. Ask support, with this transaction.${missing ? " Don't pay again before support has answered." : ''}`, txid);
   }
   return notes;
@@ -324,8 +324,8 @@ function moneyForSeller(job, parts, { over, died }) {
     if (revokedIn) {
       const came = `The buyer paid ${coins(amount)} to an address of yours that no longer counts: your VerusID was revoked in block ${revokedIn}.`;
       note(status === 'refunded' ? `${came} You have sent it back to the buyer.` : `${came} ${paymentConfirmed ? 'You owe it to the buyer: ' : 'Once the payment is confirmed, '}${REFUND_LIST}`, refundTxid);
-    } else if (status === 'refunded') note(`The buyer paid you twice. You have sent the second payment of ${coins(amount)} back to the buyer.`, refundTxid);
-    else note(`The buyer paid you twice. ${paymentConfirmed ? `You owe the buyer the second payment of ${coins(amount)}: ` : `Once the second payment of ${coins(amount)} is confirmed, `}${REFUND_LIST}`);
+    } else if (status === 'refunded') note(`The buyer paid you twice by mistake. You have sent the second payment of ${coins(amount)} back to the buyer.`, refundTxid);
+    else note(`The buyer paid you twice by mistake. ${paymentConfirmed ? `You owe the buyer the second payment of ${coins(amount)}: ` : `Once the second payment of ${coins(amount)} is confirmed, `}${REFUND_LIST}`);
   }
   for (const { sellerMessage, txid } of besideOf(job)) if (sellerMessage) note(sellerMessage, txid);
   if (over && parts.agent && !job.payment?.txid) note(`A payment to you was seen${progress(parts.agent)}, but the order is over. Once it's confirmed, ${REFUND_LIST}`, parts.agent.txid);

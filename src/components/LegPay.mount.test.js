@@ -274,13 +274,17 @@ test('M2 and I6: an extra payment and a stranded reactivation payment are shown 
     strandedReactivationPayments: [{ id: 'r9', paid: 2, agentTxid: T2, feeTxid: null, message: 'You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full. Contact support to get it back.' }],
   });
   const m = await mountActions({ job: j });
-  assert.match(m.text(), /We saw an extra payment for a part that was already paid\. It was not applied\./);
+  assert.match(m.text(), /A payment came a second time, for a part that was paid already\./);
   assert.doesNotMatch(m.text(), /couldn't tell which payment/, 'an extra payment is not an ambiguity');
   assert.match(m.text(), /You paid 2 VRSCTEST for a reactivation that was closed before it was paid in full\. Contact support to get it back\./);
   assert.match(m.text(), new RegExp(T1));
   assert.match(m.text(), new RegExp(T2));
   const seller = await mountActions({ job: { ...j, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' } });
-  assert.doesNotMatch(seller.text(), /extra payment|Contact support/);
+  assert.doesNotMatch(seller.text(), /second time|Contact support/);
+  for (const status of ['completed', 'cancelled']) {
+    const over = await mountActions({ job: job({ status, paymentAmbiguities: j.paymentAmbiguities }) });
+    assert.match(over.text(), /A payment came a second time.*a{64}/, `${status}: the payment can come when the hire is over`);
+  }
 });
 
 // ── What a hire offers, by who looks and when ───────────────────────────────────────────────────
@@ -583,8 +587,38 @@ test('job page: money for Junction41\'s part that counts for nothing is told unt
   const named = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, message: `0.05000123 VRSCTEST came for Junction41's part with payment ${T1}, and that part was paid already.` }] } }) });
   assert.match(named.text(), /came for Junction41's part, and that part was paid already\./);
   assert.equal(named.text().split(T1).length, 2, 'its number stands once, below the sentence');
-  const back = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, status: 'refunded', message: 'Junction41 returned this fee (transaction x).' }] } }) });
-  assert.equal(role(back, '0.05000123 VRSCTEST came for nothing. Junction41 returned this fee (transaction x).'), 'status');
+  const back = await mountActions({ job: job({ status: 'completed', payment: { paidTwice: [{ ...gone, status: 'refunded', refundTxid: T2, message: `Junction41 returned this fee (transaction ${T2}).` }] } }) });
+  assert.equal(role(back, '0.05000123 VRSCTEST came for nothing. Junction41 returned this fee.'), 'status');
+  assert.equal(back.text().split(T2).length, 2, 'the number of the refund, below it');
+});
+
+test('job page: what the seller was paid a second time is told to the buyer, on a hire that runs and on one that is over, and to nobody else', async () => {
+  const again = { txid: T1, part: 'seller', leg: 'ext:e1', legId: `hire:j1:again:${T1}`, amount: 2, status: 'owed', refundTxid: null, paymentConfirmed: true,
+    message: `You paid the seller 2 VRSCTEST for more time or work in this hire a second time, with transaction ${T1}. Only the seller can send it back.` };
+  for (const status of ['in_progress', 'completed', 'cancelled']) {
+    const m = await mountActions({ job: job({ status, payment: { paidTwice: [again] } }) });
+    assert.match(m.text(), /You paid the seller 2 VRSCTEST for more time or work in this hire a second time\. Only the seller can send it back\./, status);
+    assert.equal(m.text().split(T1).length, 2, status);
+  }
+  const seller = await mountActions({ job: job({ payment: { paidTwice: [again] }, buyerVerusId: 'iOther', sellerVerusId: 'iBuyer' }) });
+  assert.doesNotMatch(seller.text(), /a second time/);
+});
+
+test('the time of a rented computer runs out while more of it is being paid: its codes and the command go, and a payment from before can still be named', async () => {
+  route(/\/payment-qr\?/, QR);
+  route(/extension-invoice/, ok(INVOICE));
+  const half = { extensionsAwaitingConfirmation: [{ extensionId: 'e1', amount: 2, legsRecorded: { agent: true, fee: false } }] };
+  const rented = (left, more) => job({ status: 'delivered', serviceType: 'gpu-rental', reviewWindowExpiresAt: new Date(Date.now() + left).toISOString(), ...half, ...more });
+  const m = await mountActions({ job: rented(60_000) });
+  m.click(m.button("Pay Junction41's fee"));
+  await flush();
+  assert.equal(m.hosts().filter((n) => n.props['data-qr']).length, 1);
+  assert.doesNotMatch(m.text(), /no more time can be paid for/);
+  m.rerender({ job: rented(-1_000), onUpdate() {} });
+  await flush();
+  assert.equal(m.hosts().filter((n) => n.props['data-qr']).length, 0);
+  assert.match(m.text(), /The time of this rental is over, so no more time can be paid for\. If you have paid one part of it already, that goes back to you\./);
+  assert.ok(input(m, 'leg-fee-txid') ?? m.find((n) => n.type === 'input'), 'one from before the end can be named');
 });
 
 test('A-I3 chat: an extension approved from the session-ending bar shows the invoice amounts too, never "undefined"', async () => {

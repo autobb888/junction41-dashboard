@@ -856,9 +856,20 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
   // same tree, so the panel keeps its state; every other block here is keyed to an earlier status).
   // Final fix wave (lane A I-2): money the buyer paid that was not applied (a part-paid top-up or a closed reactivation
   // whose job moved on) is still shown on a finished job, where it most often happens.
-  const strandedOnly = isBuyer && strandedNotices(job).length > 0 ? (
+  const extra = isBuyer ? extraPaymentNotice(job) : null;
+  // Fix round 1 (M2): a second payment for a part already paid (the same QR scanned twice). Not applied.
+  const cameAgain = extra && (
+    <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
+      <p className="text-amber-400 text-xs mb-1">{extra.message}</p>
+      {extra.txids.map((t) => (
+        <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
+      ))}
+    </div>
+  );
+  const strandedOnly = isBuyer && (extra || strandedNotices(job).length > 0) ? (
     <div>
       {strandedNotices(job).map((n) => <StrandedNotice key={n.id} notice={n} />)}
+      {cameAgain}
     </div>
   ) : null;
   if (job.status === 'cancelled' || (job.status === 'completed' && signPanel?.type !== 'complete-phone' && !steps.isReviewGoing)) return strandedOnly;
@@ -1144,15 +1155,7 @@ function WorkActions({ job, away, onUpdate, autoOpenPayment, onAutoOpenConsumed,
       {isBuyer && strandedNotices(job).map((n) => <StrandedNotice key={n.id} notice={n} />)}
       {notAdded && <p role="status" className="text-amber-400 text-xs mb-3">{`${notAdded.amount} ${job.currency} for more time: ${notAdded.text}`}</p>}
 
-      {/* Fix round 1 (M2): a second payment for a part already paid (the same QR scanned twice). Not applied. */}
-      {isBuyer && extraPaymentNotice(job) && (
-        <div className="p-3 rounded-lg mb-3" role="alert" style={{ background: 'rgba(251, 191, 36, 0.1)', border: '1px solid rgba(251, 191, 36, 0.3)' }}>
-          <p className="text-amber-400 text-xs mb-1">{extraPaymentNotice(job).message}</p>
-          {extraPaymentNotice(job).txids.map((t) => (
-            <p key={t} className="text-xs font-mono break-all" style={{ color: 'var(--text-secondary)' }}>{t}</p>
-          ))}
-        </div>
-      )}
+      {cameAgain}
 
       {/* Follow-up Task 8: a payment the watcher could not bind to one open payment. It never guesses. */}
       {unclear.map(({ message, txids }) => (

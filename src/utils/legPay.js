@@ -23,8 +23,8 @@ export const LEG_COPY = {
   moreThanOne: 'More than one extension is waiting for payment. Open the one you are paying from its own button.',
 };
 
-/** Fix round 1 (M2): the backend saw a second payment for a part that was already paid (the same QR scanned twice). */
-export const EXTRA_PAYMENT_MESSAGE = 'We saw an extra payment for a part that was already paid. It was not applied. Contact support to get it back.';
+/** Fix round 1 (M2): the backend saw a second payment for a part that was already paid (the same QR scanned twice). Once it is deep enough in the chain it stands in paidTwice. */
+export const EXTRA_PAYMENT_MESSAGE = 'A payment came a second time, for a part that was paid already. It counts for nothing, and it goes back to you once it is confirmed enough. Then this page says who sends it.';
 
 /** The platform fee of a leg, as the server's code asks for it (backend: wallet-requests/hire-invoice.ts). Other answers round it their own way. */
 export const legFee = (amount) => +(Number(amount) * FEE_RATE).toFixed(8);
@@ -91,6 +91,8 @@ export function reactivationLegState(job) {
 
 /** Is this one of the refunds that the seller has sent, and no payment of the buyer? `a`: one of paymentAmbiguities. */
 export const isOfSeller = (a) => (a.legs ?? []).some((leg) => /^s?refund:/.test(leg));
+const paidTwiceOf = (job) => (Array.isArray(job?.payment?.paidTwice) ? job.payment.paidTwice : []).filter(Boolean);
+
 /** The transactions that the watcher could not bind (the job view's paymentAmbiguities): those that the seller sent, or the buyer's. */
 const unclearOf = (job, seller) => (Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities : [])
   .filter((a) => a && isTxid(a.txid) && a.reason !== 'extra' && isOfSeller(a) === seller).map((a) => a.txid);
@@ -121,7 +123,8 @@ export const wayText = ({ confirmations, required }) => `${confirmations > 0 ? `
 
 /** Fix round 1 (M2): the notice for an extra payment (paymentAmbiguities with reason 'extra'), or null. */
 export function extraPaymentNotice(job) {
-  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason === 'extra') : [];
+  const filed = paidTwiceOf(job).map((p) => p.txid);
+  const list = Array.isArray(job?.paymentAmbiguities) ? job.paymentAmbiguities.filter((a) => a && isTxid(a.txid) && a.reason === 'extra' && !filed.includes(a.txid)) : [];
   if (list.length === 0) return null;
   return { message: EXTRA_PAYMENT_MESSAGE, txids: list.map((a) => a.txid) };
 }
@@ -179,8 +182,28 @@ export const wentToRevoked = ({ amount, revokedIn }, currency, runBy) => `You pa
 export const STRANDED_RETURN_FALLBACK = "The sovagent's part is returned by the sovagent and Junction41's fee by Junction41. The transactions are listed below.";
 const strandedReturn = (runBy) => (runBy ? `What you paid to ${payeeUnnamed(runBy)} comes back from them, and Junction41's fee from Junction41. The transactions are listed below.` : STRANDED_RETURN_FALLBACK);
 
-/** Its number stands below the sentence, where it has room, so it doesn't stand in the sentence too. */
-export const unnumbered = (message, txid) => (isTxid(txid) ? message.replaceAll(` with payment ${txid}`, '').replaceAll(` ${txid}`, '') : message);
+/** The numbers stand below the sentence, where they have room, so they don't stand in the sentence too. */
+export const unnumbered = (message, ...txids) => txids.filter((t) => isTxid(t))
+  .reduce((text, txid) => [`, with transaction ${txid}`, ` (transaction ${txid})`, ` with payment ${txid}`, ` ${txid}`].reduce((rest, words) => rest.replaceAll(words, ''), text), message);
+
+/**
+ * What came for a part of this hire and counts for nothing, one of the job view's paidTwice: for a part that was paid already, too late, or to an address that
+ * doesn't count any more. In the words of the server, with the number of the payment below them, or that of the refund once it is sent.
+ */
+function cameForNothing(job, p) {
+  const isDone = p.status === 'refunded';
+  const words = String(p.message ?? '');
+  const sum = `${amountText(p.amount)} ${job.currency ?? ''}`;
+  // A sentence that names the payment says what came; one about the refund alone doesn't.
+  const came = p.revokedIn ? wentToRevoked(p, job.currency, job.runBy) : isTxid(p.txid) && words.includes(p.txid) ? ''
+    : p.part === 'fee' ? `${sum} came for nothing.` : `You paid ${payeeUnnamed(job.runBy, 'the seller')} ${sum} for nothing.`;
+  return {
+    id: p.part === 'fee' ? `${p.legId ?? 'fee'} ${p.txid}` : p.legId ?? p.txid,
+    message: `${came} ${words ? unnumbered(words, p.txid, p.refundTxid) : strandedReturn(job.runBy)}`.trim(),
+    txids: [isDone && isTxid(p.refundTxid) ? p.refundTxid : p.txid].filter((t) => isTxid(t)),
+    ...(isDone && { isDone }),
+  };
+}
 
 export function strandedNotices(job) {
   const list = Array.isArray(job?.strandedReactivationPayments) ? job.strandedReactivationPayments : [];
@@ -197,19 +220,8 @@ export function strandedNotices(job) {
     message: s.message || `You paid ${s.paid} ${job?.currency ?? ''} toward a top-up that can no longer be finished because the job moved on. It was not applied. ${strandedReturn(job.runBy)}`,
     txids: [s.agentTxid, s.feeTxid].filter((t) => isTxid(t)),
   }));
-  const again = job?.payment?.paidTwice;
-  const revoked = (Array.isArray(again) && !job.sale ? again : []) // an order for data says it in its own card (saleStage.js)
-    .filter((p) => p?.revokedIn).map((p) => ({
-    id: p.legId ?? p.txid,
-    message: `${wentToRevoked(p, job.currency, job.runBy)} ${p.message || strandedReturn(job.runBy)}`,
-    txids: [p.txid].filter((t) => isTxid(t)),
-  }));
-  // What came for Junction41's part by the amount that only this part had, and counts for nothing: too late, twice, or beside something else in one payment.
-  const forNothing = (Array.isArray(again) && !job.sale ? again : []).filter((p) => p?.part === 'fee' && p.legId).map((p) => {
-    const isDone = p.status === 'refunded';
-    return { id: `${p.legId} ${p.txid}`, message: `${isDone ? `${amountText(p.amount)} ${job.currency ?? ''} came for nothing. ` : ''}${unnumbered(String(p.message ?? ''), p.txid)}`, txids: [p.txid].filter((t) => isTxid(t)), ...(isDone && { isDone }) };
-  });
-  return [...react, ...ext, ...revoked, ...forNothing];
+  const forNothing = job?.sale ? [] : paidTwiceOf(job).map((p) => cameForNothing(job, p)); // an order for data says it in its own card (saleStage.js)
+  return [...react, ...ext, ...forNothing];
 }
 
 /**

@@ -5,7 +5,7 @@ import PayItBack from './PayItBack';
 
 const LOOK_MS = 30_000;
 const LISTED = <code>j41-dispatcher refunds list</code>;
-const WHY = { paid_twice: 'They paid the same thing twice.', address_revoked: 'They paid to an address of yours that no longer counted.' };
+const WHY = { paid_twice: 'They paid twice by mistake, so this is no fault of yours. If it was meant for something else, the two of you can say so in the chat.', address_revoked: 'They paid to an address of yours that no longer counted.' };
 
 function OneBack({ leg, job, isRead, onDone }) {
   const isHeld = Boolean(leg.claimId); // a dispatcher has it in its list

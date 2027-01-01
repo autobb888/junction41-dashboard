@@ -9,6 +9,7 @@ import { codeOf } from '../test-utils/payCodes.js';
 import { at, EVERY_STAGE, FEE_TX, NOW, OTHER_TX, PAID, saleJob, seen, SELLER_TX } from '../test-utils/saleJobs.js';
 import { projectFromJob } from '../swam/project.js';
 import { shortTime } from '../utils/date.js';
+import { EXTRA_PAYMENT_MESSAGE } from '../utils/legPay.js';
 
 const none = 'export default function Stub() { return null; }';
 const STUBS = {
@@ -80,7 +81,7 @@ const STRAY = `A payment arrived, and Junction41 can't tell which order it was f
 const WAIT = `${STRAY} Don't pay again before support has answered. Transaction ${OTHER_TX}`;
 const little = { payment: { underpaid: [{ txid: OTHER_TX, part: 'seller', amount: 0.01, message: 'Too little, to the buyer.', sellerMessage: 'Too little, to the seller.' }] } };
 const QUEUE = "it is in your dispatcher's refund list. Send it from there (j41-dispatcher refunds approve), not by hand.";
-const SECOND = `The buyer paid you twice. Once the second payment of 0.0214 VRSCTEST is confirmed, ${QUEUE}`;
+const SECOND = `The buyer paid you twice by mistake. Once the second payment of 0.0214 VRSCTEST is confirmed, ${QUEUE}`;
 
 // [what it is, the order, the buyer's page, the seller's]. A page: its name, what it says, and (left out: none) the notes about
 // money, the buttons, and whether a code is there without a press.
@@ -155,7 +156,7 @@ const STATES = [
       { title: theirs, money: SECOND }]),
   ['the seller paid twice, and the order is over', saleJob('closed', { payment: { ...PAID, ...twice(true) } }),
     { title: 'Ended unpaid', money: `You paid the seller twice. The second payment, 0.0214 VRSCTEST, comes back to you from the seller, once they have approved it. You don't have to do anything. Transaction ${OTHER_TX}` },
-    { title: 'Ended unpaid', money: `The buyer paid you twice. You owe the buyer the second payment of 0.0214 VRSCTEST: ${QUEUE}` }],
+    { title: 'Ended unpaid', money: `The buyer paid you twice by mistake. You owe the buyer the second payment of 0.0214 VRSCTEST: ${QUEUE}` }],
 
   // A part that isn't paid in full doesn't count, so it is asked for as before. But nobody says that no payment has been seen.
   ['too little, before the data is ready', saleJob('hired', little),
@@ -197,7 +198,7 @@ const STATES = [
     { title: 'Declined' },
     { title: 'Declined', money: `A payment of yours arrived, and Junction41 can't tell what it was for. Don't send it again: ask support, with this transaction. Transaction ${OTHER_TX}` }],
   ['one for a part that is paid already', saleJob('sealed', { ...stray(['hire:j-sale'], 'extra'), payment: { platformFeeTxid: FEE_TX } }),
-    { title: 'Ready to pay', money: `A payment arrived for something that was paid already. Ask support to get it back, with this transaction. Transaction ${OTHER_TX}`, code: true },
+    { title: 'Ready to pay', money: `${EXTRA_PAYMENT_MESSAGE} Transaction ${OTHER_TX}`, code: true },
     { title: 'Waiting for the payment' }],
 ];
 

@@ -117,7 +117,7 @@ test('fix round 1: missing leg, half-paid extensions, extra and stranded notices
   assert.deepEqual(m.strandedNotices({}), []);
   // Paid to an address that no longer counts: not paid twice, and what became of it is the server's own message.
   const back = { txid: 'e'.repeat(64), part: 'seller', legId: 'hire2:x', amount: 5, status: 'owed', message: 'It comes back.', revokedIn: 1400001 };
-  const job2 = { currency: 'VRSCTEST', payment: { paidTwice: [back, { ...back, revokedIn: undefined }] } };
+  const job2 = { currency: 'VRSCTEST', payment: { paidTwice: [back] } };
   assert.deepEqual(m.strandedNotices(job2), [{ id: 'hire2:x', message: "You paid 5 VRSCTEST to an address that no longer counts: the seller's VerusID was revoked in block 1400001, before your payment was in a block. So it doesn't count here. It comes back.", txids: ['e'.repeat(64)] }]);
   assert.deepEqual(m.strandedNotices({ ...job2, sale: { stage: 'sealed' } }), [], 'the card of the order says it');
 });
@@ -127,15 +127,42 @@ test('what came for a part of Junction41 and counted for nothing: each with the 
   const [late, twice] = ['a', 'b'].map((c) => c.repeat(64));
   const fee = { part: 'fee', status: 'owed', refundTxid: null, paymentConfirmed: null };
   const job = { id: 'j1', currency: 'VRSCTEST', payment: { paidTwice: [
-    { ...fee, txid: late, legId: 'hire:j1', amount: 0.05000123, message: "That part can't be paid any more. Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while." },
+    { ...fee, txid: late, legId: 'hire:j1', amount: 0.05000123, message: `0.05000123 VRSCTEST came for Junction41's part with payment ${late}, and that part can't be paid any more. Junction41 sends it back to your VerusID.` },
     { ...fee, txid: twice, legId: 'ext:e1', amount: 0.01000007, status: 'refunded', refundTxid: 'c'.repeat(64), message: `Junction41 returned this fee (transaction ${'c'.repeat(64)}).` },
-    { ...fee, txid: twice, legId: null, amount: 1, message: 'The second fee of an order for data: its own card says it.' },
+    { ...fee, txid: twice, legId: null, amount: 1, message: 'It comes back.' },
   ] } };
   assert.deepEqual(m.strandedNotices(job), [
-    { id: `hire:j1 ${late}`, message: "That part can't be paid any more. Junction41 sends it back to your VerusID. A person does that by hand, so it can take a while.", txids: [late] },
-    { id: `ext:e1 ${twice}`, message: `0.01000007 VRSCTEST came for nothing. Junction41 returned this fee (transaction ${'c'.repeat(64)}).`, txids: [twice], isDone: true },
+    { id: `hire:j1 ${late}`, message: "0.05000123 VRSCTEST came for Junction41's part, and that part can't be paid any more. Junction41 sends it back to your VerusID.", txids: [late] },
+    { id: `ext:e1 ${twice}`, message: '0.01000007 VRSCTEST came for nothing. Junction41 returned this fee.', txids: ['c'.repeat(64)], isDone: true },
+    { id: `fee ${twice}`, message: '1 VRSCTEST came for nothing. It comes back.', txids: [twice] },
   ]);
   assert.deepEqual(m.strandedNotices({ ...job, sale: { stage: 'sealed' } }), []);
+});
+
+test('what the seller was paid a second time: the sentence of the server, and the number of the payment below it, or that of the refund', async () => {
+  const m = await import('./legPay.js');
+  const [paid, sent] = ['a', 'b'].map((c) => c.repeat(64));
+  const again = { txid: paid, part: 'seller', leg: 'hire:j1', legId: `hire:j1:again:${paid}`, amount: 5, status: 'owed', refundTxid: null, paymentConfirmed: true,
+    message: `You paid the seller 5 VRSCTEST for this hire a second time, with transaction ${paid}. Only the seller can send it back.` };
+  const told = (over, job) => m.strandedNotices({ currency: 'VRSCTEST', payment: { paidTwice: [{ ...again, ...over }] }, ...job });
+  assert.deepEqual(told(), [{ id: again.legId, message: 'You paid the seller 5 VRSCTEST for this hire a second time. Only the seller can send it back.', txids: [paid] }]);
+  const back = { status: 'refunded', refundTxid: sent, message: `The sovagent refunded its part (transaction ${sent}).` };
+  assert.deepEqual(told(back), [{ id: again.legId, message: 'You paid the seller 5 VRSCTEST for nothing. The sovagent refunded its part.', txids: [sent], isDone: true }]);
+  assert.match(told({ message: undefined })[0].message, /^You paid the seller 5 VRSCTEST for nothing\. The sovagent's part is returned by the sovagent/, 'a server that says nothing of it');
+  assert.match(told({ message: undefined }, { runBy: { ownerName: 'mia@' } })[0].message, /^You paid the owner of this sovagent 5 VRSCTEST for nothing\./);
+  assert.deepEqual(told({ ...back, revokedIn: 9 })[0].txids, [sent]);
+  assert.deepEqual(told({}, { sale: { stage: 'released' } }), []);
+});
+
+test('a payment that came a second time, until it is confirmed enough: it counts for nothing and goes back, and nobody has to ask support', async () => {
+  const m = await import('./legPay.js');
+  const txid = 'a'.repeat(64);
+  const job = { paymentAmbiguities: [{ txid, legs: ['hire:j1'], reason: 'extra' }] };
+  const { message, txids } = m.extraPaymentNotice(job);
+  assert.deepEqual(txids, [txid]);
+  assert.match(message, /a second time.*counts for nothing.*goes back to you once it is confirmed enough/);
+  assert.doesNotMatch(message, /support/i);
+  assert.equal(m.extraPaymentNotice({ ...job, payment: { paidTwice: [{ txid, part: 'seller' }] } }), null, 'it stands with what goes back by now');
 });
 
 test('a hosted hire: what is still needed, and what comes back, names the owner', async () => {

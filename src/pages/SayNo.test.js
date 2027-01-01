@@ -186,7 +186,7 @@ test('a hire that goes on, and a payment that came for nothing beside it: the se
   legs = [{ ...LEG, legId: `hire:j1:again:${'cd'.repeat(32)}`, why: 'paid_twice', amount: 0.5 }];
   const twice = (part) => ({ status: 'in_progress', payment: { txid: 'aa', platformFeeTxid: 'bb', verified: true, paidTwice: [{ txid: 'cd'.repeat(32), part, legId: legs[0].legId, amount: 0.5, status: 'owed', paymentConfirmed: true }] } });
   const m = await open(job(twice('seller')));
-  assert.match(m.says(), /Money that goes back to the buyer 0\.5 VRSC back to the buyer\. They paid the same thing twice\. If you run a dispatcher/);
+  assert.match(m.says(), /Money that goes back to the buyer 0\.5 VRSC back to the buyer\. They paid twice by mistake, so this is no fault of yours\. If it was meant for something else, the two of you can say so in the chat\. If you run a dispatcher/);
   assert.ok(m.has('Pay it back'));
   for (const [why, hire] of [
     ['the fee is Junction41\'s', job(twice('fee'))], ['the owner\'s', job({ ...twice('seller'), runBy: { host: 'iMe' } })],
