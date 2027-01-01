@@ -312,7 +312,11 @@ test('the time to complain is over: no dispute, and what is still taken stays', 
   assert.match(rental.text(), /The time is over\. If you do nothing, this hire ends by itself\./);
   assert.doesNotMatch(rental.text(), /If you end the rental now|open a dispute/);
   const half = { extensionsAwaitingConfirmation: [{ extensionId: 'e1', amount: 2, status: 'approved', legsRecorded: { agent: true, fee: false } }] };
-  const coming = await mountActions({ job: job({ ...over, ...half, serviceType: 'gpu-rental' }) });
+  const halfPaid = await mountActions({ job: job({ ...over, ...half, serviceType: 'gpu-rental' }) });
+  assert.deepEqual(offered(halfPaid), ['Confirm Complete', 'Confirm with Verus Mobile'], 'no time comes of one part, and no money is asked for any more');
+  assert.match(halfPaid.text(), /The time is over\. If you do nothing, this hire ends by itself\./);
+  const whole = { extensionsAwaitingConfirmation: [{ ...half.extensionsAwaitingConfirmation[0], legsRecorded: { agent: true, fee: true } }] };
+  const coming = await mountActions({ job: job({ ...over, ...whole, serviceType: 'gpu-rental' }) });
   assert.deepEqual(offered(coming), ['End the rental now', 'End it with Verus Mobile'], 'and no money is asked for any more');
   assert.match(coming.text(), /If you end the rental now.*Your payment for more time is on its way/s);
   assert.ok(offered(await mountActions({ job: job({ ...over, ...half }) })).includes("Pay Junction41's fee"), 'of work it is');

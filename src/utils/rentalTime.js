@@ -1,19 +1,28 @@
-// More time for a rented computer, by what Junction41 says became of it. The `status` of a request says all of that, so nobody here holds two times against each other.
+// More time for a rented computer, and more use of a model, by what Junction41 says became of it. The `status` of a request says that, and the hire what was paid for it, so nobody here holds two times against each other.
 import { parseDate } from './date.js';
-import { halfPaidExtensions, legKey, seenForLeg, strandedNotices } from './legPay.js';
+import { COMES_BACK, halfPaidExtensions, isComing, legKey, recordedOf, seenForLeg, strandedNotices } from './legPay.js';
 import { isReworkExtension } from './reworkInvoice.js';
 import { isRental, isRented, kindOfService, overText, timeIsOver } from './sealedHire.js';
 
-/** It was agreed to, and there is no time for it. What was paid for it goes back. */
+/** It was agreed to, and nothing comes of it. What was paid for it goes back. */
 const NOT_ADDED = ['expired', 'stranded', 'closed'];
-const isMore = (job, e) => isRental(job) && !isReworkExtension(e);
+const isMore = (job, e) => isRented(job) && !isReworkExtension(e);
 export const isNotAdded = (job, e) => isMore(job, e) && NOT_ADDED.includes(e.status);
 
+/** Which parts of a request are paid: on record by the list of the requests or by the hire, or seen and on their way. */
+function paidOf(job, { id, agentTxid, feeTxid }) {
+  const recorded = recordedOf(job, id);
+  const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id }));
+  return { agent: Boolean(agentTxid || recorded.agent || isComing(seen.agent)), fee: Boolean(feeTxid || recorded.fee || isComing(seen.fee)) };
+}
+const isPaidWhole = (job, e) => { const { agent, fee } = paidOf(job, e); return agent && fee; };
+
 /**
- * Is a payment for more time on its way? One that is agreed and still stands once the time has ended was paid before that. `extensions`: the requests, as far as
- * the page reads them. The hire itself names those of which a payment is on record.
+ * Is a payment for more time on its way? One that is agreed and paid in full, and still stands once the time has ended, was paid before that. `extensions`: the
+ * requests, as far as the page reads them. The hire itself names those of which a payment is on record.
  */
-export const isTimeComing = (job, extensions) => [...(extensions ?? []), ...(job?.extensionsAwaitingConfirmation ?? [])].some((e) => e?.status === 'approved' && isMore(job, e));
+export const isTimeComing = (job, extensions) => isRental(job) && [...(extensions ?? []), ...(job.extensionsAwaitingConfirmation ?? []).map((e) => ({ ...e, id: e?.extensionId }))]
+  .some((e) => e?.status === 'approved' && !isReworkExtension(e) && isPaidWhole(job, e));
 
 const COMING = 'for more time is on its way. The rental goes on once it is confirmed.';
 export const TIME_COMING = `Your payment ${COMING}`;
@@ -43,13 +52,14 @@ export const halfPaidNow = (job) => stillToPay(job, halfPaidExtensions(job));
 export function requestText(job, e) {
   if (e.status === 'paid') return 'Paid';
   const goesBack = isMore(job, e) && (job.strandedExtensionPayments ?? []).some((s) => s?.id === e.id); // the hire can know it before the list of the requests is read again
+  const paid = paidOf(job, e);
   if (isNotAdded(job, e) || goesBack) {
-    return e.agentTxid || e.feeTxid || e.status === 'stranded' || goesBack ? 'No time was added. What you paid for it comes back from the seller.'
-      : "No time was added, because it wasn't paid in time. If you did pay, that comes back from the seller.";
+    const none = `${isRental(job) ? 'No time' : 'Nothing'} was added`;
+    return paid.agent || paid.fee || e.status === 'stranded' || goesBack ? `${none}. What you paid for it ${COMES_BACK}` : `${none}, because it wasn't paid in time. If you did pay, it ${COMES_BACK}`;
   }
-  const seen = seenForLeg(job, legKey(job.id, { kind: 'extension', id: e.id }));
-  if (isLate(job) || ((e.agentTxid || seen.agent) && (e.feeTxid || seen.fee))) return 'Paid. Waiting for the payment to confirm.';
-  return 'Not paid yet';
+  if (paid.agent && paid.fee) return 'Paid. Waiting for the payment to confirm.';
+  if (!isLate(job)) return 'Not paid yet';
+  return paid.agent || paid.fee ? 'Only one part of it was paid before the time was over.' : "It wasn't paid before the time was over.";
 }
 
 /** The last request, if no time came of it and nothing else on the page says so: { amount, text }, or null. */

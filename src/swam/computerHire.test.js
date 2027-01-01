@@ -281,6 +281,7 @@ test('more time was paid before the end and waits for its block: the page says t
   agree(p.hire, 'time', more.id);
   await news();
   assert.match(text(), /Not paid yet/);
+  p.hire.view = { ...p.hire.view, paymentsSeen: ['labour', 'fee'].map((side, i) => ({ leg: `ext:${more.id}`, side, txid: String(i + 1).repeat(64), confirmations: 0, required: 1 })) };
   await later(61_000);
   assert.match(text(), /Your machine.*Your payment for more time is on its way\. The rental goes on once it is confirmed\./);
   assert.match(text(), /More time.*Paid\. Waiting for the payment to confirm\./);
@@ -303,7 +304,7 @@ test('no time came of it: the page says so, and that the money comes back', asyn
   p.hire.view = { reviewWindowExpiresAt: new Date(Date.now() - 1_000).toISOString() };
   p.hire.wants('time', p.hire.buyer, { amount: 2, status: 'expired', agentTxid: 'ab'.repeat(32) });
   await news();
-  assert.match(text(), /More time.*No time was added\. What you paid for it comes back from the seller\./);
+  assert.match(text(), /More time.*No time was added\. What you paid for it comes back to you: the seller's part from the seller, Junction41's fee from Junction41\./);
   assert.match(text(), /The rented time is over\. The computer is gone\./);
   assert.match(text(), /2 VRSCTEST for more time: No time was added\./, 'beside the buttons too, as on the page of the job');
 });
