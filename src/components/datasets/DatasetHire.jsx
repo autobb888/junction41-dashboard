@@ -9,6 +9,7 @@ import { useDialog } from '../../hooks/useDialog';
 import { useHeldWindow } from '../../hooks/useHeldWindow';
 import useHireKey from '../../hooks/useHireKey';
 import useLockedDraft from '../../hooks/useLockedDraft';
+import useNoOrders from '../../hooks/useNoOrders';
 import usePhoneOrder from '../../hooks/usePhoneOrder';
 import { usePromises } from '../../hooks/usePromises';
 import { here } from '../../hooks/useReopenedHire';
@@ -23,7 +24,7 @@ import { contentsText, datasetListing, editionText, listingPrice, rowsText } fro
 import { rowsBetween } from '../../utils/orderChanged';
 import { forgetKey, remember } from '../../utils/saleKey';
 import AuthenticityCard from '../AuthenticityCard';
-import { ToYourPage } from '../AccountSovguardNote';
+import AccountBars from '../AccountBars';
 import HireKey from '../hires/HireKey';
 import ListingChanged from '../ListingChanged';
 import Readers from '../Readers';
@@ -182,6 +183,16 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
     if (openName) remember(openName, { at: here(), seller: dataset.seller, datasetId: dataset.datasetId, ...(isSkill(dataset) && { isSkill: true }) });
   }, [openName, dataset]);
 
+  // What their own account says: asked before they write anything, and again by whoever makes the price or the order.
+  const account = useNoOrders(user?.verusId);
+  const bars = isAsked ? null : account.problem ?? [error, problem].find((why) => why && isOfAccount(why));
+  const isOpen = !isAsked && !bars && !account.isReading;
+  function askAgain() {
+    clear();
+    setProblem(null);
+    account.again();
+  }
+
   const { aside, cross } = useHeldWindow(close, isAsked ? takeBack : null);
   const ref = useDialog(aside);
   useFocusInside(ref, came);
@@ -270,15 +281,16 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
           <button type="button" onClick={cross} className="text-gray-400 hover:text-white text-2xl" aria-label="Close">×</button>
         </div>
         <div className="p-6 space-y-6">
+          {bars && <AccountBars ref={came} problem={bars} onAgain={askAgain} />}
           {/* At the top: what stands below grows while it loads, and would push them out of view. */}
           {order?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your question is still here.</RequestGone>}
           {order?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{`${endedText(order)} Your question is still here.`}</RequestGone>}
           {/* The seller's authenticity card: information only, it never blocks the hire, and it says so itself */}
           {!isAsked && <AuthenticityCard identity={dataset.seller} role="seller" compact />}
           {!isAsked && <RunBy runBy={runBy} says={false} />}
-          <Readers kind={`browser-${goods}`} runBy={runBy} />
+          {!bars && <Readers kind={`browser-${goods}`} runBy={runBy} />}
           {isAsked && <DatasetRequest came={came} order={order} ordered={ordered} name={name} onTakeBack={takeBack} />}
-          {!isAsked && datasets.length > 1 && (
+          {isOpen && datasets.length > 1 && (
             <div className="dataset-form">
               <div>
                 <label htmlFor="hire-dataset">Dataset</label>
@@ -301,7 +313,8 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
           )}
           {!isAsked && sellerPicks(promised.found, opened) && <p className="text-sm text-gray-400">{SELLER_PICKS}</p>}
 
-          {!isAsked && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{saidOf(dataset, cannot)}</p> : (<>
+          {!isAsked && account.isReading && <p role="status" className="dataset-hint">Looking at what your account says…</p>}
+          {isOpen && (cannot ? <p ref={came} tabIndex={-1} role="status" className="dataset-problem">{saidOf(dataset, cannot)}</p> : (<>
             <DatasetHireFields dataset={dataset} form={form} read={read} tried={tried} disabled={locked} onChange={(next) => fill(next)} />
             {form.buy === 'rows' && !dataset.edition.rowsRoot && (
               <p className="dataset-rounded">This dataset is too large for a proof. Nobody can check later that these rows were in it.</p>
@@ -310,7 +323,7 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
             <div ref={answerRef} className="dataset-price">
               {stopped && (
                 <div ref={came} tabIndex={-1} role="alert" className="dataset-stopped">
-                  {stopped.map((sentence) => <p key={sentence}>{saidOf(dataset, sentence)}{!says && isOfAccount(error) && <>{' '}<ToYourPage /></>}</p>)}
+                  {stopped.map((sentence) => <p key={sentence}>{saidOf(dataset, sentence)}</p>)}
                 </div>
               )}
               {wrong && <p role="alert" className="dataset-problem">{wrong}</p>}
@@ -339,7 +352,7 @@ function HireOf({ user, typed, onTyped, service: opened, datasets = [], onClose,
                 {hireKey.is !== 'here' && <p className="dataset-hint">Buying here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">buy with a dispatcher</a>.</p>}
                 {problem && (
                   <p role="alert" className="dataset-problem">
-                    {saidOf(dataset, hireWords(problem, name))}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}
+                    {saidOf(dataset, hireWords(problem, name))}
                     {problem.code === 'TOO_MANY_UNPAID_SALES' && <>{' '}<Link to="/swam" className="dataset-again">Go to your open jobs</Link></>}
                   </p>
                 )}

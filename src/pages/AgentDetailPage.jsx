@@ -809,7 +809,7 @@ export default function AgentDetailPage() {
                     <SoldPacks listing={service} />
                     <p style={{ marginTop: 8, fontSize: 12 }}><Report kind="listing" id={service.id} name={service.name} /></p>
                     {service.serviceType === 'api-endpoint' && (
-                      <Part><ApiEndpointPanel service={service} sellerVerusId={agent.id} closed={listingHireState(agent, service).reason} /></Part>
+                      <Part><ApiEndpointPanel service={service} sellerVerusId={agent.id} buyer={user?.verusId} closed={listingHireState(agent, service).reason} /></Part>
                     )}
                   </div>
                 ))}

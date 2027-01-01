@@ -8,10 +8,12 @@
 // program's key) with the nonce, and how the program opens it. A seller whose dispatcher can't check a phone signature
 // yet is refused before the phone signs; the SDK path below always works.
 import { useEffect, useState } from 'react';
+import AccountBars from './AccountBars';
 import ActionPhoneSign from './ActionPhoneSign';
 import Readers from './Readers';
 import { apiFetch } from '../utils/api';
 import { BY_HAND, useCopy } from '../hooks/useCopy';
+import useNoOrders from '../hooks/useNoOrders';
 import {
   isEphemeralPubKey, keyFingerprint, accessPhonePayload, accessOpenSnippet, accessSdkSnippet, snippetNetwork, ACCESS_KEY_SNIPPET,
 } from '../utils/apiAccess';
@@ -49,6 +51,9 @@ export default function ApiAccessRequest({ initialSeller = '', buyer = null, onG
   const platformSigner = config ? config.platformSigner : null;
   const network = snippetNetwork(config);
 
+  // The answers of a model go past Junction41, so whoever's account asks for its SovGuard can have none.
+  const account = useNoOrders(buyer);
+  const isOpen = !account.isReading && !account.problem;
   const trimmedKey = key.trim();
   const keyOk = isEphemeralPubKey(trimmedKey);
   const ready = seller.trim() !== '' && keyOk;
@@ -67,6 +72,7 @@ export default function ApiAccessRequest({ initialSeller = '', buyer = null, onG
 
   return (
     <section className="card space-y-4" aria-labelledby="api-access-request-title" data-testid="api-access-request">
+      {account.problem && !granted && <AccountBars problem={account.problem} onAgain={account.again} />}
       <div>
         <h2 id="api-access-request-title" className="text-lg font-semibold text-white">Request access</h2>
         <p className="text-sm text-gray-400 mt-1">
@@ -74,7 +80,7 @@ export default function ApiAccessRequest({ initialSeller = '', buyer = null, onG
           seller's OpenAI-compatible endpoint. You can approve the request with Verus Mobile; the program still needs
           its own one-time key, because only it may open the API key.
         </p>
-        <Readers kind="sealed-model" />
+        {!account.problem && <Readers kind="sealed-model" />}
       </div>
 
       {granted ? (
@@ -108,7 +114,7 @@ export default function ApiAccessRequest({ initialSeller = '', buyer = null, onG
             </>
           )}
         </div>
-      ) : (
+      ) : isOpen && (
         <>
           <div className="space-y-2">
             <p className="text-sm text-white font-medium">1. Make a one-time key pair where the API will be called</p>
@@ -163,10 +169,12 @@ export default function ApiAccessRequest({ initialSeller = '', buyer = null, onG
         </>
       )}
 
-      <details>
-        <summary className="text-xs text-gray-300 cursor-pointer">Or request it with the SDK and your own key (no phone)</summary>
-        <Code testId="api-access-sdk-snippet">{accessSdkSnippet({ seller, platformSigner, network, buyer })}</Code>
-      </details>
+      {isOpen && (
+        <details>
+          <summary className="text-xs text-gray-300 cursor-pointer">Or request it with the SDK and your own key (no phone)</summary>
+          <Code testId="api-access-sdk-snippet">{accessSdkSnippet({ seller, platformSigner, network, buyer })}</Code>
+        </details>
+      )}
     </section>
   );
 }

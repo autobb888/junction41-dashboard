@@ -110,6 +110,8 @@ test('the poster\'s own account asks for SovGuard: nobody is awarded here, and n
   await assert.rejects(one.ask('winner', ADA), code('ACCOUNT_ASKS_FOR_SOVGUARD'));
   await assert.rejects(one.ask('award', { ...ADA, seen }), code('ACCOUNT_ASKS_FOR_SOVGUARD'));
   assert.deepEqual(challenges(), []);
+  server.unfit = () => 'SELLER_LISTING';
+  await assert.rejects(one.ask('winner', ADA), code('ACCOUNT_ASKS_FOR_SOVGUARD'), 'before anything about a winner: no other one would help');
 });
 
 test('another bounty of the same person in its place is not what they said yes to', async () => {

@@ -1,6 +1,8 @@
 // Why Junction41 refused an order or a signed step, for somebody who reads it on a page: what to do now. Its own messages for these codes
 // speak to the program that signed. OFFER_CHANGED isn't here: an older Junction41 says it of a rework, and the order window shows what changed.
 const again = 'Nothing was changed.';
+/** A computer that is rented and the use of a model: there is no work in them that could be done again. What the buyer can do instead. */
+export const NOT_SENT_BACK = "What is rented can't be sent back. If something is wrong with it, write to the seller in the chat. If that doesn't help, open a dispute.";
 
 const WORDS = {
   FORM_NOT_READ: "The seller's program doesn't read this kind of order yet. Nothing was ordered. Sign the older one that is shown now.",
@@ -12,6 +14,7 @@ const WORDS = {
   SALE_TERMS_DIFFER: 'The signature is for other terms of the sale. Nothing was ordered. Ask for the price again and sign the new order.',
   BOUNTY_NOT_HERE: "A bounty isn't awarded this way. Award it on its own page.",
   DELIVERY_HASH_FORM: 'What was delivered is named by its SHA-256: 64 digits from 0 to 9 and a to f. Leave the field empty if there is no file, and sign again.',
+  SEND_BACK_RENTED: NOT_SENT_BACK,
   STEP_NOT_SIGNED: `In this hire both sides sign what moves money. ${again} Load the page again and sign the text that it shows.`,
   NO_SIGNED_STEPS: `This hire began in the older form, so this isn't signed in it. ${again} Load the page again and do it there.`,
   STEP_OTHER_HIRE: `The signature is for another hire. ${again} Sign the text that is shown here.`,

@@ -8,7 +8,7 @@ import useSealedOrder from '../../hooks/useSealedOrder';
 import { listingName, listingSays } from '../../utils/newOrder';
 import { payeeText } from '../../utils/payee';
 import { outageText } from '../../utils/saleKey';
-import { ToYourPage } from '../AccountSovguardNote';
+import AccountBars from '../AccountBars';
 import ListingChanged from '../ListingChanged';
 import ListingSays from '../ListingSays';
 import PaidDirectly from '../PaidDirectly';
@@ -39,6 +39,7 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
   const isBusy = isAsked || order?.is === 'making';
   useEffect(() => { onAsked(isBusy); return () => onAsked(false); }, [isBusy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (!isAsked && problem && isOfAccount(problem)) return <AccountBars problem={problem} onAgain={lookAgain} />;
   return (
     <section className="dataset-step award-winner" aria-label="Who is awarded">
       <p><b>{sellerName}</b><WarningBadge account={seller} name={sellerName} /></p>
@@ -70,7 +71,7 @@ export default function AwardWinner({ bountyId, application, onAsked, onAwarded 
       )}
       {problem && !(isAlarm(problem) && offer) && (
         <div role="alert" className="dataset-problem">
-          <p>{isAlarm(problem) ? 'Nobody can be awarded with what this page got.' : awardWords(problem, name)}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}</p>
+          <p>{isAlarm(problem) ? 'Nobody can be awarded with what this page got.' : awardWords(problem, name)}</p>
           {!offer && <button type="button" className="btn-secondary text-sm" onClick={lookAgain}>Ask again</button>}
         </div>
       )}

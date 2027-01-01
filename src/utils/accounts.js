@@ -34,6 +34,15 @@ export async function asksForIt(id) {
   return Boolean(error) || writtenWord(id, data?.sovguard ?? null) === 'junction41';
 }
 
+/**
+ * Why this account can't buy anything here, as a code of src/hires/words.js, or null. Also null where Junction41 doesn't answer: nobody knows then, and whoever makes
+ * the order asks once more and makes none without an answer.
+ */
+export async function whyNoOrders(id) {
+  const { data } = await readAccount(id);
+  return { junction41: 'ACCOUNT_ASKS_FOR_SOVGUARD', unreadable: 'ACCOUNT_SOVGUARD_UNREADABLE' }[stricterWord(id, data?.sovguard ?? null)] ?? null;
+}
+
 /** Does somebody sell here? The list of sellers says it. `{ data }`: true or false. */
 export async function readIsSeller(id) {
   const answer = await readSoon((within) => apiFetch(`/v1/agents/${encodeURIComponent(id)}`, within));

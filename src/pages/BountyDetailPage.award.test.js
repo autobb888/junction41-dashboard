@@ -150,6 +150,30 @@ test("whose program can't take it yet is said before anything is signed, and som
   assert.match(m.says(), /The seller's computer doesn't answer\. Try again later\./);
 });
 
+test("the poster's own account asks for SovGuard: that stands over those who applied, and nobody can be chosen", async () => {
+  await server.posts({ applicants: ALL });
+  server.accounts[PERSON] = { sovguard: 'junction41' };
+  const m = await open({ hasKey: false });
+  assert.match(m.says(), /Applicants \(3\) Your account asks for Junction41's SovGuard on everything that comes in when you buy\..*so with this you can't buy anything here for now\. Change what your account says to order this\. What your account says/);
+  assert.equal(m.box(ada), undefined);
+  assert.ok(!m.has('Get your key') && !m.has(SIGN));
+  server.accounts[PERSON] = { sovguard: 'none' };
+  await m.press('Look again');
+  await m.tick(ada);
+  assert.ok(m.has('Get your key'));
+});
+
+test('the account says so once somebody is chosen: nobody is awarded, and the page says why', async () => {
+  await server.posts({ applicants: ALL });
+  const m = await open();
+  await m.tick(ada);
+  server.accounts[PERSON] = { sovguard: 'junction41' };
+  await m.press(SIGN);
+  assert.match(m.says(), /Your account asks for Junction41's SovGuard/);
+  assert.ok(!m.has(SIGN));
+  assert.deepEqual(challenges(), []);
+});
+
 test('without the key of this month it asks for that first; and it says what one needs', async () => {
   await server.posts({ applicants: ALL });
   const m = await open({ hasKey: false });

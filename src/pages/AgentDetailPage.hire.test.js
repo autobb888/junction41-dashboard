@@ -96,6 +96,7 @@ test("a model: its panel is told why nobody can hire it now, or that they can", 
     const says = { hireable: code === null, hireBlockedReason: code };
     const m = await page(says, { serviceType: 'api-endpoint', ...says }, panel);
     assert.equal(globalThis.__panel?.closed, code, m.text());
+    assert.ok(globalThis.__panel.buyer, 'whose account it asks about');
     assert.equal(hireButton(m), undefined);
   }
 });

@@ -328,13 +328,44 @@ test('an order that Junction41 refuses: a buyer with too many open ones is told 
   assert.ok(m.link());
 });
 
-test('whoever\'s account asks for SovGuard is told that nothing can be bought with it, before the seller is asked anything', async () => {
+test('whoever\'s account asks for SovGuard is told so at the top, for data and for a skill, and there is no form under it', async () => {
   server.accounts[PERSON] = { sovguard: 'junction41' };
+  for (const id of ['movies', 'tidy-notes']) {
+    const m = await open(id);
+    assert.match(m.problems(), /with this you can't buy anything here for now\. Change what your account says to order this\. What your account says/);
+    assert.ok(m.says().indexOf('Your account asks') < m.says().indexOf(seller.page(id).title), 'at the top');
+    assert.ok(!m.offers(CHECK) && !m.has(FIND) && !m.offers('Get your key'), 'and no form under it');
+    assert.doesNotMatch(m.says(), /Who can read/);
+    assert.equal(server.asked.filter((a) => /question/.test(a.path)).length, 0);
+    assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/my-brand'));
+    server.accounts[PERSON] = { sovguard: 'none' };
+    await m.press('Look again');
+    assert.equal(m.problems(), '');
+    assert.ok(m.offers(CHECK));
+    m.unmount();
+    server.accounts[PERSON] = { sovguard: 'junction41' };
+  }
+});
+
+test('the account says so only after the price is there: the order doesn\'t go, and what was asked is there again once it says something else', async () => {
+  const m = await withPrice();
+  server.accounts[PERSON] = { sovguard: 'junction41' };
+  await m.press('Order');
+  assert.match(m.problems(), /^Your account asks for Junction41's SovGuard/);
+  assert.ok(!m.offers('Order') && !m.offers(CHECK) && !m.has(FIND));
+  server.accounts[PERSON] = { sovguard: 'none' };
+  await m.press('Look again');
+  assert.equal(m.byLabel(FIND).props.value, 'Film 1');
+  assert.ok(m.offers(CHECK));
+});
+
+test('Junction41 doesn\'t say what the account says: the form is there, and the order asks once more and doesn\'t go without an answer', async () => {
+  server.change[`GET /v1/accounts/${PERSON}`] = () => ({ status: 503, body: { error: { code: 'BUSY', message: 'later' } } });
   const m = await open();
+  assert.ok(m.offers(CHECK));
   await m.press(CHECK);
-  assert.match(m.problems(), /with this you can't buy anything here for now\. Nothing was ordered\. Change what your account says to order this\. What your account says/);
+  assert.notEqual(m.problems(), '');
   assert.equal(server.asked.filter((a) => /question/.test(a.path)).length, 0);
-  assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/my-brand'));
 });
 
 test('a seller whose program doesn\'t take data sealed yet: said with what to do, and no other way is offered', async () => {

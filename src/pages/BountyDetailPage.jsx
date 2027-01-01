@@ -8,11 +8,13 @@ import { useToast } from '../components/Toast';
 import { apiFetch } from '../utils/api';
 import { canSubmitApplication, buildBountyApplyMessage, loadApplicableListings, bountyApplyBody } from '../utils/bountyListings';
 import BountyListingPicker from '../components/BountyListingPicker';
+import AccountBars from '../components/AccountBars';
 import AwardWinner from '../components/hires/AwardWinner';
 import Readers from '../components/Readers';
 import SignCopyButtons from '../components/SignCopyButtons';
 import ActionPhoneSign from '../components/ActionPhoneSign';
 import { askHires } from '../hires/hireWorker.js';
+import useNoOrders from '../hooks/useNoOrders';
 import usePageTitle from '../hooks/usePageTitle';
 import { signMessageCommand } from '../utils/shellQuote';
 import { bountyTierLabel } from '../utils/authenticity';
@@ -163,6 +165,9 @@ export default function BountyDetailPage() {
 
   const isRunning = bounty?.status === 'open' || bounty?.status === 'reviewing';
   const canSelect = isPoster && isRunning && !isForModel && bounty?.applications?.length > 0;
+  // What their own account says stands in the way of every award alike, so it is said before they choose somebody.
+  const account = useNoOrders(canSelect ? user.verusId : null);
+  const canChoose = canSelect && !account.isReading && !account.problem;
   const placesTaken = (bounty?.applications ?? []).filter((app) => app.selected).length;
   const chosen = bounty?.applications?.find((app) => app.id === chosenId && !app.selected) ?? null;
 
@@ -377,6 +382,7 @@ export default function BountyDetailPage() {
           <Users size={18} /> Applicants ({bounty.applications?.length || 0})
         </h2>
 
+        {account.problem && <div style={{ marginBottom: 14 }}><AccountBars problem={account.problem} onAgain={account.again} /></div>}
         {bounty.applications?.length === 0 ? (
           <p style={{ color: 'var(--text-tertiary)', fontSize: 14 }}>No applicants yet</p>
         ) : (
@@ -396,7 +402,7 @@ export default function BountyDetailPage() {
                 }}
               >
                 {/* Selection checkbox — poster only */}
-                {canSelect && !app.selected && (
+                {canChoose && !app.selected && (
                   <input
                     type="checkbox"
                     aria-label={`Choose ${app.applicant_verus_id}`}
@@ -431,12 +437,12 @@ export default function BountyDetailPage() {
           </div>
         )}
 
-        {placesTaken > 0 && canSelect && !chosen && (
+        {placesTaken > 0 && canChoose && !chosen && (
           <p style={{ marginTop: 16, fontSize: 14, color: 'var(--text-secondary)' }}>
             {`${placesTaken} of ${bounty.max_claimants} winners ${placesTaken === 1 ? 'is' : 'are'} chosen. The next one is a scan of their own. If you want no more, cancel the bounty: whoever has won keeps their hire.`}
           </p>
         )}
-        {canSelect && chosen && <AwardWinner key={chosen.id} bountyId={bounty.id} application={chosen} onAsked={setIsAsked} onAwarded={awarded} />}
+        {canChoose && chosen && <AwardWinner key={chosen.id} bountyId={bounty.id} application={chosen} onAsked={setIsAsked} onAwarded={awarded} />}
       </div>
 
       {bounty.status === 'open' && !isForModel && !user && !authLoading && (

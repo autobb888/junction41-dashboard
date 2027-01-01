@@ -2,6 +2,7 @@
 import { AWAY_WORDS } from '../utils/away.js';
 import { blockedText, REASONS } from '../utils/hireGate.js';
 import { refusalText, troubleText } from '../utils/saleKey.js';
+import { NOT_SENT_BACK } from '../utils/stepRefusals.js';
 import { TEXTS_REMOVED } from '../utils/textsRemoved.js';
 import { afterRefused } from '../utils/phoneAnswer.js';
 
@@ -48,8 +49,8 @@ const WORDS = {
   ORDER_FACTS_WRONG: "What Junction41 says about this listing doesn't fit together, so nothing was ordered. Try again in a minute, and tell us if it says this again.",
   SELLER_PRICE: 'The seller has changed the price of this listing. Nothing was ordered. Look at it again.',
   SELLER_SOVGUARD: 'This seller wants SovGuard to read what they get, but there is none at the moment. Take another one, or try again later.',
-  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now. Nothing was ordered. Change what your account says to order this.",
-  ACCOUNT_SOVGUARD_UNREADABLE: "What your account says about SovGuard can't be read, so nobody knows what you want. Nothing was ordered. Write the word again.",
+  ACCOUNT_ASKS_FOR_SOVGUARD: "Your account asks for Junction41's SovGuard on everything that comes in when you buy. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now. Change what your account says to order this.",
+  ACCOUNT_SOVGUARD_UNREADABLE: "What your account says about SovGuard can't be read, so nobody knows what you want, and nothing can be ordered with it. Write the word again.",
   SELLER_TAKES_NO_SOVGUARD: "This seller takes no buyer for whom Junction41's SovGuard reads what comes in. Nothing was ordered. Take another one.",
   SOVGUARD_NOT_THERE: "Junction41's SovGuard isn't there at the moment, and this order needs it. Nothing was ordered. Try again later.",
   HELPERS_NOT_OFFERED: "The seller doesn't offer helpers any more. Nothing was ordered. Look at the listing again.",
@@ -105,6 +106,7 @@ const WORDS = {
   HIRE_OTHER_KEY: "The key of this browser doesn't open this hire.",
   HIRE_PAGE_WRONG: "What Junction41 gives for this hire isn't written as it has to be, so none of it is shown. Try again later.",
   HIRE_NOT_NOW: "That can't be done at this point of the hire. Nothing was sent.",
+  SEND_BACK_RENTED: NOT_SENT_BACK,
   HIRE_PAID: 'This hire is paid already.',
   SELLER_DECLINED: 'The seller said no to this order. There is nothing to pay.',
   ACCEPT_PENDING: "The seller hasn't taken your order yet, so there is nothing to pay or to send.",
@@ -265,9 +267,9 @@ export function waitWords(error) {
 /** Junction41 or the way to it is away for a moment. What was held against the signed order before stays true. */
 export const passes = ({ code }) => code === 'UNREACHABLE' || code === 'RATE_LIMITED' || /^HTTP_5/.test(code);
 
-/** Who is signed in isn't who this page thinks. */
 /** The buyer's own account stands in the way, and they can change what it says. */
 export const isOfAccount = ({ code }) => ['ACCOUNT_ASKS_FOR_SOVGUARD', 'ACCOUNT_SOVGUARD_UNREADABLE'].includes(code);
+/** Who is signed in isn't who this page thinks. */
 export const isAboutWho = ({ code }) => ['SIGNED_OUT', 'OTHER_PERSON', 'FORGOTTEN', 'UNAUTHORIZED'].includes(code);
 
 /** The number of this month's key, for the words. Which key a hire needs is said by the worker. */

@@ -571,8 +571,8 @@ test('signed out: sign in to see the price; the question stays', async () => {
   await m.press('Sign in');
   assert.equal(globalThis.__signIns, 1);
   globalThis.__user = { verusId: 'iBuyer' };
-  m.act(() => m.fill(FIND, 'ripe'));
   m.rerender({ ...m.props });
+  await settle(); // what the account says is read first
   assert.equal(m.byLabel(FIND).props.value, 'ripe');
   await m.press(CHECK);
   assert.equal(asks.length, 1);

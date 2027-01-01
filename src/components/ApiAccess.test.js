@@ -25,7 +25,7 @@ const STUBS = {
     import { createElement } from 'react';
     export function Link(p) { return createElement('a', { href: p.to }, p.children); }`,
   'socket.io-client': 'export function io() { return { on() {}, emit() {}, disconnect() {} }; }',
-  'lucide-react': ['Cpu', 'Trash2', 'ExternalLink', 'Activity', 'Clock', 'ChevronDown', 'ChevronRight', 'Terminal', 'Copy', 'Check', 'Shield', 'Eye', 'XCircle', 'Lock', 'LockOpen', 'AlertTriangle']
+  'lucide-react': ['Cpu', 'Trash2', 'ExternalLink', 'Activity', 'Clock', 'ChevronDown', 'ChevronRight', 'Terminal', 'Copy', 'Check', 'Shield', 'Eye', 'XCircle', 'Lock', 'LockOpen', 'AlertTriangle', 'BookOpen']
     .map((n) => `export function ${n}() { return null; }`).join('\n'),
 };
 
@@ -300,6 +300,32 @@ test('B22 rules: api_access is a rail action; its refusals have their own words;
     const s = fs.readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '');
     assert.doesNotMatch(s, /J41-ACCESS-REQUEST/, `${f} builds no message`);
     assert.doesNotMatch(s, /['"`]\/v1\/(action-consent|proxy\/access)/, `${f} calls the rail only through ActionPhoneSign`);
+  }
+});
+
+test("whoever's account asks for SovGuard reads at the top that no model can be had with it: no form for a key, and no commands", async () => {
+  let sovguard;
+  const about = [/\/v1\/accounts\/iMe$/, () => (sovguard === 'no answer' ? res(503, {}) : res(200, { data: { id: 'iMe', sovguard } }))];
+  const model = { id: 's1', price: 0.5, currency: 'VRSCTEST', serviceType: 'api-endpoint', modelPricing: [{ model: 'm', inputTokenRate: 0.000001, outputTokenRate: 0.000004 }] };
+  const places = {
+    'the form for a key': { open: () => requestPanel({ buyer: 'iMe', initialSeller: SELLER }).then(({ m }) => m), use: /Make a one-time key pair|paste the public key|with the SDK and your own key/ },
+    'the panel of a listing': { open: () => mount('components/ApiEndpointPanel.jsx', { service: model, sellerVerusId: SELLER, buyer: 'iMe' }), use: /j41-dispatcher|in your terminal|Who can read/ },
+  };
+  for (const [name, { open, use }] of Object.entries(places)) {
+    sovguard = 'junction41';
+    routes = [about];
+    const m = await open();
+    assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\..*so with this you can't buy anything here for now\./, name);
+    assert.ok(m.find((n) => n.type === 'a' && n.props.href === '/my-brand'), name);
+    assert.doesNotMatch(m.text(), use, name);
+    assert.equal(m.find((n) => n.type === 'input'), undefined, name);
+    sovguard = 'none';
+    m.click(m.button('Look again'));
+    await flush();
+    assert.match(m.text(), use, name);
+    assert.doesNotMatch(m.text(), /Your account asks/, name);
+    sovguard = 'no answer';
+    assert.match((await open()).text(), use, `${name}: nobody knows, so nothing is said`);
   }
 });
 

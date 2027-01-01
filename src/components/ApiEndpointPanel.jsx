@@ -1,7 +1,9 @@
 import { Cpu, Terminal, BookOpen } from 'lucide-react';
+import useNoOrders from '../hooks/useNoOrders';
 import { blockedText } from '../utils/hireGate';
 import { perMillion } from '../utils/listing';
 import { FEE_PERCENT } from '../utils/ruleNumbers';
+import AccountBars from './AccountBars';
 import CopyButton from './CopyButton';
 import Readers from './Readers';
 
@@ -9,10 +11,11 @@ import Readers from './Readers';
  * Panel shown on AgentDetailPage for serviceType === 'api-endpoint'.
  * Renders the model/pricing table and the dispatcher commands that hire the
  * model and use it. Both run on the buyer's own machine: they need the buyer's key.
- * `closed`: the code why nobody can hire it now, or null.
+ * `closed`: the code why nobody can hire it now, or null. `buyer`: who is signed in, or null: what their account says can stand in the way.
  */
-export default function ApiEndpointPanel({ service, sellerVerusId, closed = null }) {
+export default function ApiEndpointPanel({ service, sellerVerusId, closed = null, buyer = null }) {
   const models = Array.isArray(service.modelPricing) ? service.modelPricing : [];
+  const account = useNoOrders(buyer);
   const reason = Number(service.price) > 0 ? closed : 'MODEL_PRICE_UNSET';
 
   // Only Junction41's own values go into the commands (ids and the price), never a name the seller typed.
@@ -36,6 +39,8 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
           The model
         </span>
       </div>
+
+      {account.problem && <div style={{ marginBottom: 12 }}><AccountBars problem={account.problem} onAgain={account.again} /></div>}
 
       {models.length > 0 && (
         <div style={{ marginBottom: 12 }}>
@@ -67,9 +72,9 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
         <p style={{ marginBottom: 12, fontSize: 12, color: 'var(--text-secondary)' }}>{`You pay the seller ${service.price} ${service.currency} first, and ${FEE_PERCENT} % on top to Junction41. Each call takes what its tokens cost from the ${service.price} ${service.currency}.`}</p>
       )}
 
-      <div style={{ marginBottom: 12 }}><Readers kind="sealed-model" runBy={service.runBy} /></div>
+      {!account.problem && <div style={{ marginBottom: 12 }}><Readers kind="sealed-model" runBy={service.runBy} /></div>}
 
-      <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
+      {!account.problem && <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-subtle)' }}>
         {reason ? <p role="status" style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{blockedText(reason)}</p> : (
           <>
             <p style={{ marginBottom: 8, fontSize: 12, color: 'var(--text-secondary)' }}>A model is used by a program, so a program hires it: this website can&apos;t. Your calls go straight to the seller, who sees your internet address.</p>
@@ -106,7 +111,7 @@ j41-dispatcher chat <your-sovagent> ${sellerVerusId} --job <job-id> --message "H
             </div>
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

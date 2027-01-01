@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAlarm } from '../context/AlarmContext';
 import { useAuth } from '../context/AuthContext';
 import { askHires } from '../hires/hireWorker.js';
-import { codeText, hireWords, isAboutWho, isAlarm } from '../hires/words.js';
+import { codeText, hireWords, isAboutWho, isAlarm, isOfAccount } from '../hires/words.js';
 import { asksForIt } from '../utils/accounts';
 import { failure } from '../utils/fetchWithin';
 import { differences, rowsBetween } from '../utils/orderChanged';
@@ -37,6 +37,7 @@ export default function useSealedOrder({ service, seller, price, coin, onFound, 
 
   function failed(error) {
     setProblem(error);
+    if (isOfAccount(error)) setOffer(null); // it isn't about this seller, and holds for every one
     if (isAlarm(error)) alarm(hireWords(error), codeText(error));
     if (isAboutWho(error)) refreshUser();
   }

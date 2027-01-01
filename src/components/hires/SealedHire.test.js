@@ -63,6 +63,7 @@ async function open(props = {}, page = { source: SOURCE, stubs: STUBS }) {
   m.link = () => m.hosts().find((n) => n.type === 'a' && /Open in Verus Mobile/.test(m.textOf(n)))?.props.href;
   m.type = async (text) => { m.change(m.field(), text); await settle(); };
   m.press = async (name) => { m.click(m.button(name)); await settle(); };
+  m.offers = (name) => { try { return Boolean(m.button(name)); } catch { return false; } };
   m.order = async () => { m.act(() => m.find((n) => n.type === 'form').props.onSubmit({ preventDefault() {} })); await settle(); };
   return m;
 }
@@ -105,13 +106,17 @@ test('whoever\'s account asks for SovGuard is told before a word is written that
   const page = { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" } };
   server.accounts[PERSON] = { sovguard: 'junction41' };
   const m = await open({}, page);
-  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now\. Nothing was ordered\. Change what your account says to order this\./);
+  assert.match(m.text(), /Your account asks for Junction41's SovGuard on everything that comes in when you buy\. Every order is sealed, and Junction41's SovGuard can't look into sealed ones yet, so with this you can't buy anything here for now\. Change what your account says to order this\./);
+  assert.ok(m.text().indexOf('Your account asks') < m.text().indexOf('One page'), 'at the top, and not under what the listing says');
+  assert.ok(!m.offers('Get your key'), 'no key for what nobody can order');
+  assert.doesNotMatch(m.text(), /Who can read|doesn't get what you write here|Hiring here needs/);
   assert.doesNotMatch(m.text(), /Order with a dispatcher|on this website, only/, 'a dispatcher refuses it too');
   assert.equal(m.find((n) => n.type === 'a' && n.props.href === '/my-brand') !== undefined, true);
   assert.equal(m.field(), undefined);
   server.accounts[PERSON] = { sovguard: 'none' };
   await m.press('Look again');
   assert.match(m.text(), /To the sovagent 3\.5 VRSCTEST/);
+  assert.ok(m.offers('Get your key'));
 });
 
 test('the word that was written in this tab a moment ago stops the order, though Junction41 doesn\'t have it yet', async () => {
@@ -124,6 +129,21 @@ test('the word that was written in this tab a moment ago stops the order, though
   server.accounts[PERSON] = { sovguard: 'none' }; // changed from elsewhere, once Junction41 had it
   await m.press('Look again');
   assert.match(m.text(), /To the sovagent 3\.5 VRSCTEST/);
+});
+
+test('an account that says so while somebody writes: the form goes, and what they wrote is there again once it says something else', async () => {
+  const page = { source: SOURCE, stubs: { ...STUBS, 'react-router-dom': "import { createElement } from 'react'; export function Link(p) { return createElement('a', { href: p.to }, p.children); }" } };
+  const m = await open({}, page);
+  await scanKey(m);
+  await m.type(WORDS);
+  server.accounts[PERSON] = { sovguard: 'unreadable' };
+  await m.order();
+  assert.match(m.text(), /What your account says about SovGuard can't be read, so nobody knows what you want, and nothing can be ordered with it\. Write the word again\. ?What your account says/);
+  assert.equal(m.field(), undefined);
+  assert.ok(!m.offers('Order'));
+  server.accounts[PERSON] = { sovguard: 'none' };
+  await m.press('Look again');
+  assert.equal(m.field().props.value, WORDS);
 });
 
 test('the seller stands there with the whole name, never with what they call themselves; without one, with their address', async () => {

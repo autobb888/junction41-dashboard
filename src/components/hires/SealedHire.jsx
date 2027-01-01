@@ -20,7 +20,7 @@ import { isSameSums } from '../../utils/sameSums';
 import { kindOfService } from '../../utils/sealedHire';
 import { listingTurnaroundText, sessionLengthLabel } from '../../utils/sessionLength';
 import { linesShown, shown } from '../../utils/visibleText';
-import { ToYourPage } from '../AccountSovguardNote';
+import AccountBars from '../AccountBars';
 import AuthenticityCard from '../AuthenticityCard';
 import ListingChanged from '../ListingChanged';
 import PaidDirectly from '../PaidDirectly';
@@ -99,6 +99,7 @@ function HireOf({ user, service, onClose, onSuccess }) {
 
   const runBy = offer?.facts.runBy ?? promised.found?.runBy ?? service.runBy;
   const isAsked = order?.is === 'asked';
+  const isBarred = !isAsked && problem !== null && isOfAccount(problem);
   // What the phone has is what was allowed then. Before, a yes counts only for the sums that the listing has now.
   const helpers = isAsked || (offer?.helpers && isSameSums(draft.helpers, offer.helpers)) ? draft.helpers : null;
 
@@ -122,6 +123,7 @@ function HireOf({ user, service, onClose, onSuccess }) {
         </header>
 
         <div className="sealed-order-body">
+          {isBarred && <AccountBars problem={problem} onAgain={lookAgain} />}
           {/* At the top: what stands below grows while it loads, and would push them out of view. */}
           {order?.is === 'dropped' && <RequestGone className="dataset-problem">The request to your phone is taken back, so nothing was ordered. Your words are still here.</RequestGone>}
           {order?.is === 'ended' && <RequestGone role="alert" className="dataset-problem">{`${endedText(order)} Your words are still here.`}</RequestGone>}
@@ -156,18 +158,23 @@ function HireOf({ user, service, onClose, onSuccess }) {
             </>
           )}
 
-          <Readers kind={says.readers} runBy={runBy} helpers={Boolean(helpers)} />
-          <HireKey hireKey={hireKey} />
-          {hireKey.is !== 'here' && <p className="dataset-hint">Hiring here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">hire with a dispatcher</a>.</p>}
+          {!isBarred && <Readers kind={says.readers} runBy={runBy} helpers={Boolean(helpers)} />}
+          {/* Not before it is known whether their own account lets them order: the key is a scan. */}
+          {!isBarred && (offer || problem || isAsked) && (
+            <>
+              <HireKey hireKey={hireKey} />
+              {hireKey.is !== 'here' && <p className="dataset-hint">Hiring here needs Verus Mobile. Without it, <a href="https://docs.junction41.io/sealed-hires/hire" target="_blank" rel="noopener noreferrer">hire with a dispatcher</a>.</p>}
+            </>
+          )}
 
           {isAsked && <HeldWindow.Provider value={hold}><Request order={order} text={draft.text} helpers={helpers} deadline={deadline} name={name} onTakeBack={takeBack} /></HeldWindow.Provider>}
           {hireKey.is === 'here' && offer && !rows && !isAsked && (
             <Words says={says} draft={draft} change={change} sums={offer.helpers} isMaking={order?.is === 'making'} isAgain={order?.is === 'ended'} onOrder={send} />
           )}
 
-          {problem && !isAlarm(problem) && (
+          {problem && !isBarred && !isAlarm(problem) && (
             <div role="alert" className="dataset-problem">
-              <p>{hireWords(problem, name)}{isOfAccount(problem) && <>{' '}<ToYourPage /></>}</p>
+              <p>{hireWords(problem, name)}</p>
               {!offer && <button type="button" className="btn-secondary text-sm" onClick={lookAgain}>Look again</button>}
             </div>
           )}
