@@ -18,7 +18,7 @@ const PLACED = `
   }`;
 const res = (status, body) => () => ({ ok: status < 400, status, headers: new Headers(), json: async () => { if (body === undefined) throw new Error('no JSON'); return body; } });
 const refusal = (status, code, message) => res(status, { error: { code, message } });
-const UNTIL = '2027-01-02T02:30:00.000Z';
+const UNTIL = '2097-01-02T02:30:00.000Z';
 const given = (more) => res(200, { data: { address: FEE_R, currency: 'VRSCTEST', amount: 0.17501234, number: 1234, reason: null, payUntil: UNTIL, lastBlock: 1400090, ...more } });
 const NONE = given({ amount: 0.175, number: null, reason: 'full', lastBlock: null });
 const ORDER = { jobId: 'j1', type: 'fee', address: FEE_R, amount: 0.175, currency: 'VRSCTEST', watch: false };
@@ -64,7 +64,7 @@ test('above the code: which part may come from where. Below it: how much, until 
   const text = await code(given());
   assert.match(text, /^Only Junction41's part can come from any wallet, also from an exchange or a private address\. The seller's part counts only from the VerusID you're signed in with: if your coins are somewhere else, send them to it first, then pay from it\./);
   assert.match(text, /If your wallet doesn't take the code, or to pay from another one, send 0\.17501234 VRSCTEST Copy to the address below\./);
-  assert.match(text, /Exactly this amount has to arrive, in a payment of its own, before 2 January 2027, \d\d:30\. The last digits show that it's yours\./);
+  assert.match(text, /Exactly this amount has to arrive, in a payment of its own, before 2 January 2097, \d\d:30\. The last digits show that it's yours\./);
   assert.match(text, /Money that has to go back goes to your VerusID, whoever paid\./);
   assert.doesNotMatch(text, /doesn't count for it|satoshi|output|coin\b/i);
   assert.deepEqual(m.hosts().filter((n) => n.type === 'button' && /^Copy the/.test(n.props['aria-label'] ?? '')).map((n) => n.props['aria-label']), ['Copy the amount', 'Copy the address']);
