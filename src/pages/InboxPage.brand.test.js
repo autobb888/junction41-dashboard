@@ -44,6 +44,7 @@ test('it is read, and then written with the id of the offer', async () => {
   await flush();
   assert.match(m.text(), /All of this counts for 90 days\./);
   assert.deepEqual(globalThis.__write.target, { kind: 'brand_link', offerId: 'o1' });
+  assert.equal(globalThis.__write.showLines, true, 'what the phone writes, and what it leaves out, stands there at once');
   status = 'accepted';
   globalThis.__write.onDone();
   await flush();
