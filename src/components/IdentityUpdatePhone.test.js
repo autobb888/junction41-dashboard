@@ -101,7 +101,7 @@ test('inbox review: asks nothing on mount; the button issues; QR 480, the switch
   assert.equal(done.length, 1, 'onDone once');
 });
 
-const MOVES = "This update also moves your identity from Junction41's old key names to the new ones. Nothing else on it changes. If you run a dispatcher for this identity, update it to 2.41.0 or later first: an older one takes no new hires until you do. Any other program with Junction41's SDK needs SDK 2.20.0 or later. The command below makes the same update and keeps the old names.";
+const MOVES = "This update also moves your identity from Junction41's old key names to the new ones. If you run a dispatcher for this identity, update it to 2.41.0 or later first: an older one takes no new hires until you do. Any other program with Junction41's SDK needs SDK 2.20.0 or later. The command below makes the same update and keeps the old names.";
 const TOO_OLD = {
   code: 'DISPATCHER_TOO_OLD', version: '2.40.0', needs: '2.41.0',
   message: "Your dispatcher is version 2.40.0. This update writes Junction41's new key names to your identity, and only 2.41.0 or later can work with those: an older one takes no new hires for it, and leaves new reviews and receipts in your inbox. Update it first, or use the command, which keeps the old names.",
@@ -303,6 +303,7 @@ test('refusals: foreign keys hand over the CLI command; a stale update says what
   m.click(m.button('Update with Verus Mobile'));
   await flush();
   assert.match(m.text(), /can't carry forward/);
+  assert.ok(m.text().indexOf("can't carry forward") < m.text().indexOf(CLI), 'the reason stands above the command');
   assert.equal(m.textOf(m.find((n) => n.props['data-testid'] === 'identity-update-cli')), CLI);
 
   routes.length = 0;
