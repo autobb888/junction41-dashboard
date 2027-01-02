@@ -38,6 +38,8 @@ test('it is read, and then written with the id of the offer', async () => {
   await opened();
   assert.match(m.text(), /harbour@ wants to link your account to its brand/);
   assert.doesNotMatch(m.text(), /WRITE|Dismiss|updateidentity/, 'nothing to write before it is read');
+  assert.equal(m.hosts().filter((n) => ['a', 'button'].includes(n.type) && /Look at it/.test(m.textOf(n))).length, 1, 'the offer has the only one');
+  assert.ok(!m.hosts().some((n) => n.type === 'a' && n.props.href === '/my-brand'), 'nothing leads away from it');
   m.click(m.button('Look at it'));
   await flush();
   assert.match(m.text(), /All of this counts for 90 days\./);

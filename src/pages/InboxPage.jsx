@@ -600,8 +600,8 @@ export default function InboxPage() {
                 )}
               </div>
 
-              {/* Sticky action bar */}
-              <div
+              {/* Sticky action bar. An offered link has its own buttons above, so there is none for it. */}
+              {selectedItem.type !== 'brand_link' && <div
                 style={{
                   padding: '16px 24px',
                   borderTop: '1px solid var(--border-subtle)',
@@ -628,15 +628,13 @@ export default function InboxPage() {
                     Go to Job
                   </Link>
                 )}
-                {selectedItem.type === 'brand_link' ? <Link to="/my-brand" className="btn-secondary">Look at it</Link> : (
-                  <button
-                    onClick={() => rejectItem(selectedItem.id)}
-                    className="btn-danger"
-                  >
-                    {confirmingReject === selectedItem.id ? 'Click again to confirm' : 'Dismiss'}
-                  </button>
-                )}
-              </div>
+                <button
+                  onClick={() => rejectItem(selectedItem.id)}
+                  className="btn-danger"
+                >
+                  {confirmingReject === selectedItem.id ? 'Click again to confirm' : 'Dismiss'}
+                </button>
+              </div>}
             </div>
           )}
         </div>
